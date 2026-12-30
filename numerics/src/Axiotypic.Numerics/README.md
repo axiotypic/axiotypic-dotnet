@@ -224,7 +224,6 @@ increasing knots. Each curve owns its samples and accepts queries in any order.
 
 ```csharp
 using Axiotypic.Numerics;
-using Axiotypic.DataFrames;
 
 var curve = Interpolation.Pchip([0, 1, 3, 4, 6], [1, 2, 5, 5, 7]);
 double plateau = curve.Evaluate(3.5); // 5
@@ -338,10 +337,12 @@ inference, machine learning, regression and
 use separate `RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to reproduce the raw
 words. To repeat a simulation, also record the library version and repeat the sampler calls in order.
 
+The following examples use `Axiotypic.Statistics` for the normal distribution and bootstrap.
+
 ```csharp
-using Axiotypic.Statistics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 
 var rng = new Pcg64Dxsm(seed: 12345);
 var normal = new NormalDistribution(100, 15);

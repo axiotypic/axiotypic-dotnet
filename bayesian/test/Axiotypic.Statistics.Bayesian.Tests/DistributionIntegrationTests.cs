@@ -68,6 +68,31 @@ public sealed class DistributionIntegrationTests
         GraphTests.CheckGradient(model.Compile(), [2, 3, 4, 1.6, -0.4, 0.1, 0.3, 0.2, -0.3, 0.4, 1, -2, 0]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATinyMixtureWeightKeepsTheGradientFinite(bool cauchy)
+    {
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        RealDistribution law = cauchy ? new StudentT(1, 0, x) : new Gamma(1, x);
+        // At 1, mix a unit density equally with f(x) = x / (π (1 + x²)) or x exp(−x).
+        // The derivative of log(1 + f(x)) tends to 1/π or 1, even where 1/x overflows.
+        model.AddLogDensity(Functions.LogAddExp(0, law.LogDensities([1])) - Math.Log(2));
+        var gradient = new double[1];
+        Assert.Equal(-Math.Log(2), model.Compile().Evaluate([1e-310], gradient), 12);
+        Assert.Equal(cauchy ? 1 / Math.PI : 1, gradient[0], 2e-12);
+    }
+
+    [Fact]
+    public void AWeightedSlopeCanFitWhenNeitherIntermediateFits()
+    {
+        // 2^(-1030 - 48 + 1074) = 1/16. The product rounds to zero and the unweighted ratio overflows.
+        var weight = Math.ScaleB(1, -1030);
+        var numerator = Math.ScaleB(1, -48);
+        Assert.Equal(0.0625, VectorKernels.WeightedRatio(weight, numerator, double.Epsilon));
+    }
+
     [Fact]
     public void NegativeBinomialAcceptsExactCountsAndIntervalsTogether()
     {
@@ -76,6 +101,47 @@ public sealed class DistributionIntegrationTests
         model.Observe("events", law, [new CountRange(0), new CountRange(1, 2)]);
         // With mean and precision both one, the masses at zero, one and two are 1/2, 1/4 and 1/8.
         Assert.Equal(Math.Log(0.5 * (0.25 + 0.125)), model.Compile().Evaluate([1], new double[1]), 12);
+    }
+
+    [Fact]
+    public void NegativeBinomialPredictionsKeepTheSameSmallMeanAsTheLikelihood()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(40, 1));
+        var mean = 1 - Functions.Logistic(x);
+        model.Observe("events", new NegativeBinomial(mean, 1), Response.Poisson([1]));
+        model.Outcome("product", new NegativeBinomial(mean * 1, 1), 1);
+
+        // At precision one, P(1) = μ / (1 + μ)². At x = 40, log μ rounds to −40 and its slope to −1.
+        var gradient = new double[1];
+        Assert.Equal(-40 - (0.5 * Math.Log(2 * Math.PI)), model.Compile().Evaluate([40], gradient), 12);
+        Assert.Equal(-1, gradient[0], 12);
+
+        var draws = model.SamplePrior(10, 41, token);
+        var predictions = model.PredictExpectedResponse(draws, token);
+        var direct = predictions["events"].Draws();
+        var product = predictions["product"].Draws();
+        foreach (var (i, logit) in draws["x"].Draws().Index())
+        {
+            var expected = 1 / (1 + Math.Exp(logit));
+            Assert.Equal(expected, direct[i], 1e-14 * expected);
+            // An intervening multiplication uses the rounded probability.
+            Assert.Equal(1 - (1 / (1 + Math.Exp(-logit))), product[i]);
+        }
+    }
+
+    [Fact]
+    public void NegativeBinomialPredictionsSkipUnusedExponentialRows()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var log = model.Parameter("log", new Normal(Expr.Constant([0, 800]), 1e-3), new Dimension("site", 2));
+        var mean = Functions.Exp(log)[0];
+        model.Outcome("next", new NegativeBinomial(mean, 2), 1);
+        var draws = model.SamplePrior(10, 5, token);
+        Assert.Equal(draws["log"].Draws().Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws());
+        Assert.All(model.Simulate(draws, 6, token)["next"].Draws(), value => Assert.True(value >= 0));
     }
 
     [Fact]

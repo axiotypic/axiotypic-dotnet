@@ -13,7 +13,6 @@
 
 open System
 open System.Numerics.Tensors
-open System.Threading.Tasks
 open Axiotypic.Content
 open Axiotypic.DataFrames
 open Axiotypic.Numerics.RandomNumbers
@@ -73,8 +72,8 @@ let model =
     |> build
 let fit = model.Sample(NutsOptions 1446UL)
 
-// The log probability of all the answers of each child. Multiply the probabilities at each ability on a grid, then
-// average the products with the weights of the normal prior.
+// The log probability of all the answers of each child if the words have these values. Multiply the probabilities at each
+// ability on a grid, then average the products with the weights of the normal prior.
 let logProbabilities (slopes: float array) (difficulties: float array) =
     let grid = [| for i in -20 .. 20 -> float i / 4. |]
     let total = log (grid |> Array.sumBy (fun z -> exp (-0.5 * z * z)))
@@ -92,26 +91,6 @@ let logProbabilities (slopes: float array) (difficulties: float array) =
     |> Array.map (fun sum ->
         let largest = Array.max sum
         largest + log (sum |> Array.sumBy (fun x -> exp (x - largest))))
-
-let averageOverAbility () =
-    let slopes = Array.init words.Length (fun j -> fit["discrimination"].Draws j)
-    let difficulties = Array.init words.Length (fun j -> fit["difficulty"].Draws j)
-    let draws = fit.Chains * fit.Draws
-    let scores = Array.zeroCreate<float>(draws * childCount)
-    let score d =
-        let terms = logProbabilities (slopes |> Array.map (Array.item d)) (difficulties |> Array.map (Array.item d))
-        terms.CopyTo(scores, d * childCount)
-    Parallel.For(0, draws, score) |> ignore
-    let shape = [| nativeint fit.Chains; nativeint fit.Draws; nativeint childCount |]
-    PointwiseLogLikelihood.FromValues(
-        fit,
-        "says",
-        LikelihoodKind.Probability,
-        ReadOnlyTensorSpan<float>(ReadOnlySpan<float> scores, ReadOnlySpan<nativeint> shape),
-        ReadOnlySpan<float>(says |> Array.map float),
-        trials = ReadOnlySpan<int>(Array.replicate says.Length 1),
-        groups = ReadOnlySpan<int> child
-    )
 
 // The row of each child and word, or -1 if the child was not asked for the word.
 let rowOf = Array.create (childCount * words.Length) -1
@@ -183,7 +162,10 @@ do
                 Method = "Fitted ability"
                 Score = model.LogLikelihood(fit, "says").ByGroup(ReadOnlySpan<int> child).Loo()
             |}
-            {| Method = "Average over ability"; Score = averageOverAbility().Loo() |}
+            {|
+                Method = "Average over ability"
+                Score = model.LogLikelihood(fit, "says", averageOver = "ability").Loo()
+            |}
         ],
         ContentColumn("Method", _.Method),
         ContentColumn("Log score", _.Score.Elpd, Format = "F1"),

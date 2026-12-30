@@ -9,6 +9,8 @@ Axiotypic.Statistics.Regression.BlockBootstrap.Replicates.get -> System.Collecti
 Axiotypic.Statistics.Regression.BlockBootstrap.Seed.get -> ulong
 Axiotypic.Statistics.Regression.BlockBootstrap.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
 Axiotypic.Statistics.Regression.BlockBootstrap.ToDataFrame() -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+Axiotypic.Statistics.Regression.FittedGroupEffects.HasModeErrors.get -> bool
+Axiotypic.Statistics.Regression.FittedGroupEffects.ModeErrors.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Regression.PlannedTermTest
 Axiotypic.Statistics.Regression.PlannedTermTest.FindSize(double target, int largestSize = 1000000) -> Axiotypic.Statistics.PlannedSize
 Axiotypic.Statistics.Regression.PlannedTermTest.GetPower(int size = 1) -> double

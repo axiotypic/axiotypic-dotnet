@@ -86,7 +86,9 @@ public sealed class ImportField<TSource, T> : ColumnRef, IReaderField where T : 
         return new(_rules, convert, allowScalar: false);
     }
 
-    internal override bool Accepts(IReadOnlySeries series) => _rules.Column.Accepts(series);
+    internal override ColumnRef Destination => _rules.Column;
+
+    internal override bool Accepts(IReadOnlySeries series) => Destination.Accepts(series);
 
     internal FieldInput<TSource, T> CreateInput(int maxFieldLength, int? ordinal = null) => new(new(_rules, ordinal, maxFieldLength), _convert);
 

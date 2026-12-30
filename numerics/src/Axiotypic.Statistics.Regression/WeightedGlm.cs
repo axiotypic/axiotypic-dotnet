@@ -23,7 +23,7 @@ internal sealed record WeightedSolution(double[] Coefficients, double[] Covarian
 /// <summary>Prepares the rows of a model with weights for <see cref="CountSolver"/>, and converts the solution back.</summary>
 internal static class WeightedGlm
 {
-    // The largest adjusted response is at most two to this power. That leaves room for the sum of the weights times the responses.
+    // Leave room for the sum of the weighted responses at the top of the range and for small residuals at the bottom.
     private const int LargestExponent = 900;
 
     // The rows that the solver sees. Their weights are the products of frequency and precision divided by 4^Exponent.
@@ -221,8 +221,9 @@ internal static class WeightedGlm
             largest = Math.Max(largest, Math.Abs(difference));
         }
 
-        // Most responses need no change of unit. It would round the smallest values if the largest is near the end of the range.
-        var unit = largest == 0 ? 0 : Math.Max(0, Math.ILogB(largest) - LargestExponent);
+        // A slope can be of ordinary size even when the response and its predictor are both subnormal.
+        var exponent = largest == 0 ? 0 : Math.ILogB(largest);
+        var unit = exponent - Math.Clamp(exponent, -LargestExponent, LargestExponent);
         for (var k = 0; unit != 0 && k < values.Length; k++)
         {
             values[k] = values[k].Scale(-unit);
@@ -280,8 +281,12 @@ internal static class WeightedGlm
         {
             // A large offset can cancel the center or the predictor, so round only the sum.
             var row = active.Rows[k];
-            var offset = new DoublePair(Math.ScaleB(spec.Regression.OffsetAt(row), -unit));
-            fitted[k] = Math.ScaleB((offset + center + solution.Predictors[k]).High, unit);
+            var offset = spec.Regression.OffsetAt(row);
+            var scaled = Math.ScaleB(offset, -unit);
+            // A tiny adjusted response can result from subtracting two large, equal numbers.
+            fitted[k] = double.IsFinite(scaled)
+                ? Math.ScaleB((new DoublePair(scaled) + center + solution.Predictors[k]).High, unit)
+                : offset + Math.ScaleB((center + solution.Predictors[k]).High, unit);
             if (!double.IsFinite(fitted[k]))
             {
                 throw new OverflowException($"The fitted mean overflowed at row {row}.");
@@ -291,7 +296,9 @@ internal static class WeightedGlm
         var coefficients = new double[solution.Coefficients.Length];
         for (var j = 0; j < coefficients.Length; j++)
         {
-            coefficients[j] = Math.ScaleB((j == 0 ? center + solution.Coefficients[0] : solution.Coefficients[j]).High, unit);
+            // Only an intercept has a center to add back. Its column scale is one.
+            var coefficient = j == 0 ? center + solution.Coefficients[0] : solution.Coefficients[j];
+            coefficients[j] = Math.ScaleB(coefficient.High, unit - solution.ColumnExponents[j]);
             if (!double.IsFinite(coefficients[j]))
             {
                 throw new OverflowException("A coefficient overflowed.");

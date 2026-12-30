@@ -12,11 +12,11 @@ namespace Axiotypic.Statistics.Regression;
 /// <remarks>
 /// Version 1 holds fixed-effect fits. Version 2 adds mixed-effects fits, which <see cref="MixedFitFormat"/> writes and
 /// reads. Version 3 lets a singular one have a Kenward-Roger adjustment. Version 4 names the formula for the covariance of a
-/// mixed one. The fields of a fixed-effect fit are the same in all.
+/// mixed one. Version 5 adds the errors of the group modes. The fields of a fixed-effect fit are the same in all.
 /// </remarks>
 internal static class FitFormat
 {
-    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 4,
+    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 5,
         SavedElementType.Float64, SavedElementType.Int32);
 
     private static readonly string[] s_fields =

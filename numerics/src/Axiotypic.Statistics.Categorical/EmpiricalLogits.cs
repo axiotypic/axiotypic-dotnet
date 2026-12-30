@@ -60,9 +60,21 @@ public static class EmpiricalLogits
                     "model by maximum likelihood, or add a number to every count.", nameof(spec));
             }
 
-            // The ratio of two finite numbers can be too large or too small for a double. Its log and the weight are not.
-            var ratio = successes / failures;
-            response[row] = double.IsNormal(ratio) ? Math.Log(ratio) : Math.Log(successes) - Math.Log(failures);
+            // Near equal counts, log(a / b) = 2 atanh((a - b) / (a + b)). Take the difference before adding
+            // the common count, and halve both terms so the sum cannot overflow.
+            var half = 0.5 * counts.Trials[row];
+            var balance = (counts.Successes[row] - half) / (half + added);
+            if (Math.Abs(balance) <= 0.5)
+            {
+                response[row] = 2 * Math.Atanh(balance);
+            }
+            else
+            {
+                // Near either endpoint the balance can round to ±1, and the odds can overflow or underflow.
+                var ratio = successes / failures;
+                response[row] = double.IsNormal(ratio) ? Math.Log(ratio) : Math.Log(successes) - Math.Log(failures);
+            }
+
             var (smaller, larger) = (Math.Min(successes, failures), Math.Max(successes, failures));
             weights[row] = smaller / (1 + (smaller / larger));
         }
