@@ -8,6 +8,7 @@
     <Compile Include="ClassifierTests.fs" />
     <Compile Include="KMeansTests.fs" />
     <Compile Include="LearningTests.fs" />
+    <Compile Include="MulticlassClassifierTests.fs" />
     <Compile Include="OutcomePermutationTests.fs" />
     <Compile Include="PipelineExchangeTests.fs" />
     <Compile Include="PlanSelectionTests.fs" />

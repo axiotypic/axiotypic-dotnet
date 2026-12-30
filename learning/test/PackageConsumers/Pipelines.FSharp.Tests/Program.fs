@@ -135,8 +135,8 @@ let loadedText = TextPipeline.Load<SparseRidgeRegressionModel> textFile
 if not ((loadedText.Predict newDocuments).AsSpan().SequenceEqual(ReadOnlySpan textPredictions)) then
     failwith "documents: the loaded pipeline differs from the saved one."
 
-// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
-// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+// A classifier, on dense features, after column scales, on documents and alone. The rows mirror each other, so a slope
+// of ln 3 gives the probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
 let rule = LabelRule(positiveLabel = 7., negativeLabel = 2., threshold = 0.7)
 let logistic = Classifiers.Logistic(0.5 / log 3., rule, tolerance = 1e-13)
 let ages = matrix 1 [| -1.; 1. |]
@@ -187,6 +187,20 @@ sparseClassifier
     SparsePipeline.LoadClassifier<LogisticClassificationModel>
     _.PredictProbabilities(sparseAges)
     _.PredictLabels(sparseAges)
+
+// One document has no word and the other has a word twice. The counts 0 and 2 mirror each other around their mean, as
+// the ages do, so the probabilities are 1/4 and 3/4 again.
+let notes = [ ""; newDocuments[0] ]
+
+let textClassifier = TextPipeline.Start(Transforms.CountWords()).Then(logistic).Fit(notes, ReadOnlySpan passed)
+
+textClassifier
+|> checkClassifier
+    "text classifier"
+    textClassifier.Save
+    TextPipeline.LoadClassifier<LogisticClassificationModel>
+    _.PredictProbabilities(notes)
+    _.PredictLabels(notes)
 
 let classifierAlone = logistic.Fit(sparseAges, ReadOnlySpan passed)
 

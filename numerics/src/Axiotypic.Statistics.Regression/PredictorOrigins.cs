@@ -8,11 +8,11 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>Measures predictors from their own origins in a model that has a constant but no intercept term.</summary>
+/// <summary>Measures predictors from their own origins in a model that has a constant.</summary>
 /// <remarks>
 /// A column of ones or one column for each group gives a model a constant. Such a model has the same fitted values if an origin is
 /// subtracted from another column, and only its coefficients change. Without this, columns such as Unix times nearly repeat the
-/// constant, and rounding can move the fitted values by many digits. With an intercept term, the solver does this itself.
+/// constant, and rounding can move the fitted values by many digits.
 /// </remarks>
 internal static class PredictorOrigins
 {
@@ -20,10 +20,14 @@ internal static class PredictorOrigins
     internal static (RegressionSpec Small, RegressionSpec Large)? Subtract(RegressionSpec small, RegressionSpec large)
     {
         // The larger model has every column of the smaller one.
-        return Move(large.Design) is { } moved && HasConstant(small.Design)
-            ? (WithDesign(small, Move(small.Design) ?? small.Design), WithDesign(large, moved))
+        return MoveWithoutIntercept(large.Design) is { } moved && HasConstant(small.Design)
+            ? (WithDesign(small, MoveWithoutIntercept(small.Design) ?? small.Design), WithDesign(large, moved))
             : null;
     }
+
+    // The ordinary regression solver already shifts columns when there is an explicit intercept.
+    private static DesignMatrix? MoveWithoutIntercept(DesignMatrix design) =>
+        design.Schema.Terms[0].Kind == TermKind.Intercept ? null : Move(design, []);
 
     // Measures values within a factor of two of each other from the one nearest zero, so that each
     // difference is exact by Sterbenz's lemma. The regression solver chooses the same origin.
@@ -57,28 +61,37 @@ internal static class PredictorOrigins
         new(design, spec.Response, spec.Link, spec.Offset);
 
     // Returns null if no column moves. A constant column has to stay, because its values would all be 0.
-    private static DesignMatrix? Move(DesignMatrix design)
+    internal static DesignMatrix? Move(DesignMatrix design, Span<double> origins)
     {
-        if (design.Schema.Terms[0].Kind == TermKind.Intercept)
-        {
-            return null;
-        }
-
         var (n, p) = (design.RowCount, design.ColumnCount);
-        var values = new double[checked(n * p)];
+        double[]? values = null;
         var column = new double[n];
-        var moves = false;
         for (var j = 0; j < p; j++)
         {
             CopyColumn(design, j, column);
-            moves |= !IsConstant(column) && Shift(column);
+            if (IsConstant(column) || !Shift(column))
+            {
+                continue;
+            }
+
+            if (values is null)
+            {
+                values = new double[checked(n * p)];
+                design.AsTensorSpan().FlattenTo(values);
+            }
+
+            if (!origins.IsEmpty)
+            {
+                origins[j] = design[0, j] - column[0];
+            }
+
             for (var i = 0; i < n; i++)
             {
                 values[i * p + j] = column[i];
             }
         }
 
-        return moves ? new DesignMatrix(design.Schema, n, values, []) : null;
+        return values is null ? null : new DesignMatrix(design.Schema, n, values, []);
     }
 
     // Looks for whole-number weights that make the columns add up to exactly 1. Only columns that stay in place can count. The

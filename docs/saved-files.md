@@ -1114,6 +1114,9 @@ repeated or out of order, and any list of words or numbers whose length is not `
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
 that a prediction needs. `minDocuments` only decides which words are in the list, so the file leaves it out.
 
+**Chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) from
+documents, call `Save` on the selection. The file has this format, and its `labelRule` is the chosen rule.
+
 **Why a separate format.** Version 0.26.0 of `Axiotypic.MachineLearning` reads version 1 of `axiotypic.text-pipeline` and
 of `axiotypic.binary-classifier`. New steps in either would have needed a new version. Version 0.26.0 could then have
 read no new file of that format.
