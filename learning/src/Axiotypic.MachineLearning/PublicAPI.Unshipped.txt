@@ -1,4 +1,15 @@
 #nullable enable
+Axiotypic.MachineLearning.FittedPrincipalComponents
+Axiotypic.MachineLearning.FittedPrincipalComponents.ComponentCount.get -> int
+Axiotypic.MachineLearning.FittedPrincipalComponents.ExplainedVariances.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.FittedPrincipalComponents.FeatureCount.get -> int
+Axiotypic.MachineLearning.FittedPrincipalComponents.GetAxis(int component) -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.FittedPrincipalComponents.Means.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.FittedPrincipalComponents.Rank.get -> int
+Axiotypic.MachineLearning.FittedPrincipalComponents.Reconstruct(System.Numerics.Tensors.Tensor<double>! components) -> System.Numerics.Tensors.Tensor<double>!
+Axiotypic.MachineLearning.FittedPrincipalComponents.TotalVariance.get -> double
+Axiotypic.MachineLearning.FittedPrincipalComponents.Transform(System.Numerics.Tensors.Tensor<double>! features) -> System.Numerics.Tensors.Tensor<double>!
+Axiotypic.MachineLearning.FittedPrincipalComponents.TransformInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.LabelRule.get -> Axiotypic.MachineLearning.LabelRule!
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Model.get -> TModel
@@ -10,9 +21,14 @@ Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictProbab
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictProbabilitiesInto(System.Collections.Generic.IReadOnlyList<string!>! documents, System.Span<double> destination) -> void
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Scaler.get -> Axiotypic.MachineLearning.FittedSparseScaler?
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.WordCounter.get -> Axiotypic.MachineLearning.FittedWordCounter!
+Axiotypic.MachineLearning.PrincipalComponents
+Axiotypic.MachineLearning.PrincipalComponents.ComponentCount.get -> int
+Axiotypic.MachineLearning.PrincipalComponents.Fit(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedPrincipalComponents!
+Axiotypic.MachineLearning.PrincipalComponents.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedPrincipalComponents!
 Axiotypic.MachineLearning.TextClassificationPipeline<TModel>
 Axiotypic.MachineLearning.TextClassificationPipeline<TModel>.Fit(System.Collections.Generic.IReadOnlyList<string!>! documents, System.ReadOnlySpan<double> targets, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
 Axiotypic.MachineLearning.TextClassificationPipeline<TModel>.LabelRule.get -> Axiotypic.MachineLearning.LabelRule!
 static Axiotypic.MachineLearning.ClassificationPipelineExtensions.Then<TModel>(this Axiotypic.MachineLearning.TextPipeline! pipeline, Axiotypic.MachineLearning.ISparseBinaryClassifier<TModel>! classifier) -> Axiotypic.MachineLearning.TextClassificationPipeline<TModel>!
+static Axiotypic.MachineLearning.Transforms.PrincipalComponents(int count) -> Axiotypic.MachineLearning.PrincipalComponents!
 static Axiotypic.MachineLearning.Validation.CrossValidate<TModel>(Axiotypic.MachineLearning.TextClassificationPipeline<TModel>! classifier, Axiotypic.MachineLearning.ValidationScores! scores, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>!
 static Axiotypic.MachineLearning.Validation.CrossValidateRepeated<TModel>(Axiotypic.MachineLearning.TextClassificationPipeline<TModel>! classifier, Axiotypic.MachineLearning.ValidationScores! scores, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.SplitSequence! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.RepeatedValidationResult<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>!

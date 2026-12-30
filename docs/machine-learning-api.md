@@ -310,6 +310,29 @@ of the exact fit. Two rules keep that fast and sparse:
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
 
+### Principal components
+
+Let `C` be the `n` by `p` training matrix minus its column means, and take its thin SVD, `C = UΣVᵀ`. The axes are the
+first rows of `Vᵀ`, and the variance along axis `k` is `σₖ²/n`. The divisor is `n`, so the variances of standardized
+columns add up to the number of columns that vary. The SVD avoids the covariance matrix `CᵀC/n`, whose rounding hides
+variances below about 10⁻¹⁶ of the largest.
+
+* **Centers.** Keep the rounding remainder of each mean, as standardization does. Subtract both parts from training rows
+  and new rows.
+* **Limits.** The centered rows add up to zero, so at most `min(p, n − 1)` directions have any variance. Reject a larger
+  count.
+* **Rank.** Count the singular values above `max(n, p) × 2⁻⁵² × σ₁`, the default of `SvdFactorization`. Reject a count
+  above the rank. Any direction at right angles to the others would fit as well as the next one, so rounding would
+  choose the axis. Do not return fewer components than the caller asked for, because the next step expects that number of
+  columns.
+* **Signs.** Make the largest entry of each axis positive. Entries within a relative 10⁻⁸ of the largest count as tied,
+  and the first of them decides. Without that rule, rounding could flip an axis such as `(1, −1)/√2`.
+* **Range.** Reject a kept variance that is not a normal double. If a step of a projection or reconstruction overflows,
+  repeat the row in units of 2⁶⁴. Throw only if the result itself does not fit.
+
+The fit has no row weights and does not scale the new columns to equal variance. The decomposition takes no cancellation
+token, so a fit checks its token before and after it.
+
 ## Named data
 
 The [data frame design](data-frames.md#fit-a-recipe-on-training-rows) shows how to combine these rules in C# and F#.
@@ -1049,7 +1072,7 @@ Each addition needs something that ridge does not.
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
-| PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
+| PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). Next, add a pipeline step that each fold fits and a saved pipeline keeps. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
 | Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
