@@ -15,9 +15,9 @@ open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.Sampling
 open Xunit
 
-type private Cell = { Id: string; Group: string; Age: float; Successes: int; Trials: int }
+type internal Cell = { Id: string; Group: string; Age: float; Successes: int; Trials: int }
 
-let private observed replication =
+let internal observed replication =
     let groups = if replication then [| "C"; "B"; "A" |] else [| "A"; "B"; "C" |]
     let ages = if replication then [| 10.; 12.; 14. |] else [| 8.; 10.; 12. |]
     let first = [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |]
@@ -56,7 +56,7 @@ let private check (ages: float list, trials: int) (rows: Cell array) =
 
     if pending.Count <> 0 then invalidOp "Missing cell"
 
-let private frame (rows: Cell array) =
+let internal frame (rows: Cell array) =
     let data = DataFrame()
     data.Add(Series.Create(Array.map (fun c -> c.Id) rows, name = "cell"))
     data.Add(Series.Create(Array.map (fun c -> c.Group) rows, name = "group"))
@@ -78,7 +78,7 @@ let private bind grid rows =
     let design = spec.Design.Schema.Transform(profiles)
     spec, Contrast.Difference(design, 0, 1, "B-A-at-12")
 
-let private reference key =
+let internal reference key =
     let path = Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "replication.csv")
     let row = File.ReadAllLines(path) |> Array.map (fun s -> s.Split(',')) |> Array.find (fun r -> r[0] = key)
     row[1..] |> Array.map (fun s -> Double.Parse(s, CultureInfo.InvariantCulture))

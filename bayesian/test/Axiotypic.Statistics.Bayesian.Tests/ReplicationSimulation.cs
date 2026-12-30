@@ -125,7 +125,7 @@ internal static class ReplicationSimulation
             Math.Round(Math.Min(fit.Values[1], 1 - fit.Values[1]) * DrawCount) < 5 ? "Insufficient event information" : null;
     }
 
-    internal static Repeat Run(Pair pair, Func<Model, NutsOptions, Posterior> sample)
+    internal static Repeat Run(Pair pair, Func<Model, NutsOptions, Posterior> sample, string quantity = "theta")
     {
         (Fit Record, double[] Values) Collect(bool replication, ulong seed)
         {
@@ -133,7 +133,7 @@ internal static class ReplicationSimulation
             {
                 var result = Analyze(replication, seed, replication ? pair.Original : null, sample);
                 var draws = result.Draws ?? throw new InvalidOperationException(result.Reason);
-                var theta = draws["theta"];
+                var theta = draws[quantity];
                 double[] values = [theta.Summary().Mean, theta.Probability(t => t > 0),
                     theta.Quantile(0.025), theta.Quantile(0.975)];
                 var valid = draws.Seed == seed && draws.Chains == 4 && draws.Draws == 2000 && draws.Options.Warmup == 1000;

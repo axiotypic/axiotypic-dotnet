@@ -5,6 +5,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Plans;
+using Axiotypic.Statistics.Regression;
 using static Axiotypic.Statistics.Bayesian.ReplicationFixture;
 using static Axiotypic.Statistics.Bayesian.ReplicationSimulation;
 
@@ -130,25 +133,16 @@ public sealed class ReplicationSimulationTests
         Assert.False(Disjoint([schedule[1], .. schedule[1..]]));
         Assert.False(Disjoint([new(OriginalSeed, 10001), .. schedule[1..]]));
 
-        var diagnostic = new ElementSummary("theta", 1, 1, -1, 3, 1000, 1)
-        {
-            RankNormalizedRHat = 1,
-            BulkEffectiveSampleSize = 1000,
-            TailEffectiveSampleSize = 900
-        };
-        Fit Healthy(ulong seed) => new(seed, [1, 0.9, -1, 3], 0, 0, [1, 1, 1, 1],
-            [.. Enumerable.Repeat(diagnostic, 7)], null);
         var fit = Healthy(10000);
         Assert.Null(Problem(fit));
         Assert.NotNull(Problem(fit with { Divergences = 1 }));
         Assert.NotNull(Problem(fit with { Values = [1, 7999d / 8000, -1, 3] }));
         Assert.NotNull(Problem(fit with { Values = [1, 1, -1, 3] }));
         Assert.NotNull(Problem(fit with { Values = [double.NaN, 0.9, -1, 3] }));
-        var poorTail = diagnostic with { TailEffectiveSampleSize = 2 };
+        var poorTail = s_diagnostic with { TailEffectiveSampleSize = 2 };
         Assert.NotNull(Problem(fit with { Diagnostics = [poorTail, .. fit.Diagnostics[1..]] }));
 
-        var runs = schedule.Select(p =>
-            new Repeat(Healthy(p.Original), Healthy(p.Replication), [0, 0.5, -2, 2], null)).ToArray();
+        var runs = HealthyRuns();
         Assert.Equal("Unresolved", Screen(runs)[1].Decision);
         runs[17] = Run(schedule[17], (_, _) => throw new InvalidOperationException("Failed chain"));
         Assert.Equal(Repeats, runs.Length);
@@ -157,6 +151,18 @@ public sealed class ReplicationSimulationTests
         Assert.Equal("Unresolved", Decision(Screen(runs)));
         Assert.Empty(Screen(runs[..^1]));
     }
+
+    private static readonly ElementSummary s_diagnostic = new("theta", 1, 1, -1, 3, 1000, 1)
+    {
+        RankNormalizedRHat = 1,
+        BulkEffectiveSampleSize = 1000,
+        TailEffectiveSampleSize = 900
+    };
+
+    private static Fit Healthy(ulong seed) => new(seed, [1, 0.9, -1, 3], 0, 0, [1, 1, 1, 1], [.. Enumerable.Repeat(s_diagnostic, 7)], null);
+
+    private static Repeat[] HealthyRuns() =>
+        [.. Schedule().Select(p => new Repeat(Healthy(p.Original), Healthy(p.Replication), [0, 0.5, -2, 2], null))];
 
     private static string Decision(CheckResult[] checks) =>
         checks.Length != 12 || checks.Any(c => c.Decision == "Unresolved") ? "Unresolved" :
@@ -171,10 +177,138 @@ public sealed class ReplicationSimulationTests
         var repeats = schedule.Select(pair => Run(pair, Sample)).ToArray();
         var checks = Screen(repeats);
         var decision = Decision(checks);
-        var report = new { Alpha, Critical, Schedule = schedule, Repeats = repeats, Checks = checks, Decision = decision };
-        var path = Path.Combine(AppContext.BaseDirectory, "replication-release.json");
+        SaveReport("replication-release.json", new { Alpha, Critical, Schedule = schedule, Repeats = repeats, Checks = checks, Decision = decision });
+        Assert.Equal("Pass", decision);
+    }
+
+    /// <summary>
+    /// The same pairs, checks and limits for the two methods of an analysis plan. Every record and every set of draws is
+    /// saved and loaded again before anything reads it.
+    /// </summary>
+    [Fact(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
+    public void TheMethodsOfAnAnalysisPlanAgainstContinuousReferences()
+    {
+        var schedule = Schedule();
+        Assert.True(Disjoint(schedule));
+        var plan = Plan(CoefficientPrior.IndependentNormal(0, 1), new() { Chains = 4, Warmup = 1000, Draws = 2000 });
+        var records = new Dictionary<ulong, RunRecord>();
+        var draws = new Dictionary<ulong, Posterior>();
+        var repeats = schedule.Select(pair => Run(pair, (_, options) => SampleStudy(plan, pair, options.Seed, records, draws), Estimands)).ToArray();
+        var checks = Screen(repeats);
+        var decision = Decision(checks);
+
+        // A pair without a change keeps its reasons, so the report says which seeds have none.
+        var comparisons = schedule.Select(pair => (
+            Wald: FrequentistComparison.Independent(records[pair.Original], records[pair.Replication], ReplicationStudy.Wald, ReplicationStudy.Effect),
+            Nuts: BayesianComparison.Independent(records[pair.Original], draws.GetValueOrDefault(pair.Original), records[pair.Replication],
+                draws.GetValueOrDefault(pair.Replication), ReplicationStudy.Nuts, ReplicationStudy.Effect))).ToArray();
+        SaveReport("replication-plan-release.json", new
+        {
+            Alpha,
+            Critical,
+            Schedule = schedule,
+            Repeats = repeats,
+            Changes = comparisons.Select(item => new { Values = Values(item.Nuts.Change), Issues = item.Nuts.Issues.Select(issue => issue.ToString()) }),
+            Checks = checks,
+            Decision = decision,
+        });
+        Assert.Equal("Pass", decision);
+
+        var wald = Reference("wald");
+        foreach (var (repeat, pair, comparison) in repeats.Zip(schedule, comparisons))
+        {
+            // The harness and the library each have their own way to find a quantile of all pairs of draws.
+            Close(repeat.Original.Values, Values(comparison.Nuts.OriginalEffect));
+            Close(repeat.Replication.Values, Values(comparison.Nuts.ReplicationEffect));
+            Close(repeat.Change, Values(comparison.Nuts.Change));
+
+            // The Wald method draws no random numbers, so each pair gives the change from R.
+            var change = comparison.Wald.Change!;
+            Assert.Equal([wald[8], wald[10], wald[11]], [change.Estimate, change.Lower, change.Upper], (x, y) => Math.Abs(x - y) <= 1e-7);
+
+            void Close(double[] expected, double[] actual) => Assert.Equal(expected, actual, (x, y) => Math.Abs(x - y) <= 1e-12);
+        }
+
+        static double[] Values(ReportedEffect? effect) => effect is not null && effect.Details.TryGetNumber("probabilityPositive", out var positive)
+            ? [effect.Estimate, positive, effect.Lower, effect.Upper] : [];
+    }
+
+    [Fact]
+    public void AFitThatFailsStaysInItsRecordAndLeavesTheScreenWithoutAResult()
+    {
+        // The square of the distance from this prior mean is too large for a double, so no chain finds a start.
+        var pair = Schedule()[17];
+        var records = new Dictionary<ulong, RunRecord>();
+        var plan = Plan(CoefficientPrior.IndependentNormal(1e200, 1), new() { Warmup = 10, Draws = 10 });
+        var repeat = Run(pair, (_, options) => SampleStudy(plan, pair, options.Seed, records, []), Estimands);
+        foreach (var (seed, fit) in new[] { (pair.Original, repeat.Original), (pair.Replication, repeat.Replication) })
+        {
+            var record = records[seed];
+            Assert.Equal((RunStatus.Partial, seed), (record.Status, record.Request.Seed));
+            var outcome = record.Outcomes.Single(outcome => outcome.MethodId == ReplicationStudy.Nuts);
+            Assert.Equal(MethodStatus.Failed, outcome.Status);
+            Assert.Equal(seed, fit.Seed);
+            Assert.Contains(outcome.Reason!, fit.Failure, StringComparison.Ordinal);
+        }
+
+        var comparison = BayesianComparison.Independent(records[pair.Original], null, records[pair.Replication], null, ReplicationStudy.Nuts, ReplicationStudy.Effect);
+        Assert.Null(comparison.Change);
+        Assert.Equal([RunIssueCode.EstimateUnavailable, RunIssueCode.EstimateUnavailable], comparison.Issues.Select(issue => issue.Code));
+        Assert.Empty(repeat.Change);
+        Assert.NotNull(repeat.Failure);
+
+        // The other 31 pairs are good. One failure still leaves the screen without a check.
+        var runs = HealthyRuns();
+        Assert.Equal(12, Screen(runs).Length);
+        runs[17] = repeat;
+        Assert.Empty(Screen(runs));
+    }
+
+    private const string Estimands = "estimands";
+
+    private static AnalysisPlan Plan(CoefficientPrior prior, NutsRecipe recipe) =>
+        AnalysisPlan.Create("task-success", ReplicationStudy.Formula(Center.At(10)))
+            .WithUnit("age", "year")
+            .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+            .WithEstimand(Estimand.LogOddsRatio(ReplicationStudy.Effect, ReplicationStudy.At(12, "B"), ReplicationStudy.At(12, "A")))
+            .WithMethod(WaldLogit.Plan(ReplicationStudy.Wald, new CountFitOptions { MaxIterations = 50, Tolerance = 1e-9 }, 0.95, ReplicationStudy.Effect))
+            .WithMethod(BayesianLogit.Plan(ReplicationStudy.Nuts, prior, recipe, 0.95, ReplicationStudy.Effect));
+
+    /// <summary>Runs both methods on one study of a pair, and keeps the record even if the sampler fails.</summary>
+    private static Posterior SampleStudy(AnalysisPlan plan, Pair pair, ulong seed, Dictionary<ulong, RunRecord> records, Dictionary<ulong, Posterior> draws)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var isReplication = seed == pair.Replication;
+        var request = isReplication ? RunRequest.Replicate(records[pair.Original], seed, "Synthetic studies with separate trials") : RunRequest.Original(seed);
+        var (cells, grid) = isReplication ? (ReplicationStudy.Replication, ReplicationStudy.ReplicationRequest.ExpectedGrid!)
+            : (ReplicationStudy.Original, ReplicationStudy.OriginalRequest.ExpectedGrid!);
+        var bound = plan.Bind(ReplicationStudy.Data(cells, isReplication ? "replication" : "original"), request.WithExpectedGrid(grid));
+        var run = bound.StartRun();
+        run.Record(WaldLogit.Run(bound, ReplicationStudy.Wald, token).Outcome);
+        var sampled = BayesianLogit.Run(bound, ReplicationStudy.Nuts, cancellationToken: token);
+        run.Record(sampled.Outcome);
+        using var record = new MemoryStream();
+        run.Finish().Save(record);
+        record.Position = 0;
+        records.Add(seed, RunRecord.Load(record));
+        if (sampled.Posterior is null)
+        {
+            throw new InvalidOperationException(sampled.Outcome.Reason);
+        }
+
+        using var file = new MemoryStream();
+        sampled.Posterior.Save(file);
+        file.Position = 0;
+        var loaded = ParameterDraws.Load<Posterior>(file);
+        draws.Add(seed, loaded);
+        return loaded;
+    }
+
+    private static void SaveReport(string name, object report)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, name);
         File.WriteAllText(path, JsonSerializer.Serialize(report, s_reportOptions));
         TestContext.Current.TestOutputHelper?.WriteLine(path);
-        Assert.Equal("Pass", decision);
     }
 }

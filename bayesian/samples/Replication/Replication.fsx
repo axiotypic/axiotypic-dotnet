@@ -142,6 +142,8 @@ let replay folder study (record: RunRecord) =
 
         [ $"The rows of the {study} do not fit its record." ]
     else
+        // The plan refuses a study with a missing value, a missing cell or another number of trials.
+        page.WriteLine "The rows fill the grid of the study. None is left out."
         let again, _ = fit (record.Plan.Bind(data, request))
 
         [
@@ -189,6 +191,14 @@ let verify folder =
     for study, record in [ "original", original; "replication", replication ] do
         page.WriteHeading(1, RichText.FromString study)
         page.WriteLine $"{record.RowCount} rows, seed {record.Request.Seed}, {record.Status}"
+
+        // A file from another run can have this name, so look at the record first.
+        let draws =
+            if not (record.MethodSucceeded nuts) then "none"
+            elif File.Exists(Path.Combine(folder, study + ".posterior")) then study + ".posterior"
+            else "missing"
+
+        page.WriteLine $"Rows: {study}.csv. Draws: {draws}."
         problems.AddRange(replay folder study record)
 
     let frequentist = FrequentistComparison.Independent(original, replication, wald, effect)

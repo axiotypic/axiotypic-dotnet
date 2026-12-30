@@ -16,6 +16,8 @@ using Axiotypic.Statistics.Regression;
 const string Effect = "B-A-at-12";
 const string Wald = "wald";
 const string Nuts = "nuts";
+const string NoDraws = "none";
+const string MissingDraws = "missing";
 
 // The tests put the bundle beside the published program. In a checkout it is beside this source file.
 var supplied = Path.Combine(AppContext.BaseDirectory, "bundle");
@@ -121,6 +123,7 @@ int Verify(string folder)
     {
         page.WriteHeading(1, study);
         page.WriteLine($"{record.RowCount} rows, seed {record.Request.Seed}, {record.Status}");
+        page.WriteLine($"Rows: {study}.csv. Draws: {FindDraws(folder, study, record)}.");
         Replay(folder, study, record, problems);
         effects.AddRange(record.Outcomes.Where(outcome => outcome.Status == MethodStatus.Succeeded)
             .Select(outcome => new EffectRow(study, outcome.MethodId, record.Effect(outcome.MethodId, Effect))));
@@ -189,6 +192,8 @@ void Replay(string folder, string study, RunRecord record, List<string> problems
         return;
     }
 
+    // The plan refuses a study with a missing value, a missing cell or another number of trials.
+    page.WriteLine("The rows fill the grid of the study. None is left out.");
     var (replay, _) = Fit(record.Plan.Bind(data, request));
     foreach (var outcome in record.Outcomes)
     {
@@ -258,14 +263,17 @@ static RunRecord LoadRecord(string folder, string study)
 
 static Posterior? LoadDraws(string folder, string study, RunRecord record)
 {
-    var path = Path.Combine(folder, study + ".posterior");
-    if (!record.MethodSucceeded(Nuts) || !File.Exists(path))
+    if (FindDraws(folder, study, record) is NoDraws or MissingDraws)
     {
         return null;
     }
 
-    using var file = File.OpenRead(path);
+    using var file = File.OpenRead(Path.Combine(folder, study + ".posterior"));
     return ParameterDraws.Load<Posterior>(file);
 }
+
+// Gets the name of the file of draws, or says why there is none to read.
+static string FindDraws(string folder, string study, RunRecord record) => !record.MethodSucceeded(Nuts) ? NoDraws
+    : File.Exists(Path.Combine(folder, study + ".posterior")) ? study + ".posterior" : MissingDraws;
 
 internal sealed record EffectRow(string Study, string Method, ReportedEffect Effect);

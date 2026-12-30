@@ -10,6 +10,7 @@ public sealed class ReplicationSampleTests
 {
     private const string CSharp = "Replication.cs";
     private const string FSharp = "Replication.fsx";
+    private const string Filled = "The rows fill the grid of the study. None is left out.";
 
     private static readonly string[] s_firstStudy = ["study.plan.json", "original.csv", "original.run", "original.posterior"];
 
@@ -22,6 +23,16 @@ public sealed class ReplicationSampleTests
         Assert.Equal(lines, await SampleProgram.OutputAsync(FSharp));
         Assert.Equal("Verified.", lines[^1]);
         AssertEstimates(lines);
+
+        // The rest of the report, which the other tests change one part at a time.
+        Assert.Contains("9 rows, seed 4101, Succeeded", lines);
+        Assert.Contains("9 rows, seed 9203, Succeeded", lines);
+        Assert.Contains("Rows: original.csv. Draws: original.posterior.", lines);
+        Assert.Contains("Rows: replication.csv. Draws: replication.posterior.", lines);
+        Assert.Equal(2, lines.Count(line => line == Filled));
+        Assert.Equal(2, lines.Count(line => line == "nuts sampling check: passed"));
+        Assert.Contains("Differences between the plans: 0", lines);
+        Assert.Contains("Why the studies are independent: Synthetic studies with separate trials in each cell", lines);
     }
 
     [Theory]
@@ -70,6 +81,7 @@ public sealed class ReplicationSampleTests
         var lines = await SucceedAsync(second, "verify", folder);
         Assert.Equal(lines, await SucceedAsync(first, "verify", folder));
         Assert.Contains("nuts: Blocked, repeated", lines);
+        Assert.Contains("Rows: replication.csv. Draws: none.", lines);
         Assert.Equal(["1.239", "1.136", "-0.103"], Rows(lines, "wald").Select(row => row[2]));
         Assert.Equal("original", Assert.Single(Rows(lines, "nuts"))[0]);
         Assert.Contains(lines, line => line.StartsWith("nuts, StreamOverlap: ", StringComparison.Ordinal));
@@ -124,6 +136,8 @@ public sealed class ReplicationSampleTests
         Assert.Equal(1, result.ExitCode);
         var lines = result.StandardOutput.Split('\n');
         Assert.Contains(expected, lines);
+        Assert.Equal(change == "missing", lines.Contains("Rows: replication.csv. Draws: missing."));
+        Assert.Equal(change is "rows" or "record" ? 1 : 2, lines.Count(line => line == Filled));
         Assert.Equal("Not verified.", lines[^1]);
     });
 

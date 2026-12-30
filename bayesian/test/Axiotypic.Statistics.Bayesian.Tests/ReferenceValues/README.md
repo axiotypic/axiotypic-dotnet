@@ -776,6 +776,19 @@ Freeze these checks before sampling.
   of (0.9, 0.8) and (1.02, 0.375), their analytic difference and a shifted lognormal tail check. These checks
   exercise a rare event and skewed quantiles. They cannot establish absence of bias in the fitted sampler.
 
+Run the same pairs through the two methods of an [analysis plan](../../../Analysis-plans.md).
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj -c Release --explicit on \
+  --filter-method Axiotypic.Statistics.Bayesian.ReplicationSimulationTests.TheMethodsOfAnAnalysisPlanAgainstContinuousReferences
+```
+
+It saves and reloads each record and each set of draws before it compares the two studies, and it has the same checks and
+limits. It also needs each change to agree with the calculation above within 1e-12, and the Wald change with R within
+1e-7. A pair without a change keeps its reasons in `replication-plan-release.json`. With the same seed, both tests get the
+same draws. The second test says that the methods, the files and the comparison keep the result. It is no further evidence
+about the sampler.
+
 ### Measured baseline
 
 On Windows x64, R and stats 4.6.2 reproduced all 48 values within 1.04e-13. The main grid gave 0.879621553 for the
