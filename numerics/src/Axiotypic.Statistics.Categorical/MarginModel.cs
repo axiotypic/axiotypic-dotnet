@@ -14,25 +14,39 @@ internal sealed class MarginModel
 {
     private readonly MarginProblem _problem;
     private readonly TableAxis[] _axes;
+    private readonly bool _isComplete;
     private readonly double _signedTerms;
     private readonly int _largestMargin;
 
     /// <summary>Counts the terms of the model: every subset of the axes of a margin.</summary>
+    /// <remarks>
+    /// The possible cells can be every combination of some levels, such as a table without one column. The model is then that
+    /// of a complete table with only those levels, so the other levels count for nothing here.
+    /// </remarks>
     internal MarginModel(MarginProblem problem)
     {
         _problem = problem;
         // An axis with one level adds nothing. The others have at least two, so an array of cells has fewer than 31 of them.
         _axes = [.. problem.Axes.Where(axis => axis.LevelCount > 1)];
+        var levels = CountPossibleLevels();
+        _isComplete = problem.PossibleCells > 0 && levels.Aggregate(1L, (cells, count) => cells * count) == problem.PossibleCells;
+        if (!_isComplete)
+            levels = [.. _axes.Select(axis => axis.LevelCount)];
         var terms = new HashSet<uint>();
         foreach (var margin in problem.Margins)
         {
-            _largestMargin = Math.Max(_largestMargin, margin.Counts.Length);
-            uint axes = 0;
+            var (size, axes) = (1, 0u);
             for (var i = 0; i < _axes.Length; i++)
             {
-                if (margin.Axes.Any(axis => axis.Name == _axes[i].Name))
+                if (!margin.Axes.Any(axis => axis.Name == _axes[i].Name))
+                    continue;
+
+                size *= levels[i];
+                if (levels[i] > 1)
                     axes |= 1u << i;
             }
+
+            _largestMargin = Math.Max(_largestMargin, size);
 
             // A margin has at least as many totals as subsets, so this takes no longer than reading it.
             for (var term = axes; ; term = (term - 1) & axes)
@@ -49,7 +63,7 @@ internal sealed class MarginModel
             for (var i = 0; i < _axes.Length; i++)
             {
                 if ((term & (1u << i)) != 0)
-                    width *= _axes[i].LevelCount - 1;
+                    width *= levels[i] - 1;
             }
 
             ColumnCount += width;
@@ -57,10 +71,9 @@ internal sealed class MarginModel
         }
     }
 
-    /// <summary>Gets the number of design columns, which is the rank if every cell is possible.</summary>
+    /// <summary>Gets the number of design columns. It is the rank if the possible cells are every combination of some levels.
+    /// </summary>
     internal int ColumnCount { get; }
-
-    private bool IsComplete => _problem.PossibleCells == _problem.Support.Length;
 
     /// <summary>Estimates the bytes of the buffers for a fit, or null if a required array cannot be indexed.</summary>
     internal long? EstimateBytes()
@@ -73,7 +86,7 @@ internal sealed class MarginModel
         // of their totals, and flags for the checks.
         var bytes = (sizeof(double) * ((2 * rows) + cells + (3 * totals))) + (sizeof(int) * rows * (1L + _problem.Margins.Count))
             + rows + (2 * totals);
-        if (IsComplete || rows == 0)
+        if (_isComplete || rows == 0)
             return bytes;
 
         return bytes + TableWorkspace.Estimate(_problem.Support.Length, _problem.PossibleCells, ColumnCount, _axes.Length);
@@ -81,7 +94,7 @@ internal sealed class MarginModel
 
     /// <summary>Finds the number of independent parameters.</summary>
     internal int FindRank(CancellationToken cancellationToken) =>
-        IsComplete ? ColumnCount : FindBasis(cancellationToken).ColumnRank.Rank;
+        _isComplete ? ColumnCount : FindBasis(cancellationToken).ColumnRank.Rank;
 
     /// <summary>Finds the rank and how strongly an error in a margin can change a cell.</summary>
     /// <returns>
@@ -90,13 +103,13 @@ internal sealed class MarginModel
     /// </returns>
     internal (int Rank, double Correction) Solve(CancellationToken cancellationToken)
     {
-        if (IsComplete)
+        if (_isComplete)
         {
             // Let z be a table with the errors as its margins. Its projection on the model has the same margins. In a complete
             // table of N cells the projection is a sum over the terms T and the subsets U of T, with alternating signs, of the
             // average of z over the cells that share the levels of U. That average is a sum of at most M errors divided by N,
-            // where M is the size of the largest margin.
-            return (ColumnCount, _signedTerms * _largestMargin / _problem.Support.Length);
+            // where M is the size of the largest margin. Count only the levels that have a possible cell in N and M.
+            return (ColumnCount, _signedTerms * _largestMargin / _problem.PossibleCells);
         }
 
         var basis = FindBasis(cancellationToken);
@@ -111,6 +124,29 @@ internal sealed class MarginModel
         var singular = SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(values, [rows, rank]));
         cancellationToken.ThrowIfCancellationRequested();
         return (rank, Math.Sqrt(rank) * _largestMargin / TensorPrimitives.Min<double>(singular));
+    }
+
+    // Counts the levels of each axis that have a possible cell.
+    private int[] CountPossibleLevels()
+    {
+        if (_problem.PossibleCells == _problem.Support.Length)
+            return [.. _axes.Select(axis => axis.LevelCount)];
+
+        var seen = _axes.Select(axis => new bool[axis.LevelCount]).ToArray();
+        for (var cell = 0; cell < _problem.Support.Length; cell++)
+        {
+            if (!_problem.Support[cell])
+                continue;
+
+            var rest = cell;
+            for (var i = seen.Length - 1; i >= 0; i--)
+            {
+                (rest, var level) = Math.DivRem(rest, seen[i].Length);
+                seen[i][level] = true;
+            }
+        }
+
+        return [.. seen.Select(levels => levels.Count(isPossible => isPossible))];
     }
 
     private TableBasis FindBasis(CancellationToken cancellationToken)

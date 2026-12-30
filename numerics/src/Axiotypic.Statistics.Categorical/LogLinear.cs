@@ -83,9 +83,35 @@ public static class LogLinear
             return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, total);
 
         var nominal = FindBasis(spec, options, cancellationToken);
-        var result = FitActive(face, options, total.Value, cancellationToken);
+        var basis = FindBasis(face, options, cancellationToken);
+        if (!RanksMatch(nominal, basis, support, out var cell, cancellationToken))
+            return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, total, basis, cell: cell);
+
+        var result = FitBasis(basis, options, total.Value, cancellationToken);
         return result is TableFitResult.Regular { Fit: var fit }
             ? new TableFitResult.Extended(new ExtendedTableFit(nominal, support, fit)) : result;
+    }
+
+    // The proof has weights for the columns that give zero in every supported cell and a positive number in every forced zero.
+    // So the rank must fall, and the supported cells determine their own log means but not that of a forced zero. A rank
+    // tolerance that is too large can break this, even if the fitted counts are right.
+    private static bool RanksMatch(TableBasis nominal, TableBasis face, SupportResult.Found support, out int? conflict,
+        CancellationToken cancellationToken)
+    {
+        conflict = null;
+        foreach (var cell in nominal.Design.Spec.Sample.ActiveCells)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var mean = nominal.Contrast([cell], [1]);
+            var isDetermined = face.ColumnRank.IsEstimable(Contrast.Linear(face.ColumnRank.Schema, mean.RowSpan(0)));
+            if (nominal.ColumnRank.IsEstimable(mean) && isDetermined == (support.Cells[cell] == CellSupport.Supported))
+                continue;
+
+            conflict = cell;
+            return false;
+        }
+
+        return face.ColumnRank.Rank < nominal.ColumnRank.Rank;
     }
 
     private static TableBasis FindBasis(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken)
@@ -98,11 +124,14 @@ public static class LogLinear
     }
 
     private static TableFitResult FitActive(LogLinearSpec spec, LogLinearOptions options, long bytes,
+        CancellationToken cancellationToken) =>
+        FitBasis(FindBasis(spec, options, cancellationToken), options, bytes, cancellationToken);
+
+    private static TableFitResult FitBasis(TableBasis basis, LogLinearOptions options, long bytes,
         CancellationToken cancellationToken)
     {
-        var basis = FindBasis(spec, options, cancellationToken);
         // Offsets are already on the log scale, including when constructed from exposures.
-        var offset = spec.Offset is null ? null : Offset.Fixed(basis.Design.Offsets);
+        var offset = basis.Design.Spec.Offset is null ? null : Offset.Fixed(basis.Design.Offsets);
         var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(basis.Design.Counts), Link.Log, offset);
         var recorded = GeneralizedLinearModel.FitPoisson(model, options.Counts, cancellationToken);
         return Complete(basis, options, bytes, recorded.Result, recorded.Record, cancellationToken);

@@ -338,6 +338,28 @@ public sealed class BoundaryFitTests
     }
 
     [Fact]
+    public void AnEmptyColumnDoesNotChangeTheMarginFit()
+    {
+        // The last column has no observations. The smallest mean is 1 × 1 / 200,000, small enough for a loose check to reject it.
+        var axes = Axes(2, 120);
+        long[] rows = [1, 199_999];
+        long[] columns = [1, 199_882, .. Enumerable.Repeat(1L, 117), 0];
+        var problem = MarginProblem.Create(axes, [CountTable.Create([axes[0]], rows), CountTable.Create([axes[1]], columns)]);
+        var fit = Assert.IsType<MarginFitResult.Extended>(Ipf.Fit(problem, ExtendMargins, Token)).Fit;
+        Assert.Equal((121, 120), (fit.NominalRank, fit.FaceRank));
+        Assert.Equal((119, 118), (fit.NominalDegreesOfFreedom, fit.FaceDegreesOfFreedom));
+        AllNear([.. rows.SelectMany(row => columns.Select(column => row * column / 200_000.0))], fit.FittedCounts);
+
+        var shorter = TableAxis.Create<int>("B", [.. Enumerable.Range(0, 119)]);
+        var without = MarginProblem.Create([axes[0], shorter],
+            [CountTable.Create([axes[0]], rows), CountTable.Create([shorter], columns[..^1])]);
+        var smaller = Assert.IsType<MarginFitResult.Regular>(Ipf.Fit(without, ExtendMargins, Token)).Fit;
+        Assert.Equal((smaller.Rank, smaller.DegreesOfFreedom), (fit.FaceRank, fit.FaceDegreesOfFreedom));
+        Assert.Equal((smaller.Diagnostics.Sweeps, smaller.Diagnostics.LargestCorrection),
+            (fit.Diagnostics.Sweeps, fit.Diagnostics.LargestCorrection));
+    }
+
+    [Fact]
     public void ABoundaryFitGivesNoOrdinaryFit()
     {
         // SamplingInference, TableComparison and ModelCriteria all start from a TableFit.

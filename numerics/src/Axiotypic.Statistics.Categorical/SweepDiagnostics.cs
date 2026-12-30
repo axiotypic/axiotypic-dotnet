@@ -52,7 +52,7 @@ public sealed class SweepDiagnostics
     /// A fit is accepted only if <see cref="SmallestFittedCount"/> is larger than this. Every count then stays positive after
     /// that change, so a table of positive numbers has the given totals. That is the condition for a finite fit. Otherwise the
     /// smallest count could be on its way to zero. Rounding alone can prevent this if the smallest count is below about 1e-13 of
-    /// the largest total.
+    /// the largest total. The limit is larger if the possible cells are not every combination of some levels.
     /// </remarks>
     public double LargestCorrection { get; }
 }

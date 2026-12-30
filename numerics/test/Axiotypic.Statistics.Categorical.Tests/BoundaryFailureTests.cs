@@ -134,6 +134,29 @@ public sealed class BoundaryFailureTests
         Assert.True(Assert.IsType<SupportResult.Found>(margins.Support).ForcedZeros.IsEmpty);
     }
 
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.2)]
+    [InlineData(0.9)]
+    public void ARankToleranceCannotContradictTheProof(double tolerance)
+    {
+        // The means are all one on the face, so any rank from one gives the right counts and margins.
+        var table = CountTable.Create(Axes(2, 2, 2), [0, 1, 1, 1, 1, 1, 1, 0]);
+        var failure = Fail(table, WithTolerance(tolerance), TableFitError.RankDeficient);
+        Assert.Equal([0, 7], Assert.IsType<SupportResult.Found>(failure.Support).ForcedZeros.ToArray());
+        Assert.InRange(Assert.NotNull(failure.Cell), 0, 7);
+        Assert.Equal(6, Assert.IsType<TableBasis>(failure.Basis).Matrix.RowCount);
+        Assert.Null(failure.Record);
+
+        // A tolerance that finds the ranks changes nothing.
+        var fit = Extended(LogLinear.Fit(Model(table, Pairs, SamplingPlan.FixedTotal), WithTolerance(0.05), Token));
+        Assert.Equal((7, 6), (fit.NominalBasis.ColumnRank.Rank, fit.FaceBasis.ColumnRank.Rank));
+        Assert.Equal(BoundaryEstimateStatus.Divergent, fit.Estimate(fit.NominalBasis.Contrast([0], [1]))[0].Status);
+
+        static LogLinearOptions WithTolerance(double tolerance) =>
+            new() { Boundary = BoundaryPolicy.Extend, Counts = new CountFitOptions { RankTolerance = tolerance } };
+    }
+
     [Fact]
     public void ContradictoryMarginsAreNotABoundary()
     {

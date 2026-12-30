@@ -431,6 +431,8 @@ and degrees of freedom must agree.
 | C31 | The tables are those of the support search. The nominal degrees of freedom are 36, 24 and 4. With the forced zeros left out they are 30, 18 and 0. The 61-cell model has a closed form. The 63-cell model has none, so its values come from 50-digit decimals, with and without an offset. For the 53 separated cases, compare every probability, the deviance and the likelihood with a logistic regression on the profiles where both outcomes can occur. |
 | C32 | Six parameters fit six cells, so each mean is its own count and the deviance is zero. The nominal degrees of freedom are 1, and those without the two corners are 0. With one observation in a corner the fit is regular, with 1 degree of freedom. |
 | Finite and divergent values | In the C32 table, the ratio of the two zero corners is (9 × 14 × 11) / (6 × 8 × 5) by hand. Put one observation in each corner and multiply the others by 10³ to 10⁶. The regular fits approach the finite values, and the divergent one moves by log(10) each time. |
+| An empty column | A 2 × 120 table has one column without observations. Each mean is a row total times a column total over 200,000, and the smallest is 5 × 10⁻⁶. The ranks are 121 and 120. The fit from margins must take as many sweeps as the table without that column. |
+| Rank tolerance | Six means of one and two forced zeros fit every margin for any rank from one. A tolerance of 0.1 or more loses the rank and must give `RankDeficient`. |
 | Every pattern of zeros | For four models and 255 tables each, the log mean of a cell must be finite exactly if the search proved its support. |
 
 The exact ranks come from Gaussian elimination in fractions on indicator columns, one for each total. The decimals come
@@ -450,6 +452,7 @@ exactly.
 | --- | --- |
 | C30 | Four profiles with fixed totals have four answers. One answer stands alone, and three share a group. Under independence, both forms of the table have the means of row total times column total over the grand total, and 9 degrees of freedom. G² is 14.641828205841906. It splits into 1.0991340979879067 on 3 degrees of freedom for the groups and 13.542694107853999 on 6 within them. These values come from 50-digit decimals of the closed form. |
 | Forced zeros | Leave one answer without observations, then a whole group. The parts must equal the deviances of regular fits to the smaller tables. |
+| Large counts | Each count is 500,000,000 plus or minus a difference from 1 to 200,000,000. The deviance is 4n times the sum of c²ʲ / (j(2j − 1)), where c is the relative difference. All its terms are positive, so it loses no digits. |
 | Any fit | The two parts add up for a model whose group totals no fit reproduces, for each axis in turn. |
 
 ## Outstanding source comparisons

@@ -80,7 +80,8 @@ public closed class TableFitResult
         /// <see cref="TableDesign.RowToCell"/> of <see cref="Basis"/>.</summary>
         public FitResult<PoissonFit>? Rejection { get; }
 
-        /// <summary>Gets the original cell index for a count, missing input or fitted value failure.</summary>
+        /// <summary>Gets the original cell index for a count, missing input or fitted value failure, or that of a cell whose log
+        /// mean contradicts the proof of the forced zeros.</summary>
         public int? Cell { get; }
 
         /// <summary>Gets the largest scaled margin discrepancy if the margin check failed.</summary>

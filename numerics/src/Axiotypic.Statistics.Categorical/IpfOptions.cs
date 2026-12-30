@@ -37,8 +37,8 @@ public sealed record IpfOptions
 
     /// <summary>Gets the budget in bytes for the numerical buffers.</summary>
     /// <remarks>
-    /// A table with impossible cells also needs a design matrix to count its parameters. A complete table does not. The error
-    /// history is not in the estimate. It takes about eight bytes for each completed sweep.
+    /// A table also needs a design matrix to count its parameters, unless its possible cells are every combination of some
+    /// levels. The error history is not in the estimate. It takes about eight bytes for each completed sweep.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = LogLinearOptions.DefaultMaxWorkspaceBytes;
 

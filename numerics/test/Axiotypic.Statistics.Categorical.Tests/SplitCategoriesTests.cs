@@ -118,6 +118,30 @@ public sealed class SplitCategoriesTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(4999)]
+    [InlineData(5000)]
+    [InlineData(5001)]
+    [InlineData(500_000)]
+    [InlineData(49_999_999)]
+    [InlineData(50_000_001)]
+    [InlineData(200_000_000)]
+    public void LargeCountsNearTheirMeansKeepTheirDeviance(int difference)
+    {
+        // Every mean is n = 500,000,000 and every count is n(1 + c) or n(1 - c). The rows add up to 2n, so the deviance is all
+        // within them. It is 4n((1 + c) log(1 + c) + (1 - c) log(1 - c)), or 4n times the sum of c^2j / (j(2j - 1)).
+        const int Mean = 500_000_000;
+        var (more, less) = (Mean + difference, Mean - difference);
+        var axes = Axes(2, 2);
+        var table = CountTable.Create(axes, [more, less, less, more]);
+        var fit = Regular(LogLinear.Fit(Model(table, "A B", SamplingPlan.Poisson), new LogLinearOptions(), Token));
+        var square = Math.Pow((double)difference / Mean, 2);
+        var expected = 4.0 * Mean * Enumerable.Range(1, 40).Sum(j => Math.Pow(square, j) / (j * ((2 * j) - 1)));
+        CheckPartition(SplitCategories.Partition(fit, axes[1]), 0, expected);
+        Near(expected, fit.Deviance);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]

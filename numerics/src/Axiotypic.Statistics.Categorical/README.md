@@ -728,6 +728,8 @@ A failure has no fitted counts. `Error` gives the reason.
   smallest count is larger than any change that the remaining errors could require. `Diagnostics` has both numbers.
   For a small table, `SupportAnalysis.Find` [shows which cause it is](#find-forced-zeros).
 - Because of rounding, that rule can also reject a fit whose smallest count is below about 10⁻¹³ of the largest total.
+  The rule is stricter if the possible cells are not every combination of some levels. The limit on the change is then
+  larger, and a somewhat larger smallest count can be rejected too.
 - `MaxSweeps` defaults to 10,000. `Tolerance` defaults to 10⁻¹² and limits the largest scaled margin error, which
   divides each difference by the larger of one and the given total. The counts can be less accurate than the margins if
   the errors fall slowly from sweep to sweep.
@@ -945,6 +947,8 @@ means of cells 0, 3, 5 and 6 therefore equals that of cells 1, 2, 4 and 7. That 
   if a finite fit exists. `Failure.Support` has the limit, and `LogLinearOptions.Support` can raise it. A later failure
   keeps the proof there.
 - If every count is zero, no cell is left to fit. The result is then `EmptySupport`.
+- The log means and the ranks must agree with the proof of the forced zeros. A `RankTolerance` that is much too large can
+  break this, and the result is then `RankDeficient`.
 
 `IpfOptions.Boundary` does the same for a fit from margins. The result is `MarginFitResult.Extended`. Its counts equal
 those of `LogLinear` for any table with these margins. Margins alone do not show which counts were zero, so this always
@@ -1103,10 +1107,11 @@ once. That is below the estimate for the fit, so it has no limit of its own. It 
 they return `TableWlsResult.Failure` with `WorkspaceLimit` and the number of bytes, before they allocate an array for the
 cells.
 
-`Ipf.Fit` needs no design matrix for a table without impossible cells. For N cells, of which m are possible, and g
-margins with t totals in all, it counts 2m + N + 3t doubles, m(1 + g) indices of four bytes and m + 2t flags of one
-byte. That is about 37 MB for 1,000 × 1,000 cells and the two margins of one axis. If some cells are impossible, the fit
-needs the design matrix to count the parameters, and the estimate then includes the one for `LogLinear`.
+`Ipf.Fit` needs no design matrix for a complete table, or for one in which only whole rows or columns are impossible. For
+N cells, of which m are possible, and g margins with t totals in all, it counts 2m + N + 3t doubles, m(1 + g) indices of
+four bytes and m + 2t flags of one byte. That is about 37 MB for 1,000 × 1,000 cells and the two margins of one axis. For
+any other pattern of impossible cells, the fit needs the design matrix to count the parameters. The estimate then includes
+the one for `LogLinear`.
 
 A [fit on the boundary](#fit-on-the-boundary) builds the design of the full table and that of the smaller one. Its estimate
 is the sum of the two, and `MaxWorkspaceBytes` limits that sum. The search for forced zeros comes first and frees its
