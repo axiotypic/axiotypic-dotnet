@@ -9,7 +9,8 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.MachineLearning;
 
 // Lloyd's algorithm from k-means++ starts. S. P. Lloyd (1982), https://doi.org/10.1109/TIT.1982.1056489, and D. Arthur
-// and S. Vassilvitskii (2007), "k-means++: The advantages of careful seeding", https://dl.acm.org/doi/10.5555/1283383.1283494.
+// and S. Vassilvitskii (2007), "k-means++: The Advantages of Careful Seeding",
+// https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf.
 //
 // The rows, the clusters and the columns alone decide how the work is divided and in which order the parts are added.
 // The number of workers therefore cannot change a result.
