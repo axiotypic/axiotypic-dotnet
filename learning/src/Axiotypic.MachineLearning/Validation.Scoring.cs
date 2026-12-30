@@ -50,6 +50,7 @@ public static partial class Validation
 
             Scores = scores;
             Classes = classes;
+            KeepModels = scores.KeepModels;
             FitWeights = scores.FitWeights;
             ScoreWeights = scores.ScoreWeights;
             Best = scores.Primary.Best;
@@ -114,7 +115,7 @@ public static partial class Validation
             return this with { FitWeights = fit, ScoreWeights = score };
         }
 
-        internal bool KeepModels => Scores?.KeepModels == true;
+        internal bool KeepModels { get; init; }
 
         // A curve reports each score, even if it is undefined. It never ranks candidates.
         internal bool IsCurve { get; init; }

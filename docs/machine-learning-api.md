@@ -1084,6 +1084,14 @@ and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityM
 `selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
 use the chosen rule. The probability model itself keeps the plan's original rule.
 
+For named columns, pass a list of plans to `FrameValidation.SelectThreshold` or `FrameValidation.EvaluateThreshold`.
+Every inner and outer fit learns its fill values, scales and category levels from its own training rows. The search,
+its order and its tie rules are the same. The nested result also keeps each fold's fitted classifier in
+`ProbabilityModels`. These classifiers keep the original rule of their plan, and `Selections[i].LabelRule` gives the
+chosen one. The [frame example][frame-threshold] compares two penalties in C# and F#.
+
+[frame-threshold]: ../learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-a-penalty-and-a-decision-threshold
+
 ## Extending the first pipeline
 
 Each addition needs something that ridge does not.
