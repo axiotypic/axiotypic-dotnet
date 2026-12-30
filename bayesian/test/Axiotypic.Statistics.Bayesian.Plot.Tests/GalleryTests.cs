@@ -71,7 +71,7 @@ public sealed class GalleryTests
                 {
                     var svg = File.ReadAllText(path + suffix);
                     Assert.Equal(svg, File.ReadAllText(other + suffix));
-                    AxisClearance.Check(svg);
+                    AxisClearance.Check(svg, (0, 0));
                     var document = XDocument.Parse(svg).Root!;
                     var ns = document.Name.Namespace;
                     Assert.Equal($"Separate minus varying with {assignment} labels", document.Element(ns + "title")!.Value);

@@ -75,15 +75,29 @@ public class MarginTests
         [
             Plots.Points([1, 2, 3], [2, 5, 3]),
             Plots.Line([1, 2, 3], [2, 5, 3]),
+            Plots.Line([1, 2], [3, 3]),
+            Panel.Create(Mark.RangeX([1], [2], [5], caps: false)),
             Panel.Create(Mark.RangeY([1, 3], [2, 3], [5, 4], caps: true)),
             Panel.Create(Mark.RangeX([1, 3], [2, 3], [5, 4], caps: true)),
-            Panel.Create(Mark.RuleY(0), Mark.Points(Column.Copy([1, 2]), Column.Copy([0, 5]))),
         ];
         foreach (var panel in panels)
         {
             AxisClearance.Check(Svg(Figure.Grid(1, 2, panel, panel)));
-            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AxisClearance.Check(Svg(Figure.Single(panel.WithoutMargins()))));
+            AssertNotClear(panel.WithoutMargins());
         }
+
+        // The caller names a reference rule, and its position still has to be clear.
+        var points = Mark.Points(Column.Copy([1, 2]), Column.Copy([0, 5]));
+        var ruled = Panel.Create(Mark.RuleY(0), points);
+        AxisClearance.Check(Svg(Figure.Grid(1, 2, ruled, Panel.Create(points, Mark.RuleX(1)))), (0, 0), (1, 1));
+        AssertNotClear(ruled);
+        AssertNotClear(ruled, (0, 1));
+        AssertNotClear(ruled, (0, 0), (1, 0));
+        AssertNotClear(ruled.WithoutMargins(), (0, 0));
+        AssertNotClear(Panel.Create(Mark.RuleY(0), Mark.RangeX([1], [2], [5], caps: false)).WithoutMargins(), (0, 0));
+
+        static void AssertNotClear(Panel panel, params (int Panel, int Mark)[] rules) =>
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AxisClearance.Check(Svg(Figure.Single(panel)), rules));
     }
 
     [Fact]

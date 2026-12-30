@@ -193,7 +193,9 @@ public sealed class EffectPlot : IContentSource
 
         // Plot would leave a tenth of the mean at each side. Show at least one outcome unit, however small the mean is.
         double margin = Math.Max(1, Math.Abs(mean) / 16);
-        return Axis.Linear(new Range<double>(
-            Math.Max(double.MinValue, mean - margin), Math.Min(double.MaxValue, mean + margin)));
+        var (low, high) = (mean - margin, mean + margin);
+
+        // Automatic limits can go beyond the largest double, and fixed ones cannot.
+        return double.IsFinite(low) && double.IsFinite(high) ? Axis.Linear(new Range<double>(low, high)) : Axis.Linear();
     }
 }

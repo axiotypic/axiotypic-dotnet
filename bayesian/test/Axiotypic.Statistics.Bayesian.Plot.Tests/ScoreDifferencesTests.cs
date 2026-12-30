@@ -57,7 +57,7 @@ public sealed class ScoreDifferencesTests
         var figure = Draw(rows);
         Assert.StartsWith("Age (years) from 1.7 to 8.3. ELPD difference (nats per visit) from -0.1 to 2.1.",
             figure.Prepare().Summary, StringComparison.Ordinal);
-        AxisClearance.Check(FigureText.Svg(figure));
+        AxisClearance.Check(FigureText.Svg(figure), (0, 0));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class ScoreDifferencesTests
         var pairs = ModelComparison.Compare(score, score).ByUnit(Predictors);
 
         // A twentieth of this range is less than half the gap between two doubles.
-        AxisClearance.Check(FigureText.Svg(Draw([(pairs[0].Pair, 1), (pairs[1].Pair, double.BitIncrement(1))])));
+        AxisClearance.Check(FigureText.Svg(Draw([(pairs[0].Pair, 1), (pairs[1].Pair, double.BitIncrement(1))])), (0, 0));
     }
 
     [Fact]

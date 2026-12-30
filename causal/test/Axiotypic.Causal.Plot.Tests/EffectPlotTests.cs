@@ -161,8 +161,8 @@ public sealed class EffectPlotTests
         var summary = plot.Figure.Prepare().Summary;
         Assert.Contains("Mean (outcome units) from -22.5 to 32.5.", summary, StringComparison.Ordinal);
         Assert.Contains("Mean difference from -3 to 63.", summary, StringComparison.Ordinal);
-        AxisClearance.Check(Svg(plot));
-        AxisClearance.Check(Svg(CausalPlot.Effects(Means(30, -20, EffectInterval.Credible, -60, -40))));
+        AxisClearance.Check(Svg(plot), (1, 0));
+        AxisClearance.Check(Svg(CausalPlot.Effects(Means(30, -20, EffectInterval.Credible, -60, -40))), (1, 0));
     }
 
     [Theory]
@@ -175,16 +175,18 @@ public sealed class EffectPlotTests
         var summary = plot.Figure.Prepare().Summary;
         Assert.Contains("Mean (outcome units) " + limits, summary, StringComparison.Ordinal);
         Assert.Contains("Mean difference from -1 to 1.", summary, StringComparison.Ordinal);
-        AxisClearance.Check(Svg(plot));
+        AxisClearance.Check(Svg(plot), (1, 0));
     }
 
     [Theory]
     [InlineData(-8e307, 8e307)]
     [InlineData(double.MaxValue, 0)]
+    [InlineData(double.MinValue, double.MinValue)]
+    [InlineData(double.MaxValue, double.MaxValue)]
     [InlineData(double.Epsilon, 0)]
     public void MeansAtTheLimitsOfADoubleAreClearOfTheAxisLines(double control, double treated)
     {
-        AxisClearance.Check(Svg(CausalPlot.Effects(Means(control, treated))));
+        AxisClearance.Check(Svg(CausalPlot.Effects(Means(control, treated))), (1, 0));
     }
 
     [Fact]

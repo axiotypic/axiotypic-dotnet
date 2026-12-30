@@ -116,7 +116,7 @@ public sealed class ShapSampleTests
             Assert.True(start < join && join < end);
             Assert.Equal(first.Age / (first.Age + first.Group), (join - start) / (end - start), 0.0001);
 
-            var distribution = await Read("distribution.svg");
+            var distribution = await Read("distribution.svg", (0, 0));
             var labels = Labels(distribution);
             Assert.Contains("Queries: 2", distribution.Element(svg + "title")!.Value, StringComparison.Ordinal);
             Assert.Contains(FormattableString.Invariant($"age   {(first.Age - second.Age) / 2:F2}"), labels);
@@ -139,12 +139,12 @@ public sealed class ShapSampleTests
 
             string[] Labels(XElement chart) => chart.Descendants(svg + "title").Select(node => node.Value).ToArray();
 
-            async Task<XElement> Read(string name)
+            async Task<XElement> Read(string name, params (int Panel, int Mark)[] rules)
             {
                 var token = TestContext.Current.CancellationToken;
                 var bytes = await File.ReadAllBytesAsync(Path.Combine(root.FullName, "cs", name), token);
                 Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(root.FullName, "fsx", name), token));
-                AxisClearance.Check(Encoding.UTF8.GetString(bytes));
+                AxisClearance.Check(Encoding.UTF8.GetString(bytes), rules);
                 using var stream = new MemoryStream(bytes);
                 var chart = XElement.Load(stream);
                 Assert.Equal(svg + "svg", chart.Name);

@@ -87,7 +87,10 @@ public sealed class ShapWaterfall : ShapChart
 
         // Plot would leave a tenth of the level at each side. Show at least one chart unit, however small the level is.
         var margin = Math.Max(1, Math.Abs(level) * 0.05);
-        return Axis.Linear(new Range<double>(Math.Max(double.MinValue, level - margin), Math.Min(double.MaxValue, level + margin)));
+        var (left, right) = (level - margin, level + margin);
+
+        // Automatic limits can go beyond the largest double, and fixed ones cannot.
+        return double.IsFinite(left) && double.IsFinite(right) ? Axis.Linear(new Range<double>(left, right)) : Axis.Linear();
     }
 
     private static Layer Connectors(double[] levels, string[] labels)

@@ -63,13 +63,10 @@ public sealed class ShapDistribution : ShapChart
     // here with its default margin, a twentieth of the range at each end.
     private static Axis SymmetricAxis(double extent)
     {
-        if (extent == 0)
-        {
-            return Axis.Linear();
-        }
+        // Round once, so that 50 gives 55 and not 55.00000000000001. The smallest numbers can round back to themselves.
+        var limit = Math.Max(Math.FusedMultiplyAdd(extent, 0.1, extent), Math.BitIncrement(extent));
 
-        // The product can round back to the smallest numbers and overflow for the largest.
-        var limit = Math.Min(double.MaxValue, Math.Max(extent * 1.1, Math.BitIncrement(extent)));
-        return Axis.Linear(new Range<double>(-limit, limit));
+        // Automatic limits can go beyond the largest double, and fixed ones cannot. Clear points then matter more than the center.
+        return extent > 0 && double.IsFinite(limit) ? Axis.Linear(new Range<double>(-limit, limit)) : Axis.Linear();
     }
 }

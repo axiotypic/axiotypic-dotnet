@@ -92,7 +92,7 @@ public sealed class EffectFitTests
         Assert.NotEmpty(root.Descendants(svg + "path"));
         if (!combined)
         {
-            AxisClearance.Check(Encoding.UTF8.GetString(image));
+            AxisClearance.Check(Encoding.UTF8.GetString(image), (1, 0));
         }
         else
         {
