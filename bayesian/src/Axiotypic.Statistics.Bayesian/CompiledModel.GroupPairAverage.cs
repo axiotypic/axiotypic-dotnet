@@ -291,7 +291,7 @@ public sealed partial class CompiledModel
                     var right = Operand(step.Node, step.Node.Right, step.Right, workspace, isRight: true);
                     var output = workspace.Slice(step.Start + first, count);
                     Step.ForwardRows(step.Node, first, left, right, output);
-                    if (step.AllowsLogOfZero)
+                    if (step.IsLogSumTerm)
                     {
                         Step.RefuseOverflow(step.Node, left, right, output);
                     }

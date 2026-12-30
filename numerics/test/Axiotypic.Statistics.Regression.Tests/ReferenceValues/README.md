@@ -54,6 +54,33 @@ comparisons](../../Axiotypic.Statistics.Categorical.Tests/README.md#outstanding-
 C14. C33 is a constructed check, so it needs no source. Its gamma, exponential, probit and cloglog parts need links and
 variance laws that `GlmSpec` does not have yet.
 
+## Binary predictions, deletions and subset criteria
+
+[LogitDiagnosticsTests.cs](../LogitDiagnosticsTests.cs) and [SubsetSearchTests.cs](../SubsetSearchTests.cs) use the
+same predeclared tolerance as the weighted models, `1e−10 + 1e−8 × |expected|`. Counts, selected terms and failures
+must agree exactly. All checks run offline.
+
+- **C07.** Two invented readings have probabilities 4/10 and 6/10. Each has two groups of equal size, so each
+  leverage is one half. The two log odds and the offsets determine the line and its prediction at 31, outside the
+  range of the readings. Sparse individual trials check the same association measures.
+- **C13.** The six occupied intervals use the totals in the
+  [worked check](../../../../docs/categorical-models-checks.md#c13). The allocation of 5, 10, 2, 5, 2 and 2 events
+  was chosen to match the total of 26 and the given midpoint discrepancy. This is a check of the arithmetic alone.
+  The deletion check compares a single Newton update with the log odds from the remaining counts. The subset
+  coefficients, score and weighted residual sum of squares for eight synthetic groups use the independent 50-digit
+  calculation in [OneStepTests.cs](../../Axiotypic.Statistics.Categorical.Tests/OneStepTests.cs). An orthogonal
+  design gives a separate check of the penalty, offset and ordering. Complete enumeration checks the bounds.
+- **C37.** The [synthetic injury table](#c09-synthetic-injury-table) gives the four fitted probabilities. The
+  pooled two-proportion statistic checks the one-term score. The sum of the log binomial coefficients gives half
+  the AIC difference between individual and grouped trials in every subset.
+
+### Outstanding comparisons with the book
+
+These checks leave the [source comparisons](../../Axiotypic.Statistics.Categorical.Tests/README.md#outstanding-source-comparisons)
+open. C07 needs the original 23 flights and resolution of the printed slope error of 0.1073 versus 0.1082365216.
+C13 needs the 200 original Chapman rows, their coding, deletion results, leading subset ranks and the intercepts
+of −9.2559 and −9.21822. C37 needs the original grouped injury counts.
+
 ## C09 synthetic injury table
 
 [`categorical_input.json`](categorical_input.json) counts 234 fictional occupants. The counts and

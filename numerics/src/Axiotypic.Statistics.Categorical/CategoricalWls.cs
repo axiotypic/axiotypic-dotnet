@@ -10,8 +10,8 @@ namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>Fits linear models to functions of counts by weighted least squares, without iteration.</summary>
 /// <remarks>
-/// Each method treats the functions as independent, apart from the effect of fixed totals on the logs of the counts in a
-/// table. No method accepts functions with another covariance.
+/// Use <see cref="FitCorrelated"/> for functions that share counts. The other methods use diagonal weights and
+/// allow for the effect of fixed totals on the logs of the counts in a table.
 /// </remarks>
 public static class CategoricalWls
 {
@@ -141,6 +141,30 @@ public static class CategoricalWls
 
         return FitRows(design,
             new WlsRows(functions.Values.ToArray(), new double[count], weights, WlsReference.Functions, count, functions));
+    }
+
+    /// <summary>Fits a linear model to functions of counts using their full delta covariance at unit scale.</summary>
+    /// <param name="functions">The functions and their covariance, for example from <see cref="GskTransform.Proportions"/>.</param>
+    /// <param name="design">One row for each function, in the same order. The fit keeps the original schema for contrasts.</param>
+    /// <remarks>
+    /// Each function needs a positive variance. Eigenvalues of the correlation matrix within 10⁻¹² of the largest
+    /// in relative magnitude count as zero. Each corresponding combination of functions fixes an equation on the means,
+    /// such as the sum of a set of probabilities. Only the remaining directions enter generalized least squares.
+    /// Use this approximation only when the constraints are exact and every count behind the functions is large enough.
+    /// </remarks>
+    /// <returns>The fit, <see cref="RankDeficient"/> if the design has no independent column or the numerical fit loses
+    /// rank, or <see cref="NotConverged"/> if the solver fails to converge.</returns>
+    /// <exception cref="ArgumentException">The design is incomplete, has a different number of rows or contradicts a
+    /// fixed combination. Or a variance is zero or the covariance is indefinite.</exception>
+    /// <exception cref="OverflowException">A transformed value or result is outside the range of a double.</exception>
+    public static FitResult<GskFit> FitCorrelated(TableEstimate functions, DesignMatrix design)
+    {
+        ArgumentNullException.ThrowIfNull(functions);
+        ArgumentNullException.ThrowIfNull(design);
+        if (design.RowCount != functions.Values.Length || design.Missing.Count != 0)
+            throw new ArgumentException("Expected a complete design row for each function.", nameof(design));
+
+        return GskProjection.Fit(functions, design);
     }
 
     /// <summary>Takes one step of maximum likelihood toward a model, from the fit of another model for the same counts.</summary>
@@ -293,7 +317,7 @@ public static class CategoricalWls
                 throw new ArgumentException("The new model does not have fewer parameters than the larger one.", nameof(spec));
 
             // A restriction with a target other than zero moves the larger model away from every model of a specification.
-            if (!larger.FixedPart.IsEmpty || !ColumnSpace.Contains(ColumnSpace.Orthonormal(larger.Columns), basis.Matrix))
+            if (!larger.FixedPart.IsEmpty || !ColumnSpace.Contains(ColumnSpace.Orthonormal(larger), basis.Matrix))
                 throw new ArgumentException("The larger model does not contain the new one.", nameof(spec));
         }
 

@@ -343,6 +343,103 @@ public sealed class GroupPairAverageTests
         }
     }
 
+    // Some measurements are only known to lie in a range, and the others are exact. Or the study leaves out every value below a
+    // limit, so each density is divided by the probability of a value above it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LimitedMeasurementsMatchADenseGrid(bool truncated)
+    {
+        const double Sigma = 0.7;
+        const double Limit = -0.5;
+        int[] person = [0, 1, 0, 2, 1, 0, 2];
+        double[] x = [-1, 0.5, 0, 1, -0.5, 1, 2];
+        double[] exact = [0.4, 0.1, -0.2, 1.3, 0.9, 1.6, 0.2];
+        ValueRange[] ranges = [ValueRange.Exactly(0.4), ValueRange.Above(1), new ValueRange(-0.5, 0.5), ValueRange.Below(-1),
+            ValueRange.Exactly(0.9), ValueRange.Above(2), new ValueRange(1, 1.5)];
+        var people = People(person, 3);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 0.9), people);
+        var slope = model.ParameterBy("slope", new Normal(-0.3 * level, 0.6), people);
+        var noise = new Normal(level[people] + (x * slope[people]), Sigma);
+        if (truncated)
+        {
+            model.Observe("y", new Truncated(noise, lower: Limit), exact);
+        }
+        else
+        {
+            model.Observe("y", noise, ranges);
+        }
+
+        var fit = model.Sample(new NutsOptions(1616) { Chains = 1, Warmup = 50, Draws = 2 }, cancellationToken: Token);
+        var terms = model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token);
+        Assert.Equal(truncated ? LikelihoodKind.Density : LikelihoodKind.Censored, terms.Kind);
+        var values = Values(terms);
+        for (var g = 0; g < 3; g++)
+        {
+            const double Step = 0.05;
+            var sum = 0.0;
+            for (var i = -160; i <= 160; i++)
+            {
+                for (var j = -160; j <= 160; j++)
+                {
+                    var (a, b) = (Step * i, Step * j);
+                    var product = Math.Exp(-0.5 * ((a * a) + (b * b))) / (2 * Math.PI) * Step * Step;
+                    for (var row = 0; row < person.Length; row++)
+                    {
+                        if (person[row] == people.Codes[Array.IndexOf(person, terms.Units[g])])
+                        {
+                            product *= Likelihood(row, (0.9 * a) + (x[row] * ((-0.27 * a) + (0.6 * b))));
+                        }
+                    }
+
+                    sum += product;
+                }
+            }
+
+            // No parameter is common to the groups, so every draw has the same average.
+            Assert.Equal(Math.Log(sum), values[g], 1e-6);
+            Assert.Equal(Math.Log(sum), values[3 + g], 1e-6);
+        }
+
+        double Likelihood(int row, double center)
+        {
+            var isExact = truncated || ranges[row].Lower == ranges[row].Upper;
+            var z = (exact[row] - center) / Sigma;
+            var density = Math.Exp(-0.5 * ((z * z) + s_logTwoPi)) / Sigma;
+            return !isExact ? Between(ranges[row].Lower, ranges[row].Upper, center)
+                : truncated ? density / Between(Limit, double.PositiveInfinity, center) : density;
+        }
+
+        static double Between(double lower, double upper, double center) => lower == double.NegativeInfinity
+            ? NormalDistribution.Standard.CumulativeProbability((upper - center) / Sigma)
+            : NormalDistribution.Standard.CumulativeProbability((center - lower) / Sigma)
+                - (upper == double.PositiveInfinity ? 0 : NormalDistribution.Standard.CumulativeProbability((center - upper) / Sigma));
+    }
+
+    // A sum that is too small for a double is not a probability of zero, but a log-sum would leave it out without an error. Here
+    // that happens where the effects are large. Another part of the density uses the same sum and must not hide the overflow.
+    [Theory]
+    [InlineData("level")]
+    [InlineData("level", "slope")]
+    public void AnOverflowInALogSumIsNotAZero(params string[] averageOver)
+    {
+        ArgumentNullException.ThrowIfNull(averageOver);
+        var people = People([0, 1], 2);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        var center = averageOver.Length == 1 ? level[people]
+            : level[people] + model.ParameterBy("slope", new Normal(0, 1), people)[people];
+        var noise = new CustomDistribution("Overflow", DistributionSupport.Real, [center], (y, inputs) =>
+        {
+            var sum = (-1e308 * Functions.Logistic(inputs[0])) - 1e308;
+            return Functions.LogAddExp(sum, -0.5 * (y - inputs[0]) * (y - inputs[0])) + Functions.Max(sum, -1);
+        });
+        model.Observe("y", noise, [0.1, -0.2]);
+        var fit = model.Sample(new NutsOptions(1617) { Chains = 1, Warmup = 50, Draws = 2 }, cancellationToken: Token);
+        Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", averageOver, cancellationToken: Token));
+    }
+
     // A person answers yes where a normal value with standard deviation 1 falls below the row's input. With one row per
     // person, the input is normal too.
     [Theory]
@@ -537,6 +634,7 @@ public sealed class GroupPairAverageTests
         { "plain", ["level", "spare"], "No row of 'y' depends on 'spare'" },
         { "plain", ["level"], "'y' also depends on 'slope', which has separate values for the groups of 'level'. Name both effects" },
         { "notNormal", ["level", "slope"], "'slope' does not have a normal prior" },
+        { "truncated", ["level", "slope"], "'slope' does not have a normal prior" },
         { "zeros", ["level", "slope"], "Row 2 of 'y' does not depend on 'slope'. Each row needs one value of each effect" },
         { "classes", ["level", "slope"], "Both effects must have the same groups" },
         { "third", ["level", "slope"], "'y' also depends on 'third', which has separate values for the groups of 'level' and 'slope'" },
@@ -578,8 +676,12 @@ public sealed class GroupPairAverageTests
                 _ => 0.5 * level,
             };
             int[] codes = reason == "classes" ? [0, 0, 1, 1, 0, 1, 1, 0] : s_codes;
-            var slope = model.Parameter("slope", reason == "notNormal" ? new StudentT(4, center, 1) : new Normal(center, 1),
-                new Dimension("person", 4));
+            var slope = model.Parameter("slope", reason switch
+            {
+                "notNormal" => new StudentT(4, center, 1),
+                "truncated" => new Truncated(new Normal(center, 1), lower: 0),
+                _ => new Normal(center, 1),
+            }, new Dimension("person", 4));
             rows = level[people] + (reason == "zeros" ? Functions.Dot(Columns(row => s_x[row]), slope) : s_x * slope[codes]);
             switch (reason)
             {

@@ -71,6 +71,10 @@ public sealed class ValidationSplit
     /// <exception cref="ArgumentException">The column does not match the original row count.</exception>
     public T[] HeldOut<T>(IReadOnlyList<T> column) => Select(column, _heldOut);
 
+    internal RealDistribution TrainingLaw(RealDistribution law) => law is Truncated truncated ? truncated.Select(_training) : law;
+
+    internal RealDistribution HeldOutLaw(RealDistribution law) => law is Truncated truncated ? truncated.Select(_heldOut) : law;
+
     private T[] Select<T>(IReadOnlyList<T> column, int[] rows)
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -91,6 +95,12 @@ public sealed class ValidationSplit
     /// <exception cref="ArgumentException">The family, parameters or rows are incompatible.</exception>
     public ValidationModel Prepare(Model model, RealDistribution training, RealDistribution heldOut)
     {
+        if (_target.Ranges is { } ranges)
+        {
+            return Build(model, (copy, rows, train) =>
+                copy.Observe(_target.Name, train ? training : heldOut, Select(ranges, rows)));
+        }
+
         Require(LikelihoodKind.Density, false);
         return Build(model, (copy, rows, train) =>
             copy.Observe(_target.Name, train ? training : heldOut, Select(_target.Data!, rows)));

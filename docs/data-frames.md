@@ -5,7 +5,8 @@
 
 **Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
+The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results, and
+presents a frame as a reader that a database driver can save.
 The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
 The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
@@ -596,4 +597,4 @@ and load in the other. A reader can make predictions without opening the origina
 [compose]: https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html
 [leak]: https://scikit-learn.org/stable/common_pitfalls.html#data-leakage
 [learn]: ../learning/src/Axiotypic.MachineLearning/README.md
-[model]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-on-new-rows
+[model]: ../site/guides/modeling/build-a-design.qmd#predict-on-new-rows

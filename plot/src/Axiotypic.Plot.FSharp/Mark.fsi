@@ -79,6 +79,23 @@ module Mark =
     /// Use a width greater than 0 and at most 8 logical units. The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 
+    /// A line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given dashes.
+    /// LineDashes.Solid draws none. Raises InvalidOperationException for any other mark.
+    val withDashes: dashes: LineDashes -> layer: Layer -> Layer
+
+    /// Points, residuals, a Q–Q plot or the outliers of a box plot with the given shape.
+    /// Raises InvalidOperationException for any other mark.
+    val withMarker: shape: MarkerShape -> layer: Layer -> Layer
+
+    /// Points, residuals, a Q–Q plot or the outliers of a box plot with the area of a disc of the given diameter.
+    /// Use a diameter greater than 0 and at most 16 logical units. The default is 6.
+    /// Raises InvalidOperationException for any other mark.
+    val withMarkerSize: diameter: float -> layer: Layer -> Layer
+
+    /// Bars, counts, a histogram or rectangles with the given pattern over the fill. FillPattern.Plain draws none.
+    /// Raises InvalidOperationException for any other mark.
+    val withFillPattern: pattern: FillPattern -> layer: Layer -> Layer
+
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.
     val withKey: key: string -> layer: Layer -> Layer
 
@@ -104,6 +121,31 @@ module Mark =
     /// Draws a box per observed category, optionally omitting incomplete rows.
     val boxPlotByColumns:
         missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Layer
+            when 'Key: not null and 'T: not null
+
+    /// Copies a numeric sample for a vertical violin plot with equal areas and the default density.
+    /// Fewer than ten values, or equal values only, are drawn as points.
+    val violin: values: 'T array -> Layer when 'T: not null
+
+    /// Copies a numeric sample for a vertical violin plot with this scale and density.
+    /// Raises ArgumentException for invalid options.
+    val violinWith: options: ViolinOptions -> values: 'T array -> Layer when 'T: not null
+
+    /// Draws a vertical violin plot, optionally omitting missing values.
+    val violinColumn: options: ViolinOptions -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
+    /// Copies numeric observations for a violin per category with equal areas and the default density.
+    val violinBy: categories: 'Key array -> values: 'T array -> Layer when 'Key: not null and 'T: not null
+
+    /// Copies numeric observations for a violin per category with this scale and density.
+    /// Raises ArgumentException for invalid options.
+    val violinByWith:
+        options: ViolinOptions -> categories: 'Key array -> values: 'T array -> Layer
+            when 'Key: not null and 'T: not null
+
+    /// Draws a violin per observed category, optionally omitting incomplete rows.
+    val violinByColumns:
+        options: ViolinOptions -> missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Layer
             when 'Key: not null and 'T: not null
 
     /// Draws a bar for each complete row. Raises ArgumentException for different lengths.
