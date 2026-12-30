@@ -509,13 +509,16 @@ def compare(root):
 
 
 def finish(root):
-    """Read what .NET wrote for the chains that started in Python."""
+    """Read what .NET wrote for the chains that started in Python. A repeated run keeps what the first one recorded."""
     for folder in sorted(root.glob("*.python.*")):
         chain = Chain(folder)
-        if chain.path("3.parquet").exists():
+        done = {load(path)["step"] for path in folder.glob("[0-9]*.json")}
+        if chain.path("3.parquet").exists() and "pyarrow reads Parquet" not in done:
             chain.attempt("pyarrow reads Parquet", lambda c=chain: read_parquet(c.path("3.parquet")))
-        if chain.path("3.arrow").exists():
-            arrow = chain.attempt("pyarrow reads Arrow", lambda c=chain: read_arrow(c.path("3.arrow")))
+        if chain.path("3.arrow").exists() and "pyarrow writes Parquet again" not in done:
+            arrow = read_arrow(chain.path("3.arrow"))
+            if "pyarrow reads Arrow" not in done:
+                chain.attempt("pyarrow reads Arrow", lambda t=arrow: t)
             target = chain.path("4.parquet")
             chain.attempt("pyarrow writes Parquet again", lambda t=arrow, p=target: write_parquet(t, p))
 
