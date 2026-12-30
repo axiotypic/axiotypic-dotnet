@@ -39,6 +39,7 @@ It looks like the second example but needs the first example's continuous x scal
 | [Parallel workstreams](#parallel-workstreams) | What can start now, what must agree and what ships together? |
 | [Critical path and estimates](#critical-path-and-estimates) | What decides the date, and how long might it take? |
 | [Implementation plan](plotting-implementation-plan.md) | Which pull requests deliver this, in what order, and what must each one show? |
+| [Annotations and axis controls](plotting-feature-plan.md) | Which features in the [Matplotlib comparison](plotting-matplotlib.md) have tasks, and how should the others fit together? |
 
 ## Check the inputs today
 

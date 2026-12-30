@@ -42,13 +42,11 @@ internal sealed class GuideExamples(TextWriter output)
 
     public static void SaveAPage(DataFrame trial)
     {
-        using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+        HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page =>
         {
-            CloseOutput = true,
-            Page = new HtmlPage("Dose study"),
-        };
-        page.WriteHeading(1, "Dose study");
-        page.Write(trial);
+            page.WriteHeading(1, "Dose study");
+            page.Write(trial);
+        });
     }
 
     public static void SaveImages()
@@ -58,13 +56,14 @@ internal sealed class GuideExamples(TextWriter output)
             Title = "Response by dose",
         };
 
-        using var page = new MarkdownContentWriter(new StreamWriter("docs/report.md"))
-        {
-            CloseOutput = true,
-            Images = new ImageFolder("docs/images", "images"),
-        };
-        page.WriteHeading(1, "Dose study");
-        page.Write(figure);
+        MarkdownContentWriter.Save(
+            "docs/report.md",
+            page =>
+            {
+                page.WriteHeading(1, "Dose study");
+                page.Write(figure);
+            },
+            new ImageFolder("docs/images", "images"));
 
         static void DrawResponse(Stream image) => image.Write(
             """

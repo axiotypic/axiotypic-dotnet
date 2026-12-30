@@ -21,15 +21,16 @@ public static class Confirmation
     /// The question goes to standard error. Only y and yes, ignoring case, mean yes. Cancellation stops the wait,
     /// but the console may still be reading the line. End the command after cancellation.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The command needs consent and cannot ask for it.</exception>
+    /// <exception cref="ConfirmationRequiredException">The command needs consent and cannot ask for it.</exception>
     public static Task<bool> AskAsync(ParseResult parsed, string question, Option<bool> yes, bool allowNonInteractive = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(parsed);
         ArgumentException.ThrowIfNullOrWhiteSpace(question);
         ArgumentNullException.ThrowIfNull(yes);
+        var error = (parsed.InvocationConfiguration as RunConfiguration)?.RawError ?? parsed.InvocationConfiguration.Error;
         return AskAsync(parsed, question, yes, allowNonInteractive, Console.IsInputRedirected,
-            Console.IsErrorRedirected || !ReferenceEquals(parsed.InvocationConfiguration.Error, Console.Error), null, cancellationToken);
+            Console.IsErrorRedirected || !ReferenceEquals(error, Console.Error), null, cancellationToken);
     }
 
     internal static Task<bool> AskAsync(ParseResult parsed, string question, Option<bool> yes, bool allowNonInteractive,
@@ -51,7 +52,7 @@ public static class Confirmation
         if (inputRedirected || errorRedirected)
         {
             return allowNonInteractive ? Task.FromResult(true)
-                : throw new InvalidOperationException($"Cannot ask for confirmation without a terminal. Pass {yes.Name} to proceed.");
+                : throw new ConfirmationRequiredException($"Cannot ask for confirmation without a terminal. Pass {yes.Name} to proceed.");
         }
 
         run?.StopProgress();

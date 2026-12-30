@@ -49,8 +49,13 @@ public sealed class ProcessCommandTests
     }
 
     [Fact]
-    public void A_stop_always_has_a_limit() =>
+    public void A_stop_always_has_a_limit()
+    {
         Assert.Throws<ArgumentOutOfRangeException>(() => new ProcessCommand("git") { StopTimeout = Timeout.InfiniteTimeSpan });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ProcessCommand("git") { GracePeriod = Timeout.InfiniteTimeSpan });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ProcessCommand("git") { GracePeriod = TimeSpan.FromMilliseconds(uint.MaxValue) });
+        Assert.Equal(TimeSpan.Zero, new ProcessCommand("git") { GracePeriod = TimeSpan.Zero }.GracePeriod);
+    }
 
     [Fact]
     public void A_later_change_to_what_a_command_was_made_from_does_not_reach_it()

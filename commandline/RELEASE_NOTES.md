@@ -13,6 +13,36 @@ lines unless you turn them off. The command's result still goes to standard outp
 `Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
 The [guide](src/Axiotypic.CommandLine/README.md#ask-before-an-action) explains when the command can proceed without it.
 
+If the command cannot ask, it throws a `ConfirmationRequiredException`. The runner shows only the message, which names
+the option to pass.
+
+### Time for a program to clean up
+
+A run that is canceled or times out now asks the program to end before it kills it. Set `ProcessCommand.GracePeriod` to
+change the 3 seconds that the program has. The [guide](src/Axiotypic.Processes/README.md#how-a-program-is-stopped) lists
+how each system asks. This changes what a caller can see on Linux and macOS:
+
+- A program that ignores the request ends up to 3 seconds later than before. Set `GracePeriod` to `TimeSpan.Zero` to kill
+  it at once, as before.
+- The exit code in a `ProcessCanceledException` or a `ProcessTimeoutException` can be 143 or the program's own, and not
+  only 137. It can even be 0.
+- The result can have lines that the program wrote while it cleaned up.
+
+After Ctrl+C, a program that `RunInTerminalAsync` started gets the same time, on Windows too. The run used to kill it
+while it was still dealing with Ctrl+C.
+
+### Messages while progress shows
+
+A command can write to `parsed.InvocationConfiguration.Error` while a `ProgressDisplay` runs. The text used to end up in
+the same line as the bar. The command now always gets a writer of the runner's own there. A tool that compares it with
+`Console.Error` to look for a terminal must use `Console.IsErrorRedirected` instead.
+
+### A mistyped value in a command with a validator
+
+A validator that reads a value with the wrong type, or one that is missing, no longer makes the run fail with
+`InvalidOperationException`. The runner shows the error in the value and returns `ParseErrorExitCode`. A script that
+expects `FailureExitCode` here sees the other code.
+
 ### Suggestions after a typing error
 
 When a command or option is misspelled, the runner now writes any suggestions from System.CommandLine to standard

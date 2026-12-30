@@ -15,6 +15,22 @@ internal sealed class RunConfiguration : InvocationConfiguration
     private ProgressDisplay? _display;
     private bool _finished;
 
+    /// <summary>
+    /// The writer that the runner was given, behind the one that the command gets. Only this can be the console's own writer,
+    /// so use it to look for a terminal. A display draws on it.
+    /// </summary>
+    public required TextWriter RawError
+    {
+        get;
+        init
+        {
+            field = value;
+#pragma warning disable CA2000 // It owns nothing. The writer behind it belongs to the caller.
+            Error = TextWriter.Synchronized(new CommandErrorWriter(this, value));
+#pragma warning restore CA2000
+        }
+    }
+
     /// <summary>How long the command has to end after a cancellation.</summary>
     public required TimeSpan CancellationTimeout { get; init; }
 
@@ -65,6 +81,30 @@ internal sealed class RunConfiguration : InvocationConfiguration
         if (s_current.Value is { } run && ReferenceEquals(run.Output, output))
         {
             run.StopProgress();
+        }
+    }
+
+    /// <summary>Writes what a command sends to its standard error, above the counts if there are any.</summary>
+    public void WriteError(string? text, bool endsLine)
+    {
+        ProgressDisplay? display;
+        lock (_gate)
+        {
+            display = _display;
+        }
+
+        // Write outside the lock, so that a write that takes long does not hold up the end of the run.
+        if (display is not null)
+        {
+            display.Write(text, endsLine);
+        }
+        else if (endsLine)
+        {
+            RawError.WriteLine(text);
+        }
+        else
+        {
+            RawError.Write(text);
         }
     }
 

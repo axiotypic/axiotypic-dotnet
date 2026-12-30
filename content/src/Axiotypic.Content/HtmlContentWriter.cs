@@ -61,6 +61,24 @@ public sealed class HtmlContentWriter : ContentWriter
     /// <summary>What a complete page needs, or <see langword="null"/> to write part of a page.</summary>
     public HtmlPage? Page { get; init; }
 
+    /// <summary>
+    /// Saves a page to a file. The file takes the place of any old one only after <paramref name="write"/> returns. If something
+    /// fails before then, the old file stays as it was.
+    /// </summary>
+    /// <param name="path">The file, in a directory that exists.</param>
+    /// <param name="page">What a complete page needs, or <see langword="null"/> to save part of a page.</param>
+    /// <param name="write">Writes the content of the page. The writer is of no use after it returns.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <remarks>
+    /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
+    /// old one.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="IOException">The directory does not exist, or the file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or the file cannot be replaced.</exception>
+    public static void Save(string path, HtmlPage? page, Action<HtmlContentWriter> write, ContentOptions? options = null) =>
+        SavedDocument.Save(path, write, (output, _) => new HtmlContentWriter(output, options) { Page = page });
+
     /// <summary>Writes one value as part of a page.</summary>
     /// <param name="value">The value. A <see langword="null"/> gives no text.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
@@ -252,7 +270,7 @@ public sealed class HtmlContentWriter : ContentWriter
         var (table, notes) = TableLimit.Apply(whole, Options);
         if (table.Rows.IsEmpty && table.Omitted is null && table.EmptyText is { } empty)
         {
-            WriteParagraphs(table.Title is { } name ? [name.ToStrong(), empty] : [empty]);
+            WriteParagraphs(table.Title is { } name ? [RichText.Strong(name), empty] : [empty]);
         }
         else
         {

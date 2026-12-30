@@ -22,7 +22,7 @@ public sealed class ProgressDisplay : IAsyncDisposable
     {
         _run = run;
         _read = read;
-        _lines = new ProgressLines(run.Error, terminal);
+        _lines = new ProgressLines(run.RawError, terminal);
         _enabled = terminal is not null || writeToLog;
     }
 
@@ -40,20 +40,19 @@ public sealed class ProgressDisplay : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(parsed);
         ArgumentNullException.ThrowIfNull(read);
-        return Start(parsed, read, ProgressTerminal.For(parsed.InvocationConfiguration.Error), writeToLog);
+        return Start(parsed, read, ProgressTerminal.For(Run(parsed).RawError), writeToLog);
     }
 
     internal static ProgressDisplay Start(ParseResult parsed, Func<IReadOnlyList<ProgressStep>> read, ProgressTerminal? terminal, bool writeToLog)
     {
-        if (parsed.InvocationConfiguration is not RunConfiguration run)
-        {
-            throw new InvalidOperationException("Start a progress display in an action of a CommandLineRunner.");
-        }
-
+        var run = Run(parsed);
         var display = new ProgressDisplay(run, read, terminal, writeToLog);
         run.StartProgress(display);
         return display;
     }
+
+    private static RunConfiguration Run(ParseResult parsed) => parsed.InvocationConfiguration as RunConfiguration
+        ?? throw new InvalidOperationException("Start a progress display in an action of a CommandLineRunner.");
 
     internal void Begin()
     {
@@ -66,7 +65,10 @@ public sealed class ProgressDisplay : IAsyncDisposable
 
     /// <summary>Clears the display, writes a line to standard error and draws the counts again.</summary>
     /// <param name="message">The line. Control characters, including line breaks, are escaped.</param>
-    /// <remarks>After the display stops, including on cancellation, this does nothing.</remarks>
+    /// <remarks>
+    /// After the display stops, including on cancellation, this does nothing. A command can also write to
+    /// <see cref="InvocationConfiguration.Error"/>, which escapes nothing and works after the display stops.
+    /// </remarks>
     public void WriteLine(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -76,6 +78,15 @@ public sealed class ProgressDisplay : IAsyncDisposable
             {
                 _lines.WriteLine(message, _elapsed.Elapsed);
             }
+        }
+    }
+
+    /// <summary>Writes what the command sends to its standard error. Unlike a line above, it is written after the display stops too.</summary>
+    internal void Write(string? text, bool endsLine)
+    {
+        lock (_gate)
+        {
+            _lines.Write(text, endsLine, _elapsed.Elapsed);
         }
     }
 

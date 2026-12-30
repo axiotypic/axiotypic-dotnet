@@ -10,9 +10,20 @@ on average. Group membership made a positive contribution in 71.8% of the draws.
 estimates the chance of success on one trial. The second tells us how often the group contribution pointed
 upward relative to the chosen reference group.
 
-Reference the draft [Axiotypic.MachineLearning.Bayesian project][project]. Choose a method based on how you store the
-draws. Both methods require fixed effects. Within a draw, the same set of coefficients applies to every row.
-You can include categories and interactions, as in the example below. Models with varying effects are unsupported.
+Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
+
+```shell
+dotnet add package Axiotypic.MachineLearning.Bayesian
+```
+
+It brings in the inference library and the explanations of a formula, but no plotting package. Give every
+Axiotypic package in a program the same version. For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser].
+Sampling is slow there. A test program that samples the example below took about 35 seconds in Node.js, against one
+second as an ordinary program.
+
+Choose a method based on how you store the draws. Both methods require fixed effects. Within a draw, the same set of
+coefficients applies to every row. You can include categories and interactions, as in the example below. Models with
+varying effects are unsupported.
 
 - Use [`PosteriorShap.Exact`](#fit-and-explain-the-same-model-in-c-and-f) with a named block of coefficients
   from a Bayesian model.
@@ -21,9 +32,9 @@ You can include categories and interactions, as in the example below. Models wit
 
 ## Using the library from F#
 
-For an F# application, add a project reference to [Axiotypic.MachineLearning.Bayesian][project] and
-`open Axiotypic.MachineLearning.Bayesian`. C# and F# use the same assembly and namespace. Run the F# blocks in
-the fitted example in order, then start a new program for the example with supplied draws.
+For an F# application, install the same package and `open Axiotypic.MachineLearning.Bayesian`. C# and F# use the
+same assembly and namespace. Run the F# blocks in the fitted example in order, then start a new program for the
+example with supplied draws.
 
 To try the fitted model in F# Interactive, run this command from the repository root.
 
@@ -465,7 +476,7 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 - The token lets you request cancellation between batches, draws and subsets. The call throws
   `OperationCanceledException` when it detects cancellation. Both methods ignore `ShapLimits.Progress`.
 
-[project]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Bayesian/Axiotypic.MachineLearning.Bayesian.csproj
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws
 [script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/PosteriorShap.fsx
 [paired]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md#compare-two-contributions-in-f

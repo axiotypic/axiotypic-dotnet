@@ -14,7 +14,7 @@ public sealed class JoinReferenceTests
         var matches = keys.Match();
 
         Assert.Equal(2_147_488_281L, matches.PairCount);
-        Assert.Equal(0, matches.UnmatchedLeftCount);
+        Assert.Equal(0, matches.UnmatchedCount);
     }
 
     [Fact]
@@ -28,13 +28,14 @@ public sealed class JoinReferenceTests
         var matches = keys.Match();
 
         Assert.Equal(2, matches.PairCount);
-        Assert.Equal(1, matches.UnmatchedLeftCount);
+        Assert.Equal(1, matches.UnmatchedCount);
         Assert.Equal([-1, 0], matches.Heads);
     }
 
     [Theory]
     [InlineData(JoinKind.Inner, 1)]
     [InlineData(JoinKind.Left, 0)]
+    [InlineData(JoinKind.Full, 0)]
     public void TheLimitStopsTheJoinBeforeALaterDuplicate(JoinKind kind, int firstExcessRow)
     {
         var id = Col.Named<int>("id");
@@ -49,6 +50,8 @@ public sealed class JoinReferenceTests
     [Theory]
     [InlineData(JoinKind.Inner)]
     [InlineData(JoinKind.Left)]
+    [InlineData(JoinKind.Full)]
+    [InlineData(JoinKind.Right)]
     public void JoinsAgreeWithComparingEveryPairOfRows(JoinKind kind)
     {
         var key = Col.Named<double>("key");
@@ -58,7 +61,11 @@ public sealed class JoinReferenceTests
         int rejected = 0;
         foreach (var a in inputs)
         {
-            ReadOnlyDataFrame left = [ReadOnlySeries.Create(a.Keys, "key")];
+            ReadOnlyDataFrame left =
+            [
+                ReadOnlySeries.Create(a.Keys, "key"),
+                ReadOnlySeries.Create(Enumerable.Range(0, a.Keys.Length).Select(i => (double)i).ToArray(), "leftRow"),
+            ];
             foreach (var b in inputs)
             {
                 // The row number distinguishes copies of the same key. A gap must produce NaN.
@@ -70,7 +77,7 @@ public sealed class JoinReferenceTests
                 var expected = CompareRows(a.Keys, b.Keys, kind);
                 foreach (var relationship in relationships)
                 {
-                    if (DuplicateSide(a.Repeated, b.Repeated, relationship) is { } side)
+                    if (DuplicateSide(a.Repeated, b.Repeated, relationship, kind) is { } side)
                     {
                         Assert.Throws<ArgumentException>(side,
                             () => left.JoinWithPositions(right, key, key, kind, relationship, maxRows: 9));
@@ -81,7 +88,8 @@ public sealed class JoinReferenceTests
                     var joined = left.JoinWithPositions(right, key, key, kind, relationship, maxRows: expected.Count);
                     Assert.Equal(expected.Select(p => p.Left), joined.LeftRows);
                     Assert.Equal(expected.Select(p => p.Right), joined.RightRows);
-                    Assert.Equal(expected.Select(p => a.Keys[p.Left]), joined.Frame.Column(key).ToArray());
+                    Assert.Equal(expected.Select(p => p.Left < 0 ? b.Keys[p.Right] : a.Keys[p.Left]), joined.Frame.Column(key).ToArray());
+                    Assert.Equal(expected.Select(p => p.Left < 0 ? double.NaN : p.Left), joined.Frame.Column<double>("leftRow").ToArray());
                     Assert.Equal(expected.Select(p => p.Right < 0 ? double.NaN : p.Right), joined.Frame.Column<double>("row").ToArray());
                     accepted++;
                 }
@@ -139,8 +147,14 @@ public sealed class JoinReferenceTests
         Assert.Equal(rows.Where(i => !present.Contains(i)), unmatched.Indices);
     }
 
-    private static string? DuplicateSide(bool left, bool right, JoinRelationship relationship)
+    private static string? DuplicateSide(bool left, bool right, JoinRelationship relationship, JoinKind kind = JoinKind.Inner)
     {
+        // If both sides violate OneToOne, the join checks the lookup side first.
+        if (kind == JoinKind.Right && left && relationship == JoinRelationship.OneToOne)
+        {
+            return "left";
+        }
+
         if (right && relationship is JoinRelationship.OneToOne or JoinRelationship.ManyToOne)
         {
             return "right";
@@ -153,6 +167,28 @@ public sealed class JoinReferenceTests
     private static List<(int Left, int Right)> CompareRows(double[] left, double[] right, JoinKind kind)
     {
         var pairs = new List<(int, int)>();
+        if (kind == JoinKind.Right)
+        {
+            for (int j = 0; j < right.Length; j++)
+            {
+                int before = pairs.Count;
+                for (int i = 0; i < left.Length; i++)
+                {
+                    if (left[i] == right[j])
+                    {
+                        pairs.Add((i, j));
+                    }
+                }
+
+                if (pairs.Count == before)
+                {
+                    pairs.Add((-1, j));
+                }
+            }
+
+            return pairs;
+        }
+
         for (int i = 0; i < left.Length; i++)
         {
             int before = pairs.Count;
@@ -164,9 +200,20 @@ public sealed class JoinReferenceTests
                 }
             }
 
-            if (pairs.Count == before && kind == JoinKind.Left)
+            if (pairs.Count == before && kind is JoinKind.Left or JoinKind.Full)
             {
                 pairs.Add((i, -1));
+            }
+        }
+
+        if (kind == JoinKind.Full)
+        {
+            for (int j = 0; j < right.Length; j++)
+            {
+                if (!left.Any(key => key == right[j]))
+                {
+                    pairs.Add((-1, j));
+                }
             }
         }
 
