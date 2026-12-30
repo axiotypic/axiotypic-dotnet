@@ -60,4 +60,15 @@ public sealed class RefitSplit
     /// <exception cref="ArgumentException">The family, parameters or rows are incompatible.</exception>
     public RefitModel Prepare(Model model, CountDistribution training, CountDistribution heldOut) =>
         new(this, Rows.Prepare(model, training, heldOut));
+
+    /// <summary>Builds training and held-out distributions for ordered answers.</summary>
+    /// <remarks>
+    /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.
+    /// List the labels of the thresholds as in the original model, because the score holds only the positions of the answers.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The family, parameters or rows are incompatible, or an observed position has no label.
+    /// </exception>
+    public RefitModel Prepare(Model model, OrderedLogistic training, OrderedLogistic heldOut) =>
+        new(this, Rows.Prepare(model, training, heldOut));
 }

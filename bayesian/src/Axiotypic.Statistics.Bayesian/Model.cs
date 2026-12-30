@@ -309,6 +309,36 @@ public sealed partial class Model
         AddCounts(name, distribution, lower, upper, nameof(distribution));
     }
 
+    /// <summary>Copies ordered answers and adds one log probability per row.</summary>
+    /// <remarks>
+    /// The answers and the thresholds must have the same labels in the same order. A score or a predictive check reads each
+    /// answer as its position in that list.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The distribution or the answers are null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, the labels differ, or the distribution does not fit the rows or this model.
+    /// </exception>
+    public void Observe(string name, OrderedLogistic distribution, OrderedAnswers answers)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        distribution.Validate(_owner, answers, nameof(answers), nameof(distribution));
+        AddAnswers(name, distribution, answers.Positions);
+    }
+
+    // A refit has only the positions, which it read from the score of the full fit.
+    internal void ObservePositions(string name, OrderedLogistic distribution, ReadOnlySpan<int> positions, string parameter)
+    {
+        distribution.Validate(_owner, positions.Length, parameter);
+        AddAnswers(name, distribution, positions);
+    }
+
+    private void AddAnswers(string name, OrderedLogistic distribution, ReadOnlySpan<int> positions)
+    {
+        var terms = distribution.LogTerms(positions);
+        AnswerOutcome(name, distribution, positions.Length);
+        AddProbabilities(name, OrderedLogistic.Name, terms, positions, null);
+    }
+
     private void AddSuccesses(string name, SuccessDistribution distribution, BinomialResponse counts)
     {
         var terms = distribution.LogTerms(counts);
