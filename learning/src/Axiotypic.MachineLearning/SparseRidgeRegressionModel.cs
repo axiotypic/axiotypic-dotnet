@@ -89,8 +89,10 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
         : (_scaledIntercept, _interceptExponent, _scaledSlopes, _slopeExponent);
 
     /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
-    /// <remarks>The new model gives exactly the predictions of the original. It cannot continue training. Use
-    /// <see cref="SparsePipeline.Load{TModel}"/> for a model that was saved with its column scales.</remarks>
+    /// <remarks>The new model predicts from exactly the same numbers as the original. The last digits of a prediction
+    /// can still depend on the processor and the version of .NET, as they do without a file. The new model cannot
+    /// continue training. Use <see cref="SparsePipeline.Load{TModel}"/> for a model that was saved with its column
+    /// scales.</remarks>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or

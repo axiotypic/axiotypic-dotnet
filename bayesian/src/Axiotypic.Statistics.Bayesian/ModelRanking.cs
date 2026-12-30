@@ -31,8 +31,9 @@ public sealed partial class ModelRanking : IContentSource
     /// <param name="scores">The name and the score of each model.</param>
     /// <remarks>
     /// The scores must pass the checks of <see cref="ModelComparison.Compare"/>. The weights maximize the expected log
-    /// predictive density of a mix of the models. See Yao et al. (2018), https://doi.org/10.1214/17-BA1091. No other
-    /// weights raise its mean over the units by more than 1e-9. When several sets of weights are equally good, as with
+    /// predictive density of a mix of the models. See
+    /// <see href="https://doi.org/10.1214/17-BA1091">Yao et al. (2018)</see>, section 2.1. No other weights raise its mean
+    /// over the units by more than 1e-9. When several sets of weights are equally good, as with
     /// two copies of one model, only the totals have a meaning.
     /// </remarks>
     /// <exception cref="ArgumentException">

@@ -103,7 +103,7 @@ of zero or ten successes in ten trials in the same new group.
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
 score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates a
 sensor's bias and the noise in a single reading. [Rethinking][rethinking] translates models from *Statistical
-Rethinking*.
+Rethinking*. [BehaviorModels][behavior-models] has models of forgetting, signal detection and learning from rewards.
 
 [ItemResponse][item-response] estimates how hard each word is, how well it separates children and how able each child is.
 It scores new children and looks for pairs of words that the model does not explain.
@@ -948,6 +948,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
 [item-response]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ItemResponse/README.md
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
+[behavior-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/BehaviorModels/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output
 [change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
@@ -963,7 +964,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-probability
-[modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md
+[modeling]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/write-a-formula.html
 [core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-rate
 [core-curve-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#predict-and-update-from-a-fitted-curve
 [core-basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#choose-the-interval-and-the-number-of-functions
