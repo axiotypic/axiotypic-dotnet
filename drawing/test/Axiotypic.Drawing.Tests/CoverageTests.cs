@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using Axiotypic.Drawing.Raster;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Drawing.Tests;
 
@@ -163,6 +164,43 @@ public class CoverageTests
         Assert.InRange(different, 45, 60);
 
         PointD Point() => new(Math.Round(random.Next(-30, width + 30) * 16) / 16, Math.Round(random.Next(-6, height + 6) * 16) / 16);
+    }
+
+    [Fact]
+    public void EdgesThatHaveEndedDoNotMakeSparseRowsDense()
+    {
+        // Each row has 32 crossings, half of what it takes to count them. The edges of the first end where the second starts.
+        const int width = 8192;
+        const int height = 3;
+        var path = new PathBuilder();
+        for (var row = 0; row < 2; row++)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                path.MoveTo(new(3 * i, row));
+                path.LineTo(new((3 * i) + 1, row));
+                path.LineTo(new((3 * i) + 1, row + 1));
+                path.LineTo(new(3 * i, row + 1));
+                path.Close();
+            }
+        }
+
+        var page = new PictureBuilder(new(width, height));
+        page.FillPath(path.Build(), Colors.Black);
+        var picture = page.Build();
+        var pixels = new byte[width * height * 4];
+        Render();
+
+        var allocated = AllocationCounter.Allocated(Render);
+
+        // The counters alone would take 270,000 bytes.
+        Assert.InRange(allocated, 0, 100_000);
+
+        object Render()
+        {
+            Rasterizer.RenderInto(picture, pixels, width * 4, cancellationToken: TestContext.Current.CancellationToken);
+            return pixels;
+        }
     }
 
     [Fact]

@@ -117,6 +117,12 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
     {
         _crossings.Clear();
         limit.Scan(_active.Count + 1);
+        if (_active.Count >= ManyCrossings && _turns is null)
+        {
+            // The list can still hold edges that ended above this scanline. Do not create the counters for those.
+            RemoveEnded(y);
+        }
+
         if (_active.Count >= ManyCrossings)
         {
             Count(y, offset, left, right, rule);
@@ -151,6 +157,18 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
             else if (winding == 0 && crossing.X > start)
             {
                 Cover(start, crossing.X);
+            }
+        }
+    }
+
+    private void RemoveEnded(double y)
+    {
+        for (var i = _active.Count - 1; i >= 0; i--)
+        {
+            if (_active[i].Bottom <= y)
+            {
+                _active[i] = _active[^1];
+                _active.RemoveAt(_active.Count - 1);
             }
         }
     }

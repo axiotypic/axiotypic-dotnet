@@ -6,6 +6,7 @@
 
 // Run from the root with dotnet run --file drawing/benchmarks/DenseLines.cs -c Release --
 // Writes PNG images of 1280 by 960 pixels and reports the median of three after two warm-up runs.
+// The line of 100,000 noise values exceeds the limit on edges. A failure of any other picture ends the program.
 // Noise has independent uniform values. A walk is the running total of independent normal steps.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -17,7 +18,7 @@ Console.WriteLine($"{RuntimeInformation.FrameworkDescription} {RuntimeInformatio
 Report("Noise, 100 values", Line(Noise(100)));
 Report("Noise, 1,000 values", Line(Noise(1_000)));
 Report("Noise, 10,000 values", Line(Noise(10_000)));
-Report("Noise, 100,000 values", Line(Noise(100_000)));
+Report("Noise, 100,000 values", Line(Noise(100_000)), canExceedLimit: true);
 Report("Walk, 10,000 values", Line(Walk(10_000)));
 Report("Walk, 100,000 values", Line(Walk(100_000)));
 Report("Points, 100,000 values", Points(Noise(100_000)));
@@ -80,7 +81,7 @@ static Picture Points(double[] values)
     return page.Build();
 }
 
-static void Report(string name, Picture picture)
+static void Report(string name, Picture picture, bool canExceedLimit = false)
 {
     var times = new double[3];
     for (var i = -2; i < times.Length; i++)
@@ -90,7 +91,7 @@ static void Report(string name, Picture picture)
         {
             PngWriter.Write(picture, Stream.Null, scale: 2);
         }
-        catch (InvalidOperationException error)
+        catch (InvalidOperationException error) when (canExceedLimit)
         {
             Console.WriteLine($"{name}: {error.Message}");
             return;
