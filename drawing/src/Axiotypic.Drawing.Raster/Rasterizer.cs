@@ -28,7 +28,7 @@ public static class Rasterizer
         CancellationToken cancellationToken = default)
     {
         var size = ImageSize.Measure(picture, scale);
-        var plan = new RenderPlan(picture, size, scale, background, cancellationToken);
+        var plan = new RenderPlan(picture, size, Affine2D.Scaling(scale), background, cancellationToken);
         var bitmap = new RasterBitmap(size);
         try
         {
@@ -66,7 +66,7 @@ public static class Rasterizer
     {
         var size = ImageSize.Measure(picture, scale);
         size.Validate(destination, stride);
-        var plan = new RenderPlan(picture, size, scale, background, cancellationToken);
+        var plan = new RenderPlan(picture, size, Affine2D.Scaling(scale), background, cancellationToken);
         plan.Render(destination, stride);
     }
 }

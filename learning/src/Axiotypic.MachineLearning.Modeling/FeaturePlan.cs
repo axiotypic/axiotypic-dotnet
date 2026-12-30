@@ -77,7 +77,7 @@ public sealed class FeaturePlan
     /// <exception cref="ArgumentNullException"><paramref name="train"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a required column is missing, ambiguous or of the wrong
     /// type, two roles share a name, a response is nonfinite, or a branch rejects the training values or levels.</exception>
-    /// <exception cref="OverflowException">The requested scaling cannot be represented.</exception>
+    /// <exception cref="OverflowException">The requested scale or a scaled training value cannot be represented.</exception>
     public FittedFeaturePlan Fit(IReadOnlyDataFrame train, ColumnRef<double>? target = null, ColumnRef? splitKey = null)
     {
         var index = Bind(train, target, splitKey, nameof(train), out _);

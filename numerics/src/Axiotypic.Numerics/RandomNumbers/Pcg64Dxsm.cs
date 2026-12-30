@@ -8,6 +8,11 @@ namespace Axiotypic.Numerics.RandomNumbers;
 /// </summary>
 /// <remarks>
 /// Use each instance on one thread at a time. This generator is unsuitable for secrets.
+/// <para>
+/// See <see href="https://www.pcg-random.org/pdf/hmc-cs-2014-0905.pdf">O'Neill (2014)</see>, sections 4 and 5, for this
+/// family of generators. The scrambling function DXSM is newer than that report. It comes from
+/// <see href="https://github.com/imneme/pcg-cpp">the author's library</see>.
+/// </para>
 /// </remarks>
 public sealed class Pcg64Dxsm : RandomSource
 {

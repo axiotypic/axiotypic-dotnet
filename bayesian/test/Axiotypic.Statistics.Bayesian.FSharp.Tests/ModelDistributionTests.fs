@@ -75,6 +75,17 @@ let ``Functions of several inputs match the constructors for any mix of floats a
             "gamma first", (fun a b -> gamma (a + b) 1.5), (fun a b -> let sum = a + b in Gamma(sum, 1.5))
             "gamma second", (fun a b -> gamma 0.5 (a + b)), (fun a b -> let sum = a + b in Gamma(0.5, sum))
 
+            "inverseGamma floats", (fun _ _ -> inverseGamma 0.5 1.5), (fun _ _ -> InverseGamma(0.5, 1.5))
+            "inverseGamma expressions",
+            (fun a b -> inverseGamma (a + b) b),
+            (fun a b -> let sum = a + b in InverseGamma(sum, b))
+            "inverseGamma first",
+            (fun a b -> inverseGamma (a + b) 1.5),
+            (fun a b -> let sum = a + b in InverseGamma(sum, 1.5))
+            "inverseGamma second",
+            (fun a b -> inverseGamma 0.5 (a + b)),
+            (fun a b -> let sum = a + b in InverseGamma(0.5, sum))
+
             "beta floats", (fun _ _ -> beta 0.5 1.5), (fun _ _ -> Beta(0.5, 1.5))
             "beta expressions", (fun a b -> beta (a + b) b), (fun a b -> let sum = a + b in Beta(sum, b))
             "beta first", (fun a b -> beta (a + b) 1.5), (fun a b -> let sum = a + b in Beta(sum, 1.5))

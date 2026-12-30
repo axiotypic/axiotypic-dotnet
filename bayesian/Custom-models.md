@@ -375,13 +375,17 @@ prediction, simulation or leave-one-out scoring.
   `Functions.Sum`, `Functions.Concat`, a lookup such as `x[rows]`, an addition, or a subtraction of a finite value.
   If every term is impossible, the fit rejects the position. `PredictExpectedResponse` and `Simulate` follow the same
   rules and throw an `ArithmeticException` where a fit would reject.
-- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
-  so the fit rejects the position.
+- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of
+  zero, so the fit rejects the position. An output of `Deterministic`, a call to `Calculate` and the likelihood of an
+  update check every step on the way to the total. If a step overflows or divides by zero, you get an
+  `ArithmeticException`, even where the total would have been right. For example, at x = 800 you cannot calculate
+  `LogAddExp(-Exp(x), y)`. To avoid this, limit `x` before the exponential, as in `Exp(Min(x, 700))`.
 - **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
   changes with a parameter, the gradient leaves out that change. For example, `LogAddExp(Log(x), 0)` is ln(x + 1), with
   a derivative of 1 at x = 0, but the gradient there is 0.
 - **Outputs.** `Deterministic` cannot store minus infinity. If a term is impossible at a draw, `Sample` throws an
-  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm.
+  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm. On the way to a total,
+  an output can also scale, divide or negate the logarithm of zero, as in `LogAddExp(2 * Log(p), y)`.
 - Plus infinity and NaN reject the position. `Expr.Constant` still takes finite values only.
 
 A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The total then
@@ -593,8 +597,8 @@ calculations run as a whole, among them:
 - a Gaussian process
 - a binomial likelihood of a probability that is neither
   [converted to log odds](Likelihoods.md#fit-counts-with-any-probability) nor a normal probability from `Phi`
-- a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
-  element
+- a beta prior, or a gamma, inverse gamma, exponential, Student t or half-Student t distribution, with an input that has
+  one value per element
 - a multivariate normal likelihood
 - a vector of rows that two sums use, before the blocks of each sum read it
 
