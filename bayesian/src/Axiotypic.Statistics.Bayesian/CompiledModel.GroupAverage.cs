@@ -165,6 +165,11 @@ public sealed partial class CompiledModel
     /// when it failed.
     /// </para>
     /// <para>
+    /// Two more checks catch what the halving cannot see. Each grid holds the points of the one before, so a ripple that
+    /// fits the steps would be missed by both. A shifted grid must therefore give the same sum. And under a very narrow
+    /// peak, a wide part that is too low to look at can still hold a lot. <see cref="FirstWithWideTail"/> limits that.
+    /// </para>
+    /// <para>
     /// No row depends on two groups. One pass over the rows can therefore give every group a point of its own.
     /// </para>
     /// </remarks>
@@ -174,11 +179,22 @@ public sealed partial class CompiledModel
         private const double Tolerance = 1e-6;
 
         // The first step, in standard deviations of a normal curve with the same peak. For a normal curve, the sum with
-        // steps twice as large already has a relative error of 2e-6, and this one of 3e-24.
-        private const double FirstStep = 0.6;
+        // steps twice as large already has a relative error of 9e-7, just within the tolerance, and this one of 1e-25.
+        private const double FirstStep = 0.58;
 
         // Stop where the function is below exp(-23), or 1e-10, of its peak.
         private const double Negligible = 23;
+
+        // What lies beyond the last point on each side can be no more than this share of the average.
+        private const double LeftOut = Tolerance / 4;
+
+        // How far from its mean a new effect can be, in standard deviations. The probability of a value further away is
+        // about 1e-15.
+        private const double Farthest = 8;
+
+        // How far to shift the grid that checks a sum, in steps. This is the golden ratio less one. It is irrational, so a
+        // ripple cannot fit both grids, and it is far from every simple fraction.
+        private const double Shift = 0.6180339887498949;
 
         // The number of looks at the peak that ask for a close fit.
         private const int CloseSearches = 5;
@@ -276,7 +292,8 @@ public sealed partial class CompiledModel
                     if (failed >= 0)
                     {
                         throw new ArithmeticException($"The average of '{_observed.Name}' over '{_name}[{Keys[failed]}]' did not " +
-                            $"settle at chain {chain}, draw {draw}. Its likelihood can have a jump or several separate peaks.");
+                            $"settle at chain {chain}, draw {draw}. Its likelihood can have a jump, several separate peaks, or a " +
+                            "narrow peak on top of a much wider one.");
                     }
 
                     index += groups;
@@ -420,7 +437,8 @@ public sealed partial class CompiledModel
                 _coarse[g] += Math.Log(2);
             }
 
-            for (var halving = 0; (failed = FirstInaccurate()) >= 0; halving++)
+            for (var halving = 0; (failed = FirstInaccurate(_coarse)) >= 0
+                || (failed = FirstInaccurateAfterShift(position, first, last, halving)) >= 0; halving++)
             {
                 if (halving == MaximumHalvings)
                 {
@@ -466,11 +484,11 @@ public sealed partial class CompiledModel
         // The change from halving the steps is about the error of the longer steps, so it is a cautious limit for the
         // shorter ones. An estimate from two changes needs fewer points, but where the curve has corners, one change can be
         // small by luck, and that estimate then stops too early.
-        private int FirstInaccurate()
+        private int FirstInaccurate(double[] other)
         {
             for (var g = 0; g < Keys.Length; g++)
             {
-                if (!(Math.Abs(_sums[g] - _coarse[g]) <= Tolerance))
+                if (!(Math.Abs(_sums[g] - other[g]) <= Tolerance))
                 {
                     return g;
                 }
@@ -479,7 +497,27 @@ public sealed partial class CompiledModel
             return -1;
         }
 
-        // Adds points on one side until each group has passed its peak and become negligible.
+        // Shifts the grid with steps twice as long, which has the fewest points, and compares its sum with the last one.
+        private int FirstInaccurateAfterShift(double[] position, int first, int last, int halving)
+        {
+            Array.Fill(_left, double.NegativeInfinity);
+            for (var k = first; k < last; k += 2)
+            {
+                Score(position, k + (2 * Shift), _right);
+                LogSumKernels.LogAddExp(_left, _right, _left);
+            }
+
+            for (var g = 0; g < Keys.Length; g++)
+            {
+                // Like the other sums, in units of the first step.
+                _left[g] += (1 - halving) * Math.Log(2);
+            }
+
+            return FirstInaccurate(_left);
+        }
+
+        // Adds points on one side until each group has passed its peak and become negligible. If what lies beyond can still
+        // matter, more points would not help. Up to the maximum, they could add no more than 2e-7 of the peak.
         private (int Last, int Failed) Extend(double[] position, int direction)
         {
             var pending = 0;
@@ -504,11 +542,47 @@ public sealed partial class CompiledModel
 
                 if (pending < 0)
                 {
-                    return (direction * k, -1);
+                    return (direction * k, FirstWithWideTail(position, direction * k));
                 }
             }
 
             return (0, pending);
+        }
+
+        // Returns the first group where the part beyond the last point can matter, or -1. If the curve only falls there,
+        // it fits under rectangles that start at the last point and are as high as the curve is at their near side.
+        private int FirstWithWideTail(double[] position, int last)
+        {
+            for (var g = 0; g < Keys.Length; g++)
+            {
+                var reach = ((Farthest * _scales[g]) + Math.Abs(_centers[g] - _means[g])) / _widths[g];
+                // One rectangle is enough, unless the peak is very narrow.
+                _reaches[g] = Share(g, reach) <= LeftOut ? 0 : reach;
+                _left[g] = 0;
+            }
+
+            // Each further rectangle is twice as wide as the one before, so even a very long tail needs few of them.
+            for (double steps = last; _reaches.Max() > Math.Abs(steps); steps *= 2)
+            {
+                if (steps != last)
+                {
+                    Score(position, steps, _right);
+                }
+
+                for (var g = 0; g < Keys.Length; g++)
+                {
+                    // Beyond the reach of a group, the likelihood can be impossible to calculate.
+                    if (_reaches[g] > Math.Abs(steps))
+                    {
+                        _left[g] += Share(g, Math.Abs(steps));
+                    }
+                }
+            }
+
+            return Array.FindIndex(_left, share => !(share <= LeftOut));
+
+            // A rectangle as high as the last score and this many steps wide, as a share of the sum so far.
+            double Share(int g, double width) => Math.Exp(_right[g] - _sums[g]) * width;
         }
 
         // Evaluates every group at its own point, the given number of widths from its center.

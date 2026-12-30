@@ -58,10 +58,12 @@ independent effects.
 - **What it refuses.** A new group must need nothing else. So the call throws an exception if the rows of a group share
   a second effect, such as a slope, or if another response, prior or factor uses the same effect.
 - **Accuracy.** The call adds up points at equal steps around the peak of each group. It halves the steps until that
-  changes the logarithm by no more than 1e-6, and throws an exception if it cannot reach that. It looks for one peak, so
-  it can miss a second one that is far away.
-- **Time.** It runs on one thread. In a trial with 500 people, 20 yes or no answers each and 1,000 draws, it took 7.5
-  seconds. A likelihood with corners, such as Laplace noise, needs many more points and takes longer. The call checks
+  changes the logarithm by no more than 1e-6 and a shifted set of points agrees. If it cannot reach that, it throws an
+  exception. A likelihood with a jump does this, and so does one with a very narrow peak on top of a wide one.
+- **Its limit.** It looks for one peak, and gives no error if it misses another. It can miss one that is far away, or a
+  narrow one on the side of a wide one. A mixture of precise and coarse measurements can have such a peak.
+- **Time.** It runs on one thread. In a trial with 500 people, 20 yes or no answers each and 1,000 draws, it took about
+  8 seconds. A likelihood with corners, such as Laplace noise, needs many more points and takes longer. The call checks
   the cancellation token at each draw.
 
 For any other effect, calculate the averages yourself and pass them to `PointwiseLogLikelihood.FromValues`. It copies

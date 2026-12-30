@@ -71,8 +71,12 @@ public sealed partial class Model
     /// </para>
     /// <para>
     /// The calculation adds up points at equal steps around the peak of each group. It halves the steps until that
-    /// changes the logarithm by no more than 1e-6, so there is no number of points to choose. It looks for one peak. If
-    /// the likelihood of a group has several peaks with almost nothing between them, it can miss some.
+    /// changes the logarithm by no more than 1e-6 and a shifted set of points agrees, so there is no number of points to
+    /// choose.
+    /// </para>
+    /// <para>
+    /// It looks for one peak, and gives no error if it misses another. That can happen if the likelihood of a group has
+    /// peaks with almost nothing between them, or a narrow peak on the side of a wide one.
     /// </para>
     /// </remarks>
     /// <example>
@@ -112,7 +116,10 @@ public sealed partial class Model
     /// values for them, or another response, prior or factor that uses this effect.
     /// </exception>
     /// <exception cref="InvalidOperationException">The draws were loaded from a file.</exception>
-    /// <exception cref="ArithmeticException">The average did not settle for a group.</exception>
+    /// <exception cref="ArithmeticException">
+    /// The average did not settle for a group. Its likelihood can have a jump, several separate peaks, or a narrow peak on
+    /// top of a much wider one.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The caller canceled the call.</exception>
 #pragma warning disable RS0026 // The type of the third argument separates the overloads. A bare `default` is a token, as before.
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name, string averageOver,

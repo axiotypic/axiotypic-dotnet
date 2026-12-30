@@ -451,6 +451,94 @@ public sealed class GroupAverageTests
         return Math.Log(total) - (residuals.Length * Math.Log(2 * scale));
     }
 
+    // One reading of zero comes from a precise instrument or a coarse one, with equal chances. The effect starts at zero,
+    // in the narrow peak.
+    private static (Model Model, Posterior Fit) FitANarrowPeak(double precise)
+    {
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        model.Observe("y", NormalMixture(effect[(ReadOnlySpan<int>)[0]], [(0.5, 0, precise), (0.5, 0, 1)]), [0.0]);
+        var options = new NutsOptions(8) { Chains = 1, Warmup = 1, Draws = 5, InitialStepSize = 1 };
+        return (model, model.Sample(options, [[0, 0]], Token));
+    }
+
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.01)]
+    public void ANarrowPeakOnAWideOneMatchesItsClosedForm(double precise)
+    {
+        var (model, fit) = FitANarrowPeak(precise);
+        var expected = MixtureClosedForm([(0.5, 0, precise), (0.5, 0, 1)]);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // The wide part is far below the peak but holds as much, so leaving it out would give half of the average.
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(1e-11)]
+    [InlineData(1e-14)]
+    public void APeakTooNarrowForTheWideOneBelowItIsReported(double precise)
+    {
+        var (model, fit) = FitANarrowPeak(precise);
+        // Every step out of the peak is far less likely, so the chain stays there on every system.
+        Assert.All(fit["effect"].Draws(0), value => Assert.Equal(0, value));
+        var error = Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", "effect", Token));
+        Assert.Contains("'effect[0]' did not settle at chain 0, draw 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("a narrow peak on top of a much wider one", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANarrowPeakWithLongTailsIsNoError()
+    {
+        // The noise is so small that the average is the density of the prior at the reading. The variance of the noise is
+        // 3e-8, and changes the logarithm by about 1e-8.
+        const double Y = 0.4;
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        model.Observe("y", new StudentT(3, effect[(ReadOnlySpan<int>)[0]], 1e-4), [Y]);
+        var fit = model.Sample(new NutsOptions(8) { Chains = 1, Warmup = 100, Draws = 5 }, [[Y, 0]], Token);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)),
+            value => Assert.Equal((-0.5 * Y * Y) - s_logRootTwoPi, value, 1e-6));
+    }
+
+    // An instrument can slip by any whole number of notches. The likelihood is then a row of equal peaks that run into each
+    // other, and it ripples by about 1%. The fitted width is close to one, so notches of 0.58 or a half or a quarter of
+    // that fit the steps. The sums then see only the tops of the ripple. The other notches fit steps of 0.6.
+    [Theory]
+    [InlineData(0.58)]
+    [InlineData(0.3)]
+    [InlineData(0.29)]
+    [InlineData(0.15)]
+    [InlineData(0.145)]
+    public void ARippleThatFitsTheStepsIsNotMissed(double notch)
+    {
+        var count = (int)Math.Ceiling(9 / notch);
+        (double, double, double)[] parts = [.. Enumerable.Range(-count, (2 * count) + 1)
+            .Select(slip => (1.0 / ((2 * count) + 1), slip * notch, notch / 2))];
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        model.Observe("y", NormalMixture(effect, parts), [0.0, 0.0]);
+        var fit = model.Sample(new NutsOptions(5) { Chains = 1, Warmup = 50, Draws = 10 }, cancellationToken: Token);
+        var expected = MixtureClosedForm(parts);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // Each part has a weight, a shift from the center and a standard deviation.
+    private static CustomDistribution NormalMixture(Expr center, (double Weight, double Shift, double Deviation)[] parts) =>
+        new("mixture", DistributionSupport.Real, [center], (y, inputs) => parts.Select(part =>
+        {
+            var z = (y - inputs[0] - part.Shift) / part.Deviation;
+            return (-0.5 * z * z) + (Math.Log(part.Weight / part.Deviation) - s_logRootTwoPi);
+        }).Aggregate(Functions.LogAddExp));
+
+    // The logarithm of the density at zero. A standard normal effect adds one to the variance of each part.
+    private static double MixtureClosedForm((double Weight, double Shift, double Deviation)[] parts) =>
+        Math.Log(parts.Sum(part =>
+        {
+            var variance = 1 + (part.Deviation * part.Deviation);
+            return part.Weight * Math.Exp((-part.Shift * part.Shift / (2 * variance)) - s_logRootTwoPi) / Math.Sqrt(variance);
+        }));
+
     [Fact]
     public void AJumpInTheLikelihoodIsReported()
     {
