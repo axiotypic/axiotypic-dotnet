@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -13,8 +12,8 @@ namespace Axiotypic.Notifications.Text.Json.Serialization;
 /// </summary>
 public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
 {
-    // An escaped JSON string spends at most six bytes (\uXXXX) on each character.
-    private const int MaxEscapedLength = DiagnosticCode.MaxLength * 6;
+    private const int MaxEscapedLength = DiagnosticCode.MaxLength * JsonTokenText.MaxBytesPerCharacter;
+    private const string InvalidCode = $"Could not convert {nameof(DiagnosticCode)} value.";
 
     /// <summary>
     /// The default instance of the converter.
@@ -24,12 +23,7 @@ public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
     /// <inheritdoc/>
     public override DiagnosticCode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.String)
-        {
-            ThrowCannotRead();
-        }
-
-        return ReadText(ref reader);
+        return ReadText(ref reader, JsonTokenType.String);
     }
 
     /// <inheritdoc/>
@@ -43,7 +37,7 @@ public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
     public override DiagnosticCode ReadAsPropertyName(
         ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return ReadText(ref reader);
+        return ReadText(ref reader, JsonTokenType.PropertyName);
     }
 
     /// <inheritdoc/>
@@ -54,35 +48,17 @@ public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
         writer.WritePropertyName(value.AsSpan());
     }
 
-    private static DiagnosticCode ReadText(ref Utf8JsonReader reader)
+    private static DiagnosticCode ReadText(ref Utf8JsonReader reader, JsonTokenType expected)
     {
-        var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
-        if (length > MaxEscapedLength)
-        {
-            ThrowCannotRead();
-        }
-
         Span<char> buffer = stackalloc char[MaxEscapedLength];
-        var written = reader.CopyString(buffer);
+        var written = JsonTokenText.Copy(ref reader, expected, buffer, InvalidCode);
         if (written == 0)
         {
-            // The form Write gives an empty code.
             return DiagnosticCode.Empty;
         }
 
-        if (!DiagnosticCode.TryParse(buffer[..written], CultureInfo.InvariantCulture, out var code))
-        {
-            ThrowCannotRead();
-        }
-
-        return code;
-    }
-
-    // JsonException (not FormatException) because the input is at fault: a web framework can
-    // then answer with a client error. The value is left out because it may be personal data.
-    [DoesNotReturn]
-    private static void ThrowCannotRead()
-    {
-        throw new JsonException($"Could not convert {nameof(DiagnosticCode)} value.");
+        return DiagnosticCode.TryParse(buffer[..written], CultureInfo.InvariantCulture, out var code)
+            ? code
+            : throw new JsonException(InvalidCode);
     }
 }

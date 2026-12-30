@@ -273,6 +273,29 @@ public partial class FigureContentTests
     }
 
     [Fact]
+    public void TheOutlierTableKeepsDecimalDigitsAndSourceRowsAcrossBoxes()
+    {
+        // All quartiles are zero. Only A and C have outliers, two each in source order.
+        string[] groups = ["A", "B", "C", "A", "B", "C", .. Enumerable.Repeat("A", 8), .. Enumerable.Repeat("B", 8), .. Enumerable.Repeat("C", 8)];
+        decimal[] values = [1.000000000000000000000000001m, 0, 2, -2, 0, 4, .. new decimal[24]];
+        var figure = Figure.Single(Plots.BoxPlot(groups, values));
+        var outliers = Tables(figure, new() { MaxRows = 3, MaxDigits = 3 })[1];
+
+        Assert.Equal([["A", "0", "1.000000000000000000000000001"], ["A", "3", "-2"], ["C", "5", "4"]], Cells(outliers));
+        Assert.Equal(new OmittedRows(2, 1), outliers.Omitted);
+        Assert.Null(outliers.RoundedDigits);
+    }
+
+    [Fact]
+    public void TheOutlierTableFormatsSinglePrecisionValuesLikeOtherObservations()
+    {
+        var figure = Figure.Single(Plots.BoxPlot([0.1f, 0, 0, 0, 0]));
+        var outliers = Tables(figure, new() { MaxDigits = null })[1];
+
+        Assert.Equal("0.1", Assert.Single(outliers.Rows)[2].ToString());
+    }
+
+    [Fact]
     public void ATableSaysHowManyObservationsItLeavesOut()
     {
         var histogram = Mark.Histogram(

@@ -51,6 +51,8 @@ internal sealed partial class PanelPreparation
             }
         }
 
+        var outliers = Column.Share<ImmutableArray<T>>(
+            [.. boxes.Select(box => ImmutableArray.CreateRange(box.Outliers, row => data.Values.Values[row]))]);
         var table = new PreparedTable([
             new PreparedColumn<TKey>("category", data.Categories.WithValues([.. boxes.Select(box => keys[box.Category])])) { IsCategory = true },
             new PreparedColumn<int>("count", Column.Share<int>([.. boxes.Select(box => box.Rows.Length)])),
@@ -60,12 +62,12 @@ internal sealed partial class PanelPreparation
             new FractionColumn("median", [.. boxes.Select(box => box.Median)]),
             new FractionColumn("upperQuartile", [.. boxes.Select(box => box.UpperQuartile)]),
             new FractionColumn("upperWhisker", [.. boxes.Select(box => box.UpperWhisker)]),
-            new PreparedColumn<ImmutableArray<T>>(PreparedTable.Outliers, Column.Share<ImmutableArray<T>>(
-                [.. boxes.Select(box => ImmutableArray.CreateRange(box.Outliers, row => data.Values.Values[row]))])),
+            new PreparedColumn<ImmutableArray<T>>(PreparedTable.Outliers, outliers),
         ])
         {
             SourceRows = [.. boxes.Select(box => box.Rows)],
             OutlierRows = [.. boxes.Select(box => box.Outliers)],
+            DisplayOutlier = OutlierDisplay(outliers),
             OmittedRows = omitted.DrainToImmutable(),
         };
 
@@ -93,6 +95,10 @@ internal sealed partial class PanelPreparation
         return new(layer.Key!, MarkKind.BoxPlot, layer.Title,
             [new PreparedColumn<int>("x", Column.Share(x.DrainToImmutable())), new FractionColumn("y", y.DrainToImmutable())],
             runs.MoveToImmutable(), new GroupSource(), table);
+
+        // Capture only the outliers. The preparation also has the caller's full columns in scope.
+        static Func<int, int, object> OutlierDisplay(Column<ImmutableArray<T>> values) =>
+            (box, index) => PreparedColumn<T>.DisplayValue(values.Values[box][index]);
 
         bool Complete(int row)
         {

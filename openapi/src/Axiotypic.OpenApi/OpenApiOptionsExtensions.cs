@@ -18,7 +18,7 @@ namespace Axiotypic.OpenApi;
 public static class OpenApiOptionsExtensions
 {
     /// <summary>
-    /// Publishes each value type as the JSON it is written as, rather than as an object with no known members.
+    /// Describes the JSON that the Values, Globalization and Notifications converters write.
     /// </summary>
     /// <remarks>
     /// Call this once for each document. If you replace <see cref="OpenApiOptions.CreateSchemaReferenceId"/>, do so
@@ -27,6 +27,7 @@ public static class OpenApiOptionsExtensions
     /// <param name="options">The options of the document.</param>
     /// <param name="configure">Adds or replaces the schemas of types and converters.</param>
     /// <returns>The same options.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public static OpenApiOptions AddValueTypeSchemas(
         this OpenApiOptions options,
         Action<ValueTypeSchemaOptions>? configure = null)

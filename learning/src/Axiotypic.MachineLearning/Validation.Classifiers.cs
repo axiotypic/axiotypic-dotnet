@@ -22,6 +22,14 @@ public static partial class Validation
     /// squared error.</summary>
     /// <remarks>The error of a row is its distance from 1 if the row has the positive label, and from 0 if it has the
     /// negative label. The square of the score is known as the Brier score.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One original label per row. Both labels must occur in each training set.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
@@ -49,6 +57,15 @@ public static partial class Validation
     /// regressor.
     /// </para>
     /// </remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One original label per row. Both labels must occur in each training set.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores 0 or 1 against the probability of the positive label.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
@@ -76,6 +93,14 @@ public static partial class Validation
     /// root mean squared error.</summary>
     /// <remarks>The error of a row is its distance from 1 if the row has the positive label, and from 0 if it has the
     /// negative label. The square of the score is known as the Brier score.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One original label per row. Both labels must occur in each training set.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
@@ -93,6 +118,15 @@ public static partial class Validation
     /// receives a sparse matrix with only the training rows, in source order. It keeps every column, including those with
     /// no entry in a training row.
     /// </remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One original label per row. Both labels must occur in each training set.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores 0 or 1 against the probability of the positive label.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>

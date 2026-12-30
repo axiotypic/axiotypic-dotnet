@@ -64,11 +64,14 @@ public static partial class Column
         return CopySeries(values, values.Name, nameof(values));
     }
 
-    /// <summary>Copies the values of a tensor with one dimension, in order. The tensor can skip or repeat storage.</summary>
-    /// <remarks>To draw a row or a column of a matrix, slice the matrix and call <c>Squeeze</c> on the result.</remarks>
+    /// <summary>Copies a one-dimensional tensor in order, even if it skips or repeats storage.</summary>
+    /// <remarks>
+    /// An empty tensor of rank zero gives an empty column. To draw a row or a column of a matrix, slice the matrix
+    /// and call <c>Squeeze</c> on the result.
+    /// </remarks>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <exception cref="ArgumentException">
-    /// <paramref name="values"/> has another number of dimensions, or more values than an array can hold.
+    /// <paramref name="values"/> has another shape or more values than an array can hold.
     /// </exception>
     public static Column<T> FromTensor<T>(in ReadOnlyTensorSpan<T> values)
         where T : notnull

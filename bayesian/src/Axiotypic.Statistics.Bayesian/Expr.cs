@@ -14,6 +14,7 @@ internal enum Operation
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess, BetaShapeFromLogit,
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
     Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
+    Phi, LogPhi, BinomialOfProbit,
     PoissonRange,
     MultivariateNormal,
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
@@ -154,7 +155,7 @@ public sealed class Expr
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
         Operation.ScaledLogistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp or Operation.Max or
         Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum or
-        Operation.BetaShapeFromLogit
+        Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi
         ? new Expr?[] { _left, _right } : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>

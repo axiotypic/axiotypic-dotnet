@@ -249,20 +249,24 @@ public sealed class AssociationTests
     public void CorrelationRatio_OfLabelsThatShareAHash_TakesLinearTime()
     {
         // The default hash of a long is its high half XOR its low half.
-        var labels = new long[200_000];
-        var values = new double[labels.Length];
-        for (var i = 0; i < labels.Length; i++)
+        var shared = new long[30_000];
+        var separate = new long[shared.Length];
+        var values = new double[shared.Length];
+        for (var i = 0; i < shared.Length; i++)
         {
-            labels[i] = ((long)i << 32) | (uint)i;
+            shared[i] = ((long)i << 32) | (uint)i;
+            separate[i] = (long)i << 32;
             values[i] = i;
         }
 
-        Assert.Single(labels.Select(label => label.GetHashCode()).Distinct());
+        Assert.Single(shared.Select(label => label.GetHashCode()).Distinct());
+        Assert.Equal(separate.Length, separate.Select(label => label.GetHashCode()).Distinct().Count());
 
-        // Comparing each label with all those before it takes a minute, and a hash with a key takes milliseconds.
-        var start = TimeProvider.System.GetTimestamp();
-        Assert.Equal(1.0, Stats.CorrelationRatio(labels, values));
-        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        // With the default hash, each label is compared with all those before it, which takes hundreds of times as long.
+        TimeRatio.AssertAtMost(4,
+            () => Assert.Equal(1.0, Stats.CorrelationRatio(shared, values)),
+            () => Assert.Equal(1.0, Stats.CorrelationRatio(separate, values)),
+            referenceRuns: 10);
     }
 
     [Fact]

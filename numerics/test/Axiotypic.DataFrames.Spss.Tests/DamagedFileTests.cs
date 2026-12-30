@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
-using System.Diagnostics;
 using Axiotypic.DataFrames.Import;
 using Axiotypic.Testing;
 
@@ -12,16 +11,17 @@ public class DamagedFileTests
 {
     private const int HeaderSize = 176;
 
+    // The files come from the folder and not from a list, so a new fixture is cut too.
+    public static TheoryData<string> EveryFile => [.. Sav.Fixtures()];
+
     [Theory]
-    [InlineData("survey.sav")]
-    [InlineData("survey-uncompressed.sav")]
-    [InlineData("wide.sav")]
-    [InlineData("haven/multiple-response-sets.sav")]
-    [InlineData("codes.sav")]
+    [MemberData(nameof(EveryFile))]
     public void ACutFileIsRefusedUnlessItHasEveryRow(string name)
     {
         var bytes = Sav.Fixture(name);
-        var whole = Sav.Read(bytes);
+
+        // This file has a date that .NET cannot hold, so no part of it may give a frame.
+        var whole = name == "haven/datetime.sav" ? null : Sav.Read(bytes);
         for (int length = 0; length < bytes.Length; length++)
         {
             // The header gives the number of rows, so a file that has lost only its end mark is still complete.
@@ -35,6 +35,7 @@ public class DamagedFileTests
                 continue;
             }
 
+            Assert.NotNull(whole);
             Assert.InRange(length, bytes.Length - 8, bytes.Length);
             Assert.All(whole.Variables, variable =>
                 Assert.Equal(Sav.Values(whole, variable.Name), Sav.Values(cut, variable.Name)));
@@ -121,12 +122,26 @@ public class DamagedFileTests
     [Fact]
     public void TheTimeToReadAListOfNamesDoesNotDependOnTheSpacesAfterIt()
     {
-        // Looking through the spaces again for each name takes about a minute.
-        string names = string.Join('\t', Enumerable.Range(0, 20_000).Select(i => $"V{i}=a{i}"));
-        var file = new SavBuilder { Rows = 0 }.Variable("V7").Extension(13, names.PadRight(4_000_000)).EndOfDictionary();
-        var watch = Stopwatch.StartNew();
-        Assert.Equal("a7", Assert.Single(file.Read().Variables).Name);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        const int Spaces = 2_000_000;
+        string names = string.Join('\t', Enumerable.Range(0, 2_000).Select(i => $"V{i}=a{i}"));
+        byte[] manyNamesAndSpaces = Create(names.PadRight(Spaces));
+        byte[] manySpaces = Create("V7=a7".PadRight(Spaces));
+        byte[] manyNames = Create(names);
+
+        // Looking through the spaces again for each name takes hundreds of times as long.
+        TimeRatio.AssertAtMost(4,
+            () => AssertReads(manyNamesAndSpaces),
+            () =>
+            {
+                AssertReads(manySpaces);
+                AssertReads(manyNames);
+            },
+            referenceRuns: 20);
+
+        static byte[] Create(string list) =>
+            new SavBuilder { Rows = 0 }.Variable("V7").Extension(13, list).EndOfDictionary().ToArray();
+
+        static void AssertReads(byte[] file) => Assert.Equal("a7", Assert.Single(Sav.Read(file).Variables).Name);
     }
 
     private static readonly Dictionary<string, Func<SavBuilder, SavBuilder>> Descriptions = new()

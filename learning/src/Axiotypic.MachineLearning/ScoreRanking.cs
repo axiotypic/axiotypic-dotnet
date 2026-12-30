@@ -7,14 +7,14 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Rows with yes-or-no labels, ranked by score from the highest to the lowest.</summary>
 /// <remarks>
-/// <para>Make one with <c>Metrics.Rank</c>. It keeps what it needs, so later changes to the labels or scores do
-/// not affect it. It does not change, so several threads can use it at once.</para>
-/// <para>Rows with equal scores share one threshold, so their order in the input changes nothing. If a cut such as the
-/// first 100 rows falls among equal scores, each place that they fill counts as the positive share of those rows. This
-/// is the average over every order of those rows.</para>
-/// <para>In a ranking with weights, a row with weight 3 has the same effect as three copies of that row. The rates, areas
-/// and shares then divide one weight by another, and a cut can take a part of one row. Only <see cref="Top"/> selects a
-/// number of rows, whatever their weights. The ranking leaves out the rows with weight 0.</para>
+/// <para>Call <c>Metrics.Rank</c> once to compute several measures and curves from the same scores. The ranking is safe
+/// to share across threads. Later changes to the inputs do not affect it.</para>
+/// <para>Equal scores enter a curve together. When a cut falls inside a tie, the ranking averages the amounts selected
+/// over all possible orders of the tied rows. For example, taking one of two tied rows with different labels and equal
+/// unit weights contributes half a positive row.</para>
+/// <para>A weighted ranking omits rows of weight 0. A cut by weight or share can take part of a row, even if every
+/// weight is 1. <see cref="Top"/> takes a fixed number of rows. For a tie across that cut, precision divides the
+/// average positive weight selected by the average total weight selected.</para>
 /// </remarks>
 public sealed partial class ScoreRanking
 {
