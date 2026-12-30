@@ -65,7 +65,7 @@ let survey =
     )
 
 show "== Extract a site code"
-let pattern = Regex("^([A-Z])-[0-9]{2}$", RegexOptions.CultureInvariant)
+let pattern = Regex(@"^([A-Z])-[0-9]{2}\z", RegexOptions.CultureInvariant)
 let extract (text: string) =
     if isNull text then
         na
@@ -114,6 +114,9 @@ let mapped = survey |> Frame.withColumn (declared.Map(fun text -> text))
 for name, series in [ "declared site", survey.Column declared; "declared site after Map", mapped.Column declared ] do
     show
         $"{name}: categorical {series.IsCategorical}, labels {if series.HasValueLabels then series.ValueLabels.Count else 0}"
+
+let trailing = if pattern.IsMatch "A-01\n" then "accepted" else "malformed"
+show $"\"A-01\" with a line break after it: {trailing}"
 
 show "== Count the codes"
 let levels = ReadOnlyCategorySet.CreateOrdered(ReadOnlySpan [| some "A"; some "B"; some "C" |])
@@ -172,11 +175,20 @@ show $"no valid codes, share: {shares (countLevels (none.Column code))}"
 show $"no valid codes, observed groups: {(countObserved none).RowCount}"
 show $"no valid codes, distinct: {distinct none}"
 
+// A code that is not a declared level.
+let unknown = codes [| some "A"; some "D"; some "A" |]
+let byLevel = outcome (fun () -> countLevels (unknown.Column code))
+show $"unknown code D, by level: {byLevel}"
+show $"unknown code D, observed groups: {counts (countObserved unknown)}"
+
 show "== Sample the rows"
 let seeded () = Pcg64Dxsm(1660)
 let withReplacement rows size (random: IRandomSource) =
+    ArgumentOutOfRangeException.ThrowIfNegative size
     RowSelection.Create(rows, Array.init size (fun _ -> random.NextInt32 rows))
 let withoutReplacement rows size (random: IRandomSource) =
+    // Array.truncate would return no rows for a negative size.
+    ArgumentOutOfRangeException.ThrowIfNegative size
     ArgumentOutOfRangeException.ThrowIfGreaterThan(size, rows)
     let positions = Array.init rows (fun i -> i)
     random.Shuffle(Span positions)
@@ -211,16 +223,18 @@ let weighted (weights: float array) size (random: IRandomSource) =
         repeats |> Array.mapi (fun row times -> Array.replicate times row) |> Array.concat
     )
 // Efraimidis and Spirakis (2006), https://doi.org/10.1016/j.ipl.2005.11.003. The largest values of log(u) / weight win.
+// That division overflows for tiny weights, so compare log(-log(u)) - log(weight) instead. The smallest values win.
 let weightedWithoutReplacement (weights: float array) size (random: IRandomSource) =
     if weights |> Array.exists (fun weight -> not (Double.IsFinite weight) || weight < 0.) then
         raise (ArgumentOutOfRangeException(nameof weights))
     let positive = weights |> Array.filter (fun weight -> weight > 0.) |> Array.length
+    ArgumentOutOfRangeException.ThrowIfNegative size
     ArgumentOutOfRangeException.ThrowIfGreaterThan(size, positive)
-    let keys = weights |> Array.map (fun weight -> Math.Log(1. - random.NextDouble()) / weight)
+    let keys = weights |> Array.map (fun weight -> log (-log(1. - random.NextDouble())) - log weight)
     let rows =
         [| 0 .. weights.Length - 1 |]
         |> Array.filter (fun row -> weights[row] > 0.)
-        |> Array.sortByDescending (fun row -> keys[row])
+        |> Array.sortBy (fun row -> keys[row])
         |> Array.truncate size
     RowSelection.Create(weights.Length, rows)
 // Four standard errors of the largest share are 0.014. Equal shares would differ by 0.2, so they fail.
@@ -242,6 +256,10 @@ let rejected values = outcome (fun () -> weighted values 1 (seeded ()))
 show $"negative weight: {rejected [| 1.; -1. |]}"
 show $"all weights zero: {rejected [| 0.; 0. |]}"
 show $"NaN weight: {rejected [| 1.; nan |]}"
+let negative =
+    [ withReplacement 5; withoutReplacement 5; weighted weights; weightedWithoutReplacement weights ]
+    |> List.map (fun sample -> outcome (fun () -> sample -1 (seeded ())))
+show $"a sample of -1 rows: {list negative}"
 let four = weightedWithoutReplacement weights 4 (seeded ())
 let five = outcome (fun () -> weightedWithoutReplacement weights 5 (seeded ()))
 show $"without replacement, distinct: {distinctRows four}"
@@ -251,6 +269,11 @@ show $"without replacement, more rows than positive weights: {five}"
 let random = seeded ()
 let firsts = Array.init draws (fun _ -> (weightedWithoutReplacement weights 1 random).Indices[0])
 show $"without replacement, largest gap of the first row: {gap (tally firsts)}"
+// The smallest numbers must give the same rows as the same weights at an ordinary scale.
+let tiny = weights |> Array.map (fun weight -> weight * 1e-310)
+let sameRows (sample: float array -> int -> IRandomSource -> RowSelection) =
+    seq { 0..199 } |> Seq.forall (fun seed -> same (sample tiny 3 (Pcg64Dxsm seed)) (sample weights 3 (Pcg64Dxsm seed)))
+show $"weights times 1e-310, same rows: {sameRows weighted}, {sameRows weightedWithoutReplacement}"
 show "== Draws with seed 1660, recorded and not worked out by hand"
 show $"with replacement: {list drawn.Indices}"
 show $"without replacement: {list three.Indices}"
@@ -261,7 +284,9 @@ let expected = File.ReadAllLines(Path.Combine(__SOURCE_DIRECTORY__, "expected.tx
 for line in output do
     printfn "%s" line
 if Seq.toArray output <> expected then
-    eprintfn "Different from expected.txt:"
-    for line in Seq.except expected output do
-        eprintfn "  %s" line
+    let first = Seq.zip output expected |> Seq.takeWhile (fun (found, wanted) -> found = wanted) |> Seq.length
+    let line (lines: seq<string>) = lines |> Seq.tryItem first |> Option.defaultValue "no more lines"
+    eprintfn "Different from expected.txt at line %d:" (first + 1)
+    eprintfn "  expected: %s" (line expected)
+    eprintfn "  found: %s" (line output)
     exit 1

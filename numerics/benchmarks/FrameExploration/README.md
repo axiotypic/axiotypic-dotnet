@@ -24,7 +24,7 @@ The survey has five records. Line 1 of the file holds the names, so position 0 i
 ## Extract a site code
 
 ```csharp
-var pattern = new Regex("^([A-Z])-[0-9]{2}$", RegexOptions.CultureInvariant);
+var pattern = new Regex(@"^([A-Z])-[0-9]{2}\z", RegexOptions.CultureInvariant);
 var coded = survey
     .WithColumn(id.Map("code", text => text is not null && pattern.Match(text) is { Success: true } match
         ? match.Groups[1].Value : NaValue<string>.Na))
@@ -52,6 +52,7 @@ let mismatch = coded |> Frame.selectRows differs // position 2
   disagrees with its declared site, and its code stays B.
 - **What callers write.** The pattern, the test for null and the second column with the reason. Without that column, the
   two problem rows look the same.
+- **The end of the pattern.** Use `\z` rather than `$`, which also accepts a line break after the last digit.
 - **What is lost.** `Map` drops the categories and labels of its input, as its documentation says. The declared site had
   three levels and three labels before `Map` and none after. The new code needs its own levels.
 
@@ -78,6 +79,7 @@ let observed =
 | --- | --- | --- |
 | Unused level C | A count of 0 | **Absent** |
 | Needs declared levels | Yes | No |
+| Codes A, D, A, where D is not a level | **Throws**, and names D | A 2, D 1 |
 | Missing values | Not counted, unless an unordered set lists the missing value | A group of their own, unless you filter them first |
 | Order | The order of the levels | The first row that has each code |
 | Codes B, A, A, B, sorted by count | A, B, C | B, A |
@@ -102,8 +104,9 @@ A later task passes if one call, in C# and in F#, gives:
 - 2 missing rows, reported apart from the levels
 - counts of 0 and missing shares when every code is missing
 - the codes in order of first appearance when the column has no levels
+- for the codes A, D, A, an error that names D, or a separate count of codes that are not levels
 
-It fails if C is absent or a missing row enters the denominator.
+It fails if C is absent, D disappears without a word, or a missing row enters the denominator.
 
 ## Sample the rows
 
@@ -129,8 +132,8 @@ For a sample with replacement, call `NextInt32(survey.RowCount)` once for each r
   2, 1, 2.
 - **Draws repeat.** The same seed gives the same positions again, and the same positions in C# and F#.
 - **Edge cases.** An empty sample keeps all three columns. `NextInt32` rejects an empty frame. A request for more rows
-  than exist needs the caller's own check. F# needs it most, because `Array.truncate` returns fewer rows without an
-  error.
+  than exist, or for fewer than zero, needs the caller's own check. F# needs both most, because `Array.truncate` returns
+  fewer rows without an error.
 
 ### Weighted sampling
 
@@ -143,11 +146,13 @@ The multinomial draw says how often to take each row. Repeat each position that 
 `RowSelection.Create`. The rows come out in file order, so shuffle the positions if order matters.
 
 For sampling without replacement, both examples include about ten lines that follow
-[Efraimidis and Spirakis](https://doi.org/10.1016/j.ipl.2005.11.003). They pick each next row with a probability in
-proportion to its weight among the rows that are left. The chance that a row is in the final sample is then not in
-proportion to its weight. Survey methods often need that, and they use other algorithms. We therefore do not propose an
-API until someone needs a particular one. Its first check should be that weights 1, 3, 2, 0, 4 never select position 3,
-and that asking for five rows fails.
+[Efraimidis and Spirakis](https://doi.org/10.1016/j.ipl.2005.11.003). The usual rule, the largest `log(u) / weight`,
+overflows for tiny weights and then favors the first row. The examples compare logarithms instead, so weights of 1e-310
+give the same rows as weights of 1. The method picks each next row with a probability in proportion to its weight among
+the rows that are left. The chance that a row is in the final sample is then not in proportion to its weight. Survey
+methods often need that, and they use other algorithms. We therefore do not propose an API until someone needs a
+particular one. Its first check should be that weights 1, 3, 2, 0, 4 never select position 3, and that asking for five
+rows fails.
 
 In 20,000 draws with a fixed seed, each row's share was within 0.02 of its weight. This held for the multinomial draw
 and for the first row that the other method picks.

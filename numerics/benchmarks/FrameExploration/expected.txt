@@ -8,6 +8,7 @@ rows that disagree: 2 (source line 4)
 code at that row: B, declared A
 declared site: categorical True, labels 3
 declared site after Map: categorical False, labels 0
+"A-01" with a line break after it: malformed
 == Count the codes
 levels: A, B, C
 counts of the levels: 2, 1, 0
@@ -23,6 +24,8 @@ no valid codes, by level: A 0, B 0, C 0
 no valid codes, share: NaN, NaN, NaN
 no valid codes, observed groups: 0
 no valid codes, distinct: NA
+unknown code D, by level: rejected
+unknown code D, observed groups: A 2, D 1
 == Sample the rows
 positions 2, 0, 2: lines 4, 2, 4
 records: B-03, A-01, B-03
@@ -41,10 +44,12 @@ largest gap from the expected share: below 0.02
 negative weight: rejected
 all weights zero: rejected
 NaN weight: rejected
+a sample of -1 rows: rejected, rejected, rejected, rejected
 without replacement, distinct: True
 without replacement, the row of zero weight: absent
 without replacement, more rows than positive weights: rejected
 without replacement, largest gap of the first row: below 0.02
+weights times 1e-310, same rows: True, True
 == Draws with seed 1660, recorded and not worked out by hand
 with replacement: 3, 2, 0, 3, 3, 4, 3, 1
 without replacement: 4, 1, 0

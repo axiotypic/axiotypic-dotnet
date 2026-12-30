@@ -37,7 +37,7 @@ ReadOnlyDataFrame survey =
 ];
 
 Show("== Extract a site code");
-var pattern = new Regex("^([A-Z])-[0-9]{2}$", RegexOptions.CultureInvariant);
+var pattern = new Regex(@"^([A-Z])-[0-9]{2}\z", RegexOptions.CultureInvariant);
 var problem = Col.Named<NaValue<string>>("problem");
 var coded = survey
     .WithColumn(id.Map("code", text => text is not null && pattern.Match(text) is { Success: true } match
@@ -63,6 +63,8 @@ foreach (var (name, series) in new[] { ("declared site", survey.Column(declared)
     Show($"{name}: categorical {series.IsCategorical}, labels {(series.HasValueLabels ? series.ValueLabels.Count : 0)}");
 }
 
+Show($"\"A-01\" with a line break after it: {(pattern.IsMatch("A-01\n") ? "accepted" : "malformed")}");
+
 Show("== Count the codes");
 var levels = ReadOnlyCategorySet.CreateOrdered<NaValue<string>>("A", "B", "C");
 var table = CountLevels(coded.Column(code));
@@ -86,6 +88,11 @@ Show($"no valid codes, by level: {Counts(CountLevels(none.Column(code)))}");
 Show($"no valid codes, share: {Shares(CountLevels(none.Column(code)))}");
 Show($"no valid codes, observed groups: {CountObserved(none).RowCount}");
 Show($"no valid codes, distinct: {Distinct(none)}");
+
+// A code that is not a declared level.
+var unknown = Codes("A", "D", "A");
+Show($"unknown code D, by level: {Outcome(() => CountLevels(unknown.Column(code)))}");
+Show($"unknown code D, observed groups: {Counts(CountObserved(unknown))}");
 
 Show("== Sample the rows");
 var line = Col.Named<int>("line");
@@ -119,11 +126,12 @@ Show($"largest gap from the expected share: {Gap(byRow)}");
 Show($"negative weight: {Outcome(() => Weighted([1, -1], 1, new Pcg64Dxsm(1660)))}");
 Show($"all weights zero: {Outcome(() => Weighted([0, 0], 1, new Pcg64Dxsm(1660)))}");
 Show($"NaN weight: {Outcome(() => Weighted([1, double.NaN], 1, new Pcg64Dxsm(1660)))}");
+Show($"a sample of -1 rows: {Outcome(() => WithReplacement(5, -1, new Pcg64Dxsm(1660)))}, {Outcome(() => WithoutReplacement(5, -1, new Pcg64Dxsm(1660)))}, "
+    + $"{Outcome(() => Weighted(weights, -1, new Pcg64Dxsm(1660)))}, {Outcome(() => WeightedWithoutReplacement(weights, -1, new Pcg64Dxsm(1660)))}");
 var distinct = WeightedWithoutReplacement(weights, 4, new Pcg64Dxsm(1660));
 Show($"without replacement, distinct: {distinct.Indices.Distinct().Count() == 4}");
 Show($"without replacement, the row of zero weight: {(distinct.Indices.Contains(3) ? "drawn" : "absent")}");
 Show($"without replacement, more rows than positive weights: {Outcome(() => WeightedWithoutReplacement(weights, 5, new Pcg64Dxsm(1660)))}");
-
 
 // The first row that this method takes must follow the weights exactly as one weighted draw does.
 var firsts = new int[weights.Length];
@@ -134,6 +142,12 @@ for (int i = 0; i < Draws; i++)
 }
 
 Show($"without replacement, largest gap of the first row: {Gap(firsts)}");
+
+// The smallest numbers must give the same rows as the same weights at an ordinary scale.
+var tiny = weights.Select(weight => weight * 1e-310).ToArray();
+Show($"weights times 1e-310, same rows: {Same(Weighted)}, {Same(WeightedWithoutReplacement)}");
+bool Same(Func<double[], int, IRandomSource, RowSelection> sample) => Enumerable.Range(0, 200).All(seed =>
+    sample(tiny, 3, new Pcg64Dxsm(seed)).Indices.SequenceEqual(sample(weights, 3, new Pcg64Dxsm(seed)).Indices));
 Show("== Draws with seed 1660, recorded and not worked out by hand");
 Show($"with replacement: {List(drawn.Indices)}");
 Show($"without replacement: {List(three.Indices)}");
@@ -143,11 +157,10 @@ var expected = File.ReadAllLines(Path.Combine((string)AppContext.GetData("EntryP
 output.ForEach(Console.WriteLine);
 if (!output.SequenceEqual(expected))
 {
-    Console.Error.WriteLine("Different from expected.txt:");
-    foreach (var difference in output.Except(expected))
-    {
-        Console.Error.WriteLine($"  {difference}");
-    }
+    int first = output.Zip(expected).TakeWhile(pair => pair.First == pair.Second).Count();
+    Console.Error.WriteLine($"Different from expected.txt at line {first + 1}:");
+    Console.Error.WriteLine($"  expected: {expected.ElementAtOrDefault(first) ?? "no more lines"}");
+    Console.Error.WriteLine($"  found: {output.ElementAtOrDefault(first) ?? "no more lines"}");
 
     return 1;
 }
@@ -182,6 +195,7 @@ static ReadOnlyDataFrame Codes(params NaValue<string>[] codes) => [ReadOnlySerie
 
 static RowSelection WithReplacement(int rows, int count, IRandomSource random)
 {
+    ArgumentOutOfRangeException.ThrowIfNegative(count);
     var positions = new int[count];
     for (int i = 0; i < count; i++)
     {
@@ -193,6 +207,7 @@ static RowSelection WithReplacement(int rows, int count, IRandomSource random)
 
 static RowSelection WithoutReplacement(int rows, int count, IRandomSource random)
 {
+    ArgumentOutOfRangeException.ThrowIfNegative(count);
     ArgumentOutOfRangeException.ThrowIfGreaterThan(count, rows);
     int[] positions = [.. Enumerable.Range(0, rows)];
     random.Shuffle<int>(positions);
@@ -207,6 +222,7 @@ static RowSelection Weighted(double[] weights, int count, IRandomSource random)
 }
 
 // Efraimidis and Spirakis (2006), https://doi.org/10.1016/j.ipl.2005.11.003. The largest values of log(u) / weight win.
+// That division overflows for tiny weights, so compare log(-log(u)) - log(weight) instead. The smallest values win.
 static RowSelection WeightedWithoutReplacement(double[] weights, int count, IRandomSource random)
 {
     if (weights.Any(weight => !double.IsFinite(weight) || weight < 0))
@@ -214,10 +230,11 @@ static RowSelection WeightedWithoutReplacement(double[] weights, int count, IRan
         throw new ArgumentOutOfRangeException(nameof(weights));
     }
 
+    ArgumentOutOfRangeException.ThrowIfNegative(count);
     ArgumentOutOfRangeException.ThrowIfGreaterThan(count, weights.Count(weight => weight > 0));
-    var keys = weights.Select(weight => (Weight: weight, Uniform: 1 - random.NextDouble())).ToArray();
+    var keys = weights.Select(weight => Math.Log(-Math.Log(1 - random.NextDouble())) - Math.Log(weight)).ToArray();
     return RowSelection.Create(weights.Length, [.. Enumerable.Range(0, weights.Length).Where(row => weights[row] > 0)
-        .OrderByDescending(row => Math.Log(keys[row].Uniform) / keys[row].Weight).Take(count)]);
+        .OrderBy(row => keys[row]).Take(count)]);
 }
 
 string Positions(RowSelection selection) =>
