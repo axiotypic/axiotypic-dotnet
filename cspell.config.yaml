@@ -138,6 +138,7 @@ words:
   - chisquare
   - chordality
   - chordless
+  - Chuanhai
   - chunksize
   - chwirut
   - Cinelli
@@ -304,6 +305,7 @@ words:
   - halekoh
   - halfnorm
   - Halton
+  - halvings
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
@@ -526,6 +528,7 @@ words:
   - Neyman
   - nfev
   - nfkc
+  - Nian
   - nlme
   - nocedal
   - nologo
@@ -668,6 +671,7 @@ words:
   - Reinsch
   - relinks
   - rels
+  - reltol
   - reml
   - renv
   - replayable
@@ -717,6 +721,7 @@ words:
   - spss
   - Starmer
   - stepanov
+  - Stieltjes
   - Stigler
   - subnamespace
   - Säilynoja
@@ -869,6 +874,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Ying
   - YMDHMS
   - zammitmangion
   - Zeger

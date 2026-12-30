@@ -1,16 +1,16 @@
 # Axiotypic.Statistics.ItemResponse
 
-Turn the answers to a test, a questionnaire or a checklist into a score for each person, with an error. You need a list
-of items whose values are already known, such as a published one.
+Turn the answers to a test, a questionnaire or a checklist into a score for each person, with an error. The values of
+the items can come from a published list, or from [a fit to the answers of many people](#fit-the-items).
 
-This library is in development and has no package yet. It does not estimate the values of items. The
+This library is in development and has no package yet. The
 [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md) describes what comes next.
 
 An **item** is one question, task or word. Two numbers describe it:
 
 - **Difficulty** is the ability at which a person has an even chance of a yes, or of a correct answer.
-- **Discrimination** says how quickly that chance changes with ability. Items with a larger value separate people near the
-  difficulty more sharply.
+- **Discrimination** says how quickly that chance changes with ability. Items with a larger value separate people near
+  the difficulty more sharply.
 
 Ability is on a scale where the population has a mean of 0 and a standard deviation of 1. People who answered different
 items get scores on the same scale, so you can compare them.
@@ -74,8 +74,8 @@ Score: mean of the posterior. The error treats the item values as exact.
 
 ## Match the form of your list
 
-Published lists write the same model in several ways. The wrong choice gives scores that look plausible and are wrong, so
-read how the source defines its numbers. Here θ is ability.
+Published lists write the same model in several ways. The wrong choice gives scores that look plausible and are wrong,
+so read how the source defines its numbers. Here θ is ability.
 
 | The list says that the log odds of a yes are | Use |
 | --- | --- |
@@ -112,33 +112,117 @@ adds up all 32,768 patterns of answers. Other tests give other numbers.
 
 - **The first two pull people toward the average.** That makes the error small over a whole population. It also makes
   differences between groups look too small. To compare groups, fit one model that holds the groups and the answers, as
-  the [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#1-guides-for-what-works-today)
+  the
+  [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#1-guides-for-what-works-today)
   explains.
 - **Maximum likelihood can have no answer.** A person who says yes to everything has no finite score, and neither does
-  one who says no to everything. `HasValue` is then `false`, and `Value` and `StandardError` are NaN. The last row of the
-  table leaves out the 7% of people who said yes to every item, so its errors look better than they are.
+  one who says no to everything. `HasValue` is then `false`, and `Value` and `StandardError` are NaN. The last row of
+  the table leaves out the 7% of people who said yes to every item, so its errors look better than they are.
 
-A person with no answers gets the mean and the standard deviation of the prior from `PosteriorMean`, with an `AnswerCount`
-of 0.
+A person with no answers gets the mean and the standard deviation of the prior from `PosteriorMean`, with an
+`AnswerCount` of 0.
 
-## Know what the error leaves out
+## Fit the items
+
+`ItemResponseModel.Fit` finds the values of the items from the answers. This example simulates 1,000 people from the
+bank [above](#score-some-answers), so you can compare the result with the truth.
+
+```csharp
+var sample = bank.Simulate(people: 1_000, seed: 42);
+var fit = ItemResponseModel.Fit(sample, ItemModel.TwoParameter).GetFitOrThrow();
+
+var milk = fit.Items[2];                           // the true values are 1.8 and -0.7
+Console.WriteLine(milk);
+var (easiest, hardest) = milk.GetDifficultyInterval(level: 0.95);  // -0.76 to -0.51
+var zoeAgain = fit.Bank.Score(answers)["Zoe"];     // 0.50 with an error of 0.66
+```
+
+```fsharp
+let sample = bank.Simulate(people = 1_000, seed = 42UL)
+
+match ItemResponseModel.Fit(sample, ItemModel.TwoParameter) with
+| :? ItemFitResult.Fitted as result -> printfn "%O" result.Fit.Items[2]
+| :? ItemFitResult.Failure as failure -> printfn "%O" failure.Error
+| _ -> ()
+```
+
+```text
+milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07
+```
+
+`fit.Bank` holds the items, ready to score people. `ToDataFrame()` gives the items as a table, and printing `fit` shows
+it.
+
+### Choose a model
+
+Name the model in each call. There is no default, because the choice changes what the values mean.
+
+| `ItemModel` | What it assumes | What follows |
+| --- | --- | --- |
+| `Rasch` | All items separate people equally well | Two people who answered the same items and have the same number of yes answers get the same score |
+| `TwoParameter`, often called the 2PL | Each item has its own discrimination | Some answers count for more than others. The fit needs more people |
+
+The fit puts ability on a scale with a mean of 0 and a standard deviation of 1. Other programs report a Rasch fit on a
+scale where the discrimination is 1. To move a difficulty to that scale, multiply it by the shared discrimination.
+
+A short test of weak items often cannot support the two-parameter model. We simulated 400 sets of 300 people and four items
+with discriminations of 0.3 to 0.8. That model placed all four items in 263 sets, and gave no fit at all in 102. The Rasch
+model placed them in 398. With discriminations of 0.8 to 2, the two-parameter model placed them in 394.
+
+### Know what the fit assumes
+
+- **Everyone comes from one population, and ability follows a normal curve.** Do not fit two age groups together if the
+  younger group got a shorter form. In a [trial for the
+  plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#what-a-dedicated-fit-can-do),
+  difficulties were then off by up to 0.24 on average.
+- **People can answer different items.** A missing row means that the item was not asked.
+- **If a first score chose the next items, include the answers behind that score.** We simulated 2,000 people and 40
+  items, where a score below 5 on the first ten items led to ten more items instead of 30. Over 120 such sets, the largest
+  average error in difficulty was 0.11. It was 0.88 when the fit left out the first ten answers.
+- **People must link the items.** Two items are linked if one person answered both, and links can form chains. If
+  `LinkedSetCount` is more than 1, nothing in the answers ties one set to another. Their difficulties can be compared
+  only if the people behind each set have the same average ability and the same spread.
+
+### Look at the items that were set aside
+
+Some answers cannot place an item. One such item can spoil the values of the others, so the fit removes it and starts
+again. `Unresolved` lists these items, and the bank leaves them out.
+
+| `UnresolvedReason` | What happened | What to do |
+| --- | --- | --- |
+| `TooFewAnswers` | Fewer than five people said yes, or fewer than five said no | Ask more people |
+| `UnlimitedDiscrimination` | Only the ablest people said yes, or only the least able said no. The fit then gets better without end as the discrimination grows. In a short test of weak items this can happen by chance | Ask more people near that ability, or use the Rasch model |
+| `FlatLikelihood` | Different values fit equally well. The people who answered the item may have answered nothing else | Ask people who also answer other items |
+| `NoPositiveDiscrimination` | A yes was not more likely from people with more ability | Check whether the answers were coded the wrong way round |
+
+If too few items are left, or the answers show no shared ability, the result is a `Failure` with the reason.
+`GetFitOrThrow` throws in that case.
+
+### Trust the errors within limits
+
+The errors come from the second derivatives of the likelihood, which say how fast the fit gets worse as a value moves
+away from its best one. For 500 simulated people and 10 items, 95% intervals held the true discrimination in 95.2% of
+1,000 sets on average, and the true difficulty in 95.6%. For the Rasch model the shares were 95.4% and 95.1%. This trial
+had no items that almost everyone said yes to, or almost no one.
+
+## Know what the error of a score leaves out
 
 - **The error treats the item values as exact.** Values that came from a few hundred people are uncertain, and the true
   error is then larger. The [trial in the
-  plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#scores-and-adaptive-tests) gives
-  examples.
-- **A 95% interval is an approximation.** It is a normal curve around the score. For the eight words above, the intervals
-  of the default score held the true ability of 95% of 20,000 simulated people. For people far from the average they hold
-  it less often. They can also fail if the prior mixes groups that lie apart and the items cannot tell them apart. With
-  two such groups and one weak item, the intervals held it for only 86% of people. [Simulate](#simulate-people) your own
-  test to find its rate.
+  plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#scores-and-adaptive-tests)
+  gives examples.
+- **A 95% interval is an approximation.** It is a normal curve around the score. For the eight words above, the
+  intervals of the default score held the true ability of 95% of 20,000 simulated people. For people far from the
+  average they hold it less often. They can also fail if the prior mixes groups that lie apart and the items cannot tell
+  them apart. With two such groups and one weak item, the intervals held it for only 86% of people.
+  [Simulate](#simulate-people) your own test to find its rate.
 - **A missing row means that the item was not asked.** A skipped item is different. If people skip what they find hard,
   leaving out those rows makes them look more able.
 
 ## Use the spread of one group
 
-A bank starts from a normal curve with a mean of 0 and a standard deviation of 1. `WithPrior` makes a copy that starts from
-another curve, or from a mix of several. Only the first two scores use it.
+A bank starts from a normal curve with a mean of 0 and a standard deviation of 1. `WithPrior` makes a copy that starts
+from another curve, or from a mix of several. Only the first two scores use it.
 
 ```csharp
 var older = bank.WithPrior(AbilityPrior.Normal(mean: 0.8, standardDeviation: 0.6));
@@ -195,9 +279,15 @@ The same bank and seed give the same people on any number of threads. Person *i*
 | Standard deviation of a prior | 0.01 to 10 |
 
 Look closely at a very large discrimination. In the [trial in the
-plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#what-a-dedicated-fit-can-do), only
-three people said yes to one item, and a fit gave it a discrimination of 119. One mistaken yes to that item then moved a
-score from −0.02 to 2.81.
+plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#what-a-dedicated-fit-can-do),
+only three people said yes to one item, and a fit gave it a discrimination of 119. One mistaken yes to that item then
+moved a score from −0.02 to 2.81.
+
+A fit to 7,633 people and 680 items took 2.9 seconds on four threads of a cloud machine for the two-parameter model, and
+1.4 seconds for the Rasch model. A
+[benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemFit/README.md) gives the
+details. A fit works with a square table that has two rows for each item, so its memory grows with the square of the
+number of items. Pass a `CancellationToken` to stop a long fit.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.
