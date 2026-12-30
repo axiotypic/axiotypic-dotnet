@@ -388,6 +388,36 @@ public sealed class FrameThresholdTests
     }
 
     [Fact]
+    public void SavingTheSelectionKeepsANegativeTie()
+    {
+        // Two hours mean a missed visit and none mean a kept one. One hour has both outcomes, so its probability is one
+        // half. A false alarm costs more than a miss, so the best rule includes only the visits above one half.
+        ReadOnlyDataFrame data =
+        [
+            ReadOnlySeries.Create([2d, 0, 1, 1, 2, 0, 1, 1], "hours"),
+            ReadOnlySeries.Create([1d, 0, 0, 1, 1, 0, 0, 1], "missed"),
+        ];
+        var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(tieIsPositive: false), 4, 1));
+        var plan = Features.Combine(Hours.ImputeMean()).Then(Classifiers.Logistic(0.3, new LabelRule()));
+        var selected = FrameValidation.SelectThreshold([plan], data, Outcome,
+            Splits.FromAssignments([0, 0, 0, 0, 1, 1, 1, 1]), search, s_options, cancellationToken: Token);
+        Assert.Equal(new LabelRule(threshold: 0.5, tieIsPositive: false), selected.LabelRule);
+
+        using var file = new MemoryStream();
+        selected.Save(file);
+        file.Position = 0;
+        var loaded = FittedFrameLogistic.Load(file);
+        Assert.Equal(selected.LabelRule, loaded.LabelRule);
+
+        // The plan makes a tie positive, so only the chosen rule gives label 0 to one hour and to missing hours.
+        ReadOnlyDataFrame next = [ReadOnlySeries.Create([1d, 2, 0, double.NaN], "hours")];
+        var probabilities = loaded.PredictProbabilities(next);
+        Assert.Equal((0.5, 0.5), (probabilities[0], probabilities[3]));
+        Assert.Equal([0, 1, 0, 0], loaded.PredictLabels(next));
+        Assert.Equal([1, 1, 0, 1], selected.ProbabilityModel.PredictLabels(next));
+    }
+
+    [Fact]
     public void ScoreWeightsChangeTheRuleAndLeaveTheFitsAlone()
     {
         var data = Frame(s_hours, s_sites, s_labels);

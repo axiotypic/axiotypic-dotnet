@@ -233,7 +233,7 @@ public static partial class Validation
     // in place of the 1 and 0 that the metric gets.
     private static FoldFit<TModel> FoldFitOf<TRows, TModel>(Func<int[], TRows> select,
         Func<int[], TRows, double[], double[]?, FitOptions, TModel> fit, Action<TModel, TRows, double[]> predict,
-        CancellationToken cancellationToken, double[]? fitWeights = null, double[]? labels = null)
+        CancellationToken cancellationToken, double[]? fitWeights = null, double[]? labels = null, int outputs = 1)
         => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
         {
             var targets = labels is null ? trainTargets : RowWeights.Select(labels, trainRows);
@@ -243,13 +243,13 @@ public static partial class Validation
             var model = fit(trainRows, training, targets, weights, fitOptions);
             measurements?.StartPrediction();
             cancellationToken.ThrowIfCancellationRequested();
-            var estimates = new double[testRows.Length];
+            var estimates = new double[checked(testRows.Length * outputs)];
             predict(model, select(testRows), estimates);
             measurements?.EndPrediction();
             if (measurements is { IncludeTraining: true })
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                measurements.TrainingPredictions = new double[trainRows.Length];
+                measurements.TrainingPredictions = new double[checked(trainRows.Length * outputs)];
                 predict(model, training, measurements.TrainingPredictions);
             }
 
@@ -260,7 +260,8 @@ public static partial class Validation
         Tensor.Create(DenseData.CopyRows(features.AsReadOnlyTensorSpan(), rows, cancellationToken),
             [rows.Length, features.Lengths[1]]);
 
-    // Fits to the training rows and returns one prediction per test row, in the order supplied by the split.
+    // Fits to the training rows and predicts the test rows, in the order supplied by the split. With several classes, each
+    // row has one prediction per class.
     internal delegate (TModel, double[]) FoldFit<TModel>(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
         FitOptions fitOptions, FoldMeasurements? measurements);
 
@@ -306,10 +307,11 @@ public static partial class Validation
         // A threshold is common to all folds. Defer their scores until the pooled probabilities are available.
         var deferred = scoring.Search is null ? null : new int[folds][];
         var details = deferred is null && scoring.Scores is { } measures
-            ? new ScoreRun(measures, folds, planIndex.HasValue) : null;
+            ? new ScoreRun(measures, folds, planIndex.HasValue, classes: scoring.Classes) : null;
         var rows = assignments.Length;
+        var outputs = scoring.Outputs;
         var heldOutCounts = FoldAssignment.CountHeldOut(assignments, folds);
-        var predictions = new double[rows];
+        var predictions = new double[checked(rows * outputs)];
         Array.Fill(predictions, double.NaN);
         var scores = new double[folds];
         var models = keepModels ? new TModel[folds] : null;
@@ -327,7 +329,7 @@ public static partial class Validation
 
         var pooled = scoring.Score(planIndex, "on the held-out rows of all folds together", () => heldOut.Length == rows
             ? Measure(targets, predictions, heldOut, null)
-            : Measure(RowWeights.Select(targets, heldOut), RowWeights.Select(predictions, heldOut), heldOut, null),
+            : Measure(RowWeights.Select(targets, heldOut), SelectPredictions(predictions, heldOut, outputs), heldOut, null),
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return models is null && details is null
@@ -400,7 +402,7 @@ public static partial class Validation
 
             for (var i = 0; i < testCount; i++)
             {
-                predictions[testRows[i]] = estimates[i];
+                estimates.AsSpan(i * outputs, outputs).CopyTo(predictions.AsSpan(testRows[i] * outputs));
             }
 
             if (deferred is not null)
@@ -417,6 +419,18 @@ public static partial class Validation
 
             return result;
         }
+    }
+
+    // Selects whole rows from predictions that hold one value per output.
+    private static double[] SelectPredictions(double[] predictions, int[] rows, int outputs)
+    {
+        var selected = new double[checked(rows.Length * outputs)];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            predictions.AsSpan(rows[i] * outputs, outputs).CopyTo(selected.AsSpan(i * outputs));
+        }
+
+        return selected;
     }
 
     // Break on the first failure in fold order, independent of how the workers were scheduled.
