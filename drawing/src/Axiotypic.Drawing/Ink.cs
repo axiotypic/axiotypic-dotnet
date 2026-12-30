@@ -77,6 +77,12 @@ internal static class Ink
             return null;
         }
 
+        return Transform(area, transform);
+    }
+
+    /// <summary>Finds a rectangle that holds a transformed one.</summary>
+    internal static RectD Transform(RectD area, Affine2D transform)
+    {
         var (left, right) = Range(area, transform.M11, transform.M21, transform.OffsetX);
         var (top, bottom) = Range(area, transform.M12, transform.M22, transform.OffsetY);
         return RectD.FromCorners(new(left, top), new(right, bottom));
@@ -91,7 +97,8 @@ internal static class Ink
                 new(Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom)));
     }
 
-    private static RectD? Intersect(RectD first, RectD second)
+    /// <summary>Finds where two rectangles overlap, or no value if they do not.</summary>
+    internal static RectD? Intersect(RectD first, RectD second)
     {
         var (left, top) = (Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
         var (right, bottom) = (Math.Min(first.Right, second.Right), Math.Min(first.Bottom, second.Bottom));

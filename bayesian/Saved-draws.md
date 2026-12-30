@@ -21,6 +21,7 @@ Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
 The library writes version 5 of the posterior format and reads versions 1 to 5. Version 4 keeps all K proportions
 and the K − 1 log odds that produced them. This preserves the logarithms even when a share rounds to zero.
+For grouped proportions, the file keeps a separate set of shares and log odds for each group, in group order.
 
 Version 5 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
 Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined

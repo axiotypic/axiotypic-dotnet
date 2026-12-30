@@ -53,17 +53,20 @@ public sealed class DistributionIntegrationTests
         }
     }
 
-    [Fact]
-    public void ThePriorAndLikelihoodPairVectorInputsByRow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThePriorAndLikelihoodPairVectorInputsByRow(bool inverse)
     {
         var model = new Model();
         var rows = new Dimension("site", 3);
         var a = model.FreeParameter("a", rows);
         var b = model.FreeParameter("b");
-        var time = model.Parameter("time", new Gamma(a, b), rows);
+        var time = model.Parameter("time", inverse ? new InverseGamma(a, b) : new Gamma(a, b), rows);
         var size = model.Parameter("size", new HalfStudentT(b, a), rows);
         var y = model.Parameter("y", new StudentT(a, time, size), rows);
         model.Observe("data", new StudentT(b, y, size), [0, -1, 2]);
+        model.Observe("delays", new InverseGamma(b, time), [0.4, 1.3, 7]);
         model.Observe("counts", new NegativeBinomial(time, a), Response.Poisson([1, 0, 4]));
         GraphTests.CheckGradient(model.Compile(), [2, 3, 4, 1.6, -0.4, 0.1, 0.3, 0.2, -0.3, 0.4, 1, -2, 0]);
     }
@@ -162,7 +165,8 @@ public sealed class DistributionIntegrationTests
     public void APositionWithAnInvalidDistributionInputIsRejected()
     {
         foreach (var distribution in new Func<Expr, RealDistribution>[]
-            { x => new Gamma(x, 1), x => new Exponential(x), x => new StudentT(x, 0, 1), x => new HalfStudentT(4, x) })
+            { x => new Gamma(x, 1), x => new InverseGamma(x, 1), x => new InverseGamma(1, x), x => new Exponential(x),
+                x => new StudentT(x, 0, 1), x => new HalfStudentT(4, x) })
         {
             var model = new Model();
             model.Observe("data", distribution(model.FreeParameter("x")), [1]);
@@ -194,6 +198,9 @@ public sealed class DistributionIntegrationTests
         var x = Expr.Constant(2);
         Assert.Throws<ArgumentOutOfRangeException>("shape", () => new Gamma(0, x));
         Assert.Throws<ArgumentOutOfRangeException>("rate", () => new Gamma(x, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("shape", () => new InverseGamma(0, x));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => new InverseGamma(x, -1));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => new InverseGamma(x, double.PositiveInfinity));
         Assert.Throws<ArgumentOutOfRangeException>("rate", () => new Exponential(-1));
         Assert.Throws<ArgumentOutOfRangeException>("location", () => new StudentT(x, double.NaN, x));
         Assert.Throws<ArgumentOutOfRangeException>("scale", () => new StudentT(x, x, 0));
@@ -201,9 +208,11 @@ public sealed class DistributionIntegrationTests
         Assert.Throws<ArgumentOutOfRangeException>("mean", () => new NegativeBinomial(-1, x));
         Assert.Throws<ArgumentOutOfRangeException>("precision", () => new NegativeBinomial(x, 0));
         Assert.Throws<ArgumentNullException>("rate", () => new Exponential(default));
+        Assert.Throws<ArgumentNullException>("scale", () => new InverseGamma(1, default));
         Assert.Throws<ArgumentNullException>("degreesOfFreedom", () => new StudentT(default, 1, 1));
         var model = new Model();
         Assert.Throws<ArgumentException>("observed", () => model.Observe("x", new Gamma(2, 3), [0]));
+        Assert.Throws<ArgumentException>("observed", () => model.Observe("x", new InverseGamma(2, 3), [0]));
         Assert.Throws<ArgumentException>("observed", () => model.Observe("x", new Exponential(3), [-1]));
         Assert.Throws<ArgumentException>("observed", () => model.Observe("x", new HalfStudentT(1, 3), [-1]));
     }
@@ -345,6 +354,7 @@ public sealed class DistributionIntegrationTests
 
     [Theory]
     [InlineData("Gamma")]
+    [InlineData("InverseGamma")]
     [InlineData("Exponential")]
     [InlineData("StudentT")]
     [InlineData("HalfStudentT")]
@@ -354,6 +364,7 @@ public sealed class DistributionIntegrationTests
         RealDistribution Law(Expr x) => name switch
         {
             "Gamma" => new Gamma(3, x),
+            "InverseGamma" => new InverseGamma(3, x),
             "Exponential" => new Exponential(x),
             "StudentT" => new StudentT(3, x, 2),
             _ => new HalfStudentT(3, x),
@@ -377,6 +388,7 @@ public sealed class DistributionIntegrationTests
             var expected = name switch
             {
                 "Gamma" => 3 / x[i],
+                "InverseGamma" => x[i] / 2,
                 "Exponential" => 1 / x[i],
                 "StudentT" => x[i],
                 _ => 2 * Math.Sqrt(3) / Math.PI * x[i],
