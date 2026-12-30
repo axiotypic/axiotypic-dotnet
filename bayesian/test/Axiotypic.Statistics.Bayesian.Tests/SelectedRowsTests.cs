@@ -118,6 +118,10 @@ public sealed class SelectedRowsTests
             1 - (0.9 * Functions.Logistic(v.Shared)))).LogProbabilities(Response.Multinomial([[1, 2], [0, 0], [5, 1], [0, 3]])),
         ["multinomial from proportions"] = v => new Multinomial(Proportions(v))
             .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 0, 0], [5, 1, 2], [0, 3, 4]])),
+        // Only the second row uses the shares of the second group, and no row uses the ones of the fourth.
+        ["proportions of groups"] = v => GroupedProportions(v, out var groups)[1][groups] * v.Row,
+        ["multinomial from proportions of groups"] = v => new Multinomial(GroupedProportions(v, out var groups), groups)
+            .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 4, 0], [5, 1, 2], [0, 3, 4]])),
         ["vectors"] = v => MultivariateNormal.FromFactors(Functions.Concat(v.Row, 2 * v.Row), [[v.Shared], [v.Loadings[1]]],
             Expr.Constant([1.0, 2])).LogDensities(Matrix(2, s_vectors)),
         ["vectors with one mean per column"] = v => MultivariateNormal.FromFactors(v.Loadings[[2, 0]], [[v.Shared], [0.5]],
@@ -131,6 +135,12 @@ public sealed class SelectedRowsTests
         var cuts = values.Model.Thresholds("cuts", labels, new Normal(0, 1), labels.Length > 2 ? new HalfNormal(1) : null, index);
         return new OrderedLogistic(predictor, index is null ? cuts : cuts[index]).LogProbabilities(
             new OrderedAnswers(labels, [labels[1], labels[^1], labels[0], labels[1]]));
+    }
+
+    private static GroupedProportions GroupedProportions(Values values, out GroupIndex groups)
+    {
+        groups = GroupIndex.Create(Series.Create(["a", "b", "c", "a"], name: "group"), levels: ["a", "b", "c", "d"]);
+        return values.Model.ProportionsBy("grouped", new Dirichlet(2, 1, 3), groups);
     }
 
     private static Expr Proportions(Values values) => values.Model.Proportions("shares", new Dirichlet(2, 1, 3));
@@ -285,6 +295,16 @@ public sealed class SelectedRowsTests
         var nodes = CompiledModel.Order([SelectedRows.Take(terms, [0, 2, 3])]);
         Assert.DoesNotContain(77.0, nodes.SelectMany(node => node.Data ?? []));
         Assert.Contains(77.0, CompiledModel.Order([terms]).SelectMany(node => node.Data ?? []));
+    }
+
+    [Fact]
+    public void OnlyTheSharesOfTheGroupsThatStayRemain()
+    {
+        var shares = GroupedProportions(Values.Declare(), out var groups)[1][groups];
+        // The two rows belong to the first and the third of four groups, with three shares each.
+        var node = CompiledModel.Order([SelectedRows.Take(shares, [0, 2])])
+            .Single(node => node.Operation == Operation.LogProportions);
+        Assert.Equal((6, 4), (node.Length, node.Left!.Length));
     }
 
     [Fact]

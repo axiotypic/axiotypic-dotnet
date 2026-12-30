@@ -3,6 +3,11 @@ Axiotypic.Statistics.Bayesian.CompiledModel.Calculate(Axiotypic.Statistics.Bayes
 Axiotypic.Statistics.Bayesian.CompiledModel.ToPredictor(Axiotypic.Statistics.Bayesian.ParameterDraws! draws, string! response, Axiotypic.Statistics.Modeling.PredictorOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Bayesian.Dirichlet
 Axiotypic.Statistics.Bayesian.Dirichlet.Dirichlet(params Axiotypic.Statistics.Bayesian.DistributionInput[]! shapes) -> void
+Axiotypic.Statistics.Bayesian.GroupedProportions
+Axiotypic.Statistics.Bayesian.GroupedProportions.Categories.get -> Axiotypic.Statistics.Bayesian.Dimension!
+Axiotypic.Statistics.Bayesian.GroupedProportions.Groups.get -> Axiotypic.Statistics.Modeling.GroupIndex!
+Axiotypic.Statistics.Bayesian.GroupedProportions.Values.get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.GroupedProportions.this[int category].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.HeldOutInputs
 Axiotypic.Statistics.Bayesian.HeldOutInputs.KeepAsFitted = 1 -> Axiotypic.Statistics.Bayesian.HeldOutInputs
 Axiotypic.Statistics.Bayesian.HeldOutInputs.Refuse = 0 -> Axiotypic.Statistics.Bayesian.HeldOutInputs
@@ -17,6 +22,7 @@ Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, System.ReadOnlySpan<int> trials) -> void
 Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
 Axiotypic.Statistics.Bayesian.Model.Proportions(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Model.ProportionsBy(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.GroupedProportions!
 Axiotypic.Statistics.Bayesian.Model.RefitFlagged(Axiotypic.Statistics.Bayesian.PredictiveScore! score, Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.HeldOutInputs inputs, int workers = 1, Axiotypic.Statistics.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Statistics.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RefitReport!
 Axiotypic.Statistics.Bayesian.Model.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
@@ -25,10 +31,12 @@ Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statist
 Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, System.ReadOnlySpan<int> trials) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Proportions(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ModelScope.ProportionsBy(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.GroupedProportions!
 Axiotypic.Statistics.Bayesian.ModelScope.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.Multinomial
 Axiotypic.Statistics.Bayesian.Multinomial.LogProbabilities(Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Multinomial.Multinomial(Axiotypic.Statistics.Bayesian.Expr! probabilities) -> void
+Axiotypic.Statistics.Bayesian.Multinomial.Multinomial(Axiotypic.Statistics.Bayesian.GroupedProportions! proportions, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> void
 Axiotypic.Statistics.Bayesian.OrderedAnswers
 Axiotypic.Statistics.Bayesian.OrderedAnswers.Count.get -> int
 Axiotypic.Statistics.Bayesian.OrderedAnswers.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -54,6 +62,7 @@ Axiotypic.Statistics.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Statis
 Axiotypic.Statistics.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, System.ReadOnlySpan<int> trials) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.Proportions(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.UpdateModel.ProportionsBy(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.GroupedProportions!
 Axiotypic.Statistics.Bayesian.ValidationSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.ValidationModel!
 Axiotypic.Statistics.Bayesian.ValidationUnit.ValueRanges.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.ValueRange>?
 Axiotypic.Statistics.Bayesian.ValueRange

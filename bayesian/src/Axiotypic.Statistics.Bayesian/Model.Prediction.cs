@@ -152,7 +152,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(distribution);
         CheckTrials(trials);
-        distribution.Validate(_owner, nameof(distribution));
+        distribution.Validate(_owner, trials.Length, nameof(distribution));
         MultinomialOutcome(name, distribution, trials.ToArray());
     }
 

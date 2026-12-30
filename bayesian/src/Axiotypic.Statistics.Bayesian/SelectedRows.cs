@@ -64,9 +64,11 @@ internal static class SelectedRows
                 // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
                 // whichever results the rows use.
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
-                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
-                    Operation.LogProportions => (Whole(node), null),
-                Operation.Thresholds => Sets(node, elements),
+                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights =>
+                    (Whole(node), null),
+                Operation.Thresholds => Sets(node, elements, node.Left!.Length),
+                // Each group has one more share than it has coordinates. The coordinates are a parameter, which stays whole.
+                Operation.LogProportions => Sets(node, elements, node.Length - node.Left!.Length),
                 Operation.CumulativeSum => Totals(node, [.. Enumerable.Range(0, elements[^1] + 1)]),
                 _ when isWhole => (Selected(node, elements), null),
                 _ => (Selected(node, elements), elements),
@@ -111,20 +113,20 @@ internal static class SelectedRows
                 : (left == node.Left ? node : new Expr(node.Operation, node.Length, left), null);
         }
 
-        // Each set of thresholds reads its own first threshold and its own gaps. The sets are side by side.
-        private (Expr, int[]?) Sets(Expr node, int[] elements)
+        // Each set of thresholds or shares reads its own part of each operand. The sets are side by side.
+        private (Expr, int[]?) Sets(Expr node, int[] elements, int count)
         {
-            var size = node.Length / node.Left!.Length;
+            var size = node.Length / count;
             int[] sets = [.. elements.Select(i => i / size).Distinct()];
-            var first = Read(node.Left, sets);
-            var gaps = Read(node.Right!, Positions(size - 1));
-            if (first == node.Left && gaps == node.Right)
+            var left = Read(node.Left!, Positions(node.Left!.Length / count));
+            var right = node.Right is null ? null : Read(node.Right, Positions(node.Right.Length / count));
+            if (left == node.Left && right == node.Right)
             {
                 return (node, null);
             }
 
             var kept = Positions(size);
-            return (new Expr(node.Operation, kept.Length, first, gaps), kept.Length == node.Length ? null : kept);
+            return (new Expr(node.Operation, kept.Length, left, right), kept.Length == node.Length ? null : kept);
 
             int[] Positions(int each) => [.. sets.SelectMany(set => Enumerable.Range(set * each, each))];
         }
@@ -317,14 +319,15 @@ internal static class SelectedRows
             };
         }
 
-        // Every row reads all the probabilities. The counts of a row are side by side.
+        // The counts of a row are side by side. All rows share one set of probabilities, or each row has its own.
         private Expr Categories(Expr node, int[] elements)
         {
-            var probabilities = _kept[node.Left!].Value;
-            var size = probabilities.Length;
+            var size = node.Indices!.Length / node.Length;
+            int[] cells = [.. elements.SelectMany(row => Enumerable.Range(row * size, size))];
+            var probabilities = node.Left!.Length == size ? _kept[node.Left].Value : Read(node.Left, cells);
             return elements.Length == node.Length && probabilities == node.Left ? node
                 : new Expr(node.Operation, elements.Length, probabilities, data: Take(node.Data!, elements),
-                    indices: [.. elements.SelectMany(row => Enumerable.Range(row * size, size)).Select(i => node.Indices![i])]);
+                    indices: Take(node.Indices, cells));
         }
 
         private static T[] Columns<T>(T[] data, int rows, int[] elements)
