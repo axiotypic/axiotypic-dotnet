@@ -902,15 +902,17 @@ public readonly struct Money
         result = default;
         s = s.Trim();
 
+        // One lookup validates the code and supplies its uppercase form and optional symbol.
         if (s.Length <= CurrencyCode.Length
-            || !CurrencyCode.TryParse(s[..CurrencyCode.Length], provider, out var currencyCode))
+            || !AsciiChar3.TryParse(s[..CurrencyCode.Length], provider, out var code)
+            || Iso4217.Find(code) is not { } currency)
         {
             return false;
         }
 
         s = s[CurrencyCode.Length..].TrimStart();
 
-        if (currencyCode.TryGetCurrencyInfo()?.Symbol is { } symbol && s.StartsWith(symbol, StringComparison.Ordinal))
+        if (currency.Symbol is { } symbol && s.StartsWith(symbol, StringComparison.Ordinal))
         {
             s = s[symbol.Length..].TrimStart();
         }
@@ -923,7 +925,7 @@ public readonly struct Money
             return false;
         }
 
-        result = new Money(amount, currencyCode);
+        result = new Money(amount, currency.Code);
         return true;
     }
 
