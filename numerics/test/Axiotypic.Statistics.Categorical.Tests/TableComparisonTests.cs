@@ -69,6 +69,38 @@ public sealed class TableComparisonTests
             Fit(margin, SamplingPlan.FixedTotal, [pair]), 2, 1083.0 / 65, ratio, others, others);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void C11ChangingTheFirstLevelDoesNotChangeTheTestsOfInteractionOrder(bool reverse)
+    {
+        var source = TableFitReferenceTests.Tension();
+        var axes = source.Axes.ToArray();
+        var counts = source.Counts.ToArray();
+        if (reverse)
+        {
+            axes[0] = TableAxis.Create<int>(axes[0].Name, [1, 0]);
+            counts = [.. Enumerable.Range(0, 16).Select(i => counts[i ^ 8])];
+        }
+
+        var table = CountTable.Create(axes, counts);
+        var (a, b, c, d) = (axes[0], axes[1], axes[2], axes[3]);
+        var main = Fit(table, SamplingPlan.FixedTotal, [.. axes.Select(axis => Generator.Of(axis))]);
+        var pairs = Fit(table, SamplingPlan.FixedTotal,
+            [Generator.Of(a, b), Generator.Of(a, c), Generator.Of(a, d), Generator.Of(b, c), Generator.Of(b, d), Generator.Of(c, d)],
+            CodingOptions.Sum);
+        var triples = Fit(table, SamplingPlan.FixedTotal,
+            [Generator.Of(a, b, c), Generator.Of(a, b, d), Generator.Of(a, c, d), Generator.Of(b, c, d)]);
+
+        // Differences of the independent deviances in TableFitReferenceTests. Four binary factors have six pairs and four triples.
+        var second = TableComparison.Nested(main, pairs, NestedStatistic.LikelihoodRatio);
+        var third = TableComparison.Nested(pairs, triples, NestedStatistic.LikelihoodRatio);
+        Assert.Equal(6, second.DegreesOfFreedom);
+        Assert.Equal(4, third.DegreesOfFreedom);
+        Near(39.37595909310634 - 10.935312790352018, second.Statistic);
+        Near(10.935312790352018 - 9.034742600436356, third.Statistic);
+    }
+
     [Fact]
     public void C14AndC37TheTestsAgreeWithGroupedLogisticRegression()
     {
