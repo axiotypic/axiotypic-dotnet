@@ -920,7 +920,8 @@ module ModelProgram =
     /// <para>
     /// The model samples K − 1 independent standard normal values, saved under the name plus <c>.z</c>, and calculates the
     /// effects from them. If a calculation gives a scale that is not positive, the density rejects the position and a prior
-    /// draw raises <c>ArithmeticException</c>.
+    /// draw raises <c>ArithmeticException</c>. With many rows per group and an estimated scale, these values can be slow to
+    /// sample. Then use <c>zeroSumEffectsWith</c>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -949,6 +950,26 @@ module ModelProgram =
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
     val inline zeroSumEffects:
         name: string -> dimension: Dimension -> scale: ^Scale -> Step<Expr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares effects that add up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>zeroSumEffects</c> and return its effects.
+    /// <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumEffects</c>. It usually samples better with few
+    /// rows per group. <c>ZeroSumCoordinates.EffectScale</c> samples K − 1 values from a normal distribution whose standard
+    /// deviation is the scale. It usually samples better with many rows in nearly every group and an estimated scale.
+    /// <para>
+    /// The sampled values are saved under the name plus <c>.z</c> for the first form and <c>.contrast</c> for the second.
+    /// A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The dimension has fewer than two elements, or the scale has more than one value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    val inline zeroSumEffectsWith:
+        name: string -> dimension: Dimension -> scale: ^Scale -> coordinates: ZeroSumCoordinates -> Step<Expr>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>

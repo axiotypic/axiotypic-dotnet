@@ -68,6 +68,52 @@ let ``The scale can be a number, a parameter or a calculation`` () =
     Assert.Equal("survey.calculation[third]", draws["survey.calculation"].Summary(2).Name)
 
 [<Fact>]
+let ``The second step in the guide samples values on the scale of the effects`` () =
+    let regions = regions ()
+    let program coordinates =
+        bayes {
+            let! average = parameter "average" (normal 0. 5.)
+            let! scale = parameter "scale" (halfNormal 1.)
+            let! effect = zeroSumEffectsWith "region" (Dimension.ForGroups regions) scale coordinates
+            do! observeValues "y" (normal (average + effect[regions]) 0.5) readings
+        }
+        |> build
+    let reference coordinates =
+        let model = Model()
+        let average = model.Parameter("average", Normal(0., 5.))
+        let scale = model.Parameter("scale", HalfNormal 1.)
+        let effect = model.ZeroSumEffects("region", scale, Dimension.ForGroups regions, coordinates)
+        let mean = average + effect[regions]
+        model.Observe("y", Normal(mean, 0.5), readings)
+        model
+    let position = [| 2.5; log 0.8; 0.6; -1.1 |]
+    for coordinates, sampled in
+        [ ZeroSumCoordinates.StandardNormal, "region.z"; ZeroSumCoordinates.EffectScale, "region.contrast" ] do
+        let model = program coordinates
+        Assert.Equal<float * float array>(evaluate (reference coordinates) position, evaluate model position)
+        Assert.Equal(sampled, model.Compile().Parameters[2].Name)
+
+    // The scale can be a number or a calculation here too.
+    let draws =
+        bayes {
+            let! sd = parameter "sd" (halfNormal 1.)
+            let! _ = zeroSumEffectsWith "number" (Dimension("wave", 3)) 2. ZeroSumCoordinates.EffectScale
+            let! _ =
+                scope
+                    "survey"
+                    (zeroSumEffectsWith "calculation" (Dimension("wave", 3)) (2. * sd) ZeroSumCoordinates.EffectScale)
+            return ()
+        }
+        |> build
+        |> fun model -> model.SamplePrior(5, 9UL)
+    for draw in 0 .. draws.Draws - 1 do
+        let values = draws.GetDraw(0, draw)
+        for name in [ "number"; "survey.calculation" ] do
+            // The last effect is minus the sum of the sampled values over the square root of the number of groups.
+            let last = -(values[name + ".contrast", 0] + values[name + ".contrast", 1]) / sqrt 3.
+            Assert.Equal(last, values[name, 2], 12)
+
+[<Fact>]
 let ``The step refuses one group and a scale that is not positive`` () =
     let declare (dimension: Dimension) (scale: float) () =
         bayes {

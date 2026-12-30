@@ -372,11 +372,56 @@ let! effect = zeroSumEffects "region" (Dimension.ForGroups regions) (scale * sqr
 - **The average is on the scale of the predictor.** With a log link the intercept is the average of the log rates, and
   its exponential is not the average rate. The same holds for log odds. See
   [Which group does the rate describe?](#which-group-does-the-rate-describe)
-- **Many rows per group can need a longer run.** We simulated 12 datasets for each of 5 and 30 groups, with 64 rows per
-  group and a standard deviation of 1 both between and within groups. With an estimated scale and the default settings,
-  5 of the 12 fits passed `CheckSampling` with 5 groups, and 2 of the 12 with 30 groups. All 24 passed with
-  `TargetAcceptance` at 0.99, `Warmup` at 1,000 and `Draws` at 4,000. All 24 also passed at the default settings when we
-  fixed the scale at 1.
+- **Many rows per group can need the other form.** With an estimated scale, the sampler can then be slow and fail its
+  checks. [Sample the effects on their own scale](#sample-the-effects-on-their-own-scale) instead.
+
+### Sample the effects on their own scale
+
+The sampler can move either of two sets of values for these effects. Both describe the same model and have the same
+posterior.
+
+- **Standard normal values** are the default. The model multiplies them by the scale and calculates the effects from the
+  result. Use them if many of the groups have few rows.
+- **Values on the scale of the effects** come from a normal distribution whose standard deviation is the scale. The model
+  calculates the effects from them in the same way. Use them if nearly every group has many rows and the model estimates
+  the scale.
+
+```csharp
+var effect = model.ZeroSumEffects("region", scale, Dimension.ForGroups(regions), ZeroSumCoordinates.EffectScale);
+```
+
+```fsharp
+let! effect = zeroSumEffectsWith "region" (Dimension.ForGroups regions) scale ZeroSumCoordinates.EffectScale
+```
+
+`ZeroSumCoordinates.StandardNormal` gives the default form. In both forms `effect` holds the same effects, and the rest
+of the model stays the same. A summary shows `region.contrast` in place of `region.z`. A saved posterior needs a model in
+the form of its fit, and predictions from the other form throw `ArgumentException`.
+
+We fitted both forms to simulated readings with a known standard deviation of 1 within groups. The groups had a standard
+deviation of 1 too, and the model estimated it. Each cell counts the fits of 100 datasets that passed `CheckSampling` at
+the default settings.
+
+| Rows per group | 5 groups, standard normal | 5 groups, effect scale | 30 groups, standard normal | 30 groups, effect scale |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 97 | 6 | 100 | 44 |
+| 4 | 100 | 54 | 100 | 100 |
+| 16 | 81 | 92 | 91 | 100 |
+| 64 | 49 | 99 | 6 | 100 |
+| 1 and 64 in turn | 47 | 72 | 86 | 97 |
+| 1, 4, 16 and 64 in turn | 34 | 68 | 91 | 99 |
+| 1 in one group, 64 in the others | 53 | 95 | 13 | 100 |
+| 64 in one group, 1 in the others | 35 | 31 | 100 | 59 |
+
+- **What counts as many rows depends on the data.** If the readings are noisier, or the groups differ less, it takes more
+  rows. If a fit fails its checks, try the other form.
+- **If most groups have only one or two rows, keep the default,** even if one group has many. The last row of the table
+  shows such a case.
+- **With few groups and unequal numbers of rows, keep the default and make the run longer.** We set `TargetAcceptance` to
+  0.99, `Warmup` to 1,000 and `Draws` to 4,000. For 5 groups and the last four rows of the table, the default form then
+  passed 95 to 99 of the 100 fits. The effect scale passed 35 to 95.
+- **If the scale is a number, keep the default.** With the scale fixed at 0.2 or at 5, each form passed all 240 fits that
+  we tried.
 
 The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the example and check the standard deviations.
 

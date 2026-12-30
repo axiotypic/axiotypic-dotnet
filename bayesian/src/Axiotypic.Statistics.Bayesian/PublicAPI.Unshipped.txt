@@ -3,10 +3,12 @@ Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
 Axiotypic.Statistics.Bayesian.Model.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.Model.ZeroSumEffects(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! dimension) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Model.ZeroSumEffects(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! dimension, Axiotypic.Statistics.Bayesian.ZeroSumCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.ZeroSumEffects(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! dimension) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ModelScope.ZeroSumEffects(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! dimension, Axiotypic.Statistics.Bayesian.ZeroSumCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.OrderedAnswers
 Axiotypic.Statistics.Bayesian.OrderedAnswers.Count.get -> int
 Axiotypic.Statistics.Bayesian.OrderedAnswers.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -21,3 +23,6 @@ Axiotypic.Statistics.Bayesian.ThresholdsExpr.Labels.get -> System.Collections.Ge
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.Values.get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.ValidationSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.ValidationModel!
+Axiotypic.Statistics.Bayesian.ZeroSumCoordinates
+Axiotypic.Statistics.Bayesian.ZeroSumCoordinates.EffectScale = 1 -> Axiotypic.Statistics.Bayesian.ZeroSumCoordinates
+Axiotypic.Statistics.Bayesian.ZeroSumCoordinates.StandardNormal = 0 -> Axiotypic.Statistics.Bayesian.ZeroSumCoordinates

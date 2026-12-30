@@ -86,9 +86,19 @@ public sealed partial class ModelScope
         _model.GroupEffects(Qualify(name), block, prior, coefficients, coordinates);
 
     /// <summary>Declares one effect per group in this scope, with all the effects adding up to zero.</summary>
-    /// <inheritdoc cref="Model.ZeroSumEffects" path="/param|/returns|/remarks|/exception"/>
+    /// <inheritdoc cref="Model.ZeroSumEffects(string, DistributionInput, Dimension)"
+    ///   path="/param|/returns|/remarks|/exception"/>
     public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension) =>
         _model.ZeroSumEffects(Qualify(name), scale, dimension);
+
+    /// <summary>
+    /// Declares one effect per group in this scope, with all the effects adding up to zero, and chooses what the sampler
+    /// moves.
+    /// </summary>
+    /// <inheritdoc cref="Model.ZeroSumEffects(string, DistributionInput, Dimension, ZeroSumCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension, ZeroSumCoordinates coordinates) =>
+        _model.ZeroSumEffects(Qualify(name), scale, dimension, coordinates);
 
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
