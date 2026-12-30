@@ -206,10 +206,11 @@ public sealed class FittedPrincipalComponents
         var limit = SmallestReliableSum(components);
         for (var j = 0; j < output.Length; j++)
         {
-            // Add the mean last, because it can be much larger than the rest. It can also cancel the sum.
+            // Add the mean last, because it can be much larger than the rest. It can also cancel the rest, so compare the
+            // result with all of its terms.
             var value = output[j] + _meanRemainders[j] + _means[j];
-            var reliable = Math.Abs(output[j]) > limit && Math.Abs(value) > Math.Abs(_means[j]) * SmallestReliableShare;
-            output[j] = reliable && double.IsFinite(value) ? value : ReconstructAgain(components, j);
+            var isReliable = Math.Abs(value) > limit + (Math.Abs(_means[j]) * SmallestReliableShare);
+            output[j] = isReliable && double.IsFinite(value) ? value : ReconstructAgain(components, j);
         }
     }
 
