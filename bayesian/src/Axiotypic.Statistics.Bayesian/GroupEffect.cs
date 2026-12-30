@@ -13,16 +13,18 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed partial class GroupEffect
 {
+    private readonly Expr[] _standard;
     private readonly Expr[] _scales;
     private readonly CholeskyExpr? _factor;
 
     internal GroupEffect(VaryingBlock block, DesignMatrix design, GroupIndex groups, IReadOnlyList<Expr> effects,
-        Expr[] scales, CholeskyExpr? factor)
+        Expr[] standard, Expr[] scales, CholeskyExpr? factor)
     {
         Block = block;
         Design = design;
         Groups = groups;
         Effects = effects;
+        _standard = standard;
         _scales = scales;
         _factor = factor;
         Expr? sum = null;
@@ -42,6 +44,10 @@ public sealed partial class GroupEffect
 
     private bool IsMapped { get; init; }
 
+    /// <summary>Gets one vector z of standard normal values per local column, with one value for each fitted group.</summary>
+    /// <remarks>In each draw, the effects of a group are T z, where <see cref="Factor"/> gives the matrix T.</remarks>
+    internal ReadOnlySpan<Expr> Standard => _standard;
+
     /// <summary>Gets the original block including the fitted local schema.</summary>
     public VaryingBlock Block { get; }
     /// <summary>Gets the local design for these rows.</summary>
@@ -52,6 +58,13 @@ public sealed partial class GroupEffect
     public IReadOnlyList<Expr> Effects { get; }
     /// <summary>Gets the contribution to the linear predictor in row order.</summary>
     public Expr Contribution { get; }
+
+    /// <summary>Gets an entry of the lower-triangular matrix T = diag(scale) L, or null for one that is always zero.</summary>
+    /// <remarks>The product of T and its transpose is the covariance of the effects of one group.</remarks>
+    internal Expr? Factor(int row, int column) =>
+        _factor is not null && column <= row ? _scales[row] * _factor[row, column]
+        : row == column ? _scales[row]
+        : null;
 
     /// <summary>Conditions on fitted groups for new rows. Use the local training schema and the fitted key lookup.</summary>
     /// <exception cref="ArgumentException">
@@ -69,7 +82,7 @@ public sealed partial class GroupEffect
 
         groups.ValidateRows(design);
         // An intercept-only design and its membership can both stay unchanged on new population rows.
-        return new GroupEffect(Block, design, groups, Effects, _scales, _factor) { IsMapped = true };
+        return new GroupEffect(Block, design, groups, Effects, _standard, _scales, _factor) { IsMapped = true };
     }
 
     private void CheckSchema(DesignMatrix design)

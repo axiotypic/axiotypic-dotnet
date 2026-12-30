@@ -109,7 +109,7 @@ public class GalleryTests
     [Fact]
     public void Residuals()
     {
-        var y = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual").WithTicks([-10, 0, 10], ["−10", "0", "10"]);
+        var y = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual").WithTicks([-10, 0, 10], ["−10", "0", "10"]).WithGridLines();
         var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
         var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
 
@@ -136,7 +136,7 @@ public class GalleryTests
         var layer = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings").WithTitle("Readings");
         var panel = Panel.Create(layer)
             .WithX(Axis.Linear(new Range<int>(0, 5)).WithTitle("Value"))
-            .WithY(Axis.Linear().WithTitle("Cumulative probability"));
+            .WithY(Axis.Linear().WithTitle("Cumulative probability").WithTickFormat(TickFormat.Percent(0)));
         var figure = Figure.Single(panel).WithTitle("Observed values");
 
         Compare("ecdf", figure, Gallery.ecdf());
@@ -149,8 +149,8 @@ public class GalleryTests
     {
         var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
         var panel = Panel.Create(limits)
-            .WithX(Axis.Log10().WithTitle("Dose (mg)"))
-            .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count"));
+            .WithX(Axis.Log10().WithTitle("Dose (mg)").WithGridLines())
+            .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count").WithGridLines());
         var figure = Figure.Single(panel);
 
         Compare("nonlinear", figure, Gallery.nonlinear());
@@ -359,6 +359,22 @@ public class GalleryTests
             .WithColor(new(180, 60, 0, 255)).WithLineWidth(3);
 
         Compare("styled", Figure.Single(Panel.Create(simulated, observed)), Gallery.styled());
+    }
+
+    [Fact]
+    public void MarkersAndDashes()
+    {
+        var day = Column.Copy([1, 2, 3]);
+        var output = Column.Copy([11, 15, 14]);
+        var tolerance = Mark.Rectangles([1], [3], [10], [14]).WithTitle("Tolerance")
+            .WithOpacity(0.3).WithFillPattern(FillPattern.HorizontalLines);
+        var planned = Mark.Line(day, Column.Copy([10, 12, 14])).WithTitle("Planned").WithDashes(LineDashes.LongDashed);
+        var measured = Mark.Line(day, output).WithTitle("Measured").WithDashes(LineDashes.Solid);
+        var readings = Mark.Points(day, output).WithTitle("Measured").WithMarker(MarkerShape.Diamond).WithMarkerSize(10);
+
+        var (layout, _) = Compare("marked", Figure.Single(Panel.Create(tolerance, planned, measured, readings)), Gallery.marked());
+        Assert.Empty(layout.Diagnostics);
+        Assert.Equal(3, layout.Labels.Count(label => label.Role == LabelRole.Legend));
     }
 
     [Fact]

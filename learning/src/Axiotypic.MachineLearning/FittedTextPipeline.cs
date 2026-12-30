@@ -36,13 +36,14 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
     /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
     /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
-    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the
-    /// steps have different numbers of features, or the file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The word counter includes pairs, the final model is not from this library or
+    /// has no saved form, the steps have different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         SparsePipelineFormat.Save(destination, Scaler, Model, limits ?? SavedFileLimits.Default, WordCounter);
 
     /// <summary>Returns one prediction per document, in input order.</summary>
-    /// <remarks>Words that the training documents did not contain have no effect.</remarks>
+    /// <remarks>A word that is not in the list adds no count. If <see cref="WordCounter"/> includes pairs, it still
+    /// separates its neighbors, so it can change the prediction.</remarks>
     /// <param name="documents">Documents in input order. Words outside the fitted vocabulary contribute no
     /// counts.</param>
     /// <exception cref="ArgumentException">A document is null.</exception>
@@ -50,7 +51,8 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
     public double[] Predict(IReadOnlyList<string> documents) => Model.Predict(Count(documents));
 
     /// <summary>Writes one prediction per document to a destination of exactly that length.</summary>
-    /// <remarks>Words that the training documents did not contain have no effect.</remarks>
+    /// <remarks>A word that is not in the list adds no count. If <see cref="WordCounter"/> includes pairs, it still
+    /// separates its neighbors, so it can change the prediction.</remarks>
     /// <param name="documents">Documents in input order. Words outside the fitted vocabulary contribute no
     /// counts.</param>
     /// <param name="destination">A separate buffer with exactly one element per document, in input order.</param>

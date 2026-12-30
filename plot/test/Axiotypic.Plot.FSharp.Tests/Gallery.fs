@@ -85,6 +85,7 @@ let residuals () =
         Axis.linearBetween (Range<int>(-12, 12))
         |> Axis.withTitle "Residual"
         |> Axis.withTickLabels [| -10; 0; 10 |] [| "−10"; "0"; "10" |]
+        |> Axis.withGridLines true
 
     Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
     |> Panel.withY y
@@ -106,7 +107,9 @@ let ecdf () =
     |> Mark.withTitle "Readings"
     |> Panel.single
     |> Panel.withX (Axis.linearBetween (Range<int>(0, 5)) |> Axis.withTitle "Value")
-    |> Panel.withY (Axis.linear |> Axis.withTitle "Cumulative probability")
+    |> Panel.withY (
+        Axis.linear |> Axis.withTitle "Cumulative probability" |> Axis.withTickFormat (TickFormat.Percent 0)
+    )
     |> Figure.single
     |> Figure.withTitle "Observed values"
 
@@ -114,8 +117,8 @@ let nonlinear () =
     Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
     |> Mark.withKey "limits"
     |> Panel.single
-    |> Panel.withX (Axis.log10 |> Axis.withTitle "Dose (mg)")
-    |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count")
+    |> Panel.withX (Axis.log10 |> Axis.withTitle "Dose (mg)" |> Axis.withGridLines true)
+    |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count" |> Axis.withGridLines true)
     |> Figure.single
 
 let fit () =
@@ -279,6 +282,31 @@ let styled () =
         |> Mark.withLineWidth 3.
 
     Panel.create [ simulated; observed ] |> Figure.single
+
+let marked () =
+    let day = Column.ofArray [| 1; 2; 3 |]
+    let output = Column.ofArray [| 11; 15; 14 |]
+
+    let tolerance =
+        Mark.rectangles [| 1 |] [| 3 |] [| 10 |] [| 14 |]
+        |> Mark.withTitle "Tolerance"
+        |> Mark.withOpacity 0.3
+        |> Mark.withFillPattern FillPattern.HorizontalLines
+
+    let planned =
+        Mark.lineColumns day (Column.ofArray [| 10; 12; 14 |])
+        |> Mark.withTitle "Planned"
+        |> Mark.withDashes LineDashes.LongDashed
+
+    let measured = Mark.lineColumns day output |> Mark.withTitle "Measured" |> Mark.withDashes LineDashes.Solid
+
+    let readings =
+        Mark.pointsColumns day output
+        |> Mark.withTitle "Measured"
+        |> Mark.withMarker MarkerShape.Diamond
+        |> Mark.withMarkerSize 10.
+
+    Panel.create [ tolerance; planned; measured; readings ] |> Figure.single
 
 let shared () =
     let categories = [| "West"; "East" |]

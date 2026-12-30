@@ -135,8 +135,8 @@ let loadedText = TextPipeline.Load<SparseRidgeRegressionModel> textFile
 if not ((loadedText.Predict newDocuments).AsSpan().SequenceEqual(ReadOnlySpan textPredictions)) then
     failwith "documents: the loaded pipeline differs from the saved one."
 
-// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
-// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+// A classifier, on dense features, after column scales, on documents and alone. The rows mirror each other, so a slope
+// of ln 3 gives the probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
 let rule = LabelRule(positiveLabel = 7., negativeLabel = 2., threshold = 0.7)
 let logistic = Classifiers.Logistic(0.5 / log 3., rule, tolerance = 1e-13)
 let ages = matrix 1 [| -1.; 1. |]
@@ -188,6 +188,20 @@ sparseClassifier
     _.PredictProbabilities(sparseAges)
     _.PredictLabels(sparseAges)
 
+// One document has no word and the other has a word twice. The counts 0 and 2 mirror each other around their mean, as
+// the ages do, so the probabilities are 1/4 and 3/4 again.
+let notes = [ ""; newDocuments[0] ]
+
+let textClassifier = TextPipeline.Start(Transforms.CountWords()).Then(logistic).Fit(notes, ReadOnlySpan passed)
+
+textClassifier
+|> checkClassifier
+    "text classifier"
+    textClassifier.Save
+    TextPipeline.LoadClassifier<LogisticClassificationModel>
+    _.PredictProbabilities(notes)
+    _.PredictLabels(notes)
+
 let classifierAlone = logistic.Fit(sparseAges, ReadOnlySpan passed)
 
 classifierAlone
@@ -197,6 +211,105 @@ classifierAlone
     LogisticClassificationModel.Load
     _.PredictProbabilities(sparseAges)
     _.PredictLabels(sparseAges)
+
+// A classifier for documents. Three customers sent the same four messages, which hold one word 2, 0, 1 and 1 times. The
+// last two have both labels, so their probability is 1/2. After training on one customer the slope is ln 3, which gives
+// the first two 3/4 and 1/4. After two customers, the first probability p solves 4(1 - p) = ln(p / (1 - p)) / (2 ln 3).
+let messages = List.replicate 3 [ "Late, late!"; ""; "late"; "LATE" ] |> List.concat
+let urgent = Array.replicate 3 [| 7.; 2.; 2.; 7. |] |> Array.concat
+let customers = [| 0; 0; 0; 0; 1; 1; 1; 1; 2; 2; 2; 2 |]
+let strict = LabelRule(positiveLabel = 7., negativeLabel = 2., threshold = 0.9)
+
+let plans =
+    [
+        for penalty in [ 0.5 / log 3.; 1. ] ->
+            TextPipeline.Start(Transforms.CountWords()).Then(Classifiers.Logistic(penalty, strict, tolerance = 1e-13))
+    ]
+
+let unseen =
+    Validation.CrossValidate(
+        plans[0],
+        ValidationScores ValidationScore.LogLoss,
+        messages,
+        urgent,
+        Splits.FromAssignments [| -1; -1; -1; -1; 0; 0; 0; 0; 0; 0; 0; 0 |]
+    )
+
+near "held-out message, known word twice" 0.75 unseen.Predictions[4]
+near "held-out message, empty" 0.25 unseen.Predictions[5]
+near "held-out message, known word once" 0.5 unseen.Predictions[6]
+
+// A false alarm costs 4 and a miss costs 1, so it is best to flag only the first message of each customer and miss the
+// last one. Both penalties cost the same, so the first one wins.
+let cost = ThresholdSearch(ValidationScore.TotalCost(LabelRule(7., 2.), falsePositiveCost = 4., falseNegativeCost = 1.))
+
+let byCustomer = Splits.GroupKFold(3, customers, shuffle = false)
+
+let withoutOne (rows: int seq) =
+    let groups = rows |> Seq.map (fun row -> customers[row]) |> Seq.toArray
+    Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit
+
+let nested = Validation.EvaluateThreshold(plans, messages, urgent, byCustomer, withoutOne, cost)
+
+match nested.Selections[0].LabelRule with
+| null -> failwith "The first fold has no rule."
+| first -> near "threshold chosen without the first customer" 0.75 first.Threshold
+
+near "cost on held-out customers" 3. nested.Outer.PooledScore
+let chosen = Validation.SelectThreshold(plans, messages, urgent, byCustomer, cost)
+let cutoff = chosen.LabelRule.Threshold
+near "chosen threshold" (1. - log (cutoff / (1. - cutoff)) / (8. * log 3.)) cutoff
+
+// The saved selection holds the chosen rule. The plan's own threshold of 0.9 would flag nothing.
+let nextMessages = [ "late LATE"; "unknown words"; "" ]
+let flags = [| 7.; 2.; 2. |]
+let selectionFile = new MemoryStream()
+chosen.Save selectionFile
+selectionFile.Position <- 0L
+let loadedSelection = TextPipeline.LoadClassifier<LogisticClassificationModel> selectionFile
+let sameValues (left: float array) (right: float array) = left.AsSpan().SequenceEqual(ReadOnlySpan right)
+
+if
+    chosen.BestIndex <> 0
+    || loadedSelection.LabelRule <> chosen.LabelRule
+    || not (
+        sameValues
+            (loadedSelection.PredictProbabilities nextMessages)
+            (chosen.ProbabilityModel.PredictProbabilities nextMessages)
+    )
+    || not (sameValues (loadedSelection.PredictLabels nextMessages) flags)
+    || not (sameValues (chosen.PredictLabels nextMessages) flags)
+    || not (sameValues (chosen.ProbabilityModel.PredictLabels nextMessages) [| 2.; 2.; 2. |])
+then
+    failwith "text classifier: the loaded selection differs from the saved one."
+
+Console.WriteLine "text classifier: the saved selection keeps its decisions"
+
+// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
+let classes = ClassLabels("A", "B", "C")
+let observed = [| "A"; "A"; "B"; "C" |]
+let classRows = matrix 1 [| 1.; 2.; 3.; 4. |]
+let shares = Classifiers.ClassShares classes
+let fittedShares = shares.Fit(classRows, observed)
+let classChances = fittedShares.PredictProbabilities classRows
+near "class share" 0.25 (Seq.last classChances)
+near "class log loss" (1.5 * log 2.) (Metrics.MulticlassLogLoss(observed, classChances, classes))
+let decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels classRows, classes)
+near "class accuracy" 0.5 decisions.Accuracy
+near "B predicted as A" 1. (float (decisions.GetCount("B", "A")))
+
+// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
+let folds =
+    Validation.CrossValidate(
+        ValidationScores(ValidationScore.LogLoss),
+        shares,
+        matrix 1 [| 1.; 2.; 3.; 4.; 5. |],
+        [| "A"; "B"; "A"; "C"; "B" |],
+        Splits.FromAssignments [| 0; 1; -1; -1; -1 |]
+    )
+
+near "held-out class share" 0.25 folds.Probabilities[ReadOnlySpan<nativeint> [| 1n; 1n |]]
+near "held-out class log loss" (2. * log 2.) folds.PooledScore
 
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])

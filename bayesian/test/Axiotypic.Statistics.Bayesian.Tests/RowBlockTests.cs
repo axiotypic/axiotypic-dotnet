@@ -116,9 +116,11 @@ public sealed class RowBlockTests
     [InlineData("negative binomial ranges, precision by row")]
     [InlineData("negative binomial ranges, log mean by row")]
     [InlineData("gamma data")]
+    [InlineData("inverse gamma data")]
     [InlineData("student data")]
     [InlineData("half student prior")]
     [InlineData("gamma prior")]
+    [InlineData("inverse gamma prior")]
     [InlineData("ranges, common rate")]
     [InlineData("ranges, logarithm by row")]
     [InlineData("beta, common shapes")]
@@ -135,6 +137,11 @@ public sealed class RowBlockTests
     [InlineData("binomial, normal probability by row")]
     [InlineData("binomial, common normal probability")]
     [InlineData("normal probabilities")]
+    [InlineData("cloglog probabilities")]
+    [InlineData("counts, cloglog by row")]
+    [InlineData("counts, common cloglog")]
+    [InlineData("binomial, cloglog by row")]
+    [InlineData("binomial, common cloglog")]
     [InlineData("uniform prior by row")]
     [InlineData("no parameters")]
     public void EachOperationMatchesTheWholeGraph(string operation)
@@ -177,9 +184,11 @@ public sealed class RowBlockTests
                 "negative binomial ranges, log mean by row" =>
                     new NegativeBinomial(positive, Exp(a)).LogTerms(events, upper),
                 "gamma data" => new Gamma(Exp(a), 2).ObservedTerms(shares),
+                "inverse gamma data" => new InverseGamma(Exp(a), positive).ObservedTerms(shares),
                 "student data" => new StudentT(Exp(a), a, 2).ObservedTerms(shares),
                 "half student prior" => new HalfStudentT(3, Exp(a)).PriorTerms(row, positive).Target.Left!,
                 "gamma prior" => new Gamma(Exp(a), 2).PriorTerms(row, positive).Target.Left!,
+                "inverse gamma prior" => new InverseGamma(Exp(a), 2).PriorTerms(row, positive).Target.Left!,
                 "ranges, common rate" => new Poisson(Exp(a) + 1).LogTerms(events, [.. counts.Trials]),
                 "ranges, logarithm by row" => new Poisson(Exp(row)).LogTerms(events, [.. counts.Trials]),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
@@ -197,6 +206,11 @@ public sealed class RowBlockTests
                 "binomial, normal probability by row" => new Binomial(Phi(row)).LogTerms(counts),
                 "binomial, common normal probability" => new Binomial(Phi(a)).LogTerms(counts),
                 "normal probabilities" => (Phi(row) * LogPhi(a - row)) + LogPhi(row) + Phi(a),
+                "cloglog probabilities" => (InverseCloglog(row) * LogInverseCloglog(a - row)) + Log(1 - InverseCloglog(row)),
+                "counts, cloglog by row" => BetaBinomial.FromMeanAndConcentration(InverseCloglog(row), Exp(a)).LogTerms(counts),
+                "counts, common cloglog" => BetaBinomial.FromMeanAndConcentration(1 - InverseCloglog(a), positive).LogTerms(counts),
+                "binomial, cloglog by row" => new Binomial(1 - InverseCloglog(row)).LogTerms(counts),
+                "binomial, common cloglog" => new Binomial(InverseCloglog(a)).LogTerms(counts),
                 "uniform prior by row" => positive * model.Parameter("u", new Uniform(-1, 3), new Dimension("row", Rows)),
                 _ => 1 - (data * data),
             };

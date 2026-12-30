@@ -625,7 +625,8 @@ the file must have the Kenward-Roger adjustment, because no .NET array can hold 
 
 Modeling owns `axiotypic.regression-predictor`. It is a fitted regression reduced to what a prediction needs. A program
 that references only Modeling can load it, pass a data frame and get a mean for each row. `ToPredictor` on a fit makes
-one. [Saved predictors for regression models](saved-predictors.md) explains why the format exists.
+one from estimates, and `ToPredictor` on a compiled Bayesian model makes one from draws. [Saved predictors for
+regression models](saved-predictors.md) explains why the format exists.
 
 This is the content of a Poisson regression of visits in two sites, with the hours of each row as its exposure:
 
@@ -661,8 +662,8 @@ This is the content of a Poisson regression of visits in two sites, with the hou
 
 A predictor comes from one of two sources. An **estimate** has one set of coefficients, from a fit by least squares or
 maximum likelihood. A **posterior** has one set for each draw of a Bayesian fit. Version 1 describes both, so that a
-program needs one format. The library writes and reads estimates. It refuses a posterior with the word
-`UnsupportedContent`.
+program needs one format. Package versions 0.26.0 and 0.27.0 refuse a posterior with the word `UnsupportedContent`, and
+later versions read both.
 
 These fields are the same for both sources:
 
@@ -708,10 +709,11 @@ correlation. `factor` holds the lower triangle of T by rows, so a block of two c
 A block with a diagonal covariance has the same shape, with zeros off the diagonal.
 
 **Checks of a posterior.** These are the number of divergences, the largest rank-normalized R-hat, and the smallest bulk
-and tail effective sample sizes over the exported values. One of the last three is absent if it is undefined, for example
-because the chains are too short. R-hat is the string `"Infinity"` if each chain stayed at one value and these values
-differ. That is a failure to converge, so the file must not leave it out. `modelProved` is `true` if the library knew that
-the draws came from this model. It is `false` after a caller declared the model again for draws from a file.
+and tail effective sample sizes over the exported values. One of the last three is absent if it is undefined, for
+example because the chains are too short or the draws have weights. R-hat is the string `"Infinity"` if each chain
+stayed at one value and these values differ. That is a failure to converge, so the file must not leave it out.
+`modelProved` is `true` if the library knew that the draws came from this model. It is `false` after a caller declared
+the model again for draws from a file.
 
 **Names.** The response, the offset and the trials have names that differ from each other and from every input and
 group. One column can be both an input and a group.
@@ -722,6 +724,10 @@ checks of a posterior. Each is then the string `"Infinity"`. No field or array c
 **Checks by the reader.** Every array must have the shape that the schema gives. If the file has the residual norm and the
 degrees of freedom, `residualScale` must be exactly what they give. The reader does not check that the coefficients
 agree with the solver, so a file from an untrusted source can state coefficients that its predictions do not use.
+
+A posterior needs at least one draw. Its residual scales and the diagonal of each `factor` cannot be negative, and the
+`factor` of a diagonal block must have zeros off the diagonal. Each of the `weights` must be positive, they must not all
+be equal, and their sum can differ from 1 by at most one part in a billion.
 
 **Training data.** The file says `none`. That does not make it anonymous. It has the category keys and the group keys,
 which can be names. Each group effect describes one group, and if the group had one row, the effect describes that row.
@@ -844,9 +850,10 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Version 1 of
-each format saves the rules for preparing named columns and a fitted model. Each reader checks the format
-name and the kind of the final step. The ridge format and its version stay unchanged.
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Each format saves
+the rules for preparing named columns and a fitted model. Each reader checks the format name and the kind of the
+final step. Version 2 of both adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`, and changes nothing else.
+The library writes version 2 and reads both.
 
 | Field | Content |
 | --- | --- |
@@ -860,10 +867,20 @@ name and the kind of the final step. The ridge format and its version stay uncha
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
 corresponding schema input. The encoded column names must be distinct and match the coding order.
 
-- `imputeMean` replaces NaN with the finite `fill`. The optional `scaler` holds a one-column `standardizer` with any mean
-  remainder and multiplier. Array names start with the zero-based input position, as in `input0.means`. The schema
-  takes the prepared doubles with center 0 and divisor 1. The reader checks that the mean and scale are finite in
-  the original units, the scale is positive and the standardized fill is finite.
+- `imputeMean` replaces NaN with the finite `fill`. From version 2, `imputeMedian` does the same. The two names record
+  where the number came from. The schema takes the prepared doubles with center 0 and divisor 1.
+- Either of them can have a `scaler`, which applies after filling. The reader checks that the center and scale are finite
+  in the original units, the scale is positive and the scaled fill is finite. A constant column has scale 1. The `kind`
+  of the scaler is one of these:
+  - `standardizer` for one column, with any mean remainder and multiplier. Array names start with the zero-based input
+    position, as in `input0.means`.
+  - `rangeScaler`, from version 2. It subtracts `center`, the training minimum, and divides by `scale`, the maximum
+    minus the minimum.
+  - `interquartileRangeScaler`, from version 2. It subtracts `center`, the training median, and divides by `scale`, the
+    distance between the quartiles. Optional: `centerRemainder`, the part of the median that rounding lost, which it
+    subtracts after `center`, and `multiplier`, which it applies to the value first. With a `multiplier`, the other
+    three numbers are in multiplied units. The writer adds one of 2^96 when the distance is too small for a double to
+    hold with full precision.
 - `trimTreatment` trims text and matches keys using `ordinal` or `ordinalIgnoreCase`. The schema holds the reference
   position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
   unseen key fails. A missing string always fails.
@@ -1112,12 +1129,19 @@ or `positiveShare` step. The word counter has the fields and checks of [a text p
 and follows the same rules for a file from another version of Unicode. The label rule, the scaler and the classifier have
 the fields and checks of [a classifier](#the-fields-of-a-classifier).
 
+**A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) on
+documents, call `Save` on the selection. It writes the refitted pipeline with the chosen `labelRule` in the same
+version 1 format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
+
 **Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
 Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
 repeated or out of order, and any list of words or numbers whose length is not `features`.
 
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
 that a prediction needs. `minDocuments` only decides which words are in the list, so the file leaves it out.
+
+**Chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) from
+documents, call `Save` on the selection. The file has this format, and its `labelRule` is the chosen rule.
 
 **Why a separate format.** Version 0.26.0 of `Axiotypic.MachineLearning` reads version 1 of `axiotypic.text-pipeline` and
 of `axiotypic.binary-classifier`. New steps in either would have needed a new version. Version 0.26.0 could then have
@@ -1224,8 +1248,11 @@ needs a higher limit.
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
-Version 3 adds `responses`. Neither changes anything else. The library writes version 3 and reads all three. Package
-version 0.23.0 reads only version 1, and versions 0.24.0 and 0.25.0 read versions 1 and 2. The format has these fields:
+Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds,
+separate transforms for elements without a design schema and the log likelihood kind `censored`.
+
+The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
+Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
 
 | Field | Content |
 | --- | --- |
@@ -1246,7 +1273,7 @@ This small fit has one positive parameter and one response:
 ```json
 {
   "format": "axiotypic.posterior",
-  "version": 3,
+  "version": 5,
   "kind": "posterior",
   "chains": 4,
   "draws": 1000,
@@ -1285,22 +1312,38 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
-| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
 
-When transforms or bounds differ across design columns, `transform` is an array with one entry per column in schema
-order. For example, `["identity", {"transform": "scaledLogit", "lower": 2, "upper": 5}]` describes a real intercept
-and a slope between 2 and 5. Only a bounded entry with `scaledLogit` uses an object. The block keeps coordinates
-for every column. Use a single transform when all columns have the same transform and bounds.
+When transforms or bounds differ across elements, `transform` is an array with one entry per element in order.
+Versions 2 to 4 require a design schema for such an array. For example,
+`["identity", {"transform": "scaledLogit", "lower": 2, "upper": 5}]` describes a real intercept and a slope between
+2 and 5. Use an object for an entry with explicit bounds and a name for any other entry. The block keeps coordinates
+for every element. When all elements share a transform and bounds, put the transform name and any bounds on the
+parameter itself.
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
 
-For `scaledLogit`, the bounds must be finite with `lower` less than `upper`. The coordinate is the log odds of
-(x − lower)/(upper − lower). A value can round to either bound. A model that uses the draws for prediction must
-have the same bounds.
+For `stickBreaking`, each set of K proportions has K − 1 coordinates. Each coordinate is the log odds of taking a
+fraction of the remaining total. The required `dimension` describes the shares in category order. Each share is between
+zero and one. The shares in each set must sum to one within 1e-12. This transform takes no bounds or design schema.
+
+Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns.
+With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
+Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
+G × (K − 1) coordinates. The last axis of `values` has length G × K.
+
+Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
+prediction must have the same bounds.
+
+| Transform | Required fields | Coordinate of x |
+| --- | --- | --- |
+| `scaledLogit` | `lower` and `upper`, with `lower` less than `upper` | Log odds of (x − lower)/(upper − lower) |
+| `lowerLog` | Only `lower` | log(x − lower) |
+| `upperLog` | Only `upper` | −log(upper − x) |
 
 **Log likelihoods.** Each item has these fields:
 
@@ -1308,10 +1351,13 @@ have the same bounds.
 | --- | --- |
 | `name` | The name of the response. Each item has a different one. |
 | `distribution` | The name of its distribution, only for display |
-| `kind` | `probability` or `density` |
+| `kind` | `probability`, `density` or, from version 5, `censored` |
 | `length` | The number of observations or groups |
 | `groups` | Optional. An `int32` array with the key of each group, if the values are totals for groups. |
 | `values` | The log likelihoods, with the shape chains, draws, observations or groups |
+
+For `censored`, at least one measurement has a reported range. Each such row contributes a log probability and
+each exact value contributes a log density. The file omits the reports and the limits for entry into the sample.
 
 **Diagnostics.** Each kind of diagnostics has its own part:
 
@@ -1840,7 +1886,7 @@ without most of its plan:
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:

@@ -126,6 +126,7 @@ words:
   - Brodlie
   - broyden
   - Brynjarsdóttir
+  - btol
   - Butland
   - Bürkner
   - Businger
@@ -151,6 +152,7 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - conlim
   - corrcoef
   - Correia
   - Correll
@@ -226,6 +228,7 @@ words:
   - epsrel
   - equipartition
   - erfinv
+  - errstate
   - Eshof
   - estimability
   - estimand
@@ -357,6 +360,7 @@ words:
   - interventional
   - intraclass
   - invertlaplace
+  - invgamma
   - irank
   - irfft
   - IRLS
@@ -515,6 +519,7 @@ words:
   - ncdf
   - ndraws
   - ndtr
+  - ndtri
   - nedev
   - Nelder
   - Nesterov
@@ -527,6 +532,7 @@ words:
   - Neyman
   - nfev
   - nfkc
+  - ngram
   - nlme
   - nocedal
   - nologo
@@ -626,6 +632,7 @@ words:
   - precomposed
   - precomputes
   - predeclare
+  - predeclared
   - PreliZ
   - Pregibon
   - prespecified
@@ -715,6 +722,7 @@ words:
   - Schipf
   - Schucany
   - Silvapulle
+  - sivula
   - Skaug
   - SLATEC
   - spss
@@ -836,6 +844,7 @@ words:
   - untimed
   - upem
   - uplo
+  - Vandenberghe
   - vander
   - Vankelecom
   - vanzee

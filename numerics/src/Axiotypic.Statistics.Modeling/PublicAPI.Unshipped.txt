@@ -58,6 +58,28 @@ Axiotypic.Statistics.Modeling.Plans.WithheldPart.NoteMessages = 4 -> Axiotypic.S
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.PlanChangeReason = 6 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Reason = 7 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Rows = 0 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
+Axiotypic.Statistics.Modeling.PosteriorChecks
+Axiotypic.Statistics.Modeling.PosteriorChecks.BulkEffectiveSampleSize.get -> double?
+Axiotypic.Statistics.Modeling.PosteriorChecks.Divergences.get -> int
+Axiotypic.Statistics.Modeling.PosteriorChecks.IsModelProved.get -> bool
+Axiotypic.Statistics.Modeling.PosteriorChecks.RankNormalizedRHat.get -> double?
+Axiotypic.Statistics.Modeling.PosteriorChecks.TailEffectiveSampleSize.get -> double?
+Axiotypic.Statistics.Modeling.PredictionDraws
+Axiotypic.Statistics.Modeling.PredictionDraws.DrawCount.get -> int
+Axiotypic.Statistics.Modeling.PredictionDraws.Row(int row) -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Modeling.PredictionDraws.RowCount.get -> int
+Axiotypic.Statistics.Modeling.PredictionDraws.Scale.get -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionDraws.Weights() -> double[]!
+Axiotypic.Statistics.Modeling.PredictorOptions.UseDoublePrecision.get -> bool
+Axiotypic.Statistics.Modeling.PredictorOptions.UseDoublePrecision.init -> void
+Axiotypic.Statistics.Modeling.PredictorSource
+Axiotypic.Statistics.Modeling.PredictorSource.Estimate = 0 -> Axiotypic.Statistics.Modeling.PredictorSource
+Axiotypic.Statistics.Modeling.PredictorSource.Posterior = 1 -> Axiotypic.Statistics.Modeling.PredictorSource
+Axiotypic.Statistics.Modeling.RegressionPredictor.DrawCount.get -> int
+Axiotypic.Statistics.Modeling.RegressionPredictor.PosteriorChecks.get -> Axiotypic.Statistics.Modeling.PosteriorChecks?
+Axiotypic.Statistics.Modeling.RegressionPredictor.PredictDraws(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> Axiotypic.Statistics.Modeling.PredictionDraws!
+Axiotypic.Statistics.Modeling.RegressionPredictor.PredictDraws(Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.Statistics.Modeling.PredictionScale scale) -> Axiotypic.Statistics.Modeling.PredictionDraws!
+Axiotypic.Statistics.Modeling.RegressionPredictor.Source.get -> Axiotypic.Statistics.Modeling.PredictorSource
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Classes.get -> Axiotypic.Statistics.Modeling.Tables.TableAxis!
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Design.get -> Axiotypic.Statistics.Modeling.DesignMatrix!

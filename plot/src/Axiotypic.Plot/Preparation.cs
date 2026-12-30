@@ -210,6 +210,7 @@ internal sealed partial class ScalePreparation(
 
     private PreparedDomain? _limits;
     private TickRequest? _ticks = axis?.Ticks;
+    private TickFormat? _format = axis?.Format;
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
     private bool _smallestFromDouble;
@@ -236,6 +237,20 @@ internal sealed partial class ScalePreparation(
             {
                 // Positions increase, so only the first can decide whether the entire list is in the scale's domain.
                 CheckValue(_ticks.Entries[0].Value);
+            }
+        }
+
+        if (_format is not null)
+        {
+            if (IsCategorical || _kind == ScaleKind.Utc)
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a number format for its ticks.");
+            }
+            else if (_ticks?.Literal == true)
+            {
+                Report(
+                    PlotDiagnosticCode.InvalidData,
+                    $"The {name} axis of panel '{panel}' has literal tick labels and a tick format. Keep only one of them.");
             }
         }
 
@@ -274,6 +289,18 @@ internal sealed partial class ScalePreparation(
         }
 
         Add(layer, column, runs);
+    }
+
+    /// <summary>Reports a logarithmic or square-root axis, and says whether the layer can go on.</summary>
+    public bool RequireLinear(string layer, string message)
+    {
+        if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch, message, layer);
+            return false;
+        }
+
+        return true;
     }
 
     public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
@@ -400,6 +427,8 @@ internal sealed partial class ScalePreparation(
             Categories = _categories,
             RequestedTicks = domain is null ? null : _ticks?.Project(domain, _kind),
             LiteralTickLabels = _ticks?.Literal == true,
+            GridLines = axis?.GridLines == true,
+            TickFormat = _format,
         };
     }
 

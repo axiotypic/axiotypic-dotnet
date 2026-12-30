@@ -1,4 +1,49 @@
 #nullable enable
+Axiotypic.Statistics.Regression.BinaryAssociation
+Axiotypic.Statistics.Regression.BinaryAssociation.Auc.get -> double
+Axiotypic.Statistics.Regression.BinaryAssociation.Concordant.get -> System.Int128
+Axiotypic.Statistics.Regression.BinaryAssociation.Discordant.get -> System.Int128
+Axiotypic.Statistics.Regression.BinaryAssociation.Gamma.get -> double
+Axiotypic.Statistics.Regression.BinaryAssociation.KendallTauA.get -> double
+Axiotypic.Statistics.Regression.BinaryAssociation.Pearson.get -> double
+Axiotypic.Statistics.Regression.BinaryAssociation.SomersD.get -> double
+Axiotypic.Statistics.Regression.BinaryAssociation.Spearman.get -> double
+Axiotypic.Statistics.Regression.BinaryAssociation.Tied.get -> System.Int128
+Axiotypic.Statistics.Regression.BinarySubset
+Axiotypic.Statistics.Regression.BinarySubset.Coefficients.get -> Axiotypic.Statistics.Modeling.CoefficientVector?
+Axiotypic.Statistics.Regression.BinarySubset.ParameterCount.get -> int
+Axiotypic.Statistics.Regression.BinarySubset.Statistic.get -> double?
+Axiotypic.Statistics.Regression.BinarySubset.Status.get -> Axiotypic.Statistics.Regression.FitStatus
+Axiotypic.Statistics.Regression.BinarySubset.Terms.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Statistics.Modeling.Term!>
+Axiotypic.Statistics.Regression.BinarySubset.Value.get -> double?
+Axiotypic.Statistics.Regression.Calibration
+Axiotypic.Statistics.Regression.Calibration.Bins.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Statistics.Regression.CalibrationBin>
+Axiotypic.Statistics.Regression.Calibration.FittedDiscrepancy.get -> double
+Axiotypic.Statistics.Regression.Calibration.MidpointDiscrepancy.get -> double
+Axiotypic.Statistics.Regression.CalibrationBin
+Axiotypic.Statistics.Regression.CalibrationBin.CalibrationBin() -> void
+Axiotypic.Statistics.Regression.CalibrationBin.CalibrationBin(double Lower, double Upper, long Trials, long Observed, double Fitted) -> void
+Axiotypic.Statistics.Regression.CalibrationBin.Deconstruct(out double Lower, out double Upper, out long Trials, out long Observed, out double Fitted) -> void
+Axiotypic.Statistics.Regression.CalibrationBin.Equals(Axiotypic.Statistics.Regression.CalibrationBin other) -> bool
+Axiotypic.Statistics.Regression.CalibrationBin.Fitted.get -> double
+Axiotypic.Statistics.Regression.CalibrationBin.Fitted.init -> void
+Axiotypic.Statistics.Regression.CalibrationBin.Lower.get -> double
+Axiotypic.Statistics.Regression.CalibrationBin.Lower.init -> void
+Axiotypic.Statistics.Regression.CalibrationBin.Midpoint.get -> double
+Axiotypic.Statistics.Regression.CalibrationBin.Observed.get -> long
+Axiotypic.Statistics.Regression.CalibrationBin.Observed.init -> void
+Axiotypic.Statistics.Regression.CalibrationBin.Proportion.get -> double
+Axiotypic.Statistics.Regression.CalibrationBin.Trials.get -> long
+Axiotypic.Statistics.Regression.CalibrationBin.Trials.init -> void
+Axiotypic.Statistics.Regression.CalibrationBin.Upper.get -> double
+Axiotypic.Statistics.Regression.CalibrationBin.Upper.init -> void
+Axiotypic.Statistics.Regression.CaseDeletion
+Axiotypic.Statistics.Regression.CaseDeletion.CoefficientChanges.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Statistics.Regression.CaseDeletion.Coefficients.get -> Axiotypic.Statistics.Modeling.CoefficientVector?
+Axiotypic.Statistics.Regression.CaseDeletion.IsOneStep.get -> bool
+Axiotypic.Statistics.Regression.CaseDeletion.ProbabilityChanges.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Statistics.Regression.CaseDeletion.Row.get -> int
+Axiotypic.Statistics.Regression.CaseDeletion.Status.get -> Axiotypic.Statistics.Regression.FitStatus
 Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Estimated = 1 -> Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Known = 0 -> Axiotypic.Statistics.Regression.CovarianceScale
@@ -19,8 +64,75 @@ Axiotypic.Statistics.Regression.GlsFit.Scale.get -> Axiotypic.Statistics.Regress
 Axiotypic.Statistics.Regression.GlsFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
 Axiotypic.Statistics.Regression.GlsFit.SumOfSquares.get -> double
 Axiotypic.Statistics.Regression.GlsFit.WhitenedResiduals.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Regression.LogitDiagnostics
+Axiotypic.Statistics.Regression.LogitDiagnostics.Association.get -> Axiotypic.Statistics.Regression.BinaryAssociation!
+Axiotypic.Statistics.Regression.LogitDiagnostics.LogitDiagnostics(Axiotypic.Statistics.Regression.BinomialFit! fit) -> void
+Axiotypic.Statistics.Regression.LogitDiagnostics.Predict(Axiotypic.Statistics.Modeling.DesignMatrix! rows, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Modeling.Offset? offset = null) -> System.Collections.Immutable.ImmutableArray<Axiotypic.Statistics.Regression.LogitPrediction>
+Axiotypic.Statistics.Regression.LogitDiagnostics.Rows.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Statistics.Regression.LogitRow>
+Axiotypic.Statistics.Regression.LogitPrediction
+Axiotypic.Statistics.Regression.LogitPrediction.Deconstruct(out double Probability, out double Expected, out bool Extrapolated) -> void
+Axiotypic.Statistics.Regression.LogitPrediction.Equals(Axiotypic.Statistics.Regression.LogitPrediction other) -> bool
+Axiotypic.Statistics.Regression.LogitPrediction.Expected.get -> double
+Axiotypic.Statistics.Regression.LogitPrediction.Expected.init -> void
+Axiotypic.Statistics.Regression.LogitPrediction.Extrapolated.get -> bool
+Axiotypic.Statistics.Regression.LogitPrediction.Extrapolated.init -> void
+Axiotypic.Statistics.Regression.LogitPrediction.LogitPrediction() -> void
+Axiotypic.Statistics.Regression.LogitPrediction.LogitPrediction(double Probability, double Expected, bool Extrapolated) -> void
+Axiotypic.Statistics.Regression.LogitPrediction.Probability.get -> double
+Axiotypic.Statistics.Regression.LogitPrediction.Probability.init -> void
+Axiotypic.Statistics.Regression.LogitRow
+Axiotypic.Statistics.Regression.LogitRow.Deconstruct(out double Probability, out double Expected, out double Leverage, out double? StandardizedPearson, out double? StandardizedDeviance) -> void
+Axiotypic.Statistics.Regression.LogitRow.Equals(Axiotypic.Statistics.Regression.LogitRow other) -> bool
+Axiotypic.Statistics.Regression.LogitRow.Expected.get -> double
+Axiotypic.Statistics.Regression.LogitRow.Expected.init -> void
+Axiotypic.Statistics.Regression.LogitRow.Leverage.get -> double
+Axiotypic.Statistics.Regression.LogitRow.Leverage.init -> void
+Axiotypic.Statistics.Regression.LogitRow.LogitRow() -> void
+Axiotypic.Statistics.Regression.LogitRow.LogitRow(double Probability, double Expected, double Leverage, double? StandardizedPearson, double? StandardizedDeviance) -> void
+Axiotypic.Statistics.Regression.LogitRow.Probability.get -> double
+Axiotypic.Statistics.Regression.LogitRow.Probability.init -> void
+Axiotypic.Statistics.Regression.LogitRow.StandardizedDeviance.get -> double?
+Axiotypic.Statistics.Regression.LogitRow.StandardizedDeviance.init -> void
+Axiotypic.Statistics.Regression.LogitRow.StandardizedPearson.get -> double?
+Axiotypic.Statistics.Regression.LogitRow.StandardizedPearson.init -> void
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.get -> bool
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.init -> void
 Axiotypic.Statistics.Regression.ObservationCovariance
 Axiotypic.Statistics.Regression.ObservationCovariance.Matrix.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Regression.ObservationCovariance.ObservationCovariance(System.ReadOnlySpan<int> rowIds, System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance) -> void
 Axiotypic.Statistics.Regression.ObservationCovariance.RowIds.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Regression.SubsetCriterion
+Axiotypic.Statistics.Regression.SubsetCriterion.Aic = 0 -> Axiotypic.Statistics.Regression.SubsetCriterion
+Axiotypic.Statistics.Regression.SubsetCriterion.Cp = 2 -> Axiotypic.Statistics.Regression.SubsetCriterion
+Axiotypic.Statistics.Regression.SubsetCriterion.Score = 1 -> Axiotypic.Statistics.Regression.SubsetCriterion
+Axiotypic.Statistics.Regression.SubsetSearch
+Axiotypic.Statistics.Regression.SubsetSearch.Criterion.get -> Axiotypic.Statistics.Regression.SubsetCriterion
+Axiotypic.Statistics.Regression.SubsetSearch.Dispersion.get -> double?
+Axiotypic.Statistics.Regression.SubsetSearch.Evaluated.get -> int
+Axiotypic.Statistics.Regression.SubsetSearch.Failures.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Statistics.Regression.BinarySubset!>
+Axiotypic.Statistics.Regression.SubsetSearch.PrunedBranches.get -> int
+Axiotypic.Statistics.Regression.SubsetSearch.Ranked.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Statistics.Regression.BinarySubset!>
+override Axiotypic.Statistics.Regression.CalibrationBin.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.LogitPrediction.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.LogitRow.GetHashCode() -> int
+static Axiotypic.Statistics.Regression.Calibration.FixedBins(Axiotypic.Statistics.Modeling.BinomialResponse! response, System.ReadOnlySpan<double> probabilities, int binCount) -> Axiotypic.Statistics.Regression.Calibration!
+static Axiotypic.Statistics.Regression.Calibration.FixedBins(Axiotypic.Statistics.Regression.BinomialFit! fit) -> Axiotypic.Statistics.Regression.Calibration!
+static Axiotypic.Statistics.Regression.Calibration.FixedBins(Axiotypic.Statistics.Regression.BinomialFit! fit, int binCount) -> Axiotypic.Statistics.Regression.Calibration!
+static Axiotypic.Statistics.Regression.CalibrationBin.operator !=(Axiotypic.Statistics.Regression.CalibrationBin left, Axiotypic.Statistics.Regression.CalibrationBin right) -> bool
+static Axiotypic.Statistics.Regression.CalibrationBin.operator ==(Axiotypic.Statistics.Regression.CalibrationBin left, Axiotypic.Statistics.Regression.CalibrationBin right) -> bool
+static Axiotypic.Statistics.Regression.CaseDeletion.OneStep(Axiotypic.Statistics.Regression.BinomialFit! fit, int row) -> Axiotypic.Statistics.Regression.CaseDeletion!
+static Axiotypic.Statistics.Regression.CaseDeletion.Refit(Axiotypic.Statistics.Regression.BinomialFit! fit, int row, Axiotypic.Statistics.Regression.CountFitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.CaseDeletion!
 static Axiotypic.Statistics.Regression.GeneralizedLeastSquares.Fit(Axiotypic.Statistics.Modeling.RegressionSpec! spec, System.ReadOnlySpan<int> rowIds, Axiotypic.Statistics.Regression.ObservationCovariance! covariance, Axiotypic.Statistics.Regression.CovarianceScale scale) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.GlsFit!>
+static Axiotypic.Statistics.Regression.LogitPrediction.operator !=(Axiotypic.Statistics.Regression.LogitPrediction left, Axiotypic.Statistics.Regression.LogitPrediction right) -> bool
+static Axiotypic.Statistics.Regression.LogitPrediction.operator ==(Axiotypic.Statistics.Regression.LogitPrediction left, Axiotypic.Statistics.Regression.LogitPrediction right) -> bool
+static Axiotypic.Statistics.Regression.LogitRow.operator !=(Axiotypic.Statistics.Regression.LogitRow left, Axiotypic.Statistics.Regression.LogitRow right) -> bool
+static Axiotypic.Statistics.Regression.LogitRow.operator ==(Axiotypic.Statistics.Regression.LogitRow left, Axiotypic.Statistics.Regression.LogitRow right) -> bool
+static Axiotypic.Statistics.Regression.SubsetSearch.Exact(Axiotypic.Statistics.Modeling.RegressionSpec! full, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Term!>? forced = null, int keep = 2147483647, Axiotypic.Statistics.Regression.CountFitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.SubsetSearch!
+static Axiotypic.Statistics.Regression.SubsetSearch.Score(Axiotypic.Statistics.Modeling.RegressionSpec! full, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Term!>? forced = null, int keep = 2147483647, Axiotypic.Statistics.Regression.CountFitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.SubsetSearch!
+static Axiotypic.Statistics.Regression.SubsetSearch.WorkingResponse(Axiotypic.Statistics.Regression.BinomialFit! full, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Term!>? forced = null, int keep = 2147483647, double dispersion = 1, bool useBounds = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.SubsetSearch!
+~override Axiotypic.Statistics.Regression.CalibrationBin.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Regression.CalibrationBin.ToString() -> string
+~override Axiotypic.Statistics.Regression.LogitPrediction.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Regression.LogitPrediction.ToString() -> string
+~override Axiotypic.Statistics.Regression.LogitRow.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Regression.LogitRow.ToString() -> string
