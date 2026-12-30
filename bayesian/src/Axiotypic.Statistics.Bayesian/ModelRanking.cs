@@ -44,6 +44,7 @@ public sealed partial class ModelRanking : IContentSource
     /// A score comes from a file. The file does not hold the observed values, so they cannot be compared.
     /// </exception>
     /// <exception cref="ArithmeticException">The search for the weights did not converge.</exception>
+    /// <exception cref="OverflowException">The square matrix of model pairs is too large for an array.</exception>
     public static ModelRanking Create(IEnumerable<KeyValuePair<string, PredictiveScore>> scores)
     {
         var models = Named(scores, nameof(scores));
@@ -61,16 +62,21 @@ public sealed partial class ModelRanking : IContentSource
             }
         }
 
-        // Each check asks whether two things are equal, so comparing every score with the first covers every pair.
-        var first = models[0];
-        foreach (var (name, score) in models.AsSpan(1))
+        // Supplied likelihoods can lack answer labels. Use a labeled score to check all the others when possible.
+        var reference = models.FirstOrDefault(model => model.Value.Target.Answers is not null, models[0]);
+        foreach (var (name, score) in models)
         {
-            var reason = first.Value.Criterion != score.Criterion ? "One score is PSIS-LOO and the other is WAIC."
-                : first.Value.Target.Mismatch(score.Target);
+            if (name == reference.Key)
+            {
+                continue;
+            }
+
+            var reason = reference.Value.Criterion != score.Criterion ? "One score is PSIS-LOO and the other is WAIC."
+                : reference.Value.Target.Mismatch(score.Target);
             if (reason is not null)
             {
                 throw new ArgumentException(
-                    $"Cannot rank {PlanText.Show(first.Key)} with {PlanText.Show(name)}. {reason}", nameof(scores));
+                    $"Cannot rank {PlanText.Show(reference.Key)} with {PlanText.Show(name)}. {reason}", nameof(scores));
             }
         }
 

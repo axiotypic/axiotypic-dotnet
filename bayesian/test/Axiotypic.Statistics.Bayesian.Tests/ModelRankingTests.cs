@@ -89,6 +89,14 @@ public sealed class ModelRankingTests
     }
 
     [Fact]
+    public void StackingRejectsASquareThatCannotFitInAnArray()
+    {
+        // 65,536 squared would wrap to zero. The input needs only the references to one score.
+        var scores = Enumerable.Repeat<double[]>([0], 65536).ToArray();
+        Assert.Throws<OverflowException>(() => StackingWeights.Solve(scores));
+    }
+
+    [Fact]
     public void NoOtherWeightsAreMuchBetter()
     {
         var rng = new Philox(686);

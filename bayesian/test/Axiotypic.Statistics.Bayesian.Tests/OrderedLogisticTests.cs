@@ -499,13 +499,22 @@ public sealed class OrderedLogisticTests
             Assert.Contains("'often', 'sometimes', 'never'", error.Message, StringComparison.Ordinal);
         }
 
-        // A score from log likelihoods that the caller calculated has no labels, so only the number of answers can be checked.
+        // Even without labels, a supplied position must have a corresponding answer.
         var values = new double[fit.Chains * fit.Draws * 10];
         model.LogLikelihood(fit, "tired", Token).AsTensorSpan().FlattenTo(values);
         var supplied = PointwiseLogLikelihood.FromValues(fit, "tired", LikelihoodKind.Probability,
             new ReadOnlyTensorSpan<double>(values, [fit.Chains, fit.Draws, 10]), [.. s_answers.Select(answer => (double)answer)]);
-        error = Assert.Throws<ArgumentException>("training", () => supplied.Loo(Token).LeaveOut(1).Prepare(wrong, two, two));
+        var split = supplied.Loo(Token).LeaveOut(1);
+        error = Assert.Throws<ArgumentException>("training", () => split.Prepare(wrong, two, two));
         Assert.Contains("position above 1", error.Message, StringComparison.Ordinal);
+
+        // The two laws must still agree with each other when the supplied positions have no labels.
+        var reversed = new Model();
+        var trainCuts = reversed.Thresholds("train", s_labels, new Normal(0, 1), new HalfNormal(1));
+        var testCuts = reversed.Thresholds("test", [.. s_labels.Reverse()], new Normal(0, 1), new HalfNormal(1));
+        error = Assert.Throws<ArgumentException>("heldOut", () => split.Prepare(reversed,
+            new OrderedLogistic(0, trainCuts), new OrderedLogistic(0, testCuts)));
+        Assert.Contains("Use the same labels in the same order", error.Message, StringComparison.Ordinal);
 
         static Model Parts(out (OrderedLogistic Training, OrderedLogistic HeldOut) laws, int left)
         {
@@ -523,16 +532,63 @@ public sealed class OrderedLogisticTests
     {
         string[] labels = ["low", "middle", "high"];
         int[] positions = [0, 2, 1, 1, 0];
-        var scores = new[] { labels, [.. labels.Reverse()], labels }.Select(list =>
+        var likelihoods = new[] { labels, [.. labels.Reverse()], labels }.Select(list =>
         {
             var model = new Model();
             var cut = model.Thresholds("cut", list, new Normal(0, 1), new HalfNormal(1));
             model.Observe("y", new OrderedLogistic(0, cut), new OrderedAnswers(list, [.. positions.Select(k => list[k])]));
-            return model.LogLikelihood(model.Sample(Short, cancellationToken: Token), "y", Token).Loo(Token);
+            return model.LogLikelihood(model.Sample(Short, cancellationToken: Token), "y", Token);
         }).ToArray();
+        var scores = Array.ConvertAll(likelihoods, likelihood => likelihood.Loo(Token));
         var error = Assert.Throws<ArgumentException>(() => ModelComparison.Compare(scores[0], scores[1]));
         Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
         Assert.Equal(0, ModelComparison.Compare(scores[0], scores[2]).ElpdDifference, 1e-12);
+
+        // Put the unlabeled copy first, including in the stable sort by score.
+        var copy = PointwiseLogLikelihood.FromValues(likelihoods[0].Source, "y", LikelihoodKind.Probability,
+            likelihoods[0].AsTensorSpan(), [.. positions.Select(i => (double)i)]);
+        var models = new Dictionary<string, PredictiveScore>
+        {
+            ["supplied"] = copy.Loo(Token),
+            ["original"] = scores[0],
+            ["same"] = scores[2],
+        };
+        Assert.Equal(3, ModelRanking.Create(models).Models.Count);
+        models.Add("reversed", scores[1]);
+        error = Assert.Throws<ArgumentException>("scores", () => ModelRanking.Create(models));
+        Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("original", error.Message, StringComparison.Ordinal);
+        Assert.Contains("reversed", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ModelAveragingChecksAnswerLabelsWithinEachBatch()
+    {
+        var count = Candidate("a");
+        var ordered = Candidate("b", "low", "high");
+        var reversed = Candidate("c", "high", "low");
+        var error = Assert.Throws<ArgumentException>(() =>
+            ModelAverage.Predict([count, ordered, reversed], 256, 42, cancellationToken: Token));
+        Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+
+        static ModelCandidate Candidate(string name, params string[] labels)
+        {
+            var model = new Model();
+            model.Parameter("x", new Normal(0, 1));
+            if (labels.Length == 0)
+            {
+                model.Observe("y", new Poisson(1), Response.Poisson([0]));
+            }
+            else
+            {
+                var cut = model.Thresholds("cut", labels, new Normal(0, 1));
+                model.Observe("y", new OrderedLogistic(0, cut), new OrderedAnswers(labels, [labels[0]]));
+            }
+
+            model.IdentifyObservations(new("y", ["today"], "answer", "baseline"));
+            model.Outcome("next", new Poisson(1), 1);
+            return new(name, 1, model.Compile(), 29, "identity", [new("next", ["tomorrow"], "answer", "today")]);
+        }
     }
 
     // A simulated answer is a position, so a mixture needs the same labels in every model.
