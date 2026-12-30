@@ -112,9 +112,9 @@ let inTime =
 let apart = inTime.Evaluate(0., 5.) // about 0.107 too
 ```
 
-The covariance falls in proportion to the distance as soon as two points separate. It therefore has a cusp at zero
-distance and no derivative there with respect to an input. The curves are continuous but have no slope anywhere. At
-equally spaced times, the kernel describes a first-order autoregression: each value is the last one times
+For a small distance d, the covariance drops by about variance × d / ℓ. With positive variance it has a cusp where
+the inputs coincide. A sample curve is continuous but has no slope anywhere, with probability one. At equally spaced
+times the deviations from the mean follow a first-order autoregression. Each deviation is the previous one times
 exp(−spacing / ℓ), plus independent noise.
 
 ## Fill a matrix from rows of features
@@ -181,8 +181,8 @@ or give each its own kernel as the next section shows. You cannot write your own
 
 ## Give each feature its own kernel
 
-`OnColumns` applies a kernel to some of the columns. `*` multiplies two kernels, and two rows are then similar only if
-both kernels say so. A covariance in space times a covariance in time is the usual case.
+`OnColumns` applies a kernel to selected columns. `*` multiplies the covariances for each pair of rows. With a distance
+kernel in space and another in time, two observations have high correlation only if they are close in both.
 
 These rows hold a position in kilometers and a day. Name the columns once, in the order of the matrix, and each kernel
 then finds its own.
@@ -230,10 +230,15 @@ let related =
 - **Positions.** `OnColumns([0, 1])` uses the first two columns. A position below zero or equal to `int.MaxValue`
   throws `ArgumentOutOfRangeException`.
 - **Names.** The kernel copies the names. Supply matrix columns in the order given by `FeatureNames`. The library can
-  check the column count alone because the matrix carries no names.
+  check the column count alone because the matrix carries no names. Error messages shorten long names and lists
+  and escape control characters. Use names that are safe to include in logs.
 - **Compatibility.** An unknown name, a repeated column or a missing column throws `ArgumentException`. So does a sum
   or product if the kernels require different names, a different order or incompatible column counts.
-- **Variances multiply.** Set the variance of every kernel but one to 1. The other then sets the variance of the product.
+- **Variances multiply.** For distance kernels, set all but one variance to 1 to let the other set the overall variance.
+  For a linear kernel, the variance also depends on the row. Two negative covariances give a positive product.
+- **Size.** A kernel can have up to 64 nested levels and 65,536 terms. A chain of additions, multiplications or column
+  selections of the same kind takes one level. Each use of a term counts, even if you reuse the same kernel. Direct
+  sums of constant and linear kernels count as one term. A larger expression throws `ArgumentException` at construction.
 
 ## Fill a matrix from single inputs
 
