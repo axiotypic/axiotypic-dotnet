@@ -166,6 +166,8 @@ public sealed partial class VariableDraws
     internal static double FromCoordinate(double coordinate, ParameterTransform transform, Interval? bounds) => transform switch
     {
         ParameterTransform.Log => Math.Exp(coordinate),
+        ParameterTransform.LowerLog => bounds!.Value.Lower + Math.Exp(coordinate),
+        ParameterTransform.UpperLog => bounds!.Value.Upper - Math.Exp(-coordinate),
         // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
         ParameterTransform.Logit when double.IsFinite(coordinate) => Logistic(coordinate),
         ParameterTransform.ScaledLogit when double.IsFinite(coordinate) => bounds!.Value.FromCoordinate(coordinate),

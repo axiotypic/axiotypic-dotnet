@@ -1,7 +1,7 @@
 """Write the words and counts of made-up documents, and held-out predictions from scikit-learn.
 
 The rule for a word is written out again here, from Python's own Unicode data. scikit-learn makes the counts and chooses
-the words of each fold.
+the words of each fold. It also joins adjacent words into pairs.
 """
 
 import json
@@ -48,6 +48,22 @@ def words(text):
     return runs
 
 
+def count(documents, longest, min_documents=1):
+    """Return the names in the order of .NET, and the counts of each document, for runs of up to `longest` words."""
+    # A tokenizer gives scikit-learn the words, and leaves it to join them with a space.
+    vectorizer = CountVectorizer(
+        tokenizer=words, lowercase=False, token_pattern=None, ngram_range=(1, longest), min_df=min_documents
+    )
+    counts = vectorizer.fit_transform(documents).tocsr()
+    counts.sort_indices()
+
+    # scikit-learn sorts by code point, and .NET by UTF-16 code. They differ only for characters above U+FFFF.
+    names = vectorizer.get_feature_names_out().tolist()
+    assert names == sorted(names)
+    rows = [dict(sorted((names[j], int(row[0, j])) for j in row.indices)) for row in counts]
+    return sorted(names, key=lambda name: name.encode("utf-16-be")), rows
+
+
 def plan(min_documents):
     # The direct solver takes dense features only.
     dense = FunctionTransformer(lambda counts: counts.toarray(), accept_sparse=True)
@@ -63,15 +79,8 @@ def main():
         documents.append("".join(VOCABULARY[i] + SEPARATORS[j] for i, j in zip(parts, ends, strict=True)))
     targets = generator.normal(5, 2, DOCUMENTS).round(3).tolist()
 
-    vectorizer = CountVectorizer(analyzer=words)
-    counts = vectorizer.fit_transform(documents).tocsr()
-    counts.sort_indices()
-
-    # scikit-learn sorts by code point, and .NET by UTF-16 code. They differ only for characters above U+FFFF.
-    names = vectorizer.get_feature_names_out().tolist()
-    assert names == sorted(names)
-    order = sorted(range(len(names)), key=lambda i: names[i].encode("utf-16-be"))
-    rows = [dict(sorted((names[j], int(row[0, j])) for j in row.indices)) for row in counts]
+    names, rows = count(documents, 1)
+    pair_names, pair_rows = count(documents, 2, min_documents=2)
 
     # Hold out the first and fourth documents. The other choice of words looks at the held-out documents too.
     held_out, training = [0, 3], [1, 2, 4, 5]
@@ -85,8 +94,10 @@ def main():
         "versions": {package: version(package) for package in ("numpy", "scikit-learn", "scipy")}
         | {"unicode": unicodedata.unidata_version},
         "documents": documents,
-        "words": [names[i] for i in order],
+        "words": names,
         "counts": rows,
+        "words_and_pairs": pair_names,
+        "pair_counts": pair_rows,
         "targets": targets,
         "min_documents": 4,
         "folds": 5,

@@ -24,7 +24,7 @@ internal static class PlanFormat
     private static readonly SavedFormat s_populationFormat = new("axiotypic.analysis-plan", 3);
 
     // The same bytes on every system, so the line ends do not depend on it.
-    private static readonly JsonWriterOptions s_options = SavedJson.Options with { Indented = true, IndentSize = 2, NewLine = "\n" };
+    public static JsonWriterOptions Options { get; } = SavedJson.Options with { Indented = true, IndentSize = 2, NewLine = "\n" };
 
     /// <summary>Rejects a column name that the file cannot hold exactly.</summary>
     /// <exception cref="NotSupportedException">A name has an unpaired surrogate, or a type of counts has no saved form.</exception>
@@ -49,7 +49,7 @@ internal static class PlanFormat
     /// <summary>Gets the same checked bytes for standalone plans and plans embedded in run records.</summary>
     public static ReadOnlyMemory<byte> Encode(AnalysisPlan plan, SavedFileLimits limits)
     {
-        var text = WriteText(plan, s_options);
+        var text = WriteText(writer => Write(writer, plan), Options);
         try
         {
             // Read it back with the reader's own checks, so that a file that saves also loads.
@@ -63,21 +63,30 @@ internal static class PlanFormat
     }
 
     /// <summary>Gets the content of the plan's file with no space between its parts, for a comparison.</summary>
-    public static JsonDocument Parse(AnalysisPlan plan) => JsonDocument.Parse(WriteText(plan, SavedJson.Options).WrittenMemory);
+    public static JsonDocument Parse(AnalysisPlan plan) =>
+        JsonDocument.Parse(WriteText(writer => Write(writer, plan), SavedJson.Options).WrittenMemory);
 
-    private static ArrayBufferWriter<byte> WriteText(AnalysisPlan plan, JsonWriterOptions options)
+    /// <summary>Gets the text of a file that is only JSON, which ends with a line feed.</summary>
+    public static ArrayBufferWriter<byte> WriteText(Action<Utf8JsonWriter> write, JsonWriterOptions options)
     {
         var text = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(text, options))
         {
-            Write(writer, plan);
+            write(writer);
         }
 
         text.Write("\n"u8);
         return text;
     }
 
-    public static AnalysisPlan Load(Stream source, SavedFileLimits limits)
+    public static AnalysisPlan Load(Stream source, SavedFileLimits limits) => Read(ReadText(source, limits, "plan").Span, limits);
+
+    /// <summary>Reads a file that is only JSON to its end, and stops at the limit on its length.</summary>
+    /// <param name="source">The stream, at the start of the file.</param>
+    /// <param name="limits">The limits that the file must meet.</param>
+    /// <param name="name">What the file holds, for an error.</param>
+    /// <exception cref="FormatException">The file is too long.</exception>
+    public static ReadOnlyMemory<byte> ReadText(Stream source, SavedFileLimits limits, string name)
     {
         ArgumentNullException.ThrowIfNull(source);
         var limit = (int)Math.Min(limits.MaxManifestBytes, limits.MaxFileBytes);
@@ -93,14 +102,14 @@ internal static class PlanFormat
             var count = source.Read(buffer, length, buffer.Length - length);
             if (count == 0)
             {
-                return Read(buffer.AsSpan(0, length), limits);
+                return buffer.AsMemory(0, length);
             }
 
             length += count;
         }
 
         // A read into an empty span cannot distinguish an exact fit from a longer stream.
-        return source.ReadByte() < 0 ? Read(buffer, limits) : throw TooLong();
+        return source.ReadByte() < 0 ? buffer : throw TooLong(name);
     }
 
     /// <summary>Reads a plan that is in memory already, and checks its length first.</summary>
@@ -108,12 +117,13 @@ internal static class PlanFormat
     public static AnalysisPlan Load(ReadOnlySpan<byte> text, SavedFileLimits limits)
     {
         return text.Length > limits.MaxManifestBytes || text.Length > limits.MaxFileBytes
-            ? throw TooLong() : Read(text, limits);
+            ? throw TooLong("plan") : Read(text, limits);
     }
 
-    private static FormatException TooLong() => SavedFileError.Load(SavedFileError.LimitExceeded, "The plan is too long.");
+    public static FormatException TooLong(string name) => SavedFileError.Load(SavedFileError.LimitExceeded, $"The {name} is too long.");
 
-    private static void Write(Utf8JsonWriter writer, AnalysisPlan plan)
+    /// <summary>Writes a plan as one JSON object, in a file of its own or as a part of another file.</summary>
+    public static void Write(Utf8JsonWriter writer, AnalysisPlan plan)
     {
         var formula = plan.Description;
         writer.WriteStartObject();
@@ -304,9 +314,12 @@ internal static class PlanFormat
             _ => throw field.Invalid("a number, text, true or false"),
         };
 
-    private static AnalysisPlan Read(ReadOnlySpan<byte> text, SavedFileLimits limits)
+    private static AnalysisPlan Read(ReadOnlySpan<byte> text, SavedFileLimits limits) =>
+        Read(SavedField.Parse(text, limits.MaxDepth, "$", "the plan"), limits);
+
+    /// <summary>Reads a plan from its JSON object, which can be a part of another file.</summary>
+    public static AnalysisPlan Read(SavedField root, SavedFileLimits limits)
     {
-        var root = SavedField.Parse(text, limits.MaxDepth, "$", "the plan");
         var version = s_populationFormat.Check(root);
         if (version == 1)
         {

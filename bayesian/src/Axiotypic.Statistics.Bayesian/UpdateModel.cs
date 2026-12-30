@@ -97,6 +97,10 @@ public sealed partial class UpdateModel
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _graph.ParameterBy(name, prior, groups);
 
+    /// <inheritdoc cref="Model.ProportionsBy"/>
+    public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
+        _graph.ProportionsBy(name, prior, groups, dimension);
+
     /// <inheritdoc cref="Model.Proportions"/>
     public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
         _graph.Proportions(name, prior, dimension);
@@ -120,6 +124,11 @@ public sealed partial class UpdateModel
     /// <summary>Adds new observations with any continuous distribution.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
+        _graph.Observe(name, distribution, observed);
+
+    /// <inheritdoc cref="Model.Observe(string, RealDistribution, ReadOnlySpan{ValueRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<ValueRange> observed) =>
         _graph.Observe(name, distribution, observed);
 
     /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>

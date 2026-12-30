@@ -26,6 +26,7 @@ book:
         - guides/modeling/plan-an-analysis.qmd
         - guides/modeling/record-a-run.qmd
         - guides/modeling/replicate-a-study.qmd
+        - guides/modeling/share-a-report.qmd
         - guides/modeling/compare-profiles.qmd
         - guides/modeling/model-counts.qmd
         - guides/modeling/tabulate-counts.qmd
