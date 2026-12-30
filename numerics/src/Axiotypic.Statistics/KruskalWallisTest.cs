@@ -33,7 +33,7 @@ public static class KruskalWallisTest
     /// </para>
     /// <para>
     /// The p-value uses a chi-squared distribution with one degree of freedom fewer than the number of samples. This is an
-    /// approximation, which can be poor for small samples. Check
+    /// approximation, which can be poor for small samples, or for larger ones if most values are equal. Check
     /// <see cref="KruskalWallisTestResult.SmallestSampleSize"/>.
     /// </para>
     /// </remarks>
@@ -125,9 +125,9 @@ public static class KruskalWallisTest
         _ = Stats.TryGetMeanRanks<T>(values, ranks, out var ties);
 
         // Subtracting the mean rank first loses no digits to cancellation. Both are multiples of a half, so each
-        // difference is exact.
+        // difference is exact. With many samples, adding up their squares needs compensation.
         var center = (count + 1.0) / 2.0;
-        var between = 0.0;
+        var between = new NeumaierSum<double>();
         start = 0;
 
         foreach (var sample in samples)
@@ -140,13 +140,13 @@ public static class KruskalWallisTest
                 sum += rank - center;
             }
 
-            between += sum * (sum / length);
+            between.Add(sum * (sum / length));
             start += length;
         }
 
         // Ties leave less spread among the ranks. If all values are equal, there is none, and this is zero over zero.
         var total = (double)(Stats.GetCubeLessItself(count) - ties) / 12.0;
-        var statistic = (count - 1.0) * (between / total);
+        var statistic = (count - 1.0) * (between.GetSum() / total);
         var degrees = samples.Count - 1;
         return new KruskalWallisTestResult
         {

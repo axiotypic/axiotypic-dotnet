@@ -18,7 +18,10 @@ public static partial class Stats
         return TryGetMeanRanks(span, ranks, out _);
     }
 
-    /// <inheritdoc cref="TryGetMeanRanks{T}(ReadOnlySpan{T}, Span{double})"/>
+    /// <summary>
+    /// Writes the rank of each value, counting from one, with the mean rank for equal values, and adds up the ties. Returns
+    /// <see langword="false"/> if a value is missing, because it has no rank.
+    /// </summary>
     /// <param name="span">The values, which stay in their order.</param>
     /// <param name="ranks">The destination, which has the same length.</param>
     /// <param name="ties">
