@@ -107,14 +107,16 @@ empty and the result is `Unknown`.
 R-hats for each named observation. A model that has only `AddLogDensity` has no rows, so the only reason it can get is
 `Stuck`. With 4,000 draws, the call took about a second for each 1,000 rows on one computer.
 
-Four cautions apply:
+Five cautions apply:
 
 - **Chains that agree can all be wrong.** They can all have missed another answer. No comparison between chains can show
   this.
 - **The number of chains in a region does not measure its probability.** It depends on where the chains started. Use
   `LogProbabilities` as a rough guide, and do not add the values of chains in the same region.
-- **The name is a hint, not proof.** It can be wrong, mostly when chains are slow or a region is far from normal. We
-  report how often in our [tests on other models][chain-test].
+- **The name is a hint, not proof.** It has not passed our [tests on other models][chain-test]. It can be wrong when
+  chains are slow or a region is far from normal.
+- **Look at a chain that was left out.** Its value in `LogProbabilities` is NaN, because its two halves disagree. It can be
+  the only chain that found the most probable region.
 - **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
 
 ## Record starts and tuning

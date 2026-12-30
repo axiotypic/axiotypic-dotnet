@@ -306,8 +306,8 @@ In 57 fits the largest R-hat was above 1.1.
 R-hat over the expected value of each row. The [plan for its test][chain-plan] fixed the limits, the models, the right
 names and the pass mark before any of these fits ran. We did not change the limits afterwards.
 
-**Result.** The method met three of the four parts of the pass mark. It missed the second. We then changed the rule, and
-the new one has [not been tested](#the-rule-after-a-review) on new models.
+**Result.** The method met three of the four parts of the pass mark. It missed the second. We then changed the rule
+twice, and [neither new rule passed](#two-more-tests).
 
 | Pass mark | Result | |
 | --- | --- | --- |
@@ -378,8 +378,7 @@ same fits and the review shaped it.
 
 We conclude the following.
 
-- The first rule failed its test, and the new rule has not had one. It needs new models, and a plan set in advance.
-- Until then `CheckSampling` does not point to `CompareChains`.
+- The first rule failed its test. The new rule needed its own, on new models, with a plan set in advance.
 - The method gave no reason to a slow hierarchy, in 14 fits with up to 175 parameters. That holds for both rules.
 - It can miss a stuck chain in a larger model, because the limit for *stuck* grows with the variation within a chain. No
   fit that the plan names *stuck* has more than three parameters.
@@ -387,12 +386,55 @@ We conclude the following.
 [disagreement.csv](disagreement.csv) holds every fit with the first rule, from commit `04ea85be`.
 [disagreement-revised.csv](disagreement-revised.csv) holds the same fits with the new rule, and [peaks.csv](peaks.csv)
 the second look. In the first file, `suggestsOrder` marks advice to set an order or a sign without a condition. In the
-second it marks any mention of it. The program needs four files from [posteriordb][posteriordb], which this folder does
+second it marks any mention of it. The program now runs the third rule. It needs four files from [posteriordb][posteriordb], which this folder does
 not copy: `radon_mn.json`, `low_dim_gauss_mix.json`, `rats_data.json` and `eight_schools.json`.
 
 ```shell
 dotnet run --file docs/bayesian-diagnosis/Disagreement.cs -c Release -- folder-with-the-data
 dotnet run --file docs/bayesian-diagnosis/Disagreement.cs -c Release -- peaks
+```
+
+#### Two more tests
+
+Each test had its own new models and a plan that we posted before we computed any name: the [second plan][second-plan]
+and the [third plan][third-plan]. In five models of each test an exact calculation gives the right name, with up to 65
+parameters. The second test used the rule above, at commit `3e4b179`. The third used a new rule, at commit `2771e0ef`.
+
+| Pass mark | Second test | Third test |
+| --- | --- | --- |
+| Rows agree: at least 90% get the name | 49 of 50 | 55 of 55 |
+| Stuck: at least 90% get the name | 25 of 35, **missed** | 47 of 52 |
+| Rows differ: at least 90% get the name | 16 of 19, **missed** | 30 of 30 |
+| At most 2% of the fits that count get a wrong name | 6 of 200, **missed** | 4 of 242 |
+| Stuck with more than 20 parameters: at least 90% get the name | 13 of 23, **missed** | 30 of 34, **missed** |
+| Wrong names with a sharp limit at 1/10,000, for information | 8 of 200 | 7 of 242 |
+
+**Neither rule passed, so `CheckSampling` does not point to `CompareChains`.** The third rule missed one mark by one
+fit.
+
+**What the second test showed.** All 6 wrong names came from a straight line with a year that is not centered. After 200
+draws its slow chains had not overlapped, and the rule took that for separate regions. In all 10 missed stuck fits with
+more than 20 parameters, the gap in log density was above 10 and below a limit that grows with the size of the model.
+
+**What the third rule changed.** It estimates how probable each region is, from the height of the density and the width
+of the region. It also gives a reason only if the chains look settled. It can leave out up to a quarter of the chains.
+
+**What the third test showed.** All 4 wrong names were *rows differ*, in models with 64 parameters.
+
+- In two fits the rule left out the only chain that had found the probable region, because that chain had moved between
+  regions during the run. The other three were in regions with less than 1/10,000,000 of its probability. The advice was
+  to report each answer, which is wrong.
+- In the other two a chain moved between regions, and the plan calls that *unknown*.
+- In the 5 fits that lack a name, no quantity kept the chains apart, so the result was *unknown*.
+
+[second-test.csv](second-test.csv) and [third-test.csv](third-test.csv) hold every fit. The SHA-256 in each plan is that
+of its program as we ran it, which is in commit `EXACT`. Since then only the columns that [SecondTest.cs](SecondTest.cs)
+writes have changed. The programs need five files from [posteriordb][posteriordb]: `kilpisjarvi_mod.json` and
+`radon_mn.json` for the second test, and `kidiq.json`, `seeds_data.json` and `pilots.json` for the third.
+
+```shell
+dotnet run --file docs/bayesian-diagnosis/SecondTest.cs -c Release -- test folder-with-the-data 1 40
+dotnet run --file docs/bayesian-diagnosis/ThirdTest.cs -c Release -- test folder-with-the-data 1 40
 ```
 
 ### Does the trouble need the real data?
@@ -558,5 +600,7 @@ tries, the better the winner looks and the worse it is.
 [article]: https://arxiv.org/abs/2011.01808
 [book]: https://avehtari.github.io/Bayesian-Workflow/
 [chain-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8221536128
+[second-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8224751835
+[third-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8227334171
 [golf]: https://mc-stan.org/learn-stan/case-studies/golf.html
 [posteriordb]: https://github.com/stan-dev/posteriordb
