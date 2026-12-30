@@ -733,7 +733,7 @@ public sealed class SavedRunTests
             "bayesianNewGroup", "bayesianNewGroupObservation", "bayesianGaussianProcess", "learningSplit", "learningBoostingRows",
             "learningBoostingColumns", "learningShapPermutation", "learningCandidate", "learningOutcomePermutation",
             "numericsBootstrap", "numericsPermutation", "numericsMultinomial", "numericsForecast", "numericsStudySimulation",
-            "regressionBlockBootstrap", "regressionParametricBootstrap", "regressionMixedBootstrap", "regressionPairsBootstrap",
+            "numericsItemResponses", "regressionBlockBootstrap", "regressionParametricBootstrap", "regressionMixedBootstrap", "regressionPairsBootstrap",
             "regressionPermutation",
         ], Words<RandomStreamOperation>());
 

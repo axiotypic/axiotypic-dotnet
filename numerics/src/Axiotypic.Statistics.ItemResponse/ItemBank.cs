@@ -99,7 +99,7 @@ public sealed class ItemBank : IContentSource
         {
             CheckDiscrimination(names[i], slopes[i], slopes[i], nameof(slope));
             var given = places[i];
-            places[i] = -given / slopes[i];
+            places[i] = Settle(-given / slopes[i], -MaximumDifficulty, MaximumDifficulty);
             CheckDifficulty(names[i], given, places[i], nameof(intercept));
         }
 
@@ -128,7 +128,7 @@ public sealed class ItemBank : IContentSource
         for (var i = 0; i < names.Length; i++)
         {
             var given = slopes[i];
-            slopes[i] = given * BankItem.NormalMetric;
+            slopes[i] = Settle(given * BankItem.NormalMetric, MinimumDiscrimination, MaximumDiscrimination);
             CheckDiscrimination(names[i], given, slopes[i], nameof(discrimination));
             CheckDifficulty(names[i], places[i], places[i], nameof(difficulty));
         }
@@ -178,7 +178,7 @@ public sealed class ItemBank : IContentSource
         for (var i = 0; i < names.Length; i++)
         {
             var given = places[i];
-            places[i] = (given - abilityMean) / abilityStandardDeviation;
+            places[i] = Settle((given - abilityMean) / abilityStandardDeviation, -MaximumDifficulty, MaximumDifficulty);
             CheckDifficulty(names[i], given, places[i], nameof(difficulty));
         }
 
@@ -241,12 +241,12 @@ public sealed class ItemBank : IContentSource
             items[i] = Find(responses.Items[i], nameof(responses));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
         var scores = new AbilityScore[responses.People.Count];
         var likelihood = new AbilityLikelihood(items.Length);
         for (var person = 0; person < scores.Length; person++)
         {
             var (places, answers) = responses.GetAnswers(person);
+            cancellationToken.ThrowIfCancellationRequested();
             likelihood.Clear();
             for (var i = 0; i < places.Length; i++)
             {
@@ -422,6 +422,17 @@ public sealed class ItemBank : IContentSource
         }
 
         return new ItemBank(ImmutableCollectionsMarshal.AsImmutableArray(items), byName, AbilityPrior.StandardNormal);
+    }
+
+    /// <summary>
+    /// Puts a converted value back on a limit that it passed only by rounding, so that a bank at a limit can go to another
+    /// form and back.
+    /// </summary>
+    private static double Settle(double value, double minimum, double maximum)
+    {
+        const double Rounding = 1e-12;
+        var nearest = Math.Clamp(value, minimum, maximum);
+        return Math.Abs(value - nearest) <= Rounding * Math.Abs(nearest) ? nearest : value;
     }
 
     private static void CheckLength(string[] names, double[] values, string parameter)

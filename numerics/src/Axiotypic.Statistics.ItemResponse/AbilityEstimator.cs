@@ -9,6 +9,9 @@ internal static class AbilityEstimator
     // A normal curve that has fallen by this much is 9 standard deviations from its peak.
     private const double LogDensityRange = 40;
 
+    // The largest value of p(1 − p)(1 − 2p) is one over this.
+    private static readonly double s_momentRatio = 6 * Math.Sqrt(3);
+
     /// <summary>Scores one person.</summary>
     /// <param name="likelihood">The person's answers.</param>
     /// <param name="prior">The prior, which only the first two methods use.</param>
@@ -50,7 +53,7 @@ internal static class AbilityEstimator
         var largest = double.NegativeInfinity;
         for (var i = 0; i < curves.Length; i++)
         {
-            curves[i] = Integrate(likelihood, prior.Weights[i], prior.Means[i], prior.Deviations[i], nodesPerError,
+            curves[i] = Integrate(likelihood, prior.LogWeights[i], prior.Means[i], prior.Deviations[i], nodesPerError,
                 cancellationToken);
             largest = Math.Max(largest, curves[i].LogWeight);
         }
@@ -87,7 +90,7 @@ internal static class AbilityEstimator
 
         // The posterior is a sum with one term for each curve of the prior, and each term has one peak. At the highest
         // point of the sum, some term is at least the highest term over the number of terms. Only look there.
-        var weights = prior.Weights.ToArray();
+        var logWeights = prior.LogWeights.ToArray();
         var means = prior.Means.ToArray();
         var deviations = prior.Deviations.ToArray();
         var highest = double.NegativeInfinity;
@@ -100,6 +103,7 @@ internal static class AbilityEstimator
         var floor = highest - Math.Log(modes.Length);
         var smallest = deviations.Min();
         var sharpest = 1 / (smallest * smallest);
+        var flattest = 1 / (deviations.Max() * deviations.Max());
         var step = 0.5 / Math.Sqrt(likelihood.SumOfSquares / 4 + sharpest);
         var search = new PeakSearch(Evaluate, cancellationToken);
         for (var i = 0; i < modes.Length; i++)
@@ -121,14 +125,32 @@ internal static class AbilityEstimator
         double GetLogPrior(int i, double ability)
         {
             var distance = (ability - means[i]) / deviations[i];
-            return Math.Log(weights[i] / deviations[i]) - distance * distance / 2;
+            return logWeights[i] - Math.Log(deviations[i]) - distance * distance / 2;
         }
 
-        (double Value, double Slope, double Step) Evaluate(double ability)
+        PeakSearch.Point Evaluate(double ability)
         {
-            var (value, slope, _) = GetPrior(ability);
-            return (value + likelihood.GetLogLikelihood(ability), slope + likelihood.GetSlope(ability),
-                Math.Max(step, likelihood.GetStep(likelihood.GetInformation(ability), 1, sharpest)));
+            var (value, slope, curvature) = GetPrior(ability);
+            var information = likelihood.GetInformation(ability);
+            var length = Math.Max(step, likelihood.GetStep(information, 1, sharpest));
+            return new(value + likelihood.GetLogLikelihood(ability), slope + likelihood.GetSlope(ability),
+                curvature - information, length,
+                likelihood.GetLargestThirdDerivative(information) + GetLargestThirdDerivative(ability, length));
+        }
+
+        // The third derivative of the logarithm of a sum of curves is the third central moment of their slopes, minus three
+        // times the covariance of their slopes and precisions. The ranges of the two over the step limit both.
+        double GetLargestThirdDerivative(double ability, double length)
+        {
+            var (low, high) = (double.PositiveInfinity, double.NegativeInfinity);
+            for (var i = 0; i < means.Length; i++)
+            {
+                var slope = (means[i] - ability) / (deviations[i] * deviations[i]);
+                (low, high) = (Math.Min(low, slope), Math.Max(high, slope));
+            }
+
+            var precisions = sharpest - flattest;
+            return GetLargestMoment(high - low + length * precisions, precisions);
         }
 
         // The logarithm of the prior and its first two derivatives.
@@ -176,6 +198,12 @@ internal static class AbilityEstimator
         // most a quarter of its squared discrimination from the second derivative, and half the logarithm of the information
         // takes at most a quarter of the largest one. Half of one over the square root of that total is the shortest step.
         var step = 1 / Math.Sqrt(likelihood.SumOfSquares + likelihood.Steepest * likelihood.Steepest);
+
+        // The information is a sum with one term for each item. The logarithm of a term has a slope from −a to a, a second
+        // derivative from −a²/2 to 0, and a third derivative of at most 2a³ / (6√3).
+        var steepest = likelihood.Steepest;
+        var largestChange = GetLargestMoment(2 * steepest, steepest * steepest / 2)
+            + 2 * steepest * steepest * steepest / s_momentRatio;
         var search = new PeakSearch(Evaluate, cancellationToken);
 
         // If the answers are all the same, the highest point is near or beyond the last item in the direction they point.
@@ -186,13 +214,15 @@ internal static class AbilityEstimator
         var peak = search.GetHighest();
         return (peak, GetError(likelihood, peak));
 
-        (double Value, double Slope, double Step) Evaluate(double ability)
+        PeakSearch.Point Evaluate(double ability)
         {
             // At most, the likelihood takes the information from the second derivative and half its logarithm takes the
             // information of the strongest item. Together that is less than twice the information.
-            var (information, slope) = likelihood.GetLogInformation(ability);
-            return (likelihood.GetLogLikelihood(ability) + information / 2, likelihood.GetSlope(ability) + slope / 2,
-                Math.Max(step, likelihood.GetStep(Math.Exp(information), 2, 0)));
+            var (logInformation, slope, curvature) = likelihood.GetLogInformation(ability);
+            var information = Math.Exp(logInformation);
+            return new(likelihood.GetLogLikelihood(ability) + logInformation / 2, likelihood.GetSlope(ability) + slope / 2,
+                curvature / 2 - information, Math.Max(step, likelihood.GetStep(information, 2, 0)),
+                likelihood.GetLargestThirdDerivative(information) + largestChange / 2);
         }
 
         bool IsFinished(double ability, double best, int direction)
@@ -224,6 +254,10 @@ internal static class AbilityEstimator
         return PeakSearch.SolveFalling(likelihood.GetLogSlopeRatio, lower, upper);
     }
 
+    // The largest third central moment of a value with a given range, plus three times its largest covariance with another.
+    private static double GetLargestMoment(double range, double otherRange) =>
+        range * range * range / s_momentRatio + 3 * range * otherRange / 4;
+
     // The logarithm gives a finite error where the information itself would round to zero.
     private static double GetError(AbilityLikelihood likelihood, double ability) =>
         Math.Exp(-likelihood.GetLogInformation(ability).Value / 2);
@@ -242,7 +276,7 @@ internal static class AbilityEstimator
         likelihood.GetInformation(ability) + 1 / (deviation * deviation);
 
     /// <summary>Adds up one curve of the prior times the likelihood.</summary>
-    private static (double LogWeight, double Mean, double Variance) Integrate(AbilityLikelihood likelihood, double weight,
+    private static (double LogWeight, double Mean, double Variance) Integrate(AbilityLikelihood likelihood, double logWeight,
         double mean, double deviation, int nodesPerError, CancellationToken cancellationToken)
     {
         var mode = GetCurveMode(likelihood, mean, deviation);
@@ -272,7 +306,7 @@ internal static class AbilityEstimator
         }
 
         var center = first / total;
-        return (Math.Log(weight / deviation) + peak + Math.Log(total * step), mode + center,
+        return (logWeight - Math.Log(deviation) + peak + Math.Log(total * step), mode + center,
             second / total - center * center);
 
         double GetLogDensity(double ability)

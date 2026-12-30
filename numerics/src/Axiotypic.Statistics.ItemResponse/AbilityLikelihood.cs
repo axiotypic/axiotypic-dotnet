@@ -98,44 +98,64 @@ internal sealed class AbilityLikelihood(int capacity)
     }
 
     /// <summary>
-    /// Gets the logarithm of the slope from the yes answers over the size of the slope from the no answers. It falls as
-    /// ability rises, and is zero at the highest point of the likelihood.
+    /// Gets the logarithm of what raises the slope of the log likelihood over what lowers it. It has the sign of the slope,
+    /// so its one zero is the highest point of the likelihood.
     /// </summary>
     /// <remarks>
-    /// Between items that are far apart both slopes can be too small for a double, but their ratio still has one zero.
+    /// The slope is the sum of a(answer − chance of a yes). Far from its difficulty an item has a chance of almost 0 or 1,
+    /// and rounding would lose the difference. So take each chance as exactly 1 above the difficulty and 0 below it, and
+    /// add up those terms without rounding. They often cancel. What is left of each chance then decides the sign, even if
+    /// it is too small for a double.
     /// </remarks>
     public double GetLogSlopeRatio(double ability)
     {
-        var (nearestYes, nearestNo) = (double.PositiveInfinity, double.PositiveInfinity);
+        var (sum, lost) = (0.0, 0.0);
+        var (nearestBelow, nearestAbove) = (double.PositiveInfinity, double.PositiveInfinity);
         for (var i = 0; i < Count; i++)
         {
-            var distance = Math.Max(_slopes[i] * (ability - _difficulties[i]), 0);
-            if (_slopes[i] > 0)
+            var offset = ability - _difficulties[i];
+            var distance = Math.Abs(_slopes[i] * offset);
+            if (offset >= 0)
             {
-                nearestYes = Math.Min(nearestYes, distance);
+                nearestBelow = Math.Min(nearestBelow, distance);
             }
             else
             {
-                nearestNo = Math.Min(nearestNo, distance);
+                nearestAbove = Math.Min(nearestAbove, distance);
+            }
+
+            // Here a yes to an item above the ability, or a no to one below it, leaves its whole slope.
+            if (offset >= 0 != _slopes[i] > 0)
+            {
+                var next = sum + _slopes[i];
+                lost += Math.Abs(sum) >= Math.Abs(_slopes[i]) ? sum - next + _slopes[i] : _slopes[i] - next + sum;
+                sum = next;
             }
         }
 
-        var (yes, no) = (0.0, 0.0);
+        // An item below the ability has a chance of a yes just under 1, which raises the slope. One above it lowers it.
+        var (raising, lowering) = (0.0, 0.0);
         for (var i = 0; i < Count; i++)
         {
-            var z = _slopes[i] * (ability - _difficulties[i]);
-            var chance = 1 / (1 + Math.Exp(-Math.Abs(z)));
-            if (_slopes[i] > 0)
+            var offset = ability - _difficulties[i];
+            var distance = Math.Abs(_slopes[i] * offset);
+            var size = Math.Abs(_slopes[i]) / (1 + Math.Exp(-distance));
+            if (offset >= 0)
             {
-                yes += _slopes[i] * chance * Math.Exp(nearestYes - Math.Max(z, 0));
+                raising += size * Math.Exp(nearestBelow - distance);
             }
             else
             {
-                no -= _slopes[i] * chance * Math.Exp(nearestNo - Math.Max(z, 0));
+                lowering += size * Math.Exp(nearestAbove - distance);
             }
         }
 
-        return Math.Log(yes) - nearestYes - (Math.Log(no) - nearestNo);
+        var whole = sum + lost;
+        return GetLogSum(Math.Max(whole, 0), raising, nearestBelow) - GetLogSum(Math.Max(-whole, 0), lowering, nearestAbove);
+
+        // The logarithm of whole + part · e^−nearest.
+        static double GetLogSum(double whole, double part, double nearest) =>
+            whole > 0 ? Math.Log(whole + part * Math.Exp(-nearest)) : Math.Log(part) - nearest;
     }
 
     /// <summary>
@@ -152,6 +172,12 @@ internal sealed class AbilityLikelihood(int capacity)
     public double GetStep(double information, double multiple, double other) =>
         Math.Min(1 / Steepest, 0.5 / Math.Sqrt(Math.E * multiple * information + other));
 
+    /// <summary>
+    /// Gets a bound on the third derivative of the log likelihood, over any step from <see cref="GetStep"/>.
+    /// </summary>
+    /// <param name="information">The information at the start of the step.</param>
+    public double GetLargestThirdDerivative(double information) => Math.E * Steepest * information;
+
     /// <summary>Gets the information, which is minus the second derivative of the log likelihood.</summary>
     public double GetInformation(double ability) => Math.Exp(GetLogInformation(ability).Value);
 
@@ -161,8 +187,8 @@ internal sealed class AbilityLikelihood(int capacity)
     /// With 0, the information at the ability itself. With 1, a bound for every larger ability, and with −1 for every
     /// smaller one. An item whose difficulty lies on that side then counts with the most information it can give.
     /// </param>
-    /// <returns>The logarithm and its slope. The slope has no meaning for a bound.</returns>
-    public (double Value, double Slope) GetLogInformation(double ability, int direction = 0)
+    /// <returns>The logarithm and its first two derivatives. The derivatives have no meaning for a bound.</returns>
+    public (double Value, double Slope, double Curvature) GetLogInformation(double ability, int direction = 0)
     {
         var nearest = double.PositiveInfinity;
         for (var i = 0; i < Count; i++)
@@ -170,18 +196,23 @@ internal sealed class AbilityLikelihood(int capacity)
             nearest = Math.Min(nearest, GetDistance(i, ability, direction));
         }
 
-        var (sum, slope) = (0.0, 0.0);
+        var (sum, first, second) = (0.0, 0.0, 0.0);
         for (var i = 0; i < Count; i++)
         {
             var distance = GetDistance(i, ability, direction);
             var odds = Math.Exp(-distance);
             var part = _slopes[i] * _slopes[i] * Math.Exp(nearest - distance) / ((1 + odds) * (1 + odds));
             sum += part;
-            // Moving away from the difficulty loses information, on either side.
-            slope -= Math.CopySign(part * _slopes[i] * (1 - odds) / (1 + odds), ability - _difficulties[i]);
+
+            // The logarithm of the information of one item has the slope −a·tanh(z/2) and the second derivative
+            // −2a²·e^−z / (1 + e^−z)². Moving away from the difficulty loses information, on either side.
+            var slope = -Math.CopySign(_slopes[i] * (1 - odds) / (1 + odds), ability - _difficulties[i]);
+            first += part * slope;
+            second += part * (slope * slope - 2 * _slopes[i] * _slopes[i] * odds / ((1 + odds) * (1 + odds)));
         }
 
-        return (Math.Log(sum) - nearest, slope / sum);
+        first /= sum;
+        return (Math.Log(sum) - nearest, first, second / sum - first * first);
     }
 
     /// <summary>

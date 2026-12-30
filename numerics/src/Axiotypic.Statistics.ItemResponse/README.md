@@ -127,8 +127,11 @@ of 0.
   error is then larger. The [trial in the
   plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#scores-and-adaptive-tests) gives
   examples.
-- **A 95% interval from the default score is right for a whole population.** It holds the true ability of about 95% of
-  people. For people far from the average it holds it less often.
+- **A 95% interval is an approximation.** It is a normal curve around the score. For the eight words above, the intervals
+  of the default score held the true ability of 95% of 20,000 simulated people. For people far from the average they hold
+  it less often. They can also fail if the prior mixes groups that lie apart and the items cannot tell them apart. With
+  two such groups and one weak item, the intervals held it for only 86% of people. [Simulate](#simulate-people) your own
+  test to find its rate.
 - **A missing row means that the item was not asked.** A skipped item is different. If people skip what they find hard,
   leaving out those rows makes them look more able.
 

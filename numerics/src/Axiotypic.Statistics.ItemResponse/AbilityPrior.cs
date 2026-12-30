@@ -11,12 +11,14 @@ public sealed class AbilityPrior
     internal const double MaximumDeviation = 10;
 
     private readonly double[] _weights;
+    private readonly double[] _logWeights;
     private readonly double[] _means;
     private readonly double[] _deviations;
 
-    private AbilityPrior(double[] weights, double[] means, double[] deviations)
+    private AbilityPrior(double[] weights, double[] logWeights, double[] means, double[] deviations)
     {
         _weights = weights;
+        _logWeights = logWeights;
         _means = means;
         _deviations = deviations;
         if (weights.Length == 1)
@@ -44,7 +46,7 @@ public sealed class AbilityPrior
     /// <summary>
     /// Gets a normal curve with a mean of 0 and a standard deviation of 1. A new <see cref="ItemBank"/> starts with it.
     /// </summary>
-    public static AbilityPrior StandardNormal { get; } = new([1], [0], [1]);
+    public static AbilityPrior StandardNormal { get; } = new([1], [0], [0], [1]);
 
     /// <summary>Gets the mean ability.</summary>
     public double Mean { get; }
@@ -52,7 +54,14 @@ public sealed class AbilityPrior
     /// <summary>Gets the standard deviation of ability.</summary>
     public double StandardDeviation { get; }
 
+    /// <summary>Gets the weights, which add up to one. A weight that is far smaller than another can be zero.</summary>
     internal ReadOnlySpan<double> Weights => _weights;
+
+    /// <summary>
+    /// Gets the logarithms of the weights. They are always finite, because answers can favor a curve by more than the
+    /// largest ratio of two doubles.
+    /// </summary>
+    internal ReadOnlySpan<double> LogWeights => _logWeights;
 
     internal ReadOnlySpan<double> Means => _means;
 
@@ -68,7 +77,7 @@ public sealed class AbilityPrior
         CheckMean(mean, nameof(mean));
         CheckDeviation(standardDeviation, nameof(standardDeviation));
 
-        return new AbilityPrior([1], [mean], [standardDeviation]);
+        return new AbilityPrior([1], [0], [mean], [standardDeviation]);
     }
 
     /// <summary>Mixes normal curves, such as one for each group of people.</summary>
@@ -122,6 +131,7 @@ public sealed class AbilityPrior
         }
 
         // Dividing by the largest weight first keeps the sum from overflowing.
+        double[] logWeight = [.. weight.Select(value => Math.Log(value) - Math.Log(largest))];
         var total = 0.0;
         for (var i = 0; i < weight.Length; i++)
         {
@@ -132,9 +142,10 @@ public sealed class AbilityPrior
         for (var i = 0; i < weight.Length; i++)
         {
             weight[i] /= total;
+            logWeight[i] -= Math.Log(total);
         }
 
-        return new AbilityPrior(weight, mean, deviation);
+        return new AbilityPrior(weight, logWeight, mean, deviation);
     }
 
     /// <summary>Describes the curves in the invariant culture.</summary>

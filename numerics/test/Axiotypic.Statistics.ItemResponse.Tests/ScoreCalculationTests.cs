@@ -117,6 +117,88 @@ public sealed class ScoreCalculationTests
     }
 
     [Fact]
+    public void TheModeIsTheHighestOfTwoPeaksThatAreCloseTogether()
+    {
+        // The lower peak is at 1.13. Between it and the higher one, the posterior dips and rises within one step.
+        string[] names = ["a", "b"];
+        var bank = ItemBank.FromDifficulty(names, [0.01, 0.01], [0, 0])
+            .WithPrior(AbilityPrior.Mixture([1, 4.41], [0, 2.5], [1, 2]));
+
+        var score = bank.ScorePerson(names, [1, 0], ScoreMethod.PosteriorMode);
+
+        Assert.Equal(1.95574, score.Value, 1e-4);
+    }
+
+    [Theory]
+    [InlineData(new[] { 1.5208357737962324, 1.7910539534832601, 1.5563095666264695 },
+        new[] { -2.07251611844288, 1.398387667210022, -1.2667255074562158 },
+        new[] { 0.3276177710621604, 0.21270175868234517, 0.2582642007429662 })]
+    [InlineData(new[] { 0.0, 0 }, new[] { -5.0, 4 }, new[] { 0.3, 0.2 })]
+    [InlineData(new[] { 0.0, 0 }, new[] { -4.0, 5 }, new[] { 0.21, 0.37 })]
+    public void AModeAtTheEndOfAStepIsFound(double[] logWeights, double[] means, double[] deviations)
+    {
+        ArgumentNullException.ThrowIfNull(means);
+
+        // Without answers the walk starts at the peak of each curve. The slope one step away then equals its bound exactly.
+        var bank = CreateBank(1).WithPrior(AbilityPrior.Mixture(logWeights.Select(Math.Exp), means, deviations));
+        var highest = Enumerable.Range(0, means.Length).MaxBy(i => logWeights[i] - Math.Log(deviations[i]));
+
+        var score = bank.ScorePerson([], [], ScoreMethod.PosteriorMode);
+
+        Assert.Equal(means[highest], score.Value, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(new[] { 50.0, 50, 50, 50 }, new[] { -3.0, -2, 2, 4 })]
+    [InlineData(new[] { 0.7, 0.7, 0.7, 0.7 }, new[] { -300.0, -200, 200, 400 })]
+    [InlineData(new[] { 1.3, 1.3, 1.3, 1.3 }, new[] { -1.0, 0.5, 0.6, 2 })]
+    public void TheSameTotalOnItemsOfEqualSlopeGivesTheSameLikeliestScore(double[] discrimination, double[] difficulty)
+    {
+        // At the highest point the chances of a yes add up to the number of yes answers, whichever items those were.
+        string[] names = ["a", "b", "c", "d"];
+        var bank = ItemBank.FromDifficulty(names, discrimination, difficulty);
+        for (var total = 1; total < names.Length; total++)
+        {
+            var scores = Enumerable.Range(0, 16).Where(pattern => int.PopCount(pattern) == total)
+                .Select(pattern => bank.ScorePerson(names, [.. names.Select((_, i) => pattern >> i & 1)],
+                    ScoreMethod.MaximumLikelihood))
+                .ToList();
+
+            Assert.All(scores, score => Assert.Equal(scores[0].Value, score.Value, 1e-9));
+            Assert.All(scores, score => Assert.Equal(1, score.StandardError / scores[0].StandardError, 1e-6));
+        }
+    }
+
+    [Fact]
+    public void SteepItemsFarApartHaveAKnownLikeliestScore()
+    {
+        // Two yes answers of four put the score between the second and the third item. Those two decide it, and they are
+        // equally far from 0. The information is 2 · 50² · e^−100.
+        string[] names = ["a", "b", "c", "d"];
+        var bank = ItemBank.FromDifficulty(names, [50, 50, 50, 50], [-3, -2, 2, 4]);
+
+        var score = bank.ScorePerson(names, [0, 0, 1, 1], ScoreMethod.MaximumLikelihood);
+
+        Assert.Equal(0, score.Value, 1e-11);
+        Assert.Equal((100 - Math.Log(5_000)) / 2, Math.Log(score.StandardError), 1e-9);
+    }
+
+    [Theory]
+    [InlineData(ScoreMethod.PosteriorMean)]
+    [InlineData(ScoreMethod.PosteriorMode)]
+    public void AnswersCanOutweighAVerySmallWeight(ScoreMethod method)
+    {
+        // The second weight is e^−921 of the first, and the answer is e^−1,000 as likely under the first curve.
+        var bank = ItemBank.FromDifficulty(["a"], [100], [0])
+            .WithPrior(AbilityPrior.Mixture([1e200, 1e-200], [-10, 1], [0.01, 0.01]));
+
+        var score = bank.ScorePerson(["a"], [1], method);
+
+        Assert.Equal(1, score.Value, 1e-6);
+        Assert.Equal(0.01, score.StandardError, 1e-6);
+    }
+
+    [Fact]
     public void ALikelihoodThatIsFlatBetweenDistantItemsStillHasOneHighestPoint()
     {
         // The slopes e^−(θ + 900) and 2e^−2(1,000 − θ) are equal at the highest point. Both are too small for a double.
@@ -226,6 +308,31 @@ public sealed class ScoreCalculationTests
 
         Assert.Throws<OperationCanceledException>(
             () => bank.Score(answers, cancellationToken: new CancellationToken(canceled: true)));
+    }
+
+    [Theory]
+    [InlineData(ScoreMethod.PosteriorMean)]
+    [InlineData(ScoreMethod.PosteriorMode)]
+    [InlineData(ScoreMethod.WeightedLikelihood)]
+    [InlineData(ScoreMethod.MaximumLikelihood)]
+    public async Task CancelingDuringTheScoringStopsIt(ScoreMethod method)
+    {
+        // Scoring this many people takes far longer than the wait.
+        var bank = CreateBank(4);
+        var answers = bank.Simulate(people: 400_000, seed: 1, maxDegreeOfParallelism: 4, cancellationToken: Token);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var scoring = Task.Run(() =>
+        {
+            started.SetResult();
+            return bank.Score(answers, method, source.Token);
+        }, Token);
+        await started.Task.WaitAsync(Token);
+        await Task.Delay(20, Token);
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scoring);
     }
 
     private static ItemBank CreateBank(int count) => ItemBank.FromDifficulty(

@@ -78,6 +78,32 @@ public sealed class ItemBankTests
     }
 
     [Fact]
+    public void ABankAtItsLimitsKeepsItsValuesInEachForm()
+    {
+        double[] slopes = [0.001, 0.003, 0.07, 0.7, 1.1, 1.702, 3, 49, 99.9, 100];
+        foreach (var slope in slopes)
+        {
+            foreach (var place in (double[])[-1_000, 1_000])
+            {
+                var item = ItemBank.FromDifficulty(["a"], [slope], [place]).Items[0];
+
+                var intercept = ItemBank.FromIntercept(["a"], [item.Discrimination], [item.Intercept]).Items[0];
+                var normal = ItemBank.FromNormalMetric(["a"], [item.NormalMetricDiscrimination], [place]).Items[0];
+                var rasch = ItemBank.FromRasch(["a"], [place * slope + 0.1], abilityMean: 0.1, slope).Items[0];
+
+                Assert.Equal(place, intercept.Difficulty, 1e-9);
+                Assert.Equal(1, normal.Discrimination / slope, 1e-15);
+                Assert.Equal(place, rasch.Difficulty, 1e-9);
+                Assert.All((BankItem[])[intercept, normal, rasch], other => Assert.True(
+                    other.Discrimination is >= 0.001 and <= 100 && Math.Abs(other.Difficulty) <= 1_000));
+            }
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>("intercept", () => ItemBank.FromIntercept(["a"], [1], [1_000.000001]));
+        Assert.Throws<ArgumentOutOfRangeException>("difficulty", () => ItemBank.FromDifficulty(["a"], [1], [1_000.0000000001]));
+    }
+
+    [Fact]
     public void ThePlansRaschDifficultyMatches()
     {
         var bank = ItemBank.FromRasch(["first"], [-1.18762725], abilityMean: 0, abilityStandardDeviation: 1.34455639);
@@ -97,6 +123,11 @@ public sealed class ItemBankTests
         Assert.Equal(1.3 * 1.3 / 4, item.Information(0.3), 1e-15);
         Assert.Equal(0, item.Information(1e300));
         Assert.Equal(s_bank.Items.Sum(other => other.Information(1)), s_bank.Information(1), 1e-15);
+
+        // Far below the item, the chance is too small for its reciprocal to be a double.
+        var easy = ItemBank.FromDifficulty(["a"], [1], [0]).Items[0];
+        Assert.Equal(1, easy.Probability(-710) / Math.Exp(-710), 1e-12);
+        Assert.Equal((0, 1), (easy.Probability(-1e300), easy.Probability(1e300)));
 
         // Far above the item, the chance of a no is far smaller than the rounding of the chance of a yes.
         Assert.Equal(1.3 * 1.3 * Math.Exp(-1.3 * 60), item.Information(60.3), 1e-45);

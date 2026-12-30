@@ -81,6 +81,22 @@ public sealed class SimulationTests
     }
 
     [Fact]
+    public void IntervalsMissTheirRateIfTheItemsCannotTellTwoGroupsApart()
+    {
+        // The posterior has a peak for each group, and a normal curve around its mean misses most of the smaller group.
+        var bank = ItemBank.FromDifficulty(["weak"], [0.2], [0])
+            .WithPrior(AbilityPrior.Mixture([85, 15], [0, 2], [0.1, 0.1]));
+        var responses = bank.Simulate(People, seed: 2_026, maxDegreeOfParallelism: 4, cancellationToken: Token);
+
+        var held = bank.Score(responses, cancellationToken: Token)
+            .Zip(responses.TrueAbilities!,
+                (score, truth) => score.GetInterval(0.95) is var (low, high) && low <= truth && truth <= high)
+            .Count(isHeld => isHeld);
+
+        Assert.Equal(0.86, (double)held / People, 0.01);
+    }
+
+    [Fact]
     public void SimulatedPeopleFollowThePriorAndTheItems()
     {
         var prior = AbilityPrior.Mixture([1, 3], [-1.5, 0.5], [0.4, 0.8]);

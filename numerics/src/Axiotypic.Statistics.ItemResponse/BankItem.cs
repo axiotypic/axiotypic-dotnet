@@ -73,7 +73,12 @@ public sealed class BankItem
         }
     }
 
-    internal double ProbabilityUnchecked(double ability) => 1 / (1 + Math.Exp(-Discrimination * (ability - Difficulty)));
+    internal double ProbabilityUnchecked(double ability)
+    {
+        // With negative log odds, e^−z could be too large for a double although the chance itself is not too small.
+        var z = Discrimination * (ability - Difficulty);
+        return z < 0 ? Math.Exp(z) / (1 + Math.Exp(z)) : 1 / (1 + Math.Exp(-z));
+    }
 
     internal double InformationUnchecked(double ability)
     {
