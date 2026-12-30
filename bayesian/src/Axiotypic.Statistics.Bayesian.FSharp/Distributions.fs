@@ -24,6 +24,7 @@ module ModelDistributions =
     let inline gamma shape rate = Gamma(input shape, input rate)
     let inline inverseGamma shape scale = InverseGamma(input shape, input scale)
     let inline exponential rate = Exponential(input rate)
+    let inline weibull shape scale = Weibull(input shape, input scale)
     let inline beta alpha beta = Beta(input alpha, input beta)
     let inline binomial probability = Binomial(input probability)
     let inline betaBinomial alpha beta = BetaBinomial(input alpha, input beta)

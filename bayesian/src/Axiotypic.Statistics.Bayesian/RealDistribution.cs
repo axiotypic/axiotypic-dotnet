@@ -33,6 +33,13 @@ public abstract class RealDistribution
     {
     }
 
+    private protected RealDistribution(RealDistribution distribution)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        Inputs = distribution.Inputs;
+        _named = distribution._named;
+    }
+
     // Validate the caller's inputs separately, before arithmetic combines their element names.
     private protected RealDistribution(Expr[] inputs, params (string Name, Expr Value)[] named)
     {
@@ -63,6 +70,35 @@ public abstract class RealDistribution
     [OverloadResolutionPriority(-1)]
     public Expr LogDensities<T>(ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
         LogDensities(NumericValues.ToDoubles(observed, nameof(observed)));
+
+    /// <summary>Copies the reports and returns a log density for each exact value and a log probability for each range.</summary>
+    /// <remarks>Use the same reporting limits when comparing models. This call adds no evidence on its own.</remarks>
+    /// <exception cref="ArgumentException">The reports are empty, impossible or unsupported, or the inputs do not fit.</exception>
+    public Expr LogLikelihoods(ReadOnlySpan<ValueRange> observed) =>
+        Reports(observed, null, nameof(observed)).Terms;
+
+    internal (Expr Terms, double[] Data, ValueRange[]? Ranges) Reports(ReadOnlySpan<ValueRange> observed,
+        object? owner, string parameter)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(observed.Length, nameof(observed));
+        Validate(owner, observed.Length, parameter);
+        var data = new double[observed.Length];
+        var exact = true;
+        for (var i = 0; i < data.Length; i++)
+        {
+            var row = observed[i];
+            data[i] = row.Lower;
+            exact &= row.Lower == row.Upper;
+        }
+
+        if (exact)
+        {
+            return (ObservedTerms(Observations(data, owner, parameter)), data, null);
+        }
+
+        var ranges = observed.ToArray();
+        return (RangeLikelihood.Terms(this, ranges, parameter), data, ranges);
+    }
 
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>
     internal Expr[] Inputs { get; }
@@ -105,17 +141,23 @@ public abstract class RealDistribution
     /// <summary>Draws one unconstrained coordinate, which can stay finite where the value itself rounds to a limit.</summary>
     internal abstract double Draw(ReadOnlySpan<double> inputs, IRandomSource rng);
 
-    internal void Validate(object owner, int count, string parameter, Dimension? dimension = null) =>
+    internal virtual void Validate(object? owner, int count, string parameter, Dimension? dimension = null) =>
         DistributionInputs.Validate(owner, count, dimension, parameter, _named);
+
+    internal virtual bool ContainsAt(double value, int row) => Contains(value);
+    internal virtual Support SupportAt(int row) => Support;
+    internal virtual double DrawAt(ReadOnlySpan<double> inputs, IRandomSource rng, int row) => Draw(inputs, rng);
 
     internal Expr Observations(ReadOnlySpan<double> observed, object? owner, string parameter)
     {
-        DistributionInputs.Validate(owner, observed.Length, null, parameter, _named);
+        Validate(owner, observed.Length, parameter);
         var data = Expr.Constant(observed, nameof(observed));
-        var index = Array.FindIndex(data.Data!, value => !Contains(value));
-        if (index >= 0)
+        for (var i = 0; i < observed.Length; i++)
         {
-            throw new ArgumentException($"The value at index {index} must be {Range} for a {Name} distribution.", nameof(observed));
+            if (!ContainsAt(data.Data![i], i))
+            {
+                throw new ArgumentException($"The value at index {i} must be {Range} for a {Name} distribution.", nameof(observed));
+            }
         }
 
         return data;

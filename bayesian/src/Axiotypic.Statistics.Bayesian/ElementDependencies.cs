@@ -290,7 +290,7 @@ internal static class ElementDependencies
                 Operation.BinomialOfProbit or Operation.InverseCloglog or Operation.LogInverseCloglog or
                 Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BinomialOfCloglog or
                 Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or
-                Operation.NormalPrior or Operation.NormalData:
+                Operation.NormalPrior or Operation.NormalData or Operation.ValueRange:
                 yield return Row(node.Left!);
                 if (node.Right is { } right)
                 {

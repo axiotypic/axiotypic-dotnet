@@ -247,6 +247,9 @@ errors.
 
 - **Separation.** If the predictors [separate the outcomes](separation.qmd), the fit without groups has no finite
   estimate. The code then gives this reason instead of a fit.
+- **Several maxima.** The likelihood can have more than one maximum, and the search can stop at a lower one. This is most
+  common if a slope varies between a few groups. The code has a setting that [searches from several
+  points](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#search-from-several-starting-points).
 - **Comparing models.** Compare two log likelihoods only if both have the same method and the same number of nodes.
 - **Convergence.** The code gives no fit if the estimates are too far from the maximum for their standard errors to be
   useful, or if rounding could dominate a standard error.

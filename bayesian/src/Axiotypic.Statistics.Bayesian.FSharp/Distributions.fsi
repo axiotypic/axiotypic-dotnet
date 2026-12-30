@@ -132,6 +132,12 @@ module ModelDistributions =
         rate: ^Rate -> Exponential
             when (^Rate or DistributionInput): (static member op_Implicit: ^Rate -> DistributionInput)
 
+    /// <summary>Positive lifetimes with positive shape and scale. Shape one gives an exponential with rate 1 / scale.</summary>
+    val inline weibull:
+        shape: ^Shape -> scale: ^Scale -> Weibull
+            when (^Shape or DistributionInput): (static member op_Implicit: ^Shape -> DistributionInput)
+            and (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+
     /// <summary>A beta distribution with two positive shapes, often used as a prior for a probability.</summary>
     /// <remarks>
     /// The mean is alpha / (alpha + beta). At a fixed mean, increasing the sum of the shapes concentrates
