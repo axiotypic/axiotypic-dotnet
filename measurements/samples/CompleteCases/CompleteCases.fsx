@@ -5,6 +5,8 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System
+open Axiotypic.Content
 open Axiotypic.Measurements
 open Axiotypic.Measurements.Numerics
 open Axiotypic.Observations
@@ -34,4 +36,13 @@ let x = MeasuredColumn.Project(predictor, "x", MissingPolicy.Omit)
 let y = MeasuredColumn.Project(response, "y", MissingPolicy.Omit)
 let frame = MeasuredFrame.CreateCompleteCases(x, y)
 let indices = frame.Columns[0].SourceIndices
-printfn "Rows kept: %s" (indices |> Seq.map string |> String.concat ", ")
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteTable(
+        indices,
+        ContentColumn("Source row", fun i -> i),
+        ContentColumn("Attempt", fun i -> predictor[i].Context.RecordKey),
+        ContentColumn("Predictor", fun i -> predictor[i].Value),
+        ContentColumn("Response", fun i -> response[i].Value)
+    )

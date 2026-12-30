@@ -4,6 +4,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Measurements;
 using Axiotypic.Measurements.Numerics;
 using Axiotypic.Observations;
@@ -23,7 +24,13 @@ var x = MeasuredColumn.Project(predictor, "x", MissingPolicy.Omit);
 var y = MeasuredColumn.Project(response, "y", MissingPolicy.Omit);
 var frame = MeasuredFrame.CreateCompleteCases(x, y);
 var indices = frame.Columns[0].SourceIndices;
-Console.WriteLine($"Rows kept: {string.Join(", ", indices)}");
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(indices,
+    new("Source row", i => i),
+    new("Attempt", i => predictor[i].Context.RecordKey),
+    new("Predictor", i => predictor[i].Value),
+    new("Response", i => response[i].Value));
 
 // One case has several attempts, so the record key is part of its identity.
 static (string, string) Key(Observation<int> row) =>

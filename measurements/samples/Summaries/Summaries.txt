@@ -1,4 +1,9 @@
-Counts: 1, 0, 1
+Answer     Code  Count
+---------  ----  -----
+Never        40      1
+Sometimes    10      0
+Often        70      1
+
 Median code: 40
 Mean of the present scores: 10
 Observed median: 1, interpolated median: 1.5

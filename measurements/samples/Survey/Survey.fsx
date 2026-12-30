@@ -5,12 +5,11 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
-open System.Globalization
+open System
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
+open Axiotypic.Content
 open Axiotypic.Measurements
 open Axiotypic.Values.Units
-
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 // The answers of a survey question, from the least to the most frequent.
 let frequency =
@@ -38,16 +37,6 @@ let item = catalog.Resolve<byte> frequency.Id
 item.Validate 10uy
 let choices = item.Domain :?> CategoryDomain<byte>
 
-match choices.TryGetRank 10uy with
-| true, rank -> printfn $"Code 10 has rank {rank}."
-| false, _ -> ()
-
-match item.TryValidate 30uy with
-| true, _ -> ()
-| false, issue ->
-    let issue = nonNull issue
-    printfn $"Code 30: {issue.Code} in {issue.DefinitionId.Value.Key}."
-
 // Convert to the storage unit before checking the bounds.
 let toMinutes (elapsed: decimal<s>) =
     let input = DecimalQuantity(decimal elapsed, KnownUnits.Second)
@@ -55,4 +44,17 @@ let toMinutes (elapsed: decimal<s>) =
     practice.Validate stored.Amount
     stored.Amount
 
-printfn $"90 seconds are {toMinutes 90M<s>} minutes."
+do
+    use page = new ConsoleContentWriter(Console.Out)
+
+    match choices.TryGetRank 10uy with
+    | true, rank -> page.WriteLineFormat $"Code 10 has rank {rank}."
+    | false, _ -> ()
+
+    match item.TryValidate 30uy with
+    | true, _ -> ()
+    | false, issue ->
+        let issue = nonNull issue
+        page.WriteLineFormat $"Code 30: {issue.Code} in {issue.DefinitionId.Value.Key}."
+
+    page.WriteLineFormat $"90 seconds are {toMinutes 90M<s>} minutes."
