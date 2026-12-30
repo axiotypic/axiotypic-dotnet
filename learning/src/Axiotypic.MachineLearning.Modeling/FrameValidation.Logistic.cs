@@ -49,6 +49,28 @@ public static partial class FrameValidation
         return Validation.RunFrameClassifier(scores, rule, labels, split, options, fit(null), cancellationToken);
     }
 
+    /// <summary>Scores the probabilities of the positive label on rows left out of each fit, with the default
+    /// options.</summary>
+    /// <remarks>
+    /// This gives the same result as the overload with options. An F# function that passes on its arguments can leave out
+    /// their types, and F# then infers a plan for two labels.
+    /// </remarks>
+    /// <param name="scores">Measures and reporting options. Decision scores must use the classifier's labels.
+    /// Use <see cref="WeightUse.ScoreOnly"/> to weight scores without changing any fit.</param>
+    /// <param name="classifier">The feature rules, classifier and positive label to use for each training set.</param>
+    /// <param name="data">The frame in the row order used by the split.</param>
+    /// <param name="target">The outcome column. Each training set must contain both labels.</param>
+    /// <param name="split">A rule that holds each row out at most once.</param>
+    /// <returns>Positive-label probabilities in source order, fold assignments, scores and any requested models
+    /// and timings. Training-only rows have probability NaN and assignment −1.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The columns, labels, split, scores or weights are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fold failed to fit or predict, or the progress monitor was reused.</exception>
+    /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>
+    public static CrossValidationResult<FittedFrameLogistic> CrossValidate(ValidationScores scores,
+        FrameLogisticPlan classifier, IReadOnlyDataFrame data, ColumnRef<double> target, ValidationSplit split) =>
+        CrossValidate(scores, classifier, data, target, split, options: null, splitKey: null, CancellationToken.None);
+
     /// <summary>Fits a frame classifier on repeated or explicit training sets and scores each test set.</summary>
     /// <remarks>
     /// Within a repetition the method averages probabilities for the same row before computing
@@ -106,40 +128,16 @@ public static partial class FrameValidation
     }
 
     private static Func<int?, Validation.FoldFit<FittedFrameLogistic>> FoldFits(FrameLogisticPlan classifier,
-        ReadOnlyDataFrame predictors, double[] labels, CancellationToken cancellationToken)
-    {
-        return Fit;
-
-        Validation.FoldFit<FittedFrameLogistic> Fit(int? repetition) => (fold, trainRows, _, testRows, options, measurements) =>
-        {
-            var step = "training";
-            try
+        ReadOnlyDataFrame predictors, double[] labels, CancellationToken cancellationToken) =>
+        repetition => FoldFitOf<double, FittedFrameLogistic>(predictors, labels,
+            (training, observed, options, rows, out matrix) =>
+                classifier.Fit(training, observed, options, rows, cancellationToken, out matrix),
+            (fitted, rows, sourceRows) => fitted.PredictProbabilities(rows, sourceRows),
+            (fitted, matrix, _) =>
             {
-                // The runner scores 0 and 1. Fit on the original labels, even when 0 is the event.
-                var training = new FrameColumnIndex(predictors.TakeRows(trainRows));
-                var observed = RowWeights.Select(labels, trainRows);
-                measurements?.StartFit();
-                var fitted = classifier.Fit(training, observed, options, trainRows, cancellationToken, out var matrix);
-                measurements?.StartPrediction();
-                cancellationToken.ThrowIfCancellationRequested();
-                step = "predicting";
-                var predictions = fitted.PredictProbabilities(predictors.TakeRows(testRows), testRows);
-                measurements?.EndPrediction();
-                if (measurements is { IncludeTraining: true })
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var probabilities = new double[trainRows.Length];
-                    fitted.Model.PredictProbabilitiesInto(matrix.AsTensorSpan(), probabilities);
-                    measurements.TrainingPredictions = probabilities;
-                }
-
-                return (fitted, predictions);
-            }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException)
-            {
-                var where = repetition is null ? $"Fold {fold}" : $"Repetition {repetition}, split {fold}";
-                throw new InvalidOperationException($"{where} failed while {step}. {error.Message}", error);
-            }
-        };
-    }
+                var probabilities = new double[matrix.RowCount];
+                fitted.Model.PredictProbabilitiesInto(matrix.AsTensorSpan(), probabilities);
+                return probabilities;
+            },
+            repetition, cancellationToken);
 }

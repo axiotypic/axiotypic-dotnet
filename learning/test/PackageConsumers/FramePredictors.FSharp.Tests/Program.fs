@@ -295,6 +295,20 @@ let peopleVisits =
 let person = Col.Named<int>("person")
 let plans = [ classifierPlan (1. / log 3.); classifierPlan 2. ]
 
+// No argument has a type here, so F# must choose the plan for two labels. The person is not a predictor.
+let validateClassifier classifierPlan data target =
+    FrameValidation.CrossValidate(
+        ValidationScores ValidationScore.BrierScore,
+        classifierPlan,
+        data,
+        target,
+        Splits.GroupKFold(3, people)
+    )
+
+let heldOut = (validateClassifier plans[0] peopleVisits missed).Predictions
+near "held-out chance to miss, one hour" (1. - heldOut[0]) heldOut[1]
+near "held-out chance to miss, hours missing" 0.5 heldOut[2]
+
 // A false alarm costs 4 and a miss costs 1, so it is best to flag only the first visit of each person and miss the last
 // one. Both penalties cost the same, so the first one wins.
 let search =
