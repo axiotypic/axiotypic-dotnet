@@ -1,1 +1,10 @@
 #nullable enable
+Axiotypic.Statistics.Distributions.WeibullDistribution
+Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
+Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
+Axiotypic.Statistics.Distributions.WeibullDistribution.WeibullDistribution(double shape, double scale) -> void
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.StandardDeviation.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Variance.get -> double
