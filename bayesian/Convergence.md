@@ -51,8 +51,9 @@ and their distances from the median, so a difference in location or spread can r
 calls for investigation. It does not say how far your estimate is from the truth.
 
 If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
-and tail probabilities before and after. If disagreement persists, check the starts, scales and parameterization.
-Investigate divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode.
+and tail probabilities before and after. If disagreement persists, call [CompareChains][compare-chains], which can help
+to say why. Then check the starts, scales and parameterization. Investigate divergences, depth hits and low E-BFMI
+separately. Even chains that agree can miss the same mode.
 Use bulk and tail ESS and Monte Carlo error to assess precision. With more chains the minimum ESS also rises.
 
 Each additional quantity gives another chance to warn. In a [simulation with 1,000 normal quantities][rhat-study],
@@ -291,6 +292,7 @@ If a value is low:
 After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
 energies. `Sampler` is null for draws that began with the prior. A [saved file](Saved-draws.md) keeps the energies.
 
+[compare-chains]: Sampling.md#find-out-why-chains-disagree
 [rhat-study]: ../docs/bayesian-rhat/README.md
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md

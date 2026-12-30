@@ -37,6 +37,28 @@ Axiotypic.Statistics.Bayesian.BestFitResult.BestFitResult(Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.BestFitResult.Equals(Axiotypic.Statistics.Bayesian.BestFitResult other) -> bool
 Axiotypic.Statistics.Bayesian.BestFitResult.GetFitOrThrow() -> Axiotypic.Statistics.Bayesian.BestFit!
 Axiotypic.Statistics.Bayesian.BestFitResult.Value.get -> object?
+Axiotypic.Statistics.Bayesian.ChainComparison
+Axiotypic.Statistics.Bayesian.ChainComparison.Advice.get -> string!
+Axiotypic.Statistics.Bayesian.ChainComparison.ChainsSettled.get -> bool
+Axiotypic.Statistics.Bayesian.ChainComparison.Disagreement.get -> Axiotypic.Statistics.Bayesian.ChainDisagreement
+Axiotypic.Statistics.Bayesian.ChainComparison.ExpectedRHat.get -> double?
+Axiotypic.Statistics.Bayesian.ChainComparison.LogDensities.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.Statistics.Bayesian.ChainComparison.LogDensityGap.get -> double
+Axiotypic.Statistics.Bayesian.ChainComparison.LogDensityGapLimit.get -> double
+Axiotypic.Statistics.Bayesian.ChainComparison.LogLikelihoods.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.Statistics.Bayesian.ChainComparison.Quantity.get -> Axiotypic.Statistics.Bayesian.ElementDraws?
+Axiotypic.Statistics.Bayesian.ChainComparison.RHat.get -> double
+Axiotypic.Statistics.Bayesian.ChainComparison.RowRHat.get -> double?
+Axiotypic.Statistics.Bayesian.ChainComparison.Rows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.RowComparison!>!
+Axiotypic.Statistics.Bayesian.ChainComparison.SeparatedQuantity.get -> Axiotypic.Statistics.Bayesian.ElementDraws?
+Axiotypic.Statistics.Bayesian.ChainComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Bayesian.ChainDisagreement
+Axiotypic.Statistics.Bayesian.ChainDisagreement.None = 0 -> Axiotypic.Statistics.Bayesian.ChainDisagreement
+Axiotypic.Statistics.Bayesian.ChainDisagreement.RowsAgree = 2 -> Axiotypic.Statistics.Bayesian.ChainDisagreement
+Axiotypic.Statistics.Bayesian.ChainDisagreement.RowsDiffer = 4 -> Axiotypic.Statistics.Bayesian.ChainDisagreement
+Axiotypic.Statistics.Bayesian.ChainDisagreement.Stuck = 3 -> Axiotypic.Statistics.Bayesian.ChainDisagreement
+Axiotypic.Statistics.Bayesian.ChainDisagreement.Unknown = 1 -> Axiotypic.Statistics.Bayesian.ChainDisagreement
+Axiotypic.Statistics.Bayesian.CompiledModel.CompareChains(Axiotypic.Statistics.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ChainComparison!
 Axiotypic.Statistics.Bayesian.CompiledModel.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.CompiledModel.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Statistics.Bayesian.FlatLikelihood
@@ -46,6 +68,7 @@ Axiotypic.Statistics.Bayesian.FlatLikelihood.FlatLikelihood() -> void
 Axiotypic.Statistics.Bayesian.GroupCoordinates
 Axiotypic.Statistics.Bayesian.GroupCoordinates.GroupMeans = 1 -> Axiotypic.Statistics.Bayesian.GroupCoordinates
 Axiotypic.Statistics.Bayesian.GroupCoordinates.StandardNormal = 0 -> Axiotypic.Statistics.Bayesian.GroupCoordinates
+Axiotypic.Statistics.Bayesian.Model.CompareChains(Axiotypic.Statistics.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ChainComparison!
 Axiotypic.Statistics.Bayesian.Model.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.Model.GroupEffects(string! name, Axiotypic.Statistics.Modeling.VaryingBlock! block, Axiotypic.Statistics.Bayesian.GaussianGroupPrior! prior, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.GroupCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.GroupEffect!
 Axiotypic.Statistics.Bayesian.Model.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
@@ -54,6 +77,12 @@ Axiotypic.Statistics.Bayesian.RangePosition
 Axiotypic.Statistics.Bayesian.RangePosition.AtEdge = 2 -> Axiotypic.Statistics.Bayesian.RangePosition
 Axiotypic.Statistics.Bayesian.RangePosition.Inside = 0 -> Axiotypic.Statistics.Bayesian.RangePosition
 Axiotypic.Statistics.Bayesian.RangePosition.NearEdge = 1 -> Axiotypic.Statistics.Bayesian.RangePosition
+Axiotypic.Statistics.Bayesian.RowComparison
+Axiotypic.Statistics.Bayesian.RowComparison.ExpectedRHat.get -> double?
+Axiotypic.Statistics.Bayesian.RowComparison.ExpectedRow.get -> int?
+Axiotypic.Statistics.Bayesian.RowComparison.Name.get -> string!
+Axiotypic.Statistics.Bayesian.RowComparison.RHat.get -> double
+Axiotypic.Statistics.Bayesian.RowComparison.Row.get -> int
 Axiotypic.Statistics.Bayesian.SearchStopped
 Axiotypic.Statistics.Bayesian.SearchStopped.<Clone>$() -> Axiotypic.Statistics.Bayesian.SearchStopped!
 Axiotypic.Statistics.Bayesian.SearchStopped.Equals(Axiotypic.Statistics.Bayesian.SearchStopped? other) -> bool
@@ -62,6 +91,8 @@ Axiotypic.Statistics.Bayesian.SeveralBestFits
 Axiotypic.Statistics.Bayesian.SeveralBestFits.<Clone>$() -> Axiotypic.Statistics.Bayesian.SeveralBestFits!
 Axiotypic.Statistics.Bayesian.SeveralBestFits.Equals(Axiotypic.Statistics.Bayesian.SeveralBestFits? other) -> bool
 Axiotypic.Statistics.Bayesian.SeveralBestFits.Fits.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.BestFit!>!
+const Axiotypic.Statistics.Bayesian.ChainComparison.MaxRHat = 1.1 -> double
+const Axiotypic.Statistics.Bayesian.ChainComparison.MaxRowRHat = 1.05 -> double
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.ToString() -> string!
@@ -70,6 +101,7 @@ override Axiotypic.Statistics.Bayesian.BestFitOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.BestFitOptions.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.BestFitResult.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.BestFitResult.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.ChainComparison.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.FlatLikelihood.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.FlatLikelihood.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.FlatLikelihood.ToString() -> string!

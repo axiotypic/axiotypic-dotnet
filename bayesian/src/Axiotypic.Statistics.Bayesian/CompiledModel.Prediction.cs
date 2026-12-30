@@ -547,8 +547,7 @@ public sealed partial class CompiledModel
         {
             // Only a distribution from the caller can lack one of these. Category counts get their means from the shapes.
             var canDraw = spec.Distribution?.CanDraw ?? spec.Counts?.CanDraw ?? true;
-            var hasMean = spec.Mean is not null || spec is { Distribution: null, Counts: null };
-            if (spec.ScoresOnly || !(draws ? canDraw : hasMean))
+            if (spec.ScoresOnly || !(draws ? canDraw : HasMean(spec)))
             {
                 var missing = draws ? "a draw function" : "a mean";
                 var name = spec.Distribution?.Name ?? spec.Counts?.Name ?? "Custom";
@@ -575,6 +574,9 @@ public sealed partial class CompiledModel
 
             _roots = inputs;
         }
+
+        internal static bool HasMean(OutcomeSpec spec) =>
+            !spec.ScoresOnly && (spec.Mean is not null || spec is { Distribution: null, Counts: null });
 
         /// <summary>The number of new-group values that the outcome can read, or zero if it reads none.</summary>
         internal int GroupSlots { get; private set; }

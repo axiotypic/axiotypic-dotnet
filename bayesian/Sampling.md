@@ -1,8 +1,8 @@
 # Control the sampler
 
-Start with the default settings. The first three sections change the target acceptance, keep a record of a run and follow
-its progress. The next four use the parts of the No-U-Turn Sampler (NUTS) directly. The last says which random numbers
-each operation uses.
+Start with the default settings. The first four sections change the target acceptance, explain chains that disagree, keep
+a record of a run and follow its progress. The next four use the parts of the No-U-Turn Sampler (NUTS) directly. The
+last says which random numbers each operation uses.
 
 ## Choose a target acceptance
 
@@ -34,6 +34,80 @@ form helped more than raising the target. Even a fit with zero divergences can m
 
 Set the target yourself in an analysis that you will repeat. Changing it can change the draws for the same seed. Saved
 fits keep their recorded target.
+
+## Find out why chains disagree
+
+A high R-hat says that the chains of a fit disagree. It does not say why, and each reason needs a different repair. Run
+longer first. If R-hat stays high, call `CompareChains` on the model. It reads the draws of the fit and does not sample
+again.
+
+Here the data settle only the product of `a` and `b`. Both can change sign together without any effect on the fit. Some
+chains find two positive values and others find two negative ones.
+
+```csharp
+var model = new Model();
+var a = model.Parameter("a", new Normal(0, 2));
+var b = model.Parameter("b", new Normal(0, 2));
+model.Observe("y", new Normal(a * b, 1), [3.8, 4.4, 4.1, 3.6, 4.2, 4.0, 3.9, 4.3]);
+var fit = model.Sample(new NutsOptions(2));
+var comparison = model.CompareChains(fit);
+Console.WriteLine(comparison.Disagreement); // RowsAgree
+Console.WriteLine(comparison);              // The measures, their limits and the advice
+```
+
+```fsharp
+let model = Model()
+let a = model.Parameter("a", Normal(0., 2.))
+let b = model.Parameter("b", Normal(0., 2.))
+let product = a * b
+model.Observe("y", Normal(product, 1.), ReadOnlySpan [| 3.8; 4.4; 4.1; 3.6; 4.2; 4.0; 3.9; 4.3 |])
+let fit = model.Sample(NutsOptions 2UL)
+let comparison = model.CompareChains fit
+printfn "%O" comparison.Disagreement // RowsAgree
+printfn "%O" comparison              // The measures, their limits and the advice
+```
+
+The name is the first of these that applies:
+
+| `Disagreement` | What the measures show | What to do |
+| --- | --- | --- |
+| `None` | The largest R-hat is at most 1.1 | Read the warnings from `CheckSampling`, whose limit is stricter |
+| `RowsAgree` | The chains stayed in separate regions that fit every observed row equally well | See below |
+| `Stuck` | At least one chain stayed in a region that fits far worse | Start from better points, or use a prior that rules the region out |
+| `RowsDiffer` | Each chain settled, and the regions explain the rows differently | Report each answer, or add what the model leaves out |
+| `Unknown` | None of these | Check for slow movement first. Run longer, or write the model in another form |
+
+**When the rows agree**, look at `ExpectedRHat`. It compares the value that each chain expects for each row.
+
+- Below 1.05, the chains also expect the same new data. The regions probably describe one model with the names of its
+  parts swapped or its signs flipped. If so, put the parts in order or fix a sign.
+- At 1.05 or above, the chains expect different new data. Do not fix a sign, because that would discard an answer.
+- If it is null, the model gives only log likelihoods or has no finite mean. Fix an order or a sign only if you know that
+  this does not change what the model means.
+
+**The result holds the numbers behind the name**, so that you can judge a value near a limit.
+
+| Property | Meaning | Limit |
+| --- | --- | --- |
+| `RHat` | The largest R-hat over all quantities. `Quantity` says which one | 1.1 |
+| `LogDensityGap` | The difference between the highest and lowest mean log density of the chains | `LogDensityGapLimit` |
+| `RowRHat` | The largest R-hat over the log likelihoods of the observed rows | 1.05 |
+| `ExpectedRHat` | The largest R-hat over the expected values of those rows | 1.05 |
+
+`LogDensityGapLimit` is 10, or five times the largest standard deviation of the log density within a chain if that is
+larger. `Rows` gives both R-hats for each named observation. A model that has only `AddLogDensity` has no rows, so the
+gap decides alone. With 4,000 draws, the call took about a second for each 1,000 rows on one computer.
+
+Four cautions apply:
+
+- **Chains that agree can all be wrong.** They can all have missed another answer. No comparison between chains can show
+  this.
+- **The name does not say how probable a region is.** Neither does the number of chains in it. The chain with the highest
+  log density is not always right, because a narrow region can have a high density and hold little probability.
+- **A large model can hide a stuck chain.** The log density varies more with more parameters, so the limit for the gap
+  rises. In a [test with an item-response model][chain-test] of 80 parameters, 8 of 20 fits had a chain in a region with
+  less than 1/10,000 of the probability of the best one, by an approximation. The result was `RowsDiffer` in all 8.
+- **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
 
 ## Record starts and tuning
 
@@ -353,6 +427,7 @@ same tuple replays the words from the start. Reject unknown operations and indic
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
+[chain-test]: ../docs/bayesian-diagnosis/README.md#a-test-on-models-from-other-people
 [leapfrog]: src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogIntegrator.cs
 [log-density]: src/Axiotypic.Statistics.Bayesian/Sampling/ILogDensity.cs
 [trajectory]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsTrajectory.cs

@@ -1,0 +1,19 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>The kind of disagreement between the chains of a fit, from <see cref="Model.CompareChains"/>.</summary>
+public enum ChainDisagreement
+{
+    /// <summary>The largest R-hat is at most <see cref="ChainComparison.MaxRHat"/>, so there is no disagreement to explain.</summary>
+    None,
+    /// <summary>The chains disagree, or could not be compared, and the measures do not show why.</summary>
+    Unknown,
+    /// <summary>The chains stayed in separate regions that fit every observed row equally well.</summary>
+    RowsAgree,
+    /// <summary>At least one chain stayed in a region that fits far worse.</summary>
+    Stuck,
+    /// <summary>Each chain settled, and the regions explain the observed rows differently.</summary>
+    RowsDiffer,
+}

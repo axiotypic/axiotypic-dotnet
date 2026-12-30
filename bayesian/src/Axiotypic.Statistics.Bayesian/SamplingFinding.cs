@@ -36,7 +36,8 @@ public sealed class SamplingFinding
         SamplingDiagnostic.Ebfmi when double.IsNaN(Value) => "Check whether the energy changes between draws.",
         SamplingDiagnostic.Ebfmi => "Check for heavy tails or try a non-centered parameterization.",
         _ when double.IsNaN(Value) => "Check for constant or non-finite draws and chains that do not move.",
-        SamplingDiagnostic.RankNormalizedRHat => "Run longer first. If R-hat stays high, compare the chains and their starting points.",
+        SamplingDiagnostic.RankNormalizedRHat => "Run longer first. If R-hat stays high, compare the chains and their starting points. " +
+            "Model.CompareChains can help to say why they disagree.",
         _ => "Run longer and inspect the chains for slow movement.",
     };
 
