@@ -12,6 +12,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// changes describe sensitivity near the chosen model. Larger changes in the assumptions can behave differently.
 /// Check <see cref="UpdateDiagnostics.WeightCheck"/> on each result before interpreting the sensitivities.
 /// A failed check means that the original draws may not cover the changed posterior well enough.
+/// See <see href="https://doi.org/10.1007/s11222-023-10366-5">Kallioinen et al. (2024)</see>, sections 2.3 and 2.4.
 /// </remarks>
 public sealed class SensitivityResult : IContentSource
 {

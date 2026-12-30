@@ -191,7 +191,7 @@ def _read_format(manifest):
     manifest = _parse(manifest, "manifest")
     _fields(manifest, "the manifest", {"trainingData", "content"})
     content = manifest["content"]
-    version = _check_format(content, "axiotypic.posterior", newest=3)
+    version = _check_format(content, "axiotypic.posterior", newest=4)
     if manifest["trainingData"] not in ("none", "derived", "rows"):
         raise SavedDrawsError("UnknownType", "The value of trainingData is unknown.")
     kind = content.get("kind")
@@ -268,11 +268,11 @@ def _range(transform, bounds, version, where):
         if not lower < upper:
             raise SavedDrawsError("InvalidValue", f"The upper bound of {where} is not above the lower one.")
         return _Range(transform, lower, upper)
-    if transform not in ("identity", "log", "logit"):
+    if transform not in ("identity", "log", "logit") and not (version >= 4 and transform == "stickBreaking"):
         raise SavedDrawsError("UnknownType", f"The transform of {where} is unknown.")
     if bounds:
         raise SavedDrawsError("InvalidValue", f"Only the transform scaledLogit of {where} takes bounds.")
-    return _Range(transform, 0, 1) if transform == "logit" else _Range(transform)
+    return _Range(transform, 0, 1) if transform in ("logit", "stickBreaking") else _Range(transform)
 
 
 def _curve(item, where):
@@ -480,7 +480,10 @@ class _Posterior:
         added = {"lower", "upper"} if self._content["version"] >= 2 else set()
         _fields(item, where, {"name", "length", "transform"}, {"dimension", "schema"} | added)
         ranges = self._ranges(item, where)
-        dimension = self._dimension_of(item, where)
+        splits = item["transform"] == "stickBreaking"
+        if splits and ("dimension" not in item or "schema" in item):
+            raise SavedDrawsError("InvalidValue", f"{where} needs a dimension of proportions without a design.")
+        dimension = self._dimension_of(item, where, extra=1 if splits else 0)
         # A model calculates the coefficients of a curve, and never samples them.
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
@@ -531,6 +534,9 @@ class _Posterior:
                 columns = _at(self._schemas, item["schema"], where)["labels"].values
                 variable["column"] = _at(columns, item["column"], where)
         shape = (self._chains, self._draws, variable["length"])
+        if variable["ranges"][0].transform == "stickBreaking":
+            self._finite(item["coordinates"], shape, where)
+            shape = (self._chains, self._draws, variable["dimension"].length)
         values = variable["values"] = self._finite(item["values"], shape, where)
         for column, (transform, lower, upper) in enumerate(variable["ranges"]):
             part = values if len(variable["ranges"]) == 1 else values[..., column]
@@ -538,11 +544,13 @@ class _Posterior:
                 _require(part > 0, where, "numbers above 0")
             elif transform != "identity":
                 _require((part >= lower) & (part <= upper), where, f"numbers from {lower} to {upper}")
+            if transform == "stickBreaking":
+                _require(np.abs(part.sum(axis=-1) - 1) <= 1e-12, where, "proportions that sum to one")
         return variable
 
-    def _dimension_of(self, item, where):
+    def _dimension_of(self, item, where, extra=0):
         """Returns the dimension of an item, or None for a single value."""
-        length = _integer(item["length"], where, 1)
+        length = _integer(item["length"], where, 1) + extra
         if "dimension" in item:
             dimension = _at(self._dimensions, item["dimension"], where)
             if dimension.length != length:

@@ -36,6 +36,12 @@ public sealed partial class CompiledModel
                 case Operation.SpectralWeights:
                     Node.Weights!.Forward(x, output);
                     return;
+                case Operation.LogProportions:
+                    StickBreaking.LogProportions(x, output);
+                    return;
+                case Operation.Multinomial or Operation.MultinomialOfLog:
+                    Multinomial.LogTerms(Node, x, output);
+                    return;
                 case Operation.Concat:
                     x.CopyTo(output);
                     y.CopyTo(output[x.Length..]);
@@ -343,6 +349,12 @@ public sealed partial class CompiledModel
                 case Operation.SpectralWeights:
                     var weights = Node.Weights!;
                     weights.Reverse(x, upstream, derivatives[(Start - weights.WorkspaceLength)..Start], dx);
+                    return;
+                case Operation.LogProportions:
+                    StickBreaking.AccumulateDerivatives(x, upstream, dx);
+                    return;
+                case Operation.Multinomial or Operation.MultinomialOfLog:
+                    Multinomial.AccumulateDerivatives(Node, x, upstream, dx);
                     return;
                 case Operation.Concat:
                     if (LeftActive)
