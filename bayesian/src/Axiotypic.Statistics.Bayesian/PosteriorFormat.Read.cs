@@ -573,14 +573,25 @@ internal static partial class PosteriorFormat
             var blocks = ReadItems(field, item =>
             {
                 // Version 1 has no bounds, and one transform for each parameter.
-                string[] added = version >= 2 ? ["lower", "upper"] : [];
+                string[] added = version >= 4 ? ["lower", "upper", "proportionGroups"] : version >= 2 ? ["lower", "upper"] : [];
                 item.CheckObject(["name", "length", "dimension", "schema", "transform", .. added]);
                 var transform = item.Required("transform");
                 var mixed = version >= 2 && transform.Value.ValueKind == JsonValueKind.Array;
                 var kind = mixed ? ParameterTransform.Mixed
                     : version >= 4 && transform.Text() == StickBreaking ? ParameterTransform.StickBreaking
                     : ReadTransform(transform);
-                var block = ReadShape(item, dimensions, kind);
+                GroupIndex? groups = null;
+                if (item.Optional("proportionGroups") is { } groupReference)
+                {
+                    if (kind != ParameterTransform.StickBreaking || Position(groupReference, schemas) is not { Population: null } schema)
+                    {
+                        throw groupReference.Invalid("a group schema for proportions");
+                    }
+
+                    groups = schema.Groups[0];
+                }
+
+                var block = ReadShape(item, dimensions, kind, groups);
                 if (kind == ParameterTransform.StickBreaking && item.Optional("schema") is not null)
                 {
                     throw item.Invalid("a vector of proportions without a design");
@@ -834,9 +845,10 @@ internal static partial class PosteriorFormat
             var length = values.Length / _chains / _draws;
             if (block?.Transform == ParameterTransform.StickBreaking)
             {
-                for (var i = 0; i < values.Length; i += length)
+                var width = length / (block.ProportionGroups?.Count ?? 1);
+                for (var i = 0; i < values.Length; i += width)
                 {
-                    var row = values.Slice(i, length);
+                    var row = values.Slice(i, width);
                     if (_excluded?[i / length] == true ? row.ContainsAny(double.PositiveInfinity, double.NegativeInfinity)
                         : !Multinomial.Valid(row, false))
                     {
@@ -1044,16 +1056,18 @@ internal static partial class PosteriorFormat
             return new ResampledPosterior(saved, update, resampling, moves, ancestors);
         }
 
-        private ModelParameter ReadShape(SavedField field, Dimension[] dimensions, ParameterTransform transform)
+        private ModelParameter ReadShape(SavedField field, Dimension[] dimensions, ParameterTransform transform,
+            GroupIndex? groups = null)
         {
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
             var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
+            var sets = groups?.Count ?? 1;
             var valid = transform == ParameterTransform.StickBreaking
-                ? dimension is not null && dimension.Length - 1 == length
+                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0
                 : dimension is null || dimension.Length == length;
             return valid
-                ? new ModelParameter(name, 0, length, dimension, transform, null)
+                ? new ModelParameter(name, 0, length, dimension, transform, null) { ProportionGroups = groups }
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The dimension does not match the length at {field.Path}.");
         }
 

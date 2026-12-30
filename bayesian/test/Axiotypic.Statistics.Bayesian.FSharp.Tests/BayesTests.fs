@@ -1141,6 +1141,26 @@ let ``The word counts share one vector of proportions`` () =
     Assert.Equal<float>(fit["p"].Draws(0) |> Array.map ((*) 20.), expected.Draws(0))
 
 [<Fact>]
+let ``Rows for the same child share proportions`` () =
+    let groups = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "child"), [| "A"; "B"; "C" |])
+    let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+    let rows = [| [| 1; 0; 2 |]; [| 2; 2; 1 |]; [| 3; 1; 0 |] |]
+    let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+    let model =
+        bayes {
+            let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+            let! p = proportionsBy "p" groups mode prior
+            do! observeMultinomial "words" (Multinomial(p, groups)) counts
+            let future = groups.Map(ReadOnlySpan<string>([| "C"; "B" |]))
+            do! outcomeMultinomial "next" (Multinomial(p, future)) [| 0; 5 |]
+        }
+        |> build
+    let draws = model.SamplePrior(10, 42UL)
+    let expected = model.PredictExpectedResponse(draws)["next"]
+    Assert.Equal(6, model.Compile().CoordinateCount)
+    Assert.Equal<float>(draws["p"].Draws(3) |> Array.map ((*) 5.), expected.Draws(3))
+
+[<Fact>]
 let ``Category counts keep rows together for fitting and prediction`` () =
     let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
     let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))

@@ -137,6 +137,10 @@ internal static partial class PosteriorFormat
             foreach (var block in draws.Parameters)
             {
                 Add(block.Schema, block.Dimension);
+                if (block.ProportionGroups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
+                {
+                    Schemas.Add(new ModelSchema(null, [groups]));
+                }
             }
 
             foreach (var variable in draws.Variables)
@@ -377,6 +381,11 @@ internal static partial class PosteriorFormat
                 if (block.Schema is { } schema)
                 {
                     json.WriteNumber("schema", labels.PositionOf(schema));
+                }
+
+                if (block.ProportionGroups is { } groups)
+                {
+                    json.WriteNumber("proportionGroups", labels.PositionOf(groups));
                 }
 
                 json.WritePropertyName("transform");

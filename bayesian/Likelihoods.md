@@ -453,6 +453,42 @@ value per row. The sum must be finite. With two categories, the first count foll
 - After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
   total, even if all the observed words fell in one category.
 
+### Estimate a set of proportions for each child
+
+If a child has several visits, use `ProportionsBy` to share the child's proportions across visits. Give the grouping
+one key per row. Here B has two visits, A has one and C has none. The prior supplies C's shares. Use `Map` to put
+known children in a different order for prediction.
+
+```csharp
+var model = new Model();
+var groups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B", "C"]);
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = model.ProportionsBy("p", new Dirichlet(2, 3, 4), groups, mode);
+var counts = Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]);
+model.Observe("words", new Multinomial(p, groups), counts);
+model.Outcome("next", new Multinomial(p, groups.Map(["C", "B"])), [0, 5]);
+```
+
+```fsharp
+let groups = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "child"), [| "A"; "B"; "C" |])
+let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+let rows = [| [| 1; 0; 2 |]; [| 2; 2; 1 |]; [| 3; 1; 0 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+let model =
+    bayes {
+        let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+        let! p = proportionsBy "p" groups mode prior
+        do! observeMultinomial "words" (Multinomial(p, groups)) counts
+        let future = groups.Map(ReadOnlySpan<string>([| "C"; "B" |]))
+        do! outcomeMultinomial "next" (Multinomial(p, future)) [| 0; 5 |]
+    }
+    |> build
+```
+
+`Series` comes from `Axiotypic.DataFrames`. Each shape can be a single value or one per child. The summary lists
+all three shares for A, starting with `p[A, sign]`, then the shares for B and C. In a calculation, `p[0]` gives
+the first share of each child in that order. Use `p[0][groups]` for the share at each visit.
+
 ## Fit counts reported as ranges
 
 Suppose a table gives the number of cases in each of three districts with the same population. It reports zero in the

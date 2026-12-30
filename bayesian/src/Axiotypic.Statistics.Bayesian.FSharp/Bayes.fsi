@@ -659,6 +659,10 @@ module ModelProgram =
     /// Declares proportions in category order. Use Functions.Log for their logarithms.
     val proportions: name: string -> dimension: Dimension -> prior: Dirichlet -> Step<Expr>
 
+    /// Declares one vector of category proportions per group.
+    val proportionsBy:
+        name: string -> groups: GroupIndex -> dimension: Dimension -> prior: Dirichlet -> Step<GroupedProportions>
+
     /// Adds one joint log probability per row of counts.
     val observeMultinomial: name: string -> distribution: Multinomial -> counts: MultinomialResponse -> Step<unit>
 

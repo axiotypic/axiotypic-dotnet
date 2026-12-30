@@ -49,6 +49,10 @@ public sealed partial class ModelScope
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _model.ParameterBy(Qualify(name), prior, groups);
 
+    /// <inheritdoc cref="Model.ProportionsBy"/>
+    public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
+        _model.ProportionsBy(Qualify(name), prior, groups, dimension);
+
     /// <inheritdoc cref="Model.Proportions"/>
     public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
         _model.Proportions(Qualify(name), prior, dimension);

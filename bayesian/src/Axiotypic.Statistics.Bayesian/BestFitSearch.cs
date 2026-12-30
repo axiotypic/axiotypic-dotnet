@@ -528,22 +528,33 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
 
     private static void EstimateProportions(ModelParameter block, Peak peak, Parabola? shape, Span<BestFitEstimate> estimates)
     {
-        var logits = peak.Point.AsSpan(block.Offset, block.Length).ToArray();
+        var groups = block.ProportionGroups?.Count ?? 1;
+        var width = estimates.Length / groups;
+        for (var g = 0; g < groups; g++)
+        {
+            EstimateGroup(block, peak, shape, estimates.Slice(g * width, width), g);
+        }
+    }
+
+    private static void EstimateGroup(ModelParameter block, Peak peak, Parabola? shape, Span<BestFitEstimate> estimates, int group)
+    {
+        var offset = block.Offset + group * (estimates.Length - 1);
+        var logits = peak.Point.AsSpan(offset, estimates.Length - 1).ToArray();
         for (var j = 0; j < logits.Length; j++)
         {
-            if (peak.Errors[block.Offset + j] is null)
+            if (peak.Errors[offset + j] is null)
             {
-                logits[j] = peak.Rises[block.Offset + j] ? double.PositiveInfinity : double.NegativeInfinity;
+                logits[j] = peak.Rises[offset + j] ? double.PositiveInfinity : double.NegativeInfinity;
             }
         }
 
-        var gradient = new double[block.Length];
+        var gradient = new double[logits.Length];
         var remaining = 1.0;
         for (var i = 0; i < estimates.Length; i++)
         {
             var fraction = i == logits.Length ? 1 : VariableDraws.Logistic(logits[i]);
             var p = remaining * fraction;
-            var name = block.ElementName(i);
+            var name = block.ElementName((group * estimates.Length) + i);
             if (p is 0 or 1)
             {
                 estimates[i] = new BestFitEstimate(name, p, null, RangePosition.AtEdge);
@@ -561,7 +572,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
                     gradient[i] = p * (1 - fraction);
                 }
 
-                var error = shape!.StandardError(block.Offset, gradient);
+                var error = shape!.StandardError(offset, gradient);
                 var near = Math.Min(p, 1 - p) < 1.96 * error;
                 estimates[i] = new BestFitEstimate(name, p, error, near ? RangePosition.NearEdge : RangePosition.Inside);
             }

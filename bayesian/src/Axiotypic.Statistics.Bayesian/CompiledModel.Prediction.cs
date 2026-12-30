@@ -702,9 +702,9 @@ public sealed partial class CompiledModel
             if (_spec.Multinomial is { } multinomial)
             {
                 var probabilities = workspace.Slice(_offsets[0], multinomial.Probabilities.Length);
-                if (!Multinomial.TryGenerate(probabilities, _spec.Trials!, values, rng))
+                if (!multinomial.TryGenerate(probabilities, _spec.Trials!, values, rng, out var invalidRow))
                 {
-                    throw Refused("probabilities", _spec.Name, chain, draw, 0);
+                    throw Refused("probabilities", _spec.Name, chain, draw, invalidRow);
                 }
 
                 return;

@@ -14,11 +14,12 @@ namespace Axiotypic.Statistics.Bayesian;
 /// uses <see cref="Length"/> consecutive entries. Use <see cref="TransformAt"/> to check
 /// the scale of each entry, especially for coefficients with different priors. For
 /// <see cref="ParameterTransform.StickBreaking"/>, the dimension describes the reported proportions.
-/// The length counts the coordinates, one fewer than the proportions.
+/// The length counts the coordinates, one fewer per group than the proportions.
 /// </remarks>
 public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
     ParameterTransform Transform, DesignSchema? Schema)
 {
+    internal GroupIndex? ProportionGroups { get; init; }
     internal int ValueCount => Transform == ParameterTransform.StickBreaking ? Dimension!.Length : Length;
     internal Support[]? ColumnSupports { get; init; }
     internal Interval? Bounds { get; init; }
