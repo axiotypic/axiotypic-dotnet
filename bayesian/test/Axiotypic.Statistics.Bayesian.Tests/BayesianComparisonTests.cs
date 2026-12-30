@@ -184,6 +184,39 @@ public sealed class BayesianComparisonTests
     }
 
     [Fact]
+    public void StreamsThatCannotBeVerifiedAfterASuccessfulRunKeepTheWaldChange()
+    {
+        var first = Fit(WithWald(Method()), Original, OriginalRequest, "original");
+        var second = Fit(WithWald(Method()), Replication, Replicate(first.Record), "replication");
+
+        // Three streams for four chains block no study, because the named streams differ. BayesianLogit does not run such a plan,
+        // so this stands for another program with the same results.
+        var plan = WithWald(Method().WithStreams(RandomStreamOperation.BayesianFit, 3));
+        var original = Copy(first, plan.Bind(Data(Original, "original"), OriginalRequest));
+        var replication = Copy(second, plan.Bind(Data(Replication, "replication"), Replicate(original.Record)));
+        Assert.All([original, replication], study => Assert.Equal(RunStatus.Succeeded, study.Record.Status));
+
+        // The same draws give a change if the plan names each stream.
+        Assert.NotNull(Compare(first, second).Change);
+        var comparison = Compare(original, replication);
+        AssertHeldBack(comparison, RunIssueCode.StreamIdentityUnknown);
+        Assert.Equal(Values(first.Record.Effect(Nuts, Effect)), Values(comparison.OriginalEffect));
+        Assert.Equal(Values(second.Record.Effect(Nuts, Effect)), Values(comparison.ReplicationEffect));
+
+        // The Wald method draws no random numbers. R gives this change. See ReferenceValues/README.md.
+        var wald = FrequentistComparison.Independent(original.Record, replication.Record, Wald, Effect);
+        Assert.Empty(wald.Issues);
+        Assert.Equal([-0.103, -1.970, 1.764], Values(wald.Change).Select(value => Math.Round(value, 3)));
+
+        static AnalysisPlan WithWald(MethodSpec method) => PlanWith(method).WithMethod(WaldLogit.Plan(Wald, new CountFitOptions(), 0.95, Effect));
+
+        static double[] Values(ReportedEffect? effect) => [effect!.Estimate, effect.Lower, effect.Upper];
+
+        static Study Copy(Study study, BoundAnalysis bound) => Reload(new(Finish(bound,
+            [.. study.Record.Outcomes.Select(outcome => MethodOutcome.Succeeded(bound, outcome.MethodId, [.. outcome.Effects], outcome.Details))]), study.Draws));
+    }
+
+    [Fact]
     public void DrawsThatAreNotThoseOfTheRecordHaveNoChange()
     {
         var original = First();
