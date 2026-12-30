@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Text;
 using System.Xml;
 
@@ -78,7 +79,16 @@ public static class SvgWriter
         // The writer owns no stream. Dispose it only after a successful flush, since closing it after a failure
         // can retry the flush and hide the original exception.
         var xml = XmlWriter.Create(stream, settings);
-        new SvgDocument(xml, plan).Write(picture, options);
+        var buffer = ArrayPool<char>.Shared.Rent(4096);
+        try
+        {
+            new SvgDocument(xml, plan, buffer).Write(picture, options);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer, clearArray: true);
+        }
+
         xml.Flush();
         xml.Dispose();
     }

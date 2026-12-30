@@ -8,15 +8,14 @@ using System.Xml;
 namespace Axiotypic.Drawing;
 
 /// <summary>Writes the elements of one SVG file.</summary>
-internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
+internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
 {
     private const string Svg = "http://www.w3.org/2000/svg";
 
     // SVG 2 also accepts a plain href. Older viewers know only this one, and newer ones still read it.
     private const string XLink = "http://www.w3.org/1999/xlink";
 
-    // Long paths go to the XML writer in pieces, so no string holds a whole one.
-    private readonly char[] _buffer = new char[4096];
+    // Long paths go to the XML writer in pieces. Only the first _length characters belong to this piece.
     private int _length;
 
     internal void Write(Picture picture, SvgOptions options)
@@ -126,38 +125,46 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     private void WriteMarks(Picture picture)
     {
-        // The pictures that are not finished wait here, not on the stack of the thread. Deep nesting could otherwise
-        // use up that stack and stop the writer halfway through a file.
+        // Save a position only when descending into a picture. Marks and references can stay in the same loop.
+        // An explicit stack keeps deep nesting from using up the stack of the thread.
         var open = new Stack<(Picture Picture, int Next, bool HasElement)>();
-        open.Push((picture, 0, false));
-        while (open.TryPop(out var place))
+        var place = (Picture: picture, Next: 0, HasElement: false);
+        do
         {
             var (current, next, hasElement) = place;
-            if (next < current.Commands.Length)
+            var origin = plan.OriginOf(current);
+            var scale = plan.ScaleOf(current);
+            for (; next < current.Commands.Length; next++)
             {
-                open.Push((current, next + 1, hasElement));
-                if (current.Commands[next] is PictureCommand.Nested nested)
+                var command = current.Commands[next];
+                if (command is not PictureCommand.Nested nested)
                 {
-                    WriteNested(nested, current, open);
+                    WriteMark(command, origin, scale);
+                    continue;
                 }
-                else
+
+                var id = plan.IdOf(nested.Picture);
+                var childHasElement = StartNested(nested, current, id);
+                if (id is null)
                 {
-                    WriteMark(current.Commands[next], plan.OriginOf(current), plan.ScaleOf(current));
+                    open.Push((current, next + 1, hasElement));
+                    open.Push((nested.Picture, 0, childHasElement));
+                    break;
                 }
+
+                xml.WriteEndElement();
             }
-            else if (hasElement)
+
+            if (hasElement && next == current.Commands.Length)
             {
                 xml.WriteEndElement();
             }
         }
+        while (open.TryPop(out place));
     }
 
-    private void WriteNested(
-        PictureCommand.Nested nested,
-        Picture parent,
-        Stack<(Picture Picture, int Next, bool HasElement)> open)
+    private bool StartNested(PictureCommand.Nested nested, Picture parent, string? id)
     {
-        var id = plan.IdOf(nested.Picture);
         var transform = plan.TransformOf(nested, parent);
         var clip = plan.IdOfClip(nested);
 
@@ -171,7 +178,11 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
         if (id is not null)
         {
-            xml.WriteAttributeString("xlink", "href", XLink, $"#{id}");
+            // Avoid building the same string for every copy.
+            xml.WriteStartAttribute("xlink", "href", XLink);
+            xml.WriteString("#");
+            xml.WriteString(id);
+            xml.WriteEndAttribute();
         }
 
         if (transform is not null)
@@ -190,14 +201,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
             xml.WriteElementString("title", Svg, SvgText.ToXml(nested.Text));
         }
 
-        if (id is null)
-        {
-            open.Push((nested.Picture, 0, hasElement));
-        }
-        else
-        {
-            xml.WriteEndElement();
-        }
+        return hasElement;
     }
 
     private void WriteMark(PictureCommand command, PointD origin, double scale)
@@ -369,22 +373,22 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     private void Append(double value, int decimals)
     {
-        if (_buffer.Length - _length < SvgNumber.MaximumLength)
+        if (buffer.Length - _length < SvgNumber.MaximumLength)
         {
             Flush();
         }
 
-        _length += SvgNumber.Format(value, decimals, _buffer.AsSpan(_length));
+        _length += SvgNumber.Format(value, decimals, buffer.AsSpan(_length));
     }
 
     private void Append(char character)
     {
-        if (_length == _buffer.Length)
+        if (_length == buffer.Length)
         {
             Flush();
         }
 
-        _buffer[_length] = character;
+        buffer[_length] = character;
         _length++;
     }
 
@@ -396,7 +400,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     private void Flush()
     {
-        xml.WriteChars(_buffer, 0, _length);
+        xml.WriteChars(buffer, 0, _length);
         _length = 0;
     }
 }

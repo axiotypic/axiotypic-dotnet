@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Drawing.Tests;
 
@@ -612,6 +613,31 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void WritingOneRectangleReusesTheNumberBuffer()
+    {
+        var picture = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Red));
+
+        // The plan and XML writer take about 9 KiB in Release on .NET 11. Leave room for variation.
+        Assert.InRange(BytesAllocatedToWrite(picture), 0, 13 * 1024);
+    }
+
+    [Fact]
+    public void CopiesOfAPictureReuseTheSameReference()
+    {
+        var child = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Red));
+        var picture = Build(builder =>
+        {
+            for (var i = 0; i < 1_000; i++)
+            {
+                builder.DrawPicture(child, Affine2D.Identity);
+            }
+        });
+
+        // A separate string for each reference would take about 40 KiB by itself.
+        Assert.InRange(BytesAllocatedToWrite(picture), 0, 20 * 1024);
+    }
+
+    [Fact]
     public void ALongPathIsWhole()
     {
         var numbers = new GeneratedNumbers(20261226);
@@ -1102,6 +1128,16 @@ public class SvgWriterTests
         var builder = new PictureBuilder(s_page);
         draw(builder);
         return builder.Build();
+    }
+
+    private static long BytesAllocatedToWrite(Picture picture)
+    {
+        SvgWriter.Write(picture, Stream.Null);
+        return AllocationCounter.Allocated(() =>
+        {
+            SvgWriter.Write(picture, Stream.Null);
+            return Stream.Null;
+        });
     }
 
     private static byte[] Write(Picture picture, SvgOptions? options = null)
