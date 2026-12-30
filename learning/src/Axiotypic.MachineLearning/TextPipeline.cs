@@ -65,12 +65,14 @@ public sealed class TextPipeline
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>
-    /// The new pipeline gives exactly the predictions of the original, if <see cref="FittedWordCounter.UnicodeVersion"/>
-    /// is equal to <see cref="WordCounter.CurrentUnicodeVersion"/>. Another version can have other rules for some
-    /// characters. A document with one of them can then have other words and another prediction. The load accepts that, so
-    /// compare the two versions if it matters. The new pipeline cannot continue training. Use
-    /// <see cref="LoadClassifier{TModel}"/> for a pipeline that ends in a classifier, and
-    /// <see cref="SparsePipeline.Load{TModel}"/> for a pipeline that takes counts.
+    /// The new pipeline predicts from exactly the same words and numbers as the original. The last digits of a
+    /// prediction can still depend on the processor and the version of .NET, as they do without a file.
+    /// <para>If <see cref="FittedWordCounter.UnicodeVersion"/> differs from
+    /// <see cref="WordCounter.CurrentUnicodeVersion"/>, some characters can have other rules. The load fails if a saved
+    /// word is not a word by the current rules. Otherwise it succeeds, and a document with such a character can have
+    /// another prediction, so compare the two versions if it matters.</para>
+    /// <para>The new pipeline cannot continue training. Use <see cref="LoadClassifier{TModel}"/> for a pipeline that
+    /// ends in a classifier, and <see cref="SparsePipeline.Load{TModel}"/> for a pipeline that takes counts.</para>
     /// </remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseRegressionModel"/> to accept any of
     /// them.</typeparam>
@@ -84,9 +86,10 @@ public sealed class TextPipeline
 
     /// <summary>Reads one saved pipeline that ends in a classifier, and leaves the stream open.</summary>
     /// <remarks>
-    /// It reads to the end of the stream. The new pipeline has exactly the fitted values and the decision rule of the
-    /// original. The last digits of a probability can still depend on the processor, the version of .NET and the other
-    /// documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+    /// It reads to the end of the stream. The new pipeline predicts from exactly the same words and numbers as the
+    /// original and has the same decision rule. The last digits of a probability can still depend on the processor,
+    /// the version of .NET and the other documents in the call, as they do without a file. A probability at the
+    /// threshold can then get the other label.
     /// <para>If <see cref="FittedWordCounter.UnicodeVersion"/> differs from
     /// <see cref="WordCounter.CurrentUnicodeVersion"/>, some characters can have other rules. The load fails if a saved
     /// word is not a word by the current rules. Otherwise it succeeds, and a document with such a character can have

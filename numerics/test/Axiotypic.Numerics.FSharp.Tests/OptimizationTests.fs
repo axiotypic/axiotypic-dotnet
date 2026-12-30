@@ -84,6 +84,24 @@ let ``nonlinear least squares accepts analytic and numerical derivatives`` () =
         Assert.InRange(fit.ResidualNorm, 0.0, 1e-8)
 
 [<Fact>]
+let ``bounded least squares reaches a limit with either derivative callback`` () =
+    let model = ResidualFunction(fun point residuals -> residuals[0] <- point[0] - 3.0)
+    let analytic =
+        ResidualJacobian(fun point residuals jacobian ->
+            model.Invoke(point, residuals)
+            jacobian[0] <- 1.0)
+    let start = ReadOnlySpan<float>([| 0.0 |])
+    let lower = ReadOnlySpan<float>([| 0.0 |])
+    let upper = ReadOnlySpan<float>([| 2.0 |])
+    let first = LevenbergMarquardt.MinimizeBounded(analytic, start, 1, lower, upper)
+    let second = LevenbergMarquardt.MinimizeBounded(model, start, 1, lower, upper)
+    for fit in [ first; second ] do
+        Assert.True(fit.Converged)
+        Assert.Equal(2.0, fit.Point.Span[0])
+        Assert.Equal(ActiveBound.Upper, fit.ActiveBounds.Span[0])
+        Assert.Equal(0.5, fit.Cost)
+
+[<Fact>]
 let ``Adam can resume with a frozen intercept and a per-step rate`` () =
     let rule = Optimizers.Adam(0.01)
     let blocks = [| ParameterBlock(1, true); ParameterBlock(2, false) |]

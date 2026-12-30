@@ -1,0 +1,84 @@
+---
+title: Leave-future-out validation
+description: Measure how well a model forecasts a series, using only the past at each step.
+apis:
+  - Axiotypic.Statistics.Bayesian.ForecastValidationReport
+  - Axiotypic.Statistics.Bayesian.ForecastAttempt
+---
+
+{{< include _package.qmd >}}
+
+## Definition
+
+Let $y_1, \dots, y_N$ be observations in time order. To forecast from the *origin* $i$, use the first $i$ of them and
+predict the next $M$, which is the *horizon*. The score adds the log predictive densities over the origins
+[@burkner2020, equation 3]:
+
+$$ \mathrm{elpd} = \sum_i \log p(y_{i+1}, \dots, y_{i+M} \mid y_1, \dots, y_i) . $$ {#eq-lfo-elpd}
+
+[Leave-one-out cross-validation](psis-loo.qmd) would use later observations to predict earlier ones. That can make a
+model of a series look better than its forecasts are.
+
+`Model.ValidateForecasts` uses the last origins with a complete window. `ValidateForecastsAt` uses the ones that you
+name.
+
+## Algorithm
+
+The code follows the forward method of @burkner2020 [section 2.1.2]. We read
+[version 5](https://arxiv.org/abs/1902.06281v5) of the paper on arXiv. Let $\theta_1, \dots, \theta_S$ be posterior
+draws of the parameters.
+
+1. Fit the model to the observations through the first origin, $i^*$. The origin is the last observation that the fit
+   uses.
+2. Score the window as the logarithm of the average density over the draws [@burkner2020, equation 5]. The density is
+   that of all $M$ observations together.
+3. At the next origin $i$, give each draw of the last fit the weight
+
+   $$ r_s \propto \frac{p(\theta_s \mid y_1, \dots, y_i)}{p(\theta_s \mid y_1, \dots, y_{i^*})} . $$ {#eq-lfo-ratio}
+
+   Smooth the weights as for [leave-one-out cross-validation](psis-loo.qmd#algorithm), and use them in the average
+   [@burkner2020, equations 9 and 10].
+4. If the shape $k$ of the weights is at or above the limit, fit the model again at this origin. If that fit passes the
+   sampling checks, this origin is the new $i^*$.
+
+The weights at each origin start from the last full fit and not from the weights before, as in the paper.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The limit for $k$ is $\min(0.7,\ 1 - 1 / \log_{10} S)$. @burkner2020 [section 3.1] use a fixed limit, and find 0.7 low enough. | It is the limit for leave-one-out scores. The two agree from about 2,200 draws. |
+| The code calculates @eq-lfo-ratio from both complete densities. @burkner2020 [equation 10] multiply the densities of the new observations only. | A model can change a transformation at each origin, such as the mean that it subtracts. The earlier terms then change too. Otherwise the two agree. |
+| The model is also fitted again if the effective number of draws is below a limit that the caller can set. | It is off by default. |
+| A full fit must pass the sampling checks. If it does not, the origin has no score, and the next origin starts from the last fit that passed. | A failed check means that the draws are not reliable. |
+| If all the weights in the tail are equal to the largest one, $k$ cannot be estimated, and the code uses the weights. | No single draw then dominates the result. |
+| The caller can ask for a full fit at every origin. | It avoids the approximation. |
+
+: Differences from the source {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **There is no standard error.** One origin gives only one score. With more, the histories overlap, and with $M > 1$ so
+  can the windows. The scores therefore depend on each other. `SeparateOrigins` counts the windows that share no observation.
+- **The first origin needs enough data.** @burkner2020 [section 2] leave the choice to the user.
+- **Use only what was known.** Calculate every transformation from the rows through the origin. The code cannot check a
+  function that you supply.
+- **A model that changes its parameters** from one origin to the next gets a full fit each time. So does an origin where
+  a density ratio is not a finite number.
+- **The total needs every origin.** If one fails, `Elpd` has no value.
+
+## Validation
+
+| Check | Largest difference allowed |
+| --- | --- |
+| Score of each full fit, against the density averaged in the test | $10^{-12}$ |
+| Prediction from weighted draws whose model also changes a transformation, against weights calculated in the test | $10^{-10}$ |
+| A sharp change in the series causes a full fit | Exact |
+
+: Tests of the forecasts {tbl-colwidths="[70,30]"}
+
+No test compares the results with other software.
+
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ForecastValidationTests.cs).
+
+## References {.unnumbered}
