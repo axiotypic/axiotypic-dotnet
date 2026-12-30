@@ -77,10 +77,10 @@ public class PlotLayoutTests
     [Fact]
     public void TheVerticalTitleLeavesRoomForTheLegendSample()
     {
-        var panel = Panel.Create(Mark.RuleY(1).WithTitle("Target")).WithY(Axis.Linear().WithTitle("A long title"));
+        var panel = Panel.Create(Mark.RuleY(1).WithTitle("Target")).WithY(Axis.Linear().WithTitle("A_long_title"));
         var prepared = Figure.Single(panel).Prepare();
 
-        // The vertical title needs 72 units, the two margins 16 and the legend 14.
+        // The vertical title is one word, so it needs 72 units. The two margins need 16 and the legend 14.
         Assert.Null(FigureLayout.Create(prepared, new(200, 101), _text, out var faults, Token));
         var fault = Assert.Single(faults);
         Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);

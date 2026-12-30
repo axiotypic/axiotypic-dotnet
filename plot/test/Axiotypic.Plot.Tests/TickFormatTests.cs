@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Plot.Raster;
 
@@ -263,6 +264,86 @@ public class TickFormatTests
     }
 
     [Fact]
+    public void GridLinesFollowTheTicksThatAFormatLeaves()
+    {
+        // Without a format this axis has five ticks. One decimal place leaves those at 0, 0.5 and 1.
+        SizeD low = new(640, 200);
+        var axis = Axis.Linear(new Range<int>(0, 1)).WithGridLines();
+        Assert.Equal(5, GridHeights(Layout(Draw(axis, vertical: true), CultureInfo.InvariantCulture, low)).Length);
+        foreach (var chosen in new[] { axis.WithTickFormat(TickFormat.Fixed(1)), Axis.Linear(new Range<int>(0, 1)).WithTickFormat(TickFormat.Fixed(1)).WithGridLines() })
+        {
+            var layout = Layout(Draw(chosen, vertical: true), CultureInfo.InvariantCulture, low);
+            var scale = layout.Panels[0].Y!;
+            Assert.Equal(["0.0", "0.5", "1.0"], Labels(layout, LabelRole.YTick));
+            var heights = GridHeights(layout);
+            Assert.Equal(3, heights.Length);
+            for (var i = 0; i < heights.Length; i++)
+            {
+                Assert.Equal(scale.ToPosition(i * 0.5m), heights[i], 0.001);
+            }
+        }
+
+        // A label that is rounded leaves its line at the exact value, and an axis without ticks has neither.
+        var rounded = Layout(Draw(axis.WithTicks([0.145]).WithTickFormat(TickFormat.Percent(0)), vertical: true), CultureInfo.InvariantCulture, low);
+        Assert.Equal(["15 %"], Labels(rounded, LabelRole.YTick));
+        Assert.Equal(rounded.Panels[0].Y!.ToPosition(0.145), Assert.Single(GridHeights(rounded)), 0.001);
+        var hidden = Layout(Draw(axis.WithTicks<int>([]).WithTickFormat(TickFormat.Percent(0)), vertical: true), CultureInfo.InvariantCulture, low);
+        Assert.Empty(Labels(hidden, LabelRole.YTick));
+        Assert.Empty(GridHeights(hidden));
+    }
+
+    [Fact]
+    public void APanelCanTakeASharedFormatAndKeepItsOwnGridLines()
+    {
+        var points = Plots.Points([0, 1], [0, 1]);
+        var figure = Figure.Grid(
+            1, 2, points.WithY(Axis.Linear().WithGridLines()), points.WithY(Axis.Linear().WithTickFormat(TickFormat.Percent(0)))).WithSharedY();
+        var layout = Layout(figure, CultureInfo.InvariantCulture);
+        var labels = Labels(layout, LabelRole.YTick);
+        Assert.All(labels, label => Assert.EndsWith(" %", label, StringComparison.Ordinal));
+
+        // The two panels have the same labels, but only one has lines.
+        Assert.Equal(labels[..(labels.Length / 2)], labels[(labels.Length / 2)..]);
+        Assert.Equal(labels.Length / 2, GridHeights(layout).Length);
+    }
+
+    [Fact]
+    public void LongTitlesBreakBesideFormattedLabels()
+    {
+        const string title = "Share of all pupils who completed each stage of the tutoring program in their first year of entry";
+        SizeD small = new(320, 240);
+        var axis = Axis.Linear(new Range<int>(0, 1)).WithTitle(title);
+        var plain = Lay(axis);
+        var formatted = Lay(axis.WithTickFormat(TickFormat.Percent(3)));
+        Assert.Contains("50.000 %", Labels(formatted, LabelRole.YTick));
+
+        // The labels are wider, so the plot area is narrower. The titles still break, and all their words are there.
+        Assert.True(formatted.Panels[0].PlotArea.Width < plain.Panels[0].PlotArea.Width);
+        foreach (var role in new[] { LabelRole.XTitle, LabelRole.YTitle })
+        {
+            var lines = Labels(formatted, role);
+            Assert.InRange(lines.Length, 2, 3);
+            Assert.Equal(title, string.Join(' ', lines));
+        }
+
+        var boxes = formatted.Labels.Select(label => label.Box).ToArray();
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            Assert.True(boxes[i].X >= 0 && boxes[i].Y >= 0 && boxes[i].Right <= small.Width && boxes[i].Bottom <= small.Height);
+            for (var j = 0; j < i; j++)
+            {
+                Assert.False(
+                    boxes[i].X < boxes[j].Right - 1e-6 && boxes[j].X < boxes[i].Right - 1e-6
+                        && boxes[i].Y < boxes[j].Bottom - 1e-6 && boxes[j].Y < boxes[i].Bottom - 1e-6,
+                    $"'{formatted.Labels[i].Text}' overlaps '{formatted.Labels[j].Text}'.");
+            }
+        }
+
+        PlotLayout Lay(Axis both) =>
+            Layout(Figure.Single(Panel.Create().WithX(both).WithY(both)), CultureInfo.InvariantCulture, small);
+    }
+
+    [Fact]
     public void SharedPanelsTakeOneFormatAndRejectAnother()
     {
         var percent = TickFormat.Percent(0);
@@ -368,6 +449,12 @@ public class TickFormatTests
             size ?? _size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
         return faults;
     }
+
+    /// <summary>Reads the heights of the horizontal grid lines, from the bottom up.</summary>
+    private static double[] GridHeights(PlotLayout layout) =>
+        [.. XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().Where(element => element.Attribute("stroke-opacity")?.Value == "0.165")
+            .SelectMany(element => element.Attribute("d")!.Value.Split('M', StringSplitOptions.RemoveEmptyEntries))
+            .Select(part => SvgFile.ReadPart(part)[0].Y).OrderDescending()];
 
     private static string[] Labels(PlotLayout layout, LabelRole role = LabelRole.XTick) =>
         [.. layout.Labels.Where(label => label.Role == role).Select(label => label.Text)];

@@ -48,6 +48,13 @@ let ``UTC ticks compare by instant and can return to automatic spacing`` () =
     Assert.Equal(Axis.utc, axis |> Axis.withAutomaticTicks)
 
 [<Fact>]
+let ``Grid lines can be shown and hidden`` () =
+    let lined = Axis.linear |> Axis.withGridLines true
+    Assert.Equal(Axis.Linear().WithGridLines(), lined)
+    Assert.NotEqual(Axis.linear, lined)
+    Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
+
+[<Fact>]
 let ``A tick format can be set and cleared`` () =
     let percent = Axis.linear |> Axis.withTickFormat (TickFormat.Percent 1)
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)
@@ -149,6 +156,8 @@ let ``Each function passes its arguments to the C# method in the right order`` (
     let bins = Bins.edges [| 0.; 2.; 4. |]
     let positive = Range<int>(1, 100)
 
+    let violins = ViolinOptions(Scale = ViolinScale.EqualWidth, Density = KernelDensityOptions(Lower = 0., Upper = 5.))
+
     for expected, actual in
         [
             Mark.Band(positions, lower, upper), Mark.band positions lower upper
@@ -170,6 +179,12 @@ let ``Each function passes its arguments to the C# method in the right order`` (
             Mark.BoxPlot(v, omit), Mark.boxPlotColumn omit v
             Mark.BoxPlot(keys, values), Mark.boxPlotBy keys values
             Mark.BoxPlot(k, v, omit), Mark.boxPlotByColumns omit k v
+            Mark.Violin values, Mark.violin values
+            Mark.Violin(values, violins), Mark.violinWith violins values
+            Mark.Violin(v, omit, violins), Mark.violinColumn violins omit v
+            Mark.Violin(keys, values), Mark.violinBy keys values
+            Mark.Violin(keys, values, violins), Mark.violinByWith violins keys values
+            Mark.Violin(k, v, omit, violins), Mark.violinByColumns violins omit k v
         ] do
         Assert.Equal(expected, actual)
 
@@ -183,6 +198,12 @@ let ``Each function passes its arguments to the C# method in the right order`` (
             Plots.BoxPlot(v, omit), Plots.boxPlotColumn omit v
             Plots.BoxPlot(keys, values), Plots.boxPlotBy keys values
             Plots.BoxPlot(k, v, omit), Plots.boxPlotByColumns omit k v
+            Plots.Violin values, Plots.violin values
+            Plots.Violin(values, violins), Plots.violinWith violins values
+            Plots.Violin(v, omit, violins), Plots.violinColumn violins omit v
+            Plots.Violin(keys, values), Plots.violinBy keys values
+            Plots.Violin(keys, values, violins), Plots.violinByWith violins keys values
+            Plots.Violin(k, v, omit, violins), Plots.violinByColumns violins omit k v
         ] do
         Assert.Equal(expected, actual)
 

@@ -112,7 +112,8 @@ p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
   noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
   variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
-  a calculation, such as the probability of at least one hit. Neither operation adds evidence.
+  a calculation, such as the probability of at least one hit. Neither operation adds evidence. Use
+  [`Calculate`][calculate] for a quantity that you think of after the fit.
 
 Run the [Globe sample in C# or F#][globe]. See the [F# version with predictions][fsharp-globe],
 [how to read the table][table] and the [checks against exact results][globe-tests].
@@ -251,6 +252,9 @@ Save `fit` directly if you only need draws and sampling information. Keep the mo
 To reproduce simulations, use the same model, settings, seeds, library version and platform. Group names and log
 likelihoods can reveal data. See [what a file holds][saved] before sharing a file.
 
+For a regression, `model.Compile().ToPredictor(fit, "name")` makes a [small file for predictions][small-file]. A program
+that loads it does not need this package, the model or the data.
+
 ## Compile Gaussian regression
 
 Suppose y is normal with standard deviation 1 and mean intercept + slope × x + offset. Each offset is known.
@@ -310,6 +314,50 @@ slope, giving −2 + 0 + 1 − 2 = −3. This gives the gradient [5, −3] of th
 A compiled model captures the graph as it stands. Adding another factor later leaves earlier compilations
 unchanged. For other models, check `target.Parameters` for the order and transformation of the coordinates
 (`Identity`, `Log`, `Logit` or `ScaledLogit`). For a `Mixed` block, use `TransformAt` for each column.
+
+## Estimate a probability and the dose that gives it
+
+With a straight line on the link scale, you can ask either how often a response occurs at a given dose or what dose
+gives a specified probability. For example, LD25 is the dose where the probability reaches 0.25. Use the same link for
+the observations and the target.
+
+| Link | Probability at predictor x | Predictor at probability 0.25 |
+| --- | --- | ---: |
+| Logit | `Functions.Logistic(x)` | −ln(3) |
+| Probit | `Functions.Phi(x)` | −0.6744897501960817 |
+| Complementary log-log | `Functions.InverseCloglog(x)` | ln(−ln(0.75)) |
+
+Here the intercept is the predictor at dose 2. Record both answers on each joint draw so that the intercept and
+slope stay paired.
+
+```csharp
+var dose = new Model();
+var center = dose.Parameter("center", new Normal(0, 1));
+var slope = dose.Parameter("slope", new Normal(0, 1));
+var p = Functions.InverseCloglog(center + slope * new double[] { -1, 0, 1 });
+dose.Observe("responses", new Binomial(p), Response.Binomial([2, 7, 15], 20));
+dose.Deterministic("p2", Functions.InverseCloglog(center));
+dose.Deterministic("ld25", 2 + (Math.Log(-Math.Log(0.75)) - center) / slope);
+var draws = dose.Sample(new NutsOptions(1065));
+var median = draws["ld25"].QuantilePrecision(0.5);
+```
+
+```fsharp
+let dose = Model()
+let center = dose.Parameter("center", Normal(0., 1.))
+let slope = dose.Parameter("slope", Normal(0., 1.))
+let p = Functions.InverseCloglog(center + slope * [| -1.; 0.; 1. |])
+dose.Observe("responses", Binomial(p), Response.Binomial([| 2; 7; 15 |], 20))
+dose.Deterministic("p2", Functions.InverseCloglog center) |> ignore
+dose.Deterministic("ld25", 2. + (log (-log 0.75) - center) / slope) |> ignore
+let draws = dose.Sample(NutsOptions 1065UL)
+let median = draws["ld25"].QuantilePrecision 0.5
+```
+
+A slope near zero can give a dose far outside the observed range. A zero slope makes the inverse undefined. If the
+calculation gives a nonfinite value, projection reports the variable, chain, draw and element. Keep the original chain
+order for `QuantilePrecision`. Check `median.Failure` before using `median.MonteCarloStandardError`, which is in dose
+units. To add a log probability directly, use `Functions.LogInverseCloglog` even where the probability rounds to zero.
 
 ## Fit hierarchical models
 
@@ -610,6 +658,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [predictions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md
 [updates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
 [saved]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md
+[small-file]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md#make-a-small-file-for-predictions
 [comparison]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md
 [held-out]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md
 [plans]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md
@@ -617,6 +666,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#read-a-summary-table
 [precision]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#check-the-precision-of-a-reported-statistic
 [new-rows]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#predict-at-new-rows
+[calculate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#calculate-another-quantity
 [checks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#check-each-observed-response
 [ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md#rank-several-models
 [new-group]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md#score-an-entire-new-group

@@ -74,6 +74,10 @@ module Axis =
     /// beside literal labels. Panels that share an axis must agree on any format they set.
     val withTickFormat: format: TickFormat -> axis: Axis -> Axis
 
+    /// Pass true to draw a faint line across the plot area at each tick, or false to hide the lines.
+    /// An axis has none by default. Panels that share an axis choose separately.
+    val withGridLines: show: bool -> axis: Axis -> Axis
+
     /// Makes an axis with one position per category.
     val category: Axis
 

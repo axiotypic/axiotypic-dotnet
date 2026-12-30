@@ -469,6 +469,13 @@ A format is a value of its own, so that panels can compare formats and other gui
 changes data, limits or summaries. Check the scale kind, literal labels and shared formats during preparation. Check
 the text during layout, because it depends on the culture and the visible ticks.
 
+## Grid lines
+
+Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of an axis across the plot area.
+Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
+shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
+difference is no conflict.
+
 ## UTC axes
 
 Select [a UTC axis](../plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis) with `Axis.Utc()` or `Axis.utc`.

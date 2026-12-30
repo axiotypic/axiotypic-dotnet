@@ -22,6 +22,7 @@ By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-
 the data range on a continuous axis. It leaves no space beyond an outermost baseline. Fixed limits and single values
 ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
 [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks) without changing the axis limits.
+It also has a [grid line](src/Axiotypic.Plot/README.md#draw-grid-lines) at each of those ticks.
 The [cumulative distribution](samples/Ecdf/) shows how to
 [write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels).
 
@@ -44,7 +45,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
-| `Residuals` | `residuals` | Signed errors against fitted values and a reference line at zero | [Text](test/Axiotypic.Plot.Tests/ExpectedText/residuals.txt) |
+| `Residuals` | `residuals` | Signed errors against fitted values, with a reference line at zero above the grid lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/residuals.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `GroupedBars` | `groupedBars` | Morning and evening orders side by side for each day | [Text](test/Axiotypic.Plot.Tests/ExpectedText/groupedBars.txt) |
 | `StackedBars` | `stackedBars` | Gains and losses at two warehouses | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stackedBars.txt) |
@@ -55,7 +56,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
 | `UtcAxis` | `utc` | A labeled tick at each forecast date in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
-| `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
+| `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units, with grid lines on both | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two solid reference lines in the color of the axes | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `BandWithAMissingBound` | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |

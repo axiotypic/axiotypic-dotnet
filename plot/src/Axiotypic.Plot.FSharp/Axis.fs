@@ -41,6 +41,8 @@ module Axis =
 
     let withTickFormat (format: TickFormat) (axis: Axis) : Axis = axis.WithTickFormat format
 
+    let withGridLines (show: bool) (axis: Axis) : Axis = axis.WithGridLines show
+
     let category: Axis = Axis.Category()
 
     let reverse (axis: Axis) : Axis = axis.Reverse()

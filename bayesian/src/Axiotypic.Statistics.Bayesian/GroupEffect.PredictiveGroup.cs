@@ -70,6 +70,6 @@ public sealed partial class GroupEffect
             combined[j] = new Expr(Operation.Concat, groups.Count, Effects[j], added, dimension: dimension);
         }
 
-        return new GroupEffect(Block, design, groups, Array.AsReadOnly(combined), _scales, _factor) { IsMapped = true };
+        return new GroupEffect(Block, design, groups, Array.AsReadOnly(combined), _standard, _scales, _factor) { IsMapped = true };
     }
 }
