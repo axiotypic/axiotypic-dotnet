@@ -433,12 +433,16 @@ public sealed class PrincipalComponentsTests
             AssertClose([rest - first[0] - first[1]], scores.AsSpan(0, 1), 0, relative: tolerance);
         }
 
-        // The components nearly cancel each other, and then the mean. One fused step gives what is left of the mean.
-        var distance = Math.ScaleB(1, 80);
-        var gap = Math.ScaleB(Math.Round(Math.ScaleB(-large * Math.Sqrt(2), -28)), 28);
-        var restored = Values(fitted.Reconstruct(Matrix([distance, gap - distance], 2)));
-        var left = Math.FusedMultiplyAdd(gap, second[0], large) + 1 + (distance * (first[0] - second[0]));
-        AssertClose([left], restored.AsSpan(0, 1), 0, relative: Math.ScaleB(1, -26));
+        // The components nearly cancel each other, and then the mean. One fused step gives what is left of the mean. In the
+        // second case, neither step alone loses half of the digits.
+        foreach (var (exponent, share) in new[] { (80, 0), (73, Math.ScaleB(1, -20)) })
+        {
+            var distance = Math.ScaleB(1, exponent);
+            var gap = Math.ScaleB(Math.Round(Math.ScaleB(-large * Math.Sqrt(2) * (1 - share), 52 - exponent)), exponent - 52);
+            var restored = Values(fitted.Reconstruct(Matrix([distance, gap - distance], 2)));
+            var left = Math.FusedMultiplyAdd(gap, second[0], large) + 1 + (distance * (first[0] - second[0]));
+            AssertClose([left], restored.AsSpan(0, 1), 0, relative: Math.ScaleB(1, -26));
+        }
     }
 
     // The axis is 1 and the mean is distance + 1, which rounds to the distance. Adding the mean leaves only the 1.
