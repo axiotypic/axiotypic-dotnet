@@ -40,7 +40,9 @@ internal static class ColumnTypes
         Value<DateTime>(ArrowTypeId.Timestamp, TemporalValues.ReadTime, TemporalValues.Times);
     }
 
-    private static string ReadText(IArrowArray array, int index) => ((StringArray)array).GetString(index, ArrowFrame.Utf8);
+    private static string ReadText(IArrowArray array, int index) => array is LargeStringArray large
+        ? large.GetString(index, ArrowFrame.Utf8)
+        : ((StringArray)array).GetString(index, ArrowFrame.Utf8);
 
     private static void Integer<T>(ArrowTypeId id, Func<ValueWriter<T>> writer, Func<IArrowArray, int, T>? read = null)
         where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
@@ -91,7 +93,13 @@ internal static class ColumnTypes
     internal static ColumnCodec For(Field field)
     {
         var type = field.DataType is DictionaryType dictionary ? dictionary.ValueType : field.DataType;
-        var id = type.TypeId == ArrowTypeId.Date64 ? ArrowTypeId.Date32 : type.TypeId;
+        // The reader accepts a second form of these two types. The writer never uses it.
+        var id = type.TypeId switch
+        {
+            ArrowTypeId.Date64 => ArrowTypeId.Date32,
+            ArrowTypeId.LargeString => ArrowTypeId.String,
+            _ => type.TypeId,
+        };
         var tag = field.Metadata?.GetValueOrDefault(ArrowFrame.TypeKey);
         ColumnCodec? codec;
         if (tag is not null)

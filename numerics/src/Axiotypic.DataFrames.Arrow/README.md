@@ -80,13 +80,13 @@ plain floating-point and string columns.
 | Signed and unsigned integers | Same width and sign, 8 to 64 bits | The largest value is reserved for NA in a nullable integer. For example, a nullable byte cannot store 255. Use a wider integer in the source or mark a field without gaps as nonnullable. |
 | Half, float, double | Same width | The writer turns NaN into null. The reader rejects a present NaN because the frame would treat it as missing. |
 | bool | Boolean | A null requires a nullable field. |
-| string, char | UTF-8 | A character must fit one UTF-16 code unit. |
+| string, char | UTF-8 | A character must fit one UTF-16 code unit. The reader also accepts `large_string`, which pandas 3 writes by default. The writer always uses `string`. |
 | decimal | decimal128 | The writer uses a common scale. Values must fit 38 digits together. The reader requires an exact .NET decimal, with no rounding. Trailing zeros can change. |
 | DateOnly | date32 | The reader also accepts date64 with whole days. |
 | DateTime | Timestamp without a zone or in UTC | All present values must have the same kind. Local time is unsupported. |
 | DateTimeOffset | Timestamp in UTC or with a fixed offset | One offset per column. Named zones with time rules cannot be represented. |
 | DateTime64 | UTC timestamp in milliseconds | The adapter keeps the series type in field metadata. |
-| Categories | Dictionary | The levels, including unused levels, and the ordered flag must stay the same across batches. Custom comparisons, null levels and duplicate levels are unsupported. |
+| Categories | Dictionary | Text levels can be `string` or `large_string`. The levels, including unused levels, and the ordered flag must stay the same across batches. Custom comparisons, null levels and duplicate levels are unsupported. |
 
 For timestamps from other tools, a zone gives a `DateTimeOffset` and no zone gives an unspecified `DateTime`.
 Seconds, milliseconds, microseconds and nanoseconds must fit whole 100 ns ticks in the .NET date range. The writer
