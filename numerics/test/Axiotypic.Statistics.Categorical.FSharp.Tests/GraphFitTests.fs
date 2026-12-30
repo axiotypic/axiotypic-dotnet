@@ -64,6 +64,23 @@ let ``hierarchical and graph searches leave the one associated pair`` () =
     Assert.False(Selection.Stepwise(family, SearchDirection.Backward, limited).Complete)
 
 [<Fact>]
+let ``term tests accept fit controls and positional cancellation tokens`` () =
+    let family = CandidateSet.Create(main, largest)
+    let pairs = family.AllOfOrder(2)
+    let term = Generator.Of(a, b)
+    let token = TestContext.Current.CancellationToken
+    let statistic = NestedStatistic.LikelihoodRatio
+    let coding = CodingOptions.Treatment.With(c, Coding.Treatment(1))
+    let options = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Coding = coding)
+    let expected = Selection.Marginal(largest, term, statistic, token)
+    let marginal = Selection.Marginal(largest, term, options = options, cancellationToken = token)
+    let partial = Selection.Partial(pairs, term, options = options, cancellationToken = token)
+    let order = Selection.TestOrder(family, 2, options = options, cancellationToken = token)
+    Assert.Equal(expected.Statistic, marginal.Statistic, 1e-9)
+    Assert.Equal(Selection.Partial(pairs, term, statistic, token).Statistic, partial.Statistic, 1e-9)
+    Assert.Equal(Selection.TestOrder(family, 2, statistic, token).Statistic, order.Statistic, 1e-9)
+
+[<Fact>]
 let ``a boundary estimate requires a certificate and a separate result`` () =
     let zero = CountTable.Create([| a; b |], [| 0L; 2L; 3L; 4L |])
     let spec = LogLinearSpec.Create(zero, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.Poisson)

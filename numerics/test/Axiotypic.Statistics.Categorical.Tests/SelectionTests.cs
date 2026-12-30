@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
 
@@ -45,6 +46,72 @@ public sealed class SelectionTests
             var first = Assert.Single(changes);
             Assert.Equal(8 * (18 * Math.Log(1.8) + 2 * Math.Log(0.2)), first.Test!.Value.Statistic, 1e-8);
             Assert.Equal(1, first.Test.Value.DegreesOfFreedom);
+        }
+    }
+
+    [Fact]
+    public void C23UnderflowDoesNotChangeThePathWhenAxesAreReordered()
+    {
+        var original = Family([7200, 200, 1800, 800, 800, 1800, 200, 7200]);
+        var axes = original.Largest.Table.Axes;
+        var reordered = original.Largest.Table.Reorder(axes[2], axes[0], axes[1]);
+        var other = CandidateSet.Create(
+            LogLinearSpec.Create(reordered, GeneratorSet.Maximal([.. axes.Select(axis => Generator.Of(axis))]), SamplingPlan.FixedTotal),
+            LogLinearSpec.Create(reordered, GeneratorSet.Maximal(Generator.Of([.. axes])), SamplingPlan.FixedTotal));
+        foreach (var family in new[] { original, other })
+        {
+            var trace = Selection.Stepwise(family, SearchDirection.Forward, cancellationToken: Token);
+            Assert.True(trace.Complete, trace.StoppingReason);
+            // The three one-df statistics are 4803.61 (AB), 14722.57 (AC) and 7709.79 (BC).
+            var pairs = trace.Moves.Where(move => move.Parent == -1 && move.Test.HasValue).ToArray();
+            Assert.Equal(3, pairs.Length);
+            Assert.All(pairs, move => Assert.Equal(0, move.Test!.Value.PValue));
+            var path = trace.Moves.Where(move => move.Accepted)
+                .Select(move => string.Concat(move.Term.Axes.Select(axis => axis.Name).Order(StringComparer.Ordinal)));
+            Assert.Equal(["AC", "BC"], path);
+        }
+    }
+
+    [Fact]
+    public void C22MarginalResolvesEquivalentFixedAxes()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [1, 2, 3, 4]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedBy(a));
+        var term = Generator.Of(Axis("A"), b);
+        var expected = Selection.Partial(spec, term, cancellationToken: Token);
+        var actual = Selection.Marginal(spec, term, cancellationToken: Token);
+        Assert.Equal(expected.Statistic, actual.Statistic, 1e-12);
+        Assert.Throws<ArgumentException>(() => Selection.Marginal(spec, Generator.Of(b), cancellationToken: Token));
+    }
+
+    [Fact]
+    public void C22TermTestsIdentifyTheSupportLimit()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var c = TableAxis.Create<int>("C", [.. Enumerable.Range(0, 65)]);
+        var counts = Enumerable.Repeat(10L, 260).ToArray();
+        counts[0] = 0;
+        var table = CountTable.Create([a, b, c], counts);
+        var term = Generator.Of(a, b);
+        var lower = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
+        var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(term), SamplingPlan.FixedTotal);
+        var family = CandidateSet.Create(lower, upper);
+        var failure = Assert.Throws<InvalidOperationException>(() => Selection.Partial(upper, term, cancellationToken: Token));
+        Assert.Contains("MaxCells", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("256", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("260", failure.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => Selection.TestOrder(family, 2, cancellationToken: Token));
+        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend, Support = new SupportOptions { MaxCells = 260 } };
+        // Collapsing C leaves the 2 × 2 table [640, 650, 650, 650].
+        var partial = Selection.Partial(upper, term, options: options, cancellationToken: Token);
+        var order = Selection.TestOrder(family, 2, options: options, cancellationToken: Token);
+        foreach (var test in new[] { partial, order })
+        {
+            Assert.Equal(1, test.DegreesOfFreedom);
+            Assert.Equal(0.03891002171, test.Statistic, 1e-9);
         }
     }
 
@@ -204,6 +271,41 @@ public sealed class SelectionTests
                 .Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
             Assert.Equal(["AO AR", "AO OR", "AO OS"], minimal);
         }
+    }
+
+    [Fact]
+    public void C24AnUnresolvedDeletionDoesNotProveMinimality()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [6, 66, 6, 129]);
+        var lower = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
+        var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedTotal);
+        var family = CandidateSet.Create(lower, upper);
+        SearchTrace Run(int iterations) => Selection.Aitkin(family, new Dictionary<int, double> { [2] = 2 },
+            new SelectionOptions { FitOptions = new LogLinearOptions { Counts = new CountFitOptions { MaxIterations = iterations } } }, Token);
+        var limited = Run(7);
+        Assert.False(limited.Complete);
+        Assert.Contains("NotConverged", Assert.Single(limited.Moves).Reason, StringComparison.Ordinal);
+        Assert.Empty(limited.Models);
+        var complete = Run(8);
+        Assert.True(complete.Complete, complete.StoppingReason);
+        Assert.Equal(1.242135, Assert.Single(complete.Models).Deviance, 1e-6);
+    }
+
+    [Fact]
+    public void C24TinyUpperTailsStayFiniteWithAndWithoutCorrection()
+    {
+        var a = Axis("A");
+        var b = TableAxis.Create<int>("B", [0, 1, 2]);
+        var table = CountTable.Create([a, b], [1, 1, 1, 1, 1, 1]);
+        TableFit Fit(GeneratorSet terms) => Assert.IsType<TableFitResult.Regular>(
+            LogLinear.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))).Fit;
+        var lower = Fit(GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)));
+        var upper = Fit(GeneratorSet.Maximal(Generator.Of(a, b)));
+        // The upper tail for two degrees of freedom is exp(−x/2).
+        foreach (var size in new[] { 1, 2, 1000 })
+            Assert.Equal(-2 * Math.Log(size * 1e-20), Selection.AitkinCutoff(lower, upper, 1e-20, size), 1e-10);
     }
 
     [Fact]

@@ -3,13 +3,15 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>Fits positive means to products of design columns with counts (Christensen, §10.5.2).</summary>
 /// <remarks>https://doi.org/10.1007/978-3-031-69038-9. Each step adds a multiple of a column to the
-/// log means, starting from the supplied offsets. A failed iteration does not prove infeasibility.</remarks>
+/// log means. For extreme offsets the starting point removes the part in the design's column space.
+/// A failed iteration does not prove infeasibility.</remarks>
 public static class MatrixIpf
 {
     /// <summary>Cycles through indicator columns by multiplying selected means by the target over the fitted sum.</summary>
@@ -65,9 +67,15 @@ public static class MatrixIpf
                 return Fail(targets[j] == 0 ? MarginFitError.EmptySlice : MarginFitError.ImpossibleTotal);
         }
 
+        // Xᵀn must satisfy the same column dependencies as every row of X, independently of the
+        // requested stopping tolerance. Numerical rank alone cannot prove infeasibility.
+        var basis = DesignRank.Find(design);
+        if (basis.Rank < width && !basis.IsEstimable(Contrast.Linear(design.Schema, problem.Targets)))
+            return Fail(MarginFitError.NotConverged);
+
         // As in MarginModel, bound the perturbation that removes the remaining score errors. A tiny mean
         // can otherwise pass the stopping test while the iterates converge to a boundary.
-        var rank = DesignRank.Find(design).IndependentColumns;
+        var rank = basis.IndependentColumns;
         var minSingular = double.PositiveInfinity;
         if (rank.Count != 0)
         {
@@ -83,6 +91,19 @@ public static class MatrixIpf
         }
 
         var logs = problem.Offset is null ? new double[rows] : problem.Offset.Values.ToArray();
+        if (Math.Abs(TensorPrimitives.MaxMagnitude<double>(logs)) > Math.Log(double.MaxValue))
+        {
+            // A huge offset can absorb a whole coordinate update by rounding. Remove the part
+            // in the design in extended precision before any log means are updated.
+            var data = new WlsRows(logs, new double[rows], [.. Enumerable.Repeat(1.0, rows)], WlsReference.Functions, rows, null);
+            var projection = WeightedLeastSquares.Create(design, [.. rank.Select(column => column.Index)], data, null, token);
+            // An orthogonal residual cannot be longer than any possible vector of finite log means.
+            var maxLength = -Math.Log(double.Epsilon) * Math.Sqrt(rows);
+            if (projection is null || !(TensorPrimitives.Norm<double>(projection.Residuals) <= maxLength))
+                return Fail(MarginFitError.NotConverged);
+            logs = projection.Residuals;
+        }
+
         var means = new double[rows];
         while (sweeps < options.MaxSweeps)
         {

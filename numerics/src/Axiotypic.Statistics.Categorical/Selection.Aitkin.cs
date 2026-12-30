@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Categorical;
@@ -21,11 +22,14 @@ public static partial class Selection
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(familySize);
         var test = TableComparison.Nested(lower, upper, NestedStatistic.LikelihoodRatio);
         var distribution = new ChiSquaredDistribution(test.DegreesOfFreedom);
+        if (familySize == 1)
+            return upper.Deviance + distribution.UpperQuantile(probability);
+
         // Evaluate the smaller tail directly. The other tail can round to one.
-        var logLower = familySize * double.LogP1(-probability);
+        var logLower = familySize * GammaFunctions.LogOnePlus(-probability);
         var increment = logLower < Math.Log(0.5)
             ? distribution.Quantile(Math.Exp(logLower))
-            : distribution.UpperQuantile(-double.ExpM1(logLower));
+            : distribution.UpperQuantile(GammaFunctions.OneMinusExpNegative(-logLower));
         return upper.Deviance + increment;
     }
 
@@ -82,7 +86,7 @@ public static partial class Selection
             while (queue.TryDequeue(out var branch))
             {
                 var (mask, current, parent) = branch;
-                var reduced = false;
+                var minimal = true;
                 foreach (var i in orders[order])
                 {
                     var bit = CandidateSet.Bit(i);
@@ -108,12 +112,17 @@ public static partial class Selection
                     var test = fit is null ? null : search.Compare(fit, current, out reason);
                     move = move with { Criterion = fit?.Deviance, Test = test };
                     if (fit is null)
+                    {
+                        // A failed fit leaves the deletion undecided. Only verified leaves
+                        // can pass to the next order or appear in the result.
+                        minimal = false;
                         move = move with { Reason = reason };
+                    }
                     else if (fit.Deviance > cutoff)
                         move = move with { Reason = "Deviance exceeds the order cutoff." };
                     else
                     {
-                        reduced = true;
+                        minimal = false;
                         if (visited.Add(next))
                         {
                             queue.Enqueue((next, fit, search.Moves.Count));
@@ -129,7 +138,7 @@ public static partial class Selection
                     search.Moves.Add(move);
                 }
 
-                if (!reduced)
+                if (minimal)
                     frontier.Add(branch);
             }
         }

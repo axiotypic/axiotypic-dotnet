@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using Axiotypic.Numerics;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
@@ -12,6 +14,8 @@ namespace Axiotypic.Statistics.Categorical;
 /// <remarks>https://doi.org/10.1007/978-3-031-69038-9. Search probabilities do not account for model selection.</remarks>
 public static partial class Selection
 {
+    private static readonly LogLinearOptions DefaultTestOptions = new() { Boundary = BoundaryPolicy.Extend };
+
     /// <summary>Tests a prespecified linear hypothesis last, keeping every other free direction in the full fit.</summary>
     public static WaldTestResult TestLast(TableFit fit, LinearHypothesis hypothesis, CancellationToken cancellationToken = default) =>
         SamplingInference.From(fit, cancellationToken).WaldTest(hypothesis);
@@ -19,11 +23,19 @@ public static partial class Selection
     /// <summary>Tests a maximal term after adjusting for the other terms of the full model.</summary>
     /// <exception cref="ArgumentException">The term cannot be removed, or the comparison is aliased or ineligible.</exception>
     /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
-    public static ChiSquaredTestResult Partial(LogLinearSpec full, Generator term, NestedStatistic statistic = NestedStatistic.LikelihoodRatio,
+    public static ChiSquaredTestResult Partial(LogLinearSpec full, Generator term, NestedStatistic statistic,
+        CancellationToken cancellationToken) => Partial(full, term, statistic, DefaultTestOptions, cancellationToken);
+
+    /// <summary>Tests a maximal term using the supplied fit and support controls for both models.</summary>
+    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryPolicy.Extend"/>.</remarks>
+    /// <exception cref="ArgumentException">The term cannot be removed, the controls are invalid or the comparison is ineligible.</exception>
+    /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
+    public static ChiSquaredTestResult Partial(LogLinearSpec full, Generator term,
+        NestedStatistic statistic = NestedStatistic.LikelihoodRatio, LogLinearOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(full);
-        return Compare(full.Reduce(term), full, statistic, cancellationToken);
+        return Compare(full.Reduce(term), full, options ?? DefaultTestOptions, statistic, cancellationToken);
     }
 
     /// <summary>Tests the highest interaction in a margin against its proper subsets.</summary>
@@ -31,40 +43,94 @@ public static partial class Selection
     /// would need to be marginalized, or the comparison is ineligible.</exception>
     /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
     public static ChiSquaredTestResult Marginal(LogLinearSpec experiment, Generator term,
-        NestedStatistic statistic = NestedStatistic.LikelihoodRatio, CancellationToken cancellationToken = default)
+        NestedStatistic statistic, CancellationToken cancellationToken) =>
+        Marginal(experiment, term, statistic, DefaultTestOptions, cancellationToken);
+
+    /// <summary>Tests an interaction in its margin using the supplied fit and support controls.</summary>
+    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryPolicy.Extend"/>.
+    /// Coding choices refer to the full experiment. Only choices for axes in the margin apply.</remarks>
+    /// <exception cref="ArgumentException">The margin omits a conditioning axis, the experiment has an offset,
+    /// the controls are invalid or the comparison is ineligible.</exception>
+    /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
+    public static ChiSquaredTestResult Marginal(LogLinearSpec experiment, Generator term,
+        NestedStatistic statistic = NestedStatistic.LikelihoodRatio, LogLinearOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(experiment);
         ArgumentNullException.ThrowIfNull(term);
-        if (experiment.Offset is not null || !experiment.Sample.FixedAxes.All(term.Axes.Contains))
-            throw new ArgumentException("Supply a margin without offsets that retains all fixed axes.", nameof(experiment));
+        options ??= DefaultTestOptions;
+        if (experiment.Offset is not null)
+            throw new ArgumentException("Supply a margin without offsets.", nameof(experiment));
         var table = experiment.Table.Project([.. term.Axes]);
+        if (!experiment.Sample.FixedAxes.All(table.Axes.Contains))
+            throw new ArgumentException("The margin must retain all fixed axes.", nameof(experiment));
+        options.Validate();
+        options.Coding.Bind(experiment.Table, nameof(options));
         var full = LogLinearSpec.Create(table, GeneratorSet.Maximal(term), TableModels.Plan(experiment.Sample),
             maxTerms: experiment.MaxTerms, maxColumns: experiment.MaxColumns);
-        return Partial(full, term, statistic, cancellationToken);
+        return Partial(full, term, statistic, options with { Coding = options.Coding.ForMargin(table) }, cancellationToken);
     }
 
     /// <summary>Tests all optional interactions of a given order together after all smaller terms.</summary>
     /// <exception cref="ArgumentException">The order is not positive or does not add estimable terms.</exception>
     /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
     public static ChiSquaredTestResult TestOrder(CandidateSet candidates, int order,
-        NestedStatistic statistic = NestedStatistic.LikelihoodRatio, CancellationToken cancellationToken = default)
+        NestedStatistic statistic, CancellationToken cancellationToken) =>
+        TestOrder(candidates, order, statistic, DefaultTestOptions, cancellationToken);
+
+    /// <summary>Tests all optional terms of one order using the supplied fit and support controls.</summary>
+    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryPolicy.Extend"/>.</remarks>
+    /// <exception cref="ArgumentException">The order is not positive, does not add estimable terms or the controls are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
+    public static ChiSquaredTestResult TestOrder(CandidateSet candidates, int order,
+        NestedStatistic statistic = NestedStatistic.LikelihoodRatio, LogLinearOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(order);
-        return Compare(candidates.AllOfOrder(order - 1), candidates.AllOfOrder(order), statistic, cancellationToken);
+        return Compare(candidates.AllOfOrder(order - 1), candidates.AllOfOrder(order), options ?? DefaultTestOptions,
+            statistic, cancellationToken);
     }
 
-    private static ChiSquaredTestResult Compare(LogLinearSpec small, LogLinearSpec large, NestedStatistic statistic, CancellationToken token)
+    private static ChiSquaredTestResult Compare(LogLinearSpec small, LogLinearSpec large, LogLinearOptions options,
+        NestedStatistic statistic, CancellationToken token)
     {
-        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
         TableFit Fit(LogLinearSpec spec) => LogLinear.Fit(spec, options, token) switch
         {
             TableFitResult.Regular result => result.Fit,
             TableFitResult.Extended => throw new InvalidOperationException("A boundary fit has no ordinary test."),
-            TableFitResult.Failure failure => throw new InvalidOperationException($"Fit failed ({failure.Error}).")
+            TableFitResult.Failure failure => throw new InvalidOperationException(FailureMessage(failure))
         };
 
         return TableComparison.Nested(Fit(small), Fit(large), statistic);
+    }
+
+    internal static string FailureMessage(TableFitResult.Failure failure)
+    {
+        var message = $"Fit failed ({failure.Error}).";
+        if (failure.SupportFailure is not { } support)
+            return message;
+        var limit = support.Error switch
+        {
+            SupportError.CellLimit => nameof(SupportOptions.MaxCells),
+            SupportError.ConstraintLimit => nameof(SupportOptions.MaxConstraints),
+            SupportError.PivotLimit => nameof(SupportOptions.MaxPivots),
+            SupportError.WorkspaceLimit => nameof(SupportOptions.MaxWorkspaceBytes),
+            _ => null
+        };
+        return limit is null ? $"{message} {support.Error}."
+            : $"{message} The support search needs {support.Requested}, exceeding {limit} of {support.Limit} ({support.Error}).";
+    }
+
+    // Once the chi-square tail underflows, rank by its logarithm. For a = df/2 and z = x/2,
+    // the upper incomplete gamma fraction gives survival / density = x times the fraction.
+    private static double LogProbability(ChiSquaredTestResult test)
+    {
+        if (!double.IsFinite(test.Statistic) || (test.PValue != 0 && !double.IsSubnormal(test.PValue)))
+            return Math.Log(test.PValue);
+        var x = test.Statistic;
+        var distribution = new ChiSquaredDistribution(test.DegreesOfFreedom);
+        return distribution.LogDensity(x) + Math.Log(x * GammaFunctions.Fraction(test.DegreesOfFreedom / 2.0, x / 2));
     }
 
     /// <summary>Starts at a specified hierarchy, by default the required terms for additions or the largest model for removal.</summary>
@@ -166,10 +232,11 @@ public static partial class Selection
                 }
 
                 var delta = (fit.Deviance - current.Deviance) / dispersion + 2.0 * (fit.Rank - current.Rank);
-                var probability = test.Value.PValue;
                 var byTest = options.Rule == SelectionRule.Significance;
-                var score = byTest ? (add ? probability : -probability) : delta;
-                var eligible = byTest ? (add ? probability <= options.Entry : probability > options.Removal) : delta < 0;
+                var logProbability = byTest ? LogProbability(test.Value) : 0;
+                var score = byTest ? (add ? logProbability : -logProbability) : delta;
+                var eligible = byTest ? (add ? logProbability <= Math.Log(options.Entry) : logProbability > Math.Log(options.Removal))
+                    : delta < 0;
                 move = move with
                 {
                     Test = test,

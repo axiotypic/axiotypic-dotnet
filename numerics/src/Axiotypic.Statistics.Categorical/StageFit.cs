@@ -30,16 +30,21 @@ public sealed class StageFit
     public int? DegreesOfFreedom => Rejection is null ? Stages.Sum(stage => stage.DegreesOfFreedom) : null;
 
     /// <summary>Fits each stage and multiplies its conditional probabilities into the preceding joint distribution.</summary>
-    /// <remarks>The fit controls and workspace limit apply separately to each stage. No causal interpretation is assumed.</remarks>
+    /// <remarks>The fit controls and workspace limit apply separately to each stage. Coding choices refer to the final
+    /// table and apply from the first stage that contains each axis. No causal interpretation is assumed.</remarks>
     public static StageFit Combine(RecursiveSpec spec, LogLinearOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(spec);
         options ??= new();
+        cancellationToken.ThrowIfCancellationRequested();
+        options.Validate();
+        options.Coding.Bind(spec.Stages[^1].Table, nameof(options));
         var fits = ImmutableArray.CreateBuilder<TableFit>();
         double[] joint = [];
         foreach (var stage in spec.Stages)
         {
-            var result = LogLinear.Fit(stage, options, cancellationToken);
+            var coding = options.Coding.ForMargin(stage.Table);
+            var result = LogLinear.Fit(stage, options with { Coding = coding }, cancellationToken);
             if (result is not TableFitResult.Regular regular)
                 return new StageFit(fits.ToImmutable(), [], result);
             var table = stage.Table;

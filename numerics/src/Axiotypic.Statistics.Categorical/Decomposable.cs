@@ -27,7 +27,8 @@ public sealed class Decomposable
 
     /// <summary>Multiplies clique totals and divides by separator totals, once per occurrence.</summary>
     /// <remarks>The active support must equal the join of its clique projections. A varying log offset must belong to the
-    /// model column space to relative tolerance 10⁻¹⁰. The offset check uses a dense design subject to the workspace limit.</remarks>
+    /// model column space to relative tolerance 10⁻¹⁰ after removing a common shift. The offset check uses a dense
+    /// design subject to the workspace limit.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The budget is nonpositive or the graph exceeds its search limits.</exception>
     public static Decomposable Fit(LogLinearSpec spec, long maxWorkspaceBytes = LogLinearOptions.DefaultMaxWorkspaceBytes,
         CancellationToken cancellationToken = default)
@@ -52,6 +53,8 @@ public sealed class Decomposable
                 return Reject($"The offset check exceeds the workspace limit of {maxWorkspaceBytes} bytes.");
             var basis = new TableBasis(spec.Compile(), DesignRank.DefaultTolerance, cancellationToken);
             var vector = basis.Design.Offsets.ToArray();
+            // The intercept absorbs any common shift. It must not inflate the tolerance.
+            TensorPrimitives.Subtract<double>(vector, vector[0], vector);
             var scale = TensorPrimitives.Norm<double>(vector);
             if (!double.IsFinite(scale) || !(ColumnSpace.PartOutside(ColumnSpace.Orthonormal(basis.Matrix), vector)
                 <= ColumnSpace.LargestPartOutside * scale))
@@ -78,7 +81,11 @@ public sealed class Decomposable
         }
 
         foreach (var cell in spec.Sample.ActiveCells)
+        {
             logs[cell] = Math.Exp(logs[cell]);
+            if (logs[cell] == 0 || !double.IsFinite(logs[cell]))
+                return Reject("An active fitted count is outside the range of positive finite doubles.");
+        }
         return new Decomposable(graph, null, logs);
 
         bool Accumulate(IReadOnlyList<TableAxis> axes, int exponent)

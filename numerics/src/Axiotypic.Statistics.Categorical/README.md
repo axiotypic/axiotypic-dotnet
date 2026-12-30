@@ -164,6 +164,12 @@ var lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
 var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal);
 var family = CandidateSet.Create(lower, upper);
 var chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+var controls = new LogLinearOptions
+{
+    Boundary = BoundaryPolicy.Extend,
+    Support = new SupportOptions { MaxCells = 512 }
+};
+var pairs = Selection.TestOrder(family, 2, options: controls);
 var path = Selection.Stepwise(family, SearchDirection.Forward);
 if (path.Complete)
 {
@@ -178,6 +184,8 @@ let lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
 let upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal)
 let family = CandidateSet.Create(lower, upper)
 let chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+let controls = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Support = SupportOptions(MaxCells = 512))
+let pairs = Selection.TestOrder(family, 2, options = controls)
 let path = Selection.Stepwise(family, SearchDirection.Forward)
 
 if path.Complete then
@@ -190,9 +198,12 @@ An empty separator divides by the grand total. The active support and the offset
 For a sequence of conditional models use `RecursiveSpec.Create` with the first block and each larger table in order.
 Each later model fixes all preceding axes and adds a joint response block. Its denominators must match the preceding
 table. `StageFit.Combine` returns each contribution to the deviance and the joint probabilities in final table order.
+Choose reference levels on the final table. Each choice takes effect when its axis first appears.
 
 - `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
-  `TestOrder` tests the optional terms of an order together. `TestLast` takes an explicit linear hypothesis.
+  `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
+  By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
+  the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
 - `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
   the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
 - `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
@@ -213,8 +224,9 @@ certificate can produce `TableFitResult.Extended`. Its fit keeps the original su
 two ranks. Use `TableDiagnostics.FromExtended` for residuals. Ordinary tests are unavailable.
 
 With only a design and its observed column totals, use `SufficientStatistics.Create` and `MatrixIpf.Fit` for
-indicator columns or `MatrixIpf.FitCoordinates` for signed scores. Both start from the log offsets and check the
-totals after each sweep. These inputs alone cannot give residuals.
+indicator columns or `MatrixIpf.FitCoordinates` for signed scores. Both check that the targets satisfy the design's
+column dependencies before iterating. For extreme log offsets they first remove the component explained by the
+design. Both check the totals after each sweep. These inputs alone cannot give residuals.
 
 ## Covariance under the sampling plan
 

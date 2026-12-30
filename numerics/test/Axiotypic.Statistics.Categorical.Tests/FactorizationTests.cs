@@ -40,6 +40,58 @@ public sealed class FactorizationTests
     }
 
     [Fact]
+    public void C20ACommonOffsetCannotHideAnInteraction()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [10, 10, 10, 10]);
+        var terms = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b));
+        foreach (var shift in new[] { 0.0, 1e10 })
+        {
+            var offset = Offset.Fixed(new[] { shift + 1, shift, shift, shift });
+            var fit = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal, offset), cancellationToken: Token);
+            Assert.Contains("offset", fit.Ineligibility, StringComparison.Ordinal);
+            Assert.True(fit.FittedCounts.IsEmpty);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void C20AnActiveMeanCannotUnderflowToZero()
+    {
+        var axes = Enumerable.Range(0, 19).Select(i => Axis($"A{i}")).ToArray();
+        var counts = new long[1 << axes.Length];
+        counts[0] = 2_000_000_000_000_000_000;
+        counts[^1] = 1;
+        var table = CountTable.Create(axes, counts);
+        var terms = GeneratorSet.Maximal([.. axes.Select(axis => Generator.Of(axis))]);
+        // The last cell has fitted count 1 / total^18, below the smallest positive double.
+        var fit = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal), cancellationToken: Token);
+        Assert.NotNull(fit.Ineligibility);
+        Assert.True(fit.FittedCounts.IsEmpty);
+    }
+
+    [Fact]
+    public void C21AReferenceForALaterResponseAppliesWhenItEnters()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [1, 2, 3, 4]);
+        var first = LogLinearSpec.Create(table.Project(a), GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.FixedTotal);
+        var last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedBy(a));
+        var spec = RecursiveSpec.Create(first, last);
+        var options = new LogLinearOptions { Coding = CodingOptions.Sum.With(b, Coding.Treatment(1)) };
+        var joint = StageFit.Combine(spec, options, Token);
+        Assert.Null(joint.Rejection);
+        Assert.Null(Assert.Single(joint.Stages[0].Basis.Design.Coding).ReferenceIndex);
+        Assert.Equal(1, joint.Stages[1].Basis.Design.Coding[1].ReferenceIndex);
+        for (var i = 0; i < 4; i++)
+            Assert.Equal((i + 1) / 10.0, joint.JointProbabilities[i], 1e-10);
+        var bad = options with { Coding = options.Coding.With(Axis("C"), Coding.Treatment(1)) };
+        Assert.Throws<ArgumentException>(() => StageFit.Combine(spec, bad, Token));
+    }
+
+    [Fact]
     public void C21ThreeResponseBlocksGiveTheJointLikelihoodInOriginalOrder()
     {
         var m = Axis("M");
@@ -131,6 +183,45 @@ public sealed class FactorizationTests
             Assert.Equal((double)table.Counts[i], fit.FittedCounts[i], 1e-9);
         var limited = options with { Support = new SupportOptions { MaxCells = 7 } };
         Assert.Equal(SupportError.CellLimit, Assert.IsType<TableFitResult.Failure>(LogLinear.Fit(spec, limited, Token)).SupportFailure!.Error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void C35AnIterationToleranceCannotReconcileContradictoryTotals(bool coordinate)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("x", [1, 1]).Build();
+        const double Total = 2_000_000_000_000;
+        var statistics = SufficientStatistics.Create(design, [Total, Total + 1]);
+        var fit = coordinate ? MatrixIpf.FitCoordinates(statistics, cancellationToken: Token)
+            : MatrixIpf.Fit(statistics, cancellationToken: Token);
+        Assert.NotNull(fit.Error);
+        Assert.True(fit.FittedCounts.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void C35ALargeOffsetInTheDesignCannotChangeTheOddsRatio(bool coordinate)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("B", [0, 1, 0, 1])
+            .Continuous<int>("A", [0, 0, 1, 1]).Build();
+        var offset = Offset.Fixed(new[] { 1e17, 1e17, 0, 0 });
+        var statistics = SufficientStatistics.Create(design, [8, 4, 4], offset);
+        var fit = coordinate ? MatrixIpf.FitCoordinates(statistics, cancellationToken: Token)
+            : MatrixIpf.Fit(statistics, cancellationToken: Token);
+        Assert.Null(fit.Error);
+        // The offset is a multiple of 1 − A. Both margins split evenly and the odds ratio is one.
+        Assert.All(fit.FittedCounts.ToArray(), mean => Assert.Equal(2.0, mean, 1e-10));
+
+        // A component outside the design still contributes its odds ratio of four.
+        var changed = Offset.Fixed(new[] { 1e17, 1e17, 0, Math.Log(4) });
+        var interaction = SufficientStatistics.Create(design, [8, 4, 4], changed);
+        var adjusted = coordinate ? MatrixIpf.FitCoordinates(interaction, cancellationToken: Token)
+            : MatrixIpf.Fit(interaction, cancellationToken: Token);
+        Assert.Null(adjusted.Error);
+        for (var i = 0; i < 4; i++)
+            Assert.Equal(i is 0 or 3 ? 8.0 / 3 : 4.0 / 3, adjusted.FittedCounts[i], 1e-10);
     }
 
     [Theory]
