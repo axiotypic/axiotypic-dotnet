@@ -94,6 +94,22 @@ The test of a single fit checks that the error is within the bound that the fit 
 The script also writes how much the log loss of a row changes when its scores move, for moves of very different sizes.
 The solver needs these changes to more digits than the difference of two rounded values would have.
 
+## Several classes from named columns
+
+[`FrameMulticlassValidationTests`](../../Axiotypic.MachineLearning.Modeling.Tests/FrameMulticlassValidationTests.cs)
+compares cross-validation of a data frame with `frame_multinomial.json`. The script makes up 36 visits by nine people,
+from a fixed seed. Some visits have no recorded hours. The three folds keep the visits of each person together.
+
+In each fold, the script fills the missing hours with the mean of the training rows, standardizes them and gives each
+site an indicator. It then finds the fit for three penalties by Newton's method in 60-digit arithmetic. The script checks
+that a scikit-learn pipeline, which learns the same steps from the same rows, agrees to 10⁻⁷ on every probability.
+
+The data covers two cases that are easy to get wrong. The test rows of one fold lack a class. The test rows of another
+have a site that none of its training rows have. The penalty in the middle has the lowest log loss, so a search that
+always chose the first or the last plan would fail the test.
+
+The tests allow 10⁻⁹ for the probabilities, because our fit stops at a tolerance.
+
 ## Yes-or-no predictions
 
 [`ClassificationMetricsTests`](../ClassificationMetricsTests.cs) compares the areas, curves, calibration groups, log
@@ -184,6 +200,7 @@ Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directo
 uv run --locked sparse_ridge.py
 uv run --locked logistic.py
 uv run --locked multinomial.py
+uv run --locked frame_multinomial.py
 uv run --locked classification.py
 uv run --locked kmeans.py
 uv run --locked weights.py

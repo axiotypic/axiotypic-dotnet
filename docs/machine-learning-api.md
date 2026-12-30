@@ -290,6 +290,10 @@ public interface IMulticlassClassificationModel
   weights for the scores and rejects weights for the fits before the first fit.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
+  text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
+  not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
+  kind of plan.
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
   for ties. The format for two labels did not change.

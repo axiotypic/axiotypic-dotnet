@@ -106,40 +106,16 @@ public static partial class FrameValidation
     }
 
     private static Func<int?, Validation.FoldFit<FittedFrameLogistic>> FoldFits(FrameLogisticPlan classifier,
-        ReadOnlyDataFrame predictors, double[] labels, CancellationToken cancellationToken)
-    {
-        return Fit;
-
-        Validation.FoldFit<FittedFrameLogistic> Fit(int? repetition) => (fold, trainRows, _, testRows, options, measurements) =>
-        {
-            var step = "training";
-            try
+        ReadOnlyDataFrame predictors, double[] labels, CancellationToken cancellationToken) =>
+        repetition => FoldFitOf<double, FittedFrameLogistic>(predictors, labels,
+            (training, observed, options, rows, out matrix) =>
+                classifier.Fit(training, observed, options, rows, cancellationToken, out matrix),
+            (fitted, rows, sourceRows) => fitted.PredictProbabilities(rows, sourceRows),
+            (fitted, matrix, _) =>
             {
-                // The runner scores 0 and 1. Fit on the original labels, even when 0 is the event.
-                var training = new FrameColumnIndex(predictors.TakeRows(trainRows));
-                var observed = RowWeights.Select(labels, trainRows);
-                measurements?.StartFit();
-                var fitted = classifier.Fit(training, observed, options, trainRows, cancellationToken, out var matrix);
-                measurements?.StartPrediction();
-                cancellationToken.ThrowIfCancellationRequested();
-                step = "predicting";
-                var predictions = fitted.PredictProbabilities(predictors.TakeRows(testRows), testRows);
-                measurements?.EndPrediction();
-                if (measurements is { IncludeTraining: true })
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var probabilities = new double[trainRows.Length];
-                    fitted.Model.PredictProbabilitiesInto(matrix.AsTensorSpan(), probabilities);
-                    measurements.TrainingPredictions = probabilities;
-                }
-
-                return (fitted, predictions);
-            }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException)
-            {
-                var where = repetition is null ? $"Fold {fold}" : $"Repetition {repetition}, split {fold}";
-                throw new InvalidOperationException($"{where} failed while {step}. {error.Message}", error);
-            }
-        };
-    }
+                var probabilities = new double[matrix.RowCount];
+                fitted.Model.PredictProbabilitiesInto(matrix.AsTensorSpan(), probabilities);
+                return probabilities;
+            },
+            repetition, cancellationToken);
 }

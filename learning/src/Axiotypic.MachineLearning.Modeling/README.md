@@ -9,6 +9,8 @@ Use this package from C# or F# to fit, validate and save a model or explain a pr
 - To **predict a yes-or-no outcome**, fit a [logistic classifier](#predict-a-yes-or-no-outcome). It estimates
   the probability of one outcome and uses a threshold to choose a label. If one kind of mistake costs more than the
   other, [choose the threshold](#choose-a-penalty-and-a-decision-threshold) from held-out probabilities.
+- To **predict one of several outcomes**, declare the classes and fit a
+  [classifier that estimates one probability for each](#predict-one-of-several-outcomes).
 - To **predict a numeric response**, choose the input columns, fit a ridge regression and check it on rows
   left out of training. Save the fitted predictor to apply the same rules to new data.
 - To **explain a prediction**, use [Shapley values](#explain-a-fitted-formula-with-shapley-values) with a
@@ -545,6 +547,97 @@ saved file and restores that rule.
 
 List the plans in order of preference, because the first one wins a tie. They can differ in their columns as well as
 their penalty, but must share both labels. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the decisions.
+
+## Predict one of several outcomes
+
+Suppose the clinic wants to know if a person will arrive on time, arrive late or miss the visit. Each visit has one
+text label. Declare the labels, which are the classes, in the order you want for the results. The classifier never
+collects them from the rows, so no fold can lose or move a class. The match is exact, including case and spaces.
+
+This example adds the labels to the twelve visits above, and compares three penalties on people left out of training.
+
+```csharp
+string[] arrivals =
+[
+    "late", "missed", "missed", "missed", "late", "on time",
+    "on time", "late", "on time", "on time", "on time", "missed"
+];
+var arrivalHistory = history.WithColumn(ReadOnlySeries.Create(arrivals, "arrival"));
+var arrival = Col.Named<string>("arrival");
+var classes = new ClassLabels("on time", "late", "missed");
+FrameMultinomialLogisticPlan[] arrivalPlans =
+[
+    inputs.Then(Classifiers.MultinomialLogistic(classes, penalty: 1)),
+    inputs.Then(Classifiers.MultinomialLogistic(classes, penalty: 0.1)),
+    inputs.Then(Classifiers.MultinomialLogistic(classes, penalty: 0.01))
+];
+var logLoss = new ValidationScores(ValidationScore.LogLoss);
+var best = FrameValidation.SelectBest(
+    logLoss, arrivalPlans, arrivalHistory, arrival, byPerson, splitKey: person);
+var chosenPenalty = arrivalPlans[best.BestIndex].Classifier.Penalty; // 0.1
+var firstLate = best.Best.Probabilities[0, 1]; // about 0.559
+
+var chances = best.Model.PredictProbabilities(next); // about 0.198, 0.377 and 0.424
+var likeliest = best.Model.PredictLabels(next)[0]; // "missed"
+```
+
+```fsharp
+let arrivals =
+    [| "late"; "missed"; "missed"; "missed"; "late"; "on time"
+       "on time"; "late"; "on time"; "on time"; "on time"; "missed" |]
+
+let arrivalHistory = history.WithColumn(ReadOnlySeries.Create(arrivals, "arrival"))
+let arrival = Col.Named<string>("arrival")
+let classes = ClassLabels("on time", "late", "missed")
+
+let arrivalPlans =
+    [ for penalty in [ 1.; 0.1; 0.01 ] -> inputs.Then(Classifiers.MultinomialLogistic(classes, penalty = penalty)) ]
+
+let logLoss = ValidationScores ValidationScore.LogLoss
+
+let best =
+    FrameValidation.SelectBest(logLoss, arrivalPlans, arrivalHistory, arrival, byPerson, splitKey = person)
+
+let chosenPenalty = arrivalPlans[best.BestIndex].Classifier.Penalty // 0.1
+let firstLate = best.Best.Probabilities[ReadOnlySpan<nativeint> [| 0n; 1n |]] // about 0.559
+
+let chances = best.Model.PredictProbabilities next // about 0.198, 0.377 and 0.424
+let likeliest = best.Model.PredictLabels(next)[0] // "missed"
+```
+
+The log loss of a visit is minus the natural logarithm of the probability that the classifier gave to what happened. A
+probability of 1 costs nothing and one of 0.059 costs about 2.8. The score of a plan is the mean over the visits.
+
+| Penalty | Mean log loss |
+| ---: | ---: |
+| 1 | 0.780 |
+| 0.1 | 0.631 |
+| 0.01 | 0.937 |
+
+The plan with penalty 0.1 has the lowest score, so `SelectBest` fits it again to all twelve visits. For comparison, a
+probability of 1/3 for every class would score `ln(3) ≈ 1.099`. The first plan wins a tie, so put the one you prefer
+first. The score of the winner is a little too good, because the same visits chose it. To estimate how well it predicts,
+keep some people out of the search and score their visits with `best.Model`.
+
+Each row of `best.Best.Probabilities` belongs to one visit, and its columns follow the declared classes. A probability
+comes from the fold whose training rows did not include that person. These are three of the twelve visits:
+
+| Visit | Person | Observed | On time | Late | Missed | Predicted |
+| ---: | ---: | --- | ---: | ---: | ---: | --- |
+| 1 | 1 | late | 0.351 | 0.559 | 0.090 | late |
+| 3 | 2 | missed | 0.000 | 0.788 | 0.212 | late |
+| 8 | 4 | late | 0.066 | 0.059 | 0.875 | missed |
+
+The label is the class with the largest probability. In an exact tie, the class declared first wins. Nine of the twelve
+labels in `best.Best.PredictedLabels` are right. `best.Best.CountDecisions()` counts each pair of an observed and a
+predicted class.
+
+People 2 and 5 are tested together and neither was ever late. The classifier still gives each of their visits a
+probability of being late, because the other four people were late three times. A training set must contain every class.
+If one does not, validation names the fold and the class before the first fit.
+
+To fit a single plan, call `Fit` with the text column. To score one, call `FrameValidation.CrossValidate`. It gives the
+same kind of result as `best.Best`. Repeated validation does not take a plan for several classes.
 
 ## Fit ridge regression on all five visits
 
