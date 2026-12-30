@@ -52,7 +52,13 @@ number is above $i$. This is the rule in NumPy's function `random_interval`, and
 
 ## Departures
 
-There is none from @lemire2019 [Algorithm 5]. In the shuffle, the choice of $j$ is NumPy's.
+| Difference | Reason |
+| --- | --- |
+| For $s = 1$, the code returns 0 and draws no word. @lemire2019 [Algorithm 5] draws one in its first step. | NumPy's rule, so that the next draw is also the same. |
+| For $s = 2^{32}$, the code returns a word of 32 bits as it is. @lemire2019 [Algorithm 5] needs $s < 2^L$. | NumPy's rule |
+| In the shuffle, the code finds $j$ from the low bits of a word. | NumPy's rule |
+
+: Differences from the source {tbl-colwidths="[65,35]"}
 
 ## Accuracy and limits
 

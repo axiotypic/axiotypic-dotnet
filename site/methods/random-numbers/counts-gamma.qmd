@@ -20,20 +20,22 @@ draws one. The library uses them inside other draws, such as those of beta distr
 
 Below, $U$ and $V$ are independent uniform values between 0 and 1, drawn in this order.
 
+For a binomial count, the code first finds the rarer outcome. Let $q = \min(p, 1 - p)$. The code draws a count $k$ with
+probability $q$ in each trial, and returns $n - k$ if $p > \frac12$. If $p$ is 0 or 1, or there are no trials, it returns
+the only possible count without a draw. With one trial, it compares $U$ with $p$.
+
 ### Small means
 
-If the mean is below 10, the code adds up waiting times. These rules follow from the definitions and need no source.
+If $\mu$ or $n q$ is below 10, the code adds up waiting times. These rules follow from the definitions and need no source.
 
 - **Poisson.** Events that happen at random with a rate of 1 have waiting times of $-\log U$. The code counts the events
   before the time $\mu$.
-- **Binomial.** The number of failures before the next success is $\lfloor \log U / \log(1 - p) \rfloor$. The code skips
+- **Binomial.** The number of failures before the next success is $\lfloor \log U / \log(1 - q) \rfloor$. The code skips
   that many trials, counts a success, and goes on until no trials are left.
-
-For a binomial count with $p > \frac12$, the code counts the failures instead. With one trial, it compares $U$ with $p$.
 
 ### Larger means
 
-For a mean of 10 or more, the code follows two methods by Hörmann: Algorithm PTRS for Poisson counts [@hormann1993a,
+If $\mu$ or $n q$ is at least 10, the code follows two methods by Hörmann: Algorithm PTRS for Poisson counts [@hormann1993a,
 section 3] and Algorithm BTRS for binomial counts [@hormann1993b, section 3]. We read the author's preprints of both, for
 [Poisson](https://statmath.wu.ac.at/papers/92-04-13.wh.abs.html) and
 [binomial](https://statmath.wu.ac.at/papers/92-04-07.wh.abs.html) counts. The section numbers are from there.
@@ -43,18 +45,19 @@ into a count that already has nearly the right distribution:
 
 $$ k = \left\lfloor \left( \frac{2a}{t} + b \right) u + c \right\rfloor . $$ {#eq-counts-proposal}
 
-The code keeps $k$ if
+The code discards a count below 0, and a binomial count above $n$. It keeps any other $k$ if
 
 $$ V \le \frac{f(k)}{h} \cdot \frac{1}{A} \left( \frac{a}{t^2} + b \right) , $$ {#eq-counts-accept}
 
-and otherwise starts again. For a Poisson count $h = 1$, and for a binomial count $h$ is the largest $f(k)$. The right
-side needs logarithms, so there is a shortcut. If $t \ge 0.07$ and $V \le v$, the code keeps $k$ at once.
+and otherwise starts again. For a Poisson count $h = 1$. For a binomial count $f$ is the probability in @eq-counts-mass
+with $q$ in place of $p$, and $h$ is its largest value. The right side needs logarithms, so there is a shortcut. If $t
+\ge 0.07$ and $V \le v$, the code keeps $k$ at once.
 
-| | Poisson | Binomial, with $\sigma = \sqrt{n p (1 - p)}$ |
+| | Poisson | Binomial, with $\sigma = \sqrt{n q (1 - q)}$ |
 | --- | --- | --- |
 | $b$ | $0.931 + 2.53 \sqrt{\mu}$ | $1.15 + 2.53 \sigma$ |
-| $a$ | $-0.059 + 0.02483 b$ | $-0.0873 + 0.0248 b + 0.01 p$ |
-| $c$ | $\mu + 0.43$ | $n p + 0.5$ |
+| $a$ | $-0.059 + 0.02483 b$ | $-0.0873 + 0.0248 b + 0.01 q$ |
+| $c$ | $\mu + 0.43$ | $n q + 0.5$ |
 | $A$ | $1.1239 + 1.1328 / (b - 3.4)$ | $(2.83 + 5.1 / b) \, \sigma$ |
 | $v$ | $0.9277 - 3.6224 / (b - 2)$ | $0.92 - 4.2 / b$ |
 
@@ -66,50 +69,56 @@ $\mu + 0.43$. The code and NumPy use the value in the algorithm.
 
 ### Gamma values
 
-For a shape $\alpha \ge 1$, let $d = \alpha - \frac13$ and $q = 1 / (3 \sqrt{d})$. Draw a standard normal value $z$ and
-a uniform value $U$. With $w = (1 + q z)^3$, the result is $d w$ if $w > 0$ and
+For a shape $\alpha \ge 1$, let $d = \alpha - \frac13$ and $s = 1 / (3 \sqrt{d})$. Draw a standard normal value $z$ and
+a uniform value $U$. With $w = (1 + s z)^3$, the result is $d w$ if $w > 0$ and
 
 $$ \log U < \frac{z^2}{2} + d (1 - w + \log w) . $$ {#eq-counts-gamma}
 
-Otherwise start again. For a shape below 1, draw a value $g$ for the shape $\alpha + 1$. The result is
-$g \, U^{1 / \alpha}$, with a new uniform value. This has the right distribution, because its moments are those of the
-smaller shape.
+Otherwise start again [@marsaglia2000, section 3, page 367]. For a shape below 1, draw a value $g$ for the shape
+$\alpha + 1$. The result is $g \, U^{1 / \alpha}$, with a new uniform value [@marsaglia2000, note on page 371]. This has
+the right distribution, because its moments are those of the smaller shape.
 
 The code calculates the logarithm of the result, so that a tiny value does not become zero. The normal value comes from
 the quantile function of one uniform value.
 
-::: {.callout-note}
-
-## Citation not checked
-
-The source code names @marsaglia2000 for the gamma values. We could not open that paper, so nobody has yet compared the
-code with it for this page. We compared @eq-counts-gamma with the function `random_standard_gamma` in
-[NumPy 2.6.0](https://github.com/numpy/numpy/blob/v2.6.0/numpy/random/src/distributions/distributions.c), which has the
-same rule for shapes above 1. NumPy uses another method for shapes below 1.
-:::
+The function `random_standard_gamma` in
+[NumPy 2.6.0](https://github.com/numpy/numpy/blob/v2.6.0/numpy/random/src/distributions/distributions.c) has the same
+rule for shapes above 1. It uses another method for shapes below 1.
 
 ## Departures
 
 | Difference | Reason |
 | --- | --- |
-| Algorithm PTRS also rejects at once if $t < 0.013$ and $V > t$. The code leaves this out, and tests @eq-counts-accept. | Not recorded in the source code. The paper says that the shortcut is valid for every mean of at least 10, so it changes only the speed. |
+| Algorithm PTRS also rejects at once if $t < 0.013$ and $V > t$. The code leaves this out, and tests @eq-counts-accept. | Not recorded in the source code. It changes only the speed. The paper says that the shortcut is valid for every mean of at least 10, and we found no exception for means from 10 to 100. |
+| The last test in Algorithm BTRS, step 3.1, compares a scaled $V$ with the logarithm of a probability ratio. The code takes the logarithm of the scaled $V$ first. | The logarithm is missing from the printed algorithm. Algorithm TRS in section 2 of the same preprint compares the values themselves, which is the same as comparing two logarithms. |
 | The code calculates $\log f(k)$ from the distance between $k$ and the mean, with a correction to Stirling's formula. The papers subtract large logarithms of factorials. | Not recorded in the source code. The papers say that the subtraction loses digits for large means. |
 | The code writes a binomial probability as a product of two Poisson probabilities. The constant factor cancels in $f(k) / h$. | Both kinds of count can then share one function. |
-| Means below 10 use waiting times. Hörmann recommends inversion or a search there. | Not recorded in the source code. |
-| The comparison of $U$ with @eq-counts-gamma has no shortcut. NumPy has one. | Not recorded in the source code. It would change only the speed. |
+| A mean $\mu$ or $n q$ below 10 uses waiting times. Hörmann recommends inversion or a search there. | Not recorded in the source code. |
+| The comparison of $U$ with @eq-counts-gamma has no shortcut. @marsaglia2000 [section 4, page 369] and NumPy have one. | Not recorded in the source code. It would change only the speed. |
+| The code draws $U$ even if $w \le 0$. @marsaglia2000 [section 4, page 369] draws a new $z$ first. | Not recorded in the source code. The results have the same distribution, but use other words. |
 
 : Differences from the sources {tbl-colwidths="[60,40]"}
 
 ## Accuracy and limits
 
 - **Range.** The mean of a Poisson count can be up to $2^{31} - 1$. The call throws if the count itself is larger.
-- **A tiny error in Poisson counts.** The method is exact only if the right side of @eq-counts-accept is never above 1.
-  With $c = \mu + 0.43$ it reaches 1.005 for a mean of 10. We calculated the effect for nine means from 10 to 100. At
-  most one or two counts were too rare, by less than $10^{-6}$ in probability. With $\mu + 0.445$ the right side stayed
-  below 1 for all nine.
+- **Tiny errors in Poisson counts.** The method is exact only if the right side of @eq-counts-accept is never above 1,
+  and never below $v$ where the shortcut applies. With $c = \mu + 0.43$, neither is always true. We calculated both
+  effects for every mean from 10 to 100 in steps of 0.01, and every whole mean from 100 to 2,000:
+
+  | Effect on the probability of a count | Largest, means 10 to 100 | Largest, means 100 to 2,000 |
+  | --- | --- | --- |
+  | Too low, where the right side is above 1 | $7.5 \times 10^{-7}$, for 22 with a mean of 14.88 | $8.1 \times 10^{-8}$ |
+  | Too high, where the shortcut keeps a count that fails the full test | $3.6 \times 10^{-7}$, for 17 with a mean of 27.22 | None |
+
+  With $c = \mu + 0.445$, neither effect occurs for any of these means. For binomial counts, neither occurs for 2,881
+  choices of $n$ from 20 to 2,000 and $q$.
 - **Uniform values have 53 bits.** An event that is much rarer than $2^{-53}$ may never occur.
-- **Other programs give other counts.** NumPy uses the same algorithm for large Poisson means, but takes its words in
-  other ways. The same seed does not give the same counts.
+- **Matching NumPy is not guaranteed.** We drew 10,000 Poisson counts for each of seven means from 1 to 10,000, with
+  seed 42 and both generators. All of them, and the next word, were the same as in NumPy 2.6.0. They could still differ
+  in rare cases. For example, the code draws again if a uniform value is exactly 0, and NumPy does not. Below a mean of
+  10, NumPy multiplies uniform values and the code adds their logarithms, so they round differently.
+- **Binomial counts differ from NumPy's,** because NumPy uses other algorithms.
 - **The number of words varies,** because the methods discard some draws.
 
 ## Validation
