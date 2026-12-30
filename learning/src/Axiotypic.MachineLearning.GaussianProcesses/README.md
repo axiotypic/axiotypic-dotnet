@@ -411,6 +411,8 @@ length scale that the search found. For a model from `Exact`, `LengthScaleEstima
 
 **A search that fails does not throw.** The fit returns the model for the last length scale that it accepted, so check
 `Converged`. To limit the work, pass `LbfgsOptions` with a smaller `MaxEvaluations` or a larger `GradientTolerance`.
+With little or no noise, rounding can keep a search from meeting the default tolerance, even next to the peak. If
+`GradientNorm` is small enough for your purpose, you can use the model.
 
 **`Converged` only means that the slope is close to zero.** It does not say that you have the best length scale.
 

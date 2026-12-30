@@ -33,10 +33,12 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// step can pass a peak and land where the likelihood is flat, and the slope alone cannot tell the two apart.
 /// </para>
 /// <para>
-/// With little or no noise, long length scales make the covariance matrix close to singular. Each trial then needs a
+/// With little or no noise, long length scales make the covariance matrix close to singular. A trial can then need a
 /// second factorization at higher precision, which takes much longer. Rounding in the likelihood can also hide the last
-/// small steps to the peak. The search then tries many short steps and reports that its line search failed. A larger
-/// <see cref="LbfgsOptions.GradientTolerance"/> ends such a search sooner.
+/// small steps to the peak. The search then tries many short steps and reports
+/// <see cref="SolverStatus.LineSearchFailed"/> or <see cref="SolverStatus.Stagnation"/>, even if it is next to the peak.
+/// Rounding differs between processors, so the same data can converge on one and not on another. A larger
+/// <see cref="LbfgsOptions.GradientTolerance"/> avoids this and ends the search sooner.
 /// </para>
 /// <para>
 /// For n rows, each trial takes time proportional to n³, about three times as long as a fit with a fixed kernel. The

@@ -304,14 +304,17 @@ public sealed class EstimatedLengthScaleTests
     [Fact]
     public void SearchTakesAShorterStepWhenATrialCannotBeFactorized()
     {
-        // The first trial is e times the start.
+        // The first trial is e times the start. Without noise, rounding changes the likelihood near this peak by up to
+        // about 3e-10 either way. With a second derivative of -268, that can hide a whole step from a slope below 6e-4. The
+        // default tolerance is smaller, so meeting it would depend on the processor.
         var grid = Enumerable.Range(0, 12).Select(i => (double)i).ToArray();
         var (x, y) = (Rows(1, grid), grid.Select(Math.Sin).ToArray());
         Assert.Throws<InvalidOperationException>(() =>
             Exact(Create(true, 1, 1.8 * Math.E), 0).Fit(x, y, cancellationToken: Token));
 
-        var estimate = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 1.8), 0)
-            .Fit(x, y, cancellationToken: Token).LengthScaleEstimate!;
+        var estimate = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 1.8), 0,
+            options: new LbfgsOptions { GradientTolerance = 0.01 }).Fit(x, y, cancellationToken: Token)
+            .LengthScaleEstimate!;
         Assert.True(estimate.Converged);
         Assert.True(estimate.Iterations > 0);
         Assert.InRange(estimate.LengthScale, 2.2, 2.3);
