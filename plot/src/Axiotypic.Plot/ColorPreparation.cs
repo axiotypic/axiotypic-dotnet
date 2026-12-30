@@ -78,9 +78,10 @@ internal sealed class ColorPreparation(
         if (middle is { } value && _scale.FixedLimits is { } limits
             && (value.Value.CompareTo(limits.Start) < 0 || value.Value.CompareTo(limits.End) > 0))
         {
+            var (range, number) = value.Describe(limits);
             faults.Add(new(
                 PlotDiagnosticCode.InvalidData,
-                $"The limits {limits.Describe()} of the color scale of panel '{panel}' leave out its middle value {value.Describe(limits)}.",
+                $"The limits {range} of the color scale of panel '{panel}' leave out its middle value {number}.",
                 panel,
                 channel: Channel));
         }
@@ -114,20 +115,24 @@ internal readonly record struct ColorMiddle(ExactNumber Value, bool FromDouble)
             : throw new ArgumentException("The middle value must be a finite number.", nameof(value));
     }
 
-    /// <summary>Writes the value beside limits that leave it out.</summary>
-    /// <remarks>The shortest text of a double can stand for a number inside the limits. It would then contradict the message.</remarks>
-    public string Describe(PreparedDomain limits)
+    /// <summary>Writes limits that leave out the value, and the value.</summary>
+    /// <remarks>
+    /// The shortest text of a double stands for a slightly different number. If the value would then seem to lie inside the limits,
+    /// this writes every digit of all three.
+    /// </remarks>
+    public (string Limits, string Middle) Describe(PreparedDomain limits)
     {
-        if (!FromDouble)
+        var shown = Shown(Value, FromDouble);
+        if (shown.CompareTo(Shown(limits.Start, limits.StartFromDouble)) >= 0
+            && shown.CompareTo(Shown(limits.End, limits.EndFromDouble)) <= 0)
         {
-            return Value.ToString();
+            return ($"{limits.Start} to {limits.End}", Value.ToString());
         }
 
-        var rounded = Value.ToDouble();
-        var shown = ExactNumber.FromShortestText(rounded);
-        return shown.CompareTo(limits.Start) >= 0 && shown.CompareTo(limits.End) <= 0
-            ? Value.ToString()
-            : rounded.ToString("R", CultureInfo.InvariantCulture);
+        return (limits.Describe(), FromDouble ? Value.ToDouble().ToString("R", CultureInfo.InvariantCulture) : Value.ToString());
+
+        static ExactNumber Shown(ExactNumber number, bool fromDouble) =>
+            fromDouble ? ExactNumber.FromShortestText(number.ToDouble()) : number;
     }
 }
 

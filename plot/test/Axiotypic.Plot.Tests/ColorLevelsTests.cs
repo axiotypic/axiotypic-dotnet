@@ -45,21 +45,23 @@ public class ColorLevelsTests
             .Select(scale => ColorScaleMeasures.Measure(Stops(scale.Item1, scale.Item2), Page(scale.Item2), scale.Item1)).ToArray();
         string[] expected =
         [
-            Row(measure => $"{100 * measure.UnevenStep:F1}%"),
-            .. Enum.GetValues<Vision>().Select(vision => Row(measure => $"{measure.Neighbors[(int)vision]:F2}")),
-            Row(measure => $"{measure.Contrast:F2}"),
-            "||" + Row(measure => $"{measure.Mirror:F2}", 2),
-            "||" + Row(measure => $"{measure.Sides:F1}", 2),
+            Row($"at most {100 * ColorScaleMeasures.MaxUnevenStep}%", measure => $"{100 * measure.UnevenStep:F1}%"),
+            .. Enum.GetValues<Vision>().Select(vision => Row(
+                $"at least {ColorScaleMeasures.MinNeighbors:F1}", measure => $"{measure.Neighbors[(int)vision]:F2}")),
+            Row($"at least {ColorScaleMeasures.MinContrast}", measure => $"{measure.Contrast:F2}"),
+            Row($"at most {ColorScaleMeasures.MaxMirror}", measure => $"{measure.Mirror:F2}", onlyMiddle: true),
+            Row($"at least {ColorScaleMeasures.MinSides}", measure => $"{measure.Sides:F1}", onlyMiddle: true),
         ];
 
         var rows = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Color-scales.md"))
             .Where(line => line.StartsWith('|', StringComparison.Ordinal)).Skip(2)
-            .Select(line => string.Join('|', line.Split('|')[3..7].Select(cell => cell.Trim())));
+            .Select(line => string.Join('|', line.Split('|')[2..7].Select(cell => cell.Trim())));
 
         Assert.Equal(expected, rows);
 
-        string Row(Func<ColorScaleMeasures, FormattableString> write, int skip = 0) =>
-            string.Join('|', measures.Skip(skip).Select(measure => FormattableString.Invariant(write(measure))));
+        string Row(FormattableString limit, Func<ColorScaleMeasures, FormattableString> write, bool onlyMiddle = false) =>
+            string.Join('|', measures.Select((measure, i) => onlyMiddle && i < 2 ? "" : FormattableString.Invariant(write(measure)))
+                .Prepend(FormattableString.Invariant(limit)));
     }
 
     [Theory]

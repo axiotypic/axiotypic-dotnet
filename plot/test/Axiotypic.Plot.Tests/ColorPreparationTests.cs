@@ -208,6 +208,63 @@ public class ColorPreparationTests
     }
 
     [Fact]
+    public void AReportNeverPutsTheMiddleInsideTheLimitsThatLeaveItOut()
+    {
+        // The double is a little above the decimal, so the middle lies just below the limits. Both would read 0.1.
+        var colors = new Colors(Domain.Create(new Range<double>(0.1, 1), "limits"), ColorMiddle.Create(0.1m));
+
+        Assert.Equal(
+            "The limits 0.1000000000000000055511151231257827021181583404541015625 to 1 of the color scale of panel 'panel' "
+                + "leave out its middle value 0.1.",
+            Assert.Single(colors.Faults).Message);
+
+        // Limits that differ from the middle in their short text keep that text.
+        var apart = new Colors(Domain.Create(new Range<double>(0.2, 1), "limits"), ColorMiddle.Create(0.1m));
+        Assert.StartsWith("The limits 0.2 to 1 of", Assert.Single(apart.Faults).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALargeIntegerMiddleKeepsAllItsDigits()
+    {
+        // The nearest double is one less.
+        const long middle = (1L << 53) + 1;
+        var colors = new Colors(middle: ColorMiddle.Create(middle));
+        colors.Add(Column.Copy([middle + 2]));
+
+        Assert.Equal("9007199254740993 to 9007199254740995", colors.Scale!.Limits.Describe());
+    }
+
+    [Fact]
+    public void APanelWithTwoColumnNamesLeavesTheGroupWithoutATitle()
+    {
+        var first = new Colors();
+        var second = new Colors();
+        first.Add(new Column<int>([1, 2], "dose"));
+        second.Add(new Column<int>([1, 2], "dose"));
+        second.Add(new Column<int>([1, 2], "speed"));
+
+        ColorPreparation.Share([first.Preparation, second.Preparation]);
+
+        Assert.Null(first.Scale!.Title);
+        Assert.Null(second.Scale!.Title);
+    }
+
+    [Fact]
+    public void AConflictNamesTheFirstPanelWithATitle()
+    {
+        var untitled = new Colors(panel: "first");
+        var titled = new Colors(panel: "second", title: "T");
+        var other = new Colors(panel: "third", title: "U");
+
+        ColorPreparation.Share([untitled.Preparation, titled.Preparation, other.Preparation]);
+
+        Assert.Empty(untitled.Faults);
+        Assert.Empty(titled.Faults);
+        Assert.Equal(
+            "Panels 'second' and 'third' need the same title to share the color scale.", Assert.Single(other.Faults).Message);
+    }
+
+    [Fact]
     public void AMiddleMustBeAFiniteNumber()
     {
         Assert.Throws<ArgumentException>("value", () => ColorMiddle.Create(double.NaN));
