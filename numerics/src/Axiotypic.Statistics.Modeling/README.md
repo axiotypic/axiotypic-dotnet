@@ -1048,7 +1048,8 @@ count for expected successes. For a probability difference, apply the inverse li
 `MultinomialResponse` stores the six `Counts` in row order and gives `Trials` of 10 and 0. Use the same two or more
 categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
 [Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories).
-A `RegressionSpec` takes one response value per row and cannot take the table.
+A `RegressionSpec` takes one response value per row and cannot take the table. To name the categories and add predictors,
+[join the counts to a design](#join-class-counts-to-predictors).
 
 ## Labeled count tables
 
@@ -1095,6 +1096,59 @@ the current cell of input row `r`. Both maps include cells with count zero. Dens
 The default limit is 1,048,576 cells before exclusions. Set `maxCells` on a factory to change it for that operation.
 Products and totals must fit in Int64. A frame also needs one Int32 per input row for the row map. Individual
 observations can outnumber cells. Grouped counts allow at most one row per cell. Tables carry no offsets.
+
+## Join class counts to predictors
+
+Suppose that each person chooses the bus, the car or walking. The *classes* are the three choices. A *profile* is one
+combination of predictor values, with a fixed number of people. A `CategoricalResponseSpec` holds the class labels, one
+row of counts per profile and one design row per profile. Every class uses the same design columns. The specification
+only describes the data. No package here fits it yet.
+
+Use `Create` for counts already in rows. This suits a continuous predictor, such as a distance.
+
+```csharp
+var choice = TableAxis.Create("choice", new[] { "bus", "car", "walk" });
+var response = Response.Multinomial([[4, 1, 5], [3, 6, 0]]);
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("distance", [0.5, 4.0]).Build();
+var spec = CategoricalResponseSpec.Create(choice, response, design);
+```
+
+```fsharp
+let choice = TableAxis.Create("choice", [| "bus"; "car"; "walk" |])
+let response = Response.Multinomial(ReadOnlySpan [| [| 4; 1; 5 |]; [| 3; 6; 0 |] |])
+let design =
+    DesignMatrixBuilder().Intercept().Continuous("distance", ReadOnlySpan [| 0.5; 4.0 |]).Build()
+let spec = CategoricalResponseSpec.Create(choice, response, design)
+```
+
+The rows have no labels, so keep the counts and the predictors in the same order. Use `FromTable` when a `CountTable`
+holds the counts. The classes can be any axis, and the other axes label the profiles.
+
+```csharp
+var region = TableAxis.Create("region", new[] { "north", "south" });
+var table = CountTable.Create(new[] { region, choice }, new long[] { 4, 1, 5, 3, 6, 0 });
+var byRegion = new DesignMatrixBuilder().Intercept()
+    .Categorical<string>("region", ["north", "south"], ["north", "south"]).Build();
+var labeled = CategoricalResponseSpec.FromTable(table, choice, byRegion);
+```
+
+```fsharp
+let region = TableAxis.Create("region", [| "north"; "south" |])
+let table = CountTable.Create([| region; choice |], [| 4L; 1L; 5L; 3L; 6L; 0L |])
+let keys = [| "north"; "south" |]
+let byRegion =
+    DesignMatrixBuilder().Intercept().Categorical("region", ReadOnlySpan keys, ReadOnlySpan keys).Build()
+let labeled = CategoricalResponseSpec.FromTable(table, choice, byRegion)
+```
+
+The profiles follow the order of the other axes, and the last of those varies fastest. If a predictor has the name of
+an axis, `FromTable` checks that each design row holds the right key in the same type. The predictor must also have a
+different value for each key. For example, `FromTable` refuses a factor that ignores case when the axis has the keys `A`
+and `a`. It does not compare a predictor with any other name.
+
+A profile with no trials keeps its row, and a class that no one chose keeps its column. A table stores Int64 counts, but
+the count of each class and the total of each profile must fit in an Int32. `FromTable` refuses a larger number, and it
+refuses a table with excluded cells.
 
 ## Compile a hierarchical count model
 
