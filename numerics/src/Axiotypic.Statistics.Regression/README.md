@@ -23,7 +23,7 @@ For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-m
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
 later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
-schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
+schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html)
 can encode the same values, but a fit accepts only rows from its own schema.
 For a program that only predicts, [make a small file](#make-a-small-file-for-predictions).
 
@@ -121,7 +121,7 @@ var throughZero = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(x3)).GetFit
 ```
 
 The second line must pass through zero at x = 0, so its slope is different. See [how to translate a formula from R or
-Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula).
+Patsy](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/write-a-formula.html).
 
 ## Print a fit
 
@@ -764,7 +764,7 @@ Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and lik
 
 ## Run logistic regression from an analysis plan
 
-An [analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies)
+An [analysis plan](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/plan-an-analysis.html)
 says what to estimate before anyone sees the data. `WaldLogit.Plan` adds logistic regression to a plan, with each
 setting that can change the result. `WaldLogit.Run` fits one study with those settings. This uses the `plan`, `data`
 and `request` from that section.
@@ -837,7 +837,7 @@ is 1. It has these settings:
 
 ### Compare a study with its replication
 
-A [replication](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#replicate-a-study)
+A [replication](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/replicate-a-study.html)
 asks the same question of new, independent data. `FrequentistComparison.Independent` says how much the estimate changed.
 It needs only the two saved records, and no rows.
 
@@ -1056,6 +1056,56 @@ The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/
 compare frequencies with repeated rows, and precisions with rows multiplied by a square root.
 [Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
 compares seven weighted fits with a calculation to 50 digits.
+
+## Fit correlated observations
+
+Use `GeneralizedLeastSquares.Fit` when you have a covariance matrix for Gaussian errors. Give the observations and
+the covariance their own row identifiers in order. They must match exactly. The matrix must be symmetric and positive
+definite. You can reuse it for another model on the same observations.
+
+Here the first two errors share a component of variance one. Subtracting the first row from the second leaves three
+independent errors of variance one. The slope changes from 1.5 for ordinary least squares to 7/3.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+
+var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2]).Build();
+var spec = new RegressionSpec(design, Response.Gaussian([1d, 5, 4]), Link.Identity);
+var matrix = new NumericMatrix<double>([1, 1, 0, 1, 2, 0, 0, 0, 1], 3, 3);
+var errors = new ObservationCovariance([4, 6, 9], matrix.AsReadOnlyTensorSpan());
+var fit = GeneralizedLeastSquares.Fit(spec, [4, 6, 9], errors, CovarianceScale.Known).GetFitOrThrow();
+var means = fit.MeanCovariance(design);
+var predictions = fit.PredictiveCovariance(design, [4, 6, 9], errors);
+Console.WriteLine($"{means[1, 1]:F1} {predictions[1, 1]:F1}"); // 0.5 2.5
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1.; 2. |]).Build()
+let spec = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 1.; 5.; 4. |]), Link.Identity)
+let matrix = NumericMatrix<float>([| 1.; 1.; 0.; 1.; 2.; 0.; 0.; 0.; 1. |], 3, 3)
+let errors = ObservationCovariance(ReadOnlySpan [| 4; 6; 9 |], matrix.AsReadOnlyTensorSpan())
+let ids = [| 4; 6; 9 |]
+let fit = GeneralizedLeastSquares.Fit(spec, ReadOnlySpan ids, errors, CovarianceScale.Known).GetFitOrThrow()
+let means = fit.MeanCovariance(design)
+let predictions = fit.PredictiveCovariance(design, ReadOnlySpan ids, errors)
+printfn $"%.1f{means[1, 1]} %.1f{predictions[1, 1]}" // 0.5 2.5
+```
+
+`Residuals` are in the original units. `WhitenedResiduals` use the same Cholesky solve as the adjusted response and
+design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`,
+the fit estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6.
+That needs more observations than coefficients.
+
+`MeanCovariance` accounts for estimating the coefficients. `PredictiveCovariance` adds the error covariance of a new
+sample independent of the training sample, here a repeat at the same predictor values. Supply the new covariance
+under the same scale convention. A fixed offset adds no uncertainty.
 
 ## Bootstrap a nested test
 
@@ -1638,7 +1688,7 @@ let countResiduals (fit: RegressionFit) =
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
 - **Errors.** `Save` throws `NotSupportedException` and writes nothing if the schema has no saved form. `Load` throws
   `FormatException` for a file that is damaged, inconsistent, from a newer version or too large. The types,
-  comparers and limits are those of a [saved schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema).
+  comparers and limits are those of a [saved schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html).
 
 The
 [saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
@@ -1648,7 +1698,7 @@ show the exact text of version 1.
 
 A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
 what predictions need. The
-[Modeling package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+[Modeling package](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/predict-from-a-saved-regression.html)
 loads the file and predicts from a data frame.
 
 ```csharp

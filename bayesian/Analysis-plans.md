@@ -1,6 +1,6 @@
 # Run logistic regression from an analysis plan
 
-An [analysis plan](../numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies) says what to
+An [analysis plan](../site/guides/modeling/plan-an-analysis.qmd) says what to
 estimate before anyone sees the data. `BayesianLogit.Plan` adds a logistic regression with a prior to a plan.
 `BayesianLogit.Run` samples the posterior of one study with those settings. The example continues that section with its
 `plan`, `data` and `request`, and also needs `using Axiotypic.Statistics.Bayesian;`.
@@ -97,7 +97,7 @@ Each effect has these details. A number that cannot be calculated is text that s
 
 ## Compare a study with its replication
 
-A [replication](../numerics/src/Axiotypic.Statistics.Modeling/README.md#replicate-a-study) asks the same question of new,
+A [replication](../site/guides/modeling/replicate-a-study.qmd) asks the same question of new,
 independent data. `BayesianComparison.Independent` says how much the effect changed. It needs the two saved records and
 the draws of both studies, and no rows.
 
@@ -186,7 +186,7 @@ one computer, and let .NET use vectors of 512, 256 and 128 bits and none. Of fiv
 changed. Their means moved by less than 1e-7 and their limits by less than 1e-4. In the fifth, the mean moved by up to
 0.010 and the lower limit by up to 0.040. That is what another seed would do.
 
-When you [replay a run](../numerics/src/Axiotypic.Statistics.Modeling/README.md#replay-a-run) on another computer,
+When you [replay a run](../site/guides/modeling/record-a-run.qmd#replay-a-run) on another computer,
 compare each change with the simulation error of that number. Two sets of draws seldom differ by more than five times
 that error. The largest of the errors of the estimate and its two limits, times five, is therefore a reasonable
 tolerance. It cannot find a fault that is smaller than that. In the same environment the draws must be equal.
