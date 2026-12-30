@@ -13,6 +13,7 @@
     <Compile Include="ModelGraphTests.fs" />
     <Compile Include="LogLinearTests.fs" />
     <Compile Include="ModelCriteriaTests.fs" />
+    <Compile Include="MultinomialLogitTests.fs" />
     <Compile Include="SamplingInferenceTests.fs" />
     <Compile Include="SupportAnalysisTests.fs" />
     <Compile Include="TableComparisonTests.fs" />

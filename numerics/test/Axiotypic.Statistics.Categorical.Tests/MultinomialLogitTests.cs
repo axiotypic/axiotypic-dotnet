@@ -1,0 +1,409 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Numerics;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Statistics.Regression;
+using static Axiotypic.Statistics.Categorical.Tests.LogLinearTests;
+
+namespace Axiotypic.Statistics.Categorical.Tests;
+
+public sealed class MultinomialLogitTests
+{
+    private static readonly JsonElement References = ReferenceFile.Load("multinomial_logit.json");
+    private static readonly CategoryFitOptions Symmetric = new() { Coding = CodingOptions.Sum };
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("continuous", 9, 11)]
+    [InlineData("sparse", 4, 40)]
+    [InlineData("largeCounts", 4, 8)]
+    [InlineData("missingClassWithoutConstant", 2, 5)]
+    public void TheFitMatchesSixtyDigitArithmetic(string name, int parameters, int profiles)
+    {
+        var expected = ReferenceFile.Find(References.GetProperty("cases"), name);
+        var spec = Read(expected);
+        var fit = Regular(MultinomialLogit.Fit(spec, Symmetric, Token));
+        var classes = spec.Classes.LevelCount;
+
+        Assert.Equal(parameters, fit.ParameterCount);
+        Assert.Equal((profiles * (classes - 1)) - fit.ParameterCount, fit.DegreesOfFreedom);
+        for (var k = 0; k < classes; k++)
+            AllNear(ReferenceFile.Doubles(expected.GetProperty("coefficients")[k]), fit.GetCoefficients(k).AsReadOnlySpan());
+        Near(expected.GetProperty("deviance").GetDouble(), fit.Deviance);
+        Near(expected.GetProperty("pearson").GetDouble(), fit.Pearson);
+        Near(expected.GetProperty("logLikelihood").GetDouble(), fit.LogLikelihood);
+        Assert.InRange(fit.MaximumScaledScoreError, 0, 1e-9);
+
+        var rows = expected.GetProperty("rows").EnumerateArray().Select(row => row.GetInt32()).ToArray();
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var probabilities = ReferenceFile.Doubles(expected.GetProperty("probabilities")[i]);
+            AllNear(probabilities, fit.Probabilities.Slice(rows[i] * classes, classes));
+            for (var k = 0; k < classes; k++)
+                Near(spec.Response.Trials[rows[i]] * probabilities[k], fit.FittedCounts[(rows[i] * classes) + k]);
+        }
+    }
+
+    [Theory]
+    [InlineData("continuous")]
+    [InlineData("sparse")]
+    [InlineData("missingClassWithoutConstant")]
+    public void TheInformationMatchesDifferencesOfTheLikelihood(string name)
+    {
+        var expected = ReferenceFile.Find(References.GetProperty("cases"), name);
+        var spec = Read(expected);
+        var fit = Regular(MultinomialLogit.Fit(spec, Symmetric, Token));
+        var (classes, width) = (spec.Classes.LevelCount, spec.Design.ColumnCount);
+        var all = expected.GetProperty("information");
+        for (var a = 0; a < classes; a++)
+        {
+            for (var b = 0; b < classes; b++)
+            {
+                var block = fit.GetInformation(a, b);
+                for (var i = 0; i < width; i++)
+                    AllNear(ReferenceFile.Doubles(all[(a * width) + i]).AsSpan(b * width, width), block.AsSpan(i * width, width));
+            }
+        }
+    }
+
+    [Fact]
+    public void ARowKeepsItsDigitsForLogitsOfAnySize()
+    {
+        foreach (var row in References.GetProperty("rows").EnumerateArray())
+        {
+            var logits = ReferenceFile.Doubles(row.GetProperty("logits"));
+            var counts = row.GetProperty("counts").EnumerateArray().Select(count => count.GetInt32()).ToArray();
+            var (probabilities, logs, score) = (new double[logits.Length], new double[logits.Length], new double[logits.Length]);
+            MultinomialRow.Normalize(logits, probabilities, logs);
+            MultinomialRow.Score(counts, probabilities, score);
+            AllNear(ReferenceFile.Doubles(row.GetProperty("probabilities")), probabilities);
+            AllNear(ReferenceFile.Doubles(row.GetProperty("logs")), logs);
+            AllNear(ReferenceFile.Doubles(row.GetProperty("score")), score);
+            Near(row.GetProperty("deviance").GetDouble(), MultinomialRow.Deviance(counts, counts.Sum(), probabilities, logs));
+
+            // With a probability this near one, the count less the fitted count would be zero.
+            if (counts[0] == 2_000_000_000)
+            {
+                var expected = ReferenceFile.Doubles(row.GetProperty("score"))[0];
+                Assert.Equal(expected, score[0], 1e-8 * expected);
+            }
+        }
+    }
+
+    [Fact]
+    public void TwoClassesGiveLogisticRegression()
+    {
+        double[] dose = [-1.5, -0.75, 0, 0.25, 1, 2.5];
+        int[] successes = [2, 5, 9, 0, 14, 17];
+        int[] trials = [12, 15, 20, 0, 21, 19];
+        var rows = successes.Zip(trials, (y, n) => new[] { n - y, y }).ToArray();
+        var fit = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(2), Response.Multinomial(rows),
+            Line(dose))));
+
+        // The binomial fitter refuses a row with no trials.
+        int[] kept = [0, 1, 2, 4, 5];
+        T[] Keep<T>(T[] values) => Array.ConvertAll(kept, i => values[i]);
+        var grouped = new RegressionSpec(Line(Keep(dose)), Response.Binomial(Keep(successes), Keep(trials)), Link.Logit);
+        var logistic = GeneralizedLinearModel.FitBinomial(grouped, Token).GetFitOrThrow();
+        AllNear(logistic.Coefficients.AsReadOnlySpan(), fit.GetCoefficients(1).AsReadOnlySpan());
+        AllNear([0, 0], fit.GetCoefficients(0).AsReadOnlySpan());
+        Near(logistic.Deviance, fit.Deviance);
+        Near(logistic.LogLikelihood, fit.LogLikelihood);
+        Assert.Equal(logistic.DegreesOfFreedom, fit.DegreesOfFreedom);
+        for (var i = 0; i < kept.Length; i++)
+            Near(logistic.FittedValues[i], fit.Probabilities[(kept[i] * 2) + 1]);
+    }
+
+    [Theory]
+    [InlineData("RSO ROA SOA", 10)]
+    [InlineData("RSO ROA", 20)]
+    [InlineData("RSO SOA", 20)]
+    [InlineData("ROA SOA", 12)]
+    [InlineData("RSO OA", 30)]
+    [InlineData("ROA SO", 22)]
+    [InlineData("SOA RO", 22)]
+    [InlineData("RO SO OA", 32)]
+    [InlineData("RO SO", 42)]
+    [InlineData("RO OA", 34)]
+    [InlineData("SO OA", 34)]
+    [InlineData("RO", 44)]
+    [InlineData("SO", 44)]
+    [InlineData("OA", 36)]
+    [InlineData("O", 46)]
+    public void C15TheFifteenModelsMatchLogLinearFitsWithFixedProfiles(string model, int df)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        TableAxis[] axes = [Axis("R", 2), Axis("S", 2), Axis("O", 3), Axis("A", 6)];
+        var table = CountTable.Create(axes, IpfTests.Opinions);
+        var terms = model.Split(' ');
+        var generators = terms.Select(term => Generator.Of(
+            [.. axes.Where(axis => term.Contains(axis.Name, StringComparison.Ordinal))])).ToArray();
+        var poisson = Regular(LogLinear.Fit(LogLinearSpec.Create(table, GeneratorSet.Maximal(generators),
+            SamplingPlan.FixedBy(axes[0], axes[1], axes[3]))));
+
+        // Take O out of each term. Every pair of the other axes also needs its main effects, which the builder adds here.
+        var builder = new DesignMatrixBuilder(24).Intercept();
+        var names = terms.Select(term => term.Replace("O", "", StringComparison.Ordinal)).ToArray();
+        foreach (var axis in axes.Where(axis => names.Any(name => name.Contains(axis.Name, StringComparison.Ordinal))))
+        {
+            int[] values = [.. Enumerable.Range(0, 24).Select(row => axis.Name switch
+            {
+                "R" => row / 12,
+                "S" => row / 6 % 2,
+                _ => row % 6,
+            })];
+            builder.Categorical<int>(axis.Name, values, [.. Enumerable.Range(0, axis.LevelCount)]);
+        }
+
+        foreach (var name in names.Where(name => name.Length == 2))
+            builder.Interaction(name[..1], name[1..]);
+        var fit = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.FromTable(table, axes[2], builder.Build())));
+
+        Assert.Equal((df, 48 - df), (fit.DegreesOfFreedom, fit.ParameterCount));
+        Assert.Equal(df, poisson.DegreesOfFreedom);
+        Near(poisson.Deviance, fit.Deviance);
+        Near(poisson.Pearson, fit.Pearson);
+        Near(poisson.LogLikelihood, fit.LogLikelihood);
+        for (var cell = 0; cell < 72; cell++)
+            Near(poisson.FittedCounts[cell], fit.FittedCounts[(((cell / 18 * 6) + (cell % 6)) * 3) + (cell / 6 % 3)]);
+    }
+
+    [Fact]
+    public void AContinuousPredictorMatchesAPoissonFitWithAConstantForEachProfile()
+    {
+        double[] x = [-2, -1.25, -0.5, 0.25, 1, 1.75, 3];
+        int[][] rows = [[7, 3, 5], [6, 4, 4], [5, 6, 3], [4, 9, 2], [3, 8, 4], [1, 11, 1], [2, 14, 1]];
+        var fit = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(3), Response.Multinomial(rows), Line(x))));
+
+        var builder = new DesignMatrixBuilder(21);
+        for (var row = 0; row < 7; row++)
+            builder.Continuous<double>($"profile{row}", Cells((i, _) => i == row ? 1 : 0));
+        for (var k = 1; k < 3; k++)
+        {
+            builder.Continuous<double>($"class{k}", Cells((_, j) => j == k ? 1 : 0));
+            builder.Continuous<double>($"slope{k}", Cells((i, j) => j == k ? x[i] : 0));
+        }
+
+        var counts = Response.Poisson<int>(rows.SelectMany(row => row).ToArray());
+        var poisson = GeneralizedLinearModel.FitPoisson(new RegressionSpec(builder.Build(), counts, Link.Log), Token).GetFitOrThrow();
+        Near(poisson.Deviance, fit.Deviance);
+        AllNear(poisson.FittedValues, fit.FittedCounts);
+        for (var k = 1; k < 3; k++)
+            AllNear(poisson.Coefficients.AsReadOnlySpan().Slice(5 + (2 * k), 2), fit.GetCoefficients(k).AsReadOnlySpan());
+
+        static double[] Cells(Func<int, int, double> value) =>
+            [.. Enumerable.Range(0, 21).Select(cell => value(cell / 3, cell % 3))];
+    }
+
+    [Fact]
+    public void TheReferenceChangesTheCoefficientsAndNothingElse()
+    {
+        var spec = Read(ReferenceFile.Find(References.GetProperty("cases"), "continuous"));
+        var symmetric = Regular(MultinomialLogit.Fit(spec, Symmetric, Token));
+        for (var j = 0; j < 3; j++)
+            Assert.Equal(0, Enumerable.Range(0, 4).Sum(k => symmetric.GetCoefficients(k)[j]), 1e-12);
+
+        for (var reference = 0; reference < 4; reference++)
+        {
+            var coding = CodingOptions.Treatment.With(spec.Classes, Coding.Treatment(reference));
+            var fit = Regular(MultinomialLogit.Fit(spec, new CategoryFitOptions { Coding = coding }, Token));
+            Assert.Equal(reference, fit.Coding.ReferenceIndex);
+            // Every bit is the same, because the solver never sees the reference.
+            Assert.Equal(symmetric.Probabilities.ToArray(), fit.Probabilities.ToArray());
+            Assert.Equal((symmetric.LogLikelihood, symmetric.Iterations), (fit.LogLikelihood, fit.Iterations));
+            for (var k = 0; k < 4; k++)
+            {
+                for (var j = 0; j < 3; j++)
+                    Near(symmetric.GetCoefficients(k)[j] - symmetric.GetCoefficients(reference)[j], fit.GetCoefficients(k)[j]);
+            }
+        }
+
+        Assert.Equal(0, Regular(MultinomialLogit.Fit(spec)).Coding.ReferenceIndex);
+    }
+
+    [Fact]
+    public void AnotherOrderOfTheClassesGivesTheSameFit()
+    {
+        var expected = ReferenceFile.Find(References.GetProperty("cases"), "continuous");
+        var spec = Read(expected);
+        int[] order = [2, 0, 3, 1];
+        int[][] rows = [.. Enumerable.Range(0, spec.Response.Count)
+            .Select(row => Array.ConvertAll(order, k => spec.Response.Counts[(row * 4) + k]))];
+        var moved = CategoricalResponseSpec.Create(TableAxis.Create("class", order), Response.Multinomial(rows), spec.Design);
+        var fit = Regular(MultinomialLogit.Fit(moved, Symmetric, Token));
+        for (var k = 0; k < 4; k++)
+            AllNear(ReferenceFile.Doubles(expected.GetProperty("coefficients")[k]), fit.GetCoefficients(k).AsReadOnlySpan());
+    }
+
+    [Fact]
+    public void AProfileWithNoTrialsKeepsItsRowAndHasNoProbabilities()
+    {
+        var spec = Read(ReferenceFile.Find(References.GetProperty("cases"), "continuous"));
+        var fit = Regular(MultinomialLogit.Fit(spec));
+        Assert.Equal(0, spec.Response.Trials[4]);
+        Assert.All(fit.Probabilities.Slice(16, 4).ToArray(), value => Assert.True(double.IsNaN(value)));
+        Assert.Equal([0, 0, 0, 0], fit.FittedCounts.Slice(16, 4).ToArray());
+        Assert.Equal(44, fit.Probabilities.ToArray().Count(double.IsFinite));
+
+        var empty = CategoricalResponseSpec.Create(Classes(2), Response.Multinomial([[0, 0], [0, 0]]), Line([0, 1]));
+        Assert.Equal(CategoryFitError.NoTrials, Failure(MultinomialLogit.Fit(empty)).Error);
+    }
+
+    [Fact]
+    public void AnUnobservedClassIsNamedWhenTheDesignContainsAConstant()
+    {
+        var response = Response.Multinomial([[3, 4, 0], [5, 2, 0], [1, 6, 0]]);
+        var failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(3), response, Line([0, 1, 2]))));
+        Assert.Equal((CategoryFitError.MissingClass, 2), (failure.Error, failure.MissingClass));
+
+        // An indicator for each group adds up to a constant without an intercept.
+        var groups = new DesignMatrixBuilder(3).Continuous<double>("a", [1, 1, 0]).Continuous<double>("b", [0, 0, 1]).Build();
+        failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(3), response, groups)));
+        Assert.Equal((CategoryFitError.MissingClass, 2), (failure.Error, failure.MissingClass));
+    }
+
+    [Theory]
+    // Each class has a range of its own.
+    [InlineData(new[] { 4, 0, 0, 3, 0, 0, 0, 5, 0, 0, 2, 0, 0, 0, 6, 0, 0, 1 })]
+    // Only the third class is apart, in the last two profiles, and the other two overlap.
+    [InlineData(new[] { 4, 2, 0, 3, 4, 0, 2, 5, 0, 1, 2, 0, 0, 0, 6, 0, 0, 1 })]
+    // The third class appears only at the largest value, beside the others.
+    [InlineData(new[] { 4, 2, 0, 3, 4, 0, 2, 5, 0, 1, 2, 0, 3, 2, 0, 2, 1, 1 })]
+    public void SeparationIsReportedAtAnyOriginOfThePredictor(int[] counts)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        int[][] rows = [.. counts.Chunk(3)];
+        foreach (var origin in new[] { 0, 2000.1, -1e6 })
+        {
+            double[] x = [.. Enumerable.Range(0, 6).Select(i => origin + (0.1 * i))];
+            var spec = CategoricalResponseSpec.Create(Classes(3), Response.Multinomial(rows), Line(x));
+            var failure = Failure(MultinomialLogit.Fit(spec));
+            Assert.Equal(CategoryFitError.Separated, failure.Error);
+            Assert.InRange(failure.Iterations, 1, 50);
+        }
+    }
+
+    [Fact]
+    public void ProfilesOnABoundaryStoredInBinaryAreStillSeparated()
+    {
+        // The first five profiles lie on 3x + z = 4300 in decimal, and hold every class. Binary numbers miss that line slightly.
+        // The others lie on the side of their own classes.
+        int[] steps = [-13, 4, 21, -27, 9, 16, -8, 2, -19, 28];
+        int[] sides = [0, 0, 0, 0, 0, 3, -7, 12, -2, 9];
+        int[][] rows = [[2, 1, 3], [1, 4, 2], [3, 2, 2], [4, 1, 1], [2, 3, 1], [4, 0, 0], [0, 2, 3], [1, 0, 0], [0, 4, 1], [3, 0, 0]];
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous<double>("x", Array.ConvertAll(steps, a => (10000 + a) / 10.0))
+            .Continuous<double>("z", [.. steps.Zip(sides, (a, side) => (13000 - (3 * a) + (7 * side)) / 10.0)]).Build();
+        var spec = CategoricalResponseSpec.Create(Classes(3), Response.Multinomial(rows), design);
+        Assert.Equal(CategoryFitError.Separated, Failure(MultinomialLogit.Fit(spec)).Error);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void AnObservationWithAVanishingProbabilityDoesNotHideTheMaximum(double outlier)
+    {
+        // The first class of the last profile was observed once, with a fitted probability below the normal numbers.
+        double[] x = [-1, -0.5, 0, 0.5, 1, outlier];
+        int[] successes = [450, 27_000, 500_000, 973_000, 999_550, 3];
+        int[] trials = [1_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000, 4];
+        int[][] rows = [.. successes.Zip(trials, (y, n) => new[] { n - y, y })];
+        var fit = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(2), Response.Multinomial(rows), Line(x))));
+        var grouped = new RegressionSpec(Line(x), Response.Binomial(successes, trials), Link.Logit);
+        var logistic = GeneralizedLinearModel.FitBinomial(grouped, Token).GetFitOrThrow();
+        AllNear(logistic.Coefficients.AsReadOnlySpan(), fit.GetCoefficients(1).AsReadOnlySpan());
+        Near(logistic.Deviance, fit.Deviance);
+        Near(logistic.LogLikelihood, fit.LogLikelihood);
+        Assert.InRange(fit.Probabilities[10], 0, 1e-300);
+        Assert.Equal(double.PositiveInfinity, fit.Pearson);
+    }
+
+    [Fact]
+    public void OneOpposingObservationMakesTheFitFinite()
+    {
+        // These are the counts of the last case above, with one more trial of the third class at the smallest value.
+        int[][] rows = [[4, 2, 1], [3, 4, 0], [2, 5, 0], [1, 2, 0], [3, 2, 0], [2, 1, 1]];
+        var fit = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(3), Response.Multinomial(rows),
+            Line([0, 0.1, 0.2, 0.3, 0.4, 0.5]))));
+        Near(2, fit.FittedCounts.ToArray().Where((_, cell) => cell % 3 == 2).Sum());
+    }
+
+    [Fact]
+    public void ADependentColumnIsNamedEvenIfAnEmptyProfileHidesIt()
+    {
+        var response = Response.Multinomial([[3, 4], [5, 2], [1, 6], [0, 0]]);
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1, 2, 3])
+            .Continuous<double>("twice", [0, 2, 4, 7]).Build();
+        var failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(2), response, design)));
+        Assert.Equal(CategoryFitError.RankDeficient, failure.Error);
+        Assert.Same(design.Schema.Columns[2], Assert.Single(failure.AliasedColumns));
+    }
+
+    [Fact]
+    public void OtherFailuresAreReportedWithoutEstimates()
+    {
+        var response = Response.Multinomial([[3, 4], [5, 2], [1, 6]]);
+        var spec = CategoricalResponseSpec.Create(Classes(2), response, Line([0, 1, 2]));
+        var limited = Failure(MultinomialLogit.Fit(spec, new CategoryFitOptions { MaxWorkspaceBytes = 100 }, Token));
+        Assert.Equal(CategoryFitError.WorkspaceLimit, limited.Error);
+        Assert.True(limited.EstimatedWorkspaceBytes > 100);
+        Assert.Null(CategoryWorkspace.Estimate(int.MaxValue, int.MaxValue, int.MaxValue));
+
+        var stopped = Failure(MultinomialLogit.Fit(spec,
+            new CategoryFitOptions { Counts = new CountFitOptions { MaxIterations = 1 } }, Token));
+        Assert.Equal((CategoryFitError.NotConverged, 1), (stopped.Error, stopped.Iterations));
+
+        var missing = CategoricalResponseSpec.Create(Classes(2), response, Line([0, double.NaN, 2]));
+        Assert.Equal(CategoryFitError.MissingData, Failure(MultinomialLogit.Fit(missing)).Error);
+    }
+
+    [Fact]
+    public void ArgumentsAreCheckedAndCancellationThrows()
+    {
+        var spec = CategoricalResponseSpec.Create(Classes(2), Response.Multinomial([[3, 4], [5, 2]]), Line([0, 1]));
+        var other = CodingOptions.Treatment.With(TableAxis.Create<int>("other", [0, 1]), Coding.Treatment(1));
+        Assert.Throws<ArgumentException>("options",
+            () => MultinomialLogit.Fit(spec, new CategoryFitOptions { Coding = other }, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MultinomialLogit.Fit(spec, new CategoryFitOptions { MaxWorkspaceBytes = 0 }, Token));
+        var fit = Regular(MultinomialLogit.Fit(spec));
+        Assert.Throws<ArgumentException>("key", () => fit.GetCoefficients(2));
+        Assert.Throws<ArgumentException>(() => fit.GetCoefficients("0"));
+        Assert.Throws<OperationCanceledException>(
+            () => MultinomialLogit.Fit(spec, new CategoryFitOptions(), new CancellationToken(canceled: true)));
+    }
+
+    private static CategoricalResponseSpec Read(JsonElement source)
+    {
+        int[][] rows = [.. source.GetProperty("counts").EnumerateArray()
+            .Select(row => row.EnumerateArray().Select(count => count.GetInt32()).ToArray())];
+        var builder = new DesignMatrixBuilder(rows.Length);
+        var column = 0;
+        foreach (var values in source.GetProperty("columns").EnumerateArray())
+            builder.Continuous<double>($"x{column++}", ReferenceFile.Doubles(values));
+        return CategoricalResponseSpec.Create(Classes(rows[0].Length), Response.Multinomial(rows), builder.Build());
+    }
+
+    private static TableAxis Classes(int count) => TableAxis.Create<int>("class", [.. Enumerable.Range(0, count)]);
+
+    private static TableAxis Axis(string name, int levels) => TableAxis.Create<int>(name, [.. Enumerable.Range(0, levels)]);
+
+    private static DesignMatrix Line(double[] x) => new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
+
+    private static CategoryFit Regular(CategoryResult result) => Assert.IsType<CategoryResult.Regular>(result).Fit;
+
+    private static TableFit Regular(TableFitResult result) => Assert.IsType<TableFitResult.Regular>(result).Fit;
+
+    private static CategoryResult.Failure Failure(CategoryResult result) => Assert.IsType<CategoryResult.Failure>(result);
+
+    private static void AllNear(ReadOnlySpan<double> expected, ReadOnlySpan<double> actual)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (var i = 0; i < expected.Length; i++)
+            Near(expected[i], actual[i]);
+    }
+}

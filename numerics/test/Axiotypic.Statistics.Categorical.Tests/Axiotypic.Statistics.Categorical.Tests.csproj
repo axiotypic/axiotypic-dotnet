@@ -4,6 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/multinomial_logit.json"
+             Link="ReferenceValues/multinomial_logit.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.Categorical/Axiotypic.Statistics.Categorical.csproj" />
   </ItemGroup>
 </Project>

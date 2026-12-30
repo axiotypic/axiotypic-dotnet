@@ -1006,7 +1006,8 @@ observations can outnumber cells. Grouped counts allow at most one row per cell.
 Suppose that each person chooses the bus, the car or walking. The *classes* are the three choices. A *profile* is one
 combination of predictor values, with a fixed number of people. A `CategoricalResponseSpec` holds the class labels, one
 row of counts per profile and one design row per profile. Every class uses the same design columns. The specification
-only describes the data. No package here fits it yet.
+only describes the data. [`MultinomialLogit`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Categorical/README.md#fit-several-classes-together)
+in the unpublished `Axiotypic.Statistics.Categorical` project fits it.
 
 Use `Create` for counts already in rows. This suits a continuous predictor, such as a distance.
 

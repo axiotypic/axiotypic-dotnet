@@ -22,6 +22,18 @@ For C15 it uses an original table with axes R, S, O and A of sizes 2, 2, 3 and 6
 72 counts between 0 and 40, set one RSA profile to zero, and summed over O. Compare all 24 profile totals exactly. The
 counts do not come from Table 4.7, so they do not check the published fits.
 
+## Joint fits of several classes
+
+[MultinomialLogitTests](MultinomialLogitTests.cs) allows a difference of 1e-10 plus 1e-8 times the expected value, and
+compares counts, degrees of freedom and failures exactly. All the data are synthetic.
+
+- `multinomial_logit.json` holds four fits from 60-digit Newton steps. Its information comes from differences of the
+  log likelihood. The [reference values guide](../Axiotypic.Numerics.Tests/ReferenceValues/README.md) says how to update it.
+- For C15 the 15 models use the same 72 counts as the margin fits. Each joint fit must match a log-linear fit with the
+  24 RSA totals fixed. The published counts of Table 4.7 are not here, so this does not check the published fits.
+- A continuous predictor must match a Poisson fit with one constant for each profile. Two classes must match grouped
+  logistic regression.
+
 ## Symbolic models
 
 [TableHierarchyTests](TableHierarchyTests.cs), [TableDesignTests](TableDesignTests.cs) and

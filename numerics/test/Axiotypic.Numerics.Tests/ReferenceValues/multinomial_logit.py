@@ -1,0 +1,174 @@
+"""Regenerate multinomial_logit.json with uv run --locked multinomial_logit.py.
+
+Joint fits of several classes, from Newton steps with 60 digits and the last class as the reference. The information
+comes from central differences of the log likelihood, so it shares no formula with the steps. The script stops if the
+steps do not settle or if the two kinds of information disagree.
+"""
+
+import json
+from importlib.metadata import version
+from pathlib import Path
+
+import mpmath
+import numpy as np
+from mpmath import mpf
+
+mpmath.mp.dps = 60
+
+
+def probabilities(logits):
+    largest = max(logits)
+    terms = [mpmath.exp(value - largest) for value in logits]
+    return [term / mpmath.fsum(terms) for term in terms]
+
+
+def log_likelihood(design, counts, beta):
+    """Sum the log multinomial probabilities. There is one list of coefficients for each class."""
+    total = mpf(0)
+    for row, ys in zip(design, counts, strict=True):
+        p = probabilities([mpmath.fdot(row, b) for b in beta])
+        total += mpmath.loggamma(sum(ys) + 1)
+        total += mpmath.fsum(y * mpmath.log(q) - mpmath.loggamma(y + 1) for y, q in zip(ys, p, strict=True))
+    return total
+
+
+def newton(design, counts):
+    classes, width = len(counts[0]), len(design[0])
+    size = (classes - 1) * width
+    beta = [[mpf(0)] * width for _ in range(classes)]
+    for _ in range(200):
+        score, information = mpmath.zeros(size, 1), mpmath.zeros(size)
+        for row, ys in zip(design, counts, strict=True):
+            n = sum(ys)
+            p = probabilities([mpmath.fdot(row, b) for b in beta])
+            for k in range(classes - 1):
+                for j in range(width):
+                    score[k * width + j] += row[j] * (ys[k] - n * p[k])
+                    for m in range(classes - 1):
+                        weight = n * p[k] * ((k == m) - p[m])
+                        for i in range(width):
+                            information[k * width + j, m * width + i] += weight * row[j] * row[i]
+        step = mpmath.lu_solve(information, score)
+        if mpmath.norm(step, mpmath.inf) < mpf(10) ** -45:
+            return beta, information
+        before = log_likelihood(design, counts, beta)
+        scale = mpf(1)
+        while True:
+            trial = [[beta[k][j] + scale * step[k * width + j] for j in range(width)] for k in range(classes - 1)]
+            trial.append([mpf(0)] * width)
+            if log_likelihood(design, counts, trial) >= before - mpf(10) ** -40:
+                break
+            scale /= 2
+        beta = trial
+    raise RuntimeError("The iterations did not converge.")
+
+
+def second_difference(design, counts, beta, first, second):
+    h = mpf(10) ** -14
+
+    def shifted(a, b):
+        moved = [list(row) for row in beta]
+        moved[first[0]][first[1]] += a * h
+        moved[second[0]][second[1]] += b * h
+        return log_likelihood(design, counts, moved)
+
+    return -(shifted(1, 1) - shifted(1, -1) - shifted(-1, 1) + shifted(-1, -1)) / (4 * h * h)
+
+
+def numbers(values):
+    return [float(value) for value in values]
+
+
+def case(name, columns, counts):
+    """Fit the rows that have trials. The empty rows stay in the file for the library to skip."""
+    counts = [[int(y) for y in ys] for ys in counts]
+    rows = [[mpf(float(column[i])) for column in columns] for i in range(len(counts))]
+    kept = [i for i, ys in enumerate(counts) if sum(ys) > 0]
+    design, observed = [rows[i] for i in kept], [counts[i] for i in kept]
+    beta, information = newton(design, observed)
+    classes, width = len(beta), len(columns)
+    mean = [mpmath.fsum(b[j] for b in beta) / classes for j in range(width)]
+    p = [probabilities([mpmath.fdot(row, b) for b in beta]) for row in design]
+    deviance = pearson = mpf(0)
+    for ys, ps in zip(observed, p, strict=True):
+        for y, q in zip(ys, ps, strict=True):
+            fitted = sum(ys) * q
+            deviance += 2 * y * mpmath.log(y / fitted) if y else 0
+            pearson += (y - fitted) ** 2 / fitted
+    places = [(k, j) for k in range(classes) for j in range(width)]
+    blocks = [[second_difference(design, observed, beta, a, b) for b in places] for a in places]
+    for a in range(information.rows):
+        for b in range(information.rows):
+            allowance = mpf(10) ** -12 * mpmath.sqrt(information[a, a] * information[b, b])
+            if abs(blocks[a][b] - information[a, b]) > allowance:
+                raise RuntimeError(f"The information of {name} disagrees.")
+    return {
+        "name": name,
+        "columns": [[float(value) for value in column] for column in columns],
+        "counts": counts,
+        "coefficients": [numbers(b[j] - mean[j] for j in range(width)) for b in beta],
+        "rows": kept,
+        "probabilities": [numbers(ps) for ps in p],
+        "deviance": float(deviance),
+        "pearson": float(pearson),
+        "logLikelihood": float(log_likelihood(design, observed, beta)),
+        "information": [numbers(row) for row in blocks],
+    }
+
+
+def one_row(logits, counts):
+    p = probabilities([mpf(value) for value in logits])
+    n = sum(counts)
+    return {
+        "logits": logits,
+        "counts": counts,
+        "logs": numbers(mpmath.log(q) for q in p),
+        "probabilities": numbers(p),
+        "score": numbers(y - n * q for y, q in zip(counts, p, strict=True)),
+        "deviance": float(mpmath.fsum(2 * y * mpmath.log(y / (n * q)) for y, q in zip(counts, p, strict=True) if y)),
+    }
+
+
+def draw(rng, columns, slopes, trials):
+    logits = np.column_stack(columns) @ np.array(slopes).T
+    p = np.exp(logits - logits.max(axis=1, keepdims=True))
+    return [rng.multinomial(n, q / q.sum()) for n, q in zip(trials, p, strict=True)]
+
+
+def main():
+    rng = np.random.Generator(np.random.PCG64DXSM(1064))
+    one = np.ones(12)
+    x, z = rng.normal(0, 1, 12).round(2), rng.normal(0, 2, 12).round(2)
+    trials = rng.integers(5, 40, 12)
+    trials[4] = 0
+    single = rng.normal(0, 1, 40).round(3)
+    year = 2000.1 + np.arange(8)
+    data = {
+        "versions": {package: version(package) for package in ("mpmath", "numpy")},
+        "cases": [
+            case("continuous", [one, x, z],
+                 draw(rng, [one, x, z], [[0.5, 1, 0], [0, -0.5, 0.4], [-1, 0, 0.3], [0, 0, 0]], trials)),
+            case("sparse", [np.ones(40), single],
+                 draw(rng, [np.ones(40), single], [[0.3, 1], [0, -0.7], [0, 0]], [1] * 40)),
+            # The counts are near the largest Int32, and the predictor nearly repeats the constant.
+            case("largeCounts", [np.ones(8), year],
+                 draw(rng, [np.ones(8), year - 2003], [[1, 0.3], [-4, 0.1], [0, 0]], [2_000_000_000] * 8)),
+            # No one chose the last class. Without a constant its coefficient still has a finite estimate.
+            case("missingClassWithoutConstant", [np.array([-2.0, -1, 0.5, 1, 3])],
+                 [[3, 4, 0], [5, 2, 0], [1, 6, 0], [2, 7, 0], [1, 9, 0]]),
+        ],
+        "rows": [
+            one_row([800, 0, -800.5], [5, 0, 0]),
+            one_row([800, 0, -800.5], [0, 2, 1]),
+            one_row([-3000, -3000.25, -2999], [4, 1, 7]),
+            one_row([0, -40, -41], [2_000_000_000, 0, 0]),
+            one_row([1e300, 0], [1, 0]),
+            one_row([1e-9, 0, 0], [100, 100, 100]),
+        ],
+    }
+    path = Path(__file__).with_suffix(".json")
+    path.write_text(json.dumps(data, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()

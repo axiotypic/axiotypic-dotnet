@@ -592,6 +592,70 @@ printfn $"%.4f{step.Estimate} %.4f{refit.Coefficients.AsReadOnlySpan()[1]}" // 1
 - The two models in `OneStep` must share one response object and one offset object. `RegressionSpec.Without` keeps both.
 - The estimates of one step are not those of a refit. Refit the model before you report it.
 
+## Fit several classes together
+
+Suppose that people at five distances from a town choose the bus, the car or walking. `MultinomialLogit.Fit` estimates
+how the probability of each choice depends on the distance. The model for the car against the bus is
+
+log(P(car) / P(bus)) = a + b × distance.
+
+Walking against the bus has its own a and b. The bus is the *reference*. The method finds all the coefficients at once,
+as those that give the observed counts the largest probability. With two classes it is logistic regression.
+
+```csharp
+var choice = TableAxis.Create("choice", new[] { "bus", "car", "walk" });
+var response = Response.Multinomial([[6, 3, 11], [9, 5, 7], [8, 9, 2], [7, 12, 1], [0, 0, 0]]);
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("distance", [0.5, 1, 2, 4, 6]).Build();
+var spec = CategoricalResponseSpec.Create(choice, response, design);
+if (MultinomialLogit.Fit(spec) is CategoryResult.Regular ok)
+{
+    var car = ok.Fit.GetCoefficients("car");
+    Console.WriteLine($"{car[0]:F3} {car[1]:F3}");
+}
+
+// -0.774 0.340
+```
+
+```fsharp
+let choice = TableAxis.Create("choice", [| "bus"; "car"; "walk" |])
+let rows = [| [| 6; 3; 11 |]; [| 9; 5; 7 |]; [| 8; 9; 2 |]; [| 7; 12; 1 |]; [| 0; 0; 0 |] |]
+let response = Response.Multinomial(ReadOnlySpan rows)
+let distance = [| 0.5; 1.0; 2.0; 4.0; 6.0 |]
+let design = DesignMatrixBuilder().Intercept().Continuous("distance", ReadOnlySpan distance).Build()
+let spec = CategoricalResponseSpec.Create(choice, response, design)
+
+match MultinomialLogit.Fit spec with
+| :? CategoryResult.Regular as ok ->
+    let car = ok.Fit.GetCoefficients "car"
+    printfn $"%.3f{car[0]} %.3f{car[1]}"
+| other -> printfn $"{other}"
+
+// -0.774 0.340
+```
+
+The second number is the change in the log odds of the car against the bus for one more unit of distance.
+
+- **Choose the reference.** Set `Coding` in `CategoryFitOptions` to
+  `CodingOptions.Treatment.With(choice, Coding.Treatment("car"))`. With `CodingOptions.Sum` there is no reference, and
+  the coefficients of all classes add up to zero. The coding changes only the coefficients. The probabilities and the
+  likelihood stay the same to the last digit.
+- **Read the fit.** `Probabilities` and `FittedCounts` list the classes of the first profile, then those of the second.
+  `Deviance` compares the fit with a separate probability for each class in each profile. If most profiles have only a
+  few trials, do not compare it with a chi-squared distribution.
+- **Profiles with no trials** add nothing to the fit. Their probabilities are NaN, as in the last row above.
+- **What it does not give yet.** The fit has no standard errors or tests, and it does not predict new profiles.
+
+If there is no fit, the result is a `CategoryResult.Failure`. Its `Error` says why:
+
+| Error | Meaning |
+| --- | --- |
+| `MissingClass` | No one chose the class at position `MissingClass`, and the design contains a constant. The best probability of that class is zero, so its log odds have no finite estimate. |
+| `Separated` | The predictors split some classes completely, or do so apart from ties. The likelihood keeps rising as a coefficient grows, so no estimate is finite. |
+| `RankDeficient` | `AliasedColumns` names design columns that repeat others in the profiles with trials. |
+| `NotConverged` | The solver stopped early. This does not show whether a finite estimate exists. It can happen if a predictor is far from zero compared with its spread, so subtract a typical value from it. |
+| `NoTrials`, `MissingData`, `WorkspaceLimit` | Every total is zero, a predictor has a missing value, or the fit needs more memory than `MaxWorkspaceBytes`. |
+| `InvalidSolution` | The estimates failed a check of the equations that they should satisfy. |
+
 ## Fit from margins
 
 A log-linear model uses the table only through some of its totals, its margins. So you can fit the model if you have

@@ -28,7 +28,7 @@ public sealed class TableDesign
     internal TableDesign(LogLinearSpec spec, CodingOptions coding)
     {
         Spec = spec;
-        Coding = coding.Bind(spec.Table, nameof(coding));
+        Coding = coding.Bind(spec.Table.Axes, nameof(coding));
         var columns = ImmutableArray.CreateBuilder<ColumnRecipe>(spec.CandidateColumnCount);
         foreach (var term in spec.Terms)
         {

@@ -10,6 +10,14 @@ namespace Axiotypic.Statistics.Categorical.Tests;
 
 public sealed class IpfTests
 {
+    /// <summary>Synthetic counts for the axes R, S, O and A of C15, with 2, 2, 3 and 6 levels.</summary>
+    internal static readonly long[] Opinions =
+    [
+        8, 18, 32, 27, 4, 39, 34, 22, 16, 47, 53, 58, 10, 54, 23, 36, 32, 32, 22, 37, 18, 36, 7, 46,
+        44, 40, 57, 37, 58, 25, 18, 25, 13, 33, 40, 31, 21, 48, 7, 5, 15, 52, 5, 23, 41, 20, 17, 50,
+        32, 37, 6, 31, 57, 53, 53, 16, 44, 8, 58, 40, 28, 51, 27, 32, 40, 55, 27, 42, 9, 45, 15, 17
+    ];
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -114,12 +122,7 @@ public sealed class IpfTests
     {
         ArgumentNullException.ThrowIfNull(model);
         TableAxis[] axes = [Axis("R", 2), Axis("S", 2), Axis("O", 3), Axis("A", 6)];
-        var table = CountTable.Create(axes,
-        [
-            8, 18, 32, 27, 4, 39, 34, 22, 16, 47, 53, 58, 10, 54, 23, 36, 32, 32, 22, 37, 18, 36, 7, 46,
-            44, 40, 57, 37, 58, 25, 18, 25, 13, 33, 40, 31, 21, 48, 7, 5, 15, 52, 5, 23, 41, 20, 17, 50,
-            32, 37, 6, 31, 57, 53, 53, 16, 44, 8, 58, 40, 28, 51, 27, 32, 40, 55, 27, 42, 9, 45, 15, 17
-        ]);
+        var table = CountTable.Create(axes, Opinions);
         Assert.Equal(2259, table.Total);
         var margins = model.Split(' ').Prepend("RSA")
             .Select(term => axes.Where(axis => term.Contains(axis.Name, StringComparison.Ordinal)).ToArray()).ToArray();

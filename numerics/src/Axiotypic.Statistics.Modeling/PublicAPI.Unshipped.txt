@@ -4,5 +4,6 @@ Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Classes.get -> Axio
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Design.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.ProfileAxes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Response.get -> Axiotypic.Statistics.Modeling.MultinomialResponse!
+Axiotypic.Statistics.Modeling.Tables.CodingOptions.Resolve(Axiotypic.Statistics.Modeling.Tables.TableAxis! axis) -> Axiotypic.Statistics.Modeling.Tables.TableCoding!
 static Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Create(Axiotypic.Statistics.Modeling.Tables.TableAxis! classes, Axiotypic.Statistics.Modeling.MultinomialResponse! response, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec!
 static Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.FromTable(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Modeling.Tables.TableAxis! classes, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec!

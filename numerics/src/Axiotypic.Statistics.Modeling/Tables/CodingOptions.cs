@@ -41,11 +41,19 @@ public sealed class CodingOptions
         return new CodingOptions(_defaultReference, _choices.SetItem(axis.Name, (axis, reference)));
     }
 
-    internal ImmutableArray<TableCoding> Bind(CountTable table, string parameter)
+    /// <summary>Gets the choice for one axis that is coded alone, such as the classes of a response.</summary>
+    /// <exception cref="ArgumentException">A choice names another axis, or this one with other ordered levels.</exception>
+    public TableCoding Resolve(TableAxis axis)
     {
-        var result = ImmutableArray.CreateBuilder<TableCoding>(table.Axes.Count);
+        ArgumentNullException.ThrowIfNull(axis);
+        return Bind([axis], nameof(axis))[0];
+    }
+
+    internal ImmutableArray<TableCoding> Bind(IReadOnlyList<TableAxis> axes, string parameter)
+    {
+        var result = ImmutableArray.CreateBuilder<TableCoding>(axes.Count);
         var matched = 0;
-        foreach (var axis in table.Axes)
+        foreach (var axis in axes)
         {
             var reference = _defaultReference;
             if (_choices.TryGetValue(axis.Name, out var choice))
@@ -62,7 +70,7 @@ public sealed class CodingOptions
 
         if (matched != _choices.Count)
         {
-            var missing = _choices.Keys.Except(table.Axes.Select(axis => axis.Name), StringComparer.Ordinal).First();
+            var missing = _choices.Keys.Except(axes.Select(axis => axis.Name), StringComparer.Ordinal).First();
             throw new ArgumentException($"Unknown coding axis '{MessageText.Describe(missing)}'.", parameter);
         }
 
