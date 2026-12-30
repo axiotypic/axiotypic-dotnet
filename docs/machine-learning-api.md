@@ -293,7 +293,7 @@ public interface IMulticlassClassificationModel
 * **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
   text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
   not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
-  kind of plan.
+  kind of plan. The fitted type saves to [a format of its own](saved-files.md#the-fields-of-a-frame-predictor).
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
   for ties. The format for two labels did not change.
