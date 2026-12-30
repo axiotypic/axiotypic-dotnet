@@ -50,6 +50,28 @@ public sealed class LogitDiagnosticsTests
     }
 
     [Fact]
+    public void ExpectedCountsCanSurviveWhenTheProbabilityRoundsToZero()
+    {
+        const int Trials = 1000000000;
+        var design = new DesignMatrixBuilder(2).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Binomial([1, 1], 2), Link.Logit, Offset.Fixed([0, 0]));
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        var predicted = new LogitDiagnostics(fit).Predict(design, [Trials, 1], Offset.Fixed([-750, 0]));
+        // The probability underflows, but the expected count is representable.
+        var expected = Math.Exp(Math.Log(Trials) - 750);
+        Assert.Equal(0d, predicted[0].Probability);
+        Assert.Equal(expected, predicted[0].Expected, 5 * double.Epsilon);
+
+        // The last training row has fixed log odds −750 regardless of the slope.
+        var x = new DesignMatrixBuilder(3).Continuous<int>("x", [1, 1, 0]).Build();
+        var training = new RegressionSpec(x, Response.Binomial([1, 1, 0], [2, 2, Trials]), Link.Logit,
+            Offset.Fixed([0, 0, -750]));
+        var row = new LogitDiagnostics(GeneralizedLinearModel.FitBinomial(training).GetFitOrThrow()).Rows[2];
+        Assert.Equal(0d, row.Probability);
+        Assert.Equal(expected, row.Expected, 5 * double.Epsilon);
+    }
+
+    [Fact]
     public void C13AssociationCountsWithinGroupTiesAndMatchesIndividualTrials()
     {
         var grouped = new LogitDiagnostics(Readings()).Association;

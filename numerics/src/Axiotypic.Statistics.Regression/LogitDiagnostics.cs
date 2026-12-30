@@ -42,7 +42,8 @@ public sealed class LogitDiagnostics
 
             var scale = CaseDeletion.ResidualScale(fit, i);
             var p = fit.FittedValues[i];
-            rows.Add(new LogitRow(p, p * counts.Trials[i], fit.Leverage[i],
+            var expected = RegressionSpec.ExpectedSuccesses(p, fit.Predictors[i] + spec.OffsetAt(i), counts.Trials[i]);
+            rows.Add(new LogitRow(p, expected, fit.Leverage[i],
                 scale > 0 ? fit.PearsonResiduals[i] / scale : null,
                 scale > 0 ? fit.DevianceResiduals[i] / scale : null));
         }
@@ -72,7 +73,8 @@ public sealed class LogitDiagnostics
             throw new ArgumentException("Supply one trial count per row.", nameof(trials));
         }
 
-        var probabilities = _fit.PredictMean(rows, offset);
+        // A probability can round to zero while the expected count is still representable.
+        var logOdds = _fit.Specification.LinearPredictor(rows, _fit.Coefficients, offset);
         var results = ImmutableArray.CreateBuilder<LogitPrediction>(rows.RowCount);
         for (var i = 0; i < rows.RowCount; i++)
         {
@@ -84,7 +86,8 @@ public sealed class LogitDiagnostics
                 outside |= rows[i, j] < _minimum[j] || rows[i, j] > _maximum[j];
             }
 
-            results.Add(new LogitPrediction(probabilities[i], n * probabilities[i], outside));
+            var p = RegressionSpec.Mean(Link.Logit, logOdds[i]);
+            results.Add(new LogitPrediction(p, RegressionSpec.ExpectedSuccesses(p, logOdds[i], n), outside));
         }
 
         return results.MoveToImmutable();

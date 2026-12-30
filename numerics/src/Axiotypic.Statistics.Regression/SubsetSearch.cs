@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
@@ -332,14 +333,25 @@ public sealed class SubsetSearch
 
         internal BinarySubset Fit(RegressionSpec spec, ImmutableArray<Term> terms, CancellationToken cancellationToken)
         {
-            var model = GlmSpec.Create(spec.Design, _response, MeanLink.Identity, VarianceLaw.Constant, weights: _weights);
+            // A distant origin can make a slope look like a copy of the intercept in the rank
+            // check. Shift before both the check and the fit, then undo the shift in the intercept.
+            var design = spec.Design;
+            var origins = design.Schema.Terms[0].Kind == TermKind.Intercept ? new double[design.ColumnCount] : [];
+            var moved = origins.Length > 1 ? PredictorOrigins.Move(design, origins) : null;
+            var model = GlmSpec.Create(moved ?? design, _response, MeanLink.Identity, VarianceLaw.Constant, weights: _weights);
             var result = WeightedGlm.Fit(model, _weights, new(), new(cancellationToken));
             if (result.Value is not WeightedSolution solution)
             {
                 return new(terms, result.Status);
             }
 
-            var cp = solution.Deviance / Dispersion - spec.Design.RowCount + 2.0 * spec.Design.ColumnCount;
+            if (moved is not null)
+            {
+                var coefficients = solution.Coefficients;
+                coefficients[0] = SpectralProduct.Difference(coefficients[0], origins, coefficients, out _);
+            }
+
+            var cp = solution.Deviance / Dispersion - design.RowCount + 2.0 * design.ColumnCount;
             return double.IsFinite(cp)
                 ? new(terms, FitStatus.Success, cp, solution.Deviance, spec.Design.Schema.BindCoefficients(solution.Coefficients))
                 : new(terms, FitStatus.NotConverged);

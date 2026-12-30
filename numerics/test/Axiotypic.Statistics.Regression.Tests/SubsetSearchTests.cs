@@ -97,6 +97,44 @@ public sealed class SubsetSearchTests
     }
 
     [Fact]
+    public void TheScoreOnlyMeasuresWhatTheAddedPredictorExplains()
+    {
+        var design = new DesignMatrixBuilder(4).Intercept().Continuous<int>("x", [0, 0, 1, 1]).Build();
+        var options = new CountFitOptions { Tolerance = 0.5 };
+        var same = new RegressionSpec(design, Response.Binomial([10000, 50000, 10000, 50000], 100000), Link.Logit);
+        var tied = SubsetSearch.Score(same, options: options, cancellationToken: Token);
+        Assert.Equal([1, 2], tied.Ranked.Select(model => model.ParameterCount));
+        Assert.All(tied.Ranked, model => Assert.Equal(0d, model.Value));
+
+        // With unequal rates the adjusted score is half the difference in successes. The information
+        // for x centered at 1/2 is the total number of trials times p(1-p)/4 at the restricted fit.
+        var different = new RegressionSpec(design, Response.Binomial([10000, 40000, 20000, 50000], 100000), Link.Logit);
+        var reduced = different.Without(design.Schema.Term("x"));
+        var p = GeneralizedLinearModel.FitBinomial(reduced, options, Token).GetFitOrThrow().FittedValues[0];
+        var ranked = SubsetSearch.Score(different, options: options, cancellationToken: Token);
+        Near(10000.0 * 10000 / (100000 * p * (1 - p)), ranked.Ranked[0].Value!.Value);
+    }
+
+    [Theory]
+    [InlineData(5e12)]
+    [InlineData(-5e12)]
+    public void DistantOriginsPreserveWorkingRankAndTheOriginalCoefficientScale(double origin)
+    {
+        var design = new DesignMatrixBuilder(3).Intercept().Continuous<double>("x", [origin, origin + 1, origin + 2])
+            .Continuous<int>("z", [0, 1, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Binomial([2, 5, 8], 10), Link.Logit);
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        var search = SubsetSearch.WorkingResponse(fit, useBounds: false, cancellationToken: Token);
+        Assert.Empty(search.Failures);
+        Assert.Equal(4, search.Ranked.Length);
+        var best = search.Ranked[0];
+        Assert.Same(design.Schema.Term("x"), best.Terms[1]);
+        // The log odds are −log(4), 0 and log(4). The two-column fit is exact and Cₚ = 4 − 3.
+        Near(1, best.Value!.Value);
+        Near([-(origin + 1) * Math.Log(4), Math.Log(4)], best.Coefficients!.AsReadOnlySpan());
+    }
+
+    [Fact]
     public void AShiftOfTheForcedPredictorPreservesTheWorkingRanking()
     {
         // At consecutive integers the odds are powers of three, so x alone fits exactly.
