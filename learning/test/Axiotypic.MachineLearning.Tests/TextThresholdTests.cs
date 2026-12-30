@@ -308,7 +308,8 @@ public sealed class TextThresholdTests
         // Each word is equally common under both labels in every training set, so each probability is one half.
         string[] documents = ["late", "late", "broken", "broken", "late", "late", "broken", "broken"];
         double[] labels = [2, 7, 2, 7, 2, 7, 2, 7];
-        var original = new LabelRule(7, 2, threshold: 0.9, tieIsPositive: false);
+        // The plan and the chosen rule share this threshold and differ only in what happens at a tie.
+        var original = new LabelRule(7, 2, threshold: 0.5, tieIsPositive: false);
         var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(7, 2), FalseAlarm, Miss));
         var selected = Validation.SelectThreshold(Plan(Classifiers.Logistic(0.3, original), scale), documents, labels,
             Splits.FromAssignments([0, 0, 0, 0, 1, 1, 1, 1]), search, s_options, Token);
@@ -336,7 +337,9 @@ public sealed class TextThresholdTests
         using var modelFile = new MemoryStream();
         selected.ProbabilityModel.Save(modelFile);
         modelFile.Position = 0;
-        Assert.Equal(original, TextPipeline.LoadClassifier<LogisticClassificationModel>(modelFile).LabelRule);
+        var loadedModel = TextPipeline.LoadClassifier<LogisticClassificationModel>(modelFile);
+        Assert.Equal(original, loadedModel.LabelRule);
+        Assert.Equal([2, 2, 2], loadedModel.PredictLabels(next));
 
         using var tooSmall = new MemoryStream();
         var error = Assert.Throws<NotSupportedException>(() =>

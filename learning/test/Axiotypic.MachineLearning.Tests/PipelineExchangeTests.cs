@@ -35,7 +35,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(30, Directory.GetFiles(folder).Length);
+        Assert.Equal(32, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -82,16 +82,20 @@ public sealed class PipelineExchangeTests
             Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "threshold.bits")), Bits([.. probabilities, .. labels]));
         }
 
-        // The search chose this rule. Every probability lies on its threshold, and the plan would give the other label.
-        using (var file = File.OpenRead(Path.Combine(folder, "textThreshold.pipeline")))
+        // Every probability lies on the threshold. The search chose the first rule, and the plan had the second.
+        CheckTextTie("textThreshold", tieIsPositive: true, expected: 3);
+        CheckTextTie("textTie", tieIsPositive: false, expected: -2);
+
+        void CheckTextTie(string name, bool tieIsPositive, double expected)
         {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".pipeline"));
             var model = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
-            Assert.Equal(new LabelRule(3, -2, 0.5, true), model.LabelRule);
+            Assert.Equal(new LabelRule(3, -2, 0.5, tieIsPositive), model.LabelRule);
             var probabilities = model.PredictProbabilities(s_newDocuments);
             var labels = model.PredictLabels(s_newDocuments);
             Assert.All(probabilities, p => Assert.Equal(0.5, p));
-            Assert.All(labels, label => Assert.Equal(3, label));
-            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "textThreshold.bits")), Bits([.. probabilities, .. labels]));
+            Assert.All(labels, label => Assert.Equal(expected, label));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits([.. probabilities, .. labels]));
         }
 
         void CheckClassifier<TModel>(string name, Func<Stream, SavedFileLimits?, TModel> load, Func<TModel, LabelRule> rule,
@@ -175,8 +179,11 @@ public sealed class PipelineExchangeTests
         var textSelected = Validation.SelectThreshold(words.Then(Classifiers.Logistic(0.3, new LabelRule(3, -2, 0.5, false))),
             ["red apple", "red apple", "caf\u00e9", "caf\u00e9"], [3, -2, 3, -2], Splits.FromAssignments([0, 0, 1, 1]), search,
             cancellationToken: TestContext.Current.CancellationToken);
+        var textModel = textSelected.ProbabilityModel;
         SaveClassifier("textThreshold", textSelected.Save,
-            [.. textSelected.ProbabilityModel.PredictProbabilities(s_newDocuments), .. textSelected.PredictLabels(s_newDocuments)]);
+            [.. textModel.PredictProbabilities(s_newDocuments), .. textSelected.PredictLabels(s_newDocuments)]);
+        SaveClassifier("textTie", textModel.Save,
+            [.. textModel.PredictProbabilities(s_newDocuments), .. textModel.PredictLabels(s_newDocuments)]);
 
         void SaveClassifier(string name, Action<Stream, SavedFileLimits?> save, double[] outputs)
         {
