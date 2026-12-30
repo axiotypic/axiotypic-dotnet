@@ -47,10 +47,20 @@ Axiotypic.Statistics.Regression.CaseDeletion.Status.get -> Axiotypic.Statistics.
 Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Estimated = 1 -> Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Known = 0 -> Axiotypic.Statistics.Regression.CovarianceScale
+Axiotypic.Statistics.Regression.Dispersion
+Axiotypic.Statistics.Regression.Dispersion.FixedValue.get -> double?
+Axiotypic.Statistics.Regression.Dispersion.Name.get -> string!
+Axiotypic.Statistics.Regression.DispersionWarnings
+Axiotypic.Statistics.Regression.DispersionWarnings.None = 0 -> Axiotypic.Statistics.Regression.DispersionWarnings
+Axiotypic.Statistics.Regression.DispersionWarnings.SingleTrials = 1 -> Axiotypic.Statistics.Regression.DispersionWarnings
+Axiotypic.Statistics.Regression.DispersionWarnings.SmallExpectedCounts = 2 -> Axiotypic.Statistics.Regression.DispersionWarnings
 Axiotypic.Statistics.Regression.ExtendedGlmError.ImpossibleMean = 4 -> Axiotypic.Statistics.Regression.ExtendedGlmError
+Axiotypic.Statistics.Regression.ExtendedGlmFit.PearsonStatistic.get -> double
+Axiotypic.Statistics.Regression.ExtendedGlmFit.WithDispersion(Axiotypic.Statistics.Regression.Dispersion! dispersion) -> Axiotypic.Statistics.Regression.ScaledInference!
 Axiotypic.Statistics.Regression.GeneralizedLeastSquares
 Axiotypic.Statistics.Regression.GlmSpec.IsQuasi.get -> bool
 Axiotypic.Statistics.Regression.GlmSpec.KnownDispersion.get -> double?
+Axiotypic.Statistics.Regression.GlmSpec.Without(Axiotypic.Statistics.Modeling.Term! term) -> Axiotypic.Statistics.Regression.GlmSpec!
 Axiotypic.Statistics.Regression.GlsFit
 Axiotypic.Statistics.Regression.GlsFit.Coefficients.get -> Axiotypic.Statistics.Modeling.CoefficientVector!
 Axiotypic.Statistics.Regression.GlsFit.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
@@ -106,6 +116,39 @@ Axiotypic.Statistics.Regression.ObservationCovariance
 Axiotypic.Statistics.Regression.ObservationCovariance.Matrix.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Regression.ObservationCovariance.ObservationCovariance(System.ReadOnlySpan<int> rowIds, System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance) -> void
 Axiotypic.Statistics.Regression.ObservationCovariance.RowIds.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Regression.ScaledDevianceTest
+Axiotypic.Statistics.Regression.ScaledDevianceTest.Deconstruct(out double DevianceDifference, out double Dispersion, out double Statistic, out int NumeratorDegreesOfFreedom, out int? DenominatorDegreesOfFreedom, out double PValue) -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.DenominatorDegreesOfFreedom.get -> int?
+Axiotypic.Statistics.Regression.ScaledDevianceTest.DenominatorDegreesOfFreedom.init -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.DevianceDifference.get -> double
+Axiotypic.Statistics.Regression.ScaledDevianceTest.DevianceDifference.init -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.Dispersion.get -> double
+Axiotypic.Statistics.Regression.ScaledDevianceTest.Dispersion.init -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.Equals(Axiotypic.Statistics.Regression.ScaledDevianceTest other) -> bool
+Axiotypic.Statistics.Regression.ScaledDevianceTest.NumeratorDegreesOfFreedom.get -> int
+Axiotypic.Statistics.Regression.ScaledDevianceTest.NumeratorDegreesOfFreedom.init -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.PValue.get -> double
+Axiotypic.Statistics.Regression.ScaledDevianceTest.PValue.init -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.ScaledDevianceTest() -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.ScaledDevianceTest(double DevianceDifference, double Dispersion, double Statistic, int NumeratorDegreesOfFreedom, int? DenominatorDegreesOfFreedom, double PValue) -> void
+Axiotypic.Statistics.Regression.ScaledDevianceTest.Statistic.get -> double
+Axiotypic.Statistics.Regression.ScaledDevianceTest.Statistic.init -> void
+Axiotypic.Statistics.Regression.ScaledInference
+Axiotypic.Statistics.Regression.ScaledInference.Compare(Axiotypic.Statistics.Regression.ExtendedGlmFit! reduced) -> Axiotypic.Statistics.Regression.ScaledDevianceTest
+Axiotypic.Statistics.Regression.ScaledInference.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Regression.ScaledInference.DegreesOfFreedom.get -> int?
+Axiotypic.Statistics.Regression.ScaledInference.Dispersion.get -> double
+Axiotypic.Statistics.Regression.ScaledInference.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Regression.MarginalEstimate>!
+Axiotypic.Statistics.Regression.ScaledInference.Fit.get -> Axiotypic.Statistics.Regression.ExtendedGlmFit!
+Axiotypic.Statistics.Regression.ScaledInference.GetCoefficientTest(int index) -> Axiotypic.Statistics.Regression.MarginalEstimate
+Axiotypic.Statistics.Regression.ScaledInference.GetConfidenceIntervals(Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Modeling.Offset? offset = null, double level = 0.95) -> Axiotypic.Statistics.Regression.FittedInterval[]!
+Axiotypic.Statistics.Regression.ScaledInference.GetPredictionIntervals(Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Modeling.Offset? offset = null, double level = 0.95, double precision = 1) -> Axiotypic.Statistics.Regression.FittedInterval[]!
+Axiotypic.Statistics.Regression.ScaledInference.Method.get -> Axiotypic.Statistics.Regression.Dispersion!
+Axiotypic.Statistics.Regression.ScaledInference.ScaledDeviance.get -> double
+Axiotypic.Statistics.Regression.ScaledInference.ScaledPearson.get -> double
+Axiotypic.Statistics.Regression.ScaledInference.UnitCovariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Regression.ScaledInference.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.WaldTestResult
+Axiotypic.Statistics.Regression.ScaledInference.Warnings.get -> Axiotypic.Statistics.Regression.DispersionWarnings
 Axiotypic.Statistics.Regression.SubsetCriterion
 Axiotypic.Statistics.Regression.SubsetCriterion.Aic = 0 -> Axiotypic.Statistics.Regression.SubsetCriterion
 Axiotypic.Statistics.Regression.SubsetCriterion.Cp = 2 -> Axiotypic.Statistics.Regression.SubsetCriterion
@@ -123,8 +166,11 @@ Axiotypic.Statistics.Regression.VarianceLaw.HighestMean.get -> double
 Axiotypic.Statistics.Regression.VarianceLaw.IsCustom.get -> bool
 Axiotypic.Statistics.Regression.VarianceLaw.LowestMean.get -> double
 override Axiotypic.Statistics.Regression.CalibrationBin.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.Dispersion.ToString() -> string!
 override Axiotypic.Statistics.Regression.LogitPrediction.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.LogitRow.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.ScaledDevianceTest.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.ScaledInference.ToString() -> string!
 static Axiotypic.Statistics.Regression.Calibration.FixedBins(Axiotypic.Statistics.Modeling.BinomialResponse! response, System.ReadOnlySpan<double> probabilities, int binCount) -> Axiotypic.Statistics.Regression.Calibration!
 static Axiotypic.Statistics.Regression.Calibration.FixedBins(Axiotypic.Statistics.Regression.BinomialFit! fit) -> Axiotypic.Statistics.Regression.Calibration!
 static Axiotypic.Statistics.Regression.Calibration.FixedBins(Axiotypic.Statistics.Regression.BinomialFit! fit, int binCount) -> Axiotypic.Statistics.Regression.Calibration!
@@ -132,6 +178,9 @@ static Axiotypic.Statistics.Regression.CalibrationBin.operator !=(Axiotypic.Stat
 static Axiotypic.Statistics.Regression.CalibrationBin.operator ==(Axiotypic.Statistics.Regression.CalibrationBin left, Axiotypic.Statistics.Regression.CalibrationBin right) -> bool
 static Axiotypic.Statistics.Regression.CaseDeletion.OneStep(Axiotypic.Statistics.Regression.BinomialFit! fit, int row) -> Axiotypic.Statistics.Regression.CaseDeletion!
 static Axiotypic.Statistics.Regression.CaseDeletion.Refit(Axiotypic.Statistics.Regression.BinomialFit! fit, int row, Axiotypic.Statistics.Regression.CountFitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.CaseDeletion!
+static Axiotypic.Statistics.Regression.Dispersion.Deviance.get -> Axiotypic.Statistics.Regression.Dispersion!
+static Axiotypic.Statistics.Regression.Dispersion.Fixed(double value) -> Axiotypic.Statistics.Regression.Dispersion!
+static Axiotypic.Statistics.Regression.Dispersion.Pearson.get -> Axiotypic.Statistics.Regression.Dispersion!
 static Axiotypic.Statistics.Regression.GeneralizedLeastSquares.Fit(Axiotypic.Statistics.Modeling.RegressionSpec! spec, System.ReadOnlySpan<int> rowIds, Axiotypic.Statistics.Regression.ObservationCovariance! covariance, Axiotypic.Statistics.Regression.CovarianceScale scale) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.GlsFit!>
 static Axiotypic.Statistics.Regression.GlmSpec.Exponential(Axiotypic.Statistics.Modeling.DesignMatrix! design, Axiotypic.Statistics.Modeling.GaussianResponse! response, Axiotypic.Statistics.Regression.MeanLink! link, Axiotypic.Statistics.Modeling.Offset? offset = null, Axiotypic.Statistics.Modeling.ObservationWeights? weights = null) -> Axiotypic.Statistics.Regression.GlmSpec!
 static Axiotypic.Statistics.Regression.GlmSpec.Gamma(Axiotypic.Statistics.Modeling.DesignMatrix! design, Axiotypic.Statistics.Modeling.GaussianResponse! response, Axiotypic.Statistics.Regression.MeanLink! link, Axiotypic.Statistics.Modeling.Offset? offset = null, Axiotypic.Statistics.Modeling.ObservationWeights? weights = null) -> Axiotypic.Statistics.Regression.GlmSpec!
@@ -144,6 +193,8 @@ static Axiotypic.Statistics.Regression.MeanLink.Cloglog.get -> Axiotypic.Statist
 static Axiotypic.Statistics.Regression.MeanLink.Custom(string! name, System.Func<double, double>! link, System.Func<double, double>! mean, System.Func<double, double>! derivative) -> Axiotypic.Statistics.Regression.MeanLink!
 static Axiotypic.Statistics.Regression.MeanLink.NegativeReciprocal.get -> Axiotypic.Statistics.Regression.MeanLink!
 static Axiotypic.Statistics.Regression.MeanLink.Probit.get -> Axiotypic.Statistics.Regression.MeanLink!
+static Axiotypic.Statistics.Regression.ScaledDevianceTest.operator !=(Axiotypic.Statistics.Regression.ScaledDevianceTest left, Axiotypic.Statistics.Regression.ScaledDevianceTest right) -> bool
+static Axiotypic.Statistics.Regression.ScaledDevianceTest.operator ==(Axiotypic.Statistics.Regression.ScaledDevianceTest left, Axiotypic.Statistics.Regression.ScaledDevianceTest right) -> bool
 static Axiotypic.Statistics.Regression.SubsetSearch.Exact(Axiotypic.Statistics.Modeling.RegressionSpec! full, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Term!>? forced = null, int keep = 2147483647, Axiotypic.Statistics.Regression.CountFitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.SubsetSearch!
 static Axiotypic.Statistics.Regression.SubsetSearch.Score(Axiotypic.Statistics.Modeling.RegressionSpec! full, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Term!>? forced = null, int keep = 2147483647, Axiotypic.Statistics.Regression.CountFitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.SubsetSearch!
 static Axiotypic.Statistics.Regression.SubsetSearch.WorkingResponse(Axiotypic.Statistics.Regression.BinomialFit! full, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Term!>? forced = null, int keep = 2147483647, double dispersion = 1, bool useBounds = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.SubsetSearch!
@@ -155,3 +206,5 @@ static Axiotypic.Statistics.Regression.VarianceLaw.Gamma.get -> Axiotypic.Statis
 ~override Axiotypic.Statistics.Regression.LogitPrediction.ToString() -> string
 ~override Axiotypic.Statistics.Regression.LogitRow.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Regression.LogitRow.ToString() -> string
+~override Axiotypic.Statistics.Regression.ScaledDevianceTest.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Regression.ScaledDevianceTest.ToString() -> string

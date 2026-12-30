@@ -8,19 +8,23 @@ namespace Axiotypic.Statistics.Regression;
 
 /// <summary>The numbers of a fit with weights, on the scale of the response.</summary>
 /// <param name="Coefficients">The estimates in schema order.</param>
+/// <param name="UnitFactor">A square matrix B, for which B Bᵀ is the covariance for a dispersion of one.</param>
 /// <param name="Covariance">The covariance of the estimates, or an empty array without a dispersion.</param>
 /// <param name="Means">The fitted mean of each design row.</param>
 /// <param name="Residuals">The response minus the fitted mean of each design row.</param>
-internal sealed record WeightedSolution(double[] Coefficients, double[] Covariance, double[] Means, double[] Residuals)
+internal sealed record WeightedSolution(double[] Coefficients, double[] UnitFactor, double[] Covariance, double[] Means,
+    double[] Residuals)
 {
     internal required long Observations { get; init; }
     internal required int Iterations { get; init; }
     internal required double Deviance { get; init; }
+    internal required double PearsonStatistic { get; init; }
     internal required double? Dispersion { get; init; }
     internal required double? LogLikelihood { get; init; }
 }
 
-/// <summary>Prepares the rows of a model with weights, or with another link or variance law, for <see cref="CountSolver"/>, and converts the solution back.</summary>
+/// <summary>Prepares the rows for <see cref="CountSolver"/> and converts the solution back.</summary>
+/// <remarks>It fits a model with weights, or with another link or variance law than the ordinary ones.</remarks>
 internal static class WeightedGlm
 {
     // Leave room for the sum of the weighted responses at the top of the range and for small residuals at the bottom.
@@ -135,12 +139,13 @@ internal static class WeightedGlm
         }
 
         var factor = Array.ConvertAll(solution.Factor, value => Math.ScaleB(value, -active.Exponent));
-        return new WeightedSolution(solution.Coefficients, CoefficientFactor.GetCovariance(factor, spec.Design.ColumnCount), means,
-            residuals)
+        return new WeightedSolution(solution.Coefficients, factor,
+            CoefficientFactor.GetCovariance(factor, spec.Design.ColumnCount), means, residuals)
         {
             Observations = active.Observations,
             Iterations = solution.Iterations,
             Deviance = Math.ScaleB(solution.Deviance, 2 * active.Exponent),
+            PearsonStatistic = GetPearsonStatistic(solution.Rows, active.Exponent),
             Dispersion = 1,
             LogLikelihood = weights.Precisions.IsEmpty ? solution.LogLikelihood : null,
         };
@@ -150,31 +155,28 @@ internal static class WeightedGlm
         CountSolution solution)
     {
         var means = PredictOmitted(spec, active, solution.Coefficients);
-        var squares = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var k = 0; k < active.Rows.Length; k++)
         {
             var row = active.Rows[k];
             means[row] = GlmRows.GetMean(spec, solution.Predictors[k] + spec.Regression.OffsetAt(row));
-            var (score, root, _, _) = solution.Rows[k];
-            var pearson = score == 0 ? 0 : score / root;
-            squares.Add(pearson * pearson);
         }
 
         var residuals = GlmRows.GetValues(spec.Response);
         PinnedPrimitives.Subtract(residuals, means, residuals);
         var df = active.Observations - spec.Design.ColumnCount;
-        var pearsonStatistic = Math.ScaleB(squares.GetSum(), 2 * active.Exponent);
+        var pearsonStatistic = GetPearsonStatistic(solution.Rows, active.Exponent);
         var estimate = df > 0 ? pearsonStatistic / df : double.NaN;
         var dispersion = spec.KnownDispersion ?? (double.IsFinite(estimate) ? estimate : null);
-        var factor = Array.ConvertAll(solution.Factor,
-            value => Math.ScaleB(value, -active.Exponent) * Math.Sqrt(dispersion ?? double.NaN));
+        var unitFactor = Array.ConvertAll(solution.Factor, value => Math.ScaleB(value, -active.Exponent));
+        var factor = Array.ConvertAll(unitFactor, value => value * Math.Sqrt(dispersion ?? double.NaN));
         var deviance = Math.ScaleB(solution.Deviance, 2 * active.Exponent);
-        return new WeightedSolution(solution.Coefficients,
+        return new WeightedSolution(solution.Coefficients, unitFactor,
             dispersion is null ? [] : CoefficientFactor.GetCovariance(factor, spec.Design.ColumnCount), means, residuals)
         {
             Observations = active.Observations,
             Iterations = solution.Iterations,
             Deviance = spec.Variance.HasUnitDeviance ? deviance : double.NaN,
+            PearsonStatistic = pearsonStatistic,
             Dispersion = dispersion,
             LogLikelihood = spec.Kind switch
             {
@@ -183,6 +185,18 @@ internal static class WeightedGlm
                 _ => GammaLikelihood.Maximize(spec, weights, active.Rows, deviance),
             },
         };
+    }
+
+    private static double GetPearsonStatistic(CountRow[] rows, int exponent)
+    {
+        var squares = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        foreach (var (score, root, _, _) in rows)
+        {
+            var pearson = score == 0 ? 0 : score / root;
+            squares.Add(pearson * pearson);
+        }
+
+        return Math.ScaleB(squares.GetSum(), 2 * exponent);
     }
 
     // The mean of each row that has no observations, from the coefficients. The solver knows the means of the other rows more
@@ -384,14 +398,21 @@ internal static class WeightedGlm
         var exponent = squares.Exponent + 2 * (unit + active.Exponent);
         var logVariance = Math.Log(squares.Value / n) + exponent * Math.Log(2);
         var isEstimated = df > 0;
-        return new WeightedSolution(coefficients, isEstimated ? GetCovariance() : [], means, residuals)
+        return new WeightedSolution(coefficients, GetUnitFactor(), isEstimated ? GetCovariance() : [], means, residuals)
         {
             Observations = n,
             Iterations = solution.Iterations,
             Deviance = Math.ScaleB(squares.Value, exponent),
+            PearsonStatistic = Math.ScaleB(squares.Value, exponent),
             Dispersion = isEstimated ? Math.ScaleB(squares.Value / df, exponent) : null,
             LogLikelihood = (logPrecision - n * (Math.Log(2 * Math.PI) + 1 + logVariance)) / 2,
         };
+
+        double[] GetUnitFactor()
+        {
+            var p = coefficients.Length;
+            return [.. solution.Factor.Select((value, k) => Math.ScaleB(value, -active.Exponent - solution.ColumnExponents[k / p]))];
+        }
 
         // The common factor of the weights is in the deviance and in the factor, and cancels. Combine every other power of two
         // before the entries of the covariance are formed, because each part alone can leave the range of a double.

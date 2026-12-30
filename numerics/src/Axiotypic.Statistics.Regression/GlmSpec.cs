@@ -251,6 +251,16 @@ public sealed class GlmSpec
         return new GlmSpec(regression, link, variance, weights, GlmKind.Ordinary, regression.Offset);
     }
 
+    /// <summary>Removes a term and its columns, and keeps every other part of the model.</summary>
+    /// <remarks>
+    /// Use it to compare nested models with <see cref="ScaledInference.Compare"/>. Remove an interaction before a main effect
+    /// that it uses. To remove another term, look it up in the schema of the new specification.
+    /// </remarks>
+    /// <param name="term">A term of this design.</param>
+    /// <exception cref="ArgumentException">The term belongs to another schema, is the only one left, or a remaining
+    /// interaction needs it.</exception>
+    public GlmSpec Without(Term term) => new(Regression.Without(term), Link, Variance, Weights, Kind, Offset);
+
     // An ordinary fit without weights uses this object itself, so that comparisons with other fits of it still work. For the other
     // kinds it holds the data, but not the link or whether the offset is an exposure.
     internal RegressionSpec Regression { get; }

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
@@ -77,6 +78,7 @@ public sealed class ExtendedGlmFit
 
     /// <summary>Gets the factor that multiplies the variance law, or null if it cannot be estimated.</summary>
     /// <remarks>
+    /// This is the dispersion of <see cref="Covariance"/>. Use <see cref="WithDispersion"/> for another one.
     /// It is <see cref="GlmSpec.KnownDispersion"/> if the model has one, which is 1. For a Gaussian model it is the deviance
     /// divided by the degrees of freedom, which estimates the variance of an observation with a precision of one. A gamma or
     /// quasi model uses the squared residuals, each divided by the variance law and multiplied by its weights, instead of the
@@ -137,6 +139,59 @@ public sealed class ExtendedGlmFit
 
     /// <summary>Gets the number of solver steps. A Gaussian model without weights, or with only an intercept, needs none.</summary>
     public int Iterations { get; }
+
+    /// <summary>Gets the sum of the squared residuals, each times its weights and divided by the variance law at its mean.</summary>
+    /// <remarks>
+    /// Divided by <see cref="DegreesOfFreedom"/>, it estimates the dispersion. See <see cref="Dispersion.Pearson"/>. For a
+    /// Gaussian model it equals the <see cref="Deviance"/>.
+    /// </remarks>
+    public double PearsonStatistic => _weighted?.PearsonStatistic ?? Ordinary switch
+    {
+        CountFit counts => PinnedPrimitives.Dot(counts.PearsonResiduals, counts.PearsonResiduals),
+        _ => Deviance,
+    };
+
+    /// <summary>Gets the standard errors, tests and intervals of this fit for another choice of the dispersion.</summary>
+    /// <remarks>
+    /// Use <see cref="Dispersion.Pearson"/> if counts vary more than a binomial or Poisson model allows. The model then assumes
+    /// only a mean and a variance, so <see cref="LogLikelihood"/> no longer applies. The fit does not change.
+    /// </remarks>
+    /// <param name="dispersion">A known dispersion, or how to estimate it.</param>
+    /// <exception cref="InvalidOperationException">The dispersion cannot be estimated. There are no degrees of freedom, the means
+    /// equal the observations apart from rounding, or the variance law has no deviance for
+    /// <see cref="Dispersion.Deviance"/>. Or rounding could change the tests of a Gaussian model.</exception>
+    /// <exception cref="OverflowException">The estimated dispersion is too large for a double.</exception>
+    public ScaledInference WithDispersion(Dispersion dispersion)
+    {
+        ArgumentNullException.ThrowIfNull(dispersion);
+        return new ScaledInference(this, dispersion);
+    }
+
+    /// <summary>Gets a square matrix B, for which B Bᵀ is the covariance of the coefficients for a dispersion of one.</summary>
+    internal ReadOnlyMemory<double> GetUnitFactor()
+    {
+        if (_weighted is not null)
+        {
+            return _weighted.UnitFactor;
+        }
+
+        // An ordinary Gaussian fit has a factor only for its own estimate of the variance, which can be zero.
+        return Ordinary is CountFit counts ? counts.State.Factor
+            : WeightedGlm.Fit(Specification, null, default).GetFitOrThrow().UnitFactor;
+    }
+
+    /// <summary>Gets the root of the frequency times the precision times the number of trials of a row.</summary>
+    internal double GetRootWeight(int row)
+    {
+        var root = Specification.Response is BinomialResponse binomial ? Math.Sqrt(binomial.Trials[row]) : 1;
+        if (Specification.Weights is not { } weights)
+        {
+            return root;
+        }
+
+        root *= weights.Frequencies.IsEmpty ? 1 : Math.Sqrt(weights.Frequencies[row]);
+        return root * (weights.Precisions.IsEmpty ? 1 : Math.Sqrt(weights.Precisions[row]));
+    }
 
     /// <summary>Predicts the mean of one observation for each new row. It is a probability per trial for binomial data.</summary>
     /// <remarks>

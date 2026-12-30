@@ -51,9 +51,9 @@ public sealed class ExtendedReferenceTests
         _ => s_negativeBinomial,
     };
 
-    internal static GlmSpec Read(string name)
+    /// <summary>Builds the model that extended_models.py describes.</summary>
+    internal static GlmSpec Read(JsonElement data)
     {
-        var data = ReferenceFile.Find(s_cases, name).GetProperty("data");
         double[]? Doubles(string key) => data.TryGetProperty(key, out var values) ? ReferenceFile.Doubles(values) : null;
         int[]? Counts(string key) => Doubles(key) is { } values ? Array.ConvertAll(values, value => (int)value) : null;
         var builder = new DesignMatrixBuilder();
@@ -77,10 +77,14 @@ public sealed class ExtendedReferenceTests
         var design = builder.Build();
         var link = FindLink(data.GetProperty("link").GetString()!);
         var response = Doubles("response")!;
-        Response bound = Counts("trials") is { } trials ? Response.Binomial(Counts("response"), trials) : Response.Gaussian(response);
-        return data.GetProperty("model").GetString() switch
+        var model = data.GetProperty("model").GetString();
+        Response bound = Counts("trials") is { } trials ? Response.Binomial(Counts("response"), trials)
+            : model == "poisson" ? Response.Poisson(Counts("response")!) : Response.Gaussian(response);
+        return model switch
         {
             "binomial" => GlmSpec.Create(design, bound, link, VarianceLaw.Binomial, offset, weights),
+            "poisson" => GlmSpec.Create(design, bound, link, VarianceLaw.Poisson, offset, weights),
+            "gaussian" => GlmSpec.Create(design, bound, link, VarianceLaw.Constant, offset, weights),
             "gamma" => GlmSpec.Gamma(design, (GaussianResponse)bound, link, offset, weights),
             "exponential" => GlmSpec.Exponential(design, (GaussianResponse)bound, link, offset, weights),
             _ => GlmSpec.Quasi(design, bound, link, FindLaw(data.GetProperty("law").GetString()!), offset, weights),
@@ -92,7 +96,7 @@ public sealed class ExtendedReferenceTests
     public void EveryFitAgreesWithMpmath(string name)
     {
         var reference = ReferenceFile.Find(s_cases, name);
-        var spec = Read(name);
+        var spec = Read(reference.GetProperty("data"));
         var fit = Glm.Fit(spec).GetFitOrThrow();
         Assert.Null(fit.Ordinary);
         Assert.Same(spec, fit.Specification);

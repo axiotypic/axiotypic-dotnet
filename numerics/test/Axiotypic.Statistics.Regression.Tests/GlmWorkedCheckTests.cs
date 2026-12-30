@@ -228,4 +228,80 @@ public sealed class GlmWorkedCheckTests
         Assert.All(Enumerable.Range(1, 12), k => Assert.True(At(k) <= best + 1e-12));
         Assert.True(best - Math.Max(At(3), At(4)) < 0.05);
     }
+
+    [Fact]
+    public void C34ExtraVariationMultipliesTheVarianceOfPoissonCounts()
+    {
+        int[] counts = [1, 3, 6, 2, 9];
+        double[] group = [0, 0, 0, 1, 1];
+        var response = Response.Poisson(counts);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("group", group).Build();
+        var full = GlmSpec.Create(design, response, MeanLink.Log, VarianceLaw.Poisson);
+        var reduced = Glm.Fit(full.Without(design.Schema.Term("group"))).GetFitOrThrow();
+
+        // The mean is 21/5. The squared residuals divided by it add up to 2.547619048 for each degree of freedom.
+        var pearson = reduced.WithDispersion(Dispersion.Pearson);
+        Assert.Equal(2.547619048, pearson.Dispersion, 5e-10);
+        Near(counts.Sum(y => (y - 4.2) * (y - 4.2)) / 4.2 / 4, pearson.Dispersion);
+        Near(1d / 21, pearson.UnitCovariance[0, 0]);
+        Near(pearson.Dispersion / 21, pearson.Covariance[0, 0]);
+
+        // The deviance of a model with one mean for each group is 2 Σ y log(y / mean).
+        var single = counts.Sum(y => 2 * y * Math.Log(y / 4.2));
+        var separate = counts.Select((y, i) => 2 * y * Math.Log(y / (group[i] == 0 ? 10d / 3 : 5.5))).Sum();
+        var deviance = reduced.WithDispersion(Dispersion.Deviance);
+        Near(single / 4, deviance.Dispersion);
+        Near(4, deviance.ScaledDeviance);
+        Near(single / pearson.Dispersion, pearson.ScaledDeviance);
+        Assert.Equal((4, 4), (pearson.DegreesOfFreedom, deviance.DegreesOfFreedom));
+
+        // The dispersion of the larger model is in the F statistic. That of the smaller one would give another value.
+        var scaled = Glm.Fit(full).GetFitOrThrow().WithDispersion(Dispersion.Pearson);
+        var scale = counts.Select((y, i) => group[i] == 0 ? (y - 10d / 3) * (y - 10d / 3) / (10d / 3) : (y - 5.5) * (y - 5.5) / 5.5).Sum() / 3;
+        Near(scale, scaled.Dispersion);
+        var test = scaled.Compare(reduced);
+        Near((single - separate) / scale, test.Statistic);
+        Assert.Equal((1, 3), (test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom));
+        Assert.True(Math.Abs(test.Statistic - (single - separate) / pearson.Dispersion) > 0.01);
+
+        // With a known dispersion of one, the same difference is the likelihood ratio statistic.
+        var known = Glm.Fit(full).GetFitOrThrow().WithDispersion(Dispersion.Fixed(1)).Compare(reduced);
+        Near(single - separate, known.Statistic);
+        Assert.Null(known.DenominatorDegreesOfFreedom);
+    }
+
+    [Fact]
+    public void C34GroupedTrialsCanShowExtraVariation()
+    {
+        int[] successes = [2, 15, 7, 18];
+        const int Trials = 20;
+        const double P = 42d / 80;
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var fit = Fit(design, Response.Binomial(successes, Trials));
+        var scaled = fit.WithDispersion(Dispersion.Pearson);
+        Near(successes.Sum(y => (y - Trials * P) * (y - Trials * P)) / (Trials * P * (1 - P)) / 3, scaled.Dispersion);
+        Near(1 / (80 * P * (1 - P)), scaled.UnitCovariance[0, 0]);
+        Assert.Equal(DispersionWarnings.None, scaled.Warnings);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(17)]
+    public void C34SingleTrialsSayNothingAboutTheDispersion(int successes)
+    {
+        // With one trial in each row, the squared residuals divided by p (1 - p) add up to the number of rows, whatever p is.
+        const int Rows = 20;
+        var response = Response.Bernoulli([.. Enumerable.Range(0, Rows).Select(i => i < successes ? 1 : 0)]);
+        var fit = Fit(new DesignMatrixBuilder(Rows).Intercept().Build(), response);
+        var pearson = fit.WithDispersion(Dispersion.Pearson);
+        Near((double)Rows / (Rows - 1), pearson.Dispersion);
+
+        // The deviance depends only on p, so it cannot measure how well the model fits either.
+        var p = (double)successes / Rows;
+        var deviance = fit.WithDispersion(Dispersion.Deviance);
+        Near(-2 * Rows * (p * Math.Log(p) + (1 - p) * Math.Log(1 - p)) / (Rows - 1), deviance.Dispersion);
+        Assert.True(pearson.Warnings.HasFlag(DispersionWarnings.SingleTrials));
+        Assert.True(deviance.Warnings.HasFlag(DispersionWarnings.SingleTrials));
+    }
 }
