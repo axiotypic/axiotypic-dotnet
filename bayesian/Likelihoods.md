@@ -495,7 +495,8 @@ settle whether the new rota helps. In a `bayes` program, declare the thresholds 
   parameters `cuts.first` and `cuts.gaps`.
 - **Labels.** List every possible answer from the lowest to the highest, even one that nobody gave. An answer that is
   not in the list, or is missing, throws `ArgumentException` with its row. The thresholds and the answers must have the
-  same labels in the same order. For ratings such as 1 to 5, use the numbers as text.
+  same labels in the same order. For ratings such as 1 to 5, use the numbers as text. Comparisons of scores, refits,
+  mixtures of simulated answers and saved draws also need the same labels in the same order.
 - **Predictions.** `PredictExpectedResponse` gives one probability for each answer, row by row. Element 5 above is
   `next[1, often]`. `Simulate` gives one number per row, the position of the answer in `labels`, where 0 is the lowest.
   The mean of these positions treats the steps as equal, so prefer the probabilities.
@@ -534,8 +535,8 @@ let effect = spread * z[people]
 survey.Observe("answer", OrderedLogistic(effect, own[questions]), answers)
 ```
 
-This example also needs `using Axiotypic.DataFrames;`. Four answers say almost nothing about six thresholds and two
-people, so use it only to see the shape of the code.
+This example also needs `using Axiotypic.DataFrames;`. Each question has two thresholds. Four answers say almost nothing
+about four thresholds and two people, so use it only to see the shape of the code.
 
 ## Fit counts reported as ranges
 
