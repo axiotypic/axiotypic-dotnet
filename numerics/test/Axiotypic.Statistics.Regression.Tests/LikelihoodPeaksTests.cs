@@ -62,7 +62,18 @@ public sealed class LikelihoodPeaksTests
         Assert.Equal(1, fit.Dispersion / variance, 0.02);
     }
 
+    [Fact]
+    public void ASearchThatRunsOutOfStepsDoesNotHideAFit()
+    {
+        // With five steps, one search stops near the peak and a later one ends at it. Their log likelihoods differ by about 1e-6.
+        var example = s_examples["nested, ML"];
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method, maxIterations: 5).GetFitOrThrow();
+        Assert.InRange(fit.LogLikelihood, example.Evaluate().LogLikelihood - 0.01, example.Evaluate().LogLikelihood + 0.01);
+        Assert.InRange(fit.Iterations, 1, 5);
+    }
+
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(Maximum)]
     [InlineData(Restricted)]
     public void NoFitOfAFewPairsIsBelowAnotherPeak(MixedModelMethod method)

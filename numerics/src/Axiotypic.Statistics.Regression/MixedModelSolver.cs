@@ -221,23 +221,46 @@ internal sealed partial class MixedModelSolver
         var best = Climb();
         if (best.Found && !_counts && MayBeLower(best.Dispersion))
         {
+            // The lowest rung is the same point in every ladder. Evaluate it once, and climb from it at most once.
+            double? lowest = null;
+            var climbed = false;
+            Peak? failed = null;
             foreach (var ladder in _design.Ladders())
             {
                 units.CopyTo(scales, 0);
-                var values = Array.ConvertAll(ladder, rung => Objective(rung, gradient));
-                for (var k = 0; k < ladder.Length; k++)
+                var values = new double[ladder.Length];
+                values[0] = lowest ??= Objective(ladder[0], gradient);
+                for (var k = 1; k < ladder.Length; k++)
+                {
+                    values[k] = Objective(ladder[k], gradient);
+                }
+
+                for (var k = climbed ? 1 : 0; k < ladder.Length; k++)
                 {
                     // A climb never ends at a lower likelihood than it starts from. So start from each rung with a higher one than
                     // the rungs next to it.
                     if ((k == 0 || values[k] < values[k - 1]) && (k == ladder.Length - 1 || values[k] <= values[k + 1]))
                     {
+                        climbed |= k == 0;
                         ladder[k].CopyTo(point, 0);
                         units.CopyTo(scales, 0);
                         var next = Climb();
-                        // A climb that ends above every peak shows that they are not the answer, even if it finds no peak itself.
-                        best = next.Value < best.Value - LikelihoodTolerance ? next : best;
+                        if (!next.Found)
+                        {
+                            failed = failed is null || next.Value < failed.Value ? next : failed;
+                        }
+                        else if (next.Value < best.Value - LikelihoodTolerance)
+                        {
+                            best = next;
+                        }
                     }
                 }
+            }
+
+            // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
+            if (failed is not null && failed.Value < best.Value - LikelihoodTolerance)
+            {
+                best = failed;
             }
         }
 
