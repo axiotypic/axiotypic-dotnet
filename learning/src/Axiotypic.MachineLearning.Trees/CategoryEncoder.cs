@@ -84,12 +84,14 @@ internal sealed class CategoryEncoder
     }
 }
 
-// The bins that a split on categories sends to the left. It has a bit for each bin of the column, including those that had no
-// rows in the node or too few. They go the same way as the missing values.
+// The bins that a categorical split sends left. The last two bits are for missing (including pooled)
+// and unseen categories. Both follow the learned missing direction.
 [InlineArray(4)]
 internal struct CategoryBins
 {
     private ulong _bits;
+
+    internal void IncludeAll() => this[..].Fill(ulong.MaxValue);
 
     internal readonly bool Contains(int bin) => ((this[bin >> 6] >> bin) & 1) != 0;
 

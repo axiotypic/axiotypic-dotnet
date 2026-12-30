@@ -133,8 +133,8 @@ internal readonly record struct BoostedNode(double Number, int Left, int Column,
         while (node.Left != 0)
         {
             var value = row[node.Column];
-            var left = double.IsNaN(value) ? node.MissingLeft
-                : node.Set == 0 ? value <= node.Number : sets[node.Set - 1].Contains((int)value);
+            var left = node.Set == 0 ? (double.IsNaN(value) ? node.MissingLeft : value <= node.Number)
+                : sets[node.Set - 1].Contains((int)value);
             node = ref nodes[left ? node.Left : node.Left + 1];
         }
 

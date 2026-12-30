@@ -61,20 +61,8 @@ public sealed class TrainingCategories
     /// <see cref="CategoryColumns.MinRows"/> at each node.</remarks>
     public IReadOnlyList<int> PooledCodes { get; }
 
-    // The number of bins in use. The categories that are not pooled have the bins from 0, in the order of their codes.
-    internal int BinCount => Codes.Count - PooledCodes.Count;
-
-    // Both unseen and pooled codes follow the missing branch. CountNew still distinguishes them.
-    internal double Encode(double value)
-    {
-        if (double.IsNaN(value))
-        {
-            return double.NaN;
-        }
-
-        var bin = GetBin((int)value);
-        return bin < BinnedColumn.Missing ? bin : double.NaN;
-    }
+    // A checked value always maps to one of the 256 positions in a split's category set.
+    internal int Encode(double value) => double.IsNaN(value) ? BinnedColumn.Missing : GetBin((int)value);
 
     // Keep direct table access small enough to inline.
     internal int GetBin(int code)

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 
@@ -92,7 +93,25 @@ public sealed class CategoryColumns
         if (dense && columns.Length == width)
         {
             // The positions are distinct and sorted, so every slot is a category.
-            for (var i = 0; i < values.Length; i++)
+            var i = 0;
+            if (Vector.IsHardwareAccelerated)
+            {
+                var maximum = new Vector<double>(int.MaxValue);
+                for (; i <= values.Length - Vector<double>.Count; i += Vector<double>.Count)
+                {
+                    // All three comparisons are false for NaN, the missing value. Recheck a failing
+                    // block one value at a time to report the first offending column.
+                    var block = new Vector<double>(values[i..]);
+                    var invalid = Vector.LessThan(block, Vector<double>.Zero) | Vector.GreaterThan(block, maximum)
+                        | Vector.GreaterThan(block, Vector.Floor(block));
+                    if (invalid != Vector<long>.Zero)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            for (; i < values.Length; i++)
             {
                 if (!IsCategory(values[i]))
                 {

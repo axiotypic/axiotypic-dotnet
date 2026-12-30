@@ -102,13 +102,8 @@ public sealed class RegressionTreeModel : RegressionModel
             while (node.Left != 0)
             {
                 var value = features[row, node.Column];
-                if (node.Set > 0)
-                {
-                    value = _splitColumns[node.Set - 1].Encode(value);
-                }
-
-                var left = double.IsNaN(value) ? node.MissingLeft
-                    : node.Set == 0 ? value <= node.Threshold : _sets[node.Set - 1].Contains((int)value);
+                var left = node.Set == 0 ? (double.IsNaN(value) ? node.MissingLeft : value <= node.Threshold)
+                    : _sets[node.Set - 1].Contains(_splitColumns[node.Set - 1].Encode(value));
                 node = ref _nodes[left ? node.Left : node.Left + 1];
             }
 
