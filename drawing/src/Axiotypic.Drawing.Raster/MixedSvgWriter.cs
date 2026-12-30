@@ -17,8 +17,8 @@ public static class MixedSvgWriter
     /// <see cref="PictureBuilder.DrawPart"/>. Without any names, the file is the same as from <see cref="SvgWriter"/>.
     /// </para>
     /// <para>
-    /// Each image covers only the visible marks of its part, and clips around it still apply. Parts with nothing between
-    /// them share an image. The limits of <see cref="Rasterizer"/> apply to each image. All images are ready before
+    /// Each image covers the visible marks of its part and one more pixel on every side. Clips around it still apply.
+    /// Parts with nothing between them share an image. The limits of <see cref="Rasterizer"/> apply to each image. All images are ready before
     /// writing starts, so exceeding a limit writes nothing.
     /// </para>
     /// <para>
@@ -26,8 +26,8 @@ public static class MixedSvgWriter
     /// </para>
     /// <para>
     /// The edges of an image lie between pixels of the page, so showing the page at this scale keeps the image sharp. A
-    /// nested picture that is turned or drawn in several places can lose this, and then a viewer blends neighboring
-    /// pixels.
+    /// nested picture loses this if it is slanted, turned by anything but quarter turns or drawn in several places. Then
+    /// a viewer blends neighboring pixels. Copies of a picture share one image, and the largest copy sets its size.
     /// </para>
     /// </remarks>
     /// <param name="picture">The recorded picture.</param>
@@ -35,7 +35,7 @@ public static class MixedSvgWriter
     /// <param name="parts">The names of the parts to turn into images.</param>
     /// <param name="scale">
     /// Pixels per logical unit of the page. A logical inch is 96 units, so 3.125 gives 300 pixels per inch. A part that
-    /// is drawn enlarged gets more pixels to match.
+    /// is drawn enlarged gets more pixels to match, separately across and down.
     /// </param>
     /// <param name="options">The title, the description and the prefix of the identifiers.</param>
     /// <param name="cancellationToken">Stops the rendering of the images. Writing them is not interrupted.</param>
@@ -43,7 +43,7 @@ public static class MixedSvgWriter
     /// <exception cref="ArgumentException">The picture has no part with one of the names, or the stream is not writable.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite, or it makes an image too large.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A part exceeds a geometry or replay limit, or pictures are nested more than 256 levels deep.
+    /// A part exceeds a geometry or replay limit, or a named part is inside more than 256 nested pictures.
     /// </exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>

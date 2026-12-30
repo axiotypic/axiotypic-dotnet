@@ -75,7 +75,9 @@ public class MixedSvgWriterTests
 
         var picture = page.Build();
         using var reference = Rasterizer.Render(picture, scale, Colors.White, Token);
-        var images = Images(Mixed(picture, s_both, scale), scale);
+        var file = Mixed(picture, s_both, scale);
+        AssertClipsHoldThePanels(file, places, clip);
+        var images = Images(file, scale);
         Assert.Equal(2 * places.Length, images.Count);
 
         List<Layer> layers = [];
@@ -144,11 +146,19 @@ public class MixedSvgWriterTests
         page.DrawPart(marks.Build(), "marks");
         page.DrawPart(hidden.Build(), "hidden");
 
-        // The left edge is that of the page. The others go out to the next pixel.
+        // The left edge is that of the page. The others go out to the next pixel. Then each side gets one more.
         var (file, scale) = (Mixed(page.Build(), ["marks"], 2), 2);
         var image = Assert.Single(Images(file, scale));
-        Assert.Equal((0, 40, 81, 10), (image.Left, image.Top, image.Width, image.Height));
+        Assert.Equal((-1, 39, 83, 12), (image.Left, image.Top, image.Width, image.Height));
         Assert.Empty(Images(Mixed(page.Build(), ["hidden"], 2), 2));
+
+        // These edges lie at 20.8, 40.8, 60.2 and 80.2 pixels, so rounding to the nearest pixel would cut each of them.
+        var inside = new PictureBuilder(s_page);
+        inside.FillRectangle(RectD.FromCorners(new(10.4, 20.4), new(30.1, 40.1)), Colors.Red);
+        var edges = new PictureBuilder(s_page);
+        edges.DrawPart(inside.Build(), "inside");
+        image = Assert.Single(Images(Mixed(edges.Build(), ["inside"], 2), 2));
+        Assert.Equal((19, 39, 43, 43), (image.Left, image.Top, image.Width, image.Height));
     }
 
     [Fact]
@@ -229,6 +239,269 @@ public class MixedSvgWriterTests
     }
 
     [Fact]
+    public void ACopyThatDoesNotShowDoesNotEnlargeTheImage()
+    {
+        var page = new PictureBuilder(new(100, 100));
+        page.DrawPicture(Square(), Affine2D.Identity);
+        page.DrawPicture(Square(), Affine2D.Identity);
+        var square = Square();
+        page.DrawPicture(square, Affine2D.Identity);
+        page.DrawPicture(square, Affine2D.Scaling(100).Then(Affine2D.Translation(200, 200)));
+        page.DrawPicture(square, Affine2D.Scaling(100).Then(Affine2D.Translation(-20_000, 0)));
+
+        Assert.All(Sizes(Mixed(page.Build(), ["square"], 1)), size => Assert.Equal((102, 102), size));
+    }
+
+    [Fact]
+    public void ACopyWhoseOtherMarksShowDoesNotEnlargeTheImage()
+    {
+        // The enlarged copy shows only its small mark. The named square starts beyond the page.
+        var child = new PictureBuilder(new(300, 100));
+        child.FillRectangle(new(0, 0, 1, 1), Colors.Red);
+        var square = new PictureBuilder(new(300, 100));
+        square.FillRectangle(new(100, 0, 100, 100), Colors.Blue);
+        child.DrawPart(square.Build(), "square");
+        var picture = child.Build();
+        var page = new PictureBuilder(new(300, 100));
+        page.DrawPicture(picture, Affine2D.Identity);
+        page.DrawPicture(picture, Affine2D.Scaling(100));
+
+        Assert.Equal([(102, 102)], Sizes(Mixed(page.Build(), ["square"], 1)));
+    }
+
+    [Theory]
+    [InlineData(100, 1)]
+    [InlineData(1, 100)]
+    public void TransformsThatCancelLeaveTheImageAsItIs(double x, double y)
+    {
+        var inner = new PictureBuilder(new(10_000, 10_000));
+        inner.DrawPicture(Square(), new(x, 0, 0, y, 0, 0));
+        var page = new PictureBuilder(new(100, 100));
+        page.DrawPicture(inner.Build(), new(1 / x, 0, 0, 1 / y, 0, 0));
+
+        Assert.Equal([(102, 102)], Sizes(Mixed(page.Build(), ["square"], 1)));
+    }
+
+    [Fact]
+    public void EachAxisGetsThePixelsThatItNeeds()
+    {
+        var page = new PictureBuilder(new(10_000, 100));
+        page.DrawPicture(Square(), new(100, 0, 0, 1, 0, 0));
+        var turned = new PictureBuilder(new(100, 10_000));
+        turned.DrawPicture(Square(), new Affine2D(100, 0, 0, 1, 0, 0).Then(Affine2D.RotationDegrees(90)).Then(Affine2D.Translation(100, 0)));
+
+        Assert.Equal([(10_002, 102)], Sizes(Mixed(page.Build(), ["square"], 1)));
+        Assert.Equal([(10_002, 102)], Sizes(Mixed(turned.Build(), ["square"], 1)));
+    }
+
+    [Fact]
+    public void ACopyBehindAClipCountsForWhatItShows()
+    {
+        // One copy shows the top left corner, the other the bottom right one. The image has to hold both.
+        var square = Square();
+        var page = new PictureBuilder(new(300, 100));
+        page.DrawPicture(square, Affine2D.Identity, new(0, 0, 20, 30));
+        Assert.Equal([(22, 32)], Sizes(Mixed(page.Build(), ["square"], 1)));
+
+        page.DrawPicture(square, Affine2D.Translation(100, 0), new(60, 50, 20, 30));
+        Assert.Equal([(82, 82)], Sizes(Mixed(page.Build(), ["square"], 1)));
+    }
+
+    [Fact]
+    public void TheErrorSaysThatTheLargestCopySetsTheSize()
+    {
+        var square = Square();
+        var page = new PictureBuilder(new(200, 100));
+        page.DrawPicture(square, Affine2D.Identity);
+        page.DrawPicture(square, Affine2D.Scaling(100).Then(Affine2D.Translation(100, 0)), new(0, 0, 1, 1));
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => Mixed(page.Build(), ["square"], 1));
+
+        Assert.Contains("the largest sets its size", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0, 1)]
+    [InlineData(-1, 0, 0, 1)]
+    [InlineData(1, 0, 0, -1)]
+    [InlineData(3, 0, 0, 0.5)]
+    [InlineData(0, 1, -1, 0)]
+    [InlineData(0, -1, 1, 0)]
+    [InlineData(0, 2, 1, 0)]
+    public void TheEdgesOfAnImageLieBetweenPixelsOfThePage(double a, double b, double c, double d)
+    {
+        // The outer picture is enlarged after the inner one is moved, so the order of the two matters.
+        const int scale = 7;
+        var middle = new PictureBuilder(new(1000, 1000));
+        middle.DrawPicture(Square(), new(a, b, c, d, 300.37, 200.81));
+        var page = new PictureBuilder(new(2000, 2000));
+        page.DrawPicture(middle.Build(), Affine2D.Scaling(2).Then(Affine2D.Translation(5.3, 1.9)));
+
+        var image = Assert.Single(Mixed(page.Build(), ["square"], scale).Descendants(s_svg + "image"));
+
+        // Follow the corners of the image to the page. The numbers in the file are rounded.
+        var place = new Affine2D(a, b, c, d, 300.37, 200.81).Then(Affine2D.Scaling(2)).Then(Affine2D.Translation(5.3, 1.9));
+        var (x, y) = (Attribute("x"), Attribute("y"));
+        foreach (var corner in new[] { new PointD(x, y), new PointD(x + Attribute("width"), y + Attribute("height")) })
+        {
+            var pixel = place.Transform(corner);
+            Assert.Equal(Math.Round(pixel.X * scale), pixel.X * scale, 0.0002);
+            Assert.Equal(Math.Round(pixel.Y * scale), pixel.Y * scale, 0.0002);
+        }
+
+        var (width, height) = PngSize(Png(image));
+        Assert.InRange(width, (1400 * Math.Max(Math.Abs(a), Math.Abs(b))) + 2, (1400 * Math.Max(Math.Abs(a), Math.Abs(b))) + 3);
+        Assert.InRange(height, (1400 * Math.Max(Math.Abs(c), Math.Abs(d))) + 2, (1400 * Math.Max(Math.Abs(c), Math.Abs(d))) + 3);
+
+        double Attribute(string name) => SvgReader.Number(image.Attribute(name)!.Value);
+    }
+
+    [Fact]
+    public void ATurnedPictureUsesItsOwnPixels()
+    {
+        var page = new PictureBuilder(new(300, 300));
+        page.DrawPicture(Square(), Affine2D.RotationDegrees(30).Then(Affine2D.Translation(120.3, 40.9)));
+
+        var image = Assert.Single(Mixed(page.Build(), ["square"], 2).Descendants(s_svg + "image"));
+
+        Assert.Equal(("-0.5", "-0.5"), (image.Attribute("x")!.Value, image.Attribute("y")!.Value));
+    }
+
+    [Fact]
+    public void AnImageFarFromItsOriginLandsOnThePage()
+    {
+        // A date in seconds. The file measures the picture from a point near the marks.
+        const double start = 1_790_000_000;
+        var marks = new PictureBuilder(new(100, 100));
+        marks.FillRectangle(new(start + 10, 20, 30, 40), Colors.Blue);
+        var child = new PictureBuilder(new(100, 100));
+        child.DrawPart(marks.Build(), "marks");
+        var page = new PictureBuilder(new(100, 100));
+        page.DrawPicture(child.Build(), Affine2D.Translation(-start, 0));
+
+        var image = Assert.Single(Images(Mixed(page.Build(), ["marks"], 2), 2));
+
+        Assert.Equal((19, 39, 62, 82), (image.Left, image.Top, image.Width, image.Height));
+    }
+
+    [Theory]
+    [InlineData(1e-160)]
+    [InlineData(double.Epsilon)]
+    public void ATinyScaleGivesOnePixelOrNamesTheScale(double scale)
+    {
+        var page = new PictureBuilder(new(100, 100));
+        page.DrawPicture(Square(), Affine2D.Identity);
+
+        if (scale == double.Epsilon)
+        {
+            Assert.Equal("scale", Assert.Throws<ArgumentOutOfRangeException>(() => Mixed(page.Build(), ["square"], scale)).ParamName);
+        }
+        else
+        {
+            Assert.Equal([(3, 3)], Sizes(Mixed(page.Build(), ["square"], scale)));
+        }
+    }
+
+    [Fact]
+    public void CancellationReachesTheImages()
+    {
+        var images = new PartImages(Square(), new HashSet<string> { "square" }, 1, new(true));
+
+        Assert.Throws<OperationCanceledException>(images.Replace);
+    }
+
+    [Fact]
+    public void ManyDifferentCopiesStillGetEnoughPixels()
+    {
+        var square = Square();
+        var page = new PictureBuilder(new(1000, 1000));
+
+        // Start with the largest, which is then one of the places that the writer has to combine.
+        for (var i = 500; i >= 1; i--)
+        {
+            page.DrawPicture(square, Affine2D.Scaling(i / 100.0).Then(Affine2D.Translation(i, i / 2.0)));
+        }
+
+        // The largest copy spans 500 units. Its edges can round out to one more pixel, and the margin adds two.
+        var (width, height) = Assert.Single(Sizes(Mixed(page.Build(), ["square"], 1)));
+        Assert.InRange(width, 502, 503);
+        Assert.InRange(height, 502, 503);
+    }
+
+    [Fact]
+    public void AnEmptyPartKeepsItsNameInANestedPicture()
+    {
+        var panel = new PictureBuilder(s_page);
+        panel.DrawPart(new PictureBuilder(s_page).Build(), "points");
+        var page = new PictureBuilder(s_page);
+        page.FillRectangle(new(0, 0, 1, 1), Colors.Black);
+        page.DrawPicture(panel.Build(), Affine2D.Identity);
+
+        // This one has marks, but its clip hides all of them.
+        page.DrawPicture(Wrap(Square(), 2), Affine2D.Identity, new(500, 500, 10, 10));
+        var picture = Wrap(page.Build(), 2);
+        var part = new PictureBuilder(s_page);
+        part.DrawPart(page.Build(), "all");
+
+        foreach (var tested in new[] { picture, part.Build() })
+        {
+            var file = Mixed(tested, ["points", "square"], 2);
+            Assert.Empty(file.Descendants(s_svg + "image"));
+            Assert.Equal(XElement.Parse(Vector(tested)).ToString(), file.ToString());
+            Assert.Throws<ArgumentException>(() => Mixed(tested, ["point"], 2));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLongestWayToAPartCountsInAnyOrder(bool isLongFirst)
+    {
+        var shared = Wrap(Square(), 200);
+        var page = new PictureBuilder(new(100, 100));
+        page.DrawPicture(isLongFirst ? Wrap(shared, 100) : shared, Affine2D.Identity);
+        page.DrawPicture(isLongFirst ? shared : Wrap(shared, 100), Affine2D.Identity);
+        var picture = page.Build();
+
+        Assert.Throws<InvalidOperationException>(() => Mixed(picture, ["square"], 1));
+        Assert.Single(Mixed(Wrap(Square(), 256), ["square"], 1).Descendants(s_svg + "image"));
+        Assert.Throws<InvalidOperationException>(() => Mixed(Wrap(Square(), 257), ["square"], 1));
+    }
+
+    [Fact]
+    public void APartCanHoldAsManyLevelsAsTheRasterizerAllows()
+    {
+        var deepest = Part(256);
+        var tooDeep = Part(257);
+
+        using var bitmap = Rasterizer.Render(deepest, cancellationToken: Token);
+        Assert.Equal([(102, 102)], Sizes(Mixed(deepest, ["deep"], 1)));
+        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(tooDeep, cancellationToken: Token));
+        Assert.Throws<InvalidOperationException>(() => Mixed(tooDeep, ["deep"], 1));
+
+        static Picture Part(int levels)
+        {
+            var page = new PictureBuilder(new(100, 100));
+            page.DrawPart(Wrap(Square(), levels), "deep");
+            return page.Build();
+        }
+    }
+
+    [Fact]
+    public void PicturesWithoutNamesDoNotStopTheOthers()
+    {
+        // The vector writer takes both, so an image elsewhere on the page must not refuse them.
+        var plain = new PictureBuilder(s_page);
+        plain.FillRectangle(new(0, 0, 1, 1), Colors.Red);
+        var page = new PictureBuilder(new(100, 100));
+        page.DrawPicture(Square(), Affine2D.Identity);
+        page.DrawPicture(Wrap(plain.Build(), 300), Affine2D.Identity);
+        page.DrawPicture(plain.Build(), new(1e-307, 0, 0, 1, 0, 0));
+
+        Assert.Equal([(102, 102)], Sizes(Mixed(page.Build(), ["square"], 1)));
+    }
+
+    [Fact]
     public void PicturesThatRepeatEachOtherTakeOneStepEach()
     {
         // Sixty doublings would take forever if each copy counted.
@@ -247,6 +520,46 @@ public class MixedSvgWriterTests
     }
 
     private static TextLine Label() => TextLayout.SingleLine("Dose", new TextStyle(DejaVuSans.Regular, 12), Token);
+
+    /// <summary>Checks that the file itself clips each panel, with both images and the line between them inside.</summary>
+    private static void AssertClipsHoldThePanels(XElement file, (double X, double Y)[] places, RectD clip)
+    {
+        var panels = file.Elements(s_svg + "g").ToList();
+        Assert.Equal(places.Length, panels.Count);
+        foreach (var (panel, (x, y)) in panels.Zip(places))
+        {
+            Assert.Equal(["image", "path", "image"], panel.Elements().Select(e => e.Name.LocalName));
+            Assert.Equal(x == 0 && y == 0 ? null : FormattableString.Invariant($"translate({x} {y})"), panel.Attribute("transform")?.Value);
+            var reference = panel.Attribute("clip-path")!.Value;
+            var definition = Assert.Single(
+                file.Descendants(s_svg + "clipPath"), e => $"url(#{e.Attribute("id")!.Value})" == reference);
+            Assert.Equal(
+                FormattableString.Invariant($"M0 0L{clip.Width} 0L{clip.Width} {clip.Height}L0 {clip.Height}Z"),
+                Assert.Single(definition.Elements()).Attribute("d")!.Value);
+        }
+    }
+
+    /// <summary>Draws a square of 100 units and names it.</summary>
+    private static Picture Square()
+    {
+        var square = new PictureBuilder(new(100, 100));
+        square.FillRectangle(new(0, 0, 100, 100), Colors.Blue);
+        var named = new PictureBuilder(new(100, 100));
+        named.DrawPart(square.Build(), "square");
+        return named.Build();
+    }
+
+    private static Picture Wrap(Picture picture, int levels)
+    {
+        for (var i = 0; i < levels; i++)
+        {
+            var outer = new PictureBuilder(picture.Size);
+            outer.DrawPicture(picture, Affine2D.Identity);
+            picture = outer.Build();
+        }
+
+        return picture;
+    }
 
     private static Path2D Disc()
     {
@@ -307,10 +620,15 @@ public class MixedSvgWriterTests
             int Whole(string name, double offset)
             {
                 var pixels = (SvgReader.Number(image.Attribute(name)!.Value) + offset) * scale;
-                Assert.Equal(Math.Round(pixels), pixels, 0.001);
+                Assert.Equal(Math.Round(pixels), pixels, 0.0001);
                 return (int)Math.Round(pixels);
             }
         })];
+    }
+
+    private static IEnumerable<(int Width, int Height)> Sizes(XElement file)
+    {
+        return file.Descendants(s_svg + "image").Select(image => PngSize(Png(image)));
     }
 
     private static byte[] Png(XElement image)

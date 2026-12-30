@@ -20,6 +20,8 @@ public sealed class PictureBuilder
     private readonly SizeD _size;
     private readonly List<PictureCommand> _commands = [];
     private readonly List<PicturePart> _parts = [];
+    private readonly List<Picture> _hidden = [];
+    private bool _hasNames;
     private RectD? _inkBounds;
 
     /// <summary>Creates an empty builder.</summary>
@@ -248,13 +250,16 @@ public sealed class PictureBuilder
         {
             _parts.Add(part with { Start = start + part.Start });
         }
+
+        _hidden.AddRange(picture.Hidden);
+        _hasNames = true;
     }
 
     /// <summary>Makes a picture from everything recorded so far.</summary>
     /// <remarks>The builder can carry on. Later marks do not affect the pictures that it has made.</remarks>
     public Picture Build()
     {
-        return new(_size, _inkBounds, [.. _commands], [.. _parts]);
+        return new(_size, _inkBounds, [.. _commands], [.. _parts], [.. _hidden], _hasNames);
     }
 
     /// <summary>Places the outlines of a text, and records the text beside them.</summary>
@@ -302,6 +307,12 @@ public sealed class PictureBuilder
         {
             Add(new PictureCommand.Nested(picture, transform, clip, text), ink);
         }
+        else if (picture.HasNames)
+        {
+            _hidden.Add(picture);
+        }
+
+        _hasNames |= picture.HasNames;
     }
 
     private void Add(PictureCommand command, RectD ink)

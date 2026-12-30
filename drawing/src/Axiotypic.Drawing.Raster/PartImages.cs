@@ -11,15 +11,19 @@ namespace Axiotypic.Drawing.Raster;
 /// </remarks>
 internal sealed class PartImages
 {
+    // A picture with more places than this gets one image that is good enough for all of them. Without a limit, pictures
+    // that repeat each other could have a number of places that doubles at every level.
+    private const int MaximumPlaces = 64;
+
     private readonly Picture _root;
     private readonly double _scale;
     private readonly CancellationToken _cancellationToken;
 
-    // Pictures do not compare by value, so each object counts as itself.
-    private readonly HashSet<Picture> _seen = [];
+    // Pictures do not compare by value, so each object counts as itself. The heights are of pictures with names inside.
+    private readonly Dictionary<Picture, int> _heights = [];
     private readonly List<Picture> _order = [];
     private readonly Dictionary<Picture, bool[]> _selected = [];
-    private readonly Dictionary<Picture, View> _views = [];
+    private readonly Dictionary<Picture, List<Place>> _places = [];
 
     internal PartImages(Picture root, IReadOnlySet<string> names, double scale, CancellationToken cancellationToken)
     {
@@ -27,6 +31,9 @@ internal sealed class PartImages
         _scale = scale;
         _cancellationToken = cancellationToken;
         AddWithChildren(root, 0);
+
+        // A picture that was reached by a short way first can also be at the end of a longer one.
+        CheckDepth(_heights[root]);
         Select(names);
     }
 
@@ -37,9 +44,13 @@ internal sealed class PartImages
             return _root;
         }
 
-        // Every picture now comes after all the pictures inside it. Going backward finds where a picture shows before
-        // looking at those.
-        _views.Add(_root, new(new(0, 0, _root.Size.Width, _root.Size.Height), Affine2D.Identity, 1));
+        // Every picture comes after all the pictures inside it. Going backward finds where a picture shows before looking
+        // at those.
+        if (Visible(new(0, 0, _root.Size.Width, _root.Size.Height), null, _root) is { } window)
+        {
+            _places.Add(_root, [new(window, Affine2D.Identity, 1, 1, IsExact: true)]);
+        }
+
         for (var i = _order.Count - 1; i >= 0; i--)
         {
             PlaceChildren(_order[i]);
@@ -48,39 +59,47 @@ internal sealed class PartImages
         var copies = new Dictionary<Picture, Picture>();
         foreach (var picture in _order)
         {
-            // A picture without a view is only inside selected parts.
-            if (_views.TryGetValue(picture, out var view))
-            {
-                copies.Add(picture, Copy(picture, view, copies));
-            }
+            copies.Add(picture, Copy(picture, copies));
         }
 
         return copies[_root];
     }
 
-    /// <summary>Lists each picture once, after the pictures inside it.</summary>
-    private void AddWithChildren(Picture picture, int depth)
+    private static void CheckDepth(int depth)
     {
         // The rasterizer has the same limit. Without one, deep nesting could use up the stack.
         if (depth > 256)
         {
-            throw new InvalidOperationException("Pictures are nested more than 256 levels deep.");
+            throw new InvalidOperationException("A named part is inside more than 256 nested pictures.");
         }
+    }
 
-        if (!_seen.Add(picture))
+    /// <summary>Lists each picture with names once, after the pictures inside it. Finds how deep they are nested.</summary>
+    private void AddWithChildren(Picture picture, int depth)
+    {
+        CheckDepth(depth);
+        if (_heights.ContainsKey(picture))
         {
             return;
         }
 
-        foreach (var command in picture.Commands)
+        var height = 0;
+        foreach (var child in Children(picture))
         {
-            if (command is PictureCommand.Nested nested)
-            {
-                AddWithChildren(nested.Picture, depth + 1);
-            }
+            AddWithChildren(child.Picture, depth + 1);
+            height = Math.Max(height, 1 + _heights[child.Picture]);
         }
 
+        _heights.Add(picture, height);
         _order.Add(picture);
+    }
+
+    /// <summary>Lists the nested pictures that can hold a selected part. The others stay as they are.</summary>
+    private static IEnumerable<PictureCommand.Nested> Children(Picture picture)
+    {
+        return picture.HasNames
+            ? picture.Commands.OfType<PictureCommand.Nested>().Where(nested => nested.Picture.HasNames)
+            : [];
     }
 
     private void Select(IReadOnlySet<string> parts)
@@ -109,15 +128,34 @@ internal sealed class PartImages
             }
         }
 
+        RemoveHidden(missing);
         if (missing.Count > 0)
         {
             throw new ArgumentException($"The picture has no part named '{missing.First()}'.", nameof(parts));
         }
     }
 
+    /// <summary>Removes the names of parts that a picture has but that show nothing.</summary>
+    private void RemoveHidden(HashSet<string> names)
+    {
+        var seen = new HashSet<Picture>(_order);
+        var open = new Stack<Picture>(_order.SelectMany(picture => picture.Hidden));
+        while (names.Count > 0 && open.TryPop(out var picture))
+        {
+            if (seen.Add(picture))
+            {
+                names.ExceptWith(picture.Parts.Select(part => part.Name));
+                foreach (var inside in picture.Hidden.Concat(Children(picture).Select(child => child.Picture)))
+                {
+                    open.Push(inside);
+                }
+            }
+        }
+    }
+
     private void PlaceChildren(Picture picture)
     {
-        if (!_views.TryGetValue(picture, out var view))
+        if (!_places.TryGetValue(picture, out var places))
         {
             return;
         }
@@ -125,29 +163,68 @@ internal sealed class PartImages
         var selected = _selected.GetValueOrDefault(picture);
         for (var i = 0; i < picture.Commands.Length; i++)
         {
-            if (picture.Commands[i] is not PictureCommand.Nested nested || selected?[i] == true)
+            if (picture.Commands[i] is not PictureCommand.Nested { Picture.HasNames: true } nested || selected?[i] == true)
             {
                 continue;
             }
 
             // The builder accepts only transforms that have an inverse.
             _ = nested.Transform.TryInvert(out var inverse);
-            RectD? visible = view.Visible is { } window ? Ink.Transform(window, inverse) : null;
-            if (visible is { } area && nested.Clip is { } clip)
+            foreach (var place in places)
             {
-                visible = Ink.Intersect(area, clip);
+                // A copy that does not show needs no pixels, however large it is.
+                if (Visible(Ink.Transform(place.Window, inverse), nested.Clip, nested.Picture) is { } window)
+                {
+                    AddPlace(nested.Picture, place.Then(nested.Transform, window));
+                }
             }
-
-            // Copies of a picture share its images, which need to hold what any copy shows at the size of the largest.
-            var stretch = view.Stretch * SvgNumber.Stretch(nested.Transform);
-            _views[nested.Picture] = _views.TryGetValue(nested.Picture, out var other)
-                ? other with { Visible = Ink.Union(other.Visible, visible), Stretch = Math.Max(other.Stretch, stretch) }
-                : new(visible, nested.Transform.Then(view.Place), stretch);
         }
     }
 
-    private Picture Copy(Picture picture, View view, Dictionary<Picture, Picture> copies)
+    /// <summary>Finds the part of a picture's ink that a window and a clip let show, or no value for none.</summary>
+    private static RectD? Visible(RectD window, RectD? clip, Picture picture)
     {
+        return picture.InkBounds is { } ink
+            && Ink.Intersect(window, ink) is { } area
+            ? clip is { } edges ? Ink.Intersect(area, edges) : area
+            : null;
+    }
+
+    private void AddPlace(Picture picture, Place place)
+    {
+        if (!_places.TryGetValue(picture, out var places))
+        {
+            places = [];
+            _places.Add(picture, places);
+        }
+
+        if (places.Contains(place))
+        {
+            return;
+        }
+
+        places.Add(place);
+        if (places.Count > MaximumPlaces)
+        {
+            var all = places.Aggregate((a, b) => new(
+                Ink.Union(a.Window, b.Window)!.Value,
+                b.Across * b.Down > a.Across * a.Down ? b.Transform : a.Transform,
+                Math.Max(a.Across, b.Across),
+                Math.Max(a.Down, b.Down),
+                IsExact: false));
+            places.Clear();
+            places.Add(all);
+        }
+    }
+
+    private Picture Copy(Picture picture, Dictionary<Picture, Picture> copies)
+    {
+        // A picture without a place shows nothing, or is only inside selected parts.
+        if (!_places.TryGetValue(picture, out var places))
+        {
+            return picture;
+        }
+
         var selected = _selected.GetValueOrDefault(picture);
         var commands = new List<PictureCommand>(picture.Commands.Length);
         var isChanged = false;
@@ -161,7 +238,7 @@ internal sealed class PartImages
                     end++;
                 }
 
-                if (Draw(picture, view, i, end, _scale) is { } image)
+                if (Draw(picture, places, i, end, _scale) is { } image)
                 {
                     commands.Add(image);
                 }
@@ -169,7 +246,7 @@ internal sealed class PartImages
                 isChanged = true;
                 i = end - 1;
             }
-            else if (picture.Commands[i] is PictureCommand.Nested nested && copies[nested.Picture] is var copy
+            else if (picture.Commands[i] is PictureCommand.Nested nested && copies.TryGetValue(nested.Picture, out var copy)
                 && copy != nested.Picture)
             {
                 commands.Add(nested with { Picture = copy });
@@ -181,13 +258,12 @@ internal sealed class PartImages
             }
         }
 
-        return isChanged ? new(picture.Size, picture.InkBounds, [.. commands], []) : picture;
+        return isChanged ? new(picture.Size, picture.InkBounds, [.. commands], [], [], false) : picture;
     }
 
     /// <summary>Draws a run of steps as an image, or returns nothing if none of it shows.</summary>
-    private PictureCommand.Image? Draw(Picture picture, View view, int start, int end, double scale)
+    private PictureCommand.Image? Draw(Picture picture, List<Place> places, int start, int end, double scale)
     {
-        _cancellationToken.ThrowIfCancellationRequested();
         RectD? marks = null;
         foreach (var part in picture.Parts)
         {
@@ -198,43 +274,100 @@ internal sealed class PartImages
             }
         }
 
-        if (marks is not { } ink || view.Visible is not { } visible || Ink.Intersect(ink, visible) is not { } area)
+        if (marks is not { } ink)
+        {
+            return null;
+        }
+
+        // Copies of a picture share the image, which has to hold what any copy shows at the size of the largest. Only the
+        // copies that show some of this run count.
+        RectD? shown = null;
+        Place largest = default;
+        var (across, down) = (0.0, 0.0);
+        foreach (var place in places)
+        {
+            if (Ink.Intersect(ink, place.Window) is { } visible)
+            {
+                shown = Ink.Union(shown, visible);
+                across = Math.Max(across, place.Across);
+                down = Math.Max(down, place.Down);
+                largest = place.Across * place.Down > largest.Across * largest.Down ? place : largest;
+            }
+        }
+
+        if (shown is not { } area)
         {
             return null;
         }
 
         // Put the edges of the image between pixels of the page. Otherwise a viewer that shows the page at this scale
-        // would blend neighboring pixels.
-        var density = scale * view.Stretch;
-        var (shiftX, shiftY) = view.IsOnlyMovedAndEnlarged
-            ? (view.Place.OffsetX * scale, view.Place.OffsetY * scale)
-            : (0, 0);
-        var left = Math.Floor((area.X * density) + shiftX);
-        var top = Math.Floor((area.Y * density) + shiftY);
-        var width = Math.Ceiling((area.Right * density) + shiftX) - left;
-        var height = Math.Ceiling((area.Bottom * density) + shiftY) - top;
+        // would blend neighboring pixels. Add a pixel on every side. An image that ended on the edge of a clip would be
+        // smoothed there twice, once by its own edge and once by the clip, which leaves a pale line.
+        var (scaleX, scaleY) = (scale * across, scale * down);
+        var (shiftX, shiftY) = Shift(largest.Transform, scale);
+        var left = Math.Floor((area.X * scaleX) + shiftX) - 1;
+        var top = Math.Floor((area.Y * scaleY) + shiftY) - 1;
+        var width = Math.Ceiling((area.Right * scaleX) + shiftX) + 1 - left;
+        var height = Math.Ceiling((area.Bottom * scaleY) + shiftY) + 1 - top;
         if (!ImageSize.IsAllowed(width, height))
         {
+            var reason = places.Count > 1 || !largest.IsExact ? " Copies of a picture share it, and the largest sets its size." : "";
             throw new ArgumentOutOfRangeException(
-                nameof(scale), scale, $"An image would have {width} by {height} pixels, which is empty or too large.");
+                nameof(scale), scale, $"An image would have {width} by {height} pixels, which is too large.{reason}");
         }
 
-        var run = new Picture(picture.Size, ink, picture.Commands[start..end], []);
-        var page = new PictureBuilder(new(width, height));
-        page.DrawPicture(run, new(density, 0, 0, density, shiftX - left, shiftY - top));
+        if (!double.IsFinite((Math.Abs(left - shiftX) + width) / scaleX)
+            || !double.IsFinite((Math.Abs(top - shiftY) + height) / scaleY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale), scale, "One pixel would be larger than any page.");
+        }
+
+        var run = new Picture(picture.Size, ink, picture.Commands[start..end], [], [], false);
+        var toImage = new Affine2D(scaleX, 0, 0, scaleY, shiftX - left, shiftY - top);
         using var png = new MemoryStream();
-        PngWriter.Write(page.Build(), png, cancellationToken: _cancellationToken);
+        PngWriter.Write(run, png, new((int)width, (int)height), toImage, default, _cancellationToken);
         return new(
             new(png.GetBuffer(), 0, (int)png.Length),
-            new((left - shiftX) / density, (top - shiftY) / density, width / density, height / density));
+            new((left - shiftX) / scaleX, (top - shiftY) / scaleY, width / scaleX, height / scaleY));
     }
 
-    /// <summary>Where a picture shows.</summary>
-    /// <param name="Visible">The part of it that shows on the page, in its own coordinates, or no value for none.</param>
-    /// <param name="Place">The transform to the page of the first copy.</param>
-    /// <param name="Stretch">The most that any copy is enlarged.</param>
-    private readonly record struct View(RectD? Visible, Affine2D Place, double Stretch)
+    /// <summary>Finds how far the origin of a picture lies from a corner of a page pixel, along each axis of the picture.</summary>
+    /// <remarks>Only a picture whose edges stay level or upright on the page can line up with the pixels.</remarks>
+    private static (double X, double Y) Shift(Affine2D transform, double scale)
     {
-        internal bool IsOnlyMovedAndEnlarged => Place is { M12: 0, M21: 0, M11: > 0 } && Place.M11 == Place.M22;
+        // A mirrored axis runs against the page, so the distance changes its sign.
+        var (x, y) = transform switch
+        {
+            { M12: 0, M21: 0 } => (Math.Sign(transform.M11) * transform.OffsetX, Math.Sign(transform.M22) * transform.OffsetY),
+            { M11: 0, M22: 0 } => (Math.Sign(transform.M12) * transform.OffsetY, Math.Sign(transform.M21) * transform.OffsetX),
+            _ => (0, 0),
+        };
+        return (x * scale, y * scale);
+    }
+
+    /// <summary>A place where a picture shows.</summary>
+    /// <param name="Window">The part of its ink that shows there, in its own coordinates.</param>
+    /// <param name="Transform">The transform to the page.</param>
+    /// <param name="Across">How much the transform lengthens a line across the picture.</param>
+    /// <param name="Down">How much it lengthens a line down the picture.</param>
+    /// <param name="IsExact">
+    /// Whether the two lengths come from the transform. If not, this stands for many places, and they are upper bounds.
+    /// </param>
+    private readonly record struct Place(RectD Window, Affine2D Transform, double Across, double Down, bool IsExact)
+    {
+        /// <summary>Finds the place of a picture inside this one.</summary>
+        internal Place Then(Affine2D nested, RectD window)
+        {
+            // Measure the combined transform where possible. An enlargement can cancel a reduction around it.
+            var all = nested.Then(Transform);
+            return IsExact
+                ? new(window, all, double.Hypot(all.M11, all.M12), double.Hypot(all.M21, all.M22), true)
+                : new(
+                    window,
+                    all,
+                    (Math.Abs(nested.M11) * Across) + (Math.Abs(nested.M12) * Down),
+                    (Math.Abs(nested.M21) * Across) + (Math.Abs(nested.M22) * Down),
+                    false);
+        }
     }
 }
