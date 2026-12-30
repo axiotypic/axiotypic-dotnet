@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.Numerics.RandomNumbers.HaltonSequence
+Axiotypic.Numerics.RandomNumbers.HaltonSequence.Dimension.get -> int
+Axiotypic.Numerics.RandomNumbers.HaltonSequence.Fill(System.Span<double> destination) -> void
+Axiotypic.Numerics.RandomNumbers.HaltonSequence.HaltonSequence(int dimension, long startIndex = 0) -> void
+Axiotypic.Numerics.RandomNumbers.HaltonSequence.NextIndex.get -> long?
+static Axiotypic.Numerics.RandomNumbers.HaltonSequence.MaxDimension.get -> int

@@ -7,6 +7,7 @@
     <Compile Include="DenseOperationsTests.fs" />
     <Compile Include="DifferentiationTests.fs" />
     <Compile Include="GaussianConditioningTests.fs" />
+    <Compile Include="HaltonSequenceTests.fs" />
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="InterpolationTests.fs" />
     <Compile Include="OdeTests.fs" />
