@@ -361,6 +361,9 @@ contain. For the three documents above, that keeps `cat`, `sat` and `the`.
 **New documents.** `Transform` ignores a word that is not in the list. An empty document, or one with only unknown words,
 gives a row of zeros. `Fit` accepts an empty document too, but throws `ArgumentException` if no word is left.
 
+**Order of the words.** The counts do not show which word came first. To keep some of the order,
+[count pairs of adjacent words](#count-pairs-of-adjacent-words) too.
+
 ### Fit a model to documents
 
 A `TextPipeline` learns the vocabulary and counts words in one pass over the training documents. It fits a sparse
@@ -451,6 +454,70 @@ counter counts each training document once and rejects fitting weights.
 
 To choose the penalty and the decision threshold from the training documents, see
 [Choose a text classifier and its threshold](#choose-a-text-classifier-and-its-threshold).
+
+### Count pairs of adjacent words
+
+`cheap, not quiet` and `quiet, not cheap` contain the same words, so a model of word counts gives both the same
+probability. `Transforms.CountWordsAndPairs` also gives a column to each pair of words that follow each other.
+
+```csharp
+string[] rooms = ["cheap, not quiet", "quiet, not cheap", "Cheap! Not quiet.", "Quiet! Not cheap."];
+double[] isCheap = [1, 0, 1, 0];
+
+var pairCounter = Transforms.CountWordsAndPairs(minDocuments: 2);
+Console.WriteLine(string.Join(", ", pairCounter.Fit(rooms).Words));
+// cheap, cheap not, not, not cheap, not quiet, quiet, quiet not
+
+string[] newRooms = ["cheap not quiet", "quiet not cheap"];
+var fromWords = TextPipeline.Start(Transforms.CountWords(minDocuments: 2)).Then(Classifiers.Logistic(1));
+var fromPairs = TextPipeline.Start(pairCounter).Then(Classifiers.Logistic(1));
+double[] wordChances = fromWords.Fit(rooms, isCheap).PredictProbabilities(newRooms);
+double[] pairChances = fromPairs.Fit(rooms, isCheap).PredictProbabilities(newRooms);
+Console.WriteLine($"{wordChances[0]:F2} {wordChances[1]:F2}"); // 0.50 0.50
+Console.WriteLine($"{pairChances[0]:F2} {pairChances[1]:F2}"); // 0.74 0.26
+```
+
+```fsharp
+open System
+
+let rooms = [ "cheap, not quiet"; "quiet, not cheap"; "Cheap! Not quiet."; "Quiet! Not cheap." ]
+let isCheap = [| 1.; 0.; 1.; 0. |]
+
+let pairCounter = Transforms.CountWordsAndPairs(minDocuments = 2)
+printfn "%s" (String.concat ", " (pairCounter.Fit rooms).Words)
+
+let chances (counter: WordCounter) =
+    let plan = TextPipeline.Start(counter).Then(Classifiers.Logistic 1.)
+    plan.Fit(rooms, ReadOnlySpan isCheap).PredictProbabilities [ "cheap not quiet"; "quiet not cheap" ]
+
+let wordChances = chances (Transforms.CountWords(minDocuments = 2))
+let pairChances = chances pairCounter
+printfn $"{wordChances[0]:F2} {wordChances[1]:F2}" // 0.50 0.50
+printfn $"{pairChances[0]:F2} {pairChances[1]:F2}" // 0.74 0.26
+```
+
+**What makes a pair.** The words follow the rule above. A pair is two words in a row, even with punctuation or a line
+break between them, so `red. Blue` contains `red blue`. No pair joins two documents. In a new document, an unknown word
+still separates its neighbors. `red green blue` does not contain `red blue`.
+
+**Rare pairs.** `minDocuments` applies to words and to pairs. Most pairs are rare, so a minimum of 1 can give many times
+more columns than there are words. Start with 2.
+
+**Pairs do not always help.** Compare both plans on the same folds. This table is for
+`Classifiers.Logistic(10, tolerance: 1e-4)`, fitted to 7,989 movie reviews and scored on 19,827 others:
+
+| Word counter | Columns | Log loss | Peak memory |
+| --- | --- | --- | --- |
+| `CountWords()` | 47,084 | 0.326 | 261 MiB |
+| `CountWords(2)` | 27,373 | 0.327 | 262 MiB |
+| `CountWordsAndPairs(2)` | 177,384 | 0.308 | 401 MiB |
+
+Leaving out rare words did not lower the log loss, so the gain came from the pairs. The fit with pairs took three to four
+times as long. On newsgroup messages, with a penalty of 1, pairs did not help. The log loss was 0.097 with `CountWords()`
+and 0.103 with `CountWordsAndPairs(2)`. [The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496)
+describes the data and how it chose the penalties.
+
+**Saving.** A pipeline that counts pairs cannot be saved yet. `Save` throws `NotSupportedException` and writes nothing.
 
 ## Fit and predict with other number types
 
@@ -747,7 +814,8 @@ let missed = decisions.GetCount(actual = "above", predicted = "expected") // 1
 
 `PredictProbabilities` returns a matrix with one row per observation and one column per class. `PredictLabels` returns
 the class with the largest probability in each row. The labels are strings, and they must match exactly, including
-upper and lower case. A target that is not a declared class is an error, and the message names its row.
+upper and lower case. A target that is not a declared class is an error. The message names its row but does not repeat
+the label, because a label can hold data about a person.
 
 **Ties.** If two classes share the largest probability, the prediction is the one declared first. Two probabilities tie
 only if they are exactly equal. Apart from ties, another order of the classes only moves the columns.
@@ -829,7 +897,8 @@ Choosing between plans, saved files, sparse features and documents do not suppor
 
 Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `MulticlassClassificationModel`. The base
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
-probabilities row by row, in class order.
+probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
+probabilities of a row must not depend on the other rows.
 
 ## Validate a plan
 
@@ -1814,9 +1883,39 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and
-[`Save`](#save-a-classifier-for-documents) on `final` itself to use the chosen threshold. The probability model keeps the
-threshold of its plan, and so does a file from its own `Save`.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and `Save`
+on `final` itself, because the probability model keeps the threshold of its plan. The file then holds the chosen
+threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
+
+```csharp
+using (var file = File.Create("alarms.pipeline"))
+{
+    final.Save(file);
+}
+
+using var savedAlarms = File.OpenRead("alarms.pipeline");
+var loadedAlarms = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedAlarms);
+double[] laterAlarms = loadedAlarms.PredictLabels(["my parcel is late", "thanks"]); // 1 and 0
+```
+
+```fsharp
+open System.IO
+
+let saveAlarms (selection: ThresholdSelection<FittedTextClassificationPipeline<LogisticClassificationModel>>) path =
+    use file = File.Create path
+    selection.Save file
+
+let loadAlarms path =
+    use file = File.OpenRead path
+    TextPipeline.LoadClassifier<LogisticClassificationModel> file
+
+saveAlarms final "alarms.pipeline"
+let loadedAlarms = loadAlarms "alarms.pipeline"
+let laterAlarms = loadedAlarms.PredictLabels [ "my parcel is late"; "thanks" ] // 1 and 0
+```
+
+`final.ProbabilityModel.Save` also works, but [that file](#save-a-classifier-for-documents) holds the plan's threshold of
+0.5. The first message has a probability of about 0.341, so a model from that file would raise no alarm for it.
 
 To count some messages more than others in the cost, pass `search.WithWeights(weights, WeightUse.ScoreOnly)`. The word
 counter rejects fitting weights.

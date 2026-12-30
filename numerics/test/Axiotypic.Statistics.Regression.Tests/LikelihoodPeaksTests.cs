@@ -72,6 +72,23 @@ public sealed class LikelihoodPeaksTests
         Assert.InRange(fit.Iterations, 1, 5);
     }
 
+    [Fact]
+    public void SeveralStartsReachAPeakThatTheResidualsDoNotSuggest()
+    {
+        // Many rows are left for the residuals, and they vary less than the rows within a group. So the usual fit is one search.
+        int[] groups = [.. Enumerable.Range(0, 20).Select(i => i / 5)];
+        var example = new Example(Restricted, [12, 14, 14, 14, 18, 7, 0, 5, 0, 4, 5, 7, 2, 0, 8, -41, -32, -35, -35, -35],
+            [[9, 6, 9, 7, 6, -18, -19, -17, -19, -13, -7, -13, -9, -13, -7, -17, -16, -18, -18, -17]],
+            new Term(groups, [0, 0, 0.13149]));
+        var options = new MixedFitOptions { Method = example.Method };
+        var expected = example.Evaluate().LogLikelihood;
+        var usual = GeneralizedLinearMixedModel.Fit(example.Specify(), options, TestContext.Current.CancellationToken).GetFitOrThrow();
+        Assert.InRange(usual.LogLikelihood, expected - 1, expected - 0.2);
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), options with { UseSeveralStarts = true },
+            TestContext.Current.CancellationToken).GetFitOrThrow();
+        Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+    }
+
     [Theory]
     [Trait("Tier", "Slow")]
     [InlineData(Maximum)]

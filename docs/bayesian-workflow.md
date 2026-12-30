@@ -202,6 +202,9 @@ binomial enumeration and see which ranks detect an omitted Jacobian or ignored d
 varies assignment and outcome curvature independently as in [Section 4.3](https://arxiv.org/pdf/2011.01808#page=20).
 Compare the error in the estimated effect with the prediction error for the same students.
 
+Simulated data can also help you choose the size of a study before you collect any. The [StudyPlanning
+sample](../bayesian/samples/StudyPlanning/README.md) counts how often a Bayesian analysis would reach a goal.
+
 To [inspect a single fit](../bayesian/samples/Simulations/README.md#replay-one-fit-or-try-a-new-stream), copy the
 experiment size and fit seed from its row. Replay uses the original streams. A retry keeps the same data and
 uses new streams for fitting and breaking ties. Keep the original failure in the experiment report.
