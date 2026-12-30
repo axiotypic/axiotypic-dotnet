@@ -205,19 +205,81 @@ public sealed class ScoreTermsTests
     }
 
     [Fact]
-    public void ALargeRankToleranceCannotHideAMissedScoreEquation()
+    public void RestrictingALargeScoreToZeroKeepsTheCommonIntercept()
+    {
+        var x = TableAxis.Create<int>("x", [0, 1]);
+        var table = CountTable.Create([x], [10, 20]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var fit = Fit(spec, ScoreTerms.Polynomial(x, [0, 1e12], 1));
+        var slope = Contrast.ForColumn(fit.Basis.ColumnRank.Schema.Columns[1]);
+        var restricted = Regular(LogLinear.FitRestricted(fit, slope.EqualTo(), Token));
+
+        // The common Poisson mean is the arithmetic mean, regardless of the units of x.
+        Near(15, restricted.FittedCounts[0]);
+        Near(15, restricted.FittedCounts[1]);
+        var second = fit.Basis.Contrast([1], [1]);
+        Near(Math.Log(15), SamplingInference.From(restricted, Token).Estimate(second)[0].Estimate);
+    }
+
+    [Fact]
+    public void AScoredRestrictionAndItsWaldTestUseTheOriginalCoefficientUnits()
+    {
+        const double scale = 1e12;
+        var x = TableAxis.Create<int>("x", [0, 1]);
+        var table = CountTable.Create([x], [10, 20]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var fit = Fit(spec, ScoreTerms.Polynomial(x, [0, scale], 1));
+        var slope = Contrast.ForColumn(fit.Basis.ColumnRank.Schema.Columns[1]);
+        var triple = slope.EqualTo([Math.Log(3) / scale]);
+        var test = SamplingInference.From(fit, Token).WaldTest(triple);
+        // The estimated log ratio is log(2) with variance 1/10 + 1/20.
+        Near(Math.Pow(Math.Log(2.0 / 3), 2) / 0.15, test.Statistic);
+
+        var restricted = Regular(LogLinear.FitRestricted(fit, triple, Token));
+        Near(7.5, restricted.FittedCounts[0]);
+        Near(22.5, restricted.FittedCounts[1]);
+        var estimate = SamplingInference.From(restricted, Token).Estimate(slope)[0];
+        Near(Math.Log(3), scale * estimate.Estimate);
+        Assert.Equal(0, estimate.StandardError);
+    }
+
+    [Fact]
+    public void CloseScoresGiveTheSameUnitContrastAsAStepFromZeroToOne()
+    {
+        const double scale = 1L << 44;
+        var x = TableAxis.Create<int>("x", [0, 1, 2]);
+        var table = CountTable.Create([x], [10, 20, 20]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var fit = Fit(spec, ScoreTerms.Polynomial(x, [0, 1, 1 + (1 / scale)], 1));
+        var close = fit.Basis.Contrast([1, 2], [-scale, scale]);
+        var unit = fit.Basis.Contrast([0, 1], [-1, 1]);
+
+        Assert.Equal(1, close.RowSpan(0)[1]);
+        var inference = SamplingInference.From(fit, Token);
+        Near(inference.Estimate(unit)[0].Estimate, inference.Estimate(close)[0].Estimate);
+        var restricted = Regular(LogLinear.FitRestricted(fit, close.EqualTo(), Token));
+        foreach (var mean in restricted.FittedCounts)
+            Near(50.0 / 3, mean);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e307)]
+    public void ALargeRankToleranceCannotHideAMissedScoreEquation(double scale)
     {
         var x = TableAxis.Create<int>("x", [0, 1, 2]);
         var table = CountTable.Create([x], [12, 6, 12]);
         var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
         var first = ScoreTerms.Polynomial(x, [0, 1, 2], 1);
-        var second = ScoreTerms.Polynomial(x, [0, 1, 2.0001], 1);
+        var second = ScoreTerms.Polynomial(x, [0, scale, 2.0001 * scale], 1);
         var options = new LogLinearOptions { Counts = new CountFitOptions { RankTolerance = 1e-3 } };
         var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [first, second], options, Token));
         Assert.Equal(TableFitError.InvalidSolution, failure.Error);
         Assert.Equal(-1, failure.Basis!.CandidateToBasis[2]);
-        // The fitted counts (10, 10, 10) satisfy the total and the first equation. The second misses by 0.0002.
+        // The second equation misses by 0.0002 times the scale. At 1e307 the denominator alone overflows.
         Near(0.0002 / 30.0012, failure.MaximumScaledMarginError!.Value);
+        var errors = TableMargins.Errors(failure.Basis, [10, 10, 10], Token);
+        Near(0.0002, errors.Absolute / scale);
     }
 
     [Fact]

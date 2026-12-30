@@ -121,19 +121,28 @@ public sealed class TableBasis
         for (var i = 0; i < rows.Length; i++)
         {
             var row = weights.Slice(i * cells.Length, cells.Length);
-            for (var column = 0; column < sums.Length; column++)
+            for (var column = 0; column < Design.Columns.Count; column++)
             {
                 double sum = 0, size = 0;
                 for (var j = 0; j < row.Length; j++)
                 {
-                    var value = column < Design.Columns.Count ? Design.EvaluateCell(cells[j], column)
-                        : _scoreColumns[column - Design.Columns.Count](cells[j]);
-                    var term = row[j] * value;
+                    var term = row[j] * Design.EvaluateCell(cells[j], column);
                     sum += term;
                     size += Math.Abs(term);
                 }
 
                 sums[column] = Math.Abs(sum) <= Rounding * size ? 0 : sum;
+            }
+
+            // A small difference between quantitative scores can be the entire contrast. Keep the
+            // low parts of the products and sums instead of applying the categorical cutoff.
+            for (var column = 0; column < _scoreColumns.Length; column++)
+            {
+                var evaluate = _scoreColumns[column];
+                DoubleDouble sum = 0;
+                for (var j = 0; j < row.Length; j++)
+                    sum += (DoubleDouble)row[j] * evaluate(cells[j]);
+                sums[Design.Columns.Count + column] = sum.High;
             }
 
             rows[i] = LinearFunction.Linear(ColumnRank.Schema, sums, $"Sum {i}");
