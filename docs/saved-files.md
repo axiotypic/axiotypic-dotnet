@@ -73,8 +73,9 @@ The top level has exactly two fields:
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
-`axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
-`axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.multiclass-classifier`, `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and
+`axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -1126,6 +1127,79 @@ names. A scale or a slope can also describe one document, if no other document h
 **Loading.** `TextPipeline.LoadClassifier<TModel>` reads a file with or without a scaler. The other methods fail with
 `UnknownFormat`.
 
+## The fields of a classifier for several classes
+
+MachineLearning also owns `axiotypic.multiclass-classifier`, for a
+[classifier for several classes](machine-learning-api.md#classifiers-for-several-classes). Version 1 has the same three
+fields as a pipeline, `features`, `elementType` and `steps`, and two others, `classes` and `tieRule`. All fields are
+always present, except the two optional ones of `standardizer`.
+
+```json
+{
+  "format": "axiotypic.multiclass-classifier",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "classes": ["below", "expected", "above"],
+  "tieRule": "firstDeclared",
+  "steps": [
+    { "kind": "standardizer", "means": { "array": "means" }, "scales": { "array": "scales" } },
+    {
+      "kind": "multinomialLogistic",
+      "penalty": 3,
+      "centerScores": { "array": "centerScores" },
+      "centers": { "array": "centers" },
+      "slopes": { "array": "slopes" },
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Classes.** `classes` lists the labels in the order that the caller declared. The columns of the probabilities have this
+order, and so does every array with a value per class. The reader never sorts the labels.
+
+**Tie rule.** A row gets the class with the largest probability. `firstDeclared` says that the first of several equal ones
+in `classes` wins. It is the only rule, but the file names it. A reader then knows which class a tie gives, and another
+rule would need another word.
+
+**Steps.** There is one `multinomialLogistic` step alone, or a `standardizer`, as in
+[a pipeline](#the-fields-of-a-pipeline), and then one of these:
+
+| Step | Fields |
+| --- | --- |
+| `multinomialLogistic` | `penalty`, `iterations` and `errorBound`, as the model reports them. The three arrays give the scores. |
+| `classShares` | `shares`, the probability of each class for every row |
+
+**Scores.** The score of a class starts from its value in `centerScores`. For each feature it adds the feature minus its
+value in `centers`, times the slope of the class for the feature. `slopes` has the shape `[classes, features]`, so the
+slopes of the first class come first. The probabilities are proportional to the exponentials of the scores. The
+intercepts that the model reports are the scores of a row of zeros, rounded. The reader calculates them again with exact
+sums, so they are not in the file.
+
+**Why a separate format.** Version 0.27.0 of `Axiotypic.MachineLearning` reads version 1 of
+`axiotypic.binary-classifier`. That format has two numbers as labels and a threshold, which do not fit three classes. A
+new version of it could not have been read by version 0.27.0, even for two labels.
+
+**Checks.** There are at least two labels, none is blank and no two are the same. They match by their exact characters,
+as in the [declared classes](machine-learning-api.md#classifiers-for-several-classes). A repeated label gives
+`RepeatedKey`. The message names its position and not the label, because a label can be a name. An array with
+another number of classes or features gives `DimensionMismatch`. Every number is finite, and no intercept can be too large
+for a `float64`. The penalty is positive, and `iterations` and `errorBound` are not negative. Each share is from 0 to 1,
+and they add up to 1 within 10⁻⁶. The limit on [columns in a design](#limits) does not apply.
+
+**Training data.** The file always says `none`. The means, scales and slopes still come from the training rows. They can
+describe one row, if no other row has a value in that column.
+
+**What cannot be saved.** An application's own model and a pipeline inside a pipeline fail with `UnknownStep` before the
+first byte. A label with half of a Unicode character fails with `InvalidText`. A `classShares` model has no method to
+save it alone.
+
+**Loading.** `Pipeline.LoadMulticlassClassifier<TModel>` reads a file with a standardizer, and
+`MultinomialLogisticClassificationModel.Load` reads one with a model alone. Each fails with `UnsupportedContent` for the
+other kind, and the message names the right method.
+
 ## The fields of boosted trees
 
 MachineLearning also owns `axiotypic.boosted-trees`, for a sequence of regression trees.
@@ -1749,17 +1823,17 @@ A changed plan adds this to `parent`:
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
 | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number, the starting value and the categories. |
+| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, classes and tie rule of one for several classes. For trees, their number, the starting value and the categories. |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees, and keys in each split on categories. |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Classes in each array that has one value per class. Words and features. Nodes in each array of the trees, and keys in each split on categories. |
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share, multinomial logistic, class shares, first declared class |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:
