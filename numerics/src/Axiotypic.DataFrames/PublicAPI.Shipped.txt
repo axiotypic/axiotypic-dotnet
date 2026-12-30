@@ -281,13 +281,21 @@ Axiotypic.DataFrames.IValueLabelCollection<T>.Add(T value, string! label) -> voi
 Axiotypic.DataFrames.IValueLabelCollection<T>.this[T data].get -> string!
 Axiotypic.DataFrames.IValueLabelCollection<T>.this[T data].set -> void
 Axiotypic.DataFrames.JoinKind
+Axiotypic.DataFrames.JoinKind.Full = 2 -> Axiotypic.DataFrames.JoinKind
 Axiotypic.DataFrames.JoinKind.Inner = 0 -> Axiotypic.DataFrames.JoinKind
 Axiotypic.DataFrames.JoinKind.Left = 1 -> Axiotypic.DataFrames.JoinKind
+Axiotypic.DataFrames.JoinKind.Right = 3 -> Axiotypic.DataFrames.JoinKind
 Axiotypic.DataFrames.JoinRelationship
 Axiotypic.DataFrames.JoinRelationship.ManyToMany = 3 -> Axiotypic.DataFrames.JoinRelationship
 Axiotypic.DataFrames.JoinRelationship.ManyToOne = 1 -> Axiotypic.DataFrames.JoinRelationship
 Axiotypic.DataFrames.JoinRelationship.OneToMany = 2 -> Axiotypic.DataFrames.JoinRelationship
 Axiotypic.DataFrames.JoinRelationship.OneToOne = 0 -> Axiotypic.DataFrames.JoinRelationship
+Axiotypic.DataFrames.KeyReconciliation
+Axiotypic.DataFrames.KeyReconciliation.LeftOnly.get -> Axiotypic.DataFrames.RowSelection!
+Axiotypic.DataFrames.KeyReconciliation.MatchedLeft.get -> Axiotypic.DataFrames.RowSelection!
+Axiotypic.DataFrames.KeyReconciliation.MatchedRight.get -> Axiotypic.DataFrames.RowSelection!
+Axiotypic.DataFrames.KeyReconciliation.PairCount.get -> long
+Axiotypic.DataFrames.KeyReconciliation.RightOnly.get -> Axiotypic.DataFrames.RowSelection!
 Axiotypic.DataFrames.Missing
 Axiotypic.DataFrames.Missing.Omit = 1 -> Axiotypic.DataFrames.Missing
 Axiotypic.DataFrames.Missing.Propagate = 0 -> Axiotypic.DataFrames.Missing
@@ -775,6 +783,8 @@ static Axiotypic.DataFrames.DataFrameExtensions.JoinWithPositions<T>(this Axioty
 static Axiotypic.DataFrames.DataFrameExtensions.PivotLonger<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, string! namesTo, string! valuesTo, params Axiotypic.DataFrames.ColumnRef<T>![]! columns) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.PivotWider<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.ColumnRef<string!>! namesFrom, Axiotypic.DataFrames.ColumnRef<T>! valuesFrom, int maxColumns, System.Func<T, T, T>? combine = null, int maxCells = 2147483647) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.Profile(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame) -> System.Collections.Generic.IReadOnlyList<Axiotypic.DataFrames.ColumnProfile!>!
+static Axiotypic.DataFrames.DataFrameExtensions.ReconcileKeys(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinRelationship relationship) -> Axiotypic.DataFrames.KeyReconciliation!
+static Axiotypic.DataFrames.DataFrameExtensions.ReconcileKeys<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, Axiotypic.DataFrames.ColumnRef<T>! leftKey, Axiotypic.DataFrames.ColumnRef<T>! rightKey, Axiotypic.DataFrames.JoinRelationship relationship) -> Axiotypic.DataFrames.KeyReconciliation!
 static Axiotypic.DataFrames.DataFrameExtensions.RenameColumn(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.ColumnRef! column, string! name) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.RenameColumn(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, int index, string! name) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.SelectColumns(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, params Axiotypic.DataFrames.ColumnRef![]! columns) -> Axiotypic.DataFrames.ReadOnlyDataFrame!

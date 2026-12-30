@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The adapter is the only reference, so the explanations, Plot and the bundled fonts must all come through it. -->
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.MachineLearning.Explainability.Plot" />
+    <!-- A program in the browser has no files beside it. -->
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
+                      LogicalName="linear_models.json" />
+  </ItemGroup>
+</Project>
