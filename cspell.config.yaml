@@ -125,6 +125,7 @@ words:
   - brms
   - Brodlie
   - broyden
+  - BTRS
   - Brynjarsdóttir
   - btol
   - Butland
@@ -152,6 +153,7 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - congruential
   - conlim
   - corrcoef
   - Correia
@@ -330,10 +332,12 @@ words:
   - hinkley
   - hmean
   - Hoenig
+  - hormann
   - Hotelling
   - hybr
   - hypergeom
   - hypergeometric
+  - Hörmann
   - højsgaard
   - hsgp
   - hyndman
@@ -417,6 +421,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - lemire
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -587,6 +592,7 @@ words:
   - oleary
   - Olsson
   - Olver
+  - oneill
   - opset
   - opsets
   - optout
@@ -649,6 +655,7 @@ words:
   - psmdcp
   - pspp
   - ptgp
+  - PTRS
   - pvalue
   - pwrss
   - PyMC
@@ -878,6 +885,7 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xorshift
   - xoshiro
   - xrefmap
   - xtol
