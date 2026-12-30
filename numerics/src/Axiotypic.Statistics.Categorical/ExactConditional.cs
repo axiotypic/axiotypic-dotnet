@@ -61,9 +61,11 @@ public static class ExactConditional
             masses.Add(weights.Weigh(search.Table));
         }
 
-        return search.Error is not null ? new EnumerationResult.Failure(search)
-            : new EnumerationResult.Complete(search, new ConditionalDistribution([.. tables], [.. masses],
-                weights.RelativeError, position));
+        if (search.Error is not null)
+            return new EnumerationResult.Failure(search);
+        var distribution = new ConditionalDistribution([.. tables], [.. masses], weights.RelativeError, position);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new EnumerationResult.Complete(search, distribution);
     }
 
     /// <summary>Tests whether the observed table is unusual among the tables with the same totals.</summary>
@@ -95,7 +97,11 @@ public static class ExactConditional
         if (weights is null)
             return new ExactResult.Failure(search);
 
-        var statistic = graph is null ? null : new TableStatistic(problem.Spec!, graph, ordering == TableOrdering.Pearson);
+        var statistic = graph is null ? null
+            : TableStatistic.Create(problem.Spec!, graph, ordering == TableOrdering.Pearson, search, cancellationToken);
+        if (search.Error is not null)
+            return new ExactResult.Failure(search);
+
         var observed = weights.Weigh(counts);
         Mass total = default, tail = default, unresolved = default;
         while (search.MoveNext())
@@ -106,15 +112,23 @@ public static class ExactConditional
             int? order = search.Table.SequenceEqual(counts) ? 0
                 : statistic is null ? -Mass.Compare(mass, observed, weights.RelativeError)
                 : statistic.Compare(search.Table);
+            if (search.Error is not null)
+                break;
             if (order is null)
                 unresolved += mass;
             if (order is null or >= 0)
                 tail += mass;
         }
 
-        return search.Error is not null ? new ExactResult.Failure(search)
-            : new ExactResult.Complete(search, new ConditionalTest(tail.Over(total), observed.Over(total),
-                unresolved.Over(total), search.TableCount, statistic?.Observed()));
+        if (search.Error is not null)
+            return new ExactResult.Failure(search);
+        var test = new ConditionalTest(tail.Over(total), observed.Over(total), unresolved.Over(total), search.TableCount)
+        {
+            Ordering = ordering,
+            Statistic = statistic?.Observed(),
+        };
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ExactResult.Complete(search, test);
     }
 
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
@@ -228,7 +242,7 @@ public static class ExactConditional
         var rank = new IntegerRank();
         rank.Add(search.Problem, cancellationToken);
         check(rank, added);
-        if (!search.Start() || TableWeights.Create(reduced, search) is not { } weights)
+        if (!search.Start() || TableWeights.Create(reduced, search, cancellationToken) is not { } weights)
             return new ExactResult.Failure(search);
 
         CheckRange(added, search.Highest);
@@ -251,8 +265,11 @@ public static class ExactConditional
                 break;
         }
 
-        return search.Error is not null ? new ExactResult.Failure(search)
-            : new ExactResult.Complete(search, groups.ToDistribution(added.Targets.ToArray(), weights.RelativeError).Test(tail));
+        if (search.Error is not null)
+            return new ExactResult.Failure(search);
+        var test = groups.ToDistribution(added.Targets.ToArray(), weights.RelativeError).Test(tail);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ExactResult.Complete(search, test);
     }
 
     // Within these limits no statistic, and no part of its sum, can leave the range of Int64.
@@ -276,7 +293,7 @@ public static class ExactConditional
         budget ??= new EnumerationBudget();
         budget.Validate();
         var search = new TableSearch(problem, budget, cancellationToken);
-        return (search, search.Start() ? TableWeights.Create(problem, search) : null);
+        return (search, search.Start() ? TableWeights.Create(problem, search, cancellationToken) : null);
     }
 
     // Refuse a model whose fitted counts are not known to be products and quotients of its totals.

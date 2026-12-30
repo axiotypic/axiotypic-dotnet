@@ -349,6 +349,67 @@ public sealed class ExactConditionalTests
             Assert.Equal(expected.ObservedProbability, test.ObservedProbability, 1e-9);
             // The fitted counts are still fractions, so these orders leave nothing open.
             Assert.Equal(0, Test(problem, TableOrdering.Pearson).UnresolvedProbability);
+            Assert.Equal(0, Test(problem, TableOrdering.Deviance).UnresolvedProbability);
+        }
+    }
+
+    [Fact]
+    public void HugeCountsStillHaveAnOrder()
+    {
+        // One observation is in the second row, and one in a hundred is in the second column. The first of the two tables is
+        // the less likely one, and the more extreme one in every order.
+        var table = CountTable.Create(Axes(2, 2), [990_000_000_000_000, 9_999_999_999_999, 0, 1]);
+        var problem = ConditionalProblem.Create(Model(table, "A B"));
+        foreach (var ordering in Enum.GetValues<TableOrdering>())
+        {
+            var test = Test(problem, ordering);
+            Assert.Equal((0.01, 0, 2), (test.PValue, test.UnresolvedProbability, test.OutcomeCount));
+        }
+
+        // The other table is in the tail of both.
+        problem = ConditionalProblem.Create(Model(CountTable.Create(Axes(2, 2), [989_999_999_999_999, 10_000_000_000_000, 1, 0]), "A B"));
+        foreach (var ordering in Enum.GetValues<TableOrdering>())
+            Assert.Equal((1, 0), (Test(problem, ordering).PValue, Test(problem, ordering).UnresolvedProbability));
+    }
+
+    [Fact]
+    public void HugeCountsKeepTheirSmallDifferencesFromTheMeans()
+    {
+        // The means are N + 1/2 twice and 1/2 twice. The first two terms are below 1e-15.
+        const long N = 1_000_000_000_000_000;
+        var problem = ConditionalProblem.Create(Model(CountTable.Create(Axes(2, 2), [N + 1, N, 0, 1]), "A B"));
+        Assert.Equal(2 * Math.Log(2), Test(problem, TableOrdering.Deviance).Statistic!.Value, 1e-14);
+        Assert.Equal(1, Test(problem, TableOrdering.Pearson).Statistic!.Value, 1e-14);
+
+        // Every mean is 2⁶⁰, and every count is d away from it. As doubles, these counts are up to 64 away from themselves. The
+        // Pearson statistic is 4d²/2⁶⁰, and the deviance differs from it by a factor of about 1 + d²/2¹²¹.
+        const long D = (1L << 30) + 1;
+        const long M = 1L << 60;
+        var spec = Model(CountTable.Create(Axes(2, 2), [M + D, M - D, M - D, M + D]), "A B");
+        var search = new TableSearch(ConditionalProblem.Create(spec), new EnumerationBudget(), Token);
+        foreach (var isPearson in new[] { true, false })
+        {
+            var statistic = TableStatistic.Create(spec, ModelGraph.Analyze(spec), isPearson, search, Token)!;
+            Assert.Equal(4 + Math.ScaleB(1, -27) + Math.ScaleB(1, -58), statistic.Observed(), 1e-14);
+        }
+    }
+
+    [Fact]
+    public void EachPearsonComparisonOfHugeCountsIsExact()
+    {
+        // All the means are 2⁶⁰, so the order is that of the squared distances from it. The two distances here differ by one.
+        const long D = 1L << 30;
+        const long M = 1L << 60;
+        var spec = Model(CountTable.Create(Axes(2, 2), [M + D, M - D, M - D, M + D]), "A B");
+        var search = new TableSearch(ConditionalProblem.Create(spec), new EnumerationBudget(), Token);
+        foreach (var isPearson in new[] { true, false })
+        {
+            var statistic = TableStatistic.Create(spec, ModelGraph.Analyze(spec), isPearson, search, Token)!;
+            Assert.Equal(1, statistic.Compare([M + D + 1, M - D - 1, M - D - 1, M + D + 1]));
+            Assert.Equal(-1, statistic.Compare([M + D - 1, M - D + 1, M - D + 1, M + D - 1]));
+            Assert.Equal(0, statistic.Compare([M - D, M + D, M + D, M - D]));
+            Assert.Equal(1, statistic.Compare([M - D - 1, M + D + 1, M + D + 1, M - D - 1]));
+            Assert.Equal(-1, statistic.Compare([M - D + 1, M + D - 1, M + D - 1, M - D + 1]));
         }
     }
 

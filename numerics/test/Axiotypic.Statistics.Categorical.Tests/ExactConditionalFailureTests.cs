@@ -90,6 +90,97 @@ public sealed class ExactConditionalFailureTests
     }
 
     [Fact]
+    public void WholeNumbersForTiesCountTowardTheByteBudget()
+    {
+        // The second row has one observation. There is one table for each of the 100 columns, and its Pearson statistic is
+        // N over the total of that column. The first two totals are equal. To prove the tie takes whole numbers with the digits
+        // of all the other totals, which are different primes.
+        const int Columns = 100;
+        var totals = Primes(1 << 24).Take(Columns - 1).ToArray();
+        totals = [totals[0], .. totals];
+        long[] counts = [totals[0] - 1, .. totals[1..], 1, .. new long[Columns - 1]];
+        var problem = ConditionalProblem.Create(Model(CountTable.Create(Axes(2, Columns), counts), "A B"));
+        var test = Assert.IsType<ExactResult.Complete>(ExactConditional.Test(problem, TableOrdering.Pearson, cancellationToken: Token)).Test;
+        Assert.Equal(2.0 * totals[0] / totals.Sum(), test.PValue, 1e-12);
+        Assert.Equal((Columns, 0), (test.OutcomeCount, test.UnresolvedProbability));
+
+        // The product of the primes has 24 binary digits for each of them, and there is a number like it for each cell. The
+        // deviance needs none of this.
+        var least = Smallest(TableOrdering.Deviance);
+        Assert.InRange(Smallest(TableOrdering.Pearson) - least, 2 * Columns * (Columns - 1) * 3, 2 * Columns * ((Columns * 3) + 100));
+        var result = Assert.IsType<ExactResult.Failure>(Run(TableOrdering.Pearson, least));
+        Assert.Equal((EnumerationError.WorkspaceLimit, least), (result.Error, result.Limit!.Value));
+        Assert.True(result.Requested > least);
+        Assert.True(result.TableCount > 0);
+
+        ExactResult Run(TableOrdering ordering, long bytes) =>
+            ExactConditional.Test(problem, ordering, new EnumerationBudget { MaxWorkspaceBytes = bytes }, Token);
+
+        long Smallest(TableOrdering ordering)
+        {
+            var (low, high) = (0L, EnumerationBudget.DefaultMaxWorkspaceBytes);
+            while (high - low > 1)
+            {
+                var middle = (low + high) / 2;
+                if (Run(ordering, middle) is ExactResult.Complete)
+                    high = middle;
+                else
+                    low = middle;
+            }
+
+            return high;
+        }
+
+        static IEnumerable<long> Primes(long start)
+        {
+            for (var number = start + 1; ; number += 2)
+            {
+                var isPrime = true;
+                for (var divisor = 3; isPrime && (long)divisor * divisor <= number; divisor += 2)
+                    isPrime = number % divisor != 0;
+                if (isPrime)
+                    yield return number;
+            }
+        }
+    }
+
+    [Fact]
+    public void FittedCountsCountTowardTheByteBudget()
+    {
+        var search = new TableSearch(Problem, new EnumerationBudget { MaxWorkspaceBytes = Problem.EstimateBytes() }, Token);
+        Assert.Null(search.Error);
+        Assert.Null(TableStatistic.Create(Problem.Spec!, ModelGraph.Analyze(Problem.Spec!), true, search, Token));
+        Assert.Equal(EnumerationError.WorkspaceLimit, search.Error);
+    }
+
+    [Fact]
+    public void CancellationStopsEveryStep()
+    {
+        // The totals leave one table, so the search has nothing to do after its start.
+        var spec = Model(CountTable.Create(Axes(3), [4, 5, 6]), "A");
+        var problem = ConditionalProblem.Create(spec);
+        using var source = new CancellationTokenSource();
+        var before = new TableSearch(problem, new EnumerationBudget(), source.Token);
+        var after = new TableSearch(problem, new EnumerationBudget(), source.Token);
+        Assert.True(before.Start() && after.Start() && after.MoveNext());
+        source.Cancel();
+        // Neither the only table nor the end of the search counts as an answer now.
+        Throws(() => before.MoveNext());
+        Throws(() => after.MoveNext());
+        Throws(() => TableStatistic.Create(spec, ModelGraph.Analyze(spec), true, before, source.Token));
+
+        // Counts with an offset need a table of logs.
+        var pair = ConditionalProblem.Create(CountTable.Create(Axes(2), [3, 4]), IntegerStatistics.Create(2, [1, 1]),
+            Offset.Fixed<double>([0.1, 0]));
+        var weighed = new TableSearch(pair, new EnumerationBudget(), Token);
+        Assert.True(weighed.Start());
+        Throws(() => TableWeights.Create(pair, weighed, source.Token));
+        Throws(() => LogSums.Compare([4, 1, 1], [2, 2, 2], source.Token));
+
+        void Throws(Action step) => Assert.Equal(source.Token, Assert.Throws<OperationCanceledException>(step).CancellationToken);
+    }
+
+    [Fact]
     public void CancellationThrowsAndIsNoResult()
     {
         using var source = new CancellationTokenSource();

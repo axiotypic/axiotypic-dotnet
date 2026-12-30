@@ -55,10 +55,13 @@ Axiotypic.Statistics.Categorical.ConditionalProblem.Offset.get -> Axiotypic.Stat
 Axiotypic.Statistics.Categorical.ConditionalTest
 Axiotypic.Statistics.Categorical.ConditionalTest.<Clone>$() -> Axiotypic.Statistics.Categorical.ConditionalTest!
 Axiotypic.Statistics.Categorical.ConditionalTest.Equals(Axiotypic.Statistics.Categorical.ConditionalTest? other) -> bool
+Axiotypic.Statistics.Categorical.ConditionalTest.IntegerStatistic.get -> long?
 Axiotypic.Statistics.Categorical.ConditionalTest.ObservedProbability.get -> double
+Axiotypic.Statistics.Categorical.ConditionalTest.Ordering.get -> Axiotypic.Statistics.Categorical.TableOrdering?
 Axiotypic.Statistics.Categorical.ConditionalTest.OutcomeCount.get -> long
 Axiotypic.Statistics.Categorical.ConditionalTest.PValue.get -> double
 Axiotypic.Statistics.Categorical.ConditionalTest.Statistic.get -> double?
+Axiotypic.Statistics.Categorical.ConditionalTest.Tail.get -> Axiotypic.Statistics.ExactTail?
 Axiotypic.Statistics.Categorical.ConditionalTest.UnresolvedProbability.get -> double
 Axiotypic.Statistics.Categorical.Coordinates
 Axiotypic.Statistics.Categorical.Coordinates.Contributions.get -> Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<double>

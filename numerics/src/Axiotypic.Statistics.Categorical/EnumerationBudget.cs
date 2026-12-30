@@ -22,8 +22,8 @@ public sealed record EnumerationBudget
 
     /// <summary>Gets the largest estimated size, in bytes, of what the search holds at once.</summary>
     /// <remarks>
-    /// This covers the equations, the search and what it keeps for each table or group. <see cref="ExactConditional.Test"/>
-    /// keeps no tables, so only the first two count there. The estimate leaves out the overhead of the runtime.
+    /// This covers the equations, the search, the fitted counts and what the search keeps for each table or group.
+    /// <see cref="ExactConditional.Test"/> keeps no tables. The estimate leaves out the overhead of the runtime.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = DefaultMaxWorkspaceBytes;
 

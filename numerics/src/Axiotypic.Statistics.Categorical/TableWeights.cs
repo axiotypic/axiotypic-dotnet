@@ -26,7 +26,8 @@ internal sealed class TableWeights
     // For logs, ln(k!/l!) for each cell and each count k from its lowest count l.
     private readonly DoubleDouble[][] _logFactorials = [];
 
-    private TableWeights(ReadOnlySpan<long> lowest, ReadOnlySpan<long> highest, double[]? offset, bool isExact, long bytes)
+    private TableWeights(ReadOnlySpan<long> lowest, ReadOnlySpan<long> highest, double[]? offset, bool isExact, long bytes,
+        CancellationToken cancellationToken)
     {
         WeightBytes = bytes;
         _lowest = lowest.ToArray();
@@ -42,7 +43,12 @@ internal sealed class TableWeights
         {
             var values = new DoubleDouble[checked((int)(highest[cell] - lowest[cell] + 1))];
             for (var i = 1; i < values.Length; i++)
+            {
+                if (i % 4096 == 1)
+                    cancellationToken.ThrowIfCancellationRequested();
                 values[i] = values[i - 1] + Math.Log(lowest[cell] + i);
+            }
+
             _logFactorials[cell] = values;
             size += values[^1].High;
             if (offset is not null)
@@ -62,9 +68,12 @@ internal sealed class TableWeights
     internal long WeightBytes { get; }
 
     /// <summary>Prepares the weights for a search that has started.</summary>
+    /// <param name="problem">The problem, for its offset.</param>
+    /// <param name="search">The search, for the limits of each cell and the storage budget.</param>
+    /// <param name="cancellationToken">A token that can stop the preparation.</param>
     /// <returns>The weights, or null if the search stopped because they need too much storage.</returns>
     /// <exception cref="OverflowException">The offsets or counts are too large to weigh the tables accurately.</exception>
-    internal static TableWeights? Create(ConditionalProblem problem, TableSearch search)
+    internal static TableWeights? Create(ConditionalProblem problem, TableSearch search, CancellationToken cancellationToken)
     {
         var offset = problem.CellOffset();
         // The number of digits of ∏ uᵢ!/lᵢ! is at most this, and the logs need one number for each count in a cell.
@@ -81,7 +90,8 @@ internal sealed class TableWeights
         var isExact = offset is null && bits <= MaxExactBits;
         if (!search.Reserve((long)Int128.Min(16 * (lowest.Length + (isExact ? 0 : counts)), long.MaxValue)))
             return null;
-        return new TableWeights(lowest, highest, offset, isExact, 80 + (isExact ? (long)bits / 8 : 0));
+        return new TableWeights(lowest, highest, offset, isExact, 80 + (isExact ? (long)bits / 8 : 0),
+            cancellationToken);
     }
 
     /// <summary>Weighs a table whose counts are all within the limits.</summary>

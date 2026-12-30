@@ -37,10 +37,10 @@ public sealed class ExactComparisonTests
         // are as unlikely as the observed one.
         var groups = grouped.Test(ExactTail.ProbabilityOrder);
         Assert.Equal((2.0 / 252, 1.0 / 252, 0, 6), (groups.PValue, groups.ObservedProbability, groups.UnresolvedProbability, groups.OutcomeCount));
-        Assert.Null(groups.Statistic);
+        Assert.Null(groups.IntegerStatistic);
         Assert.Equal(4.0 / 252, law.Test(ExactTail.ProbabilityOrder).PValue);
-        Assert.Equal(law.Test(ExactTail.ProbabilityOrder),
-            Test(ExactConditional.Test(ConditionalProblem.Create(Model(Extreme, "B AC")), TableOrdering.Probability, cancellationToken: Token)));
+        var tables = Test(ExactConditional.Test(ConditionalProblem.Create(Model(Extreme, "B AC")), TableOrdering.Probability, cancellationToken: Token));
+        Assert.Equal((4.0 / 252, 1.0 / 252, 28), (tables.PValue, tables.ObservedProbability, tables.OutcomeCount));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class ExactComparisonTests
         // One of the four totals is enough, and it also gives the comparison a direction.
         var one = IntegerStatistics.Create(8, margin.Coefficients(0));
         var test = Test(ExactConditional.Compare(problem, one, ExactTail.ProbabilityOrder, cancellationToken: Token));
-        Assert.Equal((expected.PValue, expected.OutcomeCount, 5), (test.PValue, test.OutcomeCount, test.Statistic));
+        Assert.Equal((expected.PValue, expected.OutcomeCount, 5), (test.PValue, test.OutcomeCount, test.IntegerStatistic));
         Assert.Equal(1.0 / 252, Test(ExactConditional.Compare(problem, one, ExactTail.Upper, cancellationToken: Token)).PValue);
         Assert.Equal(1, Test(ExactConditional.Compare(problem, one, ExactTail.Lower, cancellationToken: Token)).PValue);
         Assert.Equal(2.0 / 252, Test(ExactConditional.Compare(problem, one, ExactTail.Doubled, cancellationToken: Token)).PValue);
@@ -98,7 +98,7 @@ public sealed class ExactComparisonTests
                     var test = Test(ExactConditional.Compare(problem, statistics, tail, cancellationToken: Token));
                     Assert.Equal(expected, test.PValue, 1e-12);
                     Assert.Equal(Ratio(groups[value], total), test.ObservedProbability, 1e-12);
-                    Assert.Equal((groups.Count, value, 0), (test.OutcomeCount, test.Statistic, test.UnresolvedProbability));
+                    Assert.Equal((groups.Count, value, 0), (test.OutcomeCount, test.IntegerStatistic, test.UnresolvedProbability));
                 }
             }
 
@@ -119,7 +119,7 @@ public sealed class ExactComparisonTests
                     IntegerStatistics.Create(4, [1, 0, 0, 0]), tail, cancellationToken: Token));
                 Assert.Equal(expected.PValue, test.PValue, 1e-12);
                 Assert.Equal(expected.ObservedProbability, test.ObservedProbability, 1e-12);
-                Assert.Equal(expected.Observed, test.Statistic);
+                Assert.Equal(expected.Observed, test.IntegerStatistic);
             }
         }
     }
@@ -136,7 +136,7 @@ public sealed class ExactComparisonTests
         Assert.Equal(3, thirds.Multipliers[0]);
         var expected = law.GroupBy(whole);
         Same(expected, law.GroupBy(thirds));
-        Assert.Equal(5, Test(ExactConditional.Compare(problem, thirds, ExactTail.Upper, cancellationToken: Token)).Statistic);
+        Assert.Equal(5, Test(ExactConditional.Compare(problem, thirds, ExactTail.Upper, cancellationToken: Token)).IntegerStatistic);
 
         // A decimal that is close to 1/3 is another number. The first rows 0, 3, 1 and 2, 0, 2 no longer tie.
         var close = law.GroupBy(IntegerStatistics.FromRatios(6, [0, 333_333_333, 1, 0, 0, 0], [1, 1_000_000_000, 1, 1, 1, 1]));
@@ -149,6 +149,42 @@ public sealed class ExactComparisonTests
             for (var i = 0; i < first.Count; i++)
                 Assert.Equal(first.Outcome(i).ToArray(), second.Outcome(i).ToArray());
         }
+    }
+
+    [Fact]
+    public void TheObservedStatisticIsNotRounded()
+    {
+        // These two weights are the same number as doubles.
+        long[] weights = [9_007_199_254_740_993, 9_007_199_254_740_992];
+        var problem = ConditionalProblem.Create(CountTable.Create(Axes(2), [1, 0]), IntegerStatistics.Create(2, [1, 1]));
+        var statistic = IntegerStatistics.Create(2, weights);
+        var test = Test(ExactConditional.Compare(problem, statistic, ExactTail.Upper, cancellationToken: Token));
+        Assert.Equal((0.5, weights[0]), (test.PValue, test.IntegerStatistic));
+        var groups = Law(problem).GroupBy(statistic);
+        Assert.Equal(groups.Outcome(groups.ObservedIndex!.Value)[0], test.IntegerStatistic);
+    }
+
+    [Fact]
+    public void AResultStatesItsOrderOrItsTail()
+    {
+        var problem = ConditionalProblem.Create(Model(Extreme, "B AC"));
+        foreach (var ordering in Enum.GetValues<TableOrdering>())
+        {
+            var test = Test(ExactConditional.Test(problem, ordering, cancellationToken: Token));
+            Assert.Equal((ordering, null, null), (test.Ordering, test.Tail, test.IntegerStatistic));
+            Assert.Equal(ordering != TableOrdering.Probability, test.Statistic.HasValue);
+        }
+
+        var one = IntegerStatistics.Create(8, [1, 1, 0, 0, 0, 0, 0, 0]);
+        foreach (var tail in Enum.GetValues<ExactTail>())
+        {
+            var test = Test(ExactConditional.Compare(problem, one, tail, cancellationToken: Token));
+            Assert.Equal((null, tail, null), (test.Ordering, test.Tail, test.Statistic));
+            Assert.Equal(test, Law(problem).GroupBy(one).Test(tail));
+        }
+
+        var models = Test(ExactConditional.Compare(Model(Extreme, "B AC"), Model(Extreme, "BC AC"), cancellationToken: Token));
+        Assert.Equal((null, ExactTail.ProbabilityOrder), (models.Ordering, models.Tail));
     }
 
     [Fact]

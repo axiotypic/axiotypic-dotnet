@@ -137,8 +137,11 @@ public sealed class ConditionalDistribution
             ExactTail.Doubled => Math.Min(1, 2 * Math.Min(lower.Over(_total), upper.Over(_total))),
             _ => extreme.Over(_total),
         };
-        return new ConditionalTest(pValue, _probabilities[observed], unresolved.Over(_total), Count,
-            OutcomeLength == 1 ? _outcomes[observed][0] : null);
+        return new ConditionalTest(pValue, _probabilities[observed], unresolved.Over(_total), Count)
+        {
+            Tail = tail,
+            IntegerStatistic = OutcomeLength == 1 ? _outcomes[observed][0] : null,
+        };
     }
 
     /// <summary>Refuses an unknown tail, or one that needs a single number when there are more.</summary>

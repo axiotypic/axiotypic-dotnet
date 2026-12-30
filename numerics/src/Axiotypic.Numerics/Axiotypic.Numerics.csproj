@@ -38,6 +38,7 @@
     <InternalsVisibleTo Include="Axiotypic.Plot" />
     <InternalsVisibleTo Include="Axiotypic.Statistics" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Categorical" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses.Tests" />

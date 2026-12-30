@@ -915,6 +915,8 @@ p-value is more than twice as large.
 - **What counts as extreme.** `TableOrdering` offers the probability of a table, its Pearson statistic and its deviance.
   For this table they give 0.147, 0.040 and 0.086. Choose one before you see the data. The last two need a decomposable
   model with no offset and no impossible cells. The probability works for every problem.
+- **What to report.** The result keeps the order as `Ordering`, or the tail as `Tail` if you compare two models. Report
+  it with the p-value.
 - **The smallest p-value.** No p-value can be smaller than the probability of the least likely table. If only one table
   is possible, it is 1.
 - **Every table.** `ExactConditional.Enumerate` returns the tables themselves with their probabilities.
@@ -940,7 +942,8 @@ var totalDose = IntegerStatistics.Create(6, [0, 0, 0, 5, 0, 20]);
 if (ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper)
     is ExactResult.Complete { Test: var trend } search)
 {
-    Console.WriteLine($"{search.TableCount} {trend.OutcomeCount} {trend.Statistic} {trend.PValue:F4}"); // 21 18 85 0.0087
+    // 21 18 85 0.0087
+    Console.WriteLine($"{search.TableCount} {trend.OutcomeCount} {trend.IntegerStatistic} {trend.PValue:F4}");
 }
 ```
 
@@ -957,7 +960,8 @@ let totalDose = IntegerStatistics.Create(6, ReadOnlySpan [| 0L; 0L; 0L; 5L; 0L; 
 match ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper) with
 | :? ExactResult.Complete as search ->
     let trend = search.Test
-    printfn $"{search.TableCount} {trend.OutcomeCount} {trend.Statistic.Value} %.4f{trend.PValue}" // 21 18 85 0.0087
+    // 21 18 85 0.0087
+    printfn $"{search.TableCount} {trend.OutcomeCount} {trend.IntegerStatistic.Value} %.4f{trend.PValue}"
 | _ -> ()
 ```
 
@@ -987,9 +991,10 @@ other, or that only fractions satisfy them. `InfiniteSupport` means that the fix
 cells, or if there are more than 128 independent sums.
 
 Without an offset, the weights are whole numbers, so every tie is found and each probability is rounded only once. With
-an offset, the weights are rounded. The test then counts a table as a tie if rounding could hide one, and
-`UnresolvedProbability` gives the total probability of those tables. This also applies to counts so large that a weight
-would need more than about 80,000 digits.
+an offset, the weights are rounded. If the order is that of the probabilities, the test then counts a table as a tie if
+rounding could hide one, and `UnresolvedProbability` gives the total probability of those tables. This also applies to
+counts so large that a weight would need more than about 80,000 digits. The other orders and tails never leave a tie in
+doubt.
 
 ## Map a two-way table
 
@@ -1196,9 +1201,11 @@ full table still limit its size. The estimate leaves out the separate array in w
 `EnumerationBudget.MaxWorkspaceBytes` limits the same kind of estimate for `ExactConditional`. The search starts with 64
 bytes for each weight that is not zero in a fixed sum, 256 for each possible cell and each sum, and 16 for each cell of
 the full table. It adds 16 for each cell and each sum whenever it goes one choice deeper. With an offset, the logs take
-16 for each count that a cell can have. `Enumerate` also keeps each table and its weight. `Compare` keeps each group,
-the added statistics, and up to 48 bytes for each cell in each sum to check that they are new. On one machine a search
-of a million states took between one and three seconds.
+16 for each count that a cell can have. The Pearson statistic and the deviance take 96 bytes for each cell and 8 more
+for each margin in its fitted count. If two Pearson statistics are too close for doubles, whole numbers settle the
+order, and each cell can need one with the digits of every fitted count. `Enumerate` also keeps each table and its
+weight. `Compare` keeps each group, the added statistics, and up to 48 bytes for each cell in each sum to check that
+they are new. On one machine a search of a million states took between one and three seconds.
 
 [contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
 [table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model

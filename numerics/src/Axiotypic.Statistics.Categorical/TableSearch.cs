@@ -114,8 +114,10 @@ internal sealed class TableSearch
 
     /// <summary>Goes to the next table.</summary>
     /// <returns>False if there is none. <see cref="Error"/> then says whether the search was complete.</returns>
+    /// <exception cref="OperationCanceledException">The token was canceled, even if this is the last table or the end.</exception>
     internal bool MoveNext()
     {
+        _cancellationToken.ThrowIfCancellationRequested();
         // The start itself is a table if it leaves no choice.
         if (States == 1 && _depth == 0 && TableCount == 0 && Settle(0))
             return true;

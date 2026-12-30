@@ -30,6 +30,7 @@ let ``each order of the tables has its own p-value`` () =
             Assert.Equal(expected, result.Test.PValue, 1e-12)
             Assert.Equal(0., result.Test.UnresolvedProbability)
             Assert.Equal((ordering <> TableOrdering.Probability), result.Test.Statistic.HasValue)
+            Assert.Equal(Nullable ordering, result.Test.Ordering)
         | other -> failwith $"Expected a p-value, not {other}"
 
 [<Fact>]
@@ -104,7 +105,7 @@ let ``a trend with the dose adds up the tables with the same total dose`` () =
     match ExactConditional.Compare(reduced, totalDose, ExactTail.Upper, cancellationToken = token ()) with
     | :? ExactResult.Complete as result ->
         Assert.Equal(26. / 3003., result.Test.PValue, 1e-12)
-        Assert.Equal((21L, 18L, 85.), (result.TableCount, result.Test.OutcomeCount, result.Test.Statistic.Value))
+        Assert.Equal((21L, 18L, 85L), (result.TableCount, result.Test.OutcomeCount, result.Test.IntegerStatistic.Value))
     | other -> failwith $"Expected a p-value, not {other}"
 
     match ExactConditional.Enumerate(reduced, cancellationToken = token ()) with
