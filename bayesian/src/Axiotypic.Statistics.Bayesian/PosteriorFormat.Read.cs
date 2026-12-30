@@ -342,19 +342,25 @@ internal static partial class PosteriorFormat
             field.CheckObject("rawLogWeights", "normalized");
             var raw = Values<double>(field.Required("rawLogWeights"), Rows).ToArray();
             var normalized = Values<double>(field.Required("normalized"), Rows).ToArray();
-            var excluded = Array.ConvertAll(raw, double.IsNegativeInfinity);
-            if (Array.Exists(raw, value => double.IsNaN(value) || double.IsPositiveInfinity(value)) ||
-                Array.TrueForAll(excluded, value => value))
-            {
-                throw field.Required("rawLogWeights").Invalid("log weights below infinity, with at least one finite");
-            }
-
             var sum = 0.0;
             for (var i = 0; i < normalized.Length; i++)
             {
-                if (!(normalized[i] >= 0) || (excluded[i] && normalized[i] != 0))
+                if (!(raw[i] < double.PositiveInfinity))
                 {
-                    throw field.Required("normalized").Invalid("weights of zero or more, and zero for an excluded draw");
+                    throw field.Required("rawLogWeights").Invalid("log weights below infinity");
+                }
+
+                // A finite log weight can round to zero after normalization and recover in a later update.
+                var excluded = double.IsNegativeInfinity(raw[i]);
+                if (excluded)
+                {
+                    _excluded ??= new bool[raw.Length];
+                    _excluded[i] = true;
+                }
+
+                if (normalized[i] is not (>= 0 and <= 1) || (excluded && normalized[i] != 0))
+                {
+                    throw field.Required("normalized").Invalid("weights from 0 to 1, and zero for an excluded draw");
                 }
 
                 sum += normalized[i];
@@ -365,7 +371,6 @@ internal static partial class PosteriorFormat
                 throw field.Required("normalized").Invalid("weights with a sum of 1");
             }
 
-            _excluded = Array.Exists(excluded, value => value) ? excluded : null;
             return new ImportanceWeights(raw, normalized, check, original, independent);
         }
 
@@ -389,8 +394,8 @@ internal static partial class PosteriorFormat
                 AdaptMass = field.Required("adaptMass").Boolean(),
                 TargetAcceptance = target.FiniteNumber() is > 0 and < 1 and var acceptance
                     ? acceptance : throw target.Invalid("a number between 0 and 1"),
-                InitialStepSize = field.Optional("initialStepSize") is { } size ? Positive(size) : null,
-                MaxDepth = Whole(field.Required("maxDepth"), 1, 30),
+                InitialStepSize = field.Optional("initialStepSize") is { } size ? ReadStepSize(size) : null,
+                MaxDepth = Whole(field.Required("maxDepth"), 1, NutsTrajectory.DepthLimit),
                 MaxEnergyIncrease = Positive(field.Required("maxEnergyIncrease")),
             };
 
@@ -415,6 +420,11 @@ internal static partial class PosteriorFormat
                 if ((terminations[codes[i]] == NutsTermination.Divergence) != (increase[i] > options.MaxEnergyIncrease))
                 {
                     throw field.Required("termination").Invalid("a divergence exactly where the energy increase is above the maximum");
+                }
+
+                if (!NutsTrajectory.IsValidWork(depth[i], steps[i], terminations[codes[i]], options.MaxDepth))
+                {
+                    throw field.Required("leapfrogSteps").Invalid("a step count consistent with the depth and termination");
                 }
             }
 
@@ -905,7 +915,8 @@ internal static partial class PosteriorFormat
             // A transition that diverged cannot also have stopped at the depth limit.
             var divergences = Whole(field.Required("divergences"), 0, transitions);
             var depthHits = Whole(field.Required("maximumDepthHits"), 0, transitions - divergences);
-            return new MoveDiagnostics(sweeps, Positive(field.Required("stepSize")), Whole(field.Required("maxDepth"), 1, 30),
+            return new MoveDiagnostics(sweeps, ReadStepSize(field.Required("stepSize")),
+                Whole(field.Required("maxDepth"), 1, NutsTrajectory.DepthLimit),
                 transitions, divergences, depthHits, Fraction(field.Required("meanAcceptance")),
                 Fraction(field.Required("parentAcceptanceRate")), Whole(field.Required("distinctParents"), 1, (int)particles))
             {
@@ -1140,6 +1151,12 @@ internal static partial class PosteriorFormat
 
         private static double Positive(SavedField field) =>
             field.FiniteNumber() is > 0 and var value ? value : throw field.Invalid("a positive number");
+
+        private static double ReadStepSize(SavedField field)
+        {
+            var step = field.FiniteNumber();
+            return NutsTrajectory.IsValidStepSize(step) ? step : throw field.Invalid("a step size with a positive half step");
+        }
 
         private static double Fraction(SavedField field) =>
             field.FiniteNumber() is >= 0 and <= 1 and var value ? value : throw field.Invalid("a number from 0 to 1");
