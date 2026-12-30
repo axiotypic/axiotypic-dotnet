@@ -28,13 +28,13 @@ public sealed class AveragedLevelModel : ForecastModel
 
     /// <summary>Gets whether the average settled. If not, there is no forecast.</summary>
     /// <remarks>
-    /// The fit starts with 128 settings and doubles the number until two doublings in a row hardly change the average, up to
-    /// 4,096. If that is not enough, each forecast throws an <see cref="InvalidOperationException"/>. It never falls back to
-    /// the best single setting, whose range would be too narrow.
+    /// The fit starts with 128 settings and doubles the count up to 4,096. Two doublings in a row must give similar
+    /// averages and prediction intervals, with the weight spread across enough settings. If the checks fail, each
+    /// forecast throws an <see cref="InvalidOperationException"/>.
     /// </remarks>
     public bool IsStable => _fit.IsStable;
 
-    /// <summary>Gets the average after each doubling of the number of settings.</summary>
+    /// <summary>Gets the initial average and the average after each doubling of the number of settings.</summary>
     public IReadOnlyList<LevelAverage> Rounds { get; }
 
     /// <summary>
@@ -45,8 +45,7 @@ public sealed class AveragedLevelModel : ForecastModel
 
     /// <summary>Finds the single setting that makes the history most likely, to compare with other software.</summary>
     /// <remarks>
-    /// This does not need a stable average, and the average does not need this. The first call does the search, and later
-    /// ones return the same result.
+    /// The first call runs the search. Later calls reuse the result. The search does not need a stable average.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Two settings explain the history equally well, or the search ran
     /// out of steps.</exception>
@@ -56,13 +55,13 @@ public sealed class AveragedLevelModel : ForecastModel
 
     /// <summary>Simulates whole futures of the periods after the last row of the history.</summary>
     /// <param name="horizon">The number of periods to forecast.</param>
-    /// <param name="paths">The number of futures. With 10,000, chance moves the share of futures inside a 90% range by about
-    /// 0.3 percentage points.</param>
+    /// <param name="paths">The number of futures. With 10,000, the estimated probability of an event with a 90% chance
+    /// has a standard error of 0.3 percentage points.</param>
     /// <param name="seed">The seed that replays the futures.</param>
     /// <param name="run">Which of many forecasts with the same seed this is, from 0 to <see cref="uint.MaxValue"/>. Each run
     /// has futures of its own.</param>
     /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
-    /// <param name="cancellationToken">Stops the simulation between paths.</param>
+    /// <param name="cancellationToken">Stops the simulation before it allocates the paths or between paths.</param>
     /// <remarks>
     /// Each path draws one setting and one scale, and keeps both for all its periods. The number of workers does not change
     /// a result. Path i draws from <c>PhiloxStreams.Create(seed, RandomStreamOperation.NumericsForecast, run, i)</c>, so
@@ -84,7 +83,7 @@ public sealed class AveragedLevelModel : ForecastModel
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         var mixture = _fit.Posterior ?? throw new InvalidOperationException(
             $"The average over the settings did not settle after {Average.SettingCount} settings, so there is no forecast. "
-                + "Rounds holds the diagnostics. GetBestSetting gives one setting, whose range would be too narrow.");
+                + "Rounds holds the diagnostics. GetBestSetting gives one setting and leaves out uncertainty about it.");
 
         return LocalLevelPaths.Simulate(mixture, horizon, paths, seed, run, maxDegreeOfParallelism, cancellationToken);
     }
