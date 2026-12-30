@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+
 namespace Axiotypic.Numerics.Samples;
 
 [Trait("Tier", "Functional")]
@@ -59,6 +61,62 @@ public sealed class ForecastingSampleTests
             "Last season (12) 116.7 2.369 38%"
         ], lines.Where(line => line.StartsWith("Straight line ", StringComparison.Ordinal)
             || line.StartsWith("Last ", StringComparison.Ordinal)).Select(Fields));
+    }
+
+    [Fact]
+    public async Task YearlySurplusPrintsTheOutputOnThePage()
+    {
+        // The guide in site/guides/numerics includes this file.
+        var path = Path.Combine(SampleProgram.DirectoryFor("YearlySurplus"), "YearlySurplus.txt");
+        var expected = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, await BothLanguagesAsync("YearlySurplus"));
+    }
+
+    [Fact]
+    public async Task YearlySurplusAgreesWithASeparateCalculation()
+    {
+        var lines = await SampleProgram.OutputAsync("YearlySurplus.cs");
+
+        // Generalized least squares on the 48 months, in NumPy, gives the mean and standard deviation of the income.
+        const double Income = 5438.5800;
+        const double IncomeDeviation = 131.3829;
+
+        // Textbook formulas give the two costs. The normal quantile at 95% is 1.6448536.
+        const double Running = (4800.0 + 5000 + 5400) / 3;
+        const double RunningVariance = ((600.0 * 600) + (200 * 200) + (400 * 400)) / 36;
+        var logVariance = Math.Pow(Math.Log(400.0 / 100) / (2 * 1.6448536), 2);
+        var repairs = Math.Sqrt(100.0 * 400) * Math.Exp(logVariance / 2);
+        var repairsVariance = repairs * repairs * (Math.Exp(logVariance) - 1);
+        var mean = Income - Running - repairs;
+        var deviation = Math.Sqrt((IncomeDeviation * IncomeDeviation) + RunningVariance + repairsVariance);
+
+        AssertNumbers("Income", [0.051, 0.051], Income, IncomeDeviation);
+        AssertNumbers("Running costs", [0.051, 0.051], Running, Math.Sqrt(RunningVariance));
+        AssertNumbers("Repairs", [0.051, 0.051], repairs, Math.Sqrt(repairsVariance));
+        AssertNumbers("Surplus, exact", [0.051, 0.051], mean, deviation);
+
+        // Four standard errors of 100,000 draws, and the rounding.
+        AssertNumbers("Surplus, simulated", [2.7, 2.0], mean, deviation);
+
+        // SciPy integrates the normal distribution over both costs for the ranges and the share below zero.
+        double[] limits = [4, 8, 8, 1.2];
+        AssertNumbers("As planned", limits, 153.34, -194.48, 477.77, 22.35);
+        AssertNumbers("Income 5% lower", limits, -118.59, -459.94, 198.42, 71.34);
+        AssertNumbers("Running costs up to 5800", limits, 20.01, -452.95, 431.81, 44.52);
+        AssertNumbers("Repairs twice as high", limits, -65.23, -526.58, 329.22, 57.18);
+
+        void AssertNumbers(string name, double[] tolerances, params double[] expected)
+        {
+            var line = Assert.Single(lines, line => line.StartsWith(name + "  ", StringComparison.Ordinal));
+            var numbers = Fields(line[name.Length..].Replace("%", "", StringComparison.Ordinal)).Split(' ');
+            Assert.Equal(expected.Length, numbers.Length);
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.Equal(expected[i], double.Parse(numbers[i], CultureInfo.InvariantCulture), tolerances[i]);
+            }
+        }
     }
 
     private static string Fields(string line) => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries));

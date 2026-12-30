@@ -1,0 +1,122 @@
+---
+title: Plan a yearly surplus
+description: Combine a forecast of income with uncertain costs, and give a range for what is left at the end of the year.
+---
+
+Will next year's income cover its costs? A single figure hides how unsure the answer is. This guide forecasts the
+income, describes each uncertain cost with a distribution, and simulates many possible years. The result is a range for
+the surplus, which is the income less the costs. The guide then changes one input at a time to see what matters.
+
+::: {.callout-note}
+
+## The forecasting library has no package yet
+
+`Axiotypic.Statistics.Forecasting` is in development, so you can use it only from the
+[repository](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/YearlySurplus). The distributions
+are in `Axiotypic.Statistics`. In your own project, leave out the lines at the top of each program that start with `#`.
+They load the libraries from the repository.
+:::
+
+## Run the example
+
+All the figures are invented, in thousands of dollars. We simulated four years of monthly income from the same kind of
+model that the program fits, with the same variances.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/YearlySurplus/YearlySurplus.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/YearlySurplus/YearlySurplus.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/YearlySurplus/YearlySurplus.txt >}}
+```
+
+## Describe each input
+
+| Input | Distribution | Why |
+| --- | --- | --- |
+| Income | Normal, from the forecast | It follows from the forecasting model |
+| Running costs | Triangular: 4,800 at least, 5,000 most likely, 5,400 at most | You have a low, a likely and a high estimate |
+| Repairs | Log-normal: from 100 to 400 in 90% of years | A cost that cannot be negative, and is sometimes far above its usual size |
+
+**Take the year's range from the forecast.** The forecast has a level, a steady trend and a season. If the level turns
+out lower than expected in March, it tends to stay lower in later months, so the errors of the months move together.
+Adding up the 12 monthly ranges would give a range that is too wide. Treating the months as independent would give one
+that is too narrow. `Forecast(12).Total` allows for the way they move together.
+
+In this model the total follows a normal distribution, the bell-shaped curve. `NormalDistribution.FromInterval` finds
+the one with the same 90% range. The program can then draw a whole year's income at once. Do this only for a method
+whose total is normal. `Forecasters.LastSeason`, for example, uses Student's t distribution instead.
+
+**The limits of a triangular distribution are firm.** No simulated year has running costs above 5,400. If your high
+estimate is one that you could pass, set a higher limit.
+
+## Read the range
+
+As planned, the surplus averages about 153, and 90% of the simulated years are between −195 and 477. Of the rest, 5% are
+lower and 5% are higher. If every assumption here is right, there is a 90% chance that next year's surplus is in that
+range. About 22% of the simulated years end in a deficit, although the average is a surplus.
+
+**The average uses the average costs, not the likely ones.** The most likely running costs are 5,000, but their mean is
+5,067, because they can rise further than they can fall. The middle value for repairs is 200, and their mean is 219. A
+plan that uses only the likely figures shows a surplus of about 239, which is 85 too high.
+
+**Check the simulation against exact values.** For independent inputs, the mean of the surplus is the mean income less
+the mean costs, and its variance is the sum of the three variances. The first table shows that the simulation comes
+close to both. It cannot match them exactly, because it uses 100,000 random years. The ends of the range have a similar
+error, of one or two units. The exact mean and variance do not give the range, because the surplus is not normal.
+
+## Change one input at a time
+
+Each row of the second table after the first changes one input and keeps the other two. Compare it with the first row.
+
+- **Income 5% lower.** The mean and the standard deviation of the income are both 5% lower. The mean surplus falls by
+  272, and most of the simulated years end in a deficit.
+- **Running costs up to 5800.** Only the high estimate changes. The mean still falls by 133, a third of the change, and
+  the range becomes wider.
+- **Repairs twice as high.** The mean falls by 219, and the range becomes wider.
+
+A case is another call to the same function, so you need no special tool. The function gives each input its own stream
+of random numbers from a fixed seed. The other two inputs then have the same draws in every case, so chance has little
+effect on the difference between two rows.
+
+The sizes of the changes are choices, and the table says nothing about how likely they are. It also cannot show what
+happens when two inputs change together. For that, change both in one call.
+
+## Which inputs are assumed independent
+
+The program draws income, running costs and repairs separately, so a year with low income is as likely as any other to
+have high repairs. The months of income are not treated as independent, as explained above.
+
+Ask whether this suits your plan. If you spend less when income falls, the two offset each other, and the range here is
+too wide. If one event could cut income and raise repairs, such as a flood, the range is too narrow. A link that you can
+describe belongs in the calculation. For example, a cost that is 10% of income can be worked out from the income of each
+simulated year.
+
+## What the range leaves out
+
+- **The settings of the forecast.** You supply the two variances, and the forecast treats them as known. Here they are
+  the ones that made the data. For real income you would not know them, and the range is likely to be too narrow.
+- **Single months.** The program draws only the total income of a year. It cannot tell you the lowest bank balance
+  during the year, or the chance of a deficit in March.
+- **Errors in your estimates.** The simulation takes the cost estimates as given. It cannot tell whether 5,400 was too
+  low.
+- **Changes that the past does not show.** The forecast continues the level, trend and season of the past four years. A
+  lost contract or a new price is not in it. Add such an event as a case of its own.
+
+Test the forecasting method on past years before you rely on it. The
+[forecasting README](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data)
+shows how.
