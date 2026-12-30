@@ -26,18 +26,22 @@ internal sealed class FontTables
             // A row is a tag, a checksum, a position and a length, of four bytes each. Many working fonts have a wrong
             // checksum, so it is not a reason to refuse one.
             var row = 12 + (16 * i);
-            var tag = Tag(file.UInt32(row));
+            var id = file.UInt32(row);
+            var tag = Tag(id);
             var start = file.UInt32(row + 8);
             var end = (ulong)start + file.UInt32(row + 12);
             if (end > (ulong)data.Length)
             {
-                throw FontError.Damaged($"Table '{tag}' continues after the end of the file.");
+                throw FontError.Damaged($"Table {Name()} continues after the end of the file.");
             }
 
             if (!_ranges.TryAdd(tag, (int)start..(int)end))
             {
-                throw FontError.Damaged($"Table '{tag}' is listed twice.");
+                throw FontError.Damaged($"Table {Name()} is listed twice.");
             }
+
+            // Never echo a control character from a damaged tag in a diagnostic.
+            string Name() => tag.AsSpan().ContainsAnyExceptInRange(' ', '~') ? $"0x{id:X8}" : $"'{tag}'";
         }
 
         CheckTables();
@@ -46,10 +50,11 @@ internal sealed class FontTables
     /// <summary>Gets a table that the font needs.</summary>
     public FontSpan Read(string tag)
     {
-        return _ranges.TryGetValue(tag, out var range)
-            ? new FontSpan(_data.AsSpan(range), tag)
-            : throw FontError.Damaged($"Table '{tag}' is missing.");
+        return new FontSpan(ReadMemory(tag).Span, tag);
     }
+
+    /// <summary>Gets a required table for a reader that keeps it between calls.</summary>
+    public ReadOnlyMemory<byte> ReadMemory(string tag) => Find(tag) ?? throw FontError.Damaged($"Table '{tag}' is missing.");
 
     /// <summary>Gets the bytes of a table, or no value if the font does not have it.</summary>
     public ReadOnlyMemory<byte>? Find(string tag)
