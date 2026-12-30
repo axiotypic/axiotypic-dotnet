@@ -106,6 +106,26 @@ module Frame =
     /// Append the second frame in the first frame's column order. Match names, types and metadata.
     val appendRows: second: IReadOnlyDataFrame -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
 
+    /// Count matching pairs and select rows with and without a match on each side. Missing keys never match.
+    /// The selections own their positions in input order. Use joinWithPositions to pair the rows.
+    val reconcileKeys:
+        relationship: JoinRelationship ->
+        leftKey: ColumnRef<'T> ->
+        rightKey: ColumnRef<'T> ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            KeyReconciliation
+            when 'T :> IEquatable<'T>
+
+    /// Reconcile one or more key pairs. Incomplete keys neither match nor count as duplicates.
+    /// Each selection owns its positions in input order. Use joinOnWithPositions to pair the rows.
+    val reconcileKeysOn:
+        relationship: JoinRelationship ->
+        keys: (ColumnRef * ColumnRef) list ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            KeyReconciliation
+
     /// Check present key uniqueness and limit the row count before copying matching rows. Missing keys never match.
     val join:
         kind: JoinKind ->

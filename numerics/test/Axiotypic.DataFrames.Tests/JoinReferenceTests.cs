@@ -70,11 +70,9 @@ public sealed class JoinReferenceTests
                 var expected = CompareRows(a.Keys, b.Keys, kind);
                 foreach (var relationship in relationships)
                 {
-                    bool invalidLeft = a.Repeated && relationship is JoinRelationship.OneToOne or JoinRelationship.OneToMany;
-                    bool invalidRight = b.Repeated && relationship is JoinRelationship.OneToOne or JoinRelationship.ManyToOne;
-                    if (invalidLeft || invalidRight)
+                    if (DuplicateSide(a.Repeated, b.Repeated, relationship) is { } side)
                     {
-                        Assert.Throws<ArgumentException>(invalidRight ? "right" : "left",
+                        Assert.Throws<ArgumentException>(side,
                             () => left.JoinWithPositions(right, key, key, kind, relationship, maxRows: 9));
                         rejected++;
                         continue;
@@ -93,6 +91,62 @@ public sealed class JoinReferenceTests
         // Of the 40 sequences, 24 have no repeated present key. Each side allows either 24 or 40.
         Assert.Equal(4_096, accepted);
         Assert.Equal(2_304, rejected);
+    }
+
+    [Fact]
+    public void ReconciliationAgreesWithComparingEveryPairOfRows()
+    {
+        var key = Col.Named<double>("key");
+        var inputs = Sequences().Select(keys => (Keys: keys, Repeated: HasDuplicate(keys),
+            Frame: ReadOnlyDataFrame.Create(ReadOnlySeries.Create(keys, "key")))).ToArray();
+        var relationships = Enum.GetValues<JoinRelationship>();
+        int accepted = 0;
+        int rejected = 0;
+        foreach (var a in inputs)
+        {
+            foreach (var b in inputs)
+            {
+                var pairs = CompareRows(a.Keys, b.Keys, JoinKind.Inner);
+                foreach (var relationship in relationships)
+                {
+                    if (DuplicateSide(a.Repeated, b.Repeated, relationship) is { } side)
+                    {
+                        Assert.Throws<ArgumentException>(side, () => a.Frame.ReconcileKeys(b.Frame, key, key, relationship));
+                        rejected++;
+                        continue;
+                    }
+
+                    var check = a.Frame.ReconcileKeys(b.Frame, key, key, relationship);
+                    Assert.Equal(pairs.Count, check.PairCount);
+                    CheckRows(a.Keys.Length, pairs.Select(p => p.Left), check.MatchedLeft, check.LeftOnly);
+                    CheckRows(b.Keys.Length, pairs.Select(p => p.Right), check.MatchedRight, check.RightOnly);
+                    accepted++;
+                }
+            }
+        }
+
+        Assert.Equal(4_096, accepted);
+        Assert.Equal(2_304, rejected);
+    }
+
+    private static void CheckRows(int length, IEnumerable<int> positions, RowSelection matched, RowSelection unmatched)
+    {
+        var rows = Enumerable.Range(0, length);
+        var present = positions.ToHashSet();
+        Assert.Equal(length, matched.InputLength);
+        Assert.Equal(length, unmatched.InputLength);
+        Assert.Equal(rows.Where(present.Contains), matched.Indices);
+        Assert.Equal(rows.Where(i => !present.Contains(i)), unmatched.Indices);
+    }
+
+    private static string? DuplicateSide(bool left, bool right, JoinRelationship relationship)
+    {
+        if (right && relationship is JoinRelationship.OneToOne or JoinRelationship.ManyToOne)
+        {
+            return "right";
+        }
+
+        return left && relationship is JoinRelationship.OneToOne or JoinRelationship.OneToMany ? "left" : null;
     }
 
     // For these inputs, == gives the required missing-key rule. NaN never equals another NaN.

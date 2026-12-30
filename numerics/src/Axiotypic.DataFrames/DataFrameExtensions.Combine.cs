@@ -51,6 +51,36 @@ public static partial class DataFrameExtensions
         return new(ReadOnlyListCollection.CreateUnsafe(columns), frame.Name);
     }
 
+    /// <summary>Finds the rows with and without a match on each side and counts matching pairs.</summary>
+    /// <remarks>Reads only key values. Missing keys never match or count as duplicates. The relationship
+    /// applies to all present keys, even unmatched ones. Each selection follows its own input order.
+    /// Use <see cref="JoinWithPositions{T}"/> for the actual pairs.</remarks>
+    /// <exception cref="ArgumentException">A column name, key, comparison or relationship is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The relationship is undefined.</exception>
+    public static KeyReconciliation ReconcileKeys<T>(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
+        ColumnRef<T> leftKey, ColumnRef<T> rightKey, JoinRelationship relationship)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(leftKey);
+        ArgumentNullException.ThrowIfNull(rightKey);
+        return left.ReconcileKeys(right, [(leftKey, rightKey)], relationship);
+    }
+
+    /// <summary>Finds rows with and without a match using one or more pairs of key columns.</summary>
+    /// <remarks>Each pair must agree on type and comparison rules. Each column can occur once on its side.
+    /// The relationship applies to complete keys, even unmatched ones. A missing part prevents a match and
+    /// excludes the row from duplicate checks. The count includes every matching pair without building the
+    /// pairs or reading non-key values. The selections follow their respective input orders.</remarks>
+    /// <exception cref="ArgumentException">A column name, key, comparison or relationship is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The relationship is undefined.</exception>
+    public static KeyReconciliation ReconcileKeys(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
+        (ColumnRef Left, ColumnRef Right)[] keys, JoinRelationship relationship)
+    {
+        RequireKeyPairs(keys);
+        var bound = new BoundJoinKeys(left, right, keys, relationship);
+        return new(bound.Match(), bound.Right.RowCount);
+    }
+
     /// <summary>Copies matching rows in left order, then right order within each left row. Missing keys never match.</summary>
     /// <remarks>Keep the left key and omit the right key. Rename or drop any other overlapping columns first.
     /// A left join keeps unmatched rows once. Use <see cref="FrameColumnExtensions.AllowMissing"/> on right
@@ -93,12 +123,7 @@ public static partial class DataFrameExtensions
     public static FrameJoin JoinWithPositions(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
         (ColumnRef Left, ColumnRef Right)[] keys, JoinKind kind, JoinRelationship relationship, int maxRows)
     {
-        ArgumentNullException.ThrowIfNull(keys);
-        if (keys.Length == 0)
-        {
-            throw new ArgumentException("Specify at least one pair of key columns.", nameof(keys));
-        }
-
+        RequireKeyPairs(keys);
         ArgumentOutOfRangeException.ThrowIfNegative(maxRows);
         if (!Enum.IsDefined(kind))
         {
@@ -154,6 +179,15 @@ public static partial class DataFrameExtensions
         }
 
         return new(new ReadOnlyDataFrame(ReadOnlyListCollection.CreateUnsafe(columns), left.Name), leftRows, rightRows);
+    }
+
+    private static void RequireKeyPairs((ColumnRef Left, ColumnRef Right)[] keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        if (keys.Length == 0)
+        {
+            throw new ArgumentException("Specify at least one pair of key columns.", nameof(keys));
+        }
     }
 
     internal static FrameColumnIndex NamedColumns(IReadOnlyDataFrame frame, string parameterName)
