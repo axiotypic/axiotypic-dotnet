@@ -17,7 +17,21 @@ mpmath.mp.dps = 100
 
 M = 10_000_000
 REPEATED = np.array([0.1, 0.7, -0.3, 1.2, -1.1, 0.4, 0.9, -0.6])
-OUTLIER = [[4, 2], [3, 4], [2, 5], [1, 2], [0, 3]]
+OVERLAP = [[4, 2], [3, 4], [2, 5], [1, 2]]
+OUTLIER = [*OVERLAP, [0, 3]]
+OTHERS = [-0.5, 1.3, 1.2, -0.9, 0.7, -0.9, 1.6]
+CONTRADICTION = [[5, 0], [2, 3], [0, 5], [0, 5], [3, 2], [4, 1], [4, 1], [1, 4]]
+LARGE_SCORES = np.array(
+    [
+        0.16605366913883657,
+        0.8812812324060506,
+        0.8595797269882539,
+        0.19746584221602692,
+        0.8408571015302357,
+        0.493417120302756,
+    ]
+)
+CENTERED = np.array([0.1, 0.2, 0.3, 0.6])
 
 
 def dot(row, coefficients):
@@ -87,13 +101,18 @@ def numbers(values):
     return [float(value) for value in values]
 
 
-def case(name, columns, counts):
-    """Fit the rows that have trials. The empty rows stay in the file for the library to skip."""
+def case(name, columns, counts, *, information=True):
+    """Fit the rows that have trials. The empty rows stay in the file for the library to skip.
+
+    The steps use each column divided by its largest entry. Otherwise a very wide column would need more digits.
+    """
     counts = [[int(y) for y in ys] for ys in counts]
-    rows = [[mpf(float(column[i])) for column in columns] for i in range(len(counts))]
+    sizes = [max(abs(mpf(float(value))) for value in column) for column in columns]
+    pairs = list(zip(columns, sizes, strict=True))
+    rows = [[mpf(float(column[i])) / size for column, size in pairs] for i in range(len(counts))]
     kept = [i for i, ys in enumerate(counts) if sum(ys) > 0]
     design, observed = [rows[i] for i in kept], [counts[i] for i in kept]
-    beta, information = newton(design, observed)
+    beta, expected = newton(design, observed)
     classes, width = len(beta), len(columns)
     mean = [mpmath.fsum(b[j] for b in beta) / classes for j in range(width)]
     p = [probabilities([dot(row, b) for b in beta]) for row in design]
@@ -105,23 +124,28 @@ def case(name, columns, counts):
             pearson += (y - fitted) ** 2 / fitted
     places = [(k, j) for k in range(classes) for j in range(width)]
     blocks = [[second_difference(design, observed, beta, a, b) for b in places] for a in places]
-    for a in range(information.rows):
-        for b in range(information.rows):
-            allowance = mpf(10) ** -12 * mpmath.sqrt(information[a, a] * information[b, b])
-            if abs(blocks[a][b] - information[a, b]) > allowance:
+    for a in range(expected.rows):
+        for b in range(expected.rows):
+            allowance = mpf(10) ** -12 * mpmath.sqrt(expected[a, a] * expected[b, b])
+            if abs(blocks[a][b] - expected[a, b]) > allowance:
                 raise RuntimeError(f"The information of {name} disagrees.")
-    return {
+    result = {
         "name": name,
         "columns": [[float(value) for value in column] for column in columns],
         "counts": counts,
-        "coefficients": [numbers(b[j] - mean[j] for j in range(width)) for b in beta],
+        "coefficients": [numbers((b[j] - mean[j]) / sizes[j] for j in range(width)) for b in beta],
         "rows": kept,
         "probabilities": [numbers(ps) for ps in p],
         "deviance": float(deviance),
         "pearson": float(pearson),
         "logLikelihood": float(log_likelihood(design, observed, beta)),
-        "information": [numbers(row) for row in blocks],
     }
+    if information:
+        scale = [sizes[j] for _ in range(classes) for j in range(width)]
+        result["information"] = [
+            numbers(value * scale[a] * scale[b] for b, value in enumerate(row)) for a, row in enumerate(blocks)
+        ]
+    return result
 
 
 def one_row(logits, counts):
@@ -135,6 +159,10 @@ def one_row(logits, counts):
         "score": numbers(y - n * q for y, q in zip(counts, p, strict=True)),
         "deviance": float(mpmath.fsum(2 * y * mpmath.log(y / (n * q)) for y, q in zip(counts, p, strict=True) if y)),
     }
+
+
+def wide(value):
+    return np.array([1 / value, 2 / value, 3 / value, value])
 
 
 def draw(rng, columns, slopes, trials):
@@ -183,6 +211,38 @@ def main():
             case("outlier5e3", [np.ones(5), np.array([0.0, 1, 2, 3, 5e3])], OUTLIER),
             case("outlier7e4", [np.ones(5), np.array([0.0, 1, 2, 3, 7e4])], OUTLIER),
             case("outlier1e6", [np.ones(5), np.array([0.0, 1, 2, 3, 1e6])], OUTLIER),
+            # The counts of the first profile contradict the trend of the others.
+            case("contradiction1e3", [np.ones(8), np.array([1e3, *OTHERS])], CONTRADICTION, information=False),
+            case("contradiction1e16", [np.ones(8), np.array([1e16, *OTHERS])], CONTRADICTION, information=False),
+            case("contradictionOfThree", [np.ones(6), np.array([1e6, -1, 0.5, 1, 1.5, 2])],
+                 [[5, 1, 0], [4, 1, 2], [2, 3, 1], [1, 3, 3], [1, 4, 2], [0, 5, 3]], information=False),
+            # Rounding in the logits changes this deviance by more than its last decreases.
+            case("largeScores", [np.ones(6), LARGE_SCORES],
+                 [
+                     [633379273, 253, 1366652462],
+                     [7371979, 1, 1992538421],
+                     [8527914, 0, 1991446300],
+                     [545345249, 205, 1454661352],
+                     [9677066, 0, 1990311772],
+                     [96672040, 22, 1903225696],
+                 ], information=False),
+            # A full first step overshoots.
+            case("overshoot", [np.array([-0.697412, 0.687384, -0.762289, -0.317256, -0.916885])],
+                 [
+                     [9232, 669, 1, 80],
+                     [9654, 172, 1, 181],
+                     [9274, 711, 3, 64],
+                     [9447, 426, 1, 111],
+                     [9175, 774, 1, 78],
+                 ], information=False),
+            # The mean of the column rounds one entry to almost zero.
+            case("rowNearZero", [CENTERED - CENTERED.mean()], OVERLAP, information=False),
+            case("smallFirstRow", [np.array([1e-8, 1, 2, -1])], OVERLAP, information=False),
+            # The largest entry divided by a typical one is too large for a double from 1e155 on.
+            *[
+                case(f"wide{power}", [np.ones(4), wide(10.0**power)], OVERLAP, information=False)
+                for power in (50, 153, 155, 300)
+            ],
         ],
         "rows": [
             one_row([800, 0, -800.5], [5, 0, 0]),

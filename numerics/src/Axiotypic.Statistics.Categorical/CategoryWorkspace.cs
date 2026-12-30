@@ -21,10 +21,10 @@ internal static class CategoryWorkspace
             || (Int128)classes * classes > Array.MaxLength)
             return null;
 
-        // The weighted design, and the working copies and factors of its decomposition.
-        var matrices = (5 * weighted) + (8 * width * width);
-        // The rows with trials, the rank check, the scaled design, its factors and the orthonormal columns.
-        var design = (12 * (Int128)profiles * columns) + (8 * (Int128)columns * columns);
+        // The weighted design, the equations of a separating direction, and the working copies and factors of both.
+        var matrices = (10 * weighted) + (8 * width * width);
+        // The rows with trials, the rank check, the scaled design, its factors and the columns of the current step.
+        var design = (16 * (Int128)profiles * columns) + (8 * (Int128)columns * columns);
         var vectors = (12 * cells) + (8 * (Int128)profiles) + (16 * width) + (2 * (Int128)classes * classes);
         return (long)(sizeof(double) * (matrices + design + vectors));
     }

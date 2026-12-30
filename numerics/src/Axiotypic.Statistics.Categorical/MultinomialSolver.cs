@@ -4,18 +4,15 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>Maximizes the joint likelihood of all classes over one set of design columns.</summary>
 /// <remarks>
 /// <para>
-/// The logits of profile i are C T q, for the row q of a basis of the design columns, the unknown matrix T and a matrix C whose
-/// columns are orthonormal contrasts of the classes. No class is a reference here, so the choice of one cannot change the fit.
-/// </para>
-/// <para>
-/// The basis would be orthonormal if each column were divided by a typical entry and then each row by its largest one. Without
-/// that, a profile far from the others would set the basis alone, and rounding would hide the differences between the others.
+/// The logits of profile i are C B x, for the row x of the design, the unknown matrix B and a matrix C whose columns are
+/// orthonormal contrasts of the classes. No class is a reference here, so the choice of one cannot change the fit.
 /// </para>
 /// <para>
 /// Each step solves the least-squares problem of <see href="https://doi.org/10.1111/j.2517-6161.1984.tb01288.x">Green
@@ -23,11 +20,22 @@ namespace Axiotypic.Statistics.Categorical;
 /// columns are those of class k less their mean over p. The sum of their products is the information of the profile, n
 /// (diag(p) - p pᵀ) by the logits.
 /// </para>
+/// <para>
+/// A step does not use the design columns themselves, because they can nearly repeat each other. It uses combinations of them
+/// that would be orthonormal if each row had the root of its information as a weight. They change with the weights. A profile
+/// far from the others can decide a coefficient alone, or have no information left. No fixed combinations suit both cases.
+/// </para>
 /// </remarks>
 internal sealed class MultinomialSolver
 {
     // The gap between one and the next larger number.
     private const double Epsilon = 1.0 / (1L << 52);
+
+    // The largest entry of a scaled column can be this power of two. That leaves room for the root of a count.
+    private const int LargestExponent = 1000;
+
+    // How far a step can still oppose an observation if the direction that it approaches does not.
+    private const double LargestOpposition = 1e-6;
 
     private readonly MultinomialResponse _response;
     private readonly DesignMatrix _design;
@@ -38,19 +46,21 @@ internal sealed class MultinomialSolver
     private readonly int _contrasts;
     private readonly int _width;
 
-    // A typical entry of each design column, the largest entry of each row after dividing by it, and the matrix that makes the
-    // columns orthonormal after both divisions. Both sizes are powers of two.
+    // A typical entry of each design column, rounded to a power of two, and the columns divided by it.
     private readonly double[] _scale;
-    private readonly double[] _rowScale;
+    private readonly double[] _scaled;
+
+    // The combinations of the scaled columns that the current step uses, and the rows that they give.
     private readonly double[] _rotation;
     private readonly double[] _basis;
     private readonly double[] _classBasis;
 
-    private readonly double[] _logits;
     private readonly double[] _change;
     private readonly double[] _probabilities;
     private readonly double[] _logs;
     private readonly double[] _scores;
+    private readonly double[] _roots;
+    private readonly double[] _balanced;
     private readonly double[] _weighted;
     private readonly double[] _working;
     private readonly double[] _tailScore;
@@ -62,12 +72,13 @@ internal sealed class MultinomialSolver
         _contrasts = _classes - 1;
         _width = checked(_columns * _contrasts);
         _scale = new double[_columns];
-        _rowScale = new double[rows.Length];
+        _scaled = new double[checked(rows.Length * _columns)];
         _rotation = new double[checked(_columns * _columns)];
-        _basis = new double[checked(rows.Length * _columns)];
+        _basis = new double[_scaled.Length];
+        _balanced = new double[_scaled.Length];
+        _roots = new double[rows.Length];
         _classBasis = ClassContrasts(_classes);
         var cells = checked(rows.Length * _classes);
-        _logits = new double[cells];
         _change = new double[cells];
         _probabilities = new double[cells];
         _logs = new double[cells];
@@ -93,6 +104,7 @@ internal sealed class MultinomialSolver
     /// <summary>Gets the coefficients of each class, whose sum over the classes is zero.</summary>
     internal double[] Coefficients { get; private set; } = [];
 
+    /// <summary>Scales the design and chooses combinations of its columns that do not depend on a far profile.</summary>
     internal Outcome Prepare()
     {
         for (var j = 0; j < _columns; j++)
@@ -100,76 +112,45 @@ internal sealed class MultinomialSolver
             // The rank check has already refused a column of zeros.
             double[] sizes = [.. _rows.Select(row => Math.Abs(_design[row, j])).Where(size => size > 0).Order()];
             // Dividing by a power of two is exact.
-            _scale[j] = Math.ScaleB(1, Math.ILogB(sizes[sizes.Length / 2]));
+            _scale[j] = Math.ScaleB(1, Math.Max(Math.ILogB(sizes[sizes.Length / 2]), Math.ILogB(sizes[^1]) - LargestExponent));
             for (var i = 0; i < _rows.Length; i++)
-                _basis[(i * _columns) + j] = _design[_rows[i], j] / _scale[j];
+                _scaled[(i * _columns) + j] = _design[_rows[i], j] / _scale[j];
         }
 
-        var balanced = new double[_basis.Length];
+        // Divide each row with a large entry by it.
         for (var i = 0; i < _rows.Length; i++)
         {
-            var largest = Math.Abs(TensorPrimitives.MaxMagnitude(Row(i)));
-            _rowScale[i] = largest == 0 ? 1 : Math.ScaleB(1, Math.ILogB(largest));
-            TensorPrimitives.Divide(Row(i), _rowScale[i], balanced.AsSpan(i * _columns, _columns));
+            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(_scaled.AsSpan(i * _columns, _columns)));
+            _roots[i] = largest > 1 ? Math.ScaleB(1, -Math.ILogB(largest)) : 1;
         }
 
-        if (Factor(balanced, _rows.Length, _columns) is not { } factors)
-            return Outcome.NotConverged;
-        if (factors.Rank < _columns)
-            return Outcome.RankDeficient;
-
-        // Multiply the design by V / S instead of taking U, which spans its columns only up to rounding times their condition.
-        // An error in V / S does no harm, but one in the product could hide a separating direction or invent one.
-        var vt = factors.GetVT();
-        for (var j = 0; j < _columns; j++)
-        {
-            for (var m = 0; m < _columns; m++)
-                _rotation[(j * _columns) + m] = vt[m, j] / factors.SingularValues[m];
-        }
-
-        var product = new double[_columns];
-        for (var i = 0; i < _rows.Length; i++)
-        {
-            _token.ThrowIfCancellationRequested();
-            var row = _basis.AsSpan(i * _columns, _columns);
-            for (var m = 0; m < _columns; m++)
-            {
-                DoubleDouble sum = 0;
-                for (var j = 0; j < _columns; j++)
-                    sum += (DoubleDouble)row[j] * _rotation[(j * _columns) + m];
-                product[m] = sum.High;
-            }
-
-            product.CopyTo(row);
-        }
-
-        return Outcome.Converged;
+        return SetBasis();
     }
 
     /// <summary>Whether some coefficients give every row the same nonzero logit. Call after <see cref="Prepare"/>.</summary>
     internal bool ContainsConstant()
     {
+        // Compare the constant with the columns after multiplying both by the roots, which makes the columns orthonormal.
         var inside = new double[_columns];
         for (var i = 0; i < _rows.Length; i++)
-            TensorPrimitives.MultiplyAdd(Row(i), 1 / _rowScale[i] / _rowScale[i], inside, inside);
-        double outside = 0, size = 0;
+            TensorPrimitives.MultiplyAdd(Row(i), _roots[i] * _roots[i], inside, inside);
+        var outside = 0.0;
         for (var i = 0; i < _rows.Length; i++)
         {
-            var rest = (1 - TensorPrimitives.Dot(Row(i), inside)) / _rowScale[i];
+            var rest = _roots[i] * (1 - TensorPrimitives.Dot(Row(i), inside));
             outside += rest * rest;
-            size += 1 / _rowScale[i] / _rowScale[i];
         }
 
-        return Math.Sqrt(outside) <= ColumnSpace.LargestPartOutside * Math.Sqrt(size);
+        return Math.Sqrt(outside) <= ColumnSpace.LargestPartOutside * TensorPrimitives.Norm<double>(_roots);
     }
 
     /// <summary>Takes scoring steps until the logits settle. Call after <see cref="Prepare"/>.</summary>
     internal Outcome Run(int maxIterations, double tolerance)
     {
-        var estimate = Initial();
-        var next = new double[_width];
+        var (estimate, logits) = Start();
+        var next = new double[logits.Length];
         var direction = new double[_width];
-        var deviance = Evaluate(estimate);
+        var deviance = Evaluate(logits);
         while (Iterations < maxIterations)
         {
             Iterations++;
@@ -194,7 +175,7 @@ internal sealed class MultinomialSolver
             while (true)
             {
                 _token.ThrowIfCancellationRequested();
-                TensorPrimitives.MultiplyAdd(direction, step, estimate, next);
+                TensorPrimitives.MultiplyAdd(_change, step, logits, next);
                 candidate = Evaluate(next);
                 if (double.IsFinite(candidate) && candidate <= deviance + allowance)
                     break;
@@ -203,7 +184,8 @@ internal sealed class MultinomialSolver
                     return Outcome.NotConverged;
             }
 
-            (estimate, next) = (next, estimate);
+            (logits, next) = (next, logits);
+            TensorPrimitives.MultiplyAdd(ToColumns(direction), step, estimate, estimate);
             deviance = candidate;
             if (isSettled)
             {
@@ -236,11 +218,64 @@ internal sealed class MultinomialSolver
 
     private ReadOnlySpan<int> Counts(int i) => _response.Counts.Slice(_rows[i] * _classes, _classes);
 
-    // The logs of the counts, each with a half added, projected on the design. The contrasts remove their mean. Dividing both
-    // sides by the scale of the row makes the columns orthonormal.
-    private double[] Initial()
+    // Chooses the combinations that are orthonormal after multiplying each row by its root. Returns a failure if the columns
+    // are dependent after that.
+    private Outcome SetBasis()
     {
-        var result = new double[_width];
+        var sizes = new double[_columns];
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            var row = _balanced.AsSpan(i * _columns, _columns);
+            TensorPrimitives.Multiply(_scaled.AsSpan(i * _columns, _columns), _roots[i], row);
+            for (var j = 0; j < _columns; j++)
+                sizes[j] = Math.Max(sizes[j], Math.Abs(row[j]));
+        }
+
+        for (var j = 0; j < _columns; j++)
+        {
+            if (!(sizes[j] > 0) || !double.IsFinite(sizes[j]))
+                return Outcome.RankDeficient;
+            sizes[j] = Math.ScaleB(1, Math.ILogB(sizes[j]));
+        }
+
+        for (var i = 0; i < _rows.Length; i++)
+            TensorPrimitives.Divide(_balanced.AsSpan(i * _columns, _columns), sizes, _balanced.AsSpan(i * _columns, _columns));
+        if (Factor(_balanced, _rows.Length, _columns) is not { } factors)
+            return Outcome.NotConverged;
+        if (factors.Rank < _columns)
+            return Outcome.RankDeficient;
+
+        // Multiply the columns by V / S instead of taking U, which spans them only up to rounding times their condition. An error
+        // in V / S does no harm, but one in the product could hide a separating direction or invent one.
+        var vt = factors.GetVT();
+        for (var j = 0; j < _columns; j++)
+        {
+            for (var m = 0; m < _columns; m++)
+                _rotation[(j * _columns) + m] = vt[m, j] / factors.SingularValues[m] / sizes[j];
+        }
+
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            _token.ThrowIfCancellationRequested();
+            var row = _scaled.AsSpan(i * _columns, _columns);
+            for (var m = 0; m < _columns; m++)
+            {
+                DoubleDouble sum = 0;
+                for (var j = 0; j < _columns; j++)
+                    sum += (DoubleDouble)row[j] * _rotation[(j * _columns) + m];
+                _basis[(i * _columns) + m] = sum.High;
+            }
+        }
+
+        return Outcome.Converged;
+    }
+
+    // Takes the more likely of two starts. One projects the logs of the counts, each with a half added, on the columns, with
+    // the roots as weights. It suits a far profile that follows the trend of the others. If it contradicts them, that start can
+    // be very unlikely, and equal probabilities are better.
+    private (double[] Estimate, double[] Logits) Start()
+    {
+        var projected = new double[_width];
         for (var i = 0; i < _rows.Length; i++)
         {
             var counts = Counts(i);
@@ -249,12 +284,15 @@ internal sealed class MultinomialSolver
                 var value = 0.0;
                 for (var k = 0; k < _classes; k++)
                     value += _classBasis[(k * _contrasts) + m] * Math.Log(counts[k] + 0.5);
-                var target = result.AsSpan(m * _columns, _columns);
-                TensorPrimitives.MultiplyAdd(Row(i), value / _rowScale[i] / _rowScale[i], target, target);
+                var target = projected.AsSpan(m * _columns, _columns);
+                TensorPrimitives.MultiplyAdd(Row(i), value * _roots[i] * _roots[i], target, target);
             }
         }
 
-        return result;
+        var logits = new double[_change.Length];
+        Predict(projected, logits);
+        var equal = new double[logits.Length];
+        return Evaluate(logits) <= Evaluate(equal) ? (ToColumns(projected), logits) : (new double[_width], equal);
     }
 
     private void Predict(ReadOnlySpan<double> estimate, Span<double> logits)
@@ -271,12 +309,11 @@ internal sealed class MultinomialSolver
         }
     }
 
-    // Leaves the probabilities and scores at these coefficients.
-    private double Evaluate(ReadOnlySpan<double> estimate)
+    // Leaves the probabilities and scores at these logits.
+    private double Evaluate(ReadOnlySpan<double> logits)
     {
         _token.ThrowIfCancellationRequested();
-        Predict(estimate, _logits);
-        if (!TensorPrimitives.IsFiniteAll<double>(_logits))
+        if (!TensorPrimitives.IsFiniteAll(logits))
             return double.PositiveInfinity;
 
         // Many rows can share their logits. In a plain sum their rounding errors would add up.
@@ -285,7 +322,7 @@ internal sealed class MultinomialSolver
         {
             var probabilities = _probabilities.AsSpan(i * _classes, _classes);
             var logs = _logs.AsSpan(i * _classes, _classes);
-            MultinomialRow.Normalize(_logits.AsSpan(i * _classes, _classes), probabilities, logs);
+            MultinomialRow.Normalize(logits.Slice(i * _classes, _classes), probabilities, logs);
             MultinomialRow.Score(Counts(i), probabilities, _scores.AsSpan(i * _classes, _classes));
             deviance += MultinomialRow.Deviance(Counts(i), _response.Trials[_rows[i]], probabilities, logs);
         }
@@ -295,6 +332,23 @@ internal sealed class MultinomialSolver
 
     private bool Step(Span<double> direction)
     {
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            // The information about the logits is n times the sum of p[k] (1 - p[k]). Add the products, which do not cancel.
+            var probabilities = _probabilities.AsSpan(i * _classes, _classes);
+            double before = 0, products = 0;
+            foreach (var probability in probabilities)
+            {
+                products += before * probability;
+                before += probability;
+            }
+
+            _roots[i] = Math.Sqrt(2.0 * _response.Trials[_rows[i]] * products);
+        }
+
+        if (SetBasis() != Outcome.Converged)
+            return false;
+
         Array.Clear(_tailScore);
         var centered = new double[_contrasts];
         for (var i = 0; i < _rows.Length; i++)
@@ -323,7 +377,8 @@ internal sealed class MultinomialSolver
             }
         }
 
-        if (Factor(_weighted, _working.Length, _width) is not { } factors || factors.Rank < _width)
+        if (!TensorPrimitives.IsFiniteAll<double>(_weighted) || Factor(_weighted, _working.Length, _width) is not { } factors
+            || factors.Rank < _width)
             return false;
         factors.Solve(_working, direction);
         if (_tailScore.AsSpan().IndexOfAnyExcept(0.0) < 0)
@@ -388,41 +443,198 @@ internal sealed class MultinomialSolver
     // Albert and Anderson (1984), https://doi.org/10.1093/biomet/71.1.1.
     private bool Separates(ReadOnlySpan<double> direction)
     {
-        var tolerance = 32 * _width * Epsilon * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
-        double[]? steps = null;
+        var tolerance = LargestOpposition * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
+        // Each entry is the first class of the group of tied classes that a class belongs to.
+        var ties = new int[_change.Length];
+        for (var cell = 0; cell < ties.Length; cell++)
+            ties[cell] = cell % _classes;
         for (var i = 0; i < _rows.Length; i++)
         {
             var change = _change.AsSpan(i * _classes, _classes);
             var counts = Counts(i);
             var highest = TensorPrimitives.IndexOfMax<double>(change);
-            // Do not discard opposing evidence just because a row is small.
             var slack = tolerance * Math.Abs(TensorPrimitives.MaxMagnitude(Row(i)));
             for (var k = 0; k < _classes; k++)
             {
-                var opposed = change[highest] - change[k];
-                if (counts[k] > 0 && opposed > slack
-                    && opposed > slack + StorageError(i, k, highest, steps ??= ToDesign(direction)))
+                if (counts[k] == 0 || k == highest)
+                    continue;
+                if (change[highest] - change[k] > slack)
                     return false;
+                Tie(ties, i, k, highest);
             }
         }
 
-        return true;
+        return IsProof(ToColumns(direction), ties);
     }
 
-    // A value such as 2000.1 is stored rounded. That can move a profile on the boundary of a separating direction to the wrong
-    // side. Returns the most that rounding each value by one unit in its last place changes the log odds of two classes.
-    private double StorageError(int row, int first, int second, double[] steps)
+    // A step only comes close to a separating direction, and rounding can make another one look like it. Require each tie to
+    // be exact, by removing the part of the direction that breaks it. Then every other observed class must clearly rise. If
+    // rounding hides whether one does, require a tie there too.
+    private bool IsProof(double[] direction, int[] ties)
     {
-        var values = _design.RowSpan(_rows[row]);
-        var error = 0.0;
-        for (var j = 0; j < values.Length; j++)
+        while (true)
         {
-            // Whole numbers up to 2^53 are stored exactly.
-            if (Math.Abs(values[j]) > 1L << 53 || values[j] != Math.Floor(values[j]))
-                error += Math.Abs(values[j] * (steps[(first * _columns) + j] - steps[(second * _columns) + j]));
+            _token.ThrowIfCancellationRequested();
+            var sizes = new double[_width];
+            if (RemoveBrokenTies(direction, ties, sizes) is not { } exact)
+                return false;
+
+            var largest = 0.0;
+            for (var j = 0; j < _width; j++)
+                largest = Math.Max(largest, Math.Abs(exact[j] * sizes[j]));
+            var (rises, isComplete) = (false, true);
+            for (var i = 0; i < _rows.Length; i++)
+            {
+                for (var cell = 0; cell < _classes * _classes; cell++)
+                {
+                    var (k, l) = (cell / _classes, cell % _classes);
+                    if (Counts(i)[k] == 0 || ties[(i * _classes) + k] == ties[(i * _classes) + l])
+                        continue;
+                    double rise = 0, size = 0;
+                    for (var j = 0; j < _width; j++)
+                    {
+                        var weight = Weight(i, k, l, j);
+                        rise += weight * exact[j];
+                        size += Math.Abs(weight) / sizes[j];
+                    }
+
+                    var error = 32 * _width * Epsilon * largest * size;
+                    if (rise < -error)
+                        return false;
+                    if (rise > error)
+                    {
+                        rises = true;
+                        continue;
+                    }
+
+                    Tie(ties, i, k, l);
+                    isComplete = false;
+                }
+            }
+
+            if (isComplete)
+                return rises;
+        }
+    }
+
+    private void Tie(int[] ties, int row, int first, int second)
+    {
+        var groups = ties.AsSpan(row * _classes, _classes);
+        var (kept, merged) = (Math.Min(groups[first], groups[second]), Math.Max(groups[first], groups[second]));
+        groups.Replace(merged, kept);
+    }
+
+    // Projects the direction on those that keep every tie. Null if there are none. The sizes make the columns of the equations
+    // comparable, and the projection uses the direction times them.
+    private double[]? RemoveBrokenTies(double[] direction, int[] ties, double[] sizes)
+    {
+        // Every class after the first of its group has one equation.
+        int[] tied = [.. Enumerable.Range(0, ties.Length).Where(cell => ties[cell] != cell % _classes)];
+        var equations = new double[checked(Math.Max(1, tied.Length) * _width)];
+        for (var e = 0; e < tied.Length; e++)
+        {
+            var equation = equations.AsSpan(e * _width, _width);
+            for (var j = 0; j < _width; j++)
+                equation[j] = Weight(tied[e] / _classes, tied[e] % _classes, ties[tied[e]], j);
+            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(equation));
+            if (largest > 0)
+                TensorPrimitives.Divide(equation, largest, equation);
+            for (var j = 0; j < _width; j++)
+                sizes[j] = Math.Max(sizes[j], Math.Abs(equation[j]));
         }
 
-        return Epsilon * error;
+        for (var j = 0; j < _width; j++)
+            sizes[j] = sizes[j] == 0 ? 1 : sizes[j];
+        for (var i = 0; i < equations.Length; i += _width)
+            TensorPrimitives.Divide(equations.AsSpan(i, _width), sizes, equations.AsSpan(i, _width));
+        if (Factor(equations, equations.Length / _width, _width) is not { } factors)
+            return null;
+
+        // The factorization has its own copy of the equations.
+        var rank = factors.GetRank(DesignRank.DefaultTolerance);
+        if (rank == _width || CountEquations(equations, _width) > rank)
+            return null;
+        var exact = new double[_width];
+        TensorPrimitives.Multiply(direction, sizes, exact);
+        var vt = factors.GetVT();
+        for (var m = 0; m < rank; m++)
+        {
+            var vector = vt.RowSpan(m);
+            TensorPrimitives.MultiplyAdd(vector, -TensorPrimitives.Dot(vector, exact), exact, exact);
+        }
+
+        TensorPrimitives.Divide(exact, sizes, exact);
+        return exact;
+    }
+
+    // Counts the independent equations by elimination, with a bound on the error of each entry. Beside a much farther profile,
+    // the equation of a far one looks like a copy to the factorization, but its small entries still have all their digits.
+    // Changes the equations.
+    private static int CountEquations(double[] equations, int width)
+    {
+        var rows = equations.Length / width;
+        // Each number is stored with an error of up to half a unit in its last place.
+        var errors = Array.ConvertAll(equations, value => Epsilon * Math.Abs(value));
+        var usedRows = new bool[rows];
+        var usedColumns = new bool[width];
+        for (var count = 0; ; count++)
+        {
+            var (pivot, share) = (-1, 0.0);
+            for (var entry = 0; entry < equations.Length; entry++)
+            {
+                if (usedRows[entry / width] || usedColumns[entry % width] || !(Math.Abs(equations[entry]) > 32 * width * errors[entry]))
+                    continue;
+                // Take the largest entry whose digits are not only rounding.
+                if (Math.Abs(equations[entry]) > share)
+                    (pivot, share) = (entry, Math.Abs(equations[entry]));
+            }
+
+            if (pivot < 0)
+                return count;
+            var (pivotRow, pivotColumn) = (pivot / width, pivot % width);
+            (usedRows[pivotRow], usedColumns[pivotColumn]) = (true, true);
+            for (var row = 0; row < rows; row++)
+            {
+                var factor = equations[(row * width) + pivotColumn] / equations[pivot];
+                if (usedRows[row] || factor == 0)
+                    continue;
+                var factorError = (errors[(row * width) + pivotColumn] + (Math.Abs(factor) * errors[pivot])) / share;
+                for (var column = 0; column < width; column++)
+                {
+                    if (usedColumns[column])
+                        continue;
+                    var (entry, source) = ((row * width) + column, (pivotRow * width) + column);
+                    var product = factor * equations[source];
+                    errors[entry] += (Math.Abs(factor) * errors[source]) + (factorError * Math.Abs(equations[source]))
+                        + (Epsilon * (Math.Abs(equations[entry]) + Math.Abs(product)));
+                    equations[entry] -= product;
+                }
+            }
+        }
+    }
+
+    // What one coordinate of a direction adds to the change in the log odds of two classes in a row.
+    private double Weight(int row, int first, int second, int coordinate)
+    {
+        var (m, j) = (coordinate / _columns, coordinate % _columns);
+        return _scaled[(row * _columns) + j]
+            * (_classBasis[(first * _contrasts) + m] - _classBasis[(second * _contrasts) + m]);
+    }
+
+    // The same change in the coordinates of the scaled columns, by contrast.
+    private double[] ToColumns(ReadOnlySpan<double> estimate)
+    {
+        var result = new double[_width];
+        for (var m = 0; m < _contrasts; m++)
+        {
+            for (var j = 0; j < _columns; j++)
+            {
+                result[(m * _columns) + j] = TensorPrimitives.Dot(_rotation.AsSpan(j * _columns, _columns),
+                    estimate.Slice(m * _columns, _columns));
+            }
+        }
+
+        return result;
     }
 
     // The coefficients of the original columns for each class.
@@ -433,8 +645,7 @@ internal sealed class MultinomialSolver
         {
             for (var j = 0; j < _columns; j++)
             {
-                var value = TensorPrimitives.Dot(_rotation.AsSpan(j * _columns, _columns), estimate.Slice(m * _columns, _columns))
-                    / _scale[j];
+                var value = estimate[(m * _columns) + j] / _scale[j];
                 for (var k = 0; k < _classes; k++)
                     result[(k * _columns) + j] += _classBasis[(k * _contrasts) + m] * value;
             }

@@ -32,6 +32,17 @@ public sealed class MultinomialLogitTests
     [InlineData("outlier5e3", 2, 5)]
     [InlineData("outlier7e4", 2, 5)]
     [InlineData("outlier1e6", 2, 5)]
+    [InlineData("contradiction1e3", 2, 8)]
+    [InlineData("contradiction1e16", 2, 8)]
+    [InlineData("contradictionOfThree", 4, 6)]
+    [InlineData("largeScores", 4, 6)]
+    [InlineData("overshoot", 3, 5)]
+    [InlineData("rowNearZero", 1, 4)]
+    [InlineData("smallFirstRow", 1, 4)]
+    [InlineData("wide50", 2, 4)]
+    [InlineData("wide153", 2, 4)]
+    [InlineData("wide155", 2, 4)]
+    [InlineData("wide300", 2, 4)]
     public void TheFitMatchesHundredDigitArithmetic(string name, int parameters, int profiles)
     {
         var expected = ReferenceFile.Find(References.GetProperty("cases"), name);
@@ -42,7 +53,16 @@ public sealed class MultinomialLogitTests
         Assert.Equal(parameters, fit.ParameterCount);
         Assert.Equal((profiles * (classes - 1)) - fit.ParameterCount, fit.DegreesOfFreedom);
         for (var k = 0; k < classes; k++)
-            AllNear(ReferenceFile.Doubles(expected.GetProperty("coefficients")[k]), fit.GetCoefficients(k).AsReadOnlySpan());
+        {
+            var coefficients = ReferenceFile.Doubles(expected.GetProperty("coefficients")[k]);
+            for (var j = 0; j < coefficients.Length; j++)
+            {
+                // The coefficient of a wide column is small. Compare what it adds to the logit of the largest entry.
+                var size = Enumerable.Range(0, spec.Design.RowCount).Max(row => Math.Abs(spec.Design[row, j]));
+                Near(coefficients[j] * size, fit.GetCoefficients(k)[j] * size);
+            }
+        }
+
         Near(expected.GetProperty("deviance").GetDouble(), fit.Deviance);
         Near(expected.GetProperty("pearson").GetDouble(), fit.Pearson);
         Near(expected.GetProperty("logLikelihood").GetDouble(), fit.LogLikelihood);
@@ -113,6 +133,20 @@ public sealed class MultinomialLogitTests
             }
         }
     }
+
+    // These values come from mpmath with 50 digits.
+    [Theory]
+    [InlineData(0.1, 0.0046898201956751405)]
+    [InlineData(-0.1, 0.0053605156578263018)]
+    [InlineData(0.09, 0.0038223037589476674)]
+    [InlineData(-0.05, 0.0012932943875505336)]
+    [InlineData(0.3, 0.037635735532508945)]
+    [InlineData(-0.4, 0.1108256237659907)]
+    [InlineData(1e-3, 4.9966691646683321e-7)]
+    [InlineData(-1e-8, 5.0000000333333338e-17)]
+    [InlineData(2.5, 1.247237031504632)]
+    public void TheLossOfARelativeChangeKeepsItsDigits(double change, double expected) =>
+        Assert.Equal(expected, MultinomialRow.RelativeLoss(change), 1e-14 * expected);
 
     [Fact]
     public void TwoClassesGiveLogisticRegression()
@@ -318,6 +352,91 @@ public sealed class MultinomialLogitTests
         }
     }
 
+    [Theory]
+    [InlineData(1e3)]
+    [InlineData(1e6)]
+    [InlineData(1e12)]
+    [InlineData(1e16)]
+    [InlineData(1e40)]
+    [InlineData(1e200)]
+    public void AContradictionByADistantProfileIsNeverSeparation(double distance)
+    {
+        // Every class was observed on both sides of another in the near profiles, so a finite maximum exists.
+        int[][] near = [[4, 1, 2], [2, 3, 1], [1, 3, 3], [1, 4, 2], [0, 5, 3]];
+        int[][] distant = [[5, 0, 0], [0, 5, 0], [0, 0, 5], [4, 1, 0], [0, 1, 4], [1, 3, 1]];
+        foreach (var counts in distant)
+        {
+            int[][] rows = [counts, .. near];
+            var spec = CategoricalResponseSpec.Create(Classes(3), Response.Multinomial(rows), Line([distance, -1, 0.5, 1, 1.5, 2]));
+            var result = MultinomialLogit.Fit(spec);
+            if (distance <= 1e6)
+                Regular(result);
+            else if (result is CategoryResult.Failure failure)
+                Assert.NotEqual(CategoryFitError.Separated, failure.Error);
+        }
+    }
+
+    [Fact]
+    public void TwoFarProfilesDoNotHideEachOther()
+    {
+        // The third class appears only in the two far profiles, at very different distances. Both limit it, so a finite maximum
+        // exists.
+        int[][] rows = [[0, 16, 8, 1], [16, 4, 0, 1], [0, 15, 6, 0], [20, 5, 0, 1], [12, 1, 0, 2], [18, 7, 0, 2], [17, 6, 0, 1]];
+        foreach (var near in new[] { 1e13, 1e16 })
+        {
+            var spec = CategoricalResponseSpec.Create(Classes(4), Response.Multinomial(rows),
+                Line([near, -0.777, 1e19, -0.3946, -0.7059, -0.4132, -0.4086]));
+            if (MultinomialLogit.Fit(spec) is CategoryResult.Failure failure)
+                Assert.NotEqual(CategoryFitError.Separated, failure.Error);
+        }
+    }
+
+    [Fact]
+    public void AnUnclearDirectionIsNotSeparation()
+    {
+        // An exact calculation shows that a finite maximum exists. Rounding hides that from the size of a step alone.
+        int[][] rows =
+        [
+            [15, 0, 0, 0, 0], [6, 0, 2, 1, 1], [10, 0, 1, 0, 0], [0, 0, 13, 0, 0], [17, 1, 1, 0, 0], [13, 0, 0, 0, 0],
+            [2, 0, 8, 0, 1], [4, 0, 6, 0, 0], [0, 0, 10, 0, 1], [1, 0, 13, 0, 0], [0, 0, 0, 0, 11], [15, 2, 0, 0, 0],
+            [17, 0, 0, 0, 0]
+        ];
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous<double>("x1",
+            [
+                0.10979715600134665, -0.48306662378975496, 0.897697537158475, -100000000, 0.7524964873457778,
+                -0.16173739599144898, -0.39204765734823777, -0.5872018894121059, -0.9692014613976709,
+                -0.7573021677123859, 0.3466864979577653, -0.27791153792194623, 0.5249780451529558
+            ])
+            .Continuous<double>("x2",
+            [
+                -0.0017292336568838218, -0.8860950022405456, -0.13398545474465262, 0.561591846664246,
+                0.9794120145865772, 0.4666158563767633, 0.5709073029323048, 0.5500366993015804, -0.42526120572595916,
+                0.9149562296992895, -10000000000000000, 0.45676946335321733, 0.010795952291598576
+            ])
+            .Continuous<double>("x3",
+            [
+                -0.21408421230226948, 0.0802147346922264, -0.5843859750704774, 0.981339902608348, -0.3526706124435508,
+                -0.657871580523379, 0.8421409688154893, 0.48105563478593516, 0.6431730434499556, 0.9528880296055637,
+                -0.1549168262420766, -0.7414441722172518, -0.44346363909703845
+            ]).Build();
+        var result = MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(5), Response.Multinomial(rows), design));
+        if (result is CategoryResult.Failure failure)
+            Assert.NotEqual(CategoryFitError.Separated, failure.Error);
+    }
+
+    [Fact]
+    public void AnInaccurateSolutionIsRefused()
+    {
+        // At this distance the solver settles with an error of 2e-4 in the score equations.
+        int[][] rows = [[1, 0, 47], [0, 31, 17], [1, 26, 27], [2, 20, 15], [2, 26, 23]];
+        var design = new DesignMatrixBuilder().Continuous<double>("x",
+            [1e13, -0.8450033906125479, 0.11458039615050919, 0.016388732481928958, -0.05177535538178657]).Build();
+        var failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(3), Response.Multinomial(rows), design)));
+        Assert.Equal(CategoryFitError.InvalidSolution, failure.Error);
+        Assert.InRange(failure.MaximumScaledScoreError!.Value, 1e-6, 1);
+    }
+
     [Fact]
     public void TheScoreCheckFindsAnErrorOfOneClass()
     {
@@ -368,6 +487,14 @@ public sealed class MultinomialLogitTests
         failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(4),
             Response.Multinomial([[3, 0, 2, 0], [1, 0, 4, 0]]), Line([0, 1]))));
         Assert.Equal((CategoryFitError.MissingClass, 1), (failure.Error, failure.MissingClass));
+
+        // A distant profile does not hide the constant.
+        foreach (var distance in new[] { 1000, 1e8, 1e200 })
+        {
+            failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(3),
+                Response.Multinomial([[3, 4, 0], [5, 2, 0], [1, 6, 0], [2, 3, 0]]), Line([0, 1, 2, distance]))));
+            Assert.Equal((CategoryFitError.MissingClass, 2), (failure.Error, failure.MissingClass));
+        }
 
         // An indicator for each group adds up to a constant without an intercept.
         var groups = new DesignMatrixBuilder(3).Continuous<double>("a", [1, 1, 0]).Continuous<double>("b", [0, 0, 1]).Build();
@@ -492,9 +619,9 @@ public sealed class MultinomialLogitTests
         Assert.Equal(CategoryFitError.WorkspaceLimit, limited.Error);
         Assert.True(limited.EstimatedWorkspaceBytes > 100);
         Assert.Null(CategoryWorkspace.Estimate(int.MaxValue, int.MaxValue, int.MaxValue));
-        // Ten profiles, three classes and two columns make a weighted design of 30 by 4. Its share is 5 * 120 + 8 * 16 numbers,
-        // that of the design 12 * 20 + 8 * 4 and that of the vectors 12 * 30 + 8 * 10 + 16 * 4 + 2 * 9.
-        Assert.Equal(8 * (728 + 272 + 522), CategoryWorkspace.Estimate(10, 3, 2));
+        // Ten profiles, three classes and two columns make a weighted design of 30 by 4. Its share is 10 * 120 + 8 * 16 numbers,
+        // that of the design 16 * 20 + 8 * 4 and that of the vectors 12 * 30 + 8 * 10 + 16 * 4 + 2 * 9.
+        Assert.Equal(8 * (1328 + 352 + 522), CategoryWorkspace.Estimate(10, 3, 2));
 
         var stopped = Failure(MultinomialLogit.Fit(spec,
             new CategoryFitOptions { Counts = new CountFitOptions { MaxIterations = 1 } }, Token));
