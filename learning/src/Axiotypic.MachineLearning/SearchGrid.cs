@@ -17,6 +17,10 @@ public sealed class SearchGrid<T> : SearchSpace<T> where T : notnull
     /// <summary>Pairs each existing setting with every new value. The new values vary fastest.</summary>
     /// <remarks>Copies the new list. Use immutable values and a deterministic function. The function runs
     /// when a position is drawn, so a short sample need not build the whole grid.</remarks>
+    /// <typeparam name="TValue">Type of the new values to combine with the grid.</typeparam>
+    /// <typeparam name="TResult">Type of a setting after combining the values.</typeparam>
+    /// <param name="values">The values to pair with each existing grid position.</param>
+    /// <param name="combine">Builds a setting from an existing setting and one new value.</param>
     /// <exception cref="ArgumentException">The function is null, a value is null or nonfinite, or the product
     /// is empty or too large for one array.</exception>
     public SearchGrid<TResult> Cross<TValue, TResult>(IReadOnlyList<TValue> values, Func<T, TValue, TResult> combine)
@@ -30,6 +34,7 @@ public sealed class SearchGrid<T> : SearchSpace<T> where T : notnull
     /// <summary>Draws up to the requested number of grid positions uniformly without replacement.</summary>
     /// <remarks>Stops when every position has been drawn. Equal settings at different positions can both appear.
     /// Increasing the limit preserves the earlier draws for a given seed.</remarks>
+    /// <param name="trials">Maximum number of distinct grid positions to try.</param>
     /// <exception cref="ArgumentOutOfRangeException">The trial limit is not positive.</exception>
     public SearchSpace<T> Sample(int trials)
     {

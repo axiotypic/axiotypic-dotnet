@@ -3,7 +3,24 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Configures classifiers.</summary>
+/// <summary>Creates plans for predicting which of two labels a row has.</summary>
+/// <remarks>Call <c>Fit</c> with both labels present. The fitted model can return a probability for the positive label
+/// or use its <see cref="LabelRule"/> to make a decision. Use probabilities to measure how confident the model is and
+/// labels to count false alarms and misses.</remarks>
+/// <example>
+/// One out of four training rows is positive. The baseline assigns probability 0.25 to every new row, so the default
+/// threshold of 0.5 gives label 0.
+/// <code>
+/// using Axiotypic.MachineLearning;
+/// using System.Numerics.Tensors;
+///
+/// var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+/// var model = Classifiers.PositiveShare().Fit(ages, [0, 0, 1, 0]);
+/// var next = Tensor.Create(new double[] { 9 }, [1, 1]);
+/// double probability = model.PredictProbabilities(next)[0]; // 0.25
+/// double label = model.PredictLabels(next)[0];             // 0
+/// </code>
+/// </example>
 public static class Classifiers
 {
     /// <summary>Predicts the share of training rows with the positive label for every row, whatever its features.</summary>
@@ -17,10 +34,11 @@ public static class Classifiers
 
     /// <summary>Fits logistic regression with a penalty on the squared slopes.</summary>
     /// <remarks>
-    /// The fit minimizes the summed log loss plus half the penalty times the sum of squared slopes. The intercept has no
-    /// penalty. This is the scale of <c>alpha</c> in scikit-learn, whose older parameter <c>C</c> is one divided by it.
-    /// The effect of a penalty depends on the units of the features, so put them on one scale first, as with
-    /// <see cref="Transforms.Standardize"/>. It fits dense and sparse features.
+    /// For each training row, take the negative natural logarithm of the probability assigned to its observed label.
+    /// Confident mistakes cost the most. The fit minimizes the sum of these losses plus half the penalty times the sum
+    /// of squared slopes. The intercept has no penalty. To put features on a common scale, use
+    /// <see cref="Transforms.Standardize"/> for dense features or <see cref="Transforms.ScaleSparse"/> for sparse
+    /// features.
     /// </remarks>
     /// <param name="penalty">Positive finite multiplier for half the sum of squared slopes. It keeps the slopes finite
     /// even if a line separates the two labels perfectly.</param>

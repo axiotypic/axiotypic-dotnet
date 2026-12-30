@@ -16,6 +16,8 @@ public sealed class Standardizer
     }
 
     /// <summary>Learns the column means and scales from a nonempty matrix.</summary>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <returns>The column means and scales to reuse on new rows.</returns>
     /// <exception cref="ArgumentException">There are no rows or no columns, or a value is not finite.</exception>
     /// <exception cref="OverflowException">A column varies, but its scale is too small to represent.</exception>
     public FittedStandardizer Fit(Tensor<double> features)
@@ -25,6 +27,8 @@ public sealed class Standardizer
     }
 
     /// <summary>Learns the column means and scales from a borrowed matrix.</summary>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <returns>The column means and scales to reuse on new rows.</returns>
     /// <exception cref="ArgumentException">There are no rows or no columns, or a value is not finite.</exception>
     /// <exception cref="OverflowException">A column varies, but its scale is too small to represent.</exception>
     public FittedStandardizer FitSpan(in ReadOnlyTensorSpan<double> features)

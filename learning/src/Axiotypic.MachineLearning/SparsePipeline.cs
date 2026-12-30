@@ -13,6 +13,7 @@ public sealed class SparsePipeline
     internal SparseScaler Scaler { get; }
 
     /// <summary>Configures the scaling step.</summary>
+    /// <param name="transform">The scaler that divides sparse columns by their training standard deviations.</param>
     public static SparsePipeline Start(SparseScaler transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
@@ -20,6 +21,8 @@ public sealed class SparsePipeline
     }
 
     /// <summary>Uses the scaled features to fit the final estimator.</summary>
+    /// <typeparam name="TModel">Type of fitted regression model.</typeparam>
+    /// <param name="regressor">The regressor to fit on the transformed training rows.</param>
     public SparseRegressionPipeline<TModel> Then<TModel>(ISparseRegressor<TModel> regressor)
         where TModel : ISparseRegressionModel
     {

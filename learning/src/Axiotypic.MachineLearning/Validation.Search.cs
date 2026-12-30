@@ -12,6 +12,17 @@ public static partial class Validation
 #pragma warning disable RS0026 // The plan factory and feature types distinguish the overloads.
     /// <summary>Compares dense regressors from typed settings and refits the winner on all rows.</summary>
     /// <remarks>The first candidate wins a tie. Use nested evaluation for a separate estimate of test performance.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the selection, including the winner refitted on all rows.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -27,6 +38,17 @@ public static partial class Validation
 
     /// <summary>Compares sparse regressors from typed settings and refits the winner on all rows.</summary>
     /// <remarks>The first candidate wins a tie. Use nested evaluation for a separate estimate of test performance.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the selection, including the winner refitted on all rows.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -42,6 +64,17 @@ public static partial class Validation
 
     /// <summary>Compares dense binary classifiers from typed settings and refits the winner on all rows.</summary>
     /// <remarks>The first candidate wins a tie. Use nested evaluation for a separate estimate of test performance.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the selection, including the winner refitted on all rows.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -57,6 +90,17 @@ public static partial class Validation
 
     /// <summary>Compares sparse binary classifiers from typed settings and refits the winner on all rows.</summary>
     /// <remarks>The first candidate wins a tie. Use nested evaluation for a separate estimate of test performance.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the selection, including the winner refitted on all rows.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -72,6 +116,17 @@ public static partial class Validation
 
     /// <summary>Compares text pipelines from typed settings and refits the winner on all rows.</summary>
     /// <remarks>The first candidate wins a tie. Use nested evaluation for a separate estimate of test performance.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the selection, including the winner refitted on all rows.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -87,6 +142,19 @@ public static partial class Validation
 
     /// <summary>Tests selection of dense regressors on rows outside each search.</summary>
     /// <remarks>Draws one candidate list for all outer folds. Each inner search uses only its outer training rows.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the outer results with each inner choice.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -103,6 +171,19 @@ public static partial class Validation
 
     /// <summary>Tests selection of sparse regressors on rows outside each search.</summary>
     /// <remarks>Draws one candidate list for all outer folds. Each inner search uses only its outer training rows.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the outer results with each inner choice.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -119,6 +200,19 @@ public static partial class Validation
 
     /// <summary>Tests selection of dense binary classifiers on rows outside each search.</summary>
     /// <remarks>Draws one candidate list for all outer folds. Each inner search uses only its outer training rows.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the outer results with each inner choice.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -135,6 +229,19 @@ public static partial class Validation
 
     /// <summary>Tests selection of sparse binary classifiers on rows outside each search.</summary>
     /// <remarks>Draws one candidate list for all outer folds. Each inner search uses only its outer training rows.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the outer results with each inner choice.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
@@ -151,6 +258,19 @@ public static partial class Validation
 
     /// <summary>Tests selection of text pipelines on rows outside each search.</summary>
     /// <remarks>Draws one candidate list for all outer folds. Each inner search uses only its outer training rows.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The drawn settings and the outer results with each inner choice.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>

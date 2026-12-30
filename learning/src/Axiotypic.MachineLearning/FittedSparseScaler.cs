@@ -23,6 +23,8 @@ public sealed class FittedSparseScaler
 
     /// <summary>Divides each value by the scale of its column and returns the result as a new matrix.</summary>
     /// <remarks>The result stores the same entries as the input, so every other value stays zero.</remarks>
+    /// <param name="features">One row per observation, with the training columns in their original order. Unstored
+    /// entries are zero.</param>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a
     /// value is not finite.</exception>
     /// <exception cref="OverflowException">A scaled value is outside the finite double range.</exception>

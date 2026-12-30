@@ -11,6 +11,17 @@ public static partial class Validation
 #pragma warning disable RS0026 // The plan and input types distinguish the overloads.
     /// <summary>Scores dense regression at each setting on the same splits, without choosing a winner.</summary>
     /// <remarks>Builds one plan per setting in draw order. Each fit scores both training and test rows.</remarks>
+    /// <typeparam name="TSetting">Type of a setting on the curve.</typeparam>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each setting in draw order.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for the plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -25,6 +36,17 @@ public static partial class Validation
 
     /// <summary>Scores sparse regression at each setting on the same splits, without choosing a winner.</summary>
     /// <remarks>Builds one plan per setting in draw order. Each fit scores both training and test rows.</remarks>
+    /// <typeparam name="TSetting">Type of a setting on the curve.</typeparam>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each setting in draw order.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for the plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -39,6 +61,17 @@ public static partial class Validation
 
     /// <summary>Scores dense binary classification at each setting on the same splits, without choosing a winner.</summary>
     /// <remarks>Builds one plan per setting in draw order. Each fit scores both training and test rows.</remarks>
+    /// <typeparam name="TSetting">Type of a setting on the curve.</typeparam>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each setting in draw order.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for the plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -53,6 +86,17 @@ public static partial class Validation
 
     /// <summary>Scores sparse binary classification at each setting on the same splits, without choosing a winner.</summary>
     /// <remarks>Builds one plan per setting in draw order. Each fit scores both training and test rows.</remarks>
+    /// <typeparam name="TSetting">Type of a setting on the curve.</typeparam>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each setting in draw order.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for the plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -67,6 +111,17 @@ public static partial class Validation
 
     /// <summary>Scores text regression at each setting on the same splits, without choosing a winner.</summary>
     /// <remarks>Builds one plan per setting in draw order. Each fit scores both training and test rows.</remarks>
+    /// <typeparam name="TSetting">Type of a setting on the curve.</typeparam>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each setting in draw order.</returns>
     /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for the plans.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -82,6 +137,17 @@ public static partial class Validation
     /// <summary>Scores dense regression on nested training subsets with fixed test rows.</summary>
     /// <remarks>Supply increasing fractions in (0, 1]. Round up to whole rows or groups. Forward splits use the
     /// most recent whole time points. Every point includes training scores. Equal rounded sizes are kept.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="fractions">Increasing shares of each training set, above zero and at most one.</param>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each fraction, including fractions that give the same subset
+    /// size.</returns>
     /// <exception cref="ArgumentException">The inputs or fractions are invalid or a subset cannot train the plan.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -96,6 +162,17 @@ public static partial class Validation
     /// <summary>Scores sparse regression on nested training subsets with fixed test rows.</summary>
     /// <remarks>Supply increasing fractions in (0, 1]. Round up to whole rows or groups. Forward splits use the
     /// most recent whole time points. Every point includes training scores. Equal rounded sizes are kept.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="fractions">Increasing shares of each training set, above zero and at most one.</param>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each fraction, including fractions that give the same subset
+    /// size.</returns>
     /// <exception cref="ArgumentException">The inputs or fractions are invalid or a subset cannot train the plan.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -110,6 +187,17 @@ public static partial class Validation
     /// <summary>Scores dense binary classification on nested training subsets with fixed test rows.</summary>
     /// <remarks>Supply increasing fractions in (0, 1]. Round up to whole rows or groups. Forward splits use the
     /// most recent whole time points. Every point includes training scores. Equal rounded sizes are kept.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="fractions">Increasing shares of each training set, above zero and at most one.</param>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each fraction, including fractions that give the same subset
+    /// size.</returns>
     /// <exception cref="ArgumentException">The inputs or fractions are invalid or a subset cannot train the plan.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -124,6 +212,17 @@ public static partial class Validation
     /// <summary>Scores sparse binary classification on nested training subsets with fixed test rows.</summary>
     /// <remarks>Supply increasing fractions in (0, 1]. Round up to whole rows or groups. Forward splits use the
     /// most recent whole time points. Every point includes training scores. Equal rounded sizes are kept.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="fractions">Increasing shares of each training set, above zero and at most one.</param>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each fraction, including fractions that give the same subset
+    /// size.</returns>
     /// <exception cref="ArgumentException">The inputs or fractions are invalid or a subset cannot train the plan.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>
@@ -138,6 +237,17 @@ public static partial class Validation
     /// <summary>Scores text regression on nested training subsets with fixed test rows.</summary>
     /// <remarks>Supply increasing fractions in (0, 1]. Round up to whole rows or groups. Forward splits use the
     /// most recent whole time points. Every point includes training scores. Equal rounded sizes are kept.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to compute on training and test rows.</param>
+    /// <param name="fractions">Increasing shares of each training set, above zero and at most one.</param>
+    /// <param name="plan">Pipeline that learns a vocabulary from each training set.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Training and test partitions shared by all points.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Training and test results for each fraction, including fractions that give the same subset
+    /// size.</returns>
     /// <exception cref="ArgumentException">The inputs or fractions are invalid or a subset cannot train the plan.</exception>
     /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">Preparing a plan, fitting or scoring failed.</exception>

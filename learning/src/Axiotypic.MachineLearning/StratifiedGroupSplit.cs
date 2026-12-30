@@ -33,11 +33,13 @@ public sealed class StratifiedGroupSplit : ValidationSplit
 
     /// <summary>Returns the assignments and counts that validation uses with this seed, without fitting a model.</summary>
     /// <remarks>Pass the run's seed to inspect the same split again. Neither the split nor its report keeps labels.</remarks>
+    /// <param name="seed">Seed of the whole run. Reuse it to reproduce the draw.</param>
     public StratifiedGroupAssignment Draw(ulong seed) => _data.Draw(RandomFor(seed));
 
     /// <summary>Rebuilds this rule using only the group and class codes of the given training rows.</summary>
     /// <remarks>Pass this method as the inner split builder to <c>Validation.EvaluateSelection</c>.
     /// The new split numbers its rows from zero in the supplied order. It retains no reference to the input list.</remarks>
+    /// <param name="rows">Source row indices for the new split, in the desired order.</param>
     /// <exception cref="ArgumentException">An index is out of range or repeated, or too few groups remain.</exception>
     public StratifiedGroupSplit ForRows(IReadOnlyList<int> rows)
     {

@@ -7,8 +7,9 @@ using Axiotypic.Content;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>The best of several plans, fitted to all rows, and the scores of every plan.</summary>
-/// <remarks>The scores of the best plan are a little too good, because the plan was chosen for having them. For a fair
-/// estimate, score <see cref="Model"/> on rows that were not part of the comparison.</remarks>
+/// <remarks>Choosing the plan with the best validation score can favor a plan that happened to do well on these folds.
+/// Estimate performance on separate test rows or use <c>Validation.EvaluateSelection</c> to test the whole selection
+/// procedure.</remarks>
 /// <typeparam name="TModel">The type of model fitted by the plans, including any fitted transforms.</typeparam>
 public sealed class PlanSelection<TModel> : IContentSource
 {

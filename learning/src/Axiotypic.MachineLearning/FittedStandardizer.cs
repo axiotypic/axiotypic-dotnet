@@ -45,6 +45,7 @@ public sealed class FittedStandardizer
     public ReadOnlySpan<double> Scales => _inputScaling?.ReportedScales ?? _scales;
 
     /// <summary>Returns a new row-major tensor with the same shape as the input.</summary>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     /// <exception cref="ArgumentException">The number of columns differs from the training data, or a value is not
     /// finite.</exception>
     /// <exception cref="OverflowException">A standardized value is outside the finite double range.</exception>
@@ -60,6 +61,8 @@ public sealed class FittedStandardizer
     }
 
     /// <summary>Writes the flattened row-major result into a disjoint buffer of exactly rows × columns values.</summary>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
+    /// <param name="destination">A separate buffer for all entries, one complete row after another.</param>
     /// <exception cref="ArgumentException">The number of columns differs from the training data, a value is not finite,
     /// or the destination has the wrong length or overlaps the features.</exception>
     /// <exception cref="OverflowException">A standardized value is outside the finite double range.</exception>

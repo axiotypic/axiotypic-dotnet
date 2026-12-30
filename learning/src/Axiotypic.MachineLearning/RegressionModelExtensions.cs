@@ -17,6 +17,9 @@ namespace Axiotypic.MachineLearning;
 public static class RegressionModelExtensions
 {
     /// <summary>Returns predictions in input row order for features of any number type.</summary>
+    /// <typeparam name="T">Numeric type of the input features.</typeparam>
+    /// <param name="model">Fitted model to apply after converting the features to doubles.</param>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     /// <exception cref="ArgumentException">
     /// The features have the wrong shape, a value is infinite or out of range for a double, or a feature is missing
     /// and the model does not accept missing features.
@@ -30,6 +33,10 @@ public static class RegressionModelExtensions
     /// <summary>
     /// Writes one prediction per row to a destination of exactly that length, for features of any number type.
     /// </summary>
+    /// <typeparam name="T">Numeric type of the input features.</typeparam>
+    /// <param name="model">Fitted model to apply after converting the features to doubles.</param>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
+    /// <param name="destination">A separate buffer with exactly one element per row, in input order.</param>
     /// <exception cref="ArgumentException">
     /// The features or the destination have the wrong shape, they overlap, a value is infinite or out of range for a
     /// double, or a feature is missing and the model does not accept it. The destination is then unchanged.

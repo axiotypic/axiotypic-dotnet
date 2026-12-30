@@ -84,11 +84,15 @@ public sealed class ConfusionMatrix
     public double F1 { get; }
 
     /// <summary>Charges each false alarm and each miss its cost times its weight. Correct decisions cost zero.</summary>
+    /// <param name="falsePositiveCost">Finite, nonnegative cost per unit weight of false alarms.</param>
+    /// <param name="falseNegativeCost">Finite, nonnegative cost per unit weight of missed positives.</param>
     /// <exception cref="ArgumentOutOfRangeException">A cost is negative or not finite.</exception>
     public double TotalCost(double falsePositiveCost, double falseNegativeCost) =>
         _counts.TotalCost(falsePositiveCost, falseNegativeCost);
 
     /// <summary>Divides the total cost by the weight of all rows, including correct decisions.</summary>
+    /// <param name="falsePositiveCost">Finite, nonnegative cost per unit weight of false alarms.</param>
+    /// <param name="falseNegativeCost">Finite, nonnegative cost per unit weight of missed positives.</param>
     /// <exception cref="ArgumentOutOfRangeException">A cost is negative or not finite.</exception>
     public double MeanCost(double falsePositiveCost, double falseNegativeCost) =>
         _counts.MeanCost(falsePositiveCost, falseNegativeCost);

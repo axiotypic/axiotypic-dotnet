@@ -10,6 +10,9 @@ namespace Axiotypic.MachineLearning;
 public static class ThresholdSelectionExtensions
 {
     /// <summary>Uses the chosen threshold and tie rule to return one original label per row.</summary>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="selection">Refitted classifier together with the rule chosen during validation.</param>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     public static double[] PredictLabels<TModel>(this ThresholdSelection<TModel> selection, Tensor<double> features)
         where TModel : IBinaryClassificationModel
     {
@@ -23,6 +26,10 @@ public static class ThresholdSelectionExtensions
     }
 
     /// <summary>Uses the chosen threshold and tie rule to return one original label per sparse row.</summary>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="selection">Refitted classifier together with the rule chosen during validation.</param>
+    /// <param name="features">One row per observation, with the training columns in their original order. Unstored
+    /// entries are zero.</param>
     public static double[] PredictLabels<TModel>(this ThresholdSelection<TModel> selection, SparseMatrix<double> features)
         where TModel : ISparseBinaryClassificationModel
     {

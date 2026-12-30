@@ -11,6 +11,8 @@ namespace Axiotypic.MachineLearning;
 public abstract class BinaryClassificationModel : IBinaryClassificationModel
 {
     /// <summary>Records the positive width of the training inputs and the rule that picks a label.</summary>
+    /// <param name="featureCount">Number of training columns, excluding the intercept.</param>
+    /// <param name="labelRule">The labels and the rule for converting a probability to a label.</param>
     protected BinaryClassificationModel(int featureCount, LabelRule labelRule)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(featureCount);
@@ -66,6 +68,8 @@ public abstract class BinaryClassificationModel : IBinaryClassificationModel
 
     /// <summary>Writes the log odds of the positive label for a nonempty matrix of validated features.</summary>
     /// <remarks>The destination has one element per row and does not overlap the features.</remarks>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
+    /// <param name="destination">A separate buffer with exactly one element per row, in input order.</param>
     protected abstract void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination);
 
     /// <summary>Writes the probability of the positive label for a nonempty matrix of validated features.</summary>
@@ -73,6 +77,8 @@ public abstract class BinaryClassificationModel : IBinaryClassificationModel
     /// The destination has one element per row and does not overlap the features. By default this converts the log odds.
     /// Override it if the model knows the probability itself, so that no digits are lost on the way.
     /// </remarks>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
+    /// <param name="destination">A separate buffer with exactly one element per row, in input order.</param>
     protected virtual void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         PredictLogOddsCore(features, destination);

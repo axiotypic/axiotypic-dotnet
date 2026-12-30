@@ -59,11 +59,9 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
     /// <summary>Estimated response when all input features are zero.</summary>
     public double Intercept { get; }
 
-    /// <summary>Slopes in input column order.</summary>
-    /// <remarks>
-    /// A slope can be too small for a double to hold all its digits, and then this value is rounded, perhaps to zero.
-    /// Predictions use every digit.
-    /// </remarks>
+    /// <summary>Slopes in input column order, on the scaled features if a scaler was fitted.</summary>
+    /// <remarks>Holding other features fixed, increasing a feature by one adds its slope to the prediction. A very
+    /// small slope can round to zero here. Predictions use the additional precision retained by the model.</remarks>
     public ReadOnlySpan<double> Slopes => _slopes;
 
     /// <summary>Multiplier used for the sum of squared slopes.</summary>
@@ -108,6 +106,8 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
         SparsePipelineFormat.Save(destination, null, this, limits ?? SavedFileLimits.Default);
 
     /// <summary>Returns predictions in input row order.</summary>
+    /// <param name="features">One row per observation, with the training columns in their original order. Unstored
+    /// entries are zero.</param>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a
     /// value is not finite.</exception>
     /// <exception cref="OverflowException">A prediction is outside the finite double range.</exception>
@@ -121,6 +121,9 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
     }
 
     /// <summary>Writes one prediction per row to a destination of exactly that length.</summary>
+    /// <param name="features">One row per observation, with the training columns in their original order. Unstored
+    /// entries are zero.</param>
+    /// <param name="destination">A separate buffer with exactly one element per row, in input order.</param>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, the
     /// destination has the wrong length, or a value is not finite.</exception>
     /// <exception cref="OverflowException">A prediction is outside the finite double range.</exception>

@@ -44,6 +44,8 @@ public sealed class ThresholdSelection<TModel> : IContentSource
 
     /// <summary>Writes the refitted model with the chosen rule. Read it with the model's usual loader.</summary>
     /// <remarks>The file omits the search, its scores and the held-out probabilities.</remarks>
+    /// <param name="destination">Writable stream for the model file. The stream stays open.</param>
+    /// <param name="limits">Limits on the saved file, or null for the defaults.</param>
     /// <exception cref="NotSupportedException">The classifier has no saved form or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null)
     {
