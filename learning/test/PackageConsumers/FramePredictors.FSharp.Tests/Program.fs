@@ -1,10 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with C# and explains a fitted
-// formula. The package checks also publish this program trimmed, with Native AOT and for the browser, and every form must
-// print the same lines. A calculated value is checked to a tolerance and printed with six decimals. A loaded predictor
-// must give the same bits as the original.
+// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with C#, fits a classifier and
+// explains a fitted formula. The package checks also publish this program trimmed, with Native AOT and for the browser,
+// and every form must print the same lines. A calculated value is checked to a tolerance and printed with six decimals.
+// A loaded predictor must give the same bits as the original.
 //
 // It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
 // trimmer and the Native AOT compiler both warn about it.
@@ -196,6 +196,110 @@ let unknown = newVisits [| nan |] [| " C " |]
 let row = reserved.Encoder.Transform unknown
 require (row[0, 1] = 0. && row[0, 2] = 1.) "The unknown site must use the reserved column."
 near "unknown site with a reserved key" (68. / 11.) (reserved.Predict(unknown)[0])
+
+let classifierPlan penalty =
+    Features
+        .Combine(
+            hours.ImputeMean().Standardize(),
+            site.Trim().Treatment(reference = "A", levels = [| "A"; "B" |], unknownLevel = "other")
+        )
+        .Then(Classifiers.Logistic(penalty, LabelRule(7., 2., threshold = 0.9), tolerance = 1e-13))
+
+let reload (save: Stream -> unit) =
+    use file = new MemoryStream()
+    save file
+    file.Position <- 0L
+    FittedFrameLogistic.Load file
+
+// The two visits mirror each other, so the penalty makes the difference between their log odds 2 ln 3. The hours carry
+// 4/5 of it and the site 1/5. The label 7 marks a missed visit.
+let missed = Col.Named<float>("missed")
+
+let twoVisits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 3.; 1. |], "hours"),
+        ReadOnlySeries.Create([| " B "; "A" |], "site"),
+        ReadOnlySeries.Create([| 7.; 2. |], "missed")
+    )
+
+let classifier = (classifierPlan (0.625 / log 3.)).Fit(twoVisits, missed)
+
+// The next visits have no outcome, and their columns are in another order. The mean fills the missing hours.
+let nextVisits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "B"; "A"; " C " |], "site"),
+        ReadOnlySeries.Create([| 3.; 1.; nan |], "hours")
+    )
+
+let chances = classifier.PredictProbabilities nextVisits
+near "chance to miss, site B, three hours" 0.75 chances[0]
+near "chance to miss, site A, one hour" 0.25 chances[1]
+near "chance to miss, unknown site, hours missing" (1. / (1. + 3. ** 0.2)) chances[2]
+let loadedClassifier = reload classifier.Save
+sameBits "the loaded classifier" chances (loadedClassifier.PredictProbabilities nextVisits)
+
+sameBits
+    "the log odds of the loaded classifier"
+    (classifier.PredictLogOdds nextVisits)
+    (loadedClassifier.PredictLogOdds nextVisits)
+
+rejects<ArgumentException> "a classifier without its site" "site" (fun () ->
+    loadedClassifier.PredictLabels(nextVisits.DropColumns site) |> ignore)
+
+// Three people made the same four visits. The last two visits have both outcomes, so their probability is 1/2. After
+// training on one person, the first two have 3/4 and 1/4. After two people, the first probability p solves
+// 8(1 - p) = ln(p / (1 - p)) / ln 3. The site says nothing about the outcome.
+let people = [| 0; 0; 0; 0; 1; 1; 1; 1; 2; 2; 2; 2 |]
+let threeTimes values = Array.replicate 3 values |> Array.concat
+
+let peopleVisits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create(threeTimes [| 3.; 1.; nan; nan |], "hours"),
+        ReadOnlySeries.Create(threeTimes [| "A"; "A"; "B"; "B" |], "site"),
+        ReadOnlySeries.Create(threeTimes [| 7.; 2.; 2.; 7. |], "missed"),
+        ReadOnlySeries.Create(people, "person")
+    )
+
+let person = Col.Named<int>("person")
+let plans = [ classifierPlan (1. / log 3.); classifierPlan 2. ]
+
+// A false alarm costs 4 and a miss costs 1, so it is best to flag only the first visit of each person and miss the last
+// one. Both penalties cost the same, so the first one wins.
+let search =
+    ThresholdSearch(ValidationScore.TotalCost(LabelRule(7., 2.), falsePositiveCost = 4., falseNegativeCost = 1.))
+
+let byPerson = Splits.GroupKFold(3, people, shuffle = false)
+
+let withoutOne (rows: int seq) =
+    let groups = rows |> Seq.map (fun row -> people[row]) |> Seq.toArray
+    Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit
+
+let nested =
+    FrameValidation.EvaluateThreshold(plans, peopleVisits, missed, byPerson, withoutOne, search, splitKey = person)
+
+match nested.Selections[0].LabelRule with
+| null -> failwith "The first fold has no rule."
+| first -> near "threshold chosen without the first person" 0.75 first.Threshold
+
+near "cost on held-out people" 3. nested.Outer.PooledScore
+let chosen = FrameValidation.SelectThreshold(plans, peopleVisits, missed, byPerson, search, splitKey = person)
+let cutoff = chosen.LabelRule.Threshold
+near "chosen threshold" (1. - log (cutoff / (1. - cutoff)) / (8. * log 3.)) cutoff
+
+// The saved selection holds the chosen rule. The plan's own threshold of 0.9 would flag nothing.
+let lastVisits = newVisits [| 3.; 1. |] [| "C"; "B" |]
+let loadedChoice = reload chosen.Save
+require (chosen.BestIndex = 0 && loadedChoice.LabelRule = chosen.LabelRule) "The loaded classifier has another rule."
+
+sameBits
+    "the loaded selection"
+    (chosen.ProbabilityModel.PredictProbabilities lastVisits)
+    (loadedChoice.PredictProbabilities lastVisits)
+
+sameBits "the decisions of the selection" [| 7.; 2. |] (chosen.PredictLabels lastVisits)
+sameBits "the decisions of the loaded selection" [| 7.; 2. |] (loadedChoice.PredictLabels lastVisits)
+sameBits "the decisions of the plan's own rule" [| 2.; 2. |] (chosen.ProbabilityModel.PredictLabels lastVisits)
+Console.WriteLine "classifier: the saved selection keeps its decisions"
 
 // The worked example in docs/shap-plan.md. Each expected mean averages the probabilities that R fitted.
 let reference =
