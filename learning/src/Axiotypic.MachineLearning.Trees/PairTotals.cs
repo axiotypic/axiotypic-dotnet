@@ -120,7 +120,9 @@ internal sealed class PairTotals
             _token.ThrowIfCancellationRequested();
             for (var first = 0; first < second; first++, index++)
             {
-                var value = _totals[index].DivideBy(count);
+                // Each cell gets half. Halving the terms instead could round small ones to zero. Twice the count fits in
+                // an int, because a model with pairs reads at least two nodes per reference row and an int limits those.
+                var value = _totals[index].DivideBy(2 * count);
                 table[first * _size + second] = CheckFinite(value, row, first, second);
                 table[second * _size + first] = value;
             }
@@ -158,17 +160,25 @@ internal sealed class PairTotals
             exponent += 32;
         }
 
-        // Each cell gets half. A change that needs one column from each row lowers the interaction.
+        // A change that needs one column from each row lowers the interaction.
         var above = queries > 0
-            ? Weigh(query.Queries, reference.Mixed, probability / queries / 2, exponent) : default;
+            ? new Change(query.Queries, reference.Mixed, probability / queries, exponent) : default;
         var below = references > 0
-            ? Weigh(reference.References, query.Mixed, probability / references / 2, exponent) : default;
+            ? new Change(reference.References, query.Mixed, probability / references, exponent) : default;
         foreach (var entry in _path.AsSpan(0, _count))
         {
             // A complement marks a column that takes its value from the reference.
             var other = entry < 0 ? ~entry : entry;
             var (first, second) = other < position ? (other, position) : (position, other);
-            _totals[PairCount(second) + first].Add(entry < 0 ? below : above);
+            ref var total = ref _totals[PairCount(second) + first];
+            if (entry < 0)
+            {
+                below.AddTo(ref total);
+            }
+            else
+            {
+                above.AddTo(ref total);
+            }
         }
 
         _additions += _count;
@@ -179,17 +189,41 @@ internal sealed class PairTotals
         }
     }
 
-    // The weight is at most one half, so even two opposite extremes have a finite weighted difference.
-    private static (double Center, double Remainder) Weigh(TreeShapWalk.Mean gain, TreeShapWalk.Mean loss,
-        double weight, int exponent)
-    {
-        var change = gain.Value - loss.Value;
-        change = double.IsFinite(change) ? change * weight : gain.Value * weight - loss.Value * weight;
-        var remainder = (gain.Remainder - loss.Remainder) * weight;
-        return exponent == 0 ? (change, remainder) : (Math.ScaleB(change, exponent), Math.ScaleB(remainder, exponent));
-    }
-
     // Branch means given that the two columns of a pair both come from the query, one from each row, or both from the
     // reference.
     private readonly record struct Means(TreeShapWalk.Mean Queries, TreeShapWalk.Mean Mixed, TreeShapWalk.Mean References);
+
+    // A weighted gain minus a weighted loss. The subtraction waits for the running total, which keeps what each addition
+    // rounds away. For example, 1e16 - 1 rounds to 1e16, and another branch can then cancel all but that 1. The total
+    // also has room for the difference between opposite extremes.
+    private readonly struct Change
+    {
+        private readonly double _gain;
+        private readonly double _loss;
+        private readonly double _rest;
+
+        internal Change(TreeShapWalk.Mean gain, TreeShapWalk.Mean loss, double weight, int exponent)
+        {
+            _gain = gain.Value * weight;
+            _loss = loss.Value * weight;
+            _rest = Math.FusedMultiplyAdd(gain.Value, weight, -_gain) - Math.FusedMultiplyAdd(loss.Value, weight, -_loss)
+                + (gain.Remainder - loss.Remainder) * weight;
+            if (exponent != 0)
+            {
+                _gain = Math.ScaleB(_gain, exponent);
+                _loss = Math.ScaleB(_loss, exponent);
+                _rest = Math.ScaleB(_rest, exponent);
+            }
+        }
+
+        internal void AddTo(ref CompensatedTotal total)
+        {
+            total.Add(_gain);
+            total.Add(-_loss);
+            if (_rest != 0)
+            {
+                total.Add(_rest);
+            }
+        }
+    }
 }

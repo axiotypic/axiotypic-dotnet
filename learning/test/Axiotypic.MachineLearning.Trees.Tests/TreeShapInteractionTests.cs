@@ -267,6 +267,52 @@ public sealed class TreeShapInteractionTests
     }
 
     [Fact]
+    public void LargeLeavesThatCancelKeepASmallInteractionForEitherOrderOfSplits()
+    {
+        // Input 0 adds 1 while input 1 is 0, and nothing once input 1 is 1. The interaction is -1, but 1e16 - 1 rounds
+        // to 1e16. Rows of the table do not show a lost interaction, because the diagonal absorbs it.
+        var x = Matrix(2, 0, 0, 0, 1, 1, 0, 1, 1, 0, 2, 1, 2);
+        var fitted = TreeRegressors.RegressionTree().Fit(x, [0, 1e16, 1, 1e16, -1e17, 1e17], cancellationToken: Token);
+        foreach (var model in new[] { fitted, Complete([0, 1], 0, 1e16, 1, 1e16), Complete([1, 0], 0, 1, 1e16, 1e16) })
+        {
+            var result = TreeShap.Interactions(model, Matrix(2, 0, 0), Matrix(2, 1, 1), cancellationToken: Token);
+            Assert.Equal([1, -0.5], result.GetValues(0, 0).ToArray());
+            Assert.Equal([-0.5, 1e16], result.GetValues(0, 1).ToArray());
+            Assert.Equal([new TreeShapPair(0, 1, 1)], result.RankPairs());
+        }
+
+        // While input 0 is 0, inputs 1 and 2 interact by 1e16 - 1. Once it is 1, they interact by -1e16. Each has a
+        // weight of 1/2, so the whole is -1/2.
+        var three = Complete([0, 1, 2], 0, 0, 1, 1e16, 0, 0, 1e16, 0);
+        Assert.Equal(-0.25, TreeShap.Interactions(three, Matrix(3, 0, 0, 0), Matrix(3, 1, 1, 1), cancellationToken: Token).Values[0, 1, 2]);
+
+        // Inputs 2 and 3 interact by 1e16 while inputs 0 and 1 are 0, and by -1e16 - 2 once both are 1. Each has a weight
+        // of 1/3, so the products round too.
+        var four = Complete([0, 1, 2, 3], 0, 0, 0, 1e16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1e16 - 2);
+        var last = TreeShap.Interactions(four, Matrix(4, 0, 0, 0, 0), Matrix(4, 1, 1, 1, 1), cancellationToken: Token).Values[0, 2, 3];
+        Assert.Equal(-1d / 3, last, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TheSmallestInteractionSurvivesHalvingAndAveraging(int root)
+    {
+        // Each of the two branches adds the smallest positive number to the interaction, so each half alone rounds to zero.
+        const double Smallest = double.Epsilon;
+        var equal = TreeShap.Interactions(Complete([root, 1 - root], Smallest, 0, 0, Smallest), Matrix(2, 0, 0), Matrix(2, 1, 1), cancellationToken: Token);
+        Assert.Equal([-Smallest, Smallest], equal.GetValues(0, 0).ToArray());
+        Assert.Equal([Smallest, -Smallest], equal.GetValues(0, 1).ToArray());
+        Assert.Equal([new TreeShapPair(0, 1, 2 * Smallest)], equal.RankPairs());
+
+        // The interactions for the two rows are twice the smallest number and zero.
+        var rows = TreeShap.Interactions(Chain(2, 0, 2 * Smallest), Matrix(2, 0, 0), Matrix(2, 1, 1, 0, 0), cancellationToken: Token);
+        Assert.Equal(Smallest, rows.Values[0, 0, 1]);
+        Assert.Equal(0, rows.Values[1, 0, 1]);
+        Assert.Equal([new TreeShapPair(0, 1, Smallest)], rows.RankPairs());
+    }
+
+    [Fact]
     public void ATinyPathProbabilityCanStillMultiplyALargeLeaf()
     {
         const int Half = 600;
@@ -309,6 +355,12 @@ public sealed class TreeShapInteractionTests
         var halves = TreeShap.Interactions(step, Matrix(2, 0, 0), Matrix(2, 1, 1), cancellationToken: Token);
         Assert.Equal([double.MinValue, double.MaxValue], halves.GetValues(0, 0).ToArray());
         Assert.Equal([double.MaxValue, 0], halves.GetValues(0, 1).ToArray());
+        Assert.Throws<OverflowException>(() => halves.RankPairs());
+        Assert.Throws<OverflowException>(() => halves.ToContent(new ContentOptions { MaxRows = 1 }));
+
+        // The mean over this row and one with no interaction is in range.
+        var mean = TreeShap.Interactions(step, Matrix(2, 0, 0), Matrix(2, 1, 1, 0, 0), cancellationToken: Token);
+        Assert.Equal([new TreeShapPair(0, 1, double.MaxValue)], mean.RankPairs());
 
         // Here the interaction is three times the largest number.
         var steep = new RegressionTreeModel(2,
@@ -442,6 +494,46 @@ public sealed class TreeShapInteractionTests
         Assert.Throws<ArgumentNullException>("options", () => result.ToContent(null!));
     }
 
+    [Fact]
+    public void AShortTableShowsTheStartOfTheRankingAndTakesLittleStorage()
+    {
+        const int Width = 300;
+        var random = new Philox(5);
+        var values = new double[2 * Width * Width];
+        for (var row = 0; row < 2; row++)
+        {
+            for (var i = 0; i < Width; i++)
+            {
+                for (var j = 0; j < i; j++)
+                {
+                    // Eight sizes for 44,850 pairs give many ties.
+                    values[(row * Width + i) * Width + j] = values[(row * Width + j) * Width + i] = (int)(random.NextDouble() * 8) - 4;
+                }
+            }
+        }
+
+        var result = new TreeShapInteractions(0, [0, 0], [.. Enumerable.Range(0, Width)], values, [0, 0], 1, 0);
+        var ranking = result.RankPairs();
+        Assert.Equal(Width * (Width - 1) / 2, ranking.Count);
+        var expected = Enumerable.Range(0, Width).SelectMany(i => Enumerable.Range(i + 1, Width - 1 - i)
+            .Select(j => new TreeShapPair(i, j, Math.Abs(values[i * Width + j]) + Math.Abs(values[(Width + i) * Width + j]))));
+        Assert.Equal(expected.OrderByDescending(pair => pair.MeanAbsolute), ranking);
+
+        foreach (var shown in new[] { 1, 7, 2000 })
+        {
+            var options = new ContentOptions { MaxRows = shown };
+            var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(options).Blocks));
+            Assert.Equal(ranking.Take(shown).Select(pair => $"{pair.First} {pair.Second}"), table.Rows.Select(cells => $"{cells[0]} {cells[1]}"));
+            Assert.Equal(new OmittedRows(shown, ranking.Count - shown), table.Omitted);
+        }
+
+        // A list of every pair needs at least 16 bytes for each, or 717,600 in all.
+        var one = new ContentOptions { MaxRows = 1 };
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        result.ToContent(one);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - start, 0, 100_000);
+    }
+
     // Lists every subset, as the definition does. The predictions come from the model and share no code with TreeShap.
     private static double CheckEveryCell(IRegressionModel model, Tensor<double> reference, Tensor<double> rows)
     {
@@ -520,6 +612,21 @@ public sealed class TreeShapInteractionTests
 
             return 1 / (players * choices);
         }
+    }
+
+    // Splits on the given inputs in turn, from the root down. With two, the predictions are for the values 00, 01, 10 and
+    // 11, where the first digit is the input at the root.
+    private static RegressionTreeModel Complete(int[] order, params double[] predictions)
+    {
+        var first = predictions.Length - 1;
+        var nodes = new TreeNode[2 * predictions.Length - 1];
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            nodes[i] = i < first ? new TreeNode(2, 0, 2 * i + 1, order[BitOperations.Log2((uint)i + 1)], 0.5)
+                : new TreeNode(1, predictions[i - first]);
+        }
+
+        return new RegressionTreeModel(order.Length, nodes);
     }
 
     // Every split has the constant leaf on the left. The last leaf needs every input.

@@ -92,47 +92,23 @@ public sealed class TreeShapInteractions : IContentSource
     /// the model uses the two inputs together. It does not show that either one causes the outcome.
     /// <para>Each call calculates the ranking again.</para>
     /// </remarks>
-    public IReadOnlyList<TreeShapPair> RankPairs()
-    {
-        var size = _inputs.Length;
-        var totals = new CompensatedTotal[PairTotals.PairCount(size)];
-        for (var row = 0; row < _predictions.Length; row++)
-        {
-            var index = 0;
-            for (var first = 0; first < size; first++)
-            {
-                foreach (var cell in GetValues(row, first)[(first + 1)..])
-                {
-                    totals[index++].Add(Math.Abs(cell));
-                }
-            }
-        }
-
-        var pairs = new TreeShapPair[totals.Length];
-        var next = 0;
-        for (var first = 0; first < size; first++)
-        {
-            for (var second = first + 1; second < size; second++, next++)
-            {
-                pairs[next] = new TreeShapPair(_inputs[first], _inputs[second], 2 * totals[next].DivideBy(_predictions.Length));
-            }
-        }
-
+    /// <exception cref="OverflowException">A mean is outside the double range.</exception>
+    public IReadOnlyList<TreeShapPair> RankPairs() =>
         // This sort is stable, so ties keep their order.
-        return [.. pairs.OrderByDescending(pair => pair.MeanAbsolute)];
-    }
+        [.. MeasurePairs().OrderByDescending(pair => pair.MeanAbsolute)];
 
     /// <summary>Shows the ranking from <see cref="RankPairs"/> as a table.</summary>
     /// <param name="options">Number formatting and display limits for the table.</param>
     /// <returns>A table of feature columns and mean absolute interactions, with the number of explained rows.</returns>
     /// <remarks>Column numbers are zero-based. <see cref="ContentOptions.MaxRows"/> limits how many pairs appear.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="OverflowException">A mean is outside the double range.</exception>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var pairs = RankPairs();
-        var shown = Math.Min(pairs.Count, options.MaxRows ?? pairs.Count);
-        var table = TableBlock.Create(options, pairs.Take(shown),
+        var count = PairTotals.PairCount(_inputs.Length);
+        var shown = Math.Min(count, options.MaxRows ?? count);
+        var table = TableBlock.Create(options, shown < count ? RankLargest(shown) : RankPairs(),
             new("Input", pair => pair.First),
             new("Other input", pair => pair.Second),
             new("Mean absolute interaction", pair => pair.MeanAbsolute));
@@ -144,11 +120,77 @@ public sealed class TreeShapInteractions : IContentSource
                 options.Text($"Tree SHAP interactions for {rows} {(rows == 1 ? "row" : "rows")}. "
                     + $"Each number adds the two equal cells for a pair."),
             ],
-            Omitted = shown < pairs.Count ? new OmittedRows(shown, pairs.Count - shown) : null,
+            Omitted = shown < count ? new OmittedRows(shown, count - shown) : null,
         });
     }
 
     /// <summary>Formats the ranking from <see cref="ToContent"/> with the invariant culture and default limits.</summary>
     /// <returns>A plain text table of mean absolute interactions, largest first.</returns>
+    /// <exception cref="OverflowException">A mean is outside the double range.</exception>
     public override string ToString() => TextContentWriter.Render(this);
+
+    // Gives the start of the ranking without a list of every pair.
+    private TreeShapPair[] RankLargest(int count)
+    {
+        // The first to leave the queue is the smallest, and the last in order among ties.
+        var largest = new PriorityQueue<TreeShapPair, (double Mean, int Order)>(count);
+        var order = 0;
+        foreach (var pair in MeasurePairs())
+        {
+            var priority = (pair.MeanAbsolute, order--);
+            if (largest.Count < count)
+            {
+                largest.Enqueue(pair, priority);
+            }
+            else
+            {
+                largest.EnqueueDequeue(pair, priority);
+            }
+        }
+
+        var ranked = new TreeShapPair[count];
+        while (count > 0)
+        {
+            ranked[--count] = largest.Dequeue();
+        }
+
+        return ranked;
+    }
+
+    // Goes through the pairs in the order of the inputs and stores totals for one input at a time.
+    private IEnumerable<TreeShapPair> MeasurePairs()
+    {
+        var totals = new CompensatedTotal[_inputs.Length];
+        for (var first = 0; first < _inputs.Length; first++)
+        {
+            totals.AsSpan().Clear();
+            for (var row = 0; row < _predictions.Length; row++)
+            {
+                var cells = GetValues(row, first);
+                for (var second = first + 1; second < cells.Length; second++)
+                {
+                    // Doubling a cell is exact and doubling the mean might not be, because the mean of small cells can
+                    // round to zero. The total has room for two cells that are too large to double.
+                    var size = Math.Abs(cells[second]);
+                    ref var total = ref totals[second];
+                    if (size <= double.MaxValue / 2)
+                    {
+                        total.Add(2 * size);
+                    }
+                    else
+                    {
+                        total.Add(size);
+                        total.Add(size);
+                    }
+                }
+            }
+
+            for (var second = first + 1; second < _inputs.Length; second++)
+            {
+                var mean = totals[second].DivideBy(_predictions.Length);
+                yield return double.IsFinite(mean) ? new TreeShapPair(_inputs[first], _inputs[second], mean)
+                    : throw new OverflowException($"Mean interaction outside the double range for inputs {_inputs[first]} and {_inputs[second]}.");
+            }
+        }
+    }
 }
