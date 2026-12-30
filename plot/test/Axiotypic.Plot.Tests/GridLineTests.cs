@@ -30,24 +30,27 @@ public class GridLineTests
     [MemberData(nameof(Panels))]
     public void EachLineContinuesATickAcrossThePlotArea(string name, int columns, int rows)
     {
-        // On a small page the automatic ticks are at 1, 2 and 3 across and at 2, 3 and 4 up.
+        // On a small page the automatic ticks of both axes are at 0, 5 and 10.
         var layout = Layout(Figure.Single(Example(name)), name == "sparse automatic" ? new(90, 60) : new(1200, 800));
         var area = layout.Panels[0].PlotArea;
         var (vertical, horizontal) = Ticks(layout);
         var lines = Lines(layout);
 
-        Assert.Equal((columns, rows), (lines.Count(line => line[0].X == line[1].X), lines.Count(line => line[0].Y == line[1].Y)));
+        // Each tick has one line. An axis without lines can still have ticks.
+        var across = lines.Where(line => line[0].X == line[1].X).Select(line => line[0].X).Order().ToArray();
+        var up = lines.Where(line => line[0].Y == line[1].Y).Select(line => line[0].Y).Order().ToArray();
+        Assert.Equal((columns, rows), (across.Length, up.Length));
         Assert.Equal(columns + rows, lines.Length);
+        Assert.Equal(columns == 0 ? [] : vertical.Order(), across);
+        Assert.Equal(rows == 0 ? [] : horizontal.Order(), up);
         foreach (var line in lines)
         {
             if (line[0].X == line[1].X)
             {
-                Assert.Contains(line[0].X, vertical);
                 FixedTextLayout.CheckSegment(line, new(line[0].X, area.Y), new(line[0].X, area.Bottom));
             }
             else
             {
-                Assert.Contains(line[0].Y, horizontal);
                 FixedTextLayout.CheckSegment(line, new(area.X, line[0].Y), new(area.Right, line[0].Y));
             }
         }
@@ -164,6 +167,7 @@ public class GridLineTests
         var marks = Read(lined).Root!.Elements().Where(element => element.Name.LocalName is "path" or "g").ToArray();
         var grid = Array.FindIndex(marks, IsGrid);
         Assert.Equal(1, grid);
+        Assert.Equal((ink, "0.165", "1"), Look(marks[grid].Elements().Single()));
         Assert.Equal((ink, null, "1"), Look(marks[grid + 1]));
         Assert.Equal((ink, "0.502", "2"), Look(marks[grid + 2]));
 
