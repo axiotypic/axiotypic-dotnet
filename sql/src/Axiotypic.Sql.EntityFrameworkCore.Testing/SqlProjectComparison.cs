@@ -18,7 +18,8 @@ namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 /// Default values, computed expressions, indexes, unique constraints, collations and triggers are not compared either.
 /// The DACPAC must contain one <c>model.xml</c> of at most 256 MiB uncompressed without a document type declaration.
 /// A check constraint may have up to 128 nested groups of parentheses. The reader rejects duplicate primary keys,
-/// unknown delete actions and invalid Boolean flags for case sensitivity, nullability, identity and maximum length.
+/// empty or repeated key columns, incomplete foreign key pairs, unknown delete actions and invalid Boolean flags
+/// for case sensitivity, nullability, identity and maximum length.
 /// </remarks>
 /// <example>
 /// <code>

@@ -84,24 +84,13 @@ internal sealed class SqlProjectSchema
                             throw new InvalidDataException("The DACPAC's model.xml declares two primary keys for one table.");
                         }
 
-                        keyed.PrimaryKey = [.. RelatedElements(element, "ColumnSpecifications")
-                            .Select(specification => ColumnName(Single(References(specification, "Column"), "Column reference")))];
+                        keyed.PrimaryKey = KeyColumns(RelatedElements(element, "ColumnSpecifications")
+                            .Select(specification => Single(References(specification, "Column"), "Column reference")), names);
                     }
 
                     break;
                 case "SqlForeignKeyConstraint":
-                    DefiningTable(element, tables, declared)?.ForeignKeys.Add(new(
-                        [.. References(element, "Columns").Select(ColumnName)],
-                        ObjectKey(Single(References(element, "ForeignTable"), "ForeignTable reference")),
-                        [.. References(element, "ForeignColumns").Select(ColumnName)],
-                        IntProperty(element, "OnDeleteAction") switch
-                        {
-                            null or 0 => ReferentialAction.NoAction,
-                            1 => ReferentialAction.Cascade,
-                            2 => ReferentialAction.SetNull,
-                            3 => ReferentialAction.SetDefault,
-                            _ => throw new InvalidDataException("The DACPAC's model.xml has an unknown OnDeleteAction."),
-                        }));
+                    DefiningTable(element, tables, declared)?.ForeignKeys.Add(ReadForeignKey(element, names));
                     break;
                 case "SqlDefaultConstraint":
                     DefiningTable(element, tables, declared)?.Update(
@@ -122,6 +111,38 @@ internal sealed class SqlProjectSchema
         }
 
         return new(tables.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), names), names);
+    }
+
+    private static SqlForeignKeySchema ReadForeignKey(XElement element, StringComparer names)
+    {
+        var columns = KeyColumns(References(element, "Columns"), names);
+        var principalColumns = KeyColumns(References(element, "ForeignColumns"), names);
+        if (columns.Count != principalColumns.Count)
+        {
+            throw new InvalidDataException("A foreign key in model.xml must name a referenced column for each dependent column.");
+        }
+
+        var principal = ObjectKey(Single(References(element, "ForeignTable"), "ForeignTable reference"));
+        var action = IntProperty(element, "OnDeleteAction") switch
+        {
+            null or 0 => ReferentialAction.NoAction,
+            1 => ReferentialAction.Cascade,
+            2 => ReferentialAction.SetNull,
+            3 => ReferentialAction.SetDefault,
+            _ => throw new InvalidDataException("The DACPAC's model.xml has an unknown OnDeleteAction."),
+        };
+        return new SqlForeignKeySchema(columns, principal, principalColumns, action);
+    }
+
+    private static List<string> KeyColumns(IEnumerable<string> references, StringComparer names)
+    {
+        var columns = references.Select(ColumnName).ToList();
+        if (columns.Count == 0 || (columns.Count > 1 && columns.Distinct(names).Count() != columns.Count))
+        {
+            throw new InvalidDataException("A key in model.xml must name at least one column and cannot repeat a column.");
+        }
+
+        return columns;
     }
 
     private static T Single<T>(IEnumerable<T> values, string description)

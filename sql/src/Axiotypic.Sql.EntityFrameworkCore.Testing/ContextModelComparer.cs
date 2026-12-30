@@ -273,9 +273,7 @@ internal static class ContextModelComparer
             }
             else
             {
-                var sqlColumns = sqlKey.Columns.ToList();
-                var referenced = columns.Select(column => sqlKey.PrincipalColumns.ElementAtOrDefault(
-                    sqlColumns.FindIndex(sqlColumn => names.Equals(sqlColumn, column))) ?? "?");
+                var referenced = columns.Select(column => ReferencedColumn(sqlKey, column, names)!);
                 differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
                     $"EF references {principal}({Join(foreignKey.PrincipalColumns.Select(column => column.Name))}), "
                     + $"SQL references {sqlKey.PrincipalTable}({Join(referenced)})"));
@@ -296,12 +294,37 @@ internal static class ContextModelComparer
     private static string ForeignKeyName(string table, IEnumerable<string> columns, string principal) => $"{table}({Join(columns)}) -> {principal}";
 
     // Whether each dependent column references the same principal column. The order of the pairs means nothing.
-    private static bool SamePairs(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>
-        sqlKey.Columns.Count == foreignKey.Columns.Count
-        && sqlKey.PrincipalColumns.Count == sqlKey.Columns.Count
-        && foreignKey.Columns.Zip(foreignKey.PrincipalColumns).All(pair =>
-            sqlKey.Columns.Zip(sqlKey.PrincipalColumns).Any(sqlPair =>
-                names.Equals(sqlPair.First, pair.First.Name) && names.Equals(sqlPair.Second, pair.Second.Name)));
+    private static bool SamePairs(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names)
+    {
+        if (sqlKey.Columns.Count != foreignKey.Columns.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < foreignKey.Columns.Count; index++)
+        {
+            var referenced = ReferencedColumn(sqlKey, foreignKey.Columns[index].Name, names);
+            if (!names.Equals(referenced, foreignKey.PrincipalColumns[index].Name))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string? ReferencedColumn(SqlForeignKeySchema key, string column, StringComparer names)
+    {
+        for (var index = 0; index < key.Columns.Count; index++)
+        {
+            if (names.Equals(key.Columns[index], column))
+            {
+                return key.PrincipalColumns[index];
+            }
+        }
+
+        return null;
+    }
 
     // A relationship declared with ExcludeForeignKeyFromMigrations() deliberately has no constraint.
     private static bool IsExcludedFromMigrations(IForeignKeyConstraint foreignKey)
