@@ -13,7 +13,7 @@ public static partial class Validation
         var scoring = new Scoring(scores, classifier: true);
         scoring.CheckRows(targets.Length);
         var run = FitOptions.Resolve(options);
-        var encoded = scoring.EncodeTraining(rule, targets);
+        var encoded = EncodeFrameLabels(scores, rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFrameFolds(rule, encoded, assignments, split, scoring.FitWeights);
         RejectFrameFitWeights(scoring);
@@ -23,12 +23,12 @@ public static partial class Validation
     }
 
     internal static RepeatedValidationResult<TModel> RunRepeatedFrameClassifier<TModel>(ValidationScores scores,
-        LabelRule rule, double[] targets, SplitSequence split, FitOptions? options, FoldFit<TModel> fit,
-        CancellationToken cancellationToken)
+        LabelRule rule, double[] targets, SplitSequence split, FitOptions? options,
+        Func<int?, FoldFit<TModel>> fitForRepetition, CancellationToken cancellationToken)
     {
         var scoring = new Scoring(scores, classifier: true);
         scoring.CheckRows(targets.Length);
-        var encoded = scoring.EncodeTraining(rule, targets);
+        var encoded = EncodeFrameLabels(scores, rule, targets);
         var run = FitOptions.Resolve(options);
         var validation = new RepeatedRun(scoring, encoded, split, run, rule, nameof(split), cancellationToken);
 
@@ -51,7 +51,32 @@ public static partial class Validation
 
         RejectFrameFitWeights(scoring);
         validation.Begin();
-        return validation.Run(fit);
+        var history = new PredictionHistory(targets.Length);
+        var repetitions = new ValidationRepetition<TModel>[split.Repetitions];
+        for (var repetition = 0; repetition < repetitions.Length; repetition++)
+        {
+            var (seed, rows) = validation.Draw(repetition);
+            repetitions[repetition] = RunRepetition(repetition, rows, encoded, scoring, run with { Seed = seed },
+                fitForRepetition(repetition), history, plan: null, search: null, selections: null, cancellationToken);
+        }
+
+        return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions, history.Counts);
+    }
+
+    // Reject an unknown label at its source row. Only the split checks know where a class is missing.
+    private static double[] EncodeFrameLabels(ValidationScores scores, LabelRule rule, double[] data)
+    {
+        foreach (var score in scores.All)
+        {
+            if (score.DecisionRule is { } decision &&
+                (rule.PositiveLabel != decision.PositiveLabel || rule.NegativeLabel != decision.NegativeLabel))
+            {
+                throw new ArgumentException($"The labels for '{score.Name}' must match the classifier's labels.",
+                    nameof(scores));
+            }
+        }
+
+        return rule.EncodeTargets<double>(data, nameof(data));
     }
 
     private static void CheckFrameFolds(LabelRule rule, double[] encoded, int[] assignments, ValidationSplit split,

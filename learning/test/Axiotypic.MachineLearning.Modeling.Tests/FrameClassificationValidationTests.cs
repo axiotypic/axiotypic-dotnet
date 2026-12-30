@@ -134,6 +134,11 @@ public sealed class FrameClassificationValidationTests
         Assert.Contains("Fold 0", error.Message, StringComparison.Ordinal);
         Assert.Contains("site", error.Message, StringComparison.Ordinal);
         Assert.Contains("row 4", error.Message, StringComparison.Ordinal);
+        var repeated = Assert.Throws<InvalidOperationException>(() => FrameValidation.CrossValidateRepeated(
+            scores, Plan(), first, Outcome, Splits.Repeat(split, 2), s_options, cancellationToken: Token));
+        Assert.Contains("repetition 0, split 0", repeated.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("predicting", repeated.Message, StringComparison.Ordinal);
+        Assert.Contains("row 4", repeated.InnerException!.Message, StringComparison.Ordinal);
 
         FittedFrameLogistic Check(ReadOnlyDataFrame frame)
         {
@@ -220,6 +225,73 @@ public sealed class FrameClassificationValidationTests
         double[] pooled = [(manual[1] + manual[2]) / 2, manual[3], manual[0]];
         Assert.Equal(Metrics.BrierScore([s_labels[2], s_labels[9], s_labels[11]], pooled), run.PooledScore, 1e-14);
         Assert.Equal(3, run.Metrics[0].PooledScore.SampleCount);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void AFailedFitIdentifiesTheRepetitionAndSplit(int workers)
+    {
+        // Only the second draw holds out all four observed values together.
+        var hours = Enumerable.Repeat(double.NaN, 8).Concat([1d, 2, 3, 4]).ToArray();
+        ReadOnlyDataFrame data =
+        [
+            ReadOnlySeries.Create(hours, "hours"),
+            ReadOnlySeries.Create([0d, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], "outcome"),
+        ];
+        var plan = Features.Combine(Hours.ImputeMean()).Then(Classifiers.Logistic(1));
+        var split = Splits.GroupKFold(3, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+        var scores = new ValidationScores(ValidationScore.BrierScore);
+        var options = s_options with { MaxDegreeOfParallelism = workers };
+        var error = Assert.Throws<InvalidOperationException>(() => FrameValidation.CrossValidateRepeated(
+            scores, plan, data, Outcome, Splits.Repeat(split, 2), options, cancellationToken: Token));
+        Assert.Contains("repetition 1, split 1", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("training", error.Message, StringComparison.Ordinal);
+        Assert.Contains("hours", error.InnerException!.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(7, 9)]
+    [InlineData(9, 7)]
+    public void AClassMissingFromTheWholeFrameIsReportedAtTheFirstTrainingFold(double present, double missing)
+    {
+        ReadOnlyDataFrame data =
+        [
+            ReadOnlySeries.Create([0d, 1, 2, 3], "hours"),
+            ReadOnlySeries.Create([present, present, present, present], "outcome"),
+        ];
+        var plan = Features.Combine(Hours.ImputeMean()).Then(Classifiers.Logistic(1, new LabelRule(9, 7)));
+        var progress = new ValidationProgress();
+        var scores = new ValidationScores(ValidationScore.BrierScore) { Progress = progress };
+        var split = Splits.FromAssignments([0, 0, 1, 1]);
+        var single = Assert.Throws<ArgumentException>("split", () => FrameValidation.CrossValidate(
+            scores, plan, data, Outcome, split, s_options, cancellationToken: Token));
+        var repeated = Assert.Throws<ArgumentException>("split", () => FrameValidation.CrossValidateRepeated(
+            scores, plan, data, Outcome, Splits.Repeat(split, 2), s_options, cancellationToken: Token));
+        Assert.Contains("fold 0", single.Message, StringComparison.Ordinal);
+        Assert.Contains($"class {missing}", single.Message, StringComparison.Ordinal);
+        Assert.Contains("repetition 0, fold 0", repeated.Message, StringComparison.Ordinal);
+        Assert.Contains($"class {missing}", repeated.Message, StringComparison.Ordinal);
+        Assert.Equal(0, progress.Read().FoldCount);
+    }
+
+    [Fact]
+    public void AnUnknownLabelIdentifiesTheFrameAndSourceRow()
+    {
+        ReadOnlyDataFrame data =
+        [
+            ReadOnlySeries.Create([0d, 1, 2, 3], "hours"),
+            ReadOnlySeries.Create([7d, 9, 8, 9], "outcome"),
+        ];
+        var plan = Features.Combine(Hours.ImputeMean()).Then(Classifiers.Logistic(1, new LabelRule(9, 7)));
+        var scores = new ValidationScores(ValidationScore.BrierScore);
+        var split = Splits.FromAssignments([0, 0, 1, 1]);
+        var single = Assert.Throws<ArgumentException>("data", () => FrameValidation.CrossValidate(
+            scores, plan, data, Outcome, split, s_options, cancellationToken: Token));
+        var repeated = Assert.Throws<ArgumentException>("data", () => FrameValidation.CrossValidateRepeated(
+            scores, plan, data, Outcome, Splits.Repeat(split, 2), s_options, cancellationToken: Token));
+        Assert.Contains("row 2", single.Message, StringComparison.Ordinal);
+        Assert.Contains("row 2", repeated.Message, StringComparison.Ordinal);
     }
 
     [Fact]

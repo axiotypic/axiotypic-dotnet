@@ -53,7 +53,14 @@ let HeldOutVisitsMatchTheFitOnTheOtherPerson () =
 
     let options = FitOptions(Seed = 1729UL, MaxDegreeOfParallelism = 2)
     let repeated =
-        FrameValidation.CrossValidateRepeated(weighted, plan, visits, outcome, Splits.Repeat(split, 2), options)
+        FrameValidation.CrossValidateRepeated(
+            scores = weighted,
+            classifier = plan,
+            data = visits,
+            target = outcome,
+            split = Splits.Repeat(split, 2),
+            options = options
+        )
     Assert.Equal<int>([| 2; 2; 2; 2 |], repeated.TestCounts)
 
     for prediction in repeated.Predictions do
@@ -77,6 +84,18 @@ let AnUnannotatedRidgePlanStillResolvesToTheOriginalOverloads () =
     let split = Splits.FromAssignments([| -1; -1; -1; 0 |])
     let metric = RegressionMetric(fun y p -> Metrics.RootMeanSquaredError(y, p))
     let validate regressor = FrameValidation.CrossValidate(regressor, visits, outcome, split, metric)
-    let repeat regressor = FrameValidation.CrossValidateRepeated(regressor, visits, outcome, Splits.Repeat(split, 2))
+    let draws = Splits.Repeat(split, 2)
+    let repeat regressor = FrameValidation.CrossValidateRepeated(regressor, visits, outcome, draws)
+    let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+    let repeatNamed regressor =
+        FrameValidation.CrossValidateRepeated(
+            plan = regressor,
+            data = visits,
+            target = outcome,
+            split = draws,
+            scores = measures
+        )
     let ridge = Features.Combine(hours.ImputeMean()).Then(Regressors.Ridge 1.)
-    Assert.Equal((validate ridge).PooledScore, (repeat ridge).MeanPooledScore)
+    let expected = (validate ridge).PooledScore
+    Assert.Equal(expected, (repeat ridge).MeanPooledScore)
+    Assert.Equal(expected, (repeatNamed ridge).MeanPooledScore)
