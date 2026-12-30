@@ -130,6 +130,56 @@ public class LargeStringTests
         Reject(encoded, "Invalid");
     }
 
+    [Theory]
+    [InlineData(new long[] { 0, 3 }, "Invalid UTF-8 offsets")]
+    [InlineData(new long[] { -1, 1 }, "Invalid UTF-8 offsets")]
+    [InlineData(new long[] { 0 }, "Missing UTF-8 offsets")]
+    public void CategoryLevelsWithOffsetsThatDoNotFitAreRejected(long[] offsets, string message)
+    {
+        ArgumentNullException.ThrowIfNull(offsets);
+        using var large = Text<long>("ab"u8, offsets, 1);
+        using var small = Text<int>("ab"u8, [.. offsets.Select(offset => (int)offset)], 1);
+        Check(large);
+        Check(small);
+
+        void Check(IArrowArray levels)
+        {
+            using var codes = new Int32Array.Builder().Append(0).Build();
+            using var encoded = new DictionaryArray(new DictionaryType(Int32Type.Default, levels.Data.DataType, false), codes, levels);
+            Reject(encoded, message);
+        }
+    }
+
+    [Fact]
+    public void TheStartOfASliceCountsWhenTheOffsetsAreChecked()
+    {
+        // The two offsets are enough for one row, but this row is the second.
+        using var large = Text<long>("ab"u8, [0, 1], 1, start: 1);
+        using var small = Text<int>("ab"u8, [0, 1], 1, start: 1);
+        Reject(large, "Missing UTF-8 offsets");
+        Reject(small, "Missing UTF-8 offsets");
+    }
+
+    [Fact]
+    public void NoRowsNeedNoOffsets()
+    {
+        using var large = Text<long>([], [], 0);
+        using var small = Text<int>([], [], 0);
+        foreach (var array in new[] { large, small })
+        {
+            using var batch = Batch(array);
+            Assert.Empty(ArrowFrame.FromRecordBatch(batch).Column<NaValue<string>>("text"));
+        }
+    }
+
+    [Fact]
+    public void LargeBinaryIsNotText()
+    {
+        using var array = new LargeBinaryArray(LargeBinaryType.Default, 1, new ArrowBuffer.Builder<long>().Append(0).Append(1).Build(),
+            new ArrowBuffer(new byte[1]), ArrowBuffer.Empty);
+        Reject(array, "Unsupported Arrow type LargeBinary");
+    }
+
     [Fact]
     public void AGapNeedsANullableField()
     {
@@ -172,18 +222,20 @@ public class LargeStringTests
     private static RecordBatch Batch(IArrowArray array) =>
         new(new Schema([new Field("text", array.Data.DataType, true)], null), [array], array.Length);
 
-    private static IArrowArray Text<T>(ReadOnlySpan<byte> bytes, T[] offsets, int length, int nulls = 0)
+    private static IArrowArray Text<T>(ReadOnlySpan<byte> bytes, T[] offsets, int length, int nulls = 0, int start = 0)
         where T : struct
     {
         // A gap needs a bitmap with no bit set.
         var validity = nulls == 0 ? ArrowBuffer.Empty : new ArrowBuffer(new byte[1]);
-        // The builder pads its buffer with zeros, which would hide an offset that is missing.
-        int width = typeof(T) == typeof(long) ? sizeof(long) : sizeof(int);
-        var starts = new ArrowBuffer(new ArrowBuffer.Builder<T>().AppendRange(offsets).Build().Memory[..(offsets.Length * width)]);
+        // Arrow's own builder pads its buffer with zeros, which would hide an offset that is missing. It also frees its
+        // memory with the buffer, so a slice of that memory must not outlive it.
+        var starts = new ArrowBuffer(offsets.SelectMany(offset => offset is long wide
+            ? BitConverter.GetBytes(wide)
+            : BitConverter.GetBytes((int)(object)offset)).ToArray());
         var text = new ArrowBuffer(bytes.ToArray());
         return typeof(T) == typeof(long)
-            ? new LargeStringArray(length, starts, text, validity, nulls)
-            : new StringArray(length, starts, text, validity, nulls);
+            ? new LargeStringArray(length, starts, text, validity, nulls, start)
+            : new StringArray(length, starts, text, validity, nulls, start);
     }
 
     private static FileStream Open(string name) => File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));

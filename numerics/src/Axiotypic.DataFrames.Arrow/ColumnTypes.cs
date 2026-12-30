@@ -40,9 +40,9 @@ internal static class ColumnTypes
         Value<DateTime>(ArrowTypeId.Timestamp, TemporalValues.ReadTime, TemporalValues.Times);
     }
 
-    private static string ReadText(IArrowArray array, int index) => array is LargeStringArray large
-        ? large.GetString(index, ArrowFrame.Utf8)
-        : ((StringArray)array).GetString(index, ArrowFrame.Utf8);
+    private static string ReadText(IArrowArray array, int index) => array is StringArray text
+        ? text.GetString(index, ArrowFrame.Utf8)
+        : ((LargeStringArray)array).GetString(index, ArrowFrame.Utf8);
 
     private static void Integer<T>(ArrowTypeId id, Func<ValueWriter<T>> writer, Func<IArrowArray, int, T>? read = null)
         where T : struct, IBinaryInteger<T>, IMinMaxValue<T>

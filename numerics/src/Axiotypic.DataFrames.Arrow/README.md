@@ -88,6 +88,14 @@ plain floating-point and string columns.
 | DateTime64 | UTC timestamp in milliseconds | The adapter keeps the series type in field metadata. |
 | Categories | Dictionary | Text levels can be `string` or `large_string`. The levels, including unused levels, and the ordered flag must stay the same across batches. Custom comparisons, null levels and duplicate levels are unsupported. |
 
+**Set the type of whole-number IDs in pandas.** By default, pandas stores a column with gaps as `float64`. The file then
+already holds 9007199254740992 in place of 9007199254740993, and `ArrowFrame` cannot tell. Choose `Int64` when you make
+the column, because a later conversion does not bring the number back:
+
+```python
+ids = pd.array([9007199254740993, None], dtype="Int64")  # ReadFile gives 9007199254740993 and NA
+```
+
 For timestamps from other tools, a zone gives a `DateTimeOffset` and no zone gives an unspecified `DateTime`.
 Seconds, milliseconds, microseconds and nanoseconds must fit whole 100 ns ticks in the .NET date range. The writer
 uses microseconds unless a value needs nanoseconds. In that case every value must fit a signed 64-bit nanosecond count
