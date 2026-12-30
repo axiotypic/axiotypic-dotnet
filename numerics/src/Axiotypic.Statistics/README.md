@@ -1501,6 +1501,7 @@ counts. A large index suggests overdispersion. With all counts zero, the index, 
 | `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
+| [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
@@ -1541,6 +1542,51 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+### Compare several samples by rank
+
+`KruskalWallisTest.IndependentSamples` ranks the values of two or more independent samples together and compares the mean
+ranks. It uses only the order of the values, so one extreme value has little influence.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [27, 31, 29, 35, 30];
+double[] second = [33, 38, 36, 40, 35, 41];
+double[] third = [25, 28, 24, 30, 26];
+
+var ranks = KruskalWallisTest.IndependentSamples([first, second, third]);
+var h = ranks.Statistic;                 // 11.27
+var degrees = ranks.DegreesOfFreedom;    // 2
+var chance = ranks.PValue;               // 0.0036
+var smallest = ranks.SmallestSampleSize; // 5
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let first = [| 27.; 31.; 29.; 35.; 30. |]
+let second = [| 33.; 38.; 36.; 40.; 35.; 41. |]
+let third = [| 25.; 28.; 24.; 30.; 26. |]
+
+let ranks = KruskalWallisTest.IndependentSamples [| first; second; third |]
+let h = ranks.Statistic   // 11.27
+let chance = ranks.PValue // 0.0036
+```
+
+- **What a small p-value means.** Values in at least one population tend to be larger than in another. The test does not
+  say which, so it does not replace a comparison of each pair.
+- **Medians.** The test compares medians only if the distributions have the same shape and spread. If one is wider or
+  leans to one side, the test can reject although the medians are equal.
+- **Ties.** Equal values get their mean rank, and the statistic allows for them. If all values are equal, the statistic
+  and the p-value are NaN.
+- **Small samples.** The p-value comes from a chi-squared approximation, so check `SmallestSampleSize`. A common rule is
+  that every sample should have at least five values. For the samples [1, 2], [3, 4] and [5, 6], the approximation gives
+  0.102. Only 6 of the 90 ways to share out the six ranks give a statistic as large, so the exact p-value is 0.067.
+- **Input.** Pass a list of arrays or of series, which can differ in length. An empty sample, or a missing or infinite
+  value, throws `NumericsArgumentException`.
+
+Do not use it for repeated measurements of the same subjects, because it treats every value as independent.
 
 ## Power and sample size
 
