@@ -105,6 +105,7 @@ else
     declared.Record(".NET frame", Describe(CreateFrame(fixture.Rows)));
     declared.Attempt("Import with declared levels and labels",
         () => ReadDuckDb(Path.Combine(root, "fixture.net.duckdb.pyarrow", "2.parquet"), declareLevels: true), Describe);
+    ReadPandasFile();
     ReadReserved<int>("int32", Col.Named<NaInt<long>>("n").Import().ConvertFrom<int>(value => value));
     ReadReserved<long>("int64", Col.Named<NaInt<Int128>>("n").Import().ConvertFrom<long>(value => (Int128)value));
 }
@@ -340,6 +341,26 @@ void ReadReserved<T>(string kind, IFrameField wider) where T : struct, System.Nu
             results.Add(new { route, attempt, rejected = exception.Message });
         }
     }
+}
+
+// pandas 3 writes text as large_string by default.
+void ReadPandasFile()
+{
+    var results = new List<object>();
+    foreach (var (attempt, file) in new[] { ("its own schema", "own.arrow"), ("a schema with string", "string.arrow") })
+    {
+        try
+        {
+            var site = (ReadOnlySeries<NaValue<string>>)ReadArrow(Path.Combine(root, "pandas_file", file))[0];
+            results.Add(new { attempt, values = site.Select(value => value.HasValue ? value.Value : "NA") });
+        }
+        catch (InvalidDataException exception)
+        {
+            results.Add(new { attempt, rejected = exception.Message });
+        }
+    }
+
+    File.WriteAllText(Path.Combine(root, "pandas_file", "results.json"), JsonSerializer.Serialize(results, json));
 }
 
 static string ScriptDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;

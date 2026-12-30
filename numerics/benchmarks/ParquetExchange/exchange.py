@@ -6,6 +6,7 @@ import re
 import sys
 from datetime import date
 from decimal import Decimal
+from itertools import product
 from pathlib import Path
 
 import pandas as pd
@@ -19,6 +20,7 @@ GROUP_SIZE = FIXTURE["rowGroups"]["size"]
 LABELS_KEY = b"axiotypic.labels.v1"
 # pandas uses its defaults. pandas_schema keeps Arrow types and applies the schema of the file that it read.
 TOOLS = ["pyarrow", "pandas", "pandas_schema"]
+CASES = ["fixture", "empty", "groups"]
 PARSE = {
     "int32": int,
     "int64": int,
@@ -191,6 +193,25 @@ def write_parquet(table, path):
     return read_parquet(path)
 
 
+def with_string(kind):
+    """Use 32-bit offsets for text. pandas 3 writes 64-bit ones, which ArrowFrame does not read."""
+    if pa.types.is_dictionary(kind):
+        return pa.dictionary(kind.index_type, with_string(kind.value_type), kind.ordered)
+    return pa.string() if pa.types.is_large_string(kind) else kind
+
+
+def write_pandas_file(root):
+    """Write a file with the defaults of pandas, then an Arrow file with its own schema and one with string."""
+    folder = root / "pandas_file"
+    folder.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"site": ["A", None, "café"]}).to_parquet(folder / "visits.parquet")
+    schema = pq.read_schema(folder / "visits.parquet")
+    text = pa.schema([field.with_type(with_string(field.type)) for field in schema], metadata=schema.metadata)
+    frame = pd.read_parquet(folder / "visits.parquet", dtype_backend="pyarrow")
+    write_arrow(pa.Table.from_pandas(frame, schema=schema), folder / "own.arrow")
+    write_arrow(pa.Table.from_pandas(frame, schema=text), folder / "string.arrow")
+
+
 def through_pandas(source, tool):
     """Read a Parquet file into pandas. Return the frame and the schema to write it with."""
     if tool == "pandas_schema":
@@ -234,7 +255,7 @@ def reply(root):
             chain.attempt("pyarrow writes Parquet", lambda c=chain, t=table: write_parquet(t, c.path("1.parquet")))
             arrow_leg(chain, chain.path("1.parquet"), chain.path("2.arrow"), tool)
 
-    for case in ["fixture", "empty", "groups"]:
+    for case in CASES:
         for tool in TOOLS:
             for route in ["duckdb", "arrow"]:
                 chain = Chain(root / f"{case}.python.{route}.{tool}")
@@ -249,6 +270,7 @@ def reply(root):
                     parquet_leg(chain, first, chain.path("2.parquet"), tool)
     write_reserved(root)
     write_levels(root)
+    write_pandas_file(root)
 
 
 def write_levels(root):
@@ -341,51 +363,78 @@ def brief(value):
 
 
 def differences(steps):
-    """Yield each property that ever differs from the first step, with the first step that changed it."""
-    first = {column["name"]: column for column in steps[0]["columns"]}
-    if any([column["name"] for column in step["columns"]] != list(first) for step in steps):
+    """Yield each change to a property of a column: the step, the number of rows and the first example."""
+    names = [column["name"] for column in steps[0]["columns"]]
+    if any([column["name"] for column in step["columns"]] != names for step in steps):
         raise ValueError("The study needs the same columns in the same order.")
-    for i, (name, origin) in enumerate(first.items()):
+    for i, name in enumerate(names):
         for prop in PROPERTIES:
+            origin = steps[0]["columns"][i]
             before = canonical(origin, prop)
             for step in steps[1:]:
                 column = step["columns"][i]
                 after = canonical(column, prop)
-                if after is None and (prop in OPTIONAL or before is None):
+                if after == before or (after is None and prop in OPTIONAL):
                     continue
                 if before is None and prop in OPTIONAL:
                     # .NET decimals have no declared precision, so the first declared one is the start.
-                    before = after
+                    origin, before = column, after
                     continue
-                if before == after:
-                    continue
-                if prop in ("gaps", "values", "scale"):
-                    old, new = origin["values"], column["values"]
-                    if len(old) != len(new):
-                        yield name, prop, step["step"], f"{len(old)} rows", f"{len(new)} rows"
-                    else:
-                        at = next(k for k, pair in enumerate(zip(before, after, strict=True)) if pair[0] != pair[1])
-                        yield name, prop, step["step"], old[at] or "missing", new[at] or "missing"
+                if prop not in ("gaps", "values", "scale"):
+                    yield name, prop, step["step"], "", brief(before), brief(after)
+                elif len(before) != len(after):
+                    yield name, prop, step["step"], "", f"{len(before)} rows", f"{len(after)} rows"
                 else:
-                    yield name, prop, step["step"], brief(before), brief(after)
-                break
+                    changed = [k for k, pair in enumerate(zip(before, after, strict=True)) if pair[0] != pair[1]]
+                    old, new = origin["values"][changed[0]], column["values"][changed[0]]
+                    yield name, prop, step["step"], len(changed), old or "missing", new or "missing"
+                origin, before = column, after
+
+
+def expected_steps(case, start, route, tool):
+    """Return the steps that a chain must record. Only a rejected step may end it early."""
+    reader = "Import reads DuckDB" if route == "duckdb" else "ArrowFrame reads Arrow"
+    to_arrow = f"{tool} reads Parquet and writes Arrow"
+    rewrite = f"{tool} reads and writes Parquet"
+    match start, route:
+        case "net", "duckdb":
+            return [".NET frame", "DuckDB table", "pyarrow reads Parquet", rewrite, "DuckDB reads Parquet", reader]
+        case "net", "arrow":
+            return [".NET frame", "pyarrow reads Arrow", "pyarrow writes Parquet", to_arrow, reader]
+        case "python", "duckdb":
+            first = ["Python table", "pyarrow writes Parquet", *([] if tool == "pyarrow" else [rewrite])]
+            return [*first, "DuckDB reads Parquet", reader, "DuckDB table", "pyarrow reads Parquet"]
+        case _:
+            first = ["Python table", "pyarrow writes Parquet", to_arrow]
+            return [*first, reader, "pyarrow reads Arrow", "pyarrow writes Parquet again"]
+
+
+def check_steps(name, steps):
+    """Raise if a chain is missing, or stops without a rejection, so that lost work cannot pass."""
+    expected = expected_steps(*name.split("."))
+    found = [step["step"] for step in steps]
+    stopped = bool(steps) and "rejected" in steps[-1]
+    if found != (expected[: len(found)] if stopped else expected) or any("rejected" in step for step in steps[:-1]):
+        raise ValueError(f"{name} recorded {found}. It should record {expected}, or stop at a rejected step.")
 
 
 def compare(root):
     """Write results.csv and schemas.csv, and fail if either differs from the committed copy."""
     finish(root)
-    results = [["case", "start", "route", "python", "column", "property", "first_step", "before", "after"]]
+    results = [["case", "start", "route", "python", "column", "property", "step", "rows", "before", "after"]]
     schemas = [["start", "route", "step", *[column["name"] for column in FIXTURE["columns"]]]]
-    for folder in sorted(root.glob("*.*.*.*")):
+    for key in sorted(product(CASES, ["net", "python"], ["duckdb", "arrow"], TOOLS), key=".".join):
+        case, start, route, tool = key
+        folder = root / ".".join(key)
         steps = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.glob("[0-9]*.json"))]
-        case, start, route, tool = key = folder.name.split(".")
+        check_steps(folder.name, steps)
         stopped = [step for step in steps if "rejected" in step]
         steps = [step for step in steps if "rejected" not in step]
         found = [[*key, *difference] for difference in differences(steps)]
         found += [
-            [*key, "", "rejected", step["step"], "", re.sub(r"\s*\n\s*", " ", step["rejected"])] for step in stopped
+            [*key, "", "rejected", step["step"], "", "", re.sub(r"\s*\n\s*", " ", step["rejected"])] for step in stopped
         ]
-        results += found or [[*key, "", "same", "", "", ""]]
+        results += found or [[*key, "", "same", "", "", "", ""]]
         if case == "groups" and any(step.get("rowGroups", 3) not in (3, None) for step in steps):
             raise ValueError(f"{folder.name} does not have three row groups.")
         if case == "fixture" and tool == "pyarrow":
@@ -421,22 +470,29 @@ def checks(root):
             start = "net" if "by .NET" in result["attempt"] else "python"
             row = [f"reserved_{kind}", start, result["route"], result["attempt"], "n"]
             if "rejected" in result:
-                yield [*row, "rejected", "", str(largest), result["rejected"]]
+                yield [*row, "rejected", "", "", str(largest), result["rejected"]]
                 continue
             middle, last = result["values"][1:]
             if last in ("NA", "NaN"):
                 raise ValueError(f"{row}: a present value became missing.")
             gap = middle in ("NA", "NaN") if result["attempt"].startswith("gaps") else middle == "0"
             same = gap and Decimal(last) == largest
-            yield [*row, "same" if same else "values", "", str(largest), f"{last} as {result['type']}"]
+            yield [*row, "same" if same else "values", "", "", str(largest), f"{last} as {result['type']}"]
     levels = brief(FIXTURE["columns"][-1]["levels"])
     for result in json.loads((root / "levels" / "results.json").read_text(encoding="utf-8")):
         row = ["levels", "python", "pyarrow", result["attempt"], "grade"]
         after = result.get("rejected") or brief(result["levels"])
         outcome = "rejected" if "rejected" in result else "same" if after == levels else "levels"
-        yield [*row, outcome, "", levels, after]
+        yield [*row, outcome, "", "", levels, after]
+    for result in json.loads((root / "pandas_file" / "results.json").read_text(encoding="utf-8")):
+        row = ["pandas_file", "python", "arrow", result["attempt"], "site"]
+        after = result.get("rejected") or brief(result["values"])
+        same = after == brief(["A", "NA", "café"])
+        yield [*row, "rejected" if "rejected" in result else "same" if same else "values", "", "", "", after]
     steps = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((root / "declared").glob("*.json"))]
     key = ["fixture", "net", "duckdb", "pyarrow, levels declared in .NET"]
+    if len(steps) != 2 or "rejected" in steps[1]:
+        raise ValueError("The frame with declared levels is missing.")
     yield from ([*key, *difference] for difference in differences(steps))
 
 

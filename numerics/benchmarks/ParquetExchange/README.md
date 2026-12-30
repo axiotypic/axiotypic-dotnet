@@ -41,8 +41,8 @@ and wrote the next file. These results are the same for the fixture and for the 
 | Either | Either | pandas, with the schema | The same as pyarrow | The same as pyarrow |
 
 Row order, gaps, dates, integers, floating-point numbers, text and the numeric values of the decimals never changed in
-the routes with pyarrow. [results.csv](results.csv) lists each difference with the values before and after.
-[schemas.csv](schemas.csv) shows the schema at each step.
+the routes with pyarrow. [results.csv](results.csv) lists each change to a property of a column, with the step, the
+number of rows and one example. [schemas.csv](schemas.csv) shows the schema at each step.
 
 **Declaring the levels works.** With the levels and labels in the import schema, the frame from DuckDB matched the
 original in everything but the 1.2 that became 1.20.
@@ -54,6 +54,7 @@ original in everything but the 1.2 that became 1.20.
 - **pandas with its defaults lost the types** of the dates, decimals and categories. Both .NET readers then rejected the
   file.
 - **DuckDB marked every column as required** in the Parquet file. pyarrow then reported that no column can have gaps.
+  DuckDB does this for any column that has no gaps when it writes the file, in a table with rows too.
 
 ### Levels are not part of the Parquet type
 
@@ -89,21 +90,32 @@ The column with no gaps also survived when it started in .NET.
 
 ## Use pandas safely
 
-By default, pandas turned 9007199254740993 into 9007199254740992 because the column had a gap. pandas also writes text
-as `large_string`, which `ArrowFrame` rejects. Keep the Arrow types and pass the original schema back:
+By default, pandas turned 9007199254740993 into 9007199254740992 because the column had a gap. pandas 3 also writes text
+as `large_string`, which `ArrowFrame` rejects. [Issue #1729](https://github.com/axiotypic/axiotypic-dotnet/issues/1729)
+covers that. Until it is fixed, keep the Arrow types and pass a schema that uses `string`:
 
 ```python
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-schema = pq.read_schema("visits.parquet")
+
+def with_string(kind):
+    if pa.types.is_dictionary(kind):
+        return pa.dictionary(kind.index_type, with_string(kind.value_type), kind.ordered)
+    return pa.string() if pa.types.is_large_string(kind) else kind
+
+
+source = pq.read_schema("visits.parquet")
+schema = pa.schema([field.with_type(with_string(field.type)) for field in source], metadata=source.metadata)
 visits = pd.read_parquet("visits.parquet", dtype_backend="pyarrow")
 visits.to_parquet("checked.parquet", schema=schema)
 table = pa.Table.from_pandas(visits, schema=schema)  # to write an Arrow file instead
 ```
 
-This gave the same results as pyarrow alone. If you add or rename a column, change the schema to match.
+The files of this study already use `string`. For them, passing their own schema gave the same results as pyarrow alone.
+We also tried a file that pandas wrote with its defaults. `ArrowFrame` rejected it with its own schema and read it with
+`with_string`. If you add or rename a column, change the schema to match.
 
 ## Would a direct adapter help?
 
@@ -121,9 +133,9 @@ help only with labels and levels, which Arrow files already carry. Neither would
 somewhere else.
 
 Reconsider a reader if someone has to load many files with ordered categories that they cannot describe in advance and
-cannot run Python. A smaller change would help more people now: `ArrowFrame` could accept `large_string`, which pandas 3
-writes by default. The smallest failing example is an Arrow file of
-`pa.Table.from_pandas(pd.DataFrame({"site": ["A"]}))`.
+cannot run Python. A smaller change helps more people:
+[issue #1729](https://github.com/axiotypic/axiotypic-dotnet/issues/1729) asks `ArrowFrame` to accept `large_string`. The
+smallest failing example is an Arrow file of `pa.Table.from_pandas(pd.DataFrame({"site": ["A"]}))`.
 
 ## Run it again
 
@@ -138,7 +150,8 @@ uv run --project numerics/benchmarks/ParquetExchange numerics/benchmarks/Parquet
 ```
 
 The last command writes `results.csv` and `schemas.csv` to the directory. It fails if either differs from the copy here,
-so a new version of a tool shows what it changed. If the change is right, copy the new files here and correct this page.
+so a new version of a tool shows what it changed. It also fails if a chain lacks a step and no error explains why. If
+the change is right, copy the new files here and correct this page.
 
 Each step also writes what it holds as JSON. Both languages build the starting table from the text in `fixture.json`, so
 neither depends on a Parquet or Arrow reader for the values it expects.
