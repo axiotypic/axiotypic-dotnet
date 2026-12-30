@@ -1,0 +1,146 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+
+namespace Axiotypic.Statistics.Categorical;
+
+/// <summary>A regular joint fit with one fixed total per nonempty profile.</summary>
+public sealed class CategoryFit
+{
+    private readonly CategoryDesign _model;
+    private readonly double[] _coefficients;
+    private readonly double[] _score;
+    private readonly double[] _information;
+    private readonly double[] _covariance;
+    private readonly CholeskyFactorization _factor;
+    private readonly double[] _scales;
+
+    internal CategoryFit(CategoryDesign model, double[] coefficients, double[] score, double[] information,
+        CholeskyFactorization factor, double[] scales, int iterations, int df, double deviance, double logLikelihood)
+    {
+        _model = model;
+        _coefficients = coefficients;
+        _score = score;
+        _information = information;
+        _factor = factor;
+        _scales = scales;
+        Iterations = iterations;
+        DegreesOfFreedom = df;
+        Deviance = deviance;
+        LogLikelihood = logLikelihood;
+        var inverse = factor.GetInverse();
+        _covariance = new double[Rank * Rank];
+        for (var i = 0; i < Rank; i++)
+            for (var j = 0; j <= i; j++)
+                _covariance[i * Rank + j] = _covariance[j * Rank + i] = inverse[i, j] / scales[i] / scales[j];
+    }
+
+    /// <summary>Gets the training data, including empty profiles and the class order.</summary>
+    public CategoricalResponseSpec Spec => _model.Spec;
+
+    /// <summary>Gets the reference position for nominal logits, or null for ordered comparisons.</summary>
+    public int? ReferenceClass => _model.Reference;
+
+    /// <summary>Gets the cumulative constraints, or null for nominal and adjacent logits.</summary>
+    public OrdinalConstraints? Constraints => _model.Constraints;
+
+    /// <summary>Gets the number of free coefficients.</summary>
+    public int Rank => _model.Rank;
+
+    /// <summary>Gets the number of accepted Newton steps.</summary>
+    public int Iterations { get; }
+
+    /// <summary>Gets the number of nonempty rows times (classes minus one), less the rank.</summary>
+    public int DegreesOfFreedom { get; }
+
+    /// <summary>Gets twice the loss of log likelihood from the saturated model.</summary>
+    public double Deviance { get; }
+
+    /// <summary>Gets the joint log likelihood with the multinomial coefficient for every profile.</summary>
+    public double LogLikelihood { get; }
+
+    /// <summary>Gets nominal coefficients by class then selected column, omitting the reference. Ordered models
+    /// give cut or pair intercepts first, then slopes by column and, when separate, by cut.</summary>
+    public ReadOnlySpan<double> Coefficients => _coefficients;
+
+    /// <summary>Gets the cumulative cut intercepts, or an empty span for other models.</summary>
+    public ReadOnlySpan<double> Thresholds => _model.Cumulative ? Coefficients[..(_model.Classes - 1)] : [];
+
+    /// <summary>Gets the joint score at the solution, in coefficient order.</summary>
+    public ReadOnlySpan<double> Score => _score;
+
+    /// <summary>Gets the observed information in coefficient order.</summary>
+    public ReadOnlyTensorSpan<double> Information => new(_information, [Rank, Rank]);
+
+    /// <summary>Gets the inverse observed information in coefficient order.</summary>
+    public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [Rank, Rank]);
+
+    /// <summary>Predicts probabilities in row order, with classes in axis order within each row.</summary>
+    /// <remarks>Prediction includes rows with no trials. Their fitted counts are all zero.</remarks>
+    /// <exception cref="ArgumentException">The rows are incomplete, outside the domain or use another schema.</exception>
+    /// <exception cref="OverflowException">A logit is not finite or cumulative probabilities cross.</exception>
+    public double[] Predict(DesignMatrix rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return Predict(rows, []);
+    }
+
+    internal double[] Predict(DesignMatrix rows, ReadOnlySpan<double> shifts)
+    {
+        _model.CheckRows(rows);
+        var result = new double[checked(rows.RowCount * _model.Classes)];
+        var row = new CategoryRow(_model);
+        for (var i = 0; i < rows.RowCount; i++)
+        {
+            Evaluate(row, rows, i);
+            if (!shifts.IsEmpty)
+            {
+                for (var c = 0; c < shifts.Length; c++)
+                    row.Eta[c] += shifts[c];
+                CategoryRow.LogSoftmax(row.Eta, row.LogMass);
+            }
+            for (var c = 0; c < _model.Classes; c++)
+                result[i * _model.Classes + c] = Math.Exp(row.LogMass[c]);
+        }
+        return result;
+    }
+
+    /// <summary>Estimates log(P[numerator] / P[denominator]) at each row, with joint delta-method covariance.</summary>
+    /// <exception cref="ArgumentException">A class index or prediction row is invalid, or the covariance exceeds the workspace.</exception>
+    /// <exception cref="OverflowException">A logit, estimate or variance is outside the numerical range.</exception>
+    public TableEstimate LogOdds(DesignMatrix rows, int numerator, int denominator)
+    {
+        _model.CheckRows(rows);
+        ArgumentOutOfRangeException.ThrowIfNegative(numerator);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(numerator, _model.Classes);
+        ArgumentOutOfRangeException.ThrowIfNegative(denominator);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(denominator, _model.Classes);
+        var n = rows.RowCount;
+        if (n > 8192 || sizeof(double) * (long)n * (n + Rank + 2) > LogLinearOptions.DefaultMaxWorkspaceBytes)
+            throw new ArgumentException("The joint contrast needs more than 256 MiB of dense workspace.", nameof(rows));
+
+        var estimates = new double[n];
+        var factors = new double[n * Rank];
+        var gradient = new double[Rank];
+        var row = new CategoryRow(_model);
+        for (var i = 0; i < n; i++)
+        {
+            Evaluate(row, rows, i);
+            estimates[i] = row.Contrast(numerator, denominator, gradient);
+            for (var j = 0; j < Rank; j++)
+                gradient[j] /= _scales[j];
+            _factor.SolveLower(gradient, factors.AsSpan(i * Rank, Rank));
+        }
+        return new TableEstimate(estimates, factors, []);
+    }
+
+    private void Evaluate(CategoryRow row, DesignMatrix rows, int i)
+    {
+        if (!row.Evaluate(rows.RowSpan(i), Coefficients))
+            throw new OverflowException($"Invalid or unordered logits in row {i}.");
+    }
+}

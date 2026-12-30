@@ -1,0 +1,154 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Statistics.Categorical;
+
+// Per-profile workspace for both the likelihood and prediction.
+internal sealed class CategoryRow(CategoryDesign model)
+{
+    private readonly double[] _basis = new double[model.Classes * model.Rank];
+    private readonly double[] _center = new double[model.Rank];
+    private readonly double[] _work = new double[model.Rank];
+    private int _largest;
+
+    internal double[] Eta { get; } = new double[model.Classes];
+    internal double[] LogMass { get; } = new double[model.Classes];
+
+    private ReadOnlySpan<double> Block(int category) => _basis.AsSpan(category * model.Rank, model.Rank);
+
+    internal void LinearPredictors(ReadOnlySpan<double> row, ReadOnlySpan<double> coefficients)
+    {
+        model.Fill(row, _basis);
+        for (var i = 0; i < Eta.Length; i++)
+            Eta[i] = TensorPrimitives.Dot(Block(i), coefficients);
+    }
+
+    internal bool Evaluate(ReadOnlySpan<double> row, ReadOnlySpan<double> coefficients)
+    {
+        LinearPredictors(row, coefficients);
+        foreach (var value in Eta)
+            if (!double.IsFinite(value))
+                return false;
+        if (!model.Cumulative)
+        {
+            _largest = LogSoftmax(Eta, LogMass);
+            return true;
+        }
+
+        LogMass[0] = LogSigmoid(Eta[0]);
+        for (var i = 1; i < Eta.Length - 1; i++)
+        {
+            // F(u) - F(l) = F(u) F(-l) (1 - exp(l - u)). Subtracting rounded CDFs
+            // would lose an entire category when both endpoints are in the same tail.
+            var gap = Eta[i] - Eta[i - 1];
+            if (!(gap > 0))
+                return false;
+            LogMass[i] = LogSigmoid(Eta[i]) + LogSigmoid(-Eta[i - 1]) + Math.Log(-double.ExpM1(-gap));
+        }
+        LogMass[^1] = LogSigmoid(-Eta[^2]);
+        return true;
+    }
+
+    internal static int LogSoftmax(ReadOnlySpan<double> logits, Span<double> result)
+    {
+        var largest = TensorPrimitives.IndexOfMax(logits);
+        var max = logits[largest];
+        var others = 0.0;
+        for (var i = 0; i < logits.Length; i++)
+            if (i != largest)
+                others += Math.Exp(logits[i] - max);
+        var normalizer = double.LogP1(others);
+        for (var i = 0; i < logits.Length; i++)
+            result[i] = (logits[i] - max) - normalizer;
+        return largest;
+    }
+
+    private static double LogSigmoid(double x) => Math.Min(0, x) - double.LogP1(Math.Exp(-Math.Abs(x)));
+
+    private static double Sigmoid(double x) => Math.Exp(LogSigmoid(x));
+
+    internal void AddDerivatives(ReadOnlySpan<int> counts, int trials, Span<double> score, Span<double> information)
+    {
+        if (model.Cumulative)
+        {
+            for (var i = 0; i < Eta.Length - 1; i++)
+            {
+                var p = Sigmoid(Eta[i]);
+                var q = Sigmoid(-Eta[i]);
+                Add(Block(i), counts[i] * q - counts[i + 1] * p, (counts[i] + counts[i + 1]) * p * q, score, information);
+                if (i > 0 && counts[i] != 0)
+                {
+                    // The only coupling between neighboring cuts is log(1 - exp(-gap)).
+                    var slope = 1 / double.ExpM1(Eta[i] - Eta[i - 1]);
+                    TensorPrimitives.Subtract(Block(i), Block(i - 1), _work);
+                    Add(_work, counts[i] * slope, counts[i] * slope * (1 + slope), score, information);
+                }
+            }
+            return;
+        }
+
+        // Center at the most probable class first. Both the score and the information
+        // are invariant to this shift, even when its probability rounds to one.
+        Array.Clear(_center);
+        for (var i = 0; i < Eta.Length; i++)
+        {
+            if (i == _largest)
+                continue;
+            var p = Math.Exp(LogMass[i]);
+            TensorPrimitives.Subtract(Block(i), Block(_largest), _work);
+            for (var j = 0; j < score.Length; j++)
+            {
+                score[j] += (counts[i] - trials * p) * _work[j];
+                _center[j] += p * _work[j];
+            }
+        }
+        for (var i = 0; i < Eta.Length; i++)
+        {
+            TensorPrimitives.Subtract(Block(i), Block(_largest), _work);
+            TensorPrimitives.Subtract(_work, _center, _work);
+            Add(_work, 0, trials * Math.Exp(LogMass[i]), score, information);
+        }
+    }
+
+    private static void Add(ReadOnlySpan<double> row, double residual, double weight, Span<double> score, Span<double> information)
+    {
+        for (var j = 0; j < row.Length; j++)
+        {
+            if (row[j] == 0)
+                continue;
+            score[j] += residual * row[j];
+            var factor = weight * row[j];
+            for (var h = 0; h <= j; h++)
+                information[j * row.Length + h] += factor * row[h];
+        }
+    }
+
+    internal double Contrast(int first, int second, Span<double> gradient)
+    {
+        if (!model.Cumulative)
+        {
+            TensorPrimitives.Subtract(Block(first), Block(second), gradient);
+            return Eta[first] - Eta[second];
+        }
+        gradient.Clear();
+        AddLogGradient(first, 1, gradient);
+        AddLogGradient(second, -1, gradient);
+        return LogMass[first] - LogMass[second];
+    }
+
+    private void AddLogGradient(int category, double sign, Span<double> gradient)
+    {
+        var upper = category < Eta.Length - 1;
+        var lower = category > 0;
+        var slope = upper && lower ? 1 / double.ExpM1(Eta[category] - Eta[category - 1]) : 0;
+        for (var j = 0; j < gradient.Length; j++)
+        {
+            if (upper)
+                gradient[j] += sign * (Sigmoid(-Eta[category]) + slope) * Block(category)[j];
+            if (lower)
+                gradient[j] -= sign * (Sigmoid(Eta[category - 1]) + slope) * Block(category - 1)[j];
+        }
+    }
+}
