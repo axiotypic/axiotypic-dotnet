@@ -21,6 +21,7 @@ it. The methods on this page keep the estimates and drop one or both of these as
 - **Unequal variance.** The rows are independent, but each can have a variance of its own.
 - **Groups.** Rows of the same group can depend on each other in any way and have any variances. Rows of different
   groups are independent. Many texts call a group a *cluster*.
+- **Nearby periods.** Errors can depend on those of nearby periods. Supply one row per period in time order.
 
 Write $u_i$ for the error of row $i$ and $\Omega$ for the covariance matrix of all the errors. The least-squares
 estimate $\hat\beta$ then has the covariance matrix [@zeileis2004, equation 4]
@@ -32,7 +33,8 @@ here leave $\Omega$ open and estimate the product in the middle, $M = X^\top \Om
 square roots of the diagonal of $V$. The result is called a *sandwich*, because $M$ is between two equal matrices.
 
 The same form applies to logistic and Poisson regression [@zeileis2006, section 2]. Write $\mu_i$ for the fitted mean of
-row $i$ and $w_i$ for the variance that the model gives its response. The matrix $X^\top W X$ then replaces
+row $i$ and $w_i$ for the variance that the model gives its response. For grouped binomial data, use the count of
+successes for $y_i$ and its mean and variance for $\mu_i$ and $w_i$. The matrix $X^\top W X$ then replaces
 $X^\top X$, where $W$ is the diagonal matrix of the $w_i$, and $M$ is the covariance matrix of
 $\sum_i x_i (y_i - \mu_i)$. For a Gaussian fit, take every $w_i$ as 1.
 
@@ -90,6 +92,17 @@ A logistic or Poisson fit has $c = G / (G - 1)$. @cameron2015 [section II.C] rep
 
 If each row is a group of its own, a Gaussian fit gives the same standard errors as `HC1`.
 
+### Nearby periods
+
+`NearbyPeriods` uses the equal-weighted cosine method with $v = \lfloor 0.4 n^{2/3} \rfloor$ terms [@lazarus2018].
+For $j = 1, \ldots, v$ it adds the row scores with cosine weights, then averages the products of these sums.
+
+$$ s_j = \sqrt{2} \sum_{i=1}^n \cos\left(\frac{\pi j (i - 1/2)}{n}\right) x_i r_i . $$
+
+$$ \hat M = \frac{1}{v} \sum_{j=1}^v s_j s_j^\top . $$ {#eq-robust-periods}
+
+The fit needs at least four rows and at least $v$ residual degrees of freedom.
+
 ### Tests and intervals
 
 The statistic for one coefficient, or for one sum of multiples of coefficients, is the estimate less its hypothetical
@@ -99,6 +112,7 @@ value, divided by its standard error. The reference distribution depends on the 
 | --- | --- | --- |
 | Unequal variance | $t$ with $n - p$ degrees of freedom | Normal |
 | Groups | $t$ with $\min(G - 1, n - p)$ degrees of freedom | $t$ with $\min(G - 1, n - p)$ degrees of freedom |
+| Nearby periods | $t$ with $v$ degrees of freedom | $t$ with $v$ degrees of freedom |
 
 : Reference distributions {tbl-colwidths="[30,35,35]"}
 
@@ -110,17 +124,18 @@ $V_d$ be its covariance matrix from the method. The statistic is
 
 $$ T = d^\top V_d^{-1} d . $$ {#eq-robust-wald}
 
-If the table gives a normal distribution, the code compares $T$ with the chi-squared distribution with $q$ degrees of
-freedom. Otherwise it compares $T / q$ with an $F$ distribution, whose second number of degrees of freedom is that of
-the $t$ distribution [@cameron2015, section VII.A]. With $G$ groups, at most $G - 1$ restrictions can be tested
-together, as in the same section.
+For a normal reference, the code compares $T$ with the chi-squared distribution with $q$ degrees of freedom. For a
+$t$ reference, $q$ cannot exceed the degrees of freedom of the $t$ distribution. With unequal variance or groups the
+code compares $T / q$ with an $F$ distribution whose denominator has those degrees of freedom [@cameron2015, section
+VII.A]. For nearby periods it compares $(v - q + 1) T / (v q)$ with an $F$ distribution with $q$ and $v - q + 1$
+degrees of freedom.
 
 ### Calculation
 
 The code does not form $\hat M$. It takes from the fit a matrix $L$ for which $L L^\top$ is the usual covariance matrix,
-and stores the products in @eq-robust-rows or @eq-robust-groups in the coordinates of $L$. It keeps them as the rows of
-a matrix, and reduces this to a triangle with [QR](../linear-algebra/qr.qmd). Each variance is then a sum of squares, so
-rounding cannot make it negative. The source code names no source for this.
+and stores the contributions to $\hat M$ in the coordinates of $L$. It keeps them as the rows of a matrix. If there
+are more rows than columns, it reduces the matrix to a triangle with [QR](../linear-algebra/qr.qmd). Each variance
+is then a sum of squares, so rounding cannot make it negative.
 
 ## Departures
 
@@ -137,8 +152,9 @@ rounding cannot make it negative. The source code names no source for this.
 
 ## Accuracy and limits
 
-- **The methods need many rows, or many groups.** Both estimates approach the truth as the number of rows or groups
-  grows [@zeileis2004, section 3.1; @cameron2015, section II.C]. With a limited number, the tests are approximate.
+- **The methods need many rows, groups or periods.** For unequal variance and groups, the estimates approach the truth
+  as the number of rows or groups grows [@zeileis2004, section 3.1; @cameron2015, section II.C]. With strong dependence
+  and a short series, intervals for nearby periods can be too short.
 - **With few groups, intervals are too short.** Tests then reject a true hypothesis too often, even with the factor $c$
   and the $t$ distribution [@cameron2015, section VI]. There is no clear limit. The authors say that "few" can mean
   fewer than 20 groups in some data and fewer than 50 in others. In our simulation with 10 groups of 10 rows, whose
@@ -170,6 +186,9 @@ The tests compare the results with sandwich 3.1-3 in R 4.6.2.
 
 A second test simulates 10,000 sets of data for each of six designs. It counts how often a 95% interval holds the true
 value, and compares the counts with bounds that were set before the first run.
+
+For nearby periods, [separate tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CosineErrorTests.cs)
+check five fits against an independent script and a four-row example against a calculation by hand.
 
 See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/RobustErrorTests.cs),
 the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/robust_errors.R)

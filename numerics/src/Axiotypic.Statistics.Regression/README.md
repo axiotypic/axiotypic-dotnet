@@ -578,8 +578,8 @@ for months:
   leverage, the four methods usually give similar answers.
 - **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
   zero, so they throw `InvalidOperationException` and name the row. This applies from 1 − 1.5e-8, because rounding can
-  hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a number, but the row adds
-  nothing to it, so do not trust the error of a coefficient that depends on this row alone.
+  hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a covariance matrix but refuse
+  the test for a coefficient that depends on this row alone.
 - **Reference.** Tests use a t distribution with n − p degrees of freedom for a Gaussian fit, and a normal distribution
   for a logistic or Poisson fit.
 
@@ -706,6 +706,11 @@ Each row contributes one binomial observation. The full and reduced ranks are 6 
 `FittedValues` and `PredictMean` give probabilities per trial and `Residuals` gives the observed proportion less that
 probability. A row without trials has no proportion, so a fit throws `ArgumentException` with its row number. Multiply
 predictions by fresh denominators for expected counts.
+
+For binomial and Poisson models, `FittedValues` uses the solver's linear predictors. `PredictMean` uses the reported
+coefficients, as does an exported predictor. On the training rows these can differ when rounding the coefficients
+loses digits, especially if a predictor varies little about a large value. In a model with an intercept, center such
+predictors before fitting.
 
 At age 12, the fitted probability is 0.7 for B and about 0.403 for A. The observed proportion for A is 4/10. The model
 uses all three ages to fit each group's trend in log odds, so the fitted value can differ from the observed one. The
@@ -1182,7 +1187,8 @@ printfn $"%.1f{means[1, 1]} %.1f{predictions[1, 1]}" // 0.5 2.5
 `Residuals` are in the original units. `WhitenedResiduals` use the same Cholesky solve as the adjusted response and
 design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`,
 the fit estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6.
-That needs more observations than coefficients.
+That needs more observations than coefficients. A small multiplier can round to zero in `Dispersion`. The covariance
+calculations keep its scale separately.
 
 `MeanCovariance` accounts for estimating the coefficients. `PredictiveCovariance` adds the error covariance of a new
 sample independent of the training sample, here a repeat at the same predictor values. Supply the new covariance
@@ -1209,7 +1215,7 @@ Under the null, draw one response vector from the reduced fit and refit both mod
 the default solver controls. `RegressionSpec.WithResponse` retains the design, original column
 indices and offsets of a complete specification. Each group's trial count stays fixed. Poisson
 fitted counts already include exposure. Gaussian draws use the reduced residual standard deviation. If the Gaussian means
-are [very large](#resampling-tests-with-large-means), the draws are the noise alone.
+are [very large](#resampling-tests-with-large-means), the draws are the noise alone and `NoiseOnly` is true.
 
 The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference for counts. For
 B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within 1e-8 × max(1, observed) of the
@@ -1653,9 +1659,10 @@ let fit = run.GetFitOrThrow()
 If you print `run`, you get the fit, or a warning with the reason for a failure. The text leaves out the record, so read
 the controls and the outcome from `run.Record`.
 
-`FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
-data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
-`EffectiveTolerance` for the outer search. The ordinary fit file carries no optimizer record or training rows.
+`FitRecord.Load(source)` recovers the controls and outcome, except that the file omits `UseSeveralStarts`, which reads
+back as `false`. For a mixed model, inspect `Preliminary` for the fixed fit and `EffectiveTolerance` for the outer search.
+The reader throws `FormatException` for inconsistent diagnostics or refit policies. It derives the stopping rule and
+effective quadrature order from the settings and rejects files that supply either value separately.
 
 Use `ParametricBootstrapTest.CompareRecorded`, `CompareMixedRecorded` or `PairsBootstrap.ConfidenceIntervalsRecorded`
 to record each refit. Choose `RefitPolicy.LibraryDefaults` for the usual behavior, `InheritObserved` to reuse the
@@ -2273,12 +2280,14 @@ reproducible across worker counts. Inspect `Failed` before reporting `PValue`. A
 
 Very large Gaussian means or offsets lose digits here for the [same reason](#resampling-tests-with-large-means) as
 without groups. They also leave rounding in the likelihood of the fits that you supply. The test then fits each model
-again, to the response less the offsets and the means of that model. It uses the default solver controls. `Statistic`
-is the ratio of the new fits, so it can differ from the ratio of yours. For k coefficients, the limit is about k + 3
-times lower than without groups.
+again, to the response less the offsets and the means of that model. `Statistic` is the likelihood-ratio statistic of
+these new fits, so it can differ from the one for yours. For k coefficients, the limit is about k + 3 times lower
+than without groups. The simulation still draws group deviations and uses the new population means, so `NoiseOnly`
+is false. With `CompareMixedRecorded`, `CenteredFit` on each set of refits records this preliminary step.
 
 For replay, replicate i uses Philox child i with the seed in the low 64 bits and 0x4D495842 in the high 32 bits.
-Both refits use the default solver controls. In observed and simulated comparisons, likelihood ratios within
+By default both refits use the original method and factorization with the usual iteration limit and tolerance.
+In observed and simulated comparisons, likelihood-ratio statistics within
 `1e-12 × (1 + |reduced log likelihood|)` of zero count as ties. For counts the tie tolerance is at least `1e-8` to
 allow for the inner and outer optimizations. A larger negative difference invalidates the comparison.
 
@@ -2331,7 +2340,7 @@ digits. The same is true if a predictor can cancel what you add.
 Some results still need smaller offsets:
 
 - **Predictions.** `Coefficients` has one `double` for each coefficient. If the terms of a row almost cancel, with its
-  offset or with each other, the rounding of the coefficients is left in the mean. A row gives
+  offset or with each other, the rounding of the coefficients is left in the mean. In a model with offsets, a row gives
   `InvalidOperationException` if this error could be more than 0.01 residual standard deviations and the mean would also
   have fewer than about ten correct digits. For most models that starts at offsets of about 1e14 residual standard
   deviations. `PredictMean` and `PredictPopulationMean` do this, and a loaded fit and a predictor refuse the same rows.
