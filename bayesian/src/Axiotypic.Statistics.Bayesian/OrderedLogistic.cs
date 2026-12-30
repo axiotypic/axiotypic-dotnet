@@ -124,14 +124,26 @@ public sealed class OrderedLogistic
     internal void Validate(object? owner, OrderedAnswers answers, string answersParameter, string parameter)
     {
         ArgumentNullException.ThrowIfNull(answers, answersParameter);
-        if (!answers.Labels.SequenceEqual(Thresholds.LabelArray, StringComparer.Ordinal))
-        {
-            throw new ArgumentException($"The answers have the labels {Show(answers.Labels)}, and the thresholds have " +
-                $"{Show(Thresholds.LabelArray)}. Use the same labels in the same order.", answersParameter);
-        }
-
+        ValidateLabels(answers.Labels, answersParameter);
         Validate(owner, answers.Count, parameter);
     }
+
+    internal void ValidateLabels(IReadOnlyList<string> answers, string parameter)
+    {
+        if (!answers.SequenceEqual(Thresholds.LabelArray, StringComparer.Ordinal))
+        {
+            throw new ArgumentException($"The answers have the labels {Show(answers)}, and the thresholds have " +
+                $"{Show(Thresholds.LabelArray)}. Use the same labels in the same order.", parameter);
+        }
+    }
+
+    /// <summary>
+    /// Returns why the positions of two responses do not mean the same answers, or null. A count or a response from another
+    /// source has no labels, so there is nothing to compare.
+    /// </summary>
+    internal static string? LabelMismatch(string[]? first, string[]? second) =>
+        first is null || second is null || first.AsSpan().SequenceEqual(second) ? null
+            : $"The labels of the ordered answers differ. One has {Show(first)} and the other has {Show(second)}.";
 
     internal void Validate(object? owner, int count, string parameter)
     {
@@ -147,24 +159,30 @@ public sealed class OrderedLogistic
         }
     }
 
-    // Each row keeps the positions of the thresholds below and above its answer, or -1 if there is none.
+    // Each row keeps the positions of the thresholds below and above its answer and of the gap between them, or -1 if there
+    // is none. Each set has one gap fewer than it has thresholds, and all the gaps come after all the thresholds.
     internal Expr LogTerms(ReadOnlySpan<int> answers)
     {
         var rows = answers.Length;
         var last = AnswerCount - 1;
-        var indices = new int[checked(2 * rows)];
+        var thresholds = Thresholds.Values.Length;
+        var indices = new int[checked(3 * rows)];
         for (var i = 0; i < rows; i++)
         {
             var start = Start(i);
             indices[i] = answers[i] == 0 ? -1 : start + answers[i] - 1;
             indices[rows + i] = answers[i] == last ? -1 : start + answers[i];
+            indices[(2 * rows) + i] = answers[i] == 0 || answers[i] == last ? -1
+                : thresholds + start - Set(i) + answers[i] - 1;
         }
 
-        return new Expr(Operation.OrderedLogistic, rows, Predictor, Thresholds.Values, indices: indices);
+        return new Expr(Operation.OrderedLogistic, rows, Predictor, Thresholds.Bounds, indices: indices);
     }
 
     // The position of the first threshold of a row.
-    private int Start(int row) => Thresholds.Rows is { } rows ? rows[row] * (AnswerCount - 1) : 0;
+    private int Start(int row) => Set(row) * (AnswerCount - 1);
+
+    private int Set(int row) => Thresholds.Rows is { } rows ? rows[row] : 0;
 
     /// <summary>Writes the probability of each answer in one row.</summary>
     internal void Probabilities(double predictor, ReadOnlySpan<double> thresholds, int row, Span<double> output) =>

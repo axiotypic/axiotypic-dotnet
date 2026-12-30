@@ -165,6 +165,9 @@ public sealed partial class CompiledModel
                 ? LikelihoodKind.Density : LikelihoodKind.Probability;
             var rows = seed.HasValue
                 ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
+                {
+                    Answers = outcome.Answers?.Thresholds.LabelArray,
+                }
                 : null;
             if (reduction is not null)
             {

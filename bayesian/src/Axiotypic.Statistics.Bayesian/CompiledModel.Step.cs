@@ -271,7 +271,8 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.OrderedLogistic:
                     OrderedLogisticKernels.LogProbability(x, y, node.Indices.AsSpan(first, output.Length),
-                        node.Indices.AsSpan(node.Length + first, output.Length), output);
+                        node.Indices.AsSpan(node.Length + first, output.Length),
+                        node.Indices.AsSpan((2 * node.Length) + first, output.Length), output);
                     return;
                 case Operation.Poisson when node.Right is not null:
                     PoissonKernels.LogProbabilityOfLog(Rows(node, 0, first, output.Length),
@@ -498,7 +499,8 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.OrderedLogistic:
                     OrderedLogisticKernels.AccumulateDerivatives(upstream, x, y, node.Indices.AsSpan(first, upstream.Length),
-                        node.Indices.AsSpan(node.Length + first, upstream.Length), dx, dy);
+                        node.Indices.AsSpan(node.Length + first, upstream.Length),
+                        node.Indices.AsSpan((2 * node.Length) + first, upstream.Length), dx, dy);
                     return;
                 case Operation.Poisson when node.Right is not null:
                     // The rate is the exponential of the right operand, so both depend on the same parameters.

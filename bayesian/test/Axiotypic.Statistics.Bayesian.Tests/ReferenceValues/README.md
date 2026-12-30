@@ -496,7 +496,15 @@ the result must be zero. A `double` near 40 can be wrong by half of its spacing,
 turns that into a relative error of the same size, and a middle answer has two such factors. The rest is room for other
 roundings.
 
-The second part is a model of ten invented answers, of which the last five have x = 1:
+The second part, `model`, has the log density of one middle answer in a model with the priors `first ~ Normal(0, 1)` and
+`gap ~ HalfNormal(1)`, and its slopes for the predictor, the first threshold and the logarithm of the gap. The smallest
+gap is near 1e-16. Moving the first threshold moves both thresholds. If the gap is small, the slopes for these two are
+large and opposite, so a program that adds them loses digits. The slopes are numerical derivatives at 100 digits. The
+script stops if the slope for the first threshold is not minus the slope for the predictor, apart from the slope of the
+prior. Each slope is a sum of terms that are at most about 1, so the tolerance here is `64 × ε` times the result or 1,
+whichever is larger.
+
+The third part, `posterior`, is a model of ten invented answers, of which the last five have x = 1:
 
 ```text
 change ~ Normal(0, 1)
@@ -510,7 +518,7 @@ The script adds up the density on a grid of equally spaced points, with the loga
 It stops if a finer or a wider grid moves a result by more than 1e-11, or if SciPy's `cubature` over the gap itself
 differs by more than 1e-8. All these limits are relative.
 
-The third part, `yesOrNo`, has ten answers, no or yes, at x from 0 to 9. It holds the threshold and the slope with the
+The fourth part, `yesOrNo`, has ten answers, no or yes, at x from 0 to 9. It holds the threshold and the slope with the
 largest likelihood, and the probability of yes at each x. No prior takes part, so any program that fits a logistic
 regression or a cumulative logit model by maximum likelihood should give the same probabilities. A logistic regression
 reports the intercept, which is minus the threshold.

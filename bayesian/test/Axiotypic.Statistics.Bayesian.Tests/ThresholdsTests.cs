@@ -52,11 +52,10 @@ public sealed class ThresholdsTests
             draws["own.gaps"].Dimension!.ElementNames!);
         Assert.Equal("sleep", draws["own.first"].Dimension!.ElementLabel(0));
 
-        // Both thresholds would be a|b|a, so only their positions are left.
-        var repeated = new Model();
-        var cut = repeated.Thresholds("cut", ["a|b", "a", "b|a"], new Normal(0, 1), new Exponential(1));
-        Assert.Equal(2, cut.Values.Length);
-        Assert.Null(repeated.SamplePrior(1, 13, Token)["cut"].Dimension!.ElementNames);
+        // Without the backslash, both thresholds would be a|b|a.
+        var marked = new Model();
+        marked.Thresholds("cut", ["a|b", "a", "b|a"], new Normal(0, 1), new Exponential(1));
+        Assert.Equal([@"a\|b|a", @"a|b\|a"], marked.SamplePrior(1, 13, Token)["cut"].Dimension!.ElementNames!);
     }
 
     // The threshold is a sum, so the density is that of the first threshold and of the gaps, with no other term.

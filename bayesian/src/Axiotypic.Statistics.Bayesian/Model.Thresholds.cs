@@ -34,8 +34,9 @@ public sealed partial class Model
     /// before it moves values without stretching them.
     /// </para>
     /// <para>
-    /// A summary names each threshold after the two answers that it separates, such as <c>never|sometimes</c>. It names each
-    /// gap after the answer between its two thresholds. A wide gap makes that answer more likely.
+    /// A summary names each threshold after the two answers that it separates, such as <c>never|sometimes</c>. A bar or
+    /// backslash inside a label gets a backslash before it. A summary names each gap after the answer between its two
+    /// thresholds. A wide gap makes that answer more likely.
     /// </para>
     /// <para>
     /// If a gap is so small that adding it does not change the threshold, a fit rejects the position. A prediction and
@@ -83,32 +84,41 @@ public sealed partial class Model
         }
 
         var values = DeclarePrior(firstName, first, sets, null);
-        if (gapDimension is not null)
+        var steps = gapDimension is null ? null : DeclarePrior(gapsName, gaps!, gapDimension, null);
+        if (steps is not null)
         {
-            var steps = DeclarePrior(gapsName, gaps!, gapDimension, null);
             values = new Expr(Operation.Thresholds, checked(values.Length + steps.Length), values, steps);
         }
 
+        // These names are all that a file keeps of the first and the last answer. A backslash marks a bar inside a label, so
+        // that two different lists of answers never have the same names.
         var boundaries = new string[answers.Length - 1];
         for (var i = 0; i < boundaries.Length; i++)
         {
-            boundaries[i] = $"{answers[i]}|{answers[i + 1]}";
+            boundaries[i] = $"{Mark(answers[i])}|{Mark(answers[i + 1])}";
         }
 
-        return new ThresholdsExpr(Deterministic(name, values, ThresholdNames("threshold", boundaries, sets)), answers, groups);
+        values = Deterministic(name, values, ThresholdNames("threshold", boundaries, sets));
+        _outputs[^1] = _outputs[^1] with { IsThresholds = true };
+        return new ThresholdsExpr(values, steps, answers, groups);
+
+        static string Mark(string label) =>
+            label.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("|", @"\|", StringComparison.Ordinal);
     }
 
-    // Names every element after its group and its answers. Two groups can have the same text, and a label can contain the
-    // mark that joins two of them. The positions then have to do.
+    // Names every element after its group and its answers. Two groups can have the same text. Their positions then have to do.
     private static Dimension ThresholdNames(string name, string[] names, Dimension? sets)
     {
-        if (sets is not null)
+        if (sets is null)
         {
-            names = [.. Enumerable.Range(0, sets.Length).SelectMany(set =>
-                names.Select(own => $"{sets.ElementLabel(set) ?? $"{set}"}, {own}"))];
+            return new Dimension(name, names);
         }
 
-        return names.Distinct(StringComparer.Ordinal).Count() == names.Length ? new Dimension(name, names)
-            : new Dimension(name, names.Length);
+        var labeled = Names(set => sets.ElementLabel(set) ?? $"{set}");
+        return new Dimension(name, labeled.Distinct(StringComparer.Ordinal).Count() == labeled.Length ? labeled
+            : Names(set => $"{set}"));
+
+        string[] Names(Func<int, string> group) =>
+            [.. Enumerable.Range(0, sets.Length).SelectMany(set => names.Select(own => $"{group(set)}, {own}"))];
     }
 }

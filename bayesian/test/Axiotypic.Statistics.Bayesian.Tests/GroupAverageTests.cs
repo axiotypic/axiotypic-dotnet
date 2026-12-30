@@ -489,7 +489,7 @@ public sealed class GroupAverageTests
             var length = operation == Operation.Concat ? 4 : 1;
             var node = operation is Operation.Parameter or Operation.Fitted or Operation.Constant or Operation.PredictiveNormal
                 ? new Expr(operation, 1, offset: 5)
-                : new Expr(operation, length, parameter, right, data: [1], indices: [0, 0]);
+                : new Expr(operation, length, parameter, right, data: [1], indices: [0, 0, 0]);
             var sources = ElementDependencies.Sources(CompiledModel.Order([node]), 0);
             Assert.Equal(node.Left is not null, sources.TryGetValue(node, out var elements));
             Assert.Equal(node.Left is null ? ElementDependencies.None : 0, elements?[0] ?? ElementDependencies.None);

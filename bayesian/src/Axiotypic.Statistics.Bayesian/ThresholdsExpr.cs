@@ -16,14 +16,16 @@ public sealed class ThresholdsExpr
     private readonly string[] _labels;
     private readonly GroupIndex? _groups;
 
-    internal ThresholdsExpr(Expr values, string[] labels, GroupIndex? groups)
-        : this(values, labels, groups, null)
+    // Two answers have one threshold and no gaps.
+    internal ThresholdsExpr(Expr values, Expr? gaps, string[] labels, GroupIndex? groups)
+        : this(values, gaps is null ? values : Expr.Join(values, gaps), labels, groups, null)
     {
     }
 
-    private ThresholdsExpr(Expr values, string[] labels, GroupIndex? groups, int[]? rows)
+    private ThresholdsExpr(Expr values, Expr bounds, string[] labels, GroupIndex? groups, int[]? rows)
     {
         Values = values;
+        Bounds = bounds;
         _labels = labels;
         _groups = groups;
         Rows = rows;
@@ -67,9 +69,12 @@ public sealed class ThresholdsExpr
             }
 
             Functions.CheckRows(groups);
-            return new ThresholdsExpr(Values, _labels, _groups, groups.Codes.ToArray());
+            return new ThresholdsExpr(Values, Bounds, _labels, _groups, groups.Codes.ToArray());
         }
     }
+
+    /// <summary>Gets every threshold and then every gap, for the likelihood.</summary>
+    internal Expr Bounds { get; }
 
     // The group of each row, or null if all rows share one set or nobody has looked up the groups yet.
     internal int[]? Rows { get; }

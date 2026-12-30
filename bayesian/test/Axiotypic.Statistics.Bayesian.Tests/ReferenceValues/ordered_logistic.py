@@ -28,6 +28,12 @@ GAPS = [1e-12, 1e-6, 1e-3, 0.25, 0.6875, 0.75, 2.0, 10.0, 40.0, 80.0, 800.0]
 # The second and third predictors make the subtraction round.
 PREDICTORS = [0.0, 0.3, -2.7]
 
+# The middle of three answers in a model with priors: predictors, first thresholds and logarithms of the gap.
+# The smallest gap is near 1e-16. Adding it still changes both thresholds.
+MODEL_PREDICTORS = [1.0, -2.5, 0.3]
+MODEL_FIRST = [0.0, -0.75]
+MODEL_LOG_GAPS = [-36.8, -34.5, -27.6, -13.8, -7.0, 0.0, 2.0]
+
 # The answers of ten people to "How often did you feel tired?". Five work the old rota and five the new one.
 LABELS = ["never", "sometimes", "often"]
 OLD_ROTA = ["often", "sometimes", "often", "often", "sometimes"]
@@ -112,6 +118,30 @@ def answer_cases():
         for half in (0.5, 5.0, 40.0):
             for shift in (0.0, 1e-9, -1e-9):
                 yield answer_case(x, x - half, x + half + shift)
+
+
+def model_cases():
+    """The log density of a model with one middle answer, and its slopes for the parameters that a sampler moves."""
+
+    def log_density(x, first, log_gap):
+        gap = exp(log_gap)
+        log_prior = -(first**2) / 2 - gap**2 / 2 + log(2) - log(2 * mp.pi)
+        return log(probability(x, first, first + gap)) + log_prior + log_gap
+
+    for x in MODEL_PREDICTORS:
+        for first in MODEL_FIRST:
+            for log_gap in MODEL_LOG_GAPS:
+                point = [mpf(value) for value in (x, first, log_gap)]
+                orders = [tuple(int(i == j) for j in range(3)) for i in range(3)]
+                slopes = [diff(log_density, tuple(point), order, h=mpf(10) ** -30) for order in orders]
+                # Moving the first threshold moves both thresholds, as moving the predictor the other way does.
+                if fabs(slopes[1] + slopes[0] + point[1]) > mpf(10) ** -25:
+                    raise SystemExit(f"The slopes at {x, first, log_gap} do not agree.")
+                yield {
+                    "position": [x, first, log_gap],
+                    "logDensity": float(log_density(*point)),
+                    "slopes": [float(slope) for slope in slopes],
+                }
 
 
 def log_likelihood(change, first, gap):
@@ -221,14 +251,18 @@ def main():
     result = {
         "versions": {name: version(name) for name in ("mpmath", "numpy", "scipy")},
         "answers": list(answer_cases()),
+        "model": list(model_cases()),
         "posterior": posterior(),
         "yesOrNo": yes_or_no(),
     }
-    # One line for each answer keeps the file short.
-    text = json.dumps(result | {"answers": "ANSWERS"}, indent=2)
-    lines = ",\n".join(f"    {json.dumps(case)}" for case in result["answers"])
+    # One line for each case keeps the file short.
+    parts = ("answers", "model")
+    text = json.dumps(result | {part: f"LINES OF {part}" for part in parts}, indent=2)
+    for part in parts:
+        lines = ",\n".join(f"    {json.dumps(case)}" for case in result[part])
+        text = text.replace(f'"LINES OF {part}"', f"[\n{lines}\n  ]")
     path = Path(__file__).with_name("ordered_logistic.json")
-    path.write_text(text.replace('"ANSWERS"', f"[\n{lines}\n  ]") + "\n", encoding="utf-8", newline="\n")
+    path.write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

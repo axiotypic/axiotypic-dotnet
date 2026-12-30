@@ -246,11 +246,12 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Set, node.Left!.Length);
                 yield return (node.Right!, Reading.Set, node.Left.Length);
                 yield break;
-            // Each answer reads the threshold below it and the one above it.
+            // Each answer reads the threshold below it, the one above it and the gap between them.
             case Operation.OrderedLogistic:
                 yield return Row(node.Left!);
                 yield return (node.Right!, Reading.Lookup, 0);
                 yield return (node.Right!, Reading.Lookup, node.Length);
+                yield return (node.Right!, Reading.Lookup, 2 * node.Length);
                 yield break;
             case Operation.Concat:
                 yield return (node.Left!, Reading.Part, 0);

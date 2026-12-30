@@ -129,10 +129,11 @@ public sealed class ValidationSplit
     /// <summary>Builds training and held-out distributions for ordered answers.</summary>
     /// <remarks>
     /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.
-    /// List the labels of the thresholds as in the original model, because the score holds only the positions of the answers.
+    /// The thresholds must have the labels of the original answers in the same order. A score from log likelihoods that you
+    /// calculated has only positions, so check the order of its labels yourself.
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The family, parameters or rows are incompatible, or an observed position has no label.
+    /// The family, parameters, labels or rows are incompatible, or an observed position has no label.
     /// </exception>
     public ValidationModel Prepare(Model model, OrderedLogistic training, OrderedLogistic heldOut)
     {
@@ -147,14 +148,19 @@ public sealed class ValidationSplit
         return Build(model, (copy, rows, train) =>
         {
             var law = train ? training : heldOut;
+            var parameter = train ? nameof(training) : nameof(heldOut);
             var positions = Counts(rows);
-            if (positions.AsSpan().ContainsAnyExceptInRange(0, law.AnswerCount - 1))
+            if (_target.Answers is { } answers)
+            {
+                law.ValidateLabels(answers, parameter);
+            }
+            else if (positions.AsSpan().ContainsAnyExceptInRange(0, law.AnswerCount - 1))
             {
                 throw new ArgumentException($"The score has an answer at a position above {law.AnswerCount - 1}, the last of " +
-                    "the labels.", train ? nameof(training) : nameof(heldOut));
+                    "the labels.", parameter);
             }
 
-            copy.ObservePositions(_target.Name, law, positions, train ? nameof(training) : nameof(heldOut));
+            copy.ObservePositions(_target.Name, law, positions, parameter);
         });
     }
 

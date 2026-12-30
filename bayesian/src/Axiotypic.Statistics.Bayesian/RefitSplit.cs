@@ -64,10 +64,11 @@ public sealed class RefitSplit
     /// <summary>Builds training and held-out distributions for ordered answers.</summary>
     /// <remarks>
     /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.
-    /// List the labels of the thresholds as in the original model, because the score holds only the positions of the answers.
+    /// The thresholds must have the labels of the original answers in the same order. A score from log likelihoods that you
+    /// calculated has only positions, so check the order of its labels yourself.
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The family, parameters or rows are incompatible, or an observed position has no label.
+    /// The family, parameters, labels or rows are incompatible, or an observed position has no label.
     /// </exception>
     public RefitModel Prepare(Model model, OrderedLogistic training, OrderedLogistic heldOut) =>
         new(this, Rows.Prepare(model, training, heldOut));

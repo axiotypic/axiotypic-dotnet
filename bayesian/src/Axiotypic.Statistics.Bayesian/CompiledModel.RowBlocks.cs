@@ -330,7 +330,7 @@ public sealed partial class CompiledModel
         // columns as rows, and a group index can have as many groups, so the lengths alone do not say.
         private static bool ReadsRows(Expr node, Expr operand, bool isRight) =>
             node.Operation is not (Operation.Dot or Operation.Gather)
-            // The thresholds stay whole, even if there happen to be as many of them as rows.
+            // The thresholds and gaps stay whole, even if there happen to be as many of them as rows.
             && !(isRight && node.Operation == Operation.OrderedLogistic) && operand.Length == node.Length;
 
         private static bool IsFactor(Expr node) => node.Operation == Operation.Sum && node.Left!.Length >= MinimumRows

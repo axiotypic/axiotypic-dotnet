@@ -38,8 +38,12 @@ public sealed class OrderedLogisticTests
     private static NutsOptions Short => new(1448) { Chains = 2, Warmup = 200, Draws = 200 };
 
     // Thresholds with any values, without a prior. Only the library can create them, so a caller cannot do this.
-    private static ThresholdsExpr Free(Model model, string[] labels) =>
-        new(model.FreeParameter("cut", new Dimension("threshold", labels.Length - 1)), labels, null);
+    private static ThresholdsExpr Free(Model model, string[] labels)
+    {
+        var cut = model.FreeParameter("cut", new Dimension("threshold", labels.Length - 1));
+        int[] lower = [.. Enumerable.Range(0, labels.Length - 2)];
+        return new(cut, lower.Length == 0 ? null : Gather(cut, [.. lower.Select(k => k + 1)]) - Gather(cut, lower), labels, null);
+    }
 
     private static GroupIndex<string> Questions(params string[] rows) =>
         GroupIndex.Create(Series.Create(rows, name: "question"), levels: ["sleep", "mood"]);
@@ -90,6 +94,38 @@ public sealed class OrderedLogisticTests
         Assert.True(failures.Length == 0, failures.ToString());
 
         static double? Number(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetDouble();
+    }
+
+    // The two thresholds of a middle answer have large and opposite slopes if the gap is small. Moving the first threshold
+    // moves both, so these must not take part in its slope. Every slope is a sum of terms that are at most about 1, so the
+    // tolerance is relative to 1 or to the result, whichever is larger. It was fixed before the first comparison.
+    [Fact]
+    public void TheSlopeOfTheFirstThresholdKeepsItsDigitsWhenAGapIsSmall()
+    {
+        var failures = new StringBuilder();
+        var cases = 0;
+        foreach (var entry in s_data.GetProperty("model").EnumerateArray())
+        {
+            var model = new Model();
+            var predictor = model.FreeParameter("x");
+            var cut = model.Thresholds("cut", ["low", "middle", "high"], new Normal(0, 1), new HalfNormal(1));
+            model.Observe("y", new OrderedLogistic(predictor, cut), new OrderedAnswers(cut.Labels, ["middle"]));
+            var actual = Density.Evaluate(model, ReferenceFile.Doubles(entry.GetProperty("position")));
+            double[] expected = [entry.GetProperty("logDensity").GetDouble(), .. ReferenceFile.Doubles(entry.GetProperty("slopes"))];
+            for (var i = 0; i < expected.Length; i++)
+            {
+                if (!(Math.Abs(actual[i] - expected[i]) <= Tolerance * Math.Max(1, Math.Abs(expected[i]))))
+                {
+                    failures.AppendLine(CultureInfo.InvariantCulture,
+                        $"Value {i} is {actual[i]:R}, not {expected[i]:R}, for {entry.GetRawText()}");
+                }
+            }
+
+            cases++;
+        }
+
+        Assert.Equal(42, cases);
+        Assert.True(failures.Length == 0, failures.ToString());
     }
 
     // The issue sets this tolerance.
@@ -449,6 +485,26 @@ public sealed class OrderedLogisticTests
         var wrong = new Model();
         var two = new OrderedLogistic(0, wrong.Thresholds("cut", ["no", "yes"], new Normal(0, 1)));
         var error = Assert.Throws<ArgumentException>("training", () => loo.LeaveOut(1).Prepare(wrong, two, two));
+        Assert.Contains("Use the same labels in the same order", error.Message, StringComparison.Ordinal);
+
+        // The score holds positions. The same labels in the opposite order would give each position another answer.
+        foreach (var (first, second, parameter) in ((bool, bool, string)[])
+            [(false, true, "heldOut"), (true, false, "training"), (true, true, "training")])
+        {
+            var mixed = new Model();
+            var cuts = new[] { s_labels, [.. s_labels.Reverse()] }.Select((labels, i) =>
+                mixed.Thresholds($"cut{i}", labels, new Normal(0, 1), new HalfNormal(1))).ToArray();
+            error = Assert.Throws<ArgumentException>(parameter, () => loo.LeaveOut(1).Prepare(mixed,
+                new OrderedLogistic(0, cuts[first ? 1 : 0]), new OrderedLogistic(0, cuts[second ? 1 : 0])));
+            Assert.Contains("'often', 'sometimes', 'never'", error.Message, StringComparison.Ordinal);
+        }
+
+        // A score from log likelihoods that the caller calculated has no labels, so only the number of answers can be checked.
+        var values = new double[fit.Chains * fit.Draws * 10];
+        model.LogLikelihood(fit, "tired", Token).AsTensorSpan().FlattenTo(values);
+        var supplied = PointwiseLogLikelihood.FromValues(fit, "tired", LikelihoodKind.Probability,
+            new ReadOnlyTensorSpan<double>(values, [fit.Chains, fit.Draws, 10]), [.. s_answers.Select(answer => (double)answer)]);
+        error = Assert.Throws<ArgumentException>("training", () => supplied.Loo(Token).LeaveOut(1).Prepare(wrong, two, two));
         Assert.Contains("position above 1", error.Message, StringComparison.Ordinal);
 
         static Model Parts(out (OrderedLogistic Training, OrderedLogistic HeldOut) laws, int left)
@@ -459,6 +515,84 @@ public sealed class OrderedLogisticTests
                 new(change * s_newRota[left], cut));
             return fresh;
         }
+    }
+
+    // The two models have the same positions and different answers.
+    [Fact]
+    public void ScoresOfDifferentAnswersCannotBeCompared()
+    {
+        string[] labels = ["low", "middle", "high"];
+        int[] positions = [0, 2, 1, 1, 0];
+        var scores = new[] { labels, [.. labels.Reverse()], labels }.Select(list =>
+        {
+            var model = new Model();
+            var cut = model.Thresholds("cut", list, new Normal(0, 1), new HalfNormal(1));
+            model.Observe("y", new OrderedLogistic(0, cut), new OrderedAnswers(list, [.. positions.Select(k => list[k])]));
+            return model.LogLikelihood(model.Sample(Short, cancellationToken: Token), "y", Token).Loo(Token);
+        }).ToArray();
+        var error = Assert.Throws<ArgumentException>(() => ModelComparison.Compare(scores[0], scores[1]));
+        Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ModelComparison.Compare(scores[0], scores[2]).ElpdDifference, 1e-12);
+    }
+
+    // A simulated answer is a position, so a mixture needs the same labels in every model.
+    [Fact]
+    public void AMixtureOfSimulatedAnswersNeedsTheSameLabels()
+    {
+        ModelCandidate two = Candidate("a", "low", "high"), three = Candidate("b", "low", "middle", "high");
+        ModelCandidate reversed = Candidate("c", "high", "low"), count = Candidate("0"), same = Candidate("d", "low", "high");
+        foreach (var models in (ModelCandidate[][])[[two, three], [two, reversed], [count, two, reversed]])
+        {
+            var error = Assert.Throws<ArgumentException>(() => Mix(models));
+            Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+        }
+
+        // An expected response has one probability for each answer, with its label.
+        Assert.Throws<ArgumentException>(() => Mix([two, reversed], simulate: false));
+        Assert.All(Mix([two, same]).Predictions!["next"].Draws(1), position => Assert.InRange(position, 0, 1));
+
+        static ModelAverage Mix(ModelCandidate[] models, bool simulate = true) =>
+            ModelAverage.Predict(models, 1024, 28, simulate, cancellationToken: Token);
+
+        static ModelCandidate Candidate(string name, params string[] labels)
+        {
+            var model = new Model();
+            model.Observe("reading", new Normal(model.Parameter("level", new Normal(0, 1)), 1), [0.3]);
+            model.IdentifyObservations(new("reading", ["monday"], "cm", "baseline"));
+            if (labels.Length == 0)
+            {
+                model.Outcome("next", new Poisson(1), 2);
+            }
+            else
+            {
+                var cut = model.Thresholds("cut", labels, new Normal(0, 1), new HalfNormal(1));
+                model.Outcome("next", new OrderedLogistic(0, cut), 2);
+            }
+
+            return new(name, 1, model.Compile(), 29, "identity", [new("next", ["tuesday", "friday"], "answer", "monday")]);
+        }
+    }
+
+    [Fact]
+    public void ACheckRefusesAPositionWithoutAnAnswer()
+    {
+        string[] keys = ["ann", "ben"];
+        var model = new Model();
+        var cut = model.Thresholds("cut", ["low", "middle", "high"], new Normal(0, 1), new HalfNormal(1));
+        model.Outcome("next", new OrderedLogistic(0, cut), 2);
+        var draws = model.SamplePrior(20, 30, Token);
+        var simulated = model.Simulate(draws, 31, Token);
+        var target = new ObservationTarget("next", keys, "answer", "new people");
+        foreach (var wrong in (double[])[3, -1, 0.5])
+        {
+            var error = Assert.Throws<ArgumentException>("observations", () =>
+                PredictiveCheck.FromSimulations(target, [2, wrong], simulated, keys));
+            Assert.Contains("from 0 to 2 at row 1", error.Message, StringComparison.Ordinal);
+            Assert.Throws<ArgumentException>("observations", () => model.CheckSuppliedStatistics(draws, target, [2, wrong], keys, 31,
+                values => values[0], cancellationToken: Token));
+        }
+
+        Assert.Equal([0.0, 2], PredictiveCheck.FromSimulations(target, [0, 2], simulated, keys).Observed.ToArray());
     }
 
     // Three people answer two questions. The average of a product of probabilities over the effect of each person must match a
@@ -539,9 +673,35 @@ public sealed class OrderedLogisticTests
             AllDraws(again.PredictExpectedResponse(loaded, Token)["y"]));
         Assert.Equal(AllDraws(model.Simulate(fit, 26, Token)["y"]), AllDraws(again.Simulate(loaded, 26, Token)["y"]));
 
-        // The file keeps the names of the gaps, so it notices another list of answers.
-        var renamed = Build(Questions(rows), "never", "rarely", "often");
-        Assert.Throws<ArgumentException>(() => renamed.PredictExpectedResponse(loaded, Token));
+        // The file names each threshold after the answers on both sides, so it notices another list of answers.
+        foreach (var labels in (string[][])[["never", "rarely", "often"], ["often", "sometimes", "never"], ["rarely", "sometimes", "often"]])
+        {
+            Assert.Throws<ArgumentException>(() => Build(Questions(rows), labels).PredictExpectedResponse(loaded, Token));
+        }
+    }
+
+    // Two answers have no gap, and the first threshold has no labels of its own. The last two pairs would have the same names
+    // if a label could hold the mark between two answers without a backslash before it.
+    [Fact]
+    public void SavedDrawsNeedTheSameLabelsInTheSameOrder()
+    {
+        foreach (var (saved, declared) in ((string[], string[])[])
+            [(["no", "yes"], ["yes", "no"]), (["no", "yes"], ["no", "maybe"]), (["low", "middle", "high"], ["high", "middle", "low"]),
+                (["a|b", "c"], ["a", "b|c"]), ([@"a\", "b"], ["a", @"\b"])])
+        {
+            var loaded = SavedPosteriorFiles.Reload(Build(saved).Sample(Short, cancellationToken: Token));
+            Assert.Equal(saved.Length, Build(saved).PredictExpectedResponse(loaded, Token)["next"].Length);
+            var error = Assert.Throws<ArgumentException>(() => Build(declared).PredictExpectedResponse(loaded, Token));
+            Assert.Contains("'cut'", error.Message, StringComparison.Ordinal);
+        }
+
+        static Model Build(string[] labels)
+        {
+            var model = new Model();
+            var cut = model.Thresholds("cut", labels, new Normal(0, 1), new HalfNormal(1));
+            model.Outcome("next", new OrderedLogistic(0, cut), 1);
+            return model;
+        }
     }
 
     [Fact]
