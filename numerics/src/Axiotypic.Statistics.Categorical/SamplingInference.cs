@@ -288,6 +288,26 @@ public sealed class SamplingInference
             throw new ArgumentException($"Expected {cells.Length} weights for each sum.", nameof(weights));
         CheckFinite(weights, nameof(weights));
 
+        // A tiny score step can have real variance even when its four cell errors almost
+        // cancel. Compare it with its own Poisson error, just as for a coefficient.
+        if (Fit.Basis.HasScores)
+        {
+            var contrast = Fit.Basis.Contrast(cells, weights);
+            var (estimates, directions, sizes) = Evaluate(Fit.Basis.Project(contrast, nameof(weights)), contrast.RowCount);
+            if (Fit.Spec.Offset is { } offset)
+            {
+                for (var i = 0; i < estimates.Length; i++)
+                {
+                    DoubleDouble total = estimates[i];
+                    for (var j = 0; j < cells.Length; j++)
+                        total += (DoubleDouble)weights[(i * cells.Length) + j] * offset.Values[cells[j]];
+                    estimates[i] = total.High;
+                }
+            }
+
+            return new TableEstimate(estimates, directions, sizes);
+        }
+
         var means = Fit.FittedCounts;
         var values = new double[weights.Length / cells.Length];
         for (var i = 0; i < weights.Length; i++)

@@ -38,8 +38,8 @@ public static class LogLinear
         LogLinearOptions? options = null, CancellationToken cancellationToken = default) =>
         FitCore(spec, scores, options ?? new LogLinearOptions(), cancellationToken);
 
-    private static TableFitResult FitCore(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores, LogLinearOptions options,
-        CancellationToken cancellationToken)
+    private static TableFitResult FitCore(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores,
+        LogLinearOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
@@ -47,17 +47,19 @@ public static class LogLinear
         options.Validate();
 
         if (scores.Length > spec.MaxTerms - spec.Terms.Count)
-            throw new ArgumentException("The score terms exceed the term limit.", nameof(scores));
-        var columns = spec.CandidateColumnCount;
-        foreach (var term in scores)
+            throw new ArgumentException("The score terms exceed the term budget.", nameof(scores));
+        var width = spec.CandidateColumnCount;
+        foreach (var terms in scores)
         {
-            ArgumentNullException.ThrowIfNull(term, nameof(scores));
-            if (term.ColumnCount > spec.MaxColumns - columns)
-                throw new ArgumentException("The score terms exceed the column limit.", nameof(scores));
-            columns += term.ColumnCount;
+            ArgumentNullException.ThrowIfNull(terms, nameof(scores));
+            if (!terms.UsesOnly(spec.Table.Axes))
+                throw new ArgumentException("Use axis objects from the table for the score terms.", nameof(scores));
+            if (terms.ColumnCount > spec.MaxColumns - width)
+                throw new ArgumentException("The score terms exceed the column budget.", nameof(scores));
+            width += terms.ColumnCount;
         }
 
-        var bytes = TableWorkspace.Estimate(spec.Table.Counts.Length, spec.Sample.ActiveCells.Length, columns, spec.Table.Axes.Count);
+        var bytes = TableWorkspace.Estimate(spec.Table.Counts.Length, spec.Sample.ActiveCells.Length, width, spec.Table.Axes.Count);
         if (bytes is null || bytes > options.MaxWorkspaceBytes)
             return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, bytes);
         if (spec.Sample.ActiveCells.IsEmpty)
@@ -72,6 +74,7 @@ public static class LogLinear
                 return new TableFitResult.Failure(TableFitError.CountOverflow, spec, options, bytes, cell: cell);
         }
 
+        SupportResult.Found? face = null;
         if (options.Boundary == BoundaryPolicy.Extend && hasZero)
         {
             var limits = options.Support with { MaxWorkspaceBytes = Math.Min(options.MaxWorkspaceBytes, options.Support.MaxWorkspaceBytes) };
@@ -79,35 +82,45 @@ public static class LogLinear
             if (support is SupportResult.Indeterminate stopped)
                 return new TableFitResult.Failure(TableFitError.SupportIndeterminate, spec, options, bytes, supportFailure: stopped);
             if (support is SupportResult.Found { ForcedZeros.IsEmpty: false } found)
-                return FitFace(spec, scores, columns, options, found, bytes.Value, cancellationToken);
+            {
+                if (found.ForcedZeros.Length == spec.Sample.ActiveCells.Length)
+                    return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
+                face = found;
+            }
         }
 
         var design = spec.Compile(options.Coding);
         cancellationToken.ThrowIfCancellationRequested();
-        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, scores);
+        var columns = scores.IsEmpty ? null : ScoreTerms.Bind(design, scores, width - spec.CandidateColumnCount);
+        if (columns is not null && Array.Exists(columns, column => column.Unresolved))
+            return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes);
+        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns, scores);
         cancellationToken.ThrowIfCancellationRequested();
+        if (basis.HasScores && !KeepsFixedTotals(spec.Sample, basis.FittingMatrix))
+            return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, basis);
+        if (face is not null)
+            return FitFace(basis, scores, options, face, bytes.Value, cancellationToken);
+
         // Offsets are already on the log scale, including when constructed from exposures.
         var offset = spec.Offset is null ? null : Offset.Fixed(design.Offsets);
-        var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
+        var model = new RegressionSpec(basis.FittingMatrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
         var recorded = GeneralizedLinearModel.FitPoisson(model, options.Counts, cancellationToken);
         return Complete(basis, options, bytes.Value, recorded.Result, recorded.Record, cancellationToken);
     }
 
-    private static TableFitResult FitFace(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores, int columns,
-        LogLinearOptions options, SupportResult.Found found, long bytes, CancellationToken token)
+    private static TableFitResult FitFace(TableBasis nominal, ReadOnlySpan<ScoreTerms> scores, LogLinearOptions options,
+        SupportResult.Found found, long bytes, CancellationToken token)
     {
-        if (found.ForcedZeros.Length == spec.Sample.ActiveCells.Length)
-            return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
+        var spec = nominal.Design.Spec;
         var mask = new bool[spec.Table.Counts.Length];
         for (var i = 0; i < mask.Length; i++)
             mask[i] = spec.Table.Support[i] && found.Cells[i] != CellSupport.ForcedZero;
         var face = TableModels.WithCells(spec, spec.Table.Counts.ToArray(), mask);
-        var combined = bytes + TableWorkspace.Estimate(face.Table.Counts.Length, face.Sample.ActiveCells.Length, columns, face.Table.Axes.Count);
+        var combined = bytes + TableWorkspace.Estimate(face.Table.Counts.Length, face.Sample.ActiveCells.Length,
+            nominal.CandidateToBasis.Length, face.Table.Axes.Count);
         if (combined is null || combined > options.MaxWorkspaceBytes)
             return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, combined);
 
-        var nominal = new TableBasis(spec.Compile(options.Coding), options.Counts.RankTolerance ?? DesignRank.DefaultTolerance,
-            token, scores);
         var result = FitCore(face, scores, options with { Boundary = BoundaryPolicy.Reject }, token);
         if (result is TableFitResult.Failure failure)
             return new TableFitResult.Failure(failure.Error, spec, options, combined, nominal, failure.Record,
@@ -152,7 +165,7 @@ public static class LogLinear
         if (width == 0)
             throw new ArgumentException("The hypothesis leaves no parameter to fit.", nameof(hypothesis));
 
-        var source = fit.Basis.Matrix;
+        var source = fit.Basis.FittingMatrix;
         var fixedPart = new double[source.RowCount];
         var columns = new double[width][];
         for (var j = 0; j < width; j++)

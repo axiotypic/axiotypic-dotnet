@@ -118,8 +118,8 @@ match fit product, fit slopes with
 The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
 more parameters. Exchange the axes to fit a different slope on the row scores in each column.
 
-- **Scores.** Give one number per level in key order. The fit subtracts the first score on each axis. Reversing one
-  scale reverses the sign of the product coefficient. Multiplying the scores by two halves it. In both cases the fitted
+- **Scores.** Give one score per level in key order. By default, the fit subtracts the first score on each axis.
+  Reversing one scale negates the product coefficient. Doubling one scale halves it. In both cases the fitted
   counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
   subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
 - **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
@@ -132,6 +132,15 @@ more parameters. Exchange the axes to fit a different slope on the row scores in
 - **Columns.** The specification describes the categorical part alone. `Basis.Scores` lists the additional terms.
   `Basis.GetColumn` includes both parts in candidate order, even if the column repeats another one on the active cells.
   The limits on terms, columns and workspace include the scores.
+- **Origins.** To keep the supplied origins for coefficients and restrictions, call
+  `ScoreTerms.LinearByLinear(row, rowScores, column, columnScores, center: false)`. With both main effects free,
+  shifting either origin keeps the same fitted counts. Without those effects, the choice can change the model.
+  `Basis.GetColumn` and `Basis.Matrix` retain the requested scale. The solver can move the origins internally
+  before forming a product, so use `SamplingInference.Estimate` for the original coefficients. For cell contrasts,
+  `Basis.Contrast` and `SamplingInference.Contrast` preserve small differences between large products.
+- **Pooling.** For three sites, `ScoreTerms.Layered(product, site, [0, 1, 0])` fits one product coefficient for
+  the first and third sites and another for the second. Each site retains its profiles and totals. Group numbers
+  start at zero with no gaps. Include the main effects by site to let each site's margins vary separately.
 
 ## Read the model graph
 
