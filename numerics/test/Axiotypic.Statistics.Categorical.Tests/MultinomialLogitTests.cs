@@ -391,6 +391,67 @@ public sealed class MultinomialLogitTests
         }
     }
 
+    // Exact fractions show that each of these has a finite maximum. The log likelihoods have 50 digits before rounding.
+    public static TheoryData<string, double[][], int[][], double> FiniteMaxima => new()
+    {
+        { "origin", [[1, 1, 1], [1e14, 1e14 + 1, 1e14 + 1e8]], [[1, 1], [1, 1], [0, 1]], 2 * Math.Log(0.5) },
+        { "close values", [[1, 1, 1, 1], [0, 1 + 5e-14, 1, 2]], [[3, 0], [2, 1], [1, 2], [0, 3]], double.NaN },
+        {
+            "far row", [[1, 1, 1, 1, 1], [3, -1, -1, -3, 0], [0, -1, -3, -1e16, 1]],
+            [[1, 1, 0], [0, 1, 0], [13, 10, 7], [0, 1, 1], [0, 1, 0]], -6.7492108906916724
+        },
+        {
+            "almost a whole number",
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [-2, -8, 12, 2, 4, 0, 14, 10, 16.000000000008, 20, 0, -21],
+                [2, -5, 4, -3, -2, -2, 5, 4, 4, 3, 2, -5], [3, -1, -2, -4, -4, -2, -1, -2, -4, -5, 1, 4]
+            ],
+            [[3, 1], [1, 2], [3, 2], [1, 1], [1, 2], [3, 3], [0, 3], [3, 0], [2, 0], [0, 3], [3, 0], [3, 0]], -6.4365686311864393
+        },
+        {
+            "constant hidden at 1e11", [[1, 1, 1, 1, -2, -2], [1, -1, 2, -2, 1e11, -1e11]],
+            [[1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]], 6 * Math.Log(2.0 / 9)
+        },
+        {
+            "constant hidden at 1e12", [[1, 1, 1, 1, -2, -2], [1, -1, 2, -2, 1e12, -1e12]],
+            [[1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]], 6 * Math.Log(2.0 / 9)
+        },
+        {
+            "nearly separated", [[1, 1, 1, 1, 1, 1], [0, 0, -2, 0, 2, -3], [-2, -1, 0, -1, -100, 0]],
+            [[26, 4], [1, 1], [1, 0], [1, 0], [2, 0], [1, 0]], double.NaN
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(FiniteMaxima))]
+    public void AFiniteMaximumIsNeverDenied(string name, double[][] columns, int[][] rows, double logLikelihood)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(rows);
+        var result = MultinomialLogit.Fit(Spec(columns, rows));
+        if (result is CategoryResult.Regular { Fit: var fit })
+        {
+            if (!double.IsNaN(logLikelihood))
+                Near(logLikelihood, fit.LogLikelihood);
+            return;
+        }
+
+        var error = Failure(result).Error;
+        Assert.True(error is CategoryFitError.NotConverged or CategoryFitError.InvalidSolution, $"{name}: {error}");
+    }
+
+    [Fact]
+    public void AnExactSeparationOverTwoColumnsIsFound()
+    {
+        int[][] rows = [[0, 1, 0, 0, 1], [13, 11, 0, 1, 5], [0, 1, 0, 0, 0]];
+        var result = MultinomialLogit.Fit(Spec([[1.1, 0.5, 1.7], [-1.2, 0, 0.7]], rows));
+        Assert.Equal(CategoryFitError.Separated, Failure(result).Error);
+    }
+
+    [Fact]
+    public void TwentyThousandSingleTrialsFitTheDefaultBudget() =>
+        Assert.InRange(CategoryWorkspace.Estimate(20_000, 5, 10)!.Value, 1, CategoryFitOptions.DefaultMaxWorkspaceBytes);
+
     [Fact]
     public void AnUnclearDirectionIsNotSeparation()
     {
@@ -663,6 +724,14 @@ public sealed class MultinomialLogitTests
         var column = 0;
         foreach (var values in source.GetProperty("columns").EnumerateArray())
             builder.Continuous<double>($"x{column++}", ReferenceFile.Doubles(values));
+        return CategoricalResponseSpec.Create(Classes(rows[0].Length), Response.Multinomial(rows), builder.Build());
+    }
+
+    private static CategoricalResponseSpec Spec(double[][] columns, int[][] rows)
+    {
+        var builder = new DesignMatrixBuilder(rows.Length);
+        for (var j = 0; j < columns.Length; j++)
+            builder.Continuous<double>($"x{j}", columns[j]);
         return CategoricalResponseSpec.Create(Classes(rows[0].Length), Response.Multinomial(rows), builder.Build());
     }
 
