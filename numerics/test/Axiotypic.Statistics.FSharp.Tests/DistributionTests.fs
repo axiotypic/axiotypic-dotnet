@@ -31,6 +31,13 @@ let ``a log-normal distribution comes from a mean and a spread, or from a range`
     Assert.Equal(sqrt (80. * 150.), demand.Quantile 0.5, 1e-11)
 
 [<Fact>]
+let ``a Weibull lifetime gives the chance of surviving past a given age`` () =
+    let lifetime = WeibullDistribution(shape = 2., scale = 10.)
+    Assert.Equal(exp -0.25, lifetime.UpperProbability 5., 1e-15)
+    Assert.Equal(10. * sqrt (log 2.), lifetime.Quantile 0.5, 1e-14)
+    Assert.Equal(10., lifetime.UpperQuantile(exp -1.), 1e-14)
+
+[<Fact>]
 let ``a range with a known probability gives other distributions too`` () =
     let wait = GammaDistribution.FromInterval(1., 8., 0.9)
     Assert.Equal(2.904320645906003, wait.Shape, 1e-12)
@@ -70,6 +77,7 @@ let ``every distribution can be used through its base type`` () =
             NormalDistribution(1., 2.)
             StudentTDistribution(degreesOfFreedom = 3., location = 1., scale = 2.)
             ExponentialDistribution(rate = log 2.)
+            WeibullDistribution(shape = 2., scale = 1. / sqrt (log 2.))
             GammaDistribution(shape = 1., rate = log 2.)
             HalfStudentTDistribution(degreesOfFreedom = 1., scale = 1.)
             HalfNormalDistribution(scale = 1. / NormalDistribution.Standard.Quantile 0.75)

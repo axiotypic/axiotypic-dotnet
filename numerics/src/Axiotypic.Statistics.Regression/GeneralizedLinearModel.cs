@@ -162,9 +162,12 @@ public static class GeneralizedLinearModel
 
     /// <summary>Reads one saved fit to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>
-    /// The new fit gives the same predictions, intervals and coefficient tests as the original. It has no training
-    /// rows, so <see cref="RegressionFit.Specification"/>, values for each row, comparisons with another fit and
-    /// refits throw <see cref="InvalidOperationException"/>. Transform new rows with the schema of the new fit.
+    /// The new fit calculates predictions, intervals and coefficient tests from exactly the same numbers as the
+    /// original. The last digits of a result can still depend on the processor, the operating system and the version of
+    /// .NET, as they do without a file.
+    /// <para>The new fit has no training rows, so <see cref="RegressionFit.Specification"/>, values for each row,
+    /// comparisons with another fit and refits throw <see cref="InvalidOperationException"/>. Transform new rows with
+    /// the schema of the new fit.</para>
     /// </remarks>
     /// <typeparam name="TFit">The type of the fit, or <see cref="RegressionFit"/> to accept any of them.</typeparam>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>

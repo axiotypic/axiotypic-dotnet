@@ -16,7 +16,7 @@ open Xunit
 
 let private rule = LabelRule(positiveLabel = 0., negativeLabel = 1., threshold = 0.4, tieIsPositive = false)
 
-let private fit () =
+let private fit rule =
     let visits =
         ReadOnlyDataFrame.Create(
             ReadOnlySeries.Create([| 0.; 2.; nan; 2. |], "hours"),
@@ -46,7 +46,7 @@ let private outputs (model: FittedFrameLogistic) =
 [<Fact>]
 let TheLoadedPredictorNeedsOnlyTheOriginalInputs () =
     use stream = new MemoryStream()
-    let original = fit ()
+    let original = fit rule
     stream.WriteByte(42uy)
     original.Save(stream)
     stream.Position <- 1L
@@ -67,28 +67,40 @@ let TheLoadedPredictorNeedsOnlyTheOriginalInputs () =
     Assert.Throws<FormatException>(fun () -> FittedFrameLogistic.Load(stream, limits) |> ignore) |> ignore
     Assert.Throws<NotSupportedException>(fun () -> loaded.Save(stream, limits)) |> ignore
 
+let private checkTie tieIsPositive (stream: Stream) (expected: byte array) =
+    let loaded = FittedFrameLogistic.Load stream
+    let tied = loaded.PredictProbabilities(query)[0]
+    Assert.Equal(1. - 0.516550, tied, 1e-6)
+    Assert.Equal(LabelRule(0., 1., tied, tieIsPositive), loaded.LabelRule)
+    Assert.Equal((if tieIsPositive then 0. else 1.), loaded.PredictLabels(query)[0])
+    Assert.Equal<byte>(expected, outputs loaded)
+
 // A reader sees only the fitted model and the three output arrays produced before saving.
-[<Fact>]
-let Exchange () =
+[<Theory>]
+[<InlineData(true)>]
+[<InlineData(false)>]
+let Exchange (tieIsPositive: bool) =
+    let name = if tieIsPositive then ".positive" else ".negative"
+
     match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_READ" with
     | null ->
-        let original = fit ()
+        // The rule does not change the fit, so the first row then lies exactly on the threshold.
+        let threshold = (fit rule).PredictProbabilities(query)[0]
+        let original = fit (LabelRule(0., 1., threshold, tieIsPositive))
         let expected = outputs original
         use stream = new MemoryStream()
         original.Save(stream)
         match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
         | null -> ()
         | path ->
-            File.WriteAllBytes(path, stream.ToArray())
-            File.WriteAllBytes(path + ".bits", expected)
+            File.WriteAllBytes(path + name, stream.ToArray())
+            File.WriteAllBytes(path + name + ".bits", expected)
 
         stream.Position <- 0L
-        Assert.Equal<byte>(expected, outputs (FittedFrameLogistic.Load stream))
+        checkTie tieIsPositive stream expected
     | path ->
-        use stream = File.OpenRead path
-        let loaded = FittedFrameLogistic.Load stream
-        Assert.Equal(rule, loaded.LabelRule)
-        Assert.Equal<byte>(File.ReadAllBytes(path + ".bits"), outputs loaded)
+        use stream = File.OpenRead(path + name)
+        checkTie tieIsPositive stream (File.ReadAllBytes(path + name + ".bits"))
 
 let private run (project: string) (variable: string) (path: string) =
     task {

@@ -29,8 +29,11 @@ internal static class CountRoundings
     }
 
     /// <summary>Gets the steps to allow one of the two counts of fair trials.</summary>
-    public static double FairTrials(int trials, int k) =>
-        Steps([(k, 0.5 * trials), (trials - k, 0.5 * trials)]);
+    public static double FairTrials(int trials, int k) => Binomial(trials, 0.5, k);
+
+    /// <summary>Gets the steps to allow a binomial count, whose cells are the successes and the failures.</summary>
+    public static double Binomial(int trials, double probability, int k) =>
+        Steps([(k, trials * probability), (trials - k, trials * (1.0 - probability))]);
 
     /// <summary>
     /// Gets the steps to allow the probability of a negative binomial count. That of zero is a power of the probability of a
