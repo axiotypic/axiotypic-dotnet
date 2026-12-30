@@ -417,27 +417,65 @@ public sealed class GroupPairAverageTests
                 - (upper == double.PositiveInfinity ? 0 : NormalDistribution.Standard.CumulativeProbability((center - upper) / Sigma));
     }
 
-    // A sum that is too small for a double is not a probability of zero, but a log-sum would leave it out without an error. Here
-    // that happens where the effects are large. Another part of the density uses the same sum and must not hide the overflow.
+    // A number that is too large for a double is not a probability of zero, but a log-sum would leave it out without an error.
+    // Here that happens where the effects of the second group are large, and its rows are in the second block. Another part of
+    // the density uses the same number and must not hide it.
     [Theory]
-    [InlineData("level")]
-    [InlineData("level", "slope")]
-    public void AnOverflowInALogSumIsNotAZero(params string[] averageOver)
+    [InlineData("sum", "level")]
+    [InlineData("sum", "level", "slope")]
+    [InlineData("exponential", "level")]
+    [InlineData("exponential", "level", "slope")]
+    public void AnOverflowInALogSumIsNotAZero(string kind, params string[] averageOver)
     {
         ArgumentNullException.ThrowIfNull(averageOver);
-        var people = People([0, 1], 2);
+        int[] person = [.. Enumerable.Repeat(0, 128), 1, 1];
+        var people = People(person, 2);
         var model = new Model();
         var level = model.ParameterBy("level", new Normal(0, 1), people);
         var center = averageOver.Length == 1 ? level[people]
             : level[people] + model.ParameterBy("slope", new Normal(0, 1), people)[people];
-        var noise = new CustomDistribution("Overflow", DistributionSupport.Real, [center], (y, inputs) =>
+        var isSecond = Expr.Constant([.. person.Select(p => (double)p)]);
+        var noise = new CustomDistribution("Overflow", DistributionSupport.Real, [center, isSecond], (y, inputs) =>
         {
-            var sum = (-1e308 * Functions.Logistic(inputs[0])) - 1e308;
-            return Functions.LogAddExp(sum, -0.5 * (y - inputs[0]) * (y - inputs[0])) + Functions.Max(sum, -1);
+            var x = inputs[0] * inputs[1];
+            var small = kind == "sum" ? (-1.1e308 * Functions.Logistic(x)) - 1e308 : -Functions.Exp(709 + x);
+            return Functions.LogAddExp(small, -0.5 * (y - inputs[0]) * (y - inputs[0])) + Functions.Max(small, -1);
         });
-        model.Observe("y", noise, [0.1, -0.2]);
+        model.Observe("y", noise, [.. person.Select((_, row) => (row % 5 / 5.0) - 0.4)]);
         var fit = model.Sample(new NutsOptions(1617) { Chains = 1, Warmup = 50, Draws = 2 }, cancellationToken: Token);
-        Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", averageOver, cancellationToken: Token));
+        var error = Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", averageOver, cancellationToken: Token));
+        Assert.Contains("'level[1]'", error.Message, StringComparison.Ordinal);
+    }
+
+    // Each row comes from one of two distributions, and the other has a probability of exactly zero. The rows need two blocks,
+    // and both blocks have rows of both kinds.
+    [Fact]
+    public void AProbabilityOfZeroIsNoOverflow()
+    {
+        const int Rows = 150;
+        int[] person = [.. Enumerable.Range(0, Rows).Select(row => row / 3)];
+        double[] x = [.. Enumerable.Range(0, Rows).Select(row => (row % 3) - 0.8)];
+        double[] y = [.. Enumerable.Range(0, Rows).Select(row => (row * row % 17 / 8.0) - 1)];
+        double[] narrow = [.. person.Select(p => p % 2 == 0 ? 1.0 : 0)];
+        double[] wide = [.. narrow.Select(p => 1 - p)];
+        var people = People(person, 50);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 0.9), people);
+        var slope = model.ParameterBy("slope", new Normal(0, 0.6), people);
+        var noise = new CustomDistribution("Mixture", DistributionSupport.Real,
+            [level[people] + (x * slope[people]), Expr.Constant(narrow), Expr.Constant(wide)], (y, inputs) =>
+            Functions.LogAddExp(Term(inputs[1], y - inputs[0], 0.5), Term(inputs[2], y - inputs[0], 2)));
+        model.Observe("y", noise, y);
+        var fit = model.Sample(new NutsOptions(1618) { Chains = 1, Warmup = 50, Draws = 1 }, cancellationToken: Token);
+        var values = Values(model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token));
+        for (var g = 0; g < 50; g++)
+        {
+            var expected = MultivariateNormal(y[(3 * g)..((3 * g) + 3)], x[(3 * g)..((3 * g) + 3)], 0.9, 0.6, 0, g % 2 == 0 ? 0.5 : 2);
+            Assert.Equal(expected, values[g], 1e-6);
+        }
+
+        static Expr Term(Expr probability, Expr residual, double sigma) => Functions.Log(probability)
+            - (0.5 * residual * residual / (sigma * sigma)) - Math.Log(sigma) - (0.5 * s_logTwoPi);
     }
 
     // A person answers yes where a normal value with standard deviation 1 falls below the row's input. With one row per

@@ -289,18 +289,18 @@ public sealed partial class CompiledModel
                 {
                     var left = Operand(step.Node, step.Node.Left, step.Left, workspace, isRight: false);
                     var right = Operand(step.Node, step.Node.Right, step.Right, workspace, isRight: true);
-                    var output = workspace.Slice(step.Start + first, count);
-                    Step.ForwardRows(step.Node, first, left, right, output);
-                    if (step.IsLogSumTerm)
-                    {
-                        Step.RefuseOverflow(step.Node, left, right, output);
-                    }
+                    Step.ForwardRows(step.Node, first, left, right, workspace.Slice(step.Start + first, count));
+                    step.RefuseOverflow(Whole(step.Node.Left, step.Left, workspace), Whole(step.Node.Right, step.Right, workspace),
+                        workspace.Slice(step.Start, step.Node.Length), first, count);
                 }
 
                 ReadOnlySpan<double> Operand(Expr node, Expr? operand, int start, ReadOnlySpan<double> values, bool isRight) =>
                     operand is null ? default
                     : RowBlocks.ReadsRows(node, operand, isRight) ? values.Slice(start + first, count)
                     : values.Slice(start, operand.Length);
+
+                static ReadOnlySpan<double> Whole(Expr? operand, int start, ReadOnlySpan<double> values) =>
+                    operand is null ? default : values.Slice(start, operand.Length);
             }
         }
 
