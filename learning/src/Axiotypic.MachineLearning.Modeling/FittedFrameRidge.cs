@@ -17,8 +17,7 @@ public sealed class FittedFrameRidge : IFramePredictor
     public FittedFeaturePlan Encoder { get; }
 
     /// <summary>Gets the columns that a prediction reads, in the order of the encoder. Each is a predictor.</summary>
-    public IReadOnlyList<PredictorInput> Inputs => field ??= [.. Encoder.Features.Select(feature =>
-        new PredictorInput(feature.Source.Name, feature.Source.ItemType, PredictorInputRoles.Predictor))];
+    public IReadOnlyList<PredictorInput> Inputs => Encoder.PredictorInputs;
 
     /// <summary>Gets the fitted regression. Slope <c>i</c> multiplies column <c>i</c> of the encoded
     /// matrix. The intercept is stored separately.</summary>
@@ -39,7 +38,7 @@ public sealed class FittedFrameRidge : IFramePredictor
     /// <exception cref="NotSupportedException">A step, name or comparer cannot be saved, encoded column
     /// names repeat or a limit is exceeded.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
-        FrameRidgeFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+        FramePredictorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
     /// <summary>Reads one fitted predictor from the current position to the end and leaves the stream open.</summary>
     /// <param name="source">A readable stream positioned at the first byte of the saved predictor.</param>
@@ -49,7 +48,7 @@ public sealed class FittedFrameRidge : IFramePredictor
     /// <exception cref="FormatException">The file is invalid, has trailing data, uses an unsupported version
     /// or exceeds a limit.</exception>
     public static FittedFrameRidge Load(Stream source, SavedFileLimits? limits = null) =>
-        FrameRidgeFormat.Load(source, limits ?? SavedFileLimits.Default);
+        FramePredictorFormat.LoadRidge(source, limits ?? SavedFileLimits.Default);
 
     /// <summary>Applies the fitted encoder and predicts the response for each row independently.</summary>
     /// <param name="data">A frame with the original predictor names and types in any order.
