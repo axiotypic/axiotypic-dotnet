@@ -425,6 +425,122 @@ the default settings.
 
 The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the example and check the standard deviations.
 
+### Make the rows and columns of a table add up to zero
+
+Two groupings can also act together. Suppose that the difference between ages is not the same in every year. A table of
+effects then has one row per year and one column per age, and says how far each cell differs from the sum of the average,
+the effect of its year and the effect of its age. `ZeroSumTable` declares such a table. In every draw each row and each
+column adds up to zero, so the average of a year depends only on the intercept and the effect of that year.
+
+```csharp
+int[] year = [2023, 2023, 2023, 2024, 2024, 2024];
+string[] age = ["young", "middle", "old", "young", "middle", "old"];
+var years = GroupIndex.Create(Series.Create(year, name: "year"), levels: [2023, 2024]);
+var ages = GroupIndex.Create(Series.Create(age, name: "age"), levels: ["young", "middle", "old"]);
+var (byYear, byAge) = (Dimension.ForGroups(years), Dimension.ForGroups(ages));
+
+var model = new Model();
+var average = model.Parameter("average", new Normal(0, 5));
+var yearEffect = model.ZeroSumEffects("year", 1, byYear);
+var ageEffect = model.ZeroSumEffects("age", 1, byAge);
+var scale = model.Parameter("scale", new HalfNormal(1));
+var both = model.ZeroSumTable("year and age", scale, byYear, byAge);
+var mean = average + yearEffect[years] + ageEffect[ages] + both[years, ages];
+model.Observe("y", new Normal(mean, 0.5), [2.1, 3.4, 2.9, 1.8, 3.9, 4.2]);
+
+var (nextYear, nextAge) = (years.Map([2024]), ages.Map(["old"]));
+var next = average + yearEffect[nextYear] + ageEffect[nextAge] + both[nextYear, nextAge];
+model.Outcome("next", new Normal(next, 0.5), 1);
+```
+
+```fsharp
+let year = [| 2023; 2023; 2023; 2024; 2024; 2024 |]
+let age = [| "young"; "middle"; "old"; "young"; "middle"; "old" |]
+let years = GroupIndex.Create(Series.Create(year, name = "year"), levels = [| 2023; 2024 |])
+let ages = GroupIndex.Create(Series.Create(age, name = "age"), levels = [| "young"; "middle"; "old" |])
+let byYear, byAge = Dimension.ForGroups years, Dimension.ForGroups ages
+let readings = [| 2.1; 3.4; 2.9; 1.8; 3.9; 4.2 |]
+let nextYear, nextAge = years.Map(ReadOnlySpan [| 2024 |]), ages.Map(ReadOnlySpan [| "old" |])
+
+let model =
+    bayes {
+        let! average = parameter "average" (normal 0. 5.)
+        let! yearEffect = zeroSumEffects "year" byYear 1.
+        let! ageEffect = zeroSumEffects "age" byAge 1.
+        let! scale = parameter "scale" (halfNormal 1.)
+        let! both = zeroSumTable "year and age" byYear byAge scale
+        let mean = average + yearEffect[years] + ageEffect[ages] + both[years, ages]
+        do! observeValues "y" (normal mean 0.5) readings
+
+        let next = average + yearEffect[nextYear] + ageEffect[nextAge] + both[nextYear, nextAge]
+        do! outcomeValues "next" (normal next 0.5) 1
+    }
+    |> build
+```
+
+`both[years, ages]` gives the effect of the cell that each reading belongs to. It throws if you swap the two groupings.
+The draws hold the table row by row, from `year and age[2023, young]` to `year and age[2024, old]`. `both[1, 2]` gives
+one cell by position, and `both.Values` gives all of them. A saved posterior needs the same rows and columns in the same
+order.
+
+- **The table does not replace the effects of its rows and columns.** Without them, the model says that every year has
+  the same average and every age has the same average.
+- **A cell without readings has an effect too.** The other cells of its row and its column inform it, because each row and
+  column adds up to zero.
+- **Use it if the data hold every group of both groupings.** If one of them is a sample from a wider population, use
+  [`GroupEffects`](#declare-group-effects) instead. With a term such as `(age | school)`, each school has its own effect
+  of age.
+
+The scale is the standard deviation of independent normal effects before you subtract the average of each row and then of
+each column. The `ZeroSumNormal` of PyMC with two zero-sum axes gives it the same meaning. With R rows, C columns and
+scale s, the prior has these standard deviations.
+
+| Quantity | Standard deviation | With two rows, three columns and s = 1 |
+| --- | --- | ---: |
+| One effect | s√((1 − 1/R)(1 − 1/C)) | 0.577 |
+| Difference between two effects in a row | s√(2(1 − 1/R)) | 1 |
+| Difference between two effects in a column | s√(2(1 − 1/C)) | 1.155 |
+| How far a difference between two columns changes from one row to another | 2s, as for independent effects | 2 |
+
+If your prior describes the standard deviation of one effect, multiply the scale by √(RC / ((R − 1)(C − 1))).
+
+#### Choose the form for a table
+
+A table offers the same [two forms](#sample-the-effects-on-their-own-scale) as one set of groups. Choose the form for the
+rows, the columns and the table separately.
+
+```csharp
+var both = model.ZeroSumTable("year and age", scale, byYear, byAge, ZeroSumCoordinates.EffectScale);
+```
+
+```fsharp
+let! both = zeroSumTableWith "year and age" byYear byAge scale ZeroSumCoordinates.EffectScale
+```
+
+We fitted tables with 4 rows and 6 columns to simulated readings with a known standard deviation of 1. The rows, the
+columns and the cells also had a standard deviation of 1 each, and the model estimated all three. Each cell below counts
+the fits of 100 datasets that passed `CheckSampling` at the default settings.
+
+| Readings per cell | All standard normal | Rows and columns on the effect scale, table standard normal | All on the effect scale |
+| --- | ---: | ---: | ---: |
+| 1 | 97 | 35 | 17 |
+| 4 | 71 | 87 | 81 |
+| 16 | 30 | 90 | 99 |
+| 64 | 13 | 66 | 100 |
+| 1 and 64 in alternate columns | 49 | 92 | 90 |
+| 1, 4, 16 and 64 in turn | 51 | 87 | 88 |
+
+- **Count the readings of a row, a column and a cell separately.** A row has the readings of all its cells. With 4
+  readings per cell, each row here has 24 and each column 16. The effect scale then suits the rows and the columns, and
+  either form suits the table.
+- **With one reading per cell, keep the default for all three.** Each row here then has 6 readings and each column 4.
+- **With many readings in every cell, sample all three on the effect scale.**
+- **If a fit still fails its checks, make the run longer.** We set `TargetAcceptance` to 0.99, `Warmup` to 1,000 and
+  `Draws` to 4,000, and kept the default form for all three. With 4 readings per cell, with 16, and with 1, 4, 16 and 64
+  in turn, 119 of the 120 fits then passed.
+
+The [C# tests][zero-sum-table-tests] and [F# tests][zero-sum-fsharp-tests] run the example.
+
 [catch-rates]: samples/CatchRates/README.md
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
 [group-prediction]: samples/QuickStart/GroupPrediction.cs
@@ -440,5 +556,6 @@ The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the exa
 [hierarchical-tests]: test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs
 [fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
 [zero-sum-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumEffectsTests.cs
+[zero-sum-table-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumTableTests.cs
 [zero-sum-fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/ZeroSumEffectsTests.fs
 [lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior

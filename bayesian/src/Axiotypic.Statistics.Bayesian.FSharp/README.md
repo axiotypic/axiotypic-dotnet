@@ -660,7 +660,7 @@ The declared order starts with school A, even though the first row is for B. The
 from the common slope on the log odds scale. Add them to the corresponding draws of the common slope to get A's slopes.
 Three schools give little information about a correlation. With many rows per school, use `groupEffectsWith` to [sample
 the coefficients of each school][group-means]. If the data hold every group that you want to describe, use
-`zeroSumEffects` to [make the effects add up to zero][zero-sum].
+`zeroSumEffects` to [make the effects add up to zero][zero-sum]. For a table, such as year by age, use `zeroSumTable`.
 
 Use a prior for a positive scale. Give an array that you bind to a name the type `RealDistribution array`,
 as above. An array written inside a call to `Correlated` needs no type.

@@ -7,7 +7,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// The choice does not change the model or its posterior. It changes how easily the sampler can move. If the model
 /// estimates the scale, <see cref="StandardNormal"/> usually samples better with few rows per group, and
-/// <see cref="EffectScale"/> with many rows in nearly every group. If a fit with one form fails its checks, try the other.
+/// <see cref="EffectScale"/> with many rows in nearly every group. For a table the number of rows per cell decides. If a
+/// fit with one form fails its checks, try the other.
 /// </remarks>
 public enum ZeroSumCoordinates
 {

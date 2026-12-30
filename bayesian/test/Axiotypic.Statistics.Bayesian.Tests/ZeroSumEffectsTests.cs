@@ -25,7 +25,7 @@ public sealed class ZeroSumEffectsTests
 
     // The effects of a matrix with K rows and K - 1 orthonormal columns that each add up to zero. Column j compares group
     // j + 1 with the average of the groups before it. The library uses another matrix.
-    private static Tensor<double> Helmert(int groups)
+    internal static Tensor<double> Helmert(int groups)
     {
         var matrix = Tensor.CreateFromShape<double>([groups, groups - 1]);
         for (var j = 0; j < groups - 1; j++)
@@ -54,10 +54,10 @@ public sealed class ZeroSumEffectsTests
     }
 
     // The name of the values that the sampler moves.
-    private static string Sampled(string name, ZeroSumCoordinates coordinates) =>
+    internal static string Sampled(string name, ZeroSumCoordinates coordinates) =>
         name + (coordinates == ZeroSumCoordinates.StandardNormal ? ".z" : ".contrast");
 
-    private static double[] EffectsAt(CompiledModel model, double[] position)
+    internal static double[] EffectsAt(CompiledModel model, double[] position)
     {
         var output = Assert.Single(model.Outputs);
         var variable = new VariableDraws(1, 1, output.Name, output.Expression.Length, output.Dimension, null, true);

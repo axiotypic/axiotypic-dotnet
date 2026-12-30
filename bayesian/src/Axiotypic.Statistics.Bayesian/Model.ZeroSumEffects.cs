@@ -23,7 +23,8 @@ public sealed partial class Model
     /// Use these effects when the data hold every group that you want to describe, such as all the regions of a country. An
     /// intercept is then the average over exactly those groups, each with the same weight. If the groups are a sample from
     /// a wider population, or you need predictions for a new group, use
-    /// <see cref="GroupEffects(string, Modeling.VaryingBlock, GaussianGroupPrior)"/>.
+    /// <see cref="GroupEffects(string, Modeling.VaryingBlock, GaussianGroupPrior)"/>. For the way in which two groupings act
+    /// together, add a <see cref="ZeroSumTable(string, DistributionInput, Dimension, Dimension)"/>.
     /// <para>
     /// The effects have the distribution that K independent normal effects with mean zero and standard deviation s have
     /// after you subtract their average. Each effect has variance s² (1 − 1/K), and each pair has covariance −s²/K. The
@@ -130,34 +131,46 @@ public sealed partial class Model
             throw new ArgumentException("Effects that add up to zero need two or more groups.", nameof(dimension));
         }
 
+        CheckCoordinates(coordinates);
+        return DeclareZeroSum(name, spread, coordinates, dimension.Length - 1, ZeroSum, dimension);
+    }
+
+    private static void CheckCoordinates(ZeroSumCoordinates coordinates)
+    {
         if (!Enum.IsDefined(coordinates))
         {
             throw new ArgumentOutOfRangeException(nameof(coordinates), coordinates, "Choose one of the defined coordinates.");
         }
+    }
 
+    // The matrix of the map must have orthonormal columns that span the space of the effects. The scale then has the meaning
+    // that the documentation gives it.
+    private Expr DeclareZeroSum(string name, Expr scale, ZeroSumCoordinates coordinates, int count, Func<Expr, Expr> map,
+        Dimension dimension)
+    {
         var standard = coordinates == ZeroSumCoordinates.StandardNormal;
         var sampled = name + (standard ? ".z" : ".contrast");
         CheckAvailable(name);
         CheckAvailable(sampled);
         Expr? check = null;
-        if (spread.Operation != Operation.Constant)
+        if (scale.Operation != Operation.Constant)
         {
             // The density needs the check too, because it does not read effects that only a prediction uses.
-            check = ZeroIfPositive(spread);
+            check = ZeroIfPositive(scale);
             AddPrior(check);
             _scaleChecks.Add(check);
 
             // Functions.Log can find the logarithm of a scale before it rounds. It cannot see through this sum, so a prior
             // takes the logarithm of the same value that it divides by.
-            spread += check;
+            scale += check;
         }
 
-        var unit = standard ? new Normal(0, 1) : new Normal(0, spread);
-        var contrasts = ZeroSum(Parameter(sampled, unit, new Dimension("contrast", dimension.Length - 1)));
+        var unit = standard ? new Normal(0, 1) : new Normal(0, scale);
+        var contrasts = map(Parameter(sampled, unit, new Dimension("contrast", count)));
 
         // The effects carry the check in both forms, because a best fit leaves the priors out.
         var effects = new Expr(standard ? Operation.Multiply : Operation.Add, dimension.Length,
-            standard ? spread : check ?? 0, contrasts, dimension: dimension.Groups is null ? null : dimension);
+            standard ? scale : check ?? 0, contrasts, dimension: dimension.Groups is null ? null : dimension);
         var values = Deterministic(name, effects, dimension);
         _outputs[^1] = _outputs[^1] with { IsZeroSum = true };
         return values;

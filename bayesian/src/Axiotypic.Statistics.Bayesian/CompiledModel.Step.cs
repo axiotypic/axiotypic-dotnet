@@ -58,6 +58,9 @@ public sealed partial class CompiledModel
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);
                     return;
+                case Operation.ZeroSumTable:
+                    ZeroSumKernels.Table(x, Node.Offset, output);
+                    return;
                 default:
                     ForwardRows(Node, 0, x, y, output);
                     break;
@@ -359,6 +362,9 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.AccumulateThresholdDerivatives(upstream, width, LeftActive ? dx : default, dy);
+                    return;
+                case Operation.ZeroSumTable:
+                    ZeroSumKernels.AccumulateTableDerivatives(upstream, Node.Offset, dx);
                     return;
                 default:
                     ReverseRows(Node, 0, upstream, values.Slice(Start, Node.Length), x, y, LeftActive ? dx : default, dy);

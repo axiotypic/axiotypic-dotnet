@@ -100,6 +100,22 @@ public sealed partial class ModelScope
     public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension, ZeroSumCoordinates coordinates) =>
         _model.ZeroSumEffects(Qualify(name), scale, dimension, coordinates);
 
+    /// <summary>Declares a table in this scope with one effect per cell, whose rows and columns add up to zero.</summary>
+    /// <inheritdoc cref="Model.ZeroSumTable(string, DistributionInput, Dimension, Dimension)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public TableExpr ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns) =>
+        _model.ZeroSumTable(Qualify(name), scale, rows, columns);
+
+    /// <summary>
+    /// Declares a table in this scope with one effect per cell, whose rows and columns add up to zero, and chooses what the
+    /// sampler moves.
+    /// </summary>
+    /// <inheritdoc cref="Model.ZeroSumTable(string, DistributionInput, Dimension, Dimension, ZeroSumCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public TableExpr ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns,
+        ZeroSumCoordinates coordinates) =>
+        _model.ZeroSumTable(Qualify(name), scale, rows, columns, coordinates);
+
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>

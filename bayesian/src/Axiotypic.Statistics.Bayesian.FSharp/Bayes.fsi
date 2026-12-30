@@ -971,6 +971,85 @@ module ModelProgram =
     val inline zeroSumEffectsWith:
         name: string -> dimension: Dimension -> scale: ^Scale -> coordinates: ZeroSumCoordinates -> Step<Expr>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares one effect for each cell of a table, such as year by age, whose rows and columns add up to zero.</summary>
+    /// <remarks>
+    /// Use a table for what is left after the effects of two groupings, when the data hold every group of both. Declare
+    /// those effects with <c>zeroSumEffects</c>. The average of each row and of each column then depends on them alone, and
+    /// the table says how far each cell differs from their sum. <c>effect[years, ages]</c> gives the effect of each
+    /// observation.
+    /// <para>
+    /// The scale is one positive float, parameter or calculation. It is the standard deviation of independent normal
+    /// effects before you subtract the average of each row and then of each column. For R rows, C columns and the scale s,
+    /// each effect has variance s² (1 − 1/R)(1 − 1/C). To give each effect the standard deviation s itself, multiply the
+    /// scale by √(RC / ((R − 1)(C − 1))).
+    /// </para>
+    /// <para>
+    /// The model samples (R − 1)(C − 1) independent standard normal values, saved under the name plus <c>.z</c>, and
+    /// calculates the effects from them. If a calculation gives a scale that is not positive, the density rejects the
+    /// position and a prior draw raises <c>ArithmeticException</c>. With many observations per cell and an estimated scale,
+    /// these values can be slow to sample. Then use <c>zeroSumTableWith</c>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// Two years and three ages give six cells with one reading each, and a known standard deviation of 0.5.
+    /// <code lang="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let year = Series.Create([| 2023; 2023; 2023; 2024; 2024; 2024 |], name = "year")
+    /// let age = Series.Create([| "young"; "middle"; "old"; "young"; "middle"; "old" |], name = "age")
+    /// let years = GroupIndex.Create(year, [| 2023; 2024 |])
+    /// let ages = GroupIndex.Create(age, [| "young"; "middle"; "old" |])
+    /// let byYear, byAge = Dimension.ForGroups years, Dimension.ForGroups ages
+    /// let model =
+    ///     bayes {
+    ///         let! average = parameter "average" (normal 0. 5.)
+    ///         let! yearEffect = zeroSumEffects "year" byYear 1.
+    ///         let! ageEffect = zeroSumEffects "age" byAge 1.
+    ///         let! both = zeroSumTable "year and age" byYear byAge 0.5
+    ///         let mean = average + yearEffect[years] + ageEffect[ages] + both[years, ages]
+    ///         do! observeValues "y" (normal mean 0.5) [| 2.1; 3.4; 2.9; 1.8; 3.9; 4.2 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// A dimension has fewer than two elements, or the scale has more than one value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
+    /// <exception cref="T:System.OverflowException">The table has more cells than an array can hold.</exception>
+    val inline zeroSumTable:
+        name: string -> rows: Dimension -> columns: Dimension -> scale: ^Scale -> Step<TableExpr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares a table whose rows and columns add up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>zeroSumTable</c> and return its effects.
+    /// <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumTable</c>. It usually samples better with few
+    /// observations per cell. <c>ZeroSumCoordinates.EffectScale</c> samples (R − 1)(C − 1) values from a normal
+    /// distribution whose standard deviation is the scale. It usually samples better with many observations in nearly every
+    /// cell and an estimated scale.
+    /// <para>
+    /// The sampled values are saved under the name plus <c>.z</c> for the first form and <c>.contrast</c> for the second.
+    /// A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A dimension has fewer than two elements, or the scale has more than one value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    /// <exception cref="T:System.OverflowException">The table has more cells than an array can hold.</exception>
+    val inline zeroSumTableWith:
+        name: string ->
+        rows: Dimension ->
+        columns: Dimension ->
+        scale: ^Scale ->
+        coordinates: ZeroSumCoordinates ->
+            Step<TableExpr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>
     /// Multiply each predictor by its coefficient, then add the products and any known offset. This sum is the linear
