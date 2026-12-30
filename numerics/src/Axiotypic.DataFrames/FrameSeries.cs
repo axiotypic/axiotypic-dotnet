@@ -30,7 +30,7 @@ internal abstract class FrameSeries
 
     internal abstract ReadOnlySeries Append(IReadOnlySeries first, IReadOnlySeries second);
 
-    internal abstract JoinKey BindJoinKey(IReadOnlySeries left, IReadOnlySeries right);
+    internal abstract JoinKey BindJoinKey(IReadOnlySeries left, IReadOnlySeries right, int pair);
 
     internal abstract void RequireMissing(string name, string parameterName);
 

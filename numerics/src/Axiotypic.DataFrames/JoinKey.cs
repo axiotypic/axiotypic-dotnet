@@ -24,13 +24,11 @@ internal sealed class JoinKey<T> : JoinKey where T : IEquatable<T>
     private readonly IReadOnlyCategorySet<T>? _leftCategories;
     private readonly IReadOnlyCategorySet<T>? _rightCategories;
 
-    internal JoinKey(IReadOnlySeries<T> left, IReadOnlySeries<T> right)
+    internal JoinKey(IReadOnlySeries<T> left, IReadOnlySeries<T> right, int pair)
     {
         _left = left;
         _right = right;
-        _leftCategories = FrameSeries<T>.Categories(left, nameof(left));
-        _rightCategories = FrameSeries<T>.Categories(right, nameof(right));
-        FrameSeries<T>.CheckMembership(_leftCategories, _rightCategories, right.Name!, nameof(left), nameof(right));
+        (_leftCategories, _rightCategories) = FrameSeries<T>.CheckMembership(left, right, nameof(right), pair);
     }
 
     internal override JoinMatches Match(JoinRelationship relationship, JoinRowLimit? limit) =>

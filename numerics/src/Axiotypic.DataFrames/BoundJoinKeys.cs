@@ -44,7 +44,7 @@ internal readonly struct BoundJoinKeys
             }
 
             RightKeys[y] = true;
-            _parts[i] = Series.OperationsFor(Left[x].Series).BindJoinKey(Left[x].Series, Right[y].Series);
+            _parts[i] = Series.OperationsFor(Left[x].Series).BindJoinKey(Left[x].Series, Right[y].Series, i);
             LeftKeys[x] = _parts[i];
         }
     }
