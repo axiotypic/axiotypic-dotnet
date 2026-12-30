@@ -182,7 +182,24 @@ public class RasterizerTests
     }
 
     [Fact]
-    public void ZeroLengthDashesRestartAtEachContourBeforeClipping()
+    public void ANegativePhaseKeepsTheLastUnitOfALongGap()
+    {
+        // Both patterns end with a gap too long to subtract one from its length in double precision.
+        var page = new PictureBuilder(new(6, 2));
+        page.DrawLine(new(0, 0.5), new(6, 0.5), new(Colors.Black, 1) { Dashes = [4, 1e20], DashPhase = -1 });
+        page.DrawLine(new(0, 1.5), new(6, 1.5), new(Colors.Black, 1) { Dashes = [1e20], DashPhase = -1 });
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        for (var x = 0; x < 6; x++)
+        {
+            Assert.Equal(x is 0 or 5 ? 0 : 255, image.GetRowSpan(0)[(x * 4) + 3]);
+            Assert.Equal(x == 0 ? 0 : 255, image.GetRowSpan(1)[(x * 4) + 3]);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(-4, 0)]
+    public void ZeroLengthDashesRestartAtEachContourBeforeClipping(double phase, int clipStart)
     {
         var lines = new PathBuilder();
         for (var y = 2; y <= 6; y += 4)
@@ -192,15 +209,17 @@ public class RasterizerTests
         }
 
         var child = new PictureBuilder(new(16, 8));
-        child.DrawPath(lines.Build(), new(Colors.Black, 2) { Dashes = [0, 4], Cap = LineCap.Square });
+        // Both phases land on a zero-length dash. Its two caps make a square.
+        child.DrawPath(lines.Build(), new(Colors.Black, 2) { Dashes = [0, 4, 0, 4], DashPhase = phase, Cap = LineCap.Square });
         var page = new PictureBuilder(new(16, 8));
-        page.DrawPicture(child.Build(), Affine2D.Identity, new(2, 0, 11, 8));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(clipStart, 0, 13 - clipStart, 8));
         using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
         foreach (var y in new[] { 2, 6 })
         {
             for (var x = 0; x < 16; x++)
             {
-                Assert.Equal(x is 3 or 4 or 7 or 8 or 11 or 12 ? 255 : 0, bitmap.GetRowSpan(y)[(x * 4) + 3]);
+                var covered = x >= clipStart && x is 0 or 3 or 4 or 7 or 8 or 11 or 12;
+                Assert.Equal(covered ? 255 : 0, bitmap.GetRowSpan(y)[(x * 4) + 3]);
             }
         }
     }

@@ -205,7 +205,6 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
     private void Dash(bool closed)
     {
-        // The dash index alternates even for odd-length patterns. Only the lookup wraps at the pattern length.
         var pattern = pen.Dashes;
         var cycle = pen.DashCycle;
         if (!double.IsFinite(cycle))
@@ -213,24 +212,14 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             throw new InvalidOperationException("The dash cycle is too long.");
         }
 
-        var phase = pen.DashPhase % cycle;
-        if (phase < 0)
-        {
-            phase += cycle;
-        }
-
+        var boundaries = 0;
+        var isDash = true;
         var index = 0;
         var left = pattern[0];
-        while (phase > 0 && phase >= left)
-        {
-            phase -= left;
-            Advance();
-        }
-
-        left -= phase;
+        Seek(pen.DashPhase % cycle);
         if (Count == 1)
         {
-            if (index % 2 == 0)
+            if (isDash)
             {
                 Draw(_vertices, false, new(1, 0));
             }
@@ -240,7 +229,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
         // Delay the first dash of a closed contour until we know whether it runs through the closing join.
         List<Vertex>? first = null;
-        var atStart = index % 2 == 0;
+        var atStart = isDash;
         var run = new List<Vertex> { _vertices[0] };
         var sides = closed ? Count : Count - 1;
         var correction = 0.0;
@@ -263,15 +252,15 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
                 var boundary = next <= length;
                 var atEnd = next >= length;
                 var at = atEnd ? end : new Vertex(start + (along * next), true);
-                if (index % 2 == 0 && at.Point != run[^1].Point)
+                if (isDash && at.Point != run[^1].Point)
                 {
                     run.Add(at);
                 }
 
                 var final = atEnd && i + 1 == sides;
-                if ((boundary || final) && index % 2 == 0)
+                if ((boundary || final) && isDash)
                 {
-                    var connects = final && closed && (!boundary || pattern[(index + 1) % pattern.Length] > 0);
+                    var connects = final && closed && (!boundary || pattern[Next()] > 0);
                     if (connects && first is not null)
                     {
                         run[^1] = _vertices[0];
@@ -351,15 +340,58 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             return result;
         }
 
-        void Advance()
+        void Seek(double phase)
+        {
+            if (phase >= 0)
+            {
+                while (phase > 0 && phase >= left)
+                {
+                    phase -= left;
+                    Advance();
+                }
+
+                left -= phase;
+                return;
+            }
+
+            // Count back from the end. Adding a short negative phase to a long cycle can erase it.
+            var remaining = -phase;
+            Advance(backward: true);
+            while (remaining > left)
+            {
+                remaining -= left;
+                Advance(backward: true);
+            }
+
+            if (remaining < left)
+            {
+                left = remaining;
+                return;
+            }
+
+            // At a boundary, start with any zero-length dashes there so their caps are drawn.
+            while (pattern[Previous()] == 0)
+            {
+                Advance(backward: true);
+            }
+        }
+
+        int Previous() => index == 0 ? pattern.Length - 1 : index - 1;
+
+        int Next() => index + 1 == pattern.Length ? 0 : index + 1;
+
+        void Advance(bool backward = false)
         {
             limit.Step();
-            if (++index > 1_000_000)
+            if (++boundaries > 1_000_000)
             {
                 throw new InvalidOperationException("A contour has more than one million dash boundaries.");
             }
 
-            left = pattern[index % pattern.Length];
+            // An odd pattern swaps dashes and gaps on each pass.
+            isDash = !isDash;
+            index = backward ? Previous() : Next();
+            left = pattern[index];
         }
     }
 
