@@ -285,6 +285,32 @@ then
 
 Console.WriteLine "text classifier: the saved selection keeps its decisions"
 
+// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
+let classes = ClassLabels("A", "B", "C")
+let observed = [| "A"; "A"; "B"; "C" |]
+let classRows = matrix 1 [| 1.; 2.; 3.; 4. |]
+let shares = Classifiers.ClassShares classes
+let fittedShares = shares.Fit(classRows, observed)
+let classChances = fittedShares.PredictProbabilities classRows
+near "class share" 0.25 (Seq.last classChances)
+near "class log loss" (1.5 * log 2.) (Metrics.MulticlassLogLoss(observed, classChances, classes))
+let decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels classRows, classes)
+near "class accuracy" 0.5 decisions.Accuracy
+near "B predicted as A" 1. (float (decisions.GetCount("B", "A")))
+
+// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
+let folds =
+    Validation.CrossValidate(
+        ValidationScores(ValidationScore.LogLoss),
+        shares,
+        matrix 1 [| 1.; 2.; 3.; 4.; 5. |],
+        [| "A"; "B"; "A"; "C"; "B" |],
+        Splits.FromAssignments [| 0; 1; -1; -1; -1 |]
+    )
+
+near "held-out class share" 0.25 folds.Probabilities[ReadOnlySpan<nativeint> [| 1n; 1n |]]
+near "held-out class log loss" (2. * log 2.) folds.PooledScore
+
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])

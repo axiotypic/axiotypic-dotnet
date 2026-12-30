@@ -134,6 +134,10 @@ module ModelProgram =
     let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 
+    let observeValueRanges name (distribution: RealDistribution) (observed: ValueRange array) =
+        let data = Arguments.copy "observed" observed
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<ValueRange>(data)))
+
     let observeCountRanges name (distribution: CountDistribution) (counts: CountRange array) =
         let data = Arguments.copy "counts" counts
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))

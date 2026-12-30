@@ -71,12 +71,12 @@ public sealed class ClassLabelsTests
     }
 
     [Fact]
-    public void ALabelOutsideTheDeclarationIsNamedWithItsRow()
+    public void ALabelOutsideTheDeclarationIsFoundByItsRow()
     {
         var classes = new ClassLabels("A", "B");
-        var unknown = Assert.Throws<ArgumentException>("targets", () => classes.EncodeTargets(["A", "D\n"]));
-        Assert.StartsWith("The label at row 1, 'D\\u000a', is not one of the declared classes.", unknown.Message,
-            StringComparison.Ordinal);
+        var unknown = Assert.Throws<ArgumentException>("targets", () => classes.EncodeTargets(["A", "private"]));
+        Assert.StartsWith("The label at row 1 is not one of the declared classes.", unknown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("private", unknown.Message, StringComparison.Ordinal);
         var missing = Assert.Throws<ArgumentException>("targets", () => classes.EncodeTargets(["A", "B", null!]));
         Assert.StartsWith("The label at row 2 is null.", missing.Message, StringComparison.Ordinal);
     }

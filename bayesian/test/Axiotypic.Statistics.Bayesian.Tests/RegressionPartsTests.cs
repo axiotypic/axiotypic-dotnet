@@ -25,8 +25,7 @@ public class RegressionPartsTests
 
         var parts = Parts(model);
         Assert.Equal(("passed", "trials", Family.Binomial, Link.Logit), (parts.Response, parts.Trials, parts.Family, parts.Link));
-        Assert.Equal((OffsetKind.None, null), (parts.Offset, parts.OffsetName));
-        Assert.Same(spec.Design.Schema, parts.Design);
+        Assert.Equal((OffsetKind.None, null), (parts.Offset, parts.TrainingOffset?.Name));
         Assert.Same(beta, parts.Coefficients);
         Assert.Same(effects, Assert.Single(parts.Varying));
         Assert.Same(extra, parts.AdditionalPredictor);
@@ -45,7 +44,7 @@ public class RegressionPartsTests
 
         var parts = Parts(model);
         Assert.Equal((Family.Gaussian, Link.Identity, null), (parts.Family, parts.Link, parts.Trials));
-        Assert.Equal((OffsetKind.Fixed, spec.Offset!.Name), (parts.Offset, parts.OffsetName));
+        Assert.Equal((OffsetKind.Fixed, spec.Offset!.Name), (parts.Offset, parts.TrainingOffset?.Name));
         Assert.Same(noise, parts.StandardDeviation);
         Assert.Null(parts.AdditionalPredictor);
         Assert.Empty(parts.Varying);
@@ -66,7 +65,7 @@ public class RegressionPartsTests
         model.IdentifyObservations(new ObservationTarget("clinic.visits", ["a", "b", "c"], "visits", "known hours"));
         Assert.Equal((OffsetKind.LogExposure, "hours", Family.Poisson), Summary());
 
-        (OffsetKind, string?, Family) Summary() => (Parts(model).Offset, Parts(model).OffsetName, Parts(model).Family);
+        (OffsetKind, string?, Family) Summary() => (Parts(model).Offset, Parts(model).TrainingOffset?.Name, Parts(model).Family);
     }
 
     [Fact]
