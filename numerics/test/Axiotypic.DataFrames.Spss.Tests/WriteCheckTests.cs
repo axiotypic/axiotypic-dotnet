@@ -218,8 +218,17 @@ public class WriteCheckTests
     [InlineData("comma12.2", "COMMA12.2")]
     public void ReadsAFormat(string text, string expected) => Assert.Equal(expected, new SpssVariable("n") { Format = text }.Format);
 
+    // An empty format is that of a description that sets none, so a copy of it must work.
+    [Fact]
+    public void HasAnEmptyFormatUntilYouSetOne()
+    {
+        var variable = new SpssVariable("n");
+        Assert.Equal("", variable.Format);
+        Assert.Equal("", new SpssVariable("n") { Format = variable.Format }.Format);
+        Assert.Equal("F8.2", Sav.Read(Sav.Write(Described([1.0], variable))).Variable("n").Format);
+    }
+
     [Theory]
-    [InlineData("")]
     [InlineData("8.2")]
     [InlineData("F")]
     [InlineData("F0")]

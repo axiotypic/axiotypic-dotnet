@@ -32,7 +32,7 @@ public class ReferenceFileTests
             Assert.Equal(columns[i].GetProperty("label").GetString(), variable.Label);
             Assert.Equal(columns[i].GetProperty("level").GetString(), variable.Level.ToString(), ignoreCase: true);
             Assert.Equal(columns[i].GetProperty("format").GetString(), variable.Format);
-            Assert.Equal(variable.Format!.StartsWith("TIME", StringComparison.Ordinal), variable.IsTime);
+            Assert.Equal(variable.Format.StartsWith("TIME", StringComparison.Ordinal), variable.IsTime);
             Assert.Equal(columns[i].GetProperty("values").EnumerateArray().Select(Value), Sav.Values(data, variable.Name));
         }
     }

@@ -63,13 +63,17 @@ public sealed class SpssVariable
     public SpssMeasurementLevel Level { get; init; }
 
     /// <summary>Gets the display format, such as F8.2 or DATE11. If a file gives none that is valid, this is F8.2 for a
-    /// number, or A and the width in bytes for a text. It is null only in a description of your own that does not set
-    /// it.</summary>
+    /// number, or A and the width in bytes for a text. It is empty only in a description of your own that does not set it. The
+    /// writer then chooses one.</summary>
     /// <exception cref="ArgumentException">SPSS has no such format.</exception>
-    public string? Format
+    public string Format
     {
-        get => Display?.ToString();
-        init => Display = value is null ? null : SavFormat.Parse(value, nameof(value));
+        get => Display?.ToString() ?? "";
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            Display = value.Length == 0 ? null : SavFormat.Parse(value, nameof(value));
+        }
     }
 
     /// <summary>Gets whether the numbers are a time of day or a length of time, in seconds.</summary>

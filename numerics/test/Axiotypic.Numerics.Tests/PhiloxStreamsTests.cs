@@ -63,6 +63,21 @@ public sealed class PhiloxStreamsTests
     }
 
     [Fact]
+    public void SimulatedStudiesUseOperation516WithTheSizeAsRunAndTheStudyAsChild()
+    {
+        const ulong Seed = 42;
+        foreach (var size in new[] { 1, 64 })
+        {
+            var expected = new Philox(((UInt128)516 << 96) | ((UInt128)size << 64) | Seed, 7);
+            var actual = PhiloxStreams.Create(Seed, RandomStreamOperation.NumericsStudySimulation, size, job: 7);
+            for (var i = 0; i < 8; i++)
+            {
+                Assert.Equal(expected.NextUInt64(), actual.NextUInt64());
+            }
+        }
+    }
+
+    [Fact]
     public void LearningOutcomePermutationUsesOperation261AndThePermutationAsChild()
     {
         const ulong Seed = 42;
