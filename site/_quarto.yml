@@ -29,6 +29,9 @@ book:
         - guides/modeling/compare-profiles.qmd
         - guides/modeling/model-counts.qmd
         - guides/modeling/tabulate-counts.qmd
+    - part: "Guides: Numerics"
+      chapters:
+        - guides/numerics/plan-a-yearly-surplus.qmd
     - part: Optimization
       chapters:
         - methods/optimization/lbfgs.qmd
