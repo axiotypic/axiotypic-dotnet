@@ -119,6 +119,50 @@ public sealed class StructuralRegressionTests
         Assert.True(Math.Abs(error - Math.Sqrt(variance)) <= Tolerance * error, $"{about}: {error} {Math.Sqrt(variance)}");
     }
 
+    // ReferenceValues/README.md says how the values were calculated. The filter is not a check here, because it loses accuracy
+    // itself after gaps of more than about 40 rows.
+    [Theory]
+    [InlineData(21, 0, 0, 0, 0.8, -3.9679134908811352, 6.6669109008019883)]
+    [InlineData(21, 0.5, 0.1, 0.2, 0.8, -4.574865134303768, 9.3754414045463557)]
+    [InlineData(21, 1, 0, 0.5, 0.85, -0.799251814640744, 8.594614330900653)]
+    [InlineData(41, 0, 0, 0, 0.8, -12.893655543449523, 6.6669109008019883)]
+    [InlineData(41, 0.5, 0.1, 0.2, 0.8, -13.500607186872156, 9.3754414045463557)]
+    [InlineData(61, 0, 0, 0, 0.8, -21.819397596017911, 6.6669109008019883)]
+    [InlineData(61, 0.5, 0.1, 0.2, 0.8, -22.426349239440544, 9.3754414045463557)]
+    [InlineData(61, 1, 0, 0.5, 0.85, -13.800766174462739, 8.594614330900653)]
+    public void ALongGapAfterTheFirstReadingKeepsItsDigits(int gap, double gain, double slope, double season, double damping,
+        double logDeterminant, double squares)
+    {
+        var evidence = new StructuralRegression(WithGap(gap), hasSlope: true, 2).Evaluate(new(gain, slope, season, damping));
+
+        Assert.Equal(logDeterminant, evidence.LogDeterminant, Tolerance);
+        Assert.Equal(squares, evidence.Squares, Tolerance);
+    }
+
+    [Fact]
+    public void AGapThatHidesTheSlopeIsRefused()
+    {
+        var regression = new StructuralRegression(WithGap(81), hasSlope: true, 2);
+
+        Assert.Throws<ArithmeticException>(() => regression.Evaluate(new(0, 0, 0, 0.8)));
+        _ = regression.Evaluate(new(0, 0, 0, 0.98));
+    }
+
+    // The slope has almost faded when the season first repeats, so its effect hardly differs from that of the season.
+    private static double[] WithGap(int gap)
+    {
+        var history = new double[gap + 9];
+        Array.Fill(history, double.NaN);
+        history[0] = 10;
+        double[] readings = [1, 3, 2, 5, 2];
+        for (var i = 0; i < readings.Length; i++)
+        {
+            history[gap + 2 * i] = readings[i];
+        }
+
+        return history;
+    }
+
     [Fact]
     public void ASeasonWithoutATrendMatchesTheFilter()
     {

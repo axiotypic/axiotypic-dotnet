@@ -85,6 +85,29 @@ public sealed class StructuralEstimationTests
     }
 
     [Fact]
+    public void ASecondAverageRepeatsTheFirst()
+    {
+        var estimation = Create(ReferenceFile.Find(s_cases, "two_years"));
+        var first = estimation.Average();
+        var second = estimation.Average();
+
+        Assert.Equal(first.IsStable, second.IsStable);
+        Assert.Equal(first.Rounds.ToArray(), second.Rounds.ToArray());
+        Assert.Equal(first.Average, second.Average);
+    }
+
+    [Fact]
+    public void AStableAverageKeepsTheLimitsOverAllRounds()
+    {
+        // An early round has a setting with too much weight for the whole.
+        double[] history = [.. Enumerable.Range(0, 60).Select(i => Math.Round(100 * Math.Sin(i * 2.0 / 15), 2))];
+        var average = new StructuralEstimation(history, Trend.Damped, 4).Average();
+
+        Assert.True(!average.IsStable || (average.Average.LargestWeight <= Math.Min(0.02, 10.0 / average.Average.Count)
+            && average.Average.EffectiveCount >= Math.Max(64, 0.1 * average.Average.Count)));
+    }
+
+    [Fact]
     public void EachRuleCanStopAnAverageFromSettling()
     {
         var year = new LevelInterval(0, -5, 5);
@@ -106,7 +129,7 @@ public sealed class StructuralEstimationTests
     public void TheProposalDensityHasAMassOfOne(int dimensions)
     {
         // The best points are in one corner, so much of each normal part lies outside the cube.
-        var proposal = new StructuralProposal(dimensions, point => -30 * point.Sum(x => x * x));
+        var proposal = StructuralProposal.Create(dimensions, point => -30 * point.Sum(x => x * x));
         var mass = 0.0;
         var mean = 0.0;
         for (var i = 0; i < 4096; i++)
@@ -172,6 +195,36 @@ public sealed class StructuralEstimationTests
     [Fact]
     public void AHistoryThatTheModelFollowsExactlyIsRefused() => Assert.Throws<InvalidOperationException>(() =>
         new StructuralEstimation([.. Enumerable.Range(0, 24).Select(i => 10 + 2.0 * i + (i % 4))], Trend.Linear, 4));
+
+    [Fact]
+    public void AHistoryThatADampedTrendFollowsExactlyIsRefused()
+    {
+        // Each step is 0.875 of the one before, which is not at an end of the range.
+        Assert.Throws<InvalidOperationException>(
+            () => new StructuralEstimation([0, 512, 960, 1352, 1695], Trend.Damped, 1));
+        _ = new StructuralEstimation([0, 512, 960, 1352, 1700], Trend.Damped, 1);
+    }
+
+    // From one start the search stops at a lower peak, by 0.16 and 0.016. The search in structural_settings.py gives the values.
+    [Theory]
+    [InlineData(Trend.Damped, 4, -46.262608167206686, new double[] { 4, 1, 4, 10, 3, -2, 14, -1, 4, 18, 13, 16, 16, 10, 21, 22 })]
+    [InlineData(Trend.Linear, 1, -49.207015706156795, new double[] { -2, -9, 3, -6, -2, -1, 3, 3, 6, 0, 4, -7, -7, 8, 9, 9 })]
+    public void TheSearchFindsTheHigherOfTwoPeaks(Trend trend, int season, double expected, double[] history) =>
+        Assert.Equal(expected, new StructuralEstimation(history, trend, season).FindBest().Model.LogLikelihood,
+            LikelihoodTolerance);
+
+    [Fact]
+    public void TheSearchFindsANarrowPeakInTheDamping()
+    {
+        // The exact filter at this damping and measurement variance alone. The peak is about a millionth of the range wide.
+        double[] history = [0, 51200, 96000, 135200, 169501];
+        var reference = new StructuralForecaster(Trend.Damped, 1, new StructuralVariances(0, 0, 0, 0.04907788997843874),
+            0.87500617).Filter(history).LogLikelihood;
+        var best = new StructuralEstimation(history, Trend.Damped, 1).FindBest();
+
+        Assert.True(best.Model.LogLikelihood >= reference - LikelihoodTolerance,
+            $"{best.Model.LogLikelihood} is less than {reference} at {best.Setting}");
+    }
 
     [Fact]
     public void ALevelAloneIsLeftToItsOwnCalculation() => Assert.Throws<ArgumentException>(

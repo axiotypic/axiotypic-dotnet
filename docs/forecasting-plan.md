@@ -241,9 +241,13 @@ the slope and the season did not change. More starting weight on small changes g
   uniform. Each round places it again for the next. Divide each weight by the density of its own round.
 - **When the average has settled.** Double from 256 to 4,096 settings, with new ones each time. Two doublings in a row
   must leave both ends of the 90% range for the year within 0.5% of its width. Keep the limits on the effective count
-  and the largest weight from the level. Then average over the settings of all rounds. If the rounds run out, still give
-  that average and say that it did not settle.
-- **Best single setting.** Search from the eight best pilot settings, and give the exact filter there.
+  and the largest weight from the level. Then average over the settings of all rounds, which must keep those limits
+  together. If the rounds run out, still give that average and say that it did not settle.
+- **Best single setting.** Search from the eight best pilot settings, and from the damping that fits best if nothing
+  changes. Accept a setting only if searches with smaller steps find nothing better, and give the exact filter there.
+  Otherwise report that the search did not settle.
+- **Exact fits.** If the starting values alone explain the history at any damping in the range, no setting has a scale.
+  Refuse the history.
 
 Against a separate calculation with 65,536 settings, require both ends of the range within 0.5% of its width and the best
 log likelihood within 1e−6.

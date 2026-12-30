@@ -18,12 +18,16 @@ namespace Axiotypic.Statistics.Forecasting;
 internal sealed record StructuralRound(int Count, double EffectiveCount, double LargestWeight, StructuralSetting Setting,
     double SlopeNearLimit, double SeasonNearLimit, LevelInterval Month, LevelInterval Year)
 {
+    /// <summary>Gets whether enough settings share the weight.</summary>
+    internal bool HasEvenWeights =>
+        EffectiveCount >= Math.Max(64, 0.1 * Count) && LargestWeight <= Math.Min(0.02, 10.0 / Count);
+
     /// <summary>Gets whether the weights are even enough and the range of the year stayed where it was.</summary>
     internal bool Passes(StructuralRound previous)
     {
         var limit = 0.005 * (Year.Upper - Year.Lower);
-        return EffectiveCount >= Math.Max(64, 0.1 * Count) && LargestWeight <= Math.Min(0.02, 10.0 / Count)
-            && Math.Abs(Year.Lower - previous.Year.Lower) <= limit && Math.Abs(Year.Upper - previous.Year.Upper) <= limit;
+        return HasEvenWeights && Math.Abs(Year.Lower - previous.Year.Lower) <= limit
+            && Math.Abs(Year.Upper - previous.Year.Upper) <= limit;
     }
 }
 

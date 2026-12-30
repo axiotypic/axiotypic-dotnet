@@ -34,13 +34,11 @@ internal sealed class StructuralProposal
     private readonly int _dimensions;
     private readonly double[][] _centers = new double[CenterCount][];
     private readonly double[] _deviations;
-    private double _logScale;
+    private readonly double _logScale;
 
-    /// <summary>Places the proposal around the pilot points that explain the history well.</summary>
-    internal StructuralProposal(int dimensions, Func<double[], double> logWeight)
+    /// <summary>Weighs the pilot points and places the first proposal around the good ones.</summary>
+    internal static StructuralProposal Create(int dimensions, Func<double[], double> logWeight)
     {
-        _dimensions = dimensions;
-        _deviations = new double[dimensions];
         var points = new double[HalfPilot][];
         var weights = new double[HalfPilot];
         for (var i = 0; i < HalfPilot; i++)
@@ -49,20 +47,22 @@ internal sealed class StructuralProposal
             weights[i] = logWeight(points[i]);
         }
 
-        Place(points, weights);
+        var first = new StructuralProposal(dimensions, points, weights);
         var refined = new double[HalfPilot][];
         for (var i = 0; i < HalfPilot; i++)
         {
-            (refined[i], var logDensity) = GetPoint(HalfPilot + i);
+            (refined[i], var logDensity) = first.GetPoint(HalfPilot + i);
             weights[i] = logWeight(refined[i]) - logDensity;
         }
 
-        Place(refined, weights);
+        return new StructuralProposal(dimensions, refined, weights);
     }
 
-    /// <summary>Moves the proposal to the points of a round. The weights already allow for where they came from.</summary>
-    internal void Place(double[][] points, double[] logWeights)
+    /// <summary>Places a proposal around weighted points. The weights already allow for where the points came from.</summary>
+    internal StructuralProposal(int dimensions, double[][] points, double[] logWeights)
     {
+        _dimensions = dimensions;
+        _deviations = new double[dimensions];
         var largest = logWeights.Max();
         var weights = Array.ConvertAll(logWeights, weight => Math.Exp(weight - largest));
         var total = weights.Sum();

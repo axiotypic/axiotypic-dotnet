@@ -50,6 +50,14 @@ series `small_season`. All three limits were set before the comparison. `KFAS` h
 With a damped slope, each row before the first reading adds minus the log of the damping to the log likelihood. The
 damped series starts with a gap for this reason, and a filter that starts at the first reading differs by that amount.
 
+### Long gaps
+
+`StructuralRegressionTests` holds values for a season of 2 and a damped slope. The readings are 10 in the first row, and
+1, 3, 2, 5 and 2 in every second row from the end of a gap. The values come from the same regression in mpmath, with 250
+digits: the log determinants of the covariance of the readings and of the information about the starting values, added,
+and the weighted sum of the squared residuals. With no measurement error the first reading has no variance, so 1e-120
+stands in for it.
+
 ### Settings that the history has to show
 
 `structural_settings.json` holds eight series whose variances are unknown. Five come from `structural.json`. The other
