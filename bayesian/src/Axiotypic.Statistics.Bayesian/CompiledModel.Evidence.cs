@@ -195,8 +195,7 @@ public sealed partial class CompiledModel
                 }
             }
 
-            return new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, null,
-                observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1, target);
+            return ScoringTarget.For(observed) with { Identity = target };
         });
     }
 }

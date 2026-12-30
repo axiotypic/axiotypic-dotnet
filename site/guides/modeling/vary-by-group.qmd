@@ -1,0 +1,69 @@
+---
+title: Vary intercepts and slopes by group
+description: Give each school, site or person its own deviation from a shared line.
+---
+
+A group index retains every declared level, including unused keys. Each code selects one set of coefficients for a row.
+
+{{< include _examples.qmd >}}
+
+## Declare a line for each school
+
+The example models the successes of students in three schools. It declares a population line, and the deviations of each
+school from it, using the same fitted transformations. F# calls `Varying`, because it has no `|` operator for terms.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/VaryingEffects/VaryingEffects.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/VaryingEffects/VaryingEffects.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/VaryingEffects/VaryingEffects.txt >}}
+```
+
+`age10` measures years from age 10. A school's intercept deviation shifts its log odds of success at age 10. Its slope
+deviation changes how quickly those log odds increase with age. The first specification allows the two deviations to be
+correlated across schools. The second sets their covariance to zero.
+
+## Choose what varies
+
+Use `Varying(Intercept, school)` for intercepts or `Varying(Effect(age10), school)` for slopes alone. Each specification
+needs a population term. A block accepts an explicit intercept and continuous main effects. Separate blocks have no
+shared covariance. For an unclassified grouping series, supply `levels:` explicitly.
+
+If several blocks use the same grouping name, create one `GroupIndex` and reuse it in each `WithVarying` call. The
+blocks must share the fitted lookup and row codes. Formulas do this automatically. If a grouping also serves as a
+predictor, use the same source series for both roles. The builder checks the predictor's encoding against each group
+key.
+
+[Named formulas and the
+builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md#bind-by-name-or-build-at-runtime)
+bind the same `VaryingBlock` objects.
+
+## Look up the groups of new rows
+
+Use `GroupIndex<T>.Map` to look up reordered prediction rows using the fitted equality rules. Unseen and missing keys
+fail. For [Bayesian
+simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#predict-for-previously-unseen-groups),
+`GroupIndex<T>.MapIncludingNew` preserves the fitted positions and appends distinct new keys in first occurrence order.
+It uses `CategoryLookup<T>.Extend` and leaves the training lookup unchanged. Missing keys still fail.
+
+## Remove a term or select rows
+
+`Without` removes a population term. `SelectRows` also selects the local designs and group codes, preserving the
+training transforms and group levels. A plain `PredictMean` call and ordinary fixed-effect GLM fitting reject a
+specification with varying effects. Pass it to the [mixed-effects
+solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model).

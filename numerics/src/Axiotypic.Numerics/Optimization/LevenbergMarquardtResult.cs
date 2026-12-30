@@ -7,7 +7,7 @@ namespace Axiotypic.Numerics.Optimization;
 public sealed class LevenbergMarquardtResult
 {
     internal LevenbergMarquardtResult(double[] point, double[] residuals, double residualNorm,
-        int iterations, int evaluations, SolverStatus status)
+        int iterations, int evaluations, SolverStatus status, ReadOnlyMemory<ActiveBound> activeBounds)
     {
         Point = point;
         Residuals = residuals;
@@ -15,10 +15,17 @@ public sealed class LevenbergMarquardtResult
         Iterations = iterations;
         Evaluations = evaluations;
         Status = status;
+        ActiveBounds = activeBounds;
     }
 
-    /// <summary>Parameter estimates, or the initial point if no step was accepted.</summary>
+    /// <summary>Parameter estimates, or the feasible starting point if no step was accepted.</summary>
     public ReadOnlyMemory<double> Point { get; }
+
+    /// <summary>
+    /// One entry per parameter for a bounded fit, empty for an unconstrained fit.
+    /// Exact equality with an endpoint determines the entry, even if the fit did not converge.
+    /// </summary>
+    public ReadOnlyMemory<ActiveBound> ActiveBounds { get; }
 
     /// <summary>The residuals evaluated at <see cref="Point"/>.</summary>
     public ReadOnlyMemory<double> Residuals { get; }

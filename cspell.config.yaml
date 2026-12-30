@@ -125,6 +125,7 @@ words:
   - brms
   - Brodlie
   - broyden
+  - Brynjarsdóttir
   - Butland
   - Bürkner
   - Businger
@@ -416,6 +417,7 @@ words:
   - Lentz
   - levenberg
   - Lewandowski
+  - Lewandowsky
   - lfilter
   - liang
   - libjpeg
@@ -547,6 +549,7 @@ words:
   - nonfinite
   - nonhorizontal
   - nonid
+  - nonincreasing
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -574,6 +577,7 @@ words:
   - nullness
   - Nutpie
   - Nychka
+  - O'Hagan
   - Ogita
   - Oijen
   - oleary

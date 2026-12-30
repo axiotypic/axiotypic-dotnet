@@ -580,6 +580,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
 - **[CustomDistribution][custom]** separates a sensor's bias from the noise in a single reading.
 - **[Diffusion][diffusion]** uses choices and response times to estimate how fast evidence builds up and how much of it
   a person wants before choosing. It also shows how a mistake in a custom density gives a false answer.
+- **[BehaviorModels][behavior-models]** has models of forgetting, signal detection and learning from rewards. A table
+  pairs the usual ideas with C# and F#.
 - **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
   **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
 
@@ -625,7 +627,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [catch-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CatchRates/README.md
 [change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/README.md
 [normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/README.md
-[modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md
+[modeling]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/build-a-design.html
 [fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/GlobeTests.cs
@@ -641,6 +643,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [item-response]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ItemResponse/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
 [diffusion]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Diffusion/README.md
+[behavior-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/BehaviorModels/README.md
 [samples]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
