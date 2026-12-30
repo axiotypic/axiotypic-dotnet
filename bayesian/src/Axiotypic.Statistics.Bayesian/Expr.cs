@@ -18,7 +18,7 @@ internal enum Operation
     PoissonRange,
     MultivariateNormal,
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
-    NormalPrior, NormalData,
+    NormalPrior, NormalData, LogProportions, Multinomial, MultinomialOfLog,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>

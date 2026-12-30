@@ -383,9 +383,38 @@ differ.
 
 ## Divide a total among categories
 
-Suppose each child knows some words in sign alone, some in speech alone and some in both. Count each word once. A
-Dirichlet-multinomial model lets the proportions vary from child to child. Each row below gives one child's counts in
-that order. The row total is the number of words the child knows.
+When all rows share one set of probabilities, use `Multinomial`. For example, suppose a child knows 10 words in sign
+alone, 20 in speech alone and 30 in both. Count each word once. A [Dirichlet prior](Priors.md#estimate-proportions-that-sum-to-one)
+lets us estimate the three shares and predict counts for another 20 words.
+
+```csharp
+var model = new Model();
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = model.Proportions("p", new Dirichlet(2, 3, 4), mode);
+var counts = Response.Multinomial([[10, 20, 30]]);
+model.Observe("words", new Multinomial(p), counts);
+model.Outcome("next", new Multinomial(p), [20]);
+```
+
+```fsharp
+let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+let counts = Response.Multinomial(ReadOnlySpan<int array>([| [| 10; 20; 30 |] |]))
+let model =
+    bayes {
+        let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+        let! p = proportions "p" mode prior
+        do! observeMultinomial "words" (Multinomial p) counts
+        do! outcomeMultinomial "next" (Multinomial p) [| 20 |]
+    }
+    |> build
+```
+
+The posterior adds the counts to the shapes. Its means are 12/69, 23/69 and 34/69. At each draw, the expected count
+for sign alone is 20 times the first share. A simulation draws whole counts that add up to 20. Each observed row has
+one joint log probability, including the number of ways to arrange the counts. A row with no trials adds zero.
+
+Use `DirichletMultinomial` if each child draws a fresh set of proportions and you only need the counts. It averages
+over those proportions. The rows below give one child's counts each, in the same category order.
 
 ```csharp
 var words = new Model();

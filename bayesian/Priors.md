@@ -37,9 +37,10 @@ let priors =
     }
 ```
 
-`Binomial`, `BetaBinomial`, `DirichletMultinomial`, `Poisson`, `NegativeBinomial` and `CustomCountDistribution` describe
-counts, so they cannot be priors. To give a coefficient vector a prior, use `Coefficients`, which takes the same
-distributions as `Parameter`. A positive prior such as `LogNormal` makes every coefficient positive, including the intercept.
+`Binomial`, `BetaBinomial`, `Multinomial`, `DirichletMultinomial`, `Poisson`, `NegativeBinomial` and
+`CustomCountDistribution` describe counts, so they cannot be priors. To give a coefficient vector a prior, use
+`Coefficients`, which takes the same distributions as `Parameter`. A positive prior such as `LogNormal` makes every
+coefficient positive, including the intercept.
 
 ## Choose a rate or a scale
 
@@ -145,6 +146,27 @@ var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concen
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
+
+## Estimate proportions that sum to one
+
+Use `Proportions` when the categories divide a whole. Separate beta parameters would let the total differ from one.
+Give `Dirichlet` one positive shape per category. Each prior mean is its shape divided by the sum of the shapes.
+For example, shapes 2, 3 and 4 give prior means 2/9, 3/9 and 4/9. Doubling every shape keeps those means and puts
+more probability near them. A shape can also be a parameter or a calculation from earlier parameters.
+
+[Fit the word counts in C# or F#](Likelihoods.md#divide-a-total-among-categories). The summary lists `p[sign]`,
+`p[speech]` and `p[both]` in the order you give to `Dimension`. The sampler needs two numbers. First it takes a
+fraction of the total for sign alone. Then it takes a fraction of what remains for speech alone. The last category
+gets the rest. These fractions have independent beta priors with shapes (2, 7) and (3, 4). The sampler uses their
+log odds. With two categories, the first share has the same prior as a single beta parameter.
+
+Small shapes such as 0.05 can give shares so small that they round to zero. Use `Functions.Log(p)` in C# or
+`Functions.Log p` in F# to get their natural logarithms before rounding. The multinomial likelihood uses these
+logarithms too. To keep them in the draws, record the expression with `Deterministic`.
+
+Saved posteriors now use version 4. A `stickBreaking` parameter stores all the proportions and the original log odds,
+so predictions can still use very small shares. The reader also accepts versions 1 through 3. Older readers cannot
+open version 4 files.
 
 ## Set the prior through probabilities
 

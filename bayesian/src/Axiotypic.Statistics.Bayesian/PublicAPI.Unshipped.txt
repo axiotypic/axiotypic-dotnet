@@ -39,6 +39,8 @@ Axiotypic.Statistics.Bayesian.BestFitResult.GetFitOrThrow() -> Axiotypic.Statist
 Axiotypic.Statistics.Bayesian.BestFitResult.Value.get -> object?
 Axiotypic.Statistics.Bayesian.CompiledModel.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.CompiledModel.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
+Axiotypic.Statistics.Bayesian.Dirichlet
+Axiotypic.Statistics.Bayesian.Dirichlet.Dirichlet(params Axiotypic.Statistics.Bayesian.DistributionInput[]! shapes) -> void
 Axiotypic.Statistics.Bayesian.FlatLikelihood
 Axiotypic.Statistics.Bayesian.FlatLikelihood.<Clone>$() -> Axiotypic.Statistics.Bayesian.FlatLikelihood!
 Axiotypic.Statistics.Bayesian.FlatLikelihood.Equals(Axiotypic.Statistics.Bayesian.FlatLikelihood? other) -> bool
@@ -49,7 +51,17 @@ Axiotypic.Statistics.Bayesian.GroupCoordinates.StandardNormal = 0 -> Axiotypic.S
 Axiotypic.Statistics.Bayesian.Model.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.Model.GroupEffects(string! name, Axiotypic.Statistics.Modeling.VaryingBlock! block, Axiotypic.Statistics.Bayesian.GaussianGroupPrior! prior, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.GroupCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.GroupEffect!
 Axiotypic.Statistics.Bayesian.Model.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
+Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
+Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, System.ReadOnlySpan<int> trials) -> void
+Axiotypic.Statistics.Bayesian.Model.Proportions(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ModelScope.GroupEffects(string! name, Axiotypic.Statistics.Modeling.VaryingBlock! block, Axiotypic.Statistics.Bayesian.GaussianGroupPrior! prior, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.GroupCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.GroupEffect!
+Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, System.ReadOnlySpan<int> trials) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.Proportions(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Multinomial
+Axiotypic.Statistics.Bayesian.Multinomial.LogProbabilities(Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Multinomial.Multinomial(Axiotypic.Statistics.Bayesian.Expr! probabilities) -> void
+Axiotypic.Statistics.Bayesian.ParameterTransform.StickBreaking = 5 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.RangePosition
 Axiotypic.Statistics.Bayesian.RangePosition.AtEdge = 2 -> Axiotypic.Statistics.Bayesian.RangePosition
 Axiotypic.Statistics.Bayesian.RangePosition.Inside = 0 -> Axiotypic.Statistics.Bayesian.RangePosition
@@ -62,6 +74,9 @@ Axiotypic.Statistics.Bayesian.SeveralBestFits
 Axiotypic.Statistics.Bayesian.SeveralBestFits.<Clone>$() -> Axiotypic.Statistics.Bayesian.SeveralBestFits!
 Axiotypic.Statistics.Bayesian.SeveralBestFits.Equals(Axiotypic.Statistics.Bayesian.SeveralBestFits? other) -> bool
 Axiotypic.Statistics.Bayesian.SeveralBestFits.Fits.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.BestFit!>!
+Axiotypic.Statistics.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
+Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, System.ReadOnlySpan<int> trials) -> void
+Axiotypic.Statistics.Bayesian.UpdateModel.Proportions(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.ToString() -> string!

@@ -124,7 +124,7 @@ public sealed partial class CompiledModel
                 or Operation.Concat;
             if (!refused.Contains(node)
                 && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Log1mExp
-                    or Operation.Binomial or Operation.BinomialOfLog
+                    or Operation.Binomial or Operation.BinomialOfLog or Operation.Multinomial
                     // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
                     || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null }
                         or { Operation: Operation.NegativeBinomial }))
