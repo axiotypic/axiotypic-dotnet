@@ -1226,9 +1226,11 @@ needs a higher limit.
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
-Version 3 adds `responses`. Version 4 adds the transform `stickBreaking` for proportions. The library writes version 4
-and reads versions 1 to 4. Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and
-2. Versions 0.26.0 and 0.27.0 read versions 1 to 3. The format has these fields:
+Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds,
+separate transforms for elements without a design schema and the log likelihood kind `censored`.
+
+The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
+Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
 
 | Field | Content |
 | --- | --- |
@@ -1249,7 +1251,7 @@ This small fit has one positive parameter and one response:
 ```json
 {
   "format": "axiotypic.posterior",
-  "version": 3,
+  "version": 5,
   "kind": "posterior",
   "chains": 4,
   "draws": 1000,
@@ -1288,15 +1290,17 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
-| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. The parameter can also have a `dimension` and a `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
 
-When transforms or bounds differ across design columns, `transform` is an array with one entry per column in schema
-order. For example, `["identity", {"transform": "scaledLogit", "lower": 2, "upper": 5}]` describes a real intercept
-and a slope between 2 and 5. Only a bounded entry with `scaledLogit` uses an object. The block keeps coordinates
-for every column. Use a single transform when all columns have the same transform and bounds.
+When transforms or bounds differ across elements, `transform` is an array with one entry per element in order.
+Versions 2 to 4 require a design schema for such an array. For example,
+`["identity", {"transform": "scaledLogit", "lower": 2, "upper": 5}]` describes a real intercept and a slope between
+2 and 5. Use an object for an entry with explicit bounds and a name for any other entry. The block keeps coordinates
+for every element. When all elements share a transform and bounds, put the transform name and any bounds on the
+parameter itself.
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
@@ -1306,9 +1310,14 @@ of the remaining total. The required `dimension` describes the K values in categ
 and the sum must be within 1e-12 of one. The last axis of `values` has length K and that of `coordinates` has length
 K − 1. This transform takes no bounds or design schema.
 
-For `scaledLogit`, the bounds must be finite with `lower` less than `upper`. The coordinate is the log odds of
-(x − lower)/(upper − lower). A value can round to either bound. A model that uses the draws for prediction must
-have the same bounds.
+Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
+prediction must have the same bounds.
+
+| Transform | Required fields | Coordinate of x |
+| --- | --- | --- |
+| `scaledLogit` | `lower` and `upper`, with `lower` less than `upper` | Log odds of (x − lower)/(upper − lower) |
+| `lowerLog` | Only `lower` | log(x − lower) |
+| `upperLog` | Only `upper` | −log(upper − x) |
 
 **Log likelihoods.** Each item has these fields:
 
@@ -1316,10 +1325,13 @@ have the same bounds.
 | --- | --- |
 | `name` | The name of the response. Each item has a different one. |
 | `distribution` | The name of its distribution, only for display |
-| `kind` | `probability` or `density` |
+| `kind` | `probability`, `density` or, from version 5, `censored` |
 | `length` | The number of observations or groups |
 | `groups` | Optional. An `int32` array with the key of each group, if the values are totals for groups. |
 | `values` | The log likelihoods, with the shape chains, draws, observations or groups |
+
+For `censored`, at least one measurement has a reported range. Each such row contributes a log probability and
+each exact value contributes a log density. The file omits the reports and the limits for entry into the sample.
 
 **Diagnostics.** Each kind of diagnostics has its own part:
 

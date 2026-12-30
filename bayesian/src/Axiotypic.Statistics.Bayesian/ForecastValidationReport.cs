@@ -27,6 +27,8 @@ public sealed class ForecastValidationReport : IContentSource
             Data = target.Data![..end],
             Trials = target.Trials?[..end],
             UpperCounts = target.UpperCounts?[..end],
+            Ranges = target.Ranges?[..end],
+            Selection = target.Selection is { Length: > 1 } limits ? limits[..end] : target.Selection,
             Identity = new ObservationTarget(identity.Name, identity.RowKeys.Take(end).ToArray(),
                 identity.Scale, identity.Conditioning, identity.Horizon),
         };
