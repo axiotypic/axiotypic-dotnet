@@ -112,7 +112,7 @@ public class ColorLevelsTests
         Assert.Equal(new Rgba32(0x00, 0x29, 0x4c, 255), levels[ColorLevels.Last]);
     }
 
-    // The 34 pairs of Sharma, Wu and Dalal, from the scikit-image file that ColorMath names.
+    // The 34 pairs of Sharma, Wu and Dalal, from the test data of scikit-image. THIRD-PARTY-NOTICES.txt has its license.
     [Theory]
     [InlineData(50, 2.6772, -79.7751, 50, 0, -82.7485, 2.0425)]
     [InlineData(50, 3.1571, -77.2803, 50, 0, -82.7485, 2.8615)]
