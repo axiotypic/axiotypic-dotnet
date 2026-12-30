@@ -1114,6 +1114,9 @@ repeated or out of order, and any list of words or numbers whose length is not `
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
 that a prediction needs. `minDocuments` only decides which words are in the list, so the file leaves it out.
 
+**Chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) from
+documents, call `Save` on the selection. The file has this format, and its `labelRule` is the chosen rule.
+
 **Why a separate format.** Version 0.26.0 of `Axiotypic.MachineLearning` reads version 1 of `axiotypic.text-pipeline` and
 of `axiotypic.binary-classifier`. New steps in either would have needed a new version. Version 0.26.0 could then have
 read no new file of that format.
@@ -1219,8 +1222,9 @@ needs a higher limit.
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
-Version 3 adds `responses`. Neither changes anything else. The library writes version 3 and reads all three. Package
-version 0.23.0 reads only version 1, and versions 0.24.0 and 0.25.0 read versions 1 and 2. The format has these fields:
+Version 3 adds `responses`. Version 4 adds the transform `stickBreaking` for proportions. The library writes version 4
+and reads versions 1 to 4. Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and
+2. Versions 0.26.0 and 0.27.0 read versions 1 to 3. The format has these fields:
 
 | Field | Content |
 | --- | --- |
@@ -1280,7 +1284,7 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
-| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
@@ -1292,6 +1296,11 @@ for every column. Use a single transform when all columns have the same transfor
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
+
+For `stickBreaking`, the parameter's `length` counts the K − 1 coordinates. Each is the log odds of taking a fraction
+of the remaining total. The required `dimension` describes the K values in category order. Each is between zero and one,
+and the sum must be within 1e-12 of one. The last axis of `values` has length K and that of `coordinates` has length
+K − 1. This transform takes no bounds or design schema.
 
 For `scaledLogit`, the bounds must be finite with `lower` less than `upper`. The coordinate is the log odds of
 (x − lower)/(upper − lower). A value can round to either bound. A model that uses the draws for prediction must

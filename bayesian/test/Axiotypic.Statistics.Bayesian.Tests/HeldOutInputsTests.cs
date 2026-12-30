@@ -128,6 +128,7 @@ public sealed class HeldOutInputsTests
     [InlineData("count ranges")]
     [InlineData("custom counts")]
     [InlineData("ordered answers")]
+    [InlineData("several categories")]
     [InlineData("regression")]
     public void EachLikelihoodScoresLikeAModelBuiltAgainFromItsTrainingRows(string likelihood)
     {
@@ -170,6 +171,11 @@ public sealed class HeldOutInputsTests
             case "ordered answers":
                 model.Observe("y", Answers(model, line, Questions(questions), questions), Labeled(answers));
                 break;
+            case "several categories":
+                model = new Model();
+                model.ObserveLogLikelihoods("y", Categories(Functions.Logistic(model.Parameter("a", new Normal(0, 1))), counts),
+                    LikelihoodKind.Probability, Array.ConvertAll(counts, count => (double)count));
+                break;
             case "regression":
                 model = new Model();
                 var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
@@ -204,6 +210,13 @@ public sealed class HeldOutInputsTests
             }
 
             var a = training.Parameter("a", new Normal(0, 1));
+            if (likelihood == "several categories")
+            {
+                var law = new CustomCountDistribution("Categories", [Functions.Logistic(a)],
+                    (response, inputs) => Categories(inputs[0], [.. response.Counts]));
+                return split.Prepare(training, law, law);
+            }
+
             var b = training.Parameter("b", new Normal(0, 1));
             var line = a + (b * split.Training(x));
             var future = a + (b * split.HeldOut(x));
@@ -227,6 +240,10 @@ public sealed class HeldOutInputsTests
                 _ => split.Prepare(training, new Normal(line, Expr.Constant(split.Training(scales))), new Normal(future, Expr.Constant(split.HeldOut(scales)))),
             };
         }
+
+        // Eight trials per row, with one probability for all rows. The first count decides the second.
+        static Expr Categories(Expr share, int[] counts) => new Multinomial(Functions.Concat(share, 1 - share))
+            .LogProbabilities(Response.Multinomial([.. counts.Select(count => (int[])[count, 8 - count])]));
 
         static Expr Line(Model model, double[] x) =>
             model.Parameter("a", new Normal(0, 1)) + (model.Parameter("b", new Normal(0, 1)) * x);
@@ -294,6 +311,10 @@ public sealed class HeldOutInputsTests
             case "categories":
                 model.Observe("y", new DirichletMultinomial(Functions.Exp(a), 1), Response.Multinomial([[1, 2], [3, 0], [1, 1]]));
                 break;
+            case "multinomial":
+                model.Observe("y", new Multinomial(model.Proportions("shares", new Dirichlet(1, 1))),
+                    Response.Multinomial([[1, 2], [3, 0], [1, 1]]));
+                break;
         }
 
         return model;
@@ -309,6 +330,7 @@ public sealed class HeldOutInputsTests
     [InlineData("process", JointProcess, SeveralValues)]
     [InlineData("vectors", RowDependent, SeveralValues)]
     [InlineData("categories", RowDependent, SeveralValues)]
+    [InlineData("multinomial", RowDependent, SeveralValues)]
     public void WithoutTheChoiceEveryModelIsRefusedAsBefore(string reason, string message, string? folds = null)
     {
         var model = Refused(reason);
@@ -343,6 +365,7 @@ public sealed class HeldOutInputsTests
     [InlineData("process", JointProcess)]
     [InlineData("vectors", SeveralValues)]
     [InlineData("categories", SeveralValues)]
+    [InlineData("multinomial", SeveralValues)]
     public void TheChoiceStillRefusesResponsesThatItCannotSeparate(string reason, string message)
     {
         var model = Refused(reason);
@@ -423,6 +446,7 @@ public sealed class HeldOutInputsTests
     [InlineData("no trials, from a complementary log-log", "x[1]")]
     [InlineData("no trials, from the complement of a complementary log-log", "x[1]")]
     [InlineData("no trials, beta-binomial", "x[1]")]
+    [InlineData("no trials, several categories", "x")]
     [InlineData("a running total", "x[2]")]
     public void TrainingRowsThatPutNoLimitOnAParameterDoNotCountAsAUse(string use, string name)
     {
@@ -435,6 +459,14 @@ public sealed class HeldOutInputsTests
             last = 2;
             var steps = model.FreeParameter("x", new Dimension("step", 3));
             model.Observe("y", new Normal(Functions.CumulativeSum(steps), 1), [0.3, -0.2, 1.1]);
+        }
+        else if (name == "x")
+        {
+            // Category counts can only come through their log probabilities, with one number to describe each row.
+            var share = 0.9 * Functions.Logistic(model.FreeParameter("x"));
+            var law = new Multinomial(Functions.Concat(share, 1 - share));
+            model.ObserveLogLikelihoods("y", law.LogProbabilities(Response.Multinomial([[0, 0], [0, 0], [0, 0], [1, 2]])),
+                LikelihoodKind.Probability, [0, 0, 0, 1]);
         }
         else if (name == "b")
         {

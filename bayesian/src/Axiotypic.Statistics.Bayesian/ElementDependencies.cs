@@ -245,6 +245,9 @@ internal static class ElementDependencies
             // is 1.
             Operation.Binomial or Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or
                 Operation.BinomialOfCloglog or Operation.BetaBinomial => i => node.Data![i] == 0 && node.Data[node.Length + i] == 0,
+            // Each row has one count per category.
+            Operation.Multinomial or Operation.MultinomialOfLog => i =>
+                !node.Indices.AsSpan(i * operand.Length, operand.Length).ContainsAnyExcept(0),
             _ => null,
         };
         return isFlat is null ? labels : [.. labels.Select((label, i) => isFlat(i) ? None : label)];
@@ -339,7 +342,8 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Prefix, 0);
                 yield break;
             case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.MultivariateNormal or
-                Operation.SpectralWeights:
+                Operation.SpectralWeights or Operation.LogProportions or Operation.Multinomial or
+                Operation.MultinomialOfLog:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {

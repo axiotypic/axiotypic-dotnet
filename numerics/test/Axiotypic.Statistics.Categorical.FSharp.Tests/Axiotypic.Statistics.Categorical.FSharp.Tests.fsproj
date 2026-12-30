@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="CategoricalResponseSpecTests.fs" />
+    <Compile Include="ResponseFitTests.fs" />
     <Compile Include="CategoricalWlsTests.fs" />
     <Compile Include="CorrespondenceAnalysisTests.fs" />
     <Compile Include="CountTableTests.fs" />
@@ -14,6 +15,7 @@
     <Compile Include="LogLinearTests.fs" />
     <Compile Include="ModelCriteriaTests.fs" />
     <Compile Include="SamplingInferenceTests.fs" />
+    <Compile Include="ScoreTermsTests.fs" />
     <Compile Include="SupportAnalysisTests.fs" />
     <Compile Include="TableComparisonTests.fs" />
     <Compile Include="TableRestrictionTests.fs" />

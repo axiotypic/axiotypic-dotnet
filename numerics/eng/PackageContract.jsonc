@@ -51,7 +51,8 @@
   "files": {
     "Axiotypic.Numerics": [
       "build/Axiotypic.Numerics.targets",
-      "buildTransitive/Axiotypic.Numerics.targets"
+      "buildTransitive/Axiotypic.Numerics.targets",
+      "THIRD-PARTY-NOTICES.txt"
     ],
     "Axiotypic.Statistics": ["THIRD-PARTY-NOTICES.txt"]
   },

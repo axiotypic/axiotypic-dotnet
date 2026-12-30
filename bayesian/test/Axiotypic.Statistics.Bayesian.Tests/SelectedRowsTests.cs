@@ -100,6 +100,12 @@ public sealed class SelectedRowsTests
         ["ordered answers of groups"] = v => Answers(v, v.Row, ["low", "middle", "high"], "a", "b", "c", "a"),
         // There are as many thresholds as rows, in another order.
         ["two answers of groups"] = v => Answers(v, v.Row, ["no", "yes"], "d", "b", "a", "c"),
+        ["proportions"] = v => Proportions(v)[[2, 0, 1, 2]] * v.Row,
+        // The second row has no trials.
+        ["multinomial"] = v => new Multinomial(Functions.Concat(0.9 * Functions.Logistic(v.Shared),
+            1 - (0.9 * Functions.Logistic(v.Shared)))).LogProbabilities(Response.Multinomial([[1, 2], [0, 0], [5, 1], [0, 3]])),
+        ["multinomial from proportions"] = v => new Multinomial(Proportions(v))
+            .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 0, 0], [5, 1, 2], [0, 3, 4]])),
         ["vectors"] = v => MultivariateNormal.FromFactors(Functions.Concat(v.Row, 2 * v.Row), [[v.Shared], [v.Loadings[1]]],
             Expr.Constant([1.0, 2])).LogDensities(Matrix(2, s_vectors)),
         ["vectors with one mean per column"] = v => MultivariateNormal.FromFactors(v.Loadings[[2, 0]], [[v.Shared], [0.5]],
@@ -114,6 +120,8 @@ public sealed class SelectedRowsTests
         return new OrderedLogistic(predictor, index is null ? cuts : cuts[index]).LogProbabilities(
             new OrderedAnswers(labels, [labels[1], labels[^1], labels[0], labels[1]]));
     }
+
+    private static Expr Proportions(Values values) => values.Model.Proportions("shares", new Dirichlet(2, 1, 3));
 
     private static ReadOnlyTensorSpan<double> Matrix(int columns, params double[] entries) =>
         new(entries, [entries.Length / columns, columns]);

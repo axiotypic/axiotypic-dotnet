@@ -64,8 +64,8 @@ internal static class SelectedRows
                 // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
                 // whichever results the rows use.
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
-                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights =>
-                    (Whole(node), null),
+                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                    Operation.LogProportions => (Whole(node), null),
                 Operation.Thresholds => Sets(node, elements),
                 Operation.CumulativeSum => Totals(node, [.. Enumerable.Range(0, elements[^1] + 1)]),
                 _ when isWhole => (Selected(node, elements), null),
@@ -140,6 +140,7 @@ internal static class SelectedRows
             Operation.Concat => Parts(node, elements),
             Operation.MultivariateNormal => Vectors(node, elements),
             Operation.OrderedLogistic => Answers(node, elements),
+            Operation.Multinomial or Operation.MultinomialOfLog => Categories(node, elements),
             Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog => Counts(node, elements),
             Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => ByElement(node, elements, joins: 1),
             Operation.StudentT or Operation.HalfStudentTLog => ByElement(node, elements, joins: 2),
@@ -298,6 +299,16 @@ internal static class SelectedRows
             }
 
             return new Expr(node.Operation, elements.Length, mean, parameters) { Multivariate = normal.SelectRows(elements) };
+        }
+
+        // Every row reads all the probabilities. The counts of a row are side by side.
+        private Expr Categories(Expr node, int[] elements)
+        {
+            var probabilities = _kept[node.Left!].Value;
+            var size = probabilities.Length;
+            return elements.Length == node.Length && probabilities == node.Left ? node
+                : new Expr(node.Operation, elements.Length, probabilities, data: Take(node.Data!, elements),
+                    indices: [.. elements.SelectMany(row => Enumerable.Range(row * size, size)).Select(i => node.Indices![i])]);
         }
 
         private static T[] Columns<T>(T[] data, int rows, int[] elements)

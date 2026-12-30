@@ -16,6 +16,11 @@ Without arguments, each program checks the files in [bundle](bundle/). It fits b
 compares the results with the records, and checks that the saved draws belong to them. It ends with `Verified.` and exit
 code 0, or with what is wrong, `Not verified.` and exit code 1.
 
+For each study, the report says whether the rows fill the grid that the plan asks for, or that the plan has no grid. It
+names the files with the rows and the draws, and says how each method ended and whether the sampler passed its check. It
+then gives the estimates below, each reason to hold back a change, the number of differences between the two plans and the
+reason to treat the studies as independent.
+
 | Study | Method | Log odds ratio | 95% interval |
 | --- | --- | ---: | --- |
 | Original | Wald | 1.239 | −0.452 to 2.930 |
