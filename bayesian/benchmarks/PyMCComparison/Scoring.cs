@@ -46,6 +46,12 @@ internal sealed record Score(double Bulk, double Tail, double RHat, int WorstCoo
             Stats.StandardDeviation<double>(values) / Math.Sqrt(ChainDiagnostics.EffectiveSampleSize(Shape(values))));
     }
 
+    /// <summary>The bulk effective sample size, which is not a number when a chain never moved.</summary>
+    /// <param name="fit">What to call the fit in the error.</param>
+    /// <exception cref="InvalidDataException">The draws have no effective sample size.</exception>
+    internal double UsableBulk(string fit) => double.IsFinite(Bulk) && Bulk > 0 ? Bulk
+        : throw new InvalidDataException($"no effective sample size for {fit}");
+
     // Every fit of an engine has the same length, so the mean over fits is the mean of the pooled draws.
     internal static Moment[] Pool(IReadOnlyList<Moment[]> fits) =>
         [.. Enumerable.Range(0, fits[0].Length).Select(j => new Moment(fits.Average(f => f[j].Mean),
