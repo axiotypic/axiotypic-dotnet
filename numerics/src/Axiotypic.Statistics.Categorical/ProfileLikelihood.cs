@@ -66,15 +66,8 @@ public sealed class ProfileLikelihood
     /// Poisson log-total covariance for the two classes.</remarks>
     /// <exception cref="ArgumentException">A class or prediction row is invalid.</exception>
     /// <exception cref="OverflowException">A logit, estimate or variance is outside the numerical range.</exception>
-    public TableEstimate PopulationContrast(DesignMatrix rows, int numerator, int denominator)
-    {
-        var odds = Partial.LogOdds(rows, numerator, denominator);
-        if (numerator == denominator)
-            return odds;
-        var a = _totals[numerator];
-        var b = _totals[denominator];
-        return odds.ConditionOnTotals(Math.Log((double)a / b), 1.0 / a + 1.0 / b);
-    }
+    public TableEstimate PopulationContrast(DesignMatrix rows, int numerator, int denominator) =>
+        Partial.LogOdds(rows, numerator, denominator, _totals);
 
     /// <summary>Returns class probabilities for each row under supplied nonnegative prior weights.
     /// Weights need not sum to one. Zero excludes a class.</summary>

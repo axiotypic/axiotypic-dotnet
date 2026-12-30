@@ -43,7 +43,9 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                     saturated += new PoissonDistribution(y).LogProbability(y);
             }
         }
-        if (totals.Contains(0L))
+        if (active == 0)
+            return new RankDeficient();
+        if (totals.Contains(0L) && model.AbsenceSeparates(totals))
             return new Separated(0);
         var df = active * (model.Classes - 1) - model.Rank;
         if (df < 0)
@@ -103,7 +105,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 return new NotConverged(iteration);
             if (separated)
                 return new Separated(iteration);
-            if (change <= 1e-10)
+            if (change <= 1e-10 && Interior(beta, delta))
             {
                 token.ThrowIfCancellationRequested();
                 var fit = new CategoryFit(model, beta, _score, _information, factor, scales, iteration,
@@ -132,6 +134,27 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 return new NotConverged(iteration + 1);
         }
         return new NotConverged(Limit);
+    }
+
+    // A small step on the observed rows can still take a cut gap to zero at
+    // another point of the domain. Such a boundary has no regular covariance.
+    private bool Interior(double[] beta, double[] delta)
+    {
+        if (model.Constraints?.Domain is not { } domain)
+            return true;
+        for (var i = 0; i < model.Spec.Design.RowCount; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!_row.Interior(model.Spec.Design.RowSpan(i), beta, delta))
+                return false;
+        }
+        for (var i = 0; i < domain.RowCount; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!_row.Interior(domain.RowSpan(i), beta, delta))
+                return false;
+        }
+        return true;
     }
 
     private double Evaluate(double[] beta, bool derivatives)
@@ -189,7 +212,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
     {
         var response = model.Spec.Response;
         var largest = 0.0;
-        var opposition = 0.0;
+        var opposed = false;
         var gain = 0.0;
         for (var i = 0; i < response.Count; i++)
         {
@@ -200,7 +223,8 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
             // not itself have ordered entries.
             _row.LinearPredictors(model.Spec.Design.RowSpan(i), delta);
             var eta = _row.Eta;
-            var max = TensorPrimitives.Max(eta);
+            var best = TensorPrimitives.IndexOfMax(eta);
+            var max = eta[best];
             largest = Math.Max(largest, Math.Max(max, -TensorPrimitives.Min(eta)));
             for (var c = 0; c < model.Classes; c++)
             {
@@ -211,16 +235,18 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                     var up = eta[c];
                     var down = c == 0 ? 0 : -eta[c - 1];
                     gain = Math.Max(gain, Math.Max(up, down));
-                    opposition = Math.Max(opposition, -Math.Min(up, down));
+                    opposed |= (up < 0 && -up > _row.DirectionError(c, delta))
+                        || (down < 0 && -down > _row.DirectionError(c - 1, delta));
                 }
                 else
                 {
-                    opposition = Math.Max(opposition, max - eta[c]);
+                    if (eta[c] < max)
+                        opposed |= max - eta[c] > _row.DirectionError(best, delta) + _row.DirectionError(c, delta);
                     gain = largest;
                 }
             }
         }
-        separated = gain > 1e-8 && opposition <= 1e-12 * gain && model.Constraints?.Domain == null;
+        separated = gain > 1e-8 && !opposed && model.Constraints?.Domain == null;
         return largest;
     }
 }

@@ -377,6 +377,9 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
   change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
   classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
+  At x = 10¹³ and 1, a success in the first row and a billion failures in the second oppose each other.
+  Compare both reference choices with grouped logistic regression on the scale of the larger predictor.
 - C16 uses the same table in Yes, No, Undecided order. For the six deviances, start at half the trial totals.
   Cycle through columns x, multiplying the odds by exp(b x). Choose b to match the observed sum of x times the event
   count. Repeat 700 sweeps. Use four group and five age indicators, then score age, tie the two groups at S = 1 or
@@ -386,6 +389,9 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
   In two further examples the observed cumulative odds follow the specified model exactly. They attain
   the maximum over all probability vectors and therefore the constrained maximum. The nonparallel slopes
   are log(2) and log(1.5), so the logits cross before x reaches six.
+- For the C17 boundary check the first odds are 2ˣ/4 and the second are 1. They coincide at x = 2.
+  With parallel cuts a distance log(4) apart, the middle mass divided by the smaller outer mass tends
+  to 4 − 1 in either tail. The derivative of the log ratio with respect to the gap tends to 4/3.
 - For two C17 cases with positive deviance, add t, −2t and t to the first counts at x = 0, 1 and 2, keeping
   each row total and the ratio of the other two counts fixed. Use t = 40 and 520. The second cut score stays
   zero and the first changes by the added count. Both the sum and the first moment of these changes vanish.
@@ -394,6 +400,9 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
   and six class coefficients. Compare its fitted means, deviance, log density ratios and covariance at
   new rows. For fixed class sizes a and b subtract 1/a + 1/b from every entry of the log ratio covariance.
   In a binary sample inclusion probabilities of 1/4 and 1/2 change intercept odds from 3 to 1.5.
+- With only an intercept the C18 profile distributions coincide. Each log density ratio and its covariance
+  row are exactly zero. With equal class proportions at x = ±1, the slope contributes uncertainty away from
+  the mean but none at x = 0.
 
 ## Outstanding source comparisons
 

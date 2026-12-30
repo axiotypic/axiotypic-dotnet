@@ -97,6 +97,48 @@ public sealed class OrdinalFitTests
     }
 
     [Fact]
+    public void C17AZeroCutGapAtTheDomainEndpointIsNotAnInteriorMaximum()
+    {
+        // The first cumulative odds double from 1/4 to 1/2. The second stay at 1.
+        // The unconstrained maximum reaches equality at x = 2, with no crossing before it.
+        var spec = Example([[2, 3, 5], [2, 1, 3]], [0, 1]);
+        var boundary = OrdinalConstraints.Nonparallel(At(spec, 2), [1]);
+        Assert.IsType<NotConverged>(CumulativeLogit.Fit(spec, boundary, Token).Value);
+
+        var inside = At(spec, 2 - 1e-6);
+        var regular = CumulativeLogit.Fit(spec, OrdinalConstraints.Nonparallel(inside, [1]), Token).GetFitOrThrow();
+        Near(0.5 - 1 / (1 + Math.Pow(2, 1e-6)), regular.Predict(inside)[1]);
+
+        var empty = Example([[2, 3, 5], [2, 1, 3], [0, 0, 0]], [0, 1, 2]);
+        var training = OrdinalConstraints.Nonparallel(At(empty, 1), [1]);
+        Assert.IsType<NotConverged>(CumulativeLogit.Fit(empty, training, Token).Value);
+    }
+
+    [Fact]
+    public void C17ACommonSlopeCannotEraseTheCutGap()
+    {
+        var spec = Example([[3, 2, 10], [2, 1, 3], [3, 1, 2]], [-1, 0, 1]);
+        var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        AllNear([0, 0, 1, 1, 0, 0], fit.Predict(At(spec, -1e17, 1e17)));
+
+        var empty = Example([[3, 2, 10], [2, 1, 3], [3, 1, 2], [0, 0, 0]], [-1, 0, 1, 1e17]);
+        var same = CumulativeLogit.Fit(empty, cancellationToken: Token).GetFitOrThrow();
+        AllNear(fit.Coefficients, same.Coefficients);
+        Near(fit.LogLikelihood, same.LogLikelihood);
+
+        // A gap of log(4) gives limiting odds of 3 for the two vanishing masses in either tail.
+        var wider = Example([[1, 1, 1], [5, 3, 2]], [0, 1]);
+        var wide = CumulativeLogit.Fit(wider, cancellationToken: Token).GetFitOrThrow();
+        var left = wide.LogOdds(At(wider, -1e17), 1, 0);
+        var right = wide.LogOdds(At(wider, 1e17), 1, 2);
+        Near(Math.Log(3), left.Values[0]);
+        Near(Math.Log(3), right.Values[0]);
+        var variance = wide.Covariance[0, 0] + wide.Covariance[1, 1] - 2 * wide.Covariance[0, 1];
+        Near(16.0 / 9 * variance, left.Covariance[0, 0]);
+        Near(16.0 / 9 * variance, right.Covariance[0, 0]);
+    }
+
+    [Fact]
     public void C17SeparateSlopesAreOrderedOnTheDeclaredRowsAndCannotBeExtrapolated()
     {
         var spec = Example([[2, 3, 5], [5, 4, 6]], [0, 1]);

@@ -207,6 +207,43 @@ public sealed class ResponseFitTests
     }
 
     [Fact]
+    public void AnAbsentClassCanHaveAFiniteMaximumWithoutAFreeIntercept()
+    {
+        var spec = WithoutIntercept([[1, 0], [1, 0]], [-1, 1]);
+        var nominal = MultinomialLogit.Fit(spec, 1, cancellationToken: Token).GetFitOrThrow();
+        var binary = BinaryComparison.Pool(spec, [0], [1], Token).GetFitOrThrow();
+        // The two observations contribute opposite scores at zero and information 1/4 each.
+        Near(0, nominal.Coefficients[0]);
+        Near(0, binary.Coefficients[0]);
+        Near(2, nominal.Covariance[0, 0]);
+        Near(2, binary.Covariance[0, 0]);
+        var constrained = Example([[1, 0], [1, 0]], [-1, 1]);
+        var restricted = MultinomialLogit.Fit(constrained, 0, [[], [1]], Token).GetFitOrThrow();
+        Near(0, restricted.Coefficients[0]);
+        Assert.IsType<Separated>(BinaryComparison.Pool(constrained, [0], [1], Token).Value);
+        var oneSide = WithoutIntercept([[1, 0], [1, 0]], [1, 2]);
+        Assert.IsType<Separated>(MultinomialLogit.Fit(oneSide, 1, cancellationToken: Token).Value);
+    }
+
+    [Fact]
+    public void AShortRowCanOpposeAnOtherwiseSeparatingDirection()
+    {
+        var spec = WithoutIntercept([[1, 0], [0, 1_000_000_000]], [1e13, 1]);
+        var binary = BinaryComparison.Pool(spec, [0], [1], Token).GetFitOrThrow();
+        foreach (var reference in new[] { 0, 1 })
+        {
+            var nominal = MultinomialLogit.Fit(spec, reference, cancellationToken: Token).GetFitOrThrow();
+            var sign = reference == 1 ? 1 : -1;
+            Near(1e13 * binary.Coefficients[0], sign * 1e13 * nominal.Coefficients[0]);
+            Near(1e26 * binary.Covariance[0, 0], 1e26 * nominal.Covariance[0, 0]);
+        }
+    }
+
+    private static CategoricalResponseSpec WithoutIntercept(int[][] counts, double[] x) =>
+        CategoricalResponseSpec.Create(IpfTests.Axis("choice", counts[0].Length), Response.Multinomial(counts),
+            new DesignMatrixBuilder().Continuous<double>("x", x).Build());
+
+    [Fact]
     public void C31MissingClassesSeparationAndAliasesGiveNoEstimates()
     {
         var absent = Example([[4, 0, 3], [1, 0, 5]]);

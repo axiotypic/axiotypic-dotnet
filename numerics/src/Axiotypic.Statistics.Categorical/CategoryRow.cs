@@ -11,6 +11,8 @@ internal sealed class CategoryRow(CategoryDesign model)
     private readonly double[] _basis = new double[model.Classes * model.Rank];
     private readonly double[] _center = new double[model.Rank];
     private readonly double[] _work = new double[model.Rank];
+    private readonly double[] _gaps = new double[model.Classes];
+    private readonly double[] _logFactors = new double[model.Classes];
     private int _largest;
 
     internal double[] Eta { get; } = new double[model.Classes];
@@ -18,11 +20,46 @@ internal sealed class CategoryRow(CategoryDesign model)
 
     private ReadOnlySpan<double> Block(int category) => _basis.AsSpan(category * model.Rank, model.Rank);
 
+    // Bound the rounding in this logit's dot product. An unrelated large row
+    // must never obscure a small change in the opposite direction.
+    internal double DirectionError(int category, ReadOnlySpan<double> delta) => DotError(Block(category), delta);
+
+    private static double DotError(ReadOnlySpan<double> row, ReadOnlySpan<double> coefficients)
+    {
+        var magnitude = 0.0;
+        for (var j = 0; j < row.Length; j++)
+            magnitude += Math.Abs(row[j] * coefficients[j]);
+        return 32 * row.Length * (double.BitIncrement(1) - 1) * magnitude;
+    }
+
     internal void LinearPredictors(ReadOnlySpan<double> row, ReadOnlySpan<double> coefficients)
     {
         model.Fill(row, _basis);
         for (var i = 0; i < Eta.Length; i++)
             Eta[i] = TensorPrimitives.Dot(Block(i), coefficients);
+    }
+
+    // Difference the design rows first. Shared slopes cancel even if the
+    // common predictor is too large to retain either threshold.
+    private ReadOnlySpan<double> GapRow(int cut)
+    {
+        TensorPrimitives.Subtract(Block(cut), Block(cut - 1), _work);
+        return _work;
+    }
+
+    internal bool Interior(ReadOnlySpan<double> row, ReadOnlySpan<double> beta, ReadOnlySpan<double> delta)
+    {
+        model.Fill(row, _basis);
+        for (var cut = 1; cut < Eta.Length - 1; cut++)
+        {
+            var contrast = GapRow(cut);
+            var gap = TensorPrimitives.Dot(contrast, beta);
+            var change = TensorPrimitives.Dot(contrast, delta);
+            // Leave room for the remaining Newton step and its rounding error.
+            if (!(gap > 2 * Math.Abs(change) + DotError(contrast, beta)))
+                return false;
+        }
+        return true;
     }
 
     internal bool Evaluate(ReadOnlySpan<double> row, ReadOnlySpan<double> coefficients)
@@ -37,17 +74,23 @@ internal sealed class CategoryRow(CategoryDesign model)
             return true;
         }
 
-        LogMass[0] = LogSigmoid(Eta[0]);
-        for (var i = 1; i < Eta.Length - 1; i++)
+        for (var i = 0; i < Eta.Length; i++)
         {
             // F(u) - F(l) = F(u) F(-l) (1 - exp(l - u)). Subtracting rounded CDFs
             // would lose an entire category when both endpoints are in the same tail.
-            var gap = Eta[i] - Eta[i - 1];
+            var gap = i == 0 || i == Eta.Length - 1
+                ? double.PositiveInfinity
+                : TensorPrimitives.Dot(GapRow(i), coefficients);
             if (!(gap > 0))
                 return false;
-            LogMass[i] = LogSigmoid(Eta[i]) + LogSigmoid(-Eta[i - 1]) + Math.Log(-double.ExpM1(-gap));
+            _gaps[i] = gap;
+            var lower = i == 0 ? double.NegativeInfinity : Eta[i - 1];
+            var upper = i == Eta.Length - 1 ? double.PositiveInfinity : Eta[i];
+            // Retain the bounded terms separately for contrasts in the same tail.
+            _logFactors[i] = Math.Log(-double.ExpM1(-gap))
+                - double.LogP1(Math.Exp(-Math.Abs(lower))) - double.LogP1(Math.Exp(-Math.Abs(upper)));
+            LogMass[i] = Math.Min(0, upper) - Math.Max(0, lower) + _logFactors[i];
         }
-        LogMass[^1] = LogSigmoid(-Eta[^2]);
         return true;
     }
 
@@ -81,9 +124,8 @@ internal sealed class CategoryRow(CategoryDesign model)
                 if (i > 0 && counts[i] != 0)
                 {
                     // The only coupling between neighboring cuts is log(1 - exp(-gap)).
-                    var slope = 1 / double.ExpM1(Eta[i] - Eta[i - 1]);
-                    TensorPrimitives.Subtract(Block(i), Block(i - 1), _work);
-                    Add(_work, counts[i] * slope, counts[i] * slope * (1 + slope), score, information);
+                    var slope = 1 / double.ExpM1(_gaps[i]);
+                    Add(GapRow(i), counts[i] * slope, counts[i] * slope * (1 + slope), score, information);
                 }
             }
             return;
@@ -135,6 +177,18 @@ internal sealed class CategoryRow(CategoryDesign model)
         gradient.Clear();
         AddLogGradient(first, 1, gradient);
         AddLogGradient(second, -1, gradient);
+        return first <= second ? OrderedContrast(first, second) : -OrderedContrast(second, first);
+    }
+
+    private double OrderedContrast(int first, int second)
+    {
+        // When two masses vanish together, difference their leading linear
+        // terms by summing gaps. The rounded log masses can be identical.
+        var difference = _logFactors[first] - _logFactors[second];
+        if (second < Eta.Length - 1 && Eta[second] <= 0)
+            return difference - TensorPrimitives.Sum(_gaps.AsSpan(first + 1, second - first));
+        if (first > 0 && Eta[first - 1] >= 0)
+            return difference + TensorPrimitives.Sum(_gaps.AsSpan(first, second - first));
         return LogMass[first] - LogMass[second];
     }
 
@@ -142,13 +196,14 @@ internal sealed class CategoryRow(CategoryDesign model)
     {
         var upper = category < Eta.Length - 1;
         var lower = category > 0;
-        var slope = upper && lower ? 1 / double.ExpM1(Eta[category] - Eta[category - 1]) : 0;
+        var slope = 1 / double.ExpM1(_gaps[category]);
+        var upperWeight = upper ? Sigmoid(-Eta[category]) : 0;
+        var lowerWeight = lower ? Sigmoid(Eta[category - 1]) : 0;
         for (var j = 0; j < gradient.Length; j++)
         {
-            if (upper)
-                gradient[j] += sign * (Sigmoid(-Eta[category]) + slope) * Block(category)[j];
-            if (lower)
-                gradient[j] -= sign * (Sigmoid(Eta[category - 1]) + slope) * Block(category - 1)[j];
+            var u = upper ? Block(category)[j] : 0;
+            var l = lower ? Block(category - 1)[j] : 0;
+            gradient[j] += sign * (upperWeight * u - lowerWeight * l + slope * (u - l));
         }
     }
 }

@@ -13,7 +13,8 @@ public static class BinaryComparison
 {
     /// <summary>Fits the first pool against the second. Classes outside both pools are discarded.</summary>
     /// <remarks>Indices are zero-based. Rows with no remaining trials are left out before fitting.
-    /// Neither pool needs an observed count, but an empty pool of observations gives a separation failure.</remarks>
+    /// With an intercept, observing just one pool gives a separation failure. Without an intercept,
+    /// the outcome depends on the design.</remarks>
     /// <exception cref="ArgumentException">The index lists are empty, overlap, repeat a class or contain an invalid position.</exception>
     public static FitResult<BinomialFit> Pool(CategoricalResponseSpec spec, ReadOnlySpan<int> successes,
         ReadOnlySpan<int> failures, CancellationToken cancellationToken = default)
@@ -41,7 +42,9 @@ public static class BinaryComparison
             if (trials[i] != 0)
                 active.Add(i);
         }
-        if (events.All(x => x == 0) || events.AsSpan().SequenceEqual(trials))
+        if (active.Count == 0)
+            return new RankDeficient();
+        if (CategoryDesign.FirstSlope(spec.Design) != 0 && (events.All(x => x == 0) || events.AsSpan().SequenceEqual(trials)))
             return new Separated(0);
 
         var y = Response.Binomial(Series.Create(events, name: AvailableName("successes")),

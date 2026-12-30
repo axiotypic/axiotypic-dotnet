@@ -57,34 +57,12 @@ public sealed class TableEstimate
         }
     }
 
-    private TableEstimate(int count)
+    // A contrast fixed at zero has no sampling directions.
+    internal TableEstimate(int count)
     {
         _values = new double[count];
         _errors = new double[count];
         _covariance = new double[checked(count * count)];
-    }
-
-    // The same independent log-total ratio occurs in every row of a retrospective contrast.
-    // Remove its variance from every pair, including the off-diagonal entries.
-    internal TableEstimate ConditionOnTotals(double shift, double variance)
-    {
-        var result = new TableEstimate(_values.Length);
-        for (var i = 0; i < _values.Length; i++)
-        {
-            result._values[i] = _values[i] - shift;
-            for (var j = 0; j < _values.Length; j++)
-            {
-                var index = i * _values.Length + j;
-                result._covariance[index] = _covariance[index] - variance;
-            }
-            ref var diagonal = ref result._covariance[i * _values.Length + i];
-            if (diagonal < -1e-10 * variance)
-                throw new ArithmeticException("The conditional variance is negative.");
-            if (diagonal <= 1e-13 * variance)
-                diagonal = 0;
-            result._errors[i] = Math.Sqrt(diagonal);
-        }
-        return result;
     }
 
     /// <summary>Gets the estimates in the order of the request.</summary>

@@ -32,6 +32,27 @@ internal sealed class CategoryDesign
     internal static int FirstSlope(DesignMatrix design) =>
         design.Schema.Terms[0].Kind == TermKind.Intercept ? 1 : 0;
 
+    // An empty class can be suppressed by lowering its intercept, or by raising
+    // every observed class together. A restricted design may allow neither move.
+    internal bool AbsenceSeparates(ReadOnlySpan<long> totals)
+    {
+        if (_columns == null)
+            return true; // Ordered models always have a free intercept at each cut.
+        if (FirstSlope(Spec.Design) == 0)
+            return false;
+
+        var canRaiseObserved = true;
+        for (var c = 0; c < Classes; c++)
+        {
+            var free = _columns[c].Contains(0);
+            if (totals[c] == 0 && free)
+                return true;
+            if (totals[c] > 0 && !free)
+                canRaiseObserved = false;
+        }
+        return canRaiseObserved;
+    }
+
     internal static CategoryDesign Nominal(CategoricalResponseSpec spec, int referenceClass, IReadOnlyList<int[]>? classColumns)
     {
         var k = spec.Classes.LevelCount;

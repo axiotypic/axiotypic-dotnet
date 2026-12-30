@@ -16,7 +16,8 @@ public static class MultinomialLogit
     /// Supply an empty array for the reference. By default each other class uses every column.</param>
     /// <param name="cancellationToken">Cancels between iterations and profiles.</param>
     /// <returns>The joint fit, or a missing data, rank, separation or convergence failure. An absent class gives
-    /// <see cref="Separated"/>. The separation check can miss a direction and give <see cref="NotConverged"/>.</returns>
+    /// <see cref="Separated"/> when its intercept can vary freely relative to all observed classes.
+    /// The separation check can miss a direction and give <see cref="NotConverged"/>.</returns>
     /// <exception cref="ArgumentException">A class or column selection is invalid or the dense workspace exceeds 256 MiB.</exception>
     public static FitResult<CategoryFit> Fit(CategoricalResponseSpec spec, int referenceClass = 0,
         IReadOnlyList<int[]>? classColumns = null, CancellationToken cancellationToken = default)

@@ -15,6 +15,42 @@ public sealed class RetrospectiveFitTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void C18FixedDensityRatiosHaveExactlyZeroJointCovariance()
+    {
+        foreach (var spec in new[] { Example([[2, 2, 3], [2, 2, 3]]), Example([[2, 3], [2, 4]]) })
+        {
+            var fit = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+            for (var c = 1; c < spec.Classes.LevelCount; c++)
+            {
+                var contrast = fit.PopulationContrast(spec.Design, c, 0);
+                for (var i = 0; i < 2; i++)
+                {
+                    Assert.Equal(0, contrast.Values[i]);
+                    Assert.Equal(0, contrast[i].StandardError);
+                    Assert.True(double.IsNaN(contrast[i].PValue));
+                    for (var j = 0; j < 2; j++)
+                        Assert.Equal(0, contrast.Covariance[i, j]);
+                }
+            }
+        }
+
+        // At equal class proportions the slope still varies, but its contribution
+        // vanishes at the mean profile. Only the two outer rows have uncertainty.
+        var centered = Example([[2, 2, 3], [2, 2, 3]], [-1, 1]);
+        var model = RetrospectiveLogit.Fit(centered, cancellationToken: Token).GetFitOrThrow();
+        var ratios = model.PopulationContrast(At(centered, -1, 0, 1), 1, 0);
+        Assert.Equal(0, ratios[1].StandardError);
+        Assert.True(double.IsNaN(ratios[1].PValue));
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(0, ratios.Covariance[i, 1]);
+            Assert.Equal(0, ratios.Covariance[1, i]);
+        }
+        Near(0.5, ratios.Covariance[0, 0]);
+        Near(-0.5, ratios.Covariance[0, 2]);
+    }
+
+    [Fact]
     public void C18TheExtendedModelAgreesWithIndependentPoissonProfileEffects()
     {
         // Twenty-one distinct points in two dimensions, each observed in just one population.

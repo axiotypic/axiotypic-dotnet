@@ -112,30 +112,84 @@ public sealed class CategoryFit
     /// <summary>Estimates log(P[numerator] / P[denominator]) at each row, with joint delta-method covariance.</summary>
     /// <exception cref="ArgumentException">A class index or prediction row is invalid, or the covariance exceeds the workspace.</exception>
     /// <exception cref="OverflowException">A logit, estimate or variance is outside the numerical range.</exception>
-    public TableEstimate LogOdds(DesignMatrix rows, int numerator, int denominator)
+    public TableEstimate LogOdds(DesignMatrix rows, int numerator, int denominator) =>
+        LogOdds(rows, numerator, denominator, []);
+
+    internal TableEstimate LogOdds(DesignMatrix rows, int numerator, int denominator, ReadOnlySpan<long> totals)
     {
+        ArgumentNullException.ThrowIfNull(rows);
         _model.CheckRows(rows);
         ArgumentOutOfRangeException.ThrowIfNegative(numerator);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(numerator, _model.Classes);
         ArgumentOutOfRangeException.ThrowIfNegative(denominator);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(denominator, _model.Classes);
         var n = rows.RowCount;
-        if (n > 8192 || sizeof(double) * (long)n * (n + Rank + 2) > LogLinearOptions.DefaultMaxWorkspaceBytes)
+        var width = totals.IsEmpty ? Rank : Rank + 1;
+        if (n > 8192 || sizeof(double) * (long)n * (n + width + 3) > LogLinearOptions.DefaultMaxWorkspaceBytes)
             throw new ArgumentException("The joint contrast needs more than 256 MiB of dense workspace.", nameof(rows));
+        if (!totals.IsEmpty && (numerator == denominator || Spec.Design.ColumnCount == 1))
+            return new TableEstimate(n);
 
         var estimates = new double[n];
-        var factors = new double[n * Rank];
+        var factors = new double[n * width];
         var gradient = new double[Rank];
         var row = new CategoryRow(_model);
+        var shift = 0.0;
+        double[] adjustment = [], sizes = [];
+        if (!totals.IsEmpty)
+        {
+            var a = totals[numerator];
+            var b = totals[denominator];
+            shift = Math.Log((double)a / b);
+            adjustment = new double[Rank];
+            var shared = TotalGradient(row, numerator, denominator, a, b, adjustment);
+            sizes = new double[n];
+            Array.Fill(sizes, Math.Sqrt(1.0 / a + 1.0 / b));
+            for (var i = 0; i < n; i++)
+                factors[i * width + Rank] = shared;
+        }
         for (var i = 0; i < n; i++)
         {
             Evaluate(row, rows, i);
-            estimates[i] = row.Contrast(numerator, denominator, gradient);
+            estimates[i] = row.Contrast(numerator, denominator, gradient) - shift;
+            if (!totals.IsEmpty)
+                TensorPrimitives.Subtract(gradient, adjustment, gradient);
             for (var j = 0; j < Rank; j++)
                 gradient[j] /= _scales[j];
-            _factor.SolveLower(gradient, factors.AsSpan(i * Rank, Rank));
+            _factor.SolveLower(gradient, factors.AsSpan(i * width, Rank));
         }
-        return new TableEstimate(estimates, factors, []);
+        return new TableEstimate(estimates, factors, sizes);
+    }
+
+    // Differentiate the fitted log class-total ratio before forming the covariance.
+    // Its coefficient gradient is the information times the two reciprocal totals
+    // in intercept coordinates. The independent Poisson profile totals contribute
+    // the same extra direction to every prediction, with variance sum(n * mean^2).
+    private double TotalGradient(CategoryRow row, int numerator, int denominator, long a, long b, Span<double> gradient)
+    {
+        // Retrospective fits use the full design in each class, with class zero as reference.
+        var weights = new double[_model.Classes];
+        weights[numerator] = 1.0 / a;
+        weights[denominator] = -1.0 / b;
+        for (var c = 1; c < weights.Length; c++)
+        {
+            var intercept = (c - 1) * Spec.Design.ColumnCount;
+            var weight = weights[c] - weights[0];
+            if (weight != 0)
+                TensorPrimitives.MultiplyAdd(_information.AsSpan(intercept * Rank, Rank), weight, gradient, gradient);
+        }
+
+        var variance = 0.0;
+        for (var i = 0; i < Spec.Response.Count; i++)
+        {
+            var n = Spec.Response.Trials[i];
+            if (n == 0)
+                continue;
+            Evaluate(row, Spec.Design, i);
+            var mean = Math.Exp(row.LogMass[numerator]) / a - Math.Exp(row.LogMass[denominator]) / b;
+            variance += n * mean * mean;
+        }
+        return Math.Sqrt(variance);
     }
 
     private void Evaluate(CategoryRow row, DesignMatrix rows, int i)
