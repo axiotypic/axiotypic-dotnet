@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Xml.Linq;
 using Axiotypic.Causal.Bayesian;
 using Axiotypic.Causal.Regression;
 using Axiotypic.Drawing;
+using Axiotypic.Plot.Tests;
 using Axiotypic.Processes;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Typography;
@@ -88,7 +90,11 @@ public sealed class EffectFitTests
         Assert.Contains("0.45", description, StringComparison.Ordinal);
         Assert.Contains("0.6", description, StringComparison.Ordinal);
         Assert.NotEmpty(root.Descendants(svg + "path"));
-        if (combined)
+        if (!combined)
+        {
+            AxisClearance.Check(Encoding.UTF8.GetString(image), (1, 0));
+        }
+        else
         {
             Assert.Contains("prior -> tutoring", description, StringComparison.Ordinal);
             Assert.Contains("tutoring -> passed", description, StringComparison.Ordinal);

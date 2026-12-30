@@ -11,6 +11,7 @@ values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` an
 | Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
 | Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more. [Define your own](Custom-models.md#define-a-distribution-of-counts) if, for example, some zeros have a separate cause |
 | Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
+| Answers in order, such as never, sometimes and often | [Fit ordered answers](#fit-ordered-answers) |
 | Counts reported as ranges | [Fit counts reported as ranges](#fit-counts-reported-as-ranges) |
 
 ## Fit continuous data
@@ -423,6 +424,120 @@ value per row. The sum must be finite. With two categories, the first count foll
   because each observation has several.
 - After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
   total, even if all the observed words fell in one category.
+
+## Fit ordered answers
+
+Ten shift workers say how often they felt tired: never, sometimes or often. Five of them work a new rota. The answers
+have an order, but they are not counts. Nothing says that the step from never to sometimes is as large as the step from
+sometimes to often.
+
+`OrderedLogistic` keeps the order and makes no claim about the steps. It cuts the number line at increasing
+**thresholds**, one between each pair of neighboring answers. Each row has a **predictor**, a number that says where on
+the line the row lies. The probability of an answer at or below a level is
+
+```text
+Logistic(threshold - predictor)
+```
+
+A larger predictor therefore makes a higher answer more likely.
+
+```csharp
+string[] labels = ["never", "sometimes", "often"];
+var tired = new OrderedAnswers(labels,
+    ["often", "sometimes", "often", "often", "sometimes", "sometimes", "never", "sometimes", "often", "never"]);
+double[] newRota = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1];
+
+var rota = new Model();
+var change = rota.Parameter("change", new Normal(0, 1));
+var cuts = rota.Thresholds("cuts", labels, first: new Normal(-1, 1.5), gaps: new HalfNormal(2));
+rota.Observe("tired", new OrderedLogistic(change * newRota, cuts), tired);
+rota.Outcome("next", new OrderedLogistic(change * [0, 1], cuts), count: 2);
+
+var fit = rota.Sample(new NutsOptions(42));
+var often = rota.PredictExpectedResponse(fit)["next"].Summary(5).Mean;
+var answer = labels[(int)rota.Simulate(fit, 43)["next"].Draws(1)[0]];
+```
+
+```fsharp
+let labels = [| "never"; "sometimes"; "often" |]
+let onOldRota = [| "often"; "sometimes"; "often"; "often"; "sometimes" |]
+let onNewRota = [| "sometimes"; "never"; "sometimes"; "often"; "never" |]
+let tired = OrderedAnswers(labels, ReadOnlySpan<string>(Array.append onOldRota onNewRota))
+let newRota = [| 0.; 0.; 0.; 0.; 0.; 1.; 1.; 1.; 1.; 1. |]
+
+let rota = Model()
+let change = rota.Parameter("change", Normal(0., 1.))
+let cuts = rota.Thresholds("cuts", labels, first = Normal(-1., 1.5), gaps = HalfNormal(2.))
+let predictor = change * newRota
+rota.Observe("tired", OrderedLogistic(predictor, cuts), tired)
+let nextPredictor = change * [| 0.; 1. |]
+rota.Outcome("next", OrderedLogistic(nextPredictor, cuts), 2)
+
+let fit = rota.Sample(NutsOptions 42UL)
+let often = rota.PredictExpectedResponse(fit).["next"].Summary(5).Mean
+let answer = labels[int (rota.Simulate(fit, 43UL).["next"].Draws(1)[0])]
+```
+
+By numerical integration, the posterior mean of `change` is -0.73. The probability of often is 0.47 on the old rota and
+0.32 on the new one. With only ten people, the posterior standard deviation of `change` is 0.75, so these data do not
+settle whether the new rota helps. In a `bayes` program, declare the thresholds and the outcome with `Step.ofFunc`.
+
+- **What a slope means.** Adding x to the predictor multiplies the odds of an answer above a threshold by exp(x). The
+  factor is the same at every threshold. This is an assumption. If the new rota moves people from never to sometimes but
+  leaves the share of often as it was, the model cannot describe that.
+- **Leave out the intercept.** Adding the same number to the predictor and to every threshold changes no probability.
+  The thresholds already do the work of an intercept.
+- **Priors.** `first` is the prior of the first threshold and `gaps` is the prior of each distance to the next one. The
+  gaps need a prior without negative values. The thresholds then always increase. A gap is the width of one middle
+  answer, so a wide gap makes that answer more likely. Draw from the prior with `SamplePrior` and look at the
+  probabilities of the answers before you fit.
+- **Names in the results.** The draws hold `cuts`, with the names `never|sometimes` and `sometimes|often`, and the
+  parameters `cuts.first` and `cuts.gaps`.
+- **Labels.** List every possible answer from the lowest to the highest, even one that nobody gave. An answer that is
+  not in the list, or is missing, throws `ArgumentException` with its row. The thresholds and the answers must have the
+  same labels in the same order. For ratings such as 1 to 5, use the numbers as text. Comparisons of scores, refits,
+  mixtures of simulated answers and saved draws also need the same labels in the same order.
+- **Predictions.** `PredictExpectedResponse` gives one probability for each answer, row by row. Element 5 above is
+  `next[1, often]`. `Simulate` gives one number per row, the position of the answer in `labels`, where 0 is the lowest.
+  The mean of these positions treats the steps as equal, so prefer the probabilities.
+- **Scores.** `LogLikelihood` gives the log probability of each answer. Use it for
+  [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) and to compare other models of the same
+  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`, or
+  [keep the inputs](Held-out-data.md#keep-the-inputs-of-a-regression) if that is fair.
+- **Two answers** give the same model as `new Binomial(Functions.Logistic(predictor - threshold))`, where the higher
+  answer is a success.
+
+In a questionnaire, each question can have its own thresholds. Pass the grouping of the rows to `Thresholds`, then look
+up the question of each row. All the questions must have the same possible answers. Each person here also has an effect,
+because answers from one person are related. The effect is the spread times a standard normal value, which is easier to
+sample than the effect itself when each person gives few answers.
+
+```csharp
+var people = GroupIndex.Create(Series.Create(["Ann", "Ann", "Ben", "Ben"], name: "person"), ["Ann", "Ben"]);
+var questions = GroupIndex.Create(Series.Create(["sleep", "mood", "sleep", "mood"], name: "question"), ["sleep", "mood"]);
+var survey = new Model();
+var spread = survey.Parameter("spread", new HalfNormal(1));
+var z = survey.ParameterBy("z", new Normal(0, 1), people);
+var own = survey.Thresholds("cuts", labels, new Normal(-1, 1.5), new HalfNormal(2), questions);
+survey.Observe("answer", new OrderedLogistic(spread * z[people], own[questions]),
+    new OrderedAnswers(labels, ["never", "often", "sometimes", "never"]));
+```
+
+```fsharp
+let people = GroupIndex.Create(Series.Create([| "Ann"; "Ann"; "Ben"; "Ben" |], name = "person"), [| "Ann"; "Ben" |])
+let asked = Series.Create([| "sleep"; "mood"; "sleep"; "mood" |], name = "question")
+let questions = GroupIndex.Create(asked, [| "sleep"; "mood" |])
+let survey = Model()
+let spread = survey.Parameter("spread", HalfNormal(1.))
+let z = survey.ParameterBy("z", Normal(0., 1.), people)
+let own = survey.Thresholds("cuts", labels, Normal(-1., 1.5), HalfNormal(2.), questions)
+let answers = OrderedAnswers(labels, ReadOnlySpan<string>([| "never"; "often"; "sometimes"; "never" |]))
+let effect = spread * z[people]
+survey.Observe("answer", OrderedLogistic(effect, own[questions]), answers)
+```
+
+This example also needs `using Axiotypic.DataFrames;`. Each question has two thresholds. Four answers say almost nothing
+about four thresholds and two people, so use it only to see the shape of the code.
 
 ## Fit counts reported as ranges
 

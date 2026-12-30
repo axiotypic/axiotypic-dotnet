@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 
@@ -126,6 +127,7 @@ public sealed class HeldOutInputsTests
     [InlineData("successes")]
     [InlineData("count ranges")]
     [InlineData("custom counts")]
+    [InlineData("ordered answers")]
     [InlineData("regression")]
     public void EachLikelihoodScoresLikeAModelBuiltAgainFromItsTrainingRows(string likelihood)
     {
@@ -139,6 +141,9 @@ public sealed class HeldOutInputsTests
         int[] folds = [0, 1, 2, 0, 1, 2, 0, 1];
         int[] units = [10, 11, 12, 13, 14, 15, 13, 17];
         double[] exposure = [1, 2, 0.5, 1.5, 1, 1, 2, 3];
+        int[] answers = [0, 1, 0, 2, 1, 2, 1, 2];
+        // Every fit has a row of each question. Otherwise the two calculations round differently.
+        string[] questions = ["a", "b", "c", "b", "c", "a", "c", "a"];
 
         var model = new Model();
         var line = Line(model, x);
@@ -161,6 +166,9 @@ public sealed class HeldOutInputsTests
                 break;
             case "custom counts":
                 model.Observe("y", CustomPoisson(Functions.Exp(line)), Response.Poisson(counts));
+                break;
+            case "ordered answers":
+                model.Observe("y", Answers(model, line, Questions(questions), questions), Labeled(answers));
                 break;
             case "regression":
                 model = new Model();
@@ -199,6 +207,14 @@ public sealed class HeldOutInputsTests
             var b = training.Parameter("b", new Normal(0, 1));
             var line = a + (b * split.Training(x));
             var future = a + (b * split.HeldOut(x));
+            if (likelihood == "ordered answers")
+            {
+                var index = Questions(questions);
+                var cuts = training.Thresholds("cuts", s_answers, new Normal(-1, 1), new HalfNormal(1), index);
+                return split.Prepare(training, new OrderedLogistic(line, cuts[index.Map(split.Training(questions))]),
+                    new OrderedLogistic(future, cuts[index.Map(split.HeldOut(questions))]));
+            }
+
             return likelihood switch
             {
                 "custom distribution" => split.Prepare(training, LogisticResponse(line, split.Training(scales)),
@@ -217,6 +233,17 @@ public sealed class HeldOutInputsTests
 
         static CountRange[] Ranges(int[] lower, int[] upper) => [.. lower.Zip(upper, (low, high) => new CountRange(low, high))];
     }
+
+    private static readonly string[] s_answers = ["never", "sometimes", "often"];
+
+    private static OrderedAnswers Labeled(int[] positions) => new(s_answers, Array.ConvertAll(positions, k => s_answers[k]));
+
+    private static GroupIndex<string> Questions(string[] rows) =>
+        GroupIndex.Create(Series.Create(rows, name: "question"), levels: ["a", "b", "c"]);
+
+    // Each question has thresholds of its own.
+    private static OrderedLogistic Answers(Model model, Expr predictor, GroupIndex<string> questions, string[] rows) =>
+        new(predictor, model.Thresholds("cuts", s_answers, new Normal(-1, 1), new HalfNormal(1), questions)[questions.Map(rows)]);
 
     private static CustomDistribution LogisticResponse(Expr center, double[] scales) =>
         new("Logistic", DistributionSupport.Real, [center, Expr.Constant(scales)], (value, inputs) =>
@@ -479,6 +506,7 @@ public sealed class HeldOutInputsTests
     [InlineData("negative binomial", 0, 100_000)]
     [InlineData("negative binomial range", 3, 5)]
     [InlineData("Poisson range", 3, 5)]
+    [InlineData("ordered answers", 0, 2)]
     public void AnotherHeldOutCountDoesNotChangeHowTheFitCalculatesTheOtherRows(string likelihood, int first, int second)
     {
         // The training rows have eight different counts, four times each. A table then saves work, but rounds differently.
@@ -491,7 +519,12 @@ public sealed class HeldOutInputsTests
             int[] counts = [.. Enumerable.Range(0, 32).Select(i => i % 8), last];
             CountDistribution law = likelihood == "Poisson range" ? new Poisson(mean)
                 : new NegativeBinomial(mean, Functions.Exp(model.Parameter("k", new Normal(0, 1))));
-            if (likelihood == "negative binomial")
+            if (likelihood == "ordered answers")
+            {
+                var cuts = model.Thresholds("cuts", s_answers, new Normal(-1, 1), new HalfNormal(1));
+                model.Observe("y", new OrderedLogistic(Functions.Log(mean), cuts), Labeled(Array.ConvertAll(counts, k => k % 3)));
+            }
+            else if (likelihood == "negative binomial")
             {
                 model.Observe("y", law, Response.Poisson(counts));
             }
@@ -504,6 +537,42 @@ public sealed class HeldOutInputsTests
             return fit["a"].Draws();
         }).ToArray();
         Assert.Equal(draws[0], draws[1]);
+    }
+
+    [Fact]
+    public void ThresholdsOfAGroupWithoutTrainingRowsComeFromTheirPrior()
+    {
+        double[] x = [-1, 0.5, 1, 2, 3];
+        int[] answers = [1, 1, 0, 0, 2];
+        string[] questions = ["b", "c", "a", "b", "a"];
+        var model = Declare(x, answers, questions);
+        var refit = model.LeaveOut(Score(model), 1, HeldOutInputs.KeepAsFitted);
+        var byHand = Declare(refit.Split.Training(x), refit.Split.Training(answers), refit.Split.Training(questions)).Compile();
+        var (expected, actual) = (new double[byHand.CoordinateCount], new double[byHand.CoordinateCount]);
+        for (var shift = 0; shift < 20; shift++)
+        {
+            var position = expected.Select((_, i) => Math.Sin(1 + (2.3 * i) + shift)).ToArray();
+            Assert.Equal(byHand.Evaluate(position, expected), refit.Training.Evaluate(position, actual), 1e-12);
+            Assert.All(expected.Zip(actual), pair => Assert.Equal(pair.First, pair.Second, 1e-12));
+        }
+
+        // The answer lies between the two thresholds of question c, which are the last ones.
+        var fit = refit.Training.Sample(Short, cancellationToken: Token);
+        var average = Enumerable.Range(0, fit.Chains * fit.Draws).Average(i =>
+        {
+            var predictor = fit["a"].Draws()[i] + (0.5 * fit["b"].Draws()[i]);
+            return VariableDraws.Logistic(fit["cuts"].Draws(5)[i] - predictor) -
+                VariableDraws.Logistic(fit["cuts"].Draws(4)[i] - predictor);
+        });
+        Assert.Equal(Math.Log(average), refit.LogPredictiveDensity(fit, Token), 1e-12);
+
+        static Model Declare(double[] x, int[] answers, string[] rows)
+        {
+            var model = new Model();
+            var line = model.Parameter("a", new Normal(0, 1)) + (model.Parameter("b", new Normal(0, 1)) * x);
+            model.Observe("y", Answers(model, line, Questions(["a", "b", "c"]), rows), Labeled(answers));
+            return model;
+        }
     }
 
     [Fact]
@@ -535,21 +604,26 @@ public sealed class HeldOutInputsTests
     [InlineData("normal")]
     [InlineData("custom counts")]
     [InlineData("successes")]
+    [InlineData("ordered answers")]
     public void ATrainingModelPredictsItsOwnRows(string likelihood)
     {
         double[] x = [-1, 0, 1, 2, 3];
         int[] trials = [4, 1, 6, 3, 5];
-        var model = Declare(new Model(), x, trials);
+        string[] questions = ["b", "a", "a", "b", "c"];
+        var model = Declare(new Model(), x, trials, questions);
         var refit = model.LeaveOut(Score(model), 1, HeldOutInputs.KeepAsFitted);
         var fit = refit.Training.Sample(Short, cancellationToken: Token);
-        var expected = Declare(new Model(), refit.Split.Training(x), refit.Split.Training(trials)).Compile();
+        var expected = Declare(new Model(), refit.Split.Training(x), refit.Split.Training(trials),
+            refit.Split.Training(questions)).Compile();
         var other = expected.Sample(Short, cancellationToken: Token);
-        Same(expected.Simulate(other, 5, Token), refit.Training.Simulate(fit, 5, Token));
-        Same(expected.PredictExpectedResponse(other, Token), refit.Training.PredictExpectedResponse(fit, Token));
+        Same(4, expected.Simulate(other, 5, Token), refit.Training.Simulate(fit, 5, Token));
+        // An expected ordered answer is one probability for each of the three answers.
+        Same(likelihood == "ordered answers" ? 12 : 4, expected.PredictExpectedResponse(other, Token),
+            refit.Training.PredictExpectedResponse(fit, Token));
 
-        void Same(Predictions a, Predictions b)
+        void Same(int length, Predictions a, Predictions b)
         {
-            for (var row = 0; row < 4; row++)
+            for (var row = 0; row < length; row++)
             {
                 foreach (var (first, second) in a["y"].Draws(row).Zip(b["y"].Draws(row)))
                 {
@@ -557,16 +631,20 @@ public sealed class HeldOutInputsTests
                 }
             }
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => b["y"].Draws(4));
+            Assert.Throws<ArgumentOutOfRangeException>(() => b["y"].Draws(length));
         }
 
-        Model Declare(Model model, double[] x, int[] trials)
+        Model Declare(Model model, double[] x, int[] trials, string[] rows)
         {
             var line = model.Parameter("a", new Normal(0, 1)) + (model.Parameter("b", new Normal(0, 0.5)) * x);
             switch (likelihood)
             {
                 case "normal":
                     model.Observe("y", new Normal(line, Functions.Exp(line)), x);
+                    break;
+                case "ordered answers":
+                    model.Observe("y", Answers(model, line, Questions(questions), rows),
+                        Labeled(Array.ConvertAll(trials, n => n % 3)));
                     break;
                 case "successes":
                     model.Observe("y", new Binomial(Functions.Logistic(line)),

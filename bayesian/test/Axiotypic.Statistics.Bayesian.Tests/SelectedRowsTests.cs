@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
 using Axiotypic.Statistics.GaussianProcesses;
 using Axiotypic.Statistics.Modeling;
 
@@ -85,11 +86,26 @@ public sealed class SelectedRowsTests
         ["Student t"] = v => new StudentT(1 + v.PositiveRow, v.Row, v.PositiveShared).LogDensities(s_continuous),
         ["half Student t from logs"] = v => new Expr(Operation.HalfStudentTLog, Rows, v.Row,
             Expr.Join(1 + v.PositiveShared, Expr.Join(Expr.Constant(0), v.PositiveRow))),
+        ["ordered answers"] = v => Answers(v, v.Row, ["low", "middle", "high"]),
+        ["ordered answers with one predictor"] = v => Answers(v, v.Shared, ["low", "middle", "high", "top"]),
+        // Only the second row reads the thresholds of the second group.
+        ["ordered answers of groups"] = v => Answers(v, v.Row, ["low", "middle", "high"], "a", "b", "c", "a"),
+        // There are as many thresholds as rows, in another order.
+        ["two answers of groups"] = v => Answers(v, v.Row, ["no", "yes"], "d", "b", "a", "c"),
         ["vectors"] = v => MultivariateNormal.FromFactors(Functions.Concat(v.Row, 2 * v.Row), [[v.Shared], [v.Loadings[1]]],
             Expr.Constant([1.0, 2])).LogDensities(Matrix(2, s_vectors)),
         ["vectors with one mean per column"] = v => MultivariateNormal.FromFactors(v.Loadings[[2, 0]], [[v.Shared], [0.5]],
             v.PositiveShared).LogDensities(Matrix(2, s_vectors)),
     };
+
+    private static Expr Answers(Values values, Expr predictor, string[] labels, params string[] groups)
+    {
+        var index = groups.Length == 0 ? null
+            : GroupIndex.Create(Series.Create(groups, name: "group"), levels: [.. groups.Distinct().Order(StringComparer.Ordinal)]);
+        var cuts = values.Model.Thresholds("cuts", labels, new Normal(0, 1), labels.Length > 2 ? new HalfNormal(1) : null, index);
+        return new OrderedLogistic(predictor, index is null ? cuts : cuts[index]).LogProbabilities(
+            new OrderedAnswers(labels, [labels[1], labels[^1], labels[0], labels[1]]));
+    }
 
     private static ReadOnlyTensorSpan<double> Matrix(int columns, params double[] entries) =>
         new(entries, [entries.Length / columns, columns]);

@@ -66,6 +66,7 @@ internal static class SelectedRows
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
                 Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights =>
                     (Whole(node), null),
+                Operation.Thresholds => Sets(node, elements),
                 Operation.CumulativeSum => Totals(node, [.. Enumerable.Range(0, elements[^1] + 1)]),
                 _ when isWhole => (Selected(node, elements), null),
                 _ => (Selected(node, elements), elements),
@@ -110,6 +111,24 @@ internal static class SelectedRows
                 : (left == node.Left ? node : new Expr(node.Operation, node.Length, left), null);
         }
 
+        // Each set of thresholds reads its own first threshold and its own gaps. The sets are side by side.
+        private (Expr, int[]?) Sets(Expr node, int[] elements)
+        {
+            var size = node.Length / node.Left!.Length;
+            int[] sets = [.. elements.Select(i => i / size).Distinct()];
+            var first = Read(node.Left, sets);
+            var gaps = Read(node.Right!, Positions(size - 1));
+            if (first == node.Left && gaps == node.Right)
+            {
+                return (node, null);
+            }
+
+            var kept = Positions(size);
+            return (new Expr(node.Operation, kept.Length, first, gaps), kept.Length == node.Length ? null : kept);
+
+            int[] Positions(int each) => [.. sets.SelectMany(set => Enumerable.Range(set * each, each))];
+        }
+
         // Every operation needs its own line here, so that a new one cannot get its data from the wrong rows.
         // SelectedRowsTests checks that none is missing.
         private Expr Selected(Expr node, int[] elements) => node.Operation switch
@@ -120,6 +139,7 @@ internal static class SelectedRows
             Operation.Dot => Product(node, elements),
             Operation.Concat => Parts(node, elements),
             Operation.MultivariateNormal => Vectors(node, elements),
+            Operation.OrderedLogistic => Answers(node, elements),
             Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog => Counts(node, elements),
             Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => ByElement(node, elements, joins: 1),
             Operation.StudentT or Operation.HalfStudentTLog => ByElement(node, elements, joins: 2),
@@ -187,6 +207,21 @@ internal static class SelectedRows
             var upper = copy.Indices;
             var isExact = upper is null || upper.Select(count => (double)count).SequenceEqual(data[..rows]);
             return NegativeBinomial.LogTerms(node.Operation, copy.Left!, copy.Right!, data, isExact ? null : upper);
+        }
+
+        // The right operand has the thresholds and then the gaps. Each row has three positions in it, or -1 for none.
+        private Expr Answers(Expr node, int[] elements)
+        {
+            var predictor = node.Left!.Length == node.Length ? Read(node.Left, elements) : _kept[node.Left].Value;
+            var (bounds, kept) = _kept[node.Right!];
+            if (elements.Length == node.Length && predictor == node.Left && bounds == node.Right)
+            {
+                return node;
+            }
+
+            var indices = Columns(node.Indices!, node.Length, elements);
+            return new Expr(node.Operation, elements.Length, predictor, bounds, indices: kept is null ? indices
+                : Array.ConvertAll(indices, i => i < 0 ? i : Array.BinarySearch(kept, i)));
         }
 
         private Expr Lookup(Expr node, int[] elements)
@@ -262,9 +297,9 @@ internal static class SelectedRows
             return new Expr(node.Operation, elements.Length, mean, parameters) { Multivariate = normal.SelectRows(elements) };
         }
 
-        private static double[] Columns(double[] data, int rows, int[] elements)
+        private static T[] Columns<T>(T[] data, int rows, int[] elements)
         {
-            var result = new double[checked(data.Length / rows * elements.Length)];
+            var result = new T[checked(data.Length / rows * elements.Length)];
             for (var i = 0; i < result.Length; i++)
             {
                 var (column, row) = Math.DivRem(i, elements.Length);

@@ -171,11 +171,7 @@ public sealed partial class Model
         }
 
         RequireScalarRows(observed);
-        return new ScoringTarget(name, observed.Kind, observed.Data, observed.Trials, null,
-            observed.UpperCounts, Identity: observed.Target)
-        {
-            DensityId = _densityId,
-        };
+        return ScoringTarget.For(observed) with { DensityId = _densityId };
     }
 
     private static void RequireScalarRows(ObservedFactor observed)
