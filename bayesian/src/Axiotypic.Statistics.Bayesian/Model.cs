@@ -548,7 +548,10 @@ public sealed partial class Model
         }
 
         return new CompiledModel(_target, _count, [.. _parameters], [.. _outputs],
-            _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors);
+            _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
+        {
+            DeclaredPriors = [.. _priors],
+        };
     }
 
     private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,

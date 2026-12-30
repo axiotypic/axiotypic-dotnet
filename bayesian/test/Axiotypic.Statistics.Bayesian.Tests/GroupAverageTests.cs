@@ -1,0 +1,468 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using System.Text.Json;
+using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>
+/// Checks the likelihood of a whole group, averaged over the effect that a new group could have. The expected values are
+/// closed forms, sums on a fixed grid, and integrals from two other programs. ReferenceValues/README.md describes those.
+/// </summary>
+public sealed class GroupAverageTests
+{
+    private static readonly JsonElement s_data = ReferenceFile.Load("group_average.json");
+    private static readonly double s_logRootTwoPi = 0.5 * Math.Log(2 * Math.PI);
+
+    // Three measurements of group 2, two of group 0 and one of group 1. Group 3 has none.
+    private static readonly int[] s_codes = [2, 0, 2, 1, 0, 2];
+    private static readonly double[] s_y = [1.4, -0.3, 2.1, 0.2, -1.1, 0.9];
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static GroupIndex<int> People(int[] codes, int count) =>
+        GroupIndex.Create(Series.Create(codes, name: "person"), [.. Enumerable.Range(0, count)]);
+
+    [Theory]
+    [InlineData("yesNo")]
+    [InlineData("counts")]
+    [InlineData("studentT")]
+    public void EachDrawMatchesTwoOtherPrograms(string response)
+    {
+        var groups = s_data.GetProperty(response).EnumerateArray().ToArray();
+        double[][] rows = [.. groups.Select(group => ReferenceFile.Doubles(group.GetProperty("rows")))];
+        int[] codes = [.. rows.SelectMany((row, g) => row.Select(_ => g))];
+        double[] y = [.. rows.SelectMany(row => row)];
+        int[] item = [.. rows.SelectMany(row => Enumerable.Range(0, row.Length))];
+        var people = People(codes, rows.Length);
+        var model = new Model();
+        var ability = model.ParameterBy("ability",
+            new Normal(s_data.GetProperty("mean").GetDouble(), s_data.GetProperty("standardDeviation").GetDouble()), people)[people];
+        switch (response)
+        {
+            case "yesNo":
+                var slopes = ReferenceFile.Doubles(s_data.GetProperty("slopes"));
+                var difficulties = ReferenceFile.Doubles(s_data.GetProperty("difficulties"));
+                double[] slope = [.. item.Select(j => slopes[j])];
+                double[] difficulty = [.. item.Select(j => difficulties[j])];
+                model.Observe("y", new Binomial(Functions.Logistic(slope * (ability - difficulty))),
+                    Response.Bernoulli([.. y.Select(value => (int)value)]));
+                break;
+            case "counts":
+                model.Observe("y", new Poisson(Functions.Exp(ability)), Response.Poisson([.. y.Select(value => (int)value)]));
+                break;
+            default:
+                model.Observe("y", new StudentT(s_data.GetProperty("degreesOfFreedom").GetDouble(), ability,
+                    s_data.GetProperty("scale").GetDouble()), y);
+                break;
+        }
+
+        // Nothing else is unknown, so the average must be the same at each draw, although the effects differ.
+        var fit = model.Sample(new NutsOptions(1447) { Chains = 2, Warmup = 200, Draws = 100 }, cancellationToken: Token);
+        var terms = model.LogLikelihood(fit, "y", averageOver: "ability", Token);
+        Assert.Equal(response == "studentT" ? LikelihoodKind.Density : LikelihoodKind.Probability, terms.Kind);
+        Assert.Equal(Enumerable.Range(0, rows.Length), terms.Units);
+        var values = Values(terms);
+        for (var i = 0; i < values.Length; i++)
+        {
+            Assert.Equal(groups[i % rows.Length].GetProperty("average").GetDouble(), values[i], 1e-6);
+        }
+    }
+
+    [Theory]
+    [InlineData("effect")]
+    [InlineData("standard")]
+    [InlineData("scaled")]
+    [InlineData("matrix")]
+    [InlineData("groupEffects")]
+    public void ANormalModelMatchesItsClosedForm(string form)
+    {
+        var people = People(s_codes, 4);
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var sigma = model.Parameter("sigma", new HalfNormal(1));
+        var name = form;
+        var scaleName = "tau";
+        if (form == "groupEffects")
+        {
+            var design = new DesignMatrixBuilder(s_y.Length).Intercept().Build();
+            var spec = new RegressionSpec(design, Response.Gaussian(s_y), Link.Identity).WithVarying(people, design);
+            var effects = model.GroupEffects("person", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+            model.Observe("y", new Normal(mean + effects.Contribution, sigma), s_y);
+            (name, scaleName) = ("person.intercept.effect", "person.intercept.scale");
+        }
+        else
+        {
+            var tau = model.Parameter("tau", new HalfNormal(1));
+            Expr effect;
+            if (form is "standard" or "scaled")
+            {
+                effect = model.Deterministic("scaled", tau * model.ParameterBy("standard", new Normal(0, 1), people));
+            }
+            else
+            {
+                effect = model.ParameterBy(form, new Normal(0, tau), people);
+            }
+
+            var rows = form == "matrix" ? Functions.Dot(OneColumnPerPerson(), effect) : effect[people];
+            model.Observe("y", new Normal(mean + rows, sigma), s_y);
+        }
+
+        var fit = model.Sample(new NutsOptions(311) { Chains = 2, Warmup = 300, Draws = 200, TargetAcceptance = 0.95 },
+            cancellationToken: Token);
+        var terms = model.LogLikelihood(fit, "y", name, Token);
+        Assert.Equal([2, 0, 1], terms.Units);
+        var (means, taus, sigmas) = (fit["mean"].Draws(), fit[scaleName].Draws(), fit["sigma"].Draws());
+        var values = Values(terms);
+        for (var draw = 0; draw < means.Length; draw++)
+        {
+            for (var g = 0; g < 3; g++)
+            {
+                double[] residuals = [.. s_y.Where((_, row) => s_codes[row] == terms.Units[g]).Select(y => y - means[draw])];
+                Assert.Equal(ClosedForm(residuals, taus[draw], sigmas[draw]), values[(draw * 3) + g], 1e-8);
+            }
+        }
+    }
+
+    private static ReadOnlyTensorSpan<double> OneColumnPerPerson()
+    {
+        var matrix = new double[s_codes.Length * 4];
+        for (var row = 0; row < s_codes.Length; row++)
+        {
+            matrix[(row * 4) + s_codes[row]] = 1;
+        }
+
+        return new(matrix, [s_codes.Length, 4]);
+    }
+
+    // The rows of a group are normal with variance sigma² + tau² and covariance tau².
+    private static double ClosedForm(double[] residuals, double tau, double sigma)
+    {
+        var n = residuals.Length;
+        var mean = residuals.Average();
+        var within = residuals.Sum(x => (x - mean) * (x - mean));
+        var total = (sigma * sigma) + (n * tau * tau);
+        return (-n * s_logRootTwoPi) - ((n - 1) * Math.Log(sigma)) - (0.5 * Math.Log(total)) - (within / (2 * sigma * sigma))
+            - (n * mean * mean / (2 * total));
+    }
+
+    // A person answers yes where a normal value with standard deviation 1 falls below the row's input. Person 0 has one
+    // row. The two rows of person 1 have input 0 plus the effect, so their normal values have correlation tau² / (1 + tau²).
+    [Fact]
+    public void ANormalProbabilityMatchesTheClosedForm()
+    {
+        var people = People([0, 1, 1], 2);
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var tau = model.Parameter("tau", new HalfNormal(1));
+        var effect = model.ParameterBy("effect", new Normal(0, tau), people);
+        double[] x = [1, 0, 0];
+        model.Observe("y", new Binomial(Functions.Phi((x * mean) + effect[people])), Response.Bernoulli([1, 1, 0]));
+        var fit = model.Sample(new NutsOptions(1524) { Chains = 2, Warmup = 300, Draws = 200, TargetAcceptance = 0.95 },
+            cancellationToken: Token);
+        var values = Values(model.LogLikelihood(fit, "y", averageOver: "effect", Token));
+        var (means, taus) = (fit["mean"].Draws(), fit["tau"].Draws());
+        for (var draw = 0; draw < means.Length; draw++)
+        {
+            var variance = taus[draw] * taus[draw];
+            var one = NormalDistribution.Standard.CumulativeProbability(means[draw] / Math.Sqrt(1 + variance));
+            var yesThenNo = 0.25 - (Math.Asin(variance / (1 + variance)) / (2 * Math.PI));
+            Assert.Equal(Math.Log(one), values[draw * 2], 1e-6);
+            Assert.Equal(Math.Log(yesThenNo), values[(draw * 2) + 1], 1e-6);
+        }
+    }
+
+    [Fact]
+    public void TheScoreHasTheSameGroupsAsByGroup()
+    {
+        var people = People(s_codes, 4);
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var effect = model.ParameterBy("effect", new Normal(0, 0.8), people);
+        model.Observe("y", new Normal(mean + effect[people], 1), s_y);
+        // This factor does not depend on the effect, so it changes nothing here.
+        model.AddLogDensity(-0.1 * mean * mean);
+        var fit = model.Sample(new NutsOptions(77), cancellationToken: Token);
+        var fitted = model.LogLikelihood(fit, "y", Token).ByGroup(s_codes);
+        var average = model.LogLikelihood(fit, "y", averageOver: "effect", Token);
+        Assert.Equal(fitted.Units, average.Units);
+        Assert.Equal(fitted.Distribution, average.Distribution);
+        Assert.Null(Record.Exception(() => ModelComparison.Compare(fitted.Loo(Token), average.Loo(Token))));
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ALargeTestHasNoWarningsAndMatchesAGrid()
+    {
+        const int People = 500;
+        const int Items = 20;
+        var random = new Philox(1447);
+        double[] trueDifficulty = [.. Enumerable.Range(0, Items).Select(j => -1.5 + (3.0 * j / (Items - 1)))];
+        double[] trueSlope = [.. Enumerable.Range(0, Items).Select(_ => 1.2 * Math.Exp(0.3 * NormalDistribution.Standard.Sample(random)))];
+        var person = new int[People * Items];
+        var item = new int[People * Items];
+        var answers = new int[People * Items];
+        for (var i = 0; i < People; i++)
+        {
+            var ability = NormalDistribution.Standard.Sample(random);
+            for (var j = 0; j < Items; j++)
+            {
+                var row = (i * Items) + j;
+                (person[row], item[row]) = (i, j);
+                answers[row] = random.NextDouble() < 1 / (1 + Math.Exp(-trueSlope[j] * (ability - trueDifficulty[j]))) ? 1 : 0;
+            }
+        }
+
+        var people = GroupAverageTests.People(person, People);
+        var items = GroupIndex.Create(Series.Create(item, name: "item"), [.. Enumerable.Range(0, Items)]);
+        var model = new Model();
+        var z = model.ParameterBy("ability", new Normal(0, 1), people);
+        var slope = model.ParameterBy("slope", new LogNormal(0, 0.5), items);
+        var difficulty = model.ParameterBy("difficulty", new Normal(0, 2), items);
+        model.Observe("says", new Binomial(Functions.Logistic(slope[items] * (z[people] - difficulty[items]))),
+            Response.Bernoulli(answers));
+        // Systems round differently, so they get different draws. In 40 runs with other seeds and 1,000 draws, the largest
+        // Pareto shape was 0.50, and a warning needs 0.67. With 400 draws a warning needs 0.62, and one run in 40 had one.
+        var fit = model.Sample(new NutsOptions(1447) { Chains = 2, Warmup = 200, Draws = 500 }, cancellationToken: Token);
+        var terms = model.LogLikelihood(fit, "says", averageOver: "ability", Token);
+        Assert.Equal(0, terms.Loo(Token).WarningCount);
+
+        double[][] slopes = [.. Enumerable.Range(0, Items).Select(j => fit["slope"].Draws(j))];
+        double[][] difficulties = [.. Enumerable.Range(0, Items).Select(j => fit["difficulty"].Draws(j))];
+        var values = Values(terms);
+        for (var draw = 0; draw < fit.Chains * fit.Draws; draw += 50)
+        {
+            for (var i = 0; i < People; i++)
+            {
+                var row = answers.AsSpan(i * Items, Items);
+                var sum = 0.0;
+                // 101 points from -7.5 to 7.5.
+                for (var k = -50; k <= 50; k++)
+                {
+                    var x = 0.15 * k;
+                    var log = (-0.5 * x * x) - s_logRootTwoPi;
+                    for (var j = 0; j < Items; j++)
+                    {
+                        var logOdds = slopes[j][draw] * (x - difficulties[j][draw]);
+                        log -= Math.Log(1 + Math.Exp(row[j] == 1 ? -logOdds : logOdds));
+                    }
+
+                    sum += 0.15 * Math.Exp(log);
+                }
+
+                Assert.Equal(Math.Log(sum), values[(draw * People) + i], 1e-6);
+            }
+        }
+    }
+
+    public static TheoryData<string, string> Refused => new()
+    {
+        { "unknown", "no parameter or calculation named 'nothing'" },
+        { "single", "'mean' is a single value" },
+        { "notNormal", "'effect' does not have a normal prior" },
+        { "unused", "No row of 'y' depends on 'spare'" },
+        { "someRows", "Row 0 of 'y' does not depend on 'effect'" },
+        { "twoGroups", "Row 0 of 'y' depends on more than one value of 'effect'" },
+        { "coefficients", "Row 0 of 'y' depends on more than one value of 'beta'" },
+        { "otherEffect", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
+        { "nested", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
+        { "correlated", "'person.slope.effect' has several values for each group: 'person.intercept.z', 'person.slope.z'" },
+        { "calculation", "'same' does not have a value of its own for each group" },
+        { "otherResponse", "Another response, prior or factor of the density also depends on 'effect'" },
+        { "otherPrior", "Another response, prior or factor of the density also depends on 'effect'" },
+        { "otherFactor", "Another response, prior or factor of the density also depends on 'effect'" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refused))]
+    public void AModelThatDoesNotFitIsRefused(string reason, string message)
+    {
+        var people = People(s_codes, 4);
+        double[] x = [-1, 0, 1, 2, 1, 0.5];
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var prior = reason == "notNormal" ? (RealDistribution)new StudentT(4, 0, 1) : new Normal(0, 1);
+        var name = reason switch
+        {
+            "unknown" => "nothing",
+            "single" => "mean",
+            "unused" => "spare",
+            "coefficients" => "beta",
+            "correlated" => "person.slope.effect",
+            "calculation" => "same",
+            _ => "effect",
+        };
+        Expr rows;
+        if (reason == "coefficients")
+        {
+            var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
+            rows = Functions.Dot(design, model.Coefficients("beta", design.Schema, new Normal(0, 1)));
+        }
+        else if (reason == "correlated")
+        {
+            var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
+            var spec = new RegressionSpec(design, Response.Gaussian(s_y), Link.Identity).WithVarying(people, design);
+            rows = model.GroupEffects("person", spec.Varying[0],
+                GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(1)], CorrelationPrior.Lkj(2))).Contribution;
+        }
+        else
+        {
+            var effect = model.ParameterBy("effect", prior, people);
+            rows = effect[people];
+            switch (reason)
+            {
+                case "unused":
+                    model.ParameterBy("spare", new Normal(0, 1), people);
+                    break;
+                case "someRows":
+                    rows = Functions.Concat(Expr.Constant([0.0, 0.0]), effect[s_codes.AsSpan(2)]);
+                    break;
+                case "twoGroups":
+                    rows += effect[(ReadOnlySpan<int>)[0, 1, 2, 3, 0, 1]];
+                    break;
+                case "otherEffect":
+                    rows += x * model.ParameterBy("slope", new Normal(0, 1), people)[people];
+                    break;
+                case "nested":
+                    // Two classes in each of groups 2 and 0.
+                    rows += model.Parameter("slope", new Normal(0, 1), new Dimension("class", 5))[(ReadOnlySpan<int>)[0, 1, 2, 3, 4, 0]];
+                    break;
+                case "calculation":
+                    model.Deterministic("same", effect[(ReadOnlySpan<int>)[0, 0, 1]]);
+                    break;
+                case "otherResponse":
+                    model.Observe("second", new Normal(effect, 1), [0.0, 0, 0, 0]);
+                    break;
+                case "otherPrior":
+                    model.Parameter("next", new Normal(effect[1], 1));
+                    break;
+                case "otherFactor":
+                    model.AddLogDensity(-0.5 * Functions.Sum(effect) * Functions.Sum(effect));
+                    break;
+            }
+        }
+
+        model.Observe("y", new Normal(mean + rows, 1), s_y);
+        var fit = model.Sample(new NutsOptions(5) { Chains = 1, Warmup = 20, Draws = 4 }, cancellationToken: Token);
+        var error = Assert.Throws<ArgumentException>("averageOver", () => model.LogLikelihood(fit, "y", name, Token));
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RowsWithSeveralMeasurementsAreRefused()
+    {
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        var correlation = model.CorrelationMatrix("correlation", 2, CorrelationPrior.Lkj(2));
+        model.Observe("y", new MultivariateNormal(effect, correlation, 1), new ReadOnlyTensorSpan<double>([0.1, 0.2, 0.3, 0.4], [2, 2]));
+        var fit = model.Sample(new NutsOptions(5) { Chains = 1, Warmup = 20, Draws = 4 }, cancellationToken: Token);
+        Assert.Throws<ArgumentException>("name", () => model.LogLikelihood(fit, "y", "effect", Token));
+    }
+
+    [Fact]
+    public void ALikelihoodWithCornersMatchesItsClosedForm()
+    {
+        // The density of Laplace noise has a corner at zero, so the curve has one at each measurement. A parabola fits it
+        // badly, and the sums converge slowly.
+        const double Scale = 0.5;
+        double[] y = [0.3, -0.4, 1.1, 0.7, 2.0, -1.5];
+        int[] person = [0, 0, 0, 1, 1, 2];
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 3));
+        var noise = new CustomDistribution("Laplace", DistributionSupport.Real, [mean + effect[person]],
+            (value, inputs) => (-Functions.Max(value - inputs[0], inputs[0] - value) / Scale) - Math.Log(2 * Scale));
+        model.Observe("y", noise, y);
+        var fit = model.Sample(new NutsOptions(3) { Chains = 1, Warmup = 200, Draws = 20 }, cancellationToken: Token);
+        var values = Values(model.LogLikelihood(fit, "y", averageOver: "effect", Token));
+        var means = fit["mean"].Draws();
+        for (var draw = 0; draw < means.Length; draw++)
+        {
+            for (var g = 0; g < 3; g++)
+            {
+                double[] residuals = [.. y.Where((_, row) => person[row] == g).Select(value => value - means[draw]).Order()];
+                // Where the sums converge slowly, the last change can be less than the error. Allow ten times the limit.
+                Assert.Equal(LaplaceClosedForm(residuals, Scale), values[(draw * 3) + g], 1e-5);
+            }
+        }
+    }
+
+    // Between two corners the exponent is a + bz - z²/2, so each part of the integral is a difference of normal
+    // probabilities.
+    private static double LaplaceClosedForm(double[] residuals, double scale)
+    {
+        double[] corners = [double.NegativeInfinity, .. residuals, double.PositiveInfinity];
+        var total = 0.0;
+        for (var part = 0; part + 1 < corners.Length; part++)
+        {
+            var a = (residuals.Take(part).Sum() - residuals.Skip(part).Sum()) / scale;
+            var b = (residuals.Length - (2 * part)) / scale;
+            var (low, high) = (corners[part] - b, corners[part + 1] - b);
+            // Use the lower tail, where a small probability keeps its digits.
+            var probability = low > 0
+                ? NormalDistribution.Standard.CumulativeProbability(-low) - NormalDistribution.Standard.CumulativeProbability(-high)
+                : NormalDistribution.Standard.CumulativeProbability(high) - NormalDistribution.Standard.CumulativeProbability(low);
+            total += Math.Exp(a + (b * b / 2)) * probability;
+        }
+
+        return Math.Log(total) - (residuals.Length * Math.Log(2 * scale));
+    }
+
+    [Fact]
+    public void AJumpInTheLikelihoodIsReported()
+    {
+        // The density of a value within one unit of the center is one half, and zero elsewhere.
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        var box = new CustomDistribution("Box", DistributionSupport.Real, [effect],
+            (y, inputs) => Functions.Log(Functions.Max(0, Functions.Min(1, 1e12 * (1 - Functions.Max(y - inputs[0], inputs[0] - y))))) - Math.Log(2));
+        model.Observe("y", box, [0.1, -0.2]);
+        var fit = model.Sample(new NutsOptions(5) { Chains = 1, Warmup = 20, Draws = 2 }, cancellationToken: Token);
+        var error = Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", "effect", Token));
+        Assert.Contains("'effect[0]' did not settle at chain 0, draw 0", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACanceledCallThrowsTheCallersToken()
+    {
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        model.Observe("y", new Normal(effect, 1), [0.1, -0.2]);
+        var fit = model.Sample(new NutsOptions(5) { Chains = 1, Warmup = 20, Draws = 4 }, cancellationToken: Token);
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var error = Assert.Throws<OperationCanceledException>(() => model.LogLikelihood(fit, "y", "effect", source.Token));
+        Assert.Equal(source.Token, error.CancellationToken);
+    }
+
+    [Fact]
+    public void EveryOperationSaysHowItReadsItsOperands()
+    {
+        var parameter = new Expr(Operation.Parameter, 1);
+        var one = Expr.Constant(1);
+        foreach (var operation in Enum.GetValues<Operation>())
+        {
+            var right = Expr.Join(one, Expr.Join(one, one));
+            var length = operation == Operation.Concat ? 4 : 1;
+            var node = operation is Operation.Parameter or Operation.Fitted or Operation.Constant or Operation.PredictiveNormal
+                ? new Expr(operation, 1, offset: 5)
+                : new Expr(operation, length, parameter, right, data: [1], indices: [0]);
+            var sources = ElementDependencies.Sources(CompiledModel.Order([node]), 0);
+            Assert.Equal(node.Left is not null, sources.TryGetValue(node, out var elements));
+            Assert.Equal(node.Left is null ? ElementDependencies.None : 0, elements?[0] ?? ElementDependencies.None);
+        }
+    }
+
+    private static double[] Values(PointwiseLogLikelihood terms)
+    {
+        var values = new double[terms.Source.Chains * terms.Source.Draws * terms.Units.Count];
+        terms.AsTensorSpan().FlattenTo(values);
+        return values;
+    }
+}
