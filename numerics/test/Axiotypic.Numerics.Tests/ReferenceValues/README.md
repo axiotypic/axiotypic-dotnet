@@ -1,8 +1,8 @@
 # Reference values
 
 The Numerics, DataFrames and Statistics tests compare their results with the JSON files in this directory. Python
-scripts write all of them except `nist.json` and the two [from R](#values-from-r), `intervals.json` and `spread.json`.
-The .NET build and tests only read the files, so they do not need Python or R.
+scripts write all of them except `nist.json` and the three [from R](#values-from-r), `intervals.json`, `spread.json` and
+`growth_rate.json`. The .NET build and tests only read the files, so they do not need Python or R.
 
 The [finite count checks](FiniteCounts.md) use analytic references and small enumerations in the tests themselves.
 
@@ -85,15 +85,27 @@ and a paired t test from `t.test` on the sleep data of [Student (1908)](https://
 `1 / qnorm(0.75)`, and interquartile ranges from `IQR` with each of its nine types. The samples are the same sleep data,
 one with ties and one with a single value.
 
+`growth_rate.R` writes `growth_rate.json`. It holds [growth rates](../../../src/Axiotypic.Statistics/README.md#growth-of-a-running-total)
+from `glm` with the `quasipoisson` family and an offset for time. It stops if a fit with the identity link disagrees.
+Libraries in other languages can copy the file to check that they give the same results:
+
+- **`glmDispersion`** is what R gives. `dispersion` is the same value held at 1 or more, and `standardError`, `lower` and
+  `upper` use it. The script also raises a `lower` below zero to zero.
+- **A field that is missing** is not defined. This is NaN in .NET. `glm` cannot fit gains that are all zero, so the script
+  states the result of that case.
+- **`rejected`** gives the reason why a case has no result. The .NET method throws an exception.
+
 The [Regression guide](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how
 to install R and the locked packages. Its commands work in this directory too. To check the files, run:
 
 ```shell
 Rscript intervals.R --check
 Rscript spread.R --check
+Rscript growth_rate.R --check
 ```
 
-The check allows a difference of 5e-14. To lock newer packages, name `jsonlite` and `renv` in `renv::snapshot`.
+The check allows a difference of 5e-14, or 5e-13 for `growth_rate.json`. To lock newer packages, name `jsonlite` and
+`renv` in `renv::snapshot`.
 
 `reference_file.R` holds the functions that every R script here and in the Regression and Bayesian tests uses to load
 its packages, write its file and check it.

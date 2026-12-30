@@ -1491,6 +1491,81 @@ The index is the sample variance divided by the sample mean. Conditional on the 
 equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
 counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
 
+## Growth of a running total
+
+`GrowthRate` estimates how fast a running total grows, such as the number of words that a child knows. Give it the gain
+between each visit and the one before, and the time between them.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] months = [0, 1, 2.5, 3, 5, 6, 7.5];
+int[] words = [120, 124, 135, 137, 150, 158, 163];
+
+int[] gains = [.. words.Zip(words.Skip(1), (earlier, later) => later - earlier)];
+double[] times = [.. months.Zip(months.Skip(1), (earlier, later) => later - earlier)];
+
+var growth = GrowthRate.Estimate(gains, times);
+double rate = growth.Rate;                           // 5.7 new words a month
+var (lower, upper) = growth.GetConfidenceInterval(); // 3.5 to 8.0
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let months = [| 0.; 1.; 2.5; 3.; 5.; 6.; 7.5 |]
+let words = [| 120; 124; 135; 137; 150; 158; 163 |]
+let gains = words |> Array.pairwise |> Array.map (fun (earlier, later) -> later - earlier)
+let times = months |> Array.pairwise |> Array.map (fun (earlier, later) -> later - earlier)
+
+let growth = GrowthRate.Estimate(ReadOnlySpan gains, ReadOnlySpan times)
+let struct (lower, upper) = growth.GetConfidenceInterval()
+```
+
+**The first total is a starting point and not a gain.** It holds every word that the child knew before the first visit.
+The code above uses it only to work out the first gain. As a gain of its own, it would make the rate far too high.
+
+The rate is the sum of the gains divided by the sum of the times. It is an average over the whole period, so it does not
+show whether the growth speeds up or slows down.
+
+### Why not fit a line through the totals
+
+[`LinearRegression`](#simple-linear-regression) assumes that the points are independent, and totals are not. Each one
+contains all the earlier ones. If a child learns more words than usual in one month, every later total is higher too. The
+interval for the slope is then far too narrow, and more visits make it worse.
+
+This table shows how often a 95% interval held the true rate in a simulation. Each cell has 20,000 people, who learn six
+new words a month on average and have visits half a month to two months apart. The variance of an uneven gain is three
+times its mean. The line goes through the total after each gain.
+
+| Method | Gains | 6 gains | 12 gains | 24 gains |
+| --- | --- | --- | --- | --- |
+| Line through the totals | Steady | 63% | 39% | 27% |
+| Line through the totals | Uneven | 61% | 39% | 26% |
+| `GrowthRate` | Steady | 99% | 98% | 97% |
+| `GrowthRate` | Uneven | 94% | 94% | 94% |
+
+### What the interval allows for
+
+The method assumes that the gains are independent, that the true rate stays the same, and that the variance of a gain is
+a fixed multiple of its mean. It estimates that multiple from the gains and returns it as `Dispersion`. A value of 1
+means that new words come independently of each other at a constant rate. A few gains can look steadier than that by
+chance, so `Dispersion` is never less than 1.
+
+**The interval is approximate, and too narrow when growth is both slow and uneven.** In the same simulation with one new
+word a month and 12 uneven gains, it held the true rate 88% of the time. Nearly every interval that missed was too low.
+
+| Case | Result |
+| --- | --- |
+| The lower limit is below zero | It becomes zero, because a total that never falls cannot have a negative rate. The interval still holds the true rate just as often. |
+| Every gain is zero | The rate is zero. `Dispersion`, `StandardError` and both limits are NaN, because these gains say nothing about how much a gain varies. |
+| There are fewer than two gains, or not one time for each gain | `Estimate` throws `NumericsArgumentException`. |
+| A gain is negative, or a time is not positive and finite | `Estimate` throws `ArgumentOutOfRangeException`. If a total can fall, this method does not suit it. Leaving out the falls would make the rate too high. |
+
+This is a Poisson regression with only an intercept, an offset for time and an estimated dispersion. Apart from the two
+rules for `Dispersion` and the lower limit, it gives the results of R's `glm` with the `quasipoisson` family.
+
 ## Hypothesis tests
 
 `TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.
