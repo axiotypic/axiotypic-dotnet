@@ -251,6 +251,11 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
+**Tick formats.** Round a number once, from its decimal text and with halves away from zero. Write no sign on a number
+that rounds to zero. Apply the culture before measuring. Leave out each automatic step with a tick that the
+[format](plotting-api.md#tick-formats) would round, because rounded labels on even steps look uneven. Try the steps that
+are left from fine to coarse. Report `InvalidData` if none is left, or if two visible chosen ticks read alike.
+
 **Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
 on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
 rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the

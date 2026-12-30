@@ -1,6 +1,13 @@
 #nullable enable
 Axiotypic.Plot.Axis.WithAutomaticTicks() -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.TickFormat
+override Axiotypic.Plot.TickFormat.Equals(object? obj) -> bool
+override Axiotypic.Plot.TickFormat.GetHashCode() -> int
+static Axiotypic.Plot.TickFormat.Automatic.get -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.Fixed(int decimals) -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.Percent(int decimals) -> Axiotypic.Plot.TickFormat!

@@ -69,6 +69,11 @@ module Axis =
     /// Clears this axis's tick request. A shared axis can still take its ticks from another panel.
     val withAutomaticTicks: axis: Axis -> Axis
 
+    /// Writes generated tick labels in a format such as TickFormat.Percent 0. TickFormat.Automatic restores the default.
+    /// Automatic ticks go only where the format does not round. Preparation rejects a format on a UTC or category axis and
+    /// beside literal labels. Panels that share an axis must agree on any format they set.
+    val withTickFormat: format: TickFormat -> axis: Axis -> Axis
+
     /// Makes an axis with one position per category.
     val category: Axis
 

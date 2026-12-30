@@ -58,6 +58,8 @@ Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC cale
 For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
 UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the request.
 
+Use `Axis.withTickFormat (TickFormat.Percent 0)` or `TickFormat.Fixed 2` to [format the numbers beside the ticks][format].
+
 `Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
 `Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
 
@@ -118,6 +120,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
+[format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [area]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fill-an-area-to-a-baseline

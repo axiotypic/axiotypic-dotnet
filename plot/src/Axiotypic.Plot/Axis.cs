@@ -12,7 +12,7 @@ namespace Axiotypic.Plot;
 /// Bars, counts, histograms and areas have no margin beyond an outermost baseline. Fixed limits, categories and single
 /// values ignore the margin setting.
 /// </para>
-/// <para>Two axes are equal when they have the same kind, direction, title, margin, tick settings and typed limits.</para>
+/// <para>Two axes are equal when they have the same kind, direction, title, margin, tick settings, tick format and typed limits.</para>
 /// </remarks>
 public sealed class Axis
 {
@@ -20,7 +20,7 @@ public sealed class Axis
 
     private Axis(
         Domain? domain, string? title, bool reversed = false, ScaleKind kind = ScaleKind.Linear, ExactNumber? margin = null,
-        TickRequest? ticks = null)
+        TickRequest? ticks = null, TickFormat? format = null)
     {
         Domain = domain;
         Margin = margin;
@@ -28,6 +28,7 @@ public sealed class Axis
         Kind = kind;
         Title = title;
         Ticks = ticks;
+        Format = format;
     }
 
     internal bool Reversed { get; }
@@ -63,11 +64,14 @@ public sealed class Axis
     }
 
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
-    public Axis Reverse() => new(Domain, Title, !Reversed, Kind, Margin, Ticks);
+    public Axis Reverse() => new(Domain, Title, !Reversed, Kind, Margin, Ticks, Format);
 
     internal TickRequest? Ticks { get; }
 
-    internal Axis WithTicksFrom(Axis source) => new(Domain, Title, Reversed, Kind, Margin, source.Ticks);
+    /// <summary>Gets the format that the caller chose, or null for the automatic one.</summary>
+    internal TickFormat? Format { get; }
+
+    internal Axis WithTicksFrom(Axis source) => new(Domain, Title, Reversed, Kind, Margin, source.Ticks, Format);
 
     /// <summary>Gets the limits, or null when they come from the data.</summary>
     internal Domain? Domain { get; }
@@ -125,7 +129,7 @@ public sealed class Axis
     public Axis WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Domain, title, Reversed, Kind, Margin, Ticks);
+        return new(Domain, title, Reversed, Kind, Margin, Ticks, Format);
     }
 
     /// <summary>Returns an axis that leaves this margin at each end of limits that come from the data.</summary>
@@ -150,7 +154,7 @@ public sealed class Axis
     {
         // The upper bound keeps the size of a logarithmic limit in proportion to the data. NaN fails both comparisons.
         return margin is >= 0 and <= 1
-            ? new(Domain, Title, Reversed, Kind, ExactNumber.FromShortestText(margin), Ticks)
+            ? new(Domain, Title, Reversed, Kind, ExactNumber.FromShortestText(margin), Ticks, Format)
             : throw new ArgumentOutOfRangeException(nameof(margin), margin, "The margin of an axis must be from 0 to 1.");
     }
 
@@ -166,7 +170,7 @@ public sealed class Axis
     public Axis WithTicks<T>(T[] values)
         where T : INumber<T>
     {
-        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, null, utc: false));
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, null, utc: false), Format);
     }
 
     /// <summary>Places ticks as <see cref="WithTicks{T}(T[])"/> does, with a literal label for each value.</summary>
@@ -179,7 +183,7 @@ public sealed class Axis
         where T : INumber<T>
     {
         ArgumentNullException.ThrowIfNull(labels);
-        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, labels, utc: false));
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, labels, utc: false), Format);
     }
 
     /// <summary>Places major ticks at the given instants on a UTC axis. Layout writes calendar labels in UTC.</summary>
@@ -193,7 +197,7 @@ public sealed class Axis
     public Axis WithUtcTicks<T>(T[] values)
         where T : struct
     {
-        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, null, utc: true));
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, null, utc: true), Format);
     }
 
     /// <summary>Places ticks as <see cref="WithUtcTicks{T}(T[])"/> does, with a literal label for each instant.</summary>
@@ -205,23 +209,44 @@ public sealed class Axis
         where T : struct
     {
         ArgumentNullException.ThrowIfNull(labels);
-        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, labels, utc: true));
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, labels, utc: true), Format);
     }
 
     /// <summary>Clears this axis's tick request. A shared axis can still take its ticks from another panel.</summary>
-    public Axis WithAutomaticTicks() => new(Domain, Title, Reversed, Kind, Margin);
+    public Axis WithAutomaticTicks() => new(Domain, Title, Reversed, Kind, Margin, format: Format);
 
-    /// <summary>Says whether another axis has the same kind, direction, title, margin, tick settings and typed limits.</summary>
+    /// <summary>Returns an axis that writes its generated tick labels in this format.</summary>
+    /// <remarks>
+    /// <para>
+    /// The format is for linear, logarithmic and square-root axes without literal labels. Preparation reports any other use.
+    /// Panels that share an axis can set the format on one of them. If several set it, they must agree.
+    /// </para>
+    /// <para>
+    /// Automatic ticks go only where the format does not have to round. If there are no such places, layout reports
+    /// <see cref="PlotDiagnosticCode.InvalidData"/>. The labels of chosen ticks are rounded, with halves away from zero. Layout
+    /// reports the same code if two of those in view read alike.
+    /// </para>
+    /// </remarks>
+    /// <param name="format">The format, or <see cref="TickFormat.Automatic"/> to restore the default.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="format"/> is null.</exception>
+    public Axis WithTickFormat(TickFormat format)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        return new(Domain, Title, Reversed, Kind, Margin, Ticks, format.Equals(TickFormat.Automatic) ? null : format);
+    }
+
+    /// <summary>Says whether another axis has the same kind, direction, title, margin, tick settings, tick format and typed limits.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Axis other && Reversed == other.Reversed && Kind == other.Kind
-                && Title == other.Title && Margin == other.Margin && Equals(Domain, other.Domain) && Ticks == other.Ticks);
+                && Title == other.Title && Margin == other.Margin && Equals(Domain, other.Domain) && Ticks == other.Ticks
+                && Equals(Format, other.Format));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Title, Domain, Reversed, Kind, Margin, Ticks);
+        return HashCode.Combine(Title, Domain, Reversed, Kind, Margin, Ticks, Format);
     }
 }

@@ -106,7 +106,9 @@ let ecdf () =
     |> Mark.withTitle "Readings"
     |> Panel.single
     |> Panel.withX (Axis.linearBetween (Range<int>(0, 5)) |> Axis.withTitle "Value")
-    |> Panel.withY (Axis.linear |> Axis.withTitle "Cumulative probability")
+    |> Panel.withY (
+        Axis.linear |> Axis.withTitle "Cumulative probability" |> Axis.withTickFormat (TickFormat.Percent 0)
+    )
     |> Figure.single
     |> Figure.withTitle "Observed values"
 

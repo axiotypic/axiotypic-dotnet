@@ -49,6 +49,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public bool LiteralTickLabels { get; init; }
 
+    /// <summary>Gets the format of generated labels, or null for the automatic one.</summary>
+    public TickFormat? TickFormat { get; init; }
+
     /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
     public bool HasColumnTitle { get; init; }
 }

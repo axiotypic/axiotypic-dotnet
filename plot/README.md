@@ -22,6 +22,8 @@ By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-
 the data range on a continuous axis. It leaves no space beyond an outermost baseline. Fixed limits and single values
 ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
 [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks) without changing the axis limits.
+The [cumulative distribution](samples/Ecdf/) shows how to
+[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels).
 
 An axis has [ticks at whole numbers only](src/Axiotypic.Plot/README.md#read-counts-from-the-axis) when every layer on it
 is a count or a histogram on the count scale. A thin line separates neighboring bins of a histogram. It is
@@ -49,7 +51,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
 | `CountHistogram` | `countHistogram` | Whole-number ticks and a line between neighboring bins | [Text](test/Axiotypic.Plot.Tests/ExpectedText/count-histogram.txt) |
 | `FunctionCurve` | `density` | A triangular density over a histogram on the same scale | [Text](test/Axiotypic.Plot.Tests/ExpectedText/density.txt) |
-| `Ecdf` | `ecdf` | Tied readings, cumulative probabilities and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
+| `Ecdf` | `ecdf` | Tied readings, cumulative probabilities as percentages and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
 | `UtcAxis` | `utc` | A labeled tick at each forecast date in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |

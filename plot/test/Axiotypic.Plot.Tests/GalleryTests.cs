@@ -136,7 +136,7 @@ public class GalleryTests
         var layer = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings").WithTitle("Readings");
         var panel = Panel.Create(layer)
             .WithX(Axis.Linear(new Range<int>(0, 5)).WithTitle("Value"))
-            .WithY(Axis.Linear().WithTitle("Cumulative probability"));
+            .WithY(Axis.Linear().WithTitle("Cumulative probability").WithTickFormat(TickFormat.Percent(0)));
         var figure = Figure.Single(panel).WithTitle("Observed values");
 
         Compare("ecdf", figure, Gallery.ecdf());
