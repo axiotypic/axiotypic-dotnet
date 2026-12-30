@@ -6,8 +6,8 @@ namespace Axiotypic.Statistics;
 /// <summary>Says how a rank test calculates its p-value.</summary>
 /// <remarks>
 /// A rank statistic changes in steps, and a normal distribution has none. The continuity correction starts the tail half a
-/// unit earlier, so that it covers the whole step at the observed value. The corrected p-value is never smaller than the
-/// uncorrected one.
+/// unit earlier. Without ties, that is half a step. With ties the steps can be much larger, but the correction stays the
+/// same. The corrected p-value is never smaller than the uncorrected one.
 /// </remarks>
 public enum RankTestMethod
 {
