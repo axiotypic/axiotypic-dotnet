@@ -9,6 +9,7 @@
     <SampleLibrary Include="../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
     <Content Include="../../samples/BuildForecasting.fsx;../../samples/ForecastingReferences.fsx"
              Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/*/*.txt" Link="programs/samples/%(Filename)/%(Filename).txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Content Include="../../samples/SpssSurvey/survey.sav;../../samples/SpssSurvey/survey-uncompressed.sav"
              Link="programs/samples/SpssSurvey/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

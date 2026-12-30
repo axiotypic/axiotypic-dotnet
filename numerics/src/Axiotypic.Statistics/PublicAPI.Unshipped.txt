@@ -12,9 +12,29 @@ Axiotypic.Statistics.GrowthRateResult.Rate.get -> double
 Axiotypic.Statistics.GrowthRateResult.Rate.init -> void
 Axiotypic.Statistics.GrowthRateResult.StandardError.get -> double
 Axiotypic.Statistics.GrowthRateResult.StandardError.init -> void
+Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.SimulatedMean.Equals(Axiotypic.Statistics.SimulatedMean other) -> bool
+Axiotypic.Statistics.SimulatedMean.Level.get -> double
+Axiotypic.Statistics.SimulatedMean.Lower.get -> double
+Axiotypic.Statistics.SimulatedMean.Missing.get -> int
+Axiotypic.Statistics.SimulatedMean.SimulatedMean() -> void
+Axiotypic.Statistics.SimulatedMean.StandardError.get -> double
+Axiotypic.Statistics.SimulatedMean.Studies.get -> int
+Axiotypic.Statistics.SimulatedMean.Upper.get -> double
+Axiotypic.Statistics.SimulatedMean.Value.get -> double
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetBias(System.Func<TResult, double>! estimate, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetCoverage(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 override Axiotypic.Statistics.GrowthRateResult.GetHashCode() -> int
+override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.GrowthRate.Estimate(System.ReadOnlySpan<int> gains, System.ReadOnlySpan<double> times) -> Axiotypic.Statistics.GrowthRateResult
 static Axiotypic.Statistics.GrowthRateResult.operator !=(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
 static Axiotypic.Statistics.GrowthRateResult.operator ==(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
+static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
+static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 ~override Axiotypic.Statistics.GrowthRateResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.GrowthRateResult.ToString() -> string
+~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool
+~override Axiotypic.Statistics.SimulatedMean.ToString() -> string
