@@ -1,0 +1,7 @@
+With an intercept: Intercept 2.00, x 1.00
+Without one: x 1.86
+Crossed: Intercept, age, group[B], group[C], age:group[B], age:group[C]
+Crossed, B at age 12: 1, 12, 1, 0, 12, 0
+Centered, B at age 12: 1, 2, 1, 0, 2, 0
+Bound by name, B at age 12: 1, 2, 1, 0, 2, 0
+Interaction first: Intercept, age:group[B], age:group[C], age, group[B], group[C]

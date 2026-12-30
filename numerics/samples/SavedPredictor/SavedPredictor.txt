@@ -1,0 +1,4 @@
+Scale: ExpectedCount
+Visits: 6.00, 5.00
+Visits per hour: 3.00, 0.50
+Training data in the file: None
