@@ -94,7 +94,7 @@ public sealed record ClassLabels
     /// <remarks>Rows can have any mix of the declared classes. A class without a row keeps its position.</remarks>
     /// <param name="targets">One declared label per row.</param>
     /// <exception cref="ArgumentException">A label is null or is not one of the declared ones. The message gives its
-    /// row but does not repeat the label.</exception>
+    /// row.</exception>
     public int[] EncodeTargets(ReadOnlySpan<string> targets) => Encode(targets, nameof(targets));
 
     /// <summary>Whether the other instance has the same labels in the same order.</summary>
@@ -130,20 +130,21 @@ public sealed record ClassLabels
 
             if (!_positions.TryGetValue(label, out encoded[row]))
             {
-                // The label can be data about a person, so the message does not repeat it.
-                throw new ArgumentException($"The label at row {row} is not one of the declared classes.", parameter);
+                throw new ArgumentException($"The label at row {row}, '{MessageText.Describe(label)}', is not one of "
+                    + "the declared classes.", parameter);
             }
         }
 
         return encoded;
     }
 
-    // Returns the position of a declared class. A label that is not one of them is an error, which does not repeat it.
+    // Returns the position of a declared class. A label that is not one of them is an error.
     internal int Find(string label, string parameter)
     {
         ArgumentNullException.ThrowIfNull(label, parameter);
         return _positions.TryGetValue(label, out var position) ? position
-            : throw new ArgumentException("The label is not one of the declared classes.", parameter);
+            : throw new ArgumentException($"'{MessageText.Describe(label)}' is not one of the declared classes.",
+                parameter);
     }
 
     // The first of the largest probabilities wins, so an exact tie goes to the class declared first.

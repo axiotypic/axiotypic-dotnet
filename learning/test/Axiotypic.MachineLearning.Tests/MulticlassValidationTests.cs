@@ -363,7 +363,7 @@ public sealed class MulticlassValidationTests
             Splits.FromAssignments([0, 1]), null, Token));
         var unknown = Assert.Throws<ArgumentException>("targets",
             () => Validation.CrossValidate(Scores, plan, x, ["D", .. s_y[1..]], split, null, Token));
-        Assert.StartsWith("The label at row 0 is not one of the declared classes.", unknown.Message,
+        Assert.StartsWith("The label at row 0, 'D', is not one of the declared classes.", unknown.Message,
             StringComparison.Ordinal);
         Assert.Equal(0, plan.Fits);
     }

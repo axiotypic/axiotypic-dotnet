@@ -41,6 +41,8 @@ public sealed class DistributionTests
         .. s_degrees.Select(d => ($"HalfStudentT({d}, 2.5)", (ContinuousDistribution)new HalfStudentTDistribution(d, 2.5))),
         ("Exponential(1)", new ExponentialDistribution(1)),
         ("Exponential(250)", new ExponentialDistribution(250)),
+        ("Weibull(0.5, 2)", new WeibullDistribution(0.5, 2)),
+        ("Weibull(2.5, 3)", new WeibullDistribution(2.5, 3)),
         .. s_shapes.Select(a => ($"Gamma({a}, 0.02)", (ContinuousDistribution)new GammaDistribution(a, 0.02))),
         .. s_shapes.SelectMany(
             a => s_shapes.Select(b => ($"Beta({a}, {b})", (ContinuousDistribution)new BetaDistribution(a, b)))),

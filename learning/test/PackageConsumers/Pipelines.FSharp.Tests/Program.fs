@@ -135,8 +135,8 @@ let loadedText = TextPipeline.Load<SparseRidgeRegressionModel> textFile
 if not ((loadedText.Predict newDocuments).AsSpan().SequenceEqual(ReadOnlySpan textPredictions)) then
     failwith "documents: the loaded pipeline differs from the saved one."
 
-// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
-// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+// A classifier, on dense features, after column scales, on documents and alone. The rows mirror each other, so a slope
+// of ln 3 gives the probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
 let rule = LabelRule(positiveLabel = 7., negativeLabel = 2., threshold = 0.7)
 let logistic = Classifiers.Logistic(0.5 / log 3., rule, tolerance = 1e-13)
 let ages = matrix 1 [| -1.; 1. |]
@@ -188,6 +188,20 @@ sparseClassifier
     _.PredictProbabilities(sparseAges)
     _.PredictLabels(sparseAges)
 
+// One document has no word and the other has a word twice. The counts 0 and 2 mirror each other around their mean, as
+// the ages do, so the probabilities are 1/4 and 3/4 again.
+let notes = [ ""; newDocuments[0] ]
+
+let textClassifier = TextPipeline.Start(Transforms.CountWords()).Then(logistic).Fit(notes, ReadOnlySpan passed)
+
+textClassifier
+|> checkClassifier
+    "text classifier"
+    textClassifier.Save
+    TextPipeline.LoadClassifier<LogisticClassificationModel>
+    _.PredictProbabilities(notes)
+    _.PredictLabels(notes)
+
 let classifierAlone = logistic.Fit(sparseAges, ReadOnlySpan passed)
 
 classifierAlone
@@ -197,32 +211,6 @@ classifierAlone
     LogisticClassificationModel.Load
     _.PredictProbabilities(sparseAges)
     _.PredictLabels(sparseAges)
-
-// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
-let classes = ClassLabels("A", "B", "C")
-let observed = [| "A"; "A"; "B"; "C" |]
-let rows = matrix 1 [| 1.; 2.; 3.; 4. |]
-let shares = Classifiers.ClassShares classes
-let fittedShares = shares.Fit(rows, observed)
-let chances = fittedShares.PredictProbabilities rows
-near "class share" 0.25 (Seq.last chances)
-near "class log loss" (1.5 * log 2.) (Metrics.MulticlassLogLoss(observed, chances, classes))
-let decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels rows, classes)
-near "class accuracy" 0.5 decisions.Accuracy
-near "B predicted as A" 1. (float (decisions.GetCount("B", "A")))
-
-// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
-let folds =
-    Validation.CrossValidate(
-        ValidationScores(ValidationScore.LogLoss),
-        shares,
-        matrix 1 [| 1.; 2.; 3.; 4.; 5. |],
-        [| "A"; "B"; "A"; "C"; "B" |],
-        Splits.FromAssignments [| 0; 1; -1; -1; -1 |]
-    )
-
-near "held-out class share" 0.25 folds.Probabilities[ReadOnlySpan<nativeint> [| 1n; 1n |]]
-near "held-out class log loss" (2. * log 2.) folds.PooledScore
 
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])

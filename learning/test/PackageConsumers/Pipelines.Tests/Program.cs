@@ -78,8 +78,8 @@ using (var file = new MemoryStream())
     }
 }
 
-// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
-// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+// A classifier, on dense features, after column scales, on documents and alone. The rows mirror each other, so a slope
+// of ln 3 gives the probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
 var rule = new LabelRule(positiveLabel: 7, negativeLabel: 2, threshold: 0.7);
 var logistic = Classifiers.Logistic(0.5 / Math.Log(3), rule, tolerance: 1e-13);
 var ages = Matrix([-1d, 1], 1);
@@ -97,6 +97,18 @@ CheckClassifier("sparse classifier with scaling", sparseClassifier.PredictProbab
     var loaded = SparsePipeline.LoadClassifier<ISparseBinaryClassificationModel>(file);
     return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
 });
+
+// One document has no word and the other has a word twice. The counts 0 and 2 mirror each other around their mean, as
+// the ages do, so the probabilities are 1/4 and 3/4 again.
+string[] notes = ["", newDocuments[0]];
+var textClassifier = TextPipeline.Start(Transforms.CountWords()).Then(logistic).Fit(notes, [2, 7]);
+CheckClassifier("text classifier", textClassifier.PredictProbabilities(notes), textClassifier.PredictLabels(notes),
+    textClassifier.Save, file =>
+{
+    var loaded = TextPipeline.LoadClassifier<ISparseBinaryClassificationModel>(file);
+    return (loaded.PredictProbabilities(notes), loaded.PredictLabels(notes));
+});
+
 var classifierAlone = logistic.Fit(sparseAges, [2, 7]);
 CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparseAges),
     classifierAlone.PredictLabels(sparseAges), classifierAlone.Save, file =>
@@ -104,25 +116,6 @@ CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparse
     var loaded = LogisticClassificationModel.Load(file);
     return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
 });
-
-// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
-var classes = new ClassLabels("A", "B", "C");
-string[] observed = ["A", "A", "B", "C"];
-var rows = Matrix([1d, 2, 3, 4], 1);
-var shares = Classifiers.ClassShares(classes);
-var fittedShares = shares.Fit(rows, observed);
-var chances = fittedShares.PredictProbabilities(rows);
-Near("class share", 0.25, chances[3, 2]);
-Near("class log loss", 1.5 * Math.Log(2), Metrics.MulticlassLogLoss(observed, chances, classes));
-var decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels(rows), classes);
-Near("class accuracy", 0.5, decisions.Accuracy);
-Near("B predicted as A", 1, decisions.GetCount("B", "A"));
-
-// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
-var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), shares, Matrix([1d, 2, 3, 4, 5], 1),
-    ["A", "B", "A", "C", "B"], Splits.FromAssignments([0, 1, -1, -1, -1]));
-Near("held-out class share", 0.25, folds.Probabilities[1, 1]);
-Near("held-out class log loss", 2 * Math.Log(2), folds.PooledScore);
 
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);

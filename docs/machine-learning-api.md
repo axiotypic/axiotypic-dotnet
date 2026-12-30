@@ -259,12 +259,10 @@ public interface IMulticlassClassificationModel
 
 * **Class order.** The caller declares the classes. A plan never collects them from the targets, because a fold that
   lacks a class would then move the columns after it. The plan, the model, the held-out probabilities and the confusion
-  matrix use the declared order. Labels are strings and compare by their exact characters. The error for a label that is
-  not declared does not repeat it, because it can hold data about a person.
+  matrix use the declared order. Labels are strings and compare by their exact characters.
 * **Decisions.** The prediction is the class with the largest probability. Equal probabilities go to the class declared
   first. No tolerance decides what is equal, so rounding can break a tie that is exact on paper. The baseline adds
-  weights exactly to avoid this. `PredictLabels` finds the probabilities for a batch of rows at a time, because those of
-  every row can need far more memory than the features.
+  weights exactly to avoid this.
 * **A class without a training row.** The fit fails, and so does a class whose rows all have weight 0. Validation checks
   every fold before the first fit and names the lowest fold that fails, with its missing classes. A test fold may lack a
   class.
@@ -1092,9 +1090,9 @@ use the chosen rule. The probability model itself keeps the plan's original rule
 `SelectThreshold` and `EvaluateThreshold` also take
 [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
 with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
-scales from its own training documents. Call `PredictLabels` on the selection with documents to use the chosen rule.
-`Save` throws a `NotSupportedException`, since a selection made on documents cannot be saved yet. The probability model
-has its own `Save`, but that file holds the plan's original rule.
+scales from its own training documents. Call `PredictLabels` with documents and
+[`Save`](saved-files.md#the-fields-of-a-text-classifier) on the selection to use the chosen rule. A file from the
+probability model's own `Save` holds the plan's original rule.
 
 For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
 `SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and
