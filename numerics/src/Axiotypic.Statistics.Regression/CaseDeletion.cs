@@ -167,8 +167,26 @@ public sealed class CaseDeletion
             return 0;
         }
 
-        var length = RobustInference.Length(WeightedRow(fit, row, factor));
-        return 1 / double.Hypot(1, length);
+        // A component of x B can overflow before weighting, and even t can exceed double.MaxValue
+        // while the reciprocal is representable. Keep the exponents through the final division.
+        var x = fit.Specification.Design.RowSpan(row);
+        var weight = fit.Rows[row].RootWeight;
+        var column = new double[fit.Rank];
+        var one = new Scaled(1, 0);
+        var denominator = new ScaledNorm();
+        denominator.Add(one);
+        for (var j = 0; j < column.Length; j++)
+        {
+            for (var i = 0; i < column.Length; i++)
+            {
+                column[i] = factor[i * column.Length + j];
+            }
+
+            var dot = SpectralProduct.Dot(x, column).Normalize();
+            denominator.Add(new Scaled(weight * dot.Value, dot.Exponent));
+        }
+
+        return one.Ratio(denominator.Length);
     }
 
     private static double[] WeightedRow(BinomialFit fit, int row, ReadOnlyMemory<double> factor)
@@ -181,7 +199,7 @@ public sealed class CaseDeletion
 
     private static FitResult<double[]> RetainedFactor(BinomialFit fit, int row)
     {
-        if (fit.ObservationCount == fit.Rank)
+        if (fit.ObservationCount == fit.Rank || fit.HasSingletonColumn(row))
         {
             return new RankDeficient();
         }

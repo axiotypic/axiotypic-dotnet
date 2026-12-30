@@ -3,6 +3,7 @@
 
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Testing;
 using static Axiotypic.Statistics.Regression.GlmAssert;
 
 namespace Axiotypic.Statistics.Regression;
@@ -215,11 +216,59 @@ public sealed class LogitDiagnosticsTests
         Near(fit.DevianceResiduals[0] / scale, row.StandardizedDeviance!.Value);
     }
 
-    [Fact]
-    public void AUniqueIndicatorLosesRankEvenWithResidualDegreesOfFreedom()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.5)]
+    public void StandardizedResidualsSurviveAnOverflowingRowProduct(double retained)
     {
-        // Dropping the only nonzero indicator leaves two rows for two columns, but one column is zero.
-        var design = new DesignMatrixBuilder(3).Intercept().Continuous<int>("x", [1, 0, 0]).Build();
+        const double Large = 1.3e308;
+        var design = new DesignMatrixBuilder(2).Continuous<double>("x", [Large, retained]).Build();
+        var spec = new RegressionSpec(design, Response.Binomial([1, 1], 2), Link.Logit);
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        // Both root weights are 1/√2. The unweighted product overflows for either retained value,
+        // and the weighted length overflows for 0.5. The scale is retained / hypot(retained, Large).
+        var row = new LogitDiagnostics(fit).Rows[0];
+        Assert.Equal(0d, row.StandardizedPearson);
+        Assert.Equal(0d, row.StandardizedDeviance);
+        Near(retained, Large * CaseDeletion.ResidualScale(fit, 0));
+    }
+
+    [Fact]
+    public void SingletonIndicatorsDoNotRequireCopiesOfTheRetainedDesign()
+    {
+        const int Rows = 48;
+        var builder = new DesignMatrixBuilder(Rows).Intercept();
+        for (var i = 0; i < Rows - 2; i++)
+        {
+            var indicator = new int[Rows];
+            indicator[i] = 1;
+            builder.Continuous<int>($"level{i}", indicator);
+        }
+
+        var spec = new RegressionSpec(builder.Build(), Response.Binomial([.. Enumerable.Repeat(1, Rows)], 2), Link.Logit);
+        var diagnostics = new LogitDiagnostics(GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow());
+        Assert.All(diagnostics.Rows.Take(Rows - 2), row =>
+        {
+            Assert.Null(row.StandardizedPearson);
+            Assert.Null(row.StandardizedDeviance);
+        });
+        Assert.All(diagnostics.Rows.TakeLast(2), row => Assert.Equal(0d, row.StandardizedPearson));
+
+        // Deleting a singleton zeros a column. Diagnostics should allocate less than even one
+        // copy of the remaining (Rows − 1) by (Rows − 1) design.
+        var allocated = AllocationCounter.Allocated(() => GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow(),
+            static fit => new LogitDiagnostics(fit));
+        Assert.True(allocated < sizeof(double) * (Rows - 1) * (Rows - 1), $"Allocated {allocated} bytes.");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AUniqueIndicatorLosesRankEvenWithResidualDegreesOfFreedom(int shift)
+    {
+        // Dropping row zero leaves a zero column or a copy of the intercept. Only the first
+        // case can be detected without factoring the retained design.
+        var design = new DesignMatrixBuilder(3).Intercept().Continuous<int>("x", [1 + shift, shift, shift]).Build();
         var spec = new RegressionSpec(design, Response.Binomial([1, 1, 2], 3), Link.Logit);
         var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
         Assert.Equal(FitStatus.RankDeficient, CaseDeletion.OneStep(fit, 0).Status);
