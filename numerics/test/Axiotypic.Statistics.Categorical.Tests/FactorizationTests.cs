@@ -133,6 +133,22 @@ public sealed class FactorizationTests
         Assert.Equal(SupportError.CellLimit, Assert.IsType<TableFitResult.Failure>(LogLinear.Fit(spec, limited, Token)).SupportFailure!.Error);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void C35AnUnresolvedTinyMeanCannotCertifyAPositiveFit(bool coordinate)
+    {
+        // Both targets fix the first mean at the total. The other mean must be zero,
+        // even though adding exp(−40) to one rounds back to one.
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("x", [1, 0]).Build();
+        var statistics = SufficientStatistics.Create(design, [1, 1], Offset.Fixed(new[] { 0.0, -40 }));
+        var options = new IpfOptions { MaxSweeps = 3 };
+        var fit = coordinate ? MatrixIpf.FitCoordinates(statistics, options, Token) : MatrixIpf.Fit(statistics, options, Token);
+        Assert.Equal(MarginFitError.NotConverged, fit.Error);
+        Assert.True(fit.FittedCounts.IsEmpty);
+        Assert.Equal(Math.Exp(-40), fit.MaximumScaledError, 1e-30);
+    }
+
     [Fact]
     public void C35SignedCoordinatesRespectOffsetsAndRescaling()
     {

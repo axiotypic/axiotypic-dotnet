@@ -77,6 +77,16 @@ public sealed class SelectionTests
         Assert.Equal(estimate * estimate / (4.0 / 18 + 4.0 / 2), test.Statistic, 1e-8);
     }
 
+    private static CandidateSet AliasedPair()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [0, 8, 5, 2], CellMask.Create([false, true, true, true]));
+        var required = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
+        var largest = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedTotal);
+        return CandidateSet.Create(required, largest);
+    }
+
     [Fact]
     public void C23BoundaryAndAliasedChangesCannotEnterAPath()
     {
@@ -86,12 +96,7 @@ public sealed class SelectionTests
         Assert.Empty(trace.Models);
         Assert.Contains("boundary", trace.StoppingReason, StringComparison.OrdinalIgnoreCase);
 
-        var a = Axis("A");
-        var b = Axis("B");
-        var table = CountTable.Create([a, b], [0, 8, 5, 2], CellMask.Create([false, true, true, true]));
-        var required = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
-        var largest = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedTotal);
-        var alias = Selection.Stepwise(CandidateSet.Create(required, largest), SearchDirection.Forward, cancellationToken: Token);
+        var alias = Selection.Stepwise(AliasedPair(), SearchDirection.Forward, cancellationToken: Token);
         Assert.Contains("Aliased", Assert.Single(alias.Moves).Reason, StringComparison.Ordinal);
         Assert.Same(alias.Start, Assert.Single(alias.Models));
     }
@@ -202,6 +207,36 @@ public sealed class SelectionTests
     }
 
     [Fact]
+    public void C24AnAliasedPairCanBeRemovedWithoutATest()
+    {
+        var trace = Selection.Aitkin(AliasedPair(), new Dictionary<int, double> { [2] = 1 }, cancellationToken: Token);
+        Assert.True(trace.Complete, trace.StoppingReason);
+        var fit = Assert.Single(trace.Models);
+        Assert.Equal(trace.Start!.Rank, fit.Rank);
+        Assert.Equal(trace.Start.Deviance, fit.Deviance, 1e-10);
+        Assert.DoesNotContain(fit.Spec.Terms, term => term.Axes.Count == 2);
+        var move = Assert.Single(trace.Moves);
+        Assert.True(move.Accepted);
+        Assert.Null(move.Test);
+        Assert.Contains("Aliased", move.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void C24ALargeFamilyRetainsTheSmallLowerTail()
+    {
+        var a = TableAxis.Create<int>("A", [.. Enumerable.Range(0, 11)]);
+        var b = TableAxis.Create<int>("B", [.. Enumerable.Range(0, 11)]);
+        var table = CountTable.Create([a, b], [.. Enumerable.Repeat(1L, 121)]);
+        TableFit Fit(GeneratorSet terms) => Assert.IsType<TableFitResult.Regular>(
+            LogLinear.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal), new LogLinearOptions(), Token)).Fit;
+        var lower = Fit(GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)));
+        var upper = Fit(GeneratorSet.Maximal(Generator.Of(a, b)));
+        // For 100 df, bisect on x until the Poisson(x/2) probability of at least 50 equals 0.95^1000.
+        Assert.Equal(16.40123897605, Selection.AitkinCutoff(lower, upper, 0.05, 1000) - upper.Deviance, 1e-9);
+    }
+
+    [Fact]
     public void C24TheFamilyCorrectionChangesTheCommonThreshold()
     {
         var family = Family([18, 18, 2, 2, 2, 2, 18, 18]);
@@ -230,6 +265,31 @@ public sealed class SelectionTests
         Assert.Equal(3, trace.Models.Select(fit => string.Join(",", fit.Spec.Terms[^1].AxisIndices)).Distinct().Count());
         var limited = Selection.Aitkin(family, cutoffs, new SelectionOptions { MaxCandidates = 5 }, Token);
         Assert.False(limited.Complete);
+        Assert.Empty(limited.Models);
+        // The final three visits each rule out deleting the last pair on a different branch.
+        var partial = Selection.Aitkin(family, cutoffs, new SelectionOptions { MaxCandidates = 12 }, Token);
+        Assert.False(partial.Complete);
+        Assert.Equal(2, partial.Models.Count);
+        Assert.All(partial.Models, fit => Assert.Equal(onePair, fit.Deviance, 1e-8));
+    }
+
+    [Fact]
+    public void C24TheCacheLimitPreservesOnlyFullyCheckedBranches()
+    {
+        var family = Family([80, 5, 5, 5, 5, 5, 5, 80], pairs: true);
+        // Two pairs give deviance 24.08 and one gives 159.61. The first two failed deletions
+        // establish one minimal model before the last distinct one-pair fit fills the cache.
+        var cutoffs = new Dictionary<int, double> { [2] = 50 };
+        var full = Selection.Aitkin(family, cutoffs, cancellationToken: Token);
+        Assert.True(full.Complete, full.StoppingReason);
+        Assert.Equal(3, full.Models.Count);
+        var options = new SelectionOptions { MaxCacheBytes = full.CacheBytes - 1 };
+        var partial = Selection.Aitkin(family, cutoffs, options, Token);
+        Assert.False(partial.Complete);
+        Assert.Contains("cache", partial.StoppingReason, StringComparison.Ordinal);
+        var fit = Assert.Single(partial.Models);
+        Assert.Equal(2, fit.Spec.Terms.Count(term => term.Axes.Count == 2));
+        Assert.DoesNotContain(fit.Spec.Terms, term => term.AxisIndices.SequenceEqual([0, 1]));
     }
 
     [Fact]

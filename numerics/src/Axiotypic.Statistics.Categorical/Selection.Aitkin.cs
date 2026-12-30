@@ -21,8 +21,12 @@ public static partial class Selection
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(familySize);
         var test = TableComparison.Nested(lower, upper, NestedStatistic.LikelihoodRatio);
         var distribution = new ChiSquaredDistribution(test.DegreesOfFreedom);
-        var tail = -double.ExpM1(familySize * double.LogP1(-probability));
-        return upper.Deviance + distribution.UpperQuantile(tail);
+        // Evaluate the smaller tail directly. The other tail can round to one.
+        var logLower = familySize * double.LogP1(-probability);
+        var increment = logLower < Math.Log(0.5)
+            ? distribution.Quantile(Math.Exp(logLower))
+            : distribution.UpperQuantile(-double.ExpM1(logLower));
+        return upper.Deviance + increment;
     }
 
     /// <summary>Finds the minimal adequate hierarchies by branching on each removable interaction of one order at a time.</summary>
@@ -66,15 +70,18 @@ public static partial class Selection
 
         // Every path to a subset removes the same number of terms. Process each subset only once,
         // but charge and record every attempt, including paths that reach a known subset.
-        var frontier = new Dictionary<BigInteger, (TableFit Fit, int Parent)> { [candidates.Full] = (search.Start, -1) };
+        var frontier = new List<(BigInteger Mask, TableFit Fit, int Parent)> { (candidates.Full, search.Start, -1) };
         for (var order = 0; order < orders.Length; order++)
         {
-            var queue = new Queue<BigInteger>(frontier.Keys);
-            var visited = new HashSet<BigInteger>(frontier.Keys);
+            var queue = new Queue<(BigInteger Mask, TableFit Fit, int Parent)>(frontier);
+            var visited = frontier.Select(branch => branch.Mask).ToHashSet();
+            // Only a leaf checked through the last order can be reported if a budget runs out.
+            frontier.Clear();
+            var lastOrder = order == orders.Length - 1;
             var cutoff = thresholds[order];
-            while (queue.TryDequeue(out var mask))
+            while (queue.TryDequeue(out var branch))
             {
-                var (current, parent) = frontier[mask];
+                var (mask, current, parent) = branch;
                 var reduced = false;
                 foreach (var i in orders[order])
                 {
@@ -82,7 +89,7 @@ public static partial class Selection
                     if ((mask & bit).IsZero)
                         continue;
                     if (!search.Charge())
-                        return search.Finish([]);
+                        return lastOrder ? Finish() : search.Finish([]);
                     var move = new SearchMove(parent, terms[i], false, "") { Cutoff = cutoff };
                     if (!candidates.CanChange(mask, i, false))
                     {
@@ -95,12 +102,12 @@ public static partial class Selection
                     if (search.Stop is not null)
                     {
                         search.Moves.Add(move with { Reason = reason });
-                        return search.Finish([]);
+                        return lastOrder ? Finish() : search.Finish([]);
                     }
 
                     var test = fit is null ? null : search.Compare(fit, current, out reason);
                     move = move with { Criterion = fit?.Deviance, Test = test };
-                    if (fit is null || test is null)
+                    if (fit is null)
                         move = move with { Reason = reason };
                     else if (fit.Deviance > cutoff)
                         move = move with { Reason = "Deviance exceeds the order cutoff." };
@@ -109,23 +116,31 @@ public static partial class Selection
                         reduced = true;
                         if (visited.Add(next))
                         {
-                            queue.Enqueue(next);
-                            frontier.Add(next, (fit, search.Moves.Count));
+                            queue.Enqueue((next, fit, search.Moves.Count));
                             move = move with { Accepted = true, Reason = "Adequate branch." };
                         }
                         else
                             move = move with { Reason = "This adequate branch was already visited." };
                     }
 
+                    // An aliased deletion has no test, but its regular fit still has a deviance.
+                    if (fit is not null && test is null)
+                        move = move with { Reason = $"{move.Reason} {reason}" };
                     search.Moves.Add(move);
                 }
 
-                if (reduced)
-                    frontier.Remove(mask);
+                if (!reduced)
+                    frontier.Add(branch);
             }
         }
 
-        var minimal = frontier.Keys.Where(mask => !frontier.Keys.Any(other => other != mask && (other & mask) == other));
-        return search.Finish(minimal.Order().Select(mask => frontier[mask].Fit));
+        return Finish();
+
+        SearchTrace Finish()
+        {
+            var minimal = frontier.Where(branch => !frontier.Any(other =>
+                other.Mask != branch.Mask && (other.Mask & branch.Mask) == other.Mask));
+            return search.Finish(minimal.OrderBy(branch => branch.Mask).Select(branch => branch.Fit));
+        }
     }
 }

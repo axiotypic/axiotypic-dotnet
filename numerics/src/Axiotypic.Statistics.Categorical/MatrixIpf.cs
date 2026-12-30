@@ -111,7 +111,13 @@ public static class MatrixIpf
             double largest = 0;
             for (var j = 0; j < width; j++)
             {
-                var difference = Math.Abs(TensorPrimitives.Dot<double>(columns[j], means) - targets[j]);
+                // Subtract the target inside the compensated sum. Rounding the fitted total first
+                // can erase the entire contribution of a cell whose mean must approach zero.
+                DoubleDouble residual = -targets[j];
+                var x = columns[j];
+                for (var i = 0; i < rows; i++)
+                    residual += (DoubleDouble)x[i] * means[i];
+                var difference = Math.Abs(residual.High);
                 largest = Math.Max(largest, difference);
                 error = Math.Max(error, difference / Math.Max(1, Math.Abs(targets[j])));
             }
