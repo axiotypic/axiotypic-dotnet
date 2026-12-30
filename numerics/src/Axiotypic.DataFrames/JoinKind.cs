@@ -12,4 +12,6 @@ public enum JoinKind
     Left,
     /// <summary>Keep the left join rows, then each unmatched right row once in right input order.</summary>
     Full,
+    /// <summary>Keep every right row in order, with matching left rows in left order or one gap if none match.</summary>
+    Right,
 }
