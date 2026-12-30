@@ -91,6 +91,29 @@ public class RenderingTests
     }
 
     [Fact]
+    public void RasterOutputChecksTheDestinationBeforePreparingTheFigure()
+    {
+        var figure = Figure.Single(Plots.Line([0, 1], [1.0, double.PositiveInfinity]));
+        using var stream = new MemoryStream([], writable: false);
+        _ = Assert.Throws<ArgumentException>(nameof(stream), () => figure.WritePng(stream, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void RasterOutputChecksTheScaleBeforePreparingTheFigure(double scale)
+    {
+        var figure = Figure.Single(Plots.Line([0, 1], [1.0, double.PositiveInfinity]));
+        using var stream = new MemoryStream();
+        var token = TestContext.Current.CancellationToken;
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(scale), () => figure.WritePng(stream, scale, token));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(scale), () => figure.ToBitmap(scale, token));
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
     public void TheFigureAndItsLayoutProduceTheSameScaledPixelsAndPng()
     {
         var figure = Figure.Single(Plots.Points([1, 2, 3], [2, 4, 3])).WithTheme(PlotTheme.Dark);
