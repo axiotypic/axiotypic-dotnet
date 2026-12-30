@@ -100,16 +100,12 @@ $$ \hat M = \frac{n}{v} \sum_{j=1}^{v} a_j a_j^\top , $$ {#eq-robust-cosine}
 
 $$ a_j = \sqrt{\frac{2}{n}} \sum_{t=1}^{n} \cos\!\left( \frac{\pi j (t - \frac12)}{n} \right) s_t . $$ {#eq-robust-wave}
 
-The number of waves is $0.4 \, n^{2/3}$, rounded down. For 120 months, $v$ is 9. The name of this method in the results
-is `Equal-weighted cosine`.
+The sums $a_j$ are those of @lazarus2018 [equation 10]. The factor $n$ is there because $\hat M$ estimates the covariance
+of the sum of the $s_t$.
 
-::: {.callout-note}
-
-## Citation not checked
-
-The source code names @lazarus2018 as the source of the number of waves and of the $t$ distribution with $v$ degrees of
-freedom. We could not open that paper, so nobody has yet compared the code or @eq-robust-cosine with it for this page.
-:::
+The number of waves is $0.4 \, n^{2/3}$, rounded down [@lazarus2018, equation 4 and footnote 3]. For 120 months, $v$
+is 9. The $t$ distribution with $v$ degrees of freedom, used below, comes from the same page of that paper. The name of this
+method in the results is `Equal-weighted cosine`.
 
 ### Tests and intervals
 
@@ -139,8 +135,8 @@ together, as in the same section.
 
 For nearby periods, the code multiplies $T / q$ by $(v - q + 1) / v$. It compares the product with an $F$ distribution
 with $q$ and $v - q + 1$ degrees of freedom, so $q$ can be at most $v$. `Scaling` holds the factor. The reason in the
-source code is that $T$ has Hotelling's $T^2$ distribution if the sums $a_j$ are independent and normal. It names no work
-for this.
+source code is that $T$ has Hotelling's $T^2$ distribution if the sums $a_j$ are independent and normal. @lazarus2018
+[equation 14] cover this joint test.
 
 ### Calculation
 
@@ -177,7 +173,7 @@ a sum of squares, so rounding cannot make it negative. The source code names no 
   on each side. Even with 120 months and a correlation of 0.8 between neighbors, 95% intervals held the true value in
   90% of our simulated sets of data. The usual intervals held it in 65%.
 - **The periods must be in order, with none missing.** `PeriodSequence` checks this. In a random order, the same
-  intervals held the true value in 68%.
+  intervals held the true value in 67%.
 - **`HC2` is right on average only in a special case.** This is a Gaussian fit whose rows have equal variances
   [@cameron2015, section VI.A]. No correction is right on average for every pattern of variances.
 - **`HC1` has less support for logistic and Poisson fits.** @zeileis2006 [section 4.2] says that the factor of

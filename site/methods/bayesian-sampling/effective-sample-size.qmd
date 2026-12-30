@@ -98,7 +98,7 @@ Fourier transform.
 | If one tail indicator never varies, the tail ESS uses the other alone. | A constant says nothing, and must not hide the ESS of the other tail. |
 | When all the pairs are positive, the bulk and tail ESS stop near lag $n - 5$. The mean ESS uses every pair. | The bulk and tail ESS follow the [posterior](https://mc-stan.org/posterior/reference/ess_bulk.html) package for R. The paper does not give a last lag. |
 | If the first pair $P_0$ is zero or negative, the bulk and tail ESS take $\hat\tau = 2$, so they are $S / 2$. @eq-ess-tau gives $\hat\tau = 0$, and the mean ESS is then $S \log_{10} S$. | They follow the source of [posterior 1.8.1](https://github.com/stan-dev/posterior/blob/v1.8.1/R/convergence.R). |
-| If the bulk or tail ESS stops at its last lag and the pair there is not negative, it adds $\hat\rho_{2K}$ even if that is negative. | The same |
+| After the first pair, the bulk and tail ESS add $\hat\rho_{2K}$ even if it is negative in two cases. They stop at a pair that adds up to zero, or they stop at the last lag and the pair there is positive. | The same |
 | The weighted ESS has a limit and a factor for dependence. @owen2013 has neither. | Owen's formula is for independent draws. The limit covers a draw with a large weight that is close to the mean, because it barely changes the ratio. |
 
 : Differences from the sources {tbl-colwidths="[60,40]"}
