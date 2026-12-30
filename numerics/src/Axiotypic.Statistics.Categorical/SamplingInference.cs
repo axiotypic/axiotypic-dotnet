@@ -264,7 +264,7 @@ public sealed class SamplingInference
     }
 
     /// <summary>Estimates weighted sums of the logs of fitted counts, such as a log odds ratio.</summary>
-    /// <param name="cells">Positions in the full table, with the last axis varying fastest.</param>
+    /// <param name="cells">Positions in the full table, with the last axis varying fastest. A position can repeat.</param>
     /// <param name="weights">One weight for each position. For more than one sum, give all the weights of the first sum, then
     /// all the weights of the second, and so on.</param>
     /// <remarks>
@@ -289,32 +289,21 @@ public sealed class SamplingInference
         // cancel. Compare it with its own Poisson error, just as for a coefficient.
         if (Fit.Basis.HasScores)
         {
-            var contrast = Fit.Basis.Contrast(cells, weights);
+            var offsets = Fit.Spec.Offset is null ? [] : new DoubleDouble[weights.Length / cells.Length];
+            var contrast = Fit.Basis.BuildContrast(cells, weights, offsets);
             var (estimates, directions, sizes) = Evaluate(Fit.Basis.Project(contrast, nameof(weights)), contrast.RowCount);
-            if (Fit.Spec.Offset is { } offset)
-            {
-                for (var i = 0; i < estimates.Length; i++)
-                {
-                    DoubleDouble total = estimates[i];
-                    for (var j = 0; j < cells.Length; j++)
-                        total += (DoubleDouble)weights[(i * cells.Length) + j] * offset.Values[cells[j]];
-                    estimates[i] = total.High;
-                }
-            }
+            for (var i = 0; i < offsets.Length; i++)
+                estimates[i] = (estimates[i] + offsets[i]).High;
 
             return new TableEstimate(estimates, directions, sizes);
         }
 
-        var means = Fit.FittedCounts;
         var values = new double[weights.Length / cells.Length];
-        for (var i = 0; i < weights.Length; i++)
-            values[i / cells.Length] += weights[i] * Math.Log(means[cells[i % cells.Length]]);
-
-        return Combine(cells, values, weights, MeanScale.Log);
+        return Combine(cells, values, weights, MeanScale.Log, sumLogs: true);
     }
 
     /// <summary>Gives the covariance of smooth functions of the fitted means, from their values and their derivatives.</summary>
-    /// <param name="cells">Positions in the full table, with the last axis varying fastest.</param>
+    /// <param name="cells">Positions in the full table, with the last axis varying fastest. A position can repeat.</param>
     /// <param name="values">The value of each function at the fitted means.</param>
     /// <param name="derivatives">The derivative of the first function by the mean of each position, then those of the second
     /// function, and so on. Take them at the fitted means.</param>
@@ -346,24 +335,41 @@ public sealed class SamplingInference
         return Combine(cells, values.ToArray(), derivatives, scale);
     }
 
-    private TableEstimate Combine(ReadOnlySpan<int> cells, double[] values, ReadOnlySpan<double> weights, MeanScale scale)
+    private TableEstimate Combine(ReadOnlySpan<int> cells, double[] values, ReadOnlySpan<double> weights, MeanScale scale,
+        bool sumLogs = false)
     {
         var rows = Fit.Basis.Design.CellToRow;
         var width = _basis.Length / _roots.Length;
         var directions = new double[checked(values.Length * width)];
         var sizes = new double[values.Length];
-        for (var i = 0; i < weights.Length; i++)
+        var groups = new CellWeights(cells);
+        var distinct = groups.Cells;
+        var combined = distinct.Length == cells.Length ? null : new DoubleDouble[distinct.Length];
+        for (var i = 0; i < values.Length; i++)
         {
-            var row = rows[cells[i % cells.Length]];
-            if (row < 0)
-                continue;
+            var current = weights.Slice(i * cells.Length, cells.Length);
+            if (combined is not null)
+                groups.Sum(current, combined);
+            var target = directions.AsSpan(i * width, width);
+            DoubleDouble sum = 0;
+            for (var j = 0; j < distinct.Length; j++)
+            {
+                var row = rows[distinct[j]];
+                if (row < 0)
+                    continue;
 
-            // The size is the standard error for independent cells. No direction can be longer.
-            var weight = scale == MeanScale.Count ? weights[i] * _roots[row] : weights[i] / _roots[row];
-            var function = i / cells.Length;
-            sizes[function] = double.Hypot(sizes[function], weight);
-            var target = directions.AsSpan(function * width, width);
-            TensorPrimitives.MultiplyAdd(Directions(row), weight, target, target);
+                DoubleDouble coefficient = combined is null ? current[j] : combined[j];
+                if (sumLogs)
+                    sum += coefficient * Math.Log(Fit.FittedCounts[distinct[j]]);
+
+                // The size is the standard error for independent cells. No direction can be longer.
+                var weight = scale == MeanScale.Count ? coefficient.High * _roots[row] : coefficient.High / _roots[row];
+                sizes[i] = double.Hypot(sizes[i], weight);
+                TensorPrimitives.MultiplyAdd(Directions(row), weight, target, target);
+            }
+
+            if (sumLogs)
+                values[i] = sum.High;
         }
 
         return new TableEstimate(values, directions, sizes);
