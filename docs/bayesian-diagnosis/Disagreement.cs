@@ -43,12 +43,12 @@ Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, jobs.Length), Enumerable
     var name = found.RHat > ChainComparison.MaxRHat ? right(fit) : ChainDisagreement.None;
     var order = found.Advice.Contains("fix a sign", StringComparison.Ordinal);
     lines[index] = $"{c.Name},{i},{compiled.CoordinateCount},{fit.CheckSampling().Passed},{found.RHat:G4},{found.Disagreement},{name},"
-        + $"{found.LogDensityGap:G4},{found.LogDensityGapLimit:G4},{found.RowRHat:G4},{found.ExpectedRHat:G4},"
+        + $"{string.Join(' ', found.LogProbabilities.Select(v => $"{v:F1}"))},{found.RowRHat:G4},{found.ExpectedRHat:G4},"
         + $"{found.SeparatedQuantity is not null},{found.ChainsSettled},{order},{fit.Divergences}";
     Console.Error.WriteLine(lines[index]);
 });
 var output = Console.Out;
-output.WriteLine("case,fit,parameters,passed,rhat,name,right,gap,gapLimit,rowRhat,expectedRhat,separate,settled,suggestsOrder,divergences");
+output.WriteLine("case,fit,parameters,passed,rhat,name,right,logProbabilities,rowRhat,expectedRhat,separate,settled,suggestsOrder,divergences");
 Array.ForEach(lines, output.WriteLine);
 
 internal sealed record TestCase(string Name, int Fits, Func<int, (Model Model, Func<Posterior, ChainDisagreement> Right, Func<Philox, double[][]>? Starts)> Build);

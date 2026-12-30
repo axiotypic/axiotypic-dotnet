@@ -7,17 +7,15 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>The kind of disagreement between the chains of a fit, with the measures and limits that decided it.</summary>
 /// <remarks>
-/// The name is <see cref="ChainDisagreement.None"/> if <see cref="RHat"/> is at most <see cref="MaxRHat"/>. Otherwise it
-/// depends on the gap between the chains and on the rows:
+/// The name is <see cref="ChainDisagreement.None"/> if <see cref="RHat"/> is at most <see cref="MaxRHat"/>. Any other name
+/// except <see cref="ChainDisagreement.Unknown"/> needs a <see cref="SeparatedQuantity"/>, which shows that the chains stayed
+/// apart, and <see cref="LogProbabilities"/>. Then the first of these that applies is the name:
 /// <list type="bullet">
-/// <item><see cref="ChainDisagreement.RowsAgree"/> if <see cref="LogDensityGap"/> is at most 10, <see cref="RowRHat"/> is
-/// below <see cref="MaxRowRHat"/>, and some quantity splits the chains into two groups whose draws do not overlap.</item>
-/// <item><see cref="ChainDisagreement.RowsDiffer"/> if the gap is at most 10, <see cref="RowRHat"/> is at least
-/// <see cref="MaxRowRHat"/>, and <see cref="ChainsSettled"/> is true.</item>
-/// <item><see cref="ChainDisagreement.Stuck"/> if the gap is above <see cref="LogDensityGapLimit"/>, <see cref="RowRHat"/> is
-/// at least <see cref="MaxRowRHat"/>, and the chain with the lowest log density also fits the rows worse than the chain with
-/// the highest. Without rows, the gap decides alone.</item>
-/// <item><see cref="ChainDisagreement.Unknown"/> if none of these applies, or if the measures conflict.</item>
+/// <item><see cref="ChainDisagreement.Stuck"/> if one of <see cref="LogProbabilities"/> is below
+/// <see cref="MinLogProbability"/>.</item>
+/// <item><see cref="ChainDisagreement.RowsAgree"/> if <see cref="RowRHat"/> is below <see cref="MaxRowRHat"/>.</item>
+/// <item><see cref="ChainDisagreement.RowsDiffer"/> if <see cref="RowRHat"/> is not below <see cref="MaxRowRHat"/> and
+/// <see cref="ChainsSettled"/> is true.</item>
 /// </list>
 /// The limits come from trials and are not exact. Judge a value near a limit for yourself.
 /// </remarks>
@@ -29,20 +27,28 @@ public sealed class ChainComparison : IContentSource
     /// <summary>The R-hat below which the chains agree about the rows, or about their expected values.</summary>
     public const double MaxRowRHat = 1.05;
 
+    /// <summary>
+    /// The R-hat between the two halves of a chain below which it counts as settled, if another chain does not. The limit is
+    /// <see cref="MaxRHat"/> if all chains are below that.
+    /// </summary>
+    public const double MaxSettledRHat = 1.05;
+
+    /// <summary>
+    /// The log probability below which a region counts as far less probable than the most probable one. It is the logarithm of
+    /// 1/10,000.
+    /// </summary>
+    public const double MinLogProbability = -9.210340371976182;
+
     private const string LongerFirst = "Run longer first, because chains that move slowly can stay apart for a while. ";
 
     private const string OnlyIfKnown =
         "The regions may describe the same model with the names of its parts swapped, or with signs flipped. Put the parts in " +
         "order or fix a sign only if you know that this does not change what the model means.";
 
-    // If two regions are equally wide, a gap of 10 gives one about 1/22,000 of the probability of the other.
-    private const double LeastGap = 10;
-    private const double DeviationsInGap = 5;
-
     private readonly bool _moved;
 
     internal ChainComparison(double rHat, ElementDraws? quantity, ElementDraws? separatedQuantity, bool settled,
-        double[] logDensities, double largestDeviation, double[] logLikelihoods, RowComparison[] rows, bool moved = true)
+        double[] logDensities, double[] logProbabilities, double[] logLikelihoods, RowComparison[] rows, bool moved = true)
     {
         _moved = moved;
         RHat = rHat;
@@ -50,8 +56,7 @@ public sealed class ChainComparison : IContentSource
         SeparatedQuantity = separatedQuantity;
         ChainsSettled = settled;
         LogDensities = logDensities.AsReadOnly();
-        LogDensityGap = logDensities.Max() - logDensities.Min();
-        LogDensityGapLimit = Math.Max(LeastGap, DeviationsInGap * largestDeviation);
+        LogProbabilities = logProbabilities.AsReadOnly();
         LogLikelihoods = logLikelihoods.AsReadOnly();
         Rows = rows.AsReadOnly();
         RowRHat = rows.Length == 0 ? null : rows.Max(row => row.RHat);
@@ -70,34 +75,41 @@ public sealed class ChainComparison : IContentSource
     public ElementDraws? Quantity { get; }
 
     /// <summary>
-    /// Gets the quantity with the largest R-hat among those that split the chains into two groups whose draws do not overlap,
-    /// or null if there is none.
+    /// Gets the quantity with the largest R-hat among those that show that the chains stayed apart, or null if there is none.
     /// </summary>
+    /// <remarks>
+    /// Such a quantity splits the settled chains into two groups whose draws do not overlap. The chains are settled if the R-hat
+    /// between the two halves of each is below <see cref="MaxRHat"/>. Up to a quarter of the chains can be left out, and the
+    /// others must then be below <see cref="MaxSettledRHat"/>. Otherwise the chains may only be moving slowly.
+    /// </remarks>
     public ElementDraws? SeparatedQuantity { get; }
 
-    /// <summary>Gets whether each chain looks settled on its own, for the row that the chains disagree about most.</summary>
-    /// <remarks>
-    /// The log likelihood of that row must have an R-hat below 1.05 within each chain, and a bulk effective sample size above a
-    /// tenth of its draws. The value is false if the model has no rows.
-    /// </remarks>
+    /// <summary>
+    /// Gets whether the chains are settled, all or at least three quarters of them, for the log likelihood of the row that they
+    /// disagree about most. The value is false if the model has no rows.
+    /// </summary>
     public bool ChainsSettled { get; }
 
     /// <summary>Gets the mean log density of each chain.</summary>
+    /// <remarks>
+    /// A higher value does not show that a chain is right. A narrow region can have a high density and hold little
+    /// probability. <see cref="LogProbabilities"/> also counts how wide each region is.
+    /// </remarks>
     public IReadOnlyList<double> LogDensities { get; }
 
-    /// <summary>Gets the difference between the highest and lowest of <see cref="LogDensities"/>.</summary>
-    /// <remarks>
-    /// It does not show which chain is right. A narrow region can have a high density and hold little probability. The
-    /// group effects of a hierarchy have such a region where their standard deviation is close to zero.
-    /// </remarks>
-    public double LogDensityGap { get; }
-
     /// <summary>
-    /// Gets the gap above which a chain can count as stuck. It is 10, or five times the largest standard deviation of the
-    /// log density within a chain if that is larger.
+    /// Gets the estimated log probability of the region that each chain explored, relative to the most probable of these
+    /// regions. The value is NaN for a chain that was left out for <see cref="SeparatedQuantity"/>. The list is empty if there is
+    /// no such quantity or no estimate.
     /// </summary>
-    /// <remarks>A gap between 10 and this limit is too large for two similar answers and too small to call a chain stuck.</remarks>
-    public double LogDensityGapLimit { get; }
+    /// <remarks>
+    /// The most probable region has the value 0. A value of -2.3 means about a tenth of its probability. The estimate treats
+    /// each region as a normal distribution: it adds half the log determinant of the covariance of the draws to their mean log
+    /// density. It is rough if a region has another shape. It needs at least twice as many draws
+    /// in each chain as the model has parameters. Chains in the same region have similar values, not equal ones, so do not add
+    /// the values of several chains.
+    /// </remarks>
+    public IReadOnlyList<double> LogProbabilities { get; }
 
     /// <summary>Gets the mean log likelihood of all observed rows together for each chain, or an empty list if there are no rows to compare.</summary>
     public IReadOnlyList<double> LogLikelihoods { get; }
@@ -132,17 +144,16 @@ public sealed class ChainComparison : IContentSource
             LongerFirst + "The model does not give an expected value for every row, so the chains may still disagree about new observations. " +
             OnlyIfKnown,
         ChainDisagreement.Stuck =>
-            "Start the chains from better points, or use a prior that rules the region out. Do not assume that the chain with " +
-            "the highest log density is right.",
+            "Start the chains from better points, or use a prior that rules the region out. The estimate compares only the regions " +
+            "that these chains found, so the most probable of them can still be wrong.",
         ChainDisagreement.RowsDiffer =>
-            "Report each answer, or add what the model leaves out. These measures do not show how probable each region is. In a " +
-            "model with many parameters, one region can still be far less probable than another. The number of chains in a " +
-            "region does not measure its probability.",
+            "Report each answer, or add what the model leaves out. LogProbabilities gives a rough estimate of how probable each " +
+            "region is. The number of chains in a region does not measure its probability.",
         _ when !_moved => "The chains never moved. Check the starting points, the step size and the warnings from CheckSampling.",
         _ when double.IsNaN(RHat) => "Run at least two chains, and preferably four, with at least four draws each.",
-        _ when LogDensityGap > LeastGap =>
-            "Check the warnings from CheckSampling first. Chains that move slowly are a common cause. One region may also be far " +
-            "less probable than another. Compare LogDensities and LogLikelihoods before you report separate answers.",
+        _ when SeparatedQuantity is not null && LogProbabilities.Count == 0 =>
+            "The chains stayed apart, but they have too few draws to estimate how probable each region is. Keep at least twice as " +
+            "many draws in each chain as the model has parameters.",
         _ => "Check the warnings from CheckSampling first. Chains that move slowly are a common cause. A longer run, or another " +
             "form of the model, can help.",
     };
@@ -179,42 +190,26 @@ public sealed class ChainComparison : IContentSource
             return ChainDisagreement.None;
         }
 
-        // Regions with the same meaning have the same log density, and two fair answers have a similar one. So a large gap
-        // rules out both, even if it is too small to show that a chain is stuck.
-        if (LogDensityGap > LeastGap)
+        if (SeparatedQuantity is null || LogProbabilities.Count == 0)
         {
-            return LogDensityGap > LogDensityGapLimit && !(RowRHat < MaxRowRHat) && LowestChainFitsRowsWorse()
-                ? ChainDisagreement.Stuck : ChainDisagreement.Unknown;
+            return ChainDisagreement.Unknown;
         }
 
-        return RowRHat < MaxRowRHat && SeparatedQuantity is not null ? ChainDisagreement.RowsAgree
-            : RowRHat >= MaxRowRHat && ChainsSettled ? ChainDisagreement.RowsDiffer
+        // This comes first, because an improbable region is no fair answer, however well it fits the rows.
+        return LowestLogProbability() < MinLogProbability ? ChainDisagreement.Stuck
+            : RowRHat < MaxRowRHat ? ChainDisagreement.RowsAgree
+            : RowRHat is not null && ChainsSettled ? ChainDisagreement.RowsDiffer
             : ChainDisagreement.Unknown;
     }
 
-    private bool LowestChainFitsRowsWorse()
-    {
-        if (LogLikelihoods.Count == 0)
-        {
-            return true;
-        }
-
-        var (lowest, highest) = (0, 0);
-        for (var chain = 1; chain < LogDensities.Count; chain++)
-        {
-            lowest = LogDensities[chain] < LogDensities[lowest] ? chain : lowest;
-            highest = LogDensities[chain] > LogDensities[highest] ? chain : highest;
-        }
-
-        return LogLikelihoods[lowest] < LogLikelihoods[highest];
-    }
+    private double LowestLogProbability() => LogProbabilities.Where(value => !double.IsNaN(value)).Min();
 
     private string DescribeResult() => Disagreement switch
     {
         ChainDisagreement.None => "The chains agree well enough that there is no disagreement to explain.",
         ChainDisagreement.RowsAgree => "The chains stayed apart, and they fit the observed rows equally well.",
-        ChainDisagreement.Stuck => "At least one chain stayed in a region that fits far worse.",
-        ChainDisagreement.RowsDiffer => "Each chain settled, but the regions explain the observed rows differently.",
+        ChainDisagreement.Stuck => "At least one chain stayed in a region that is far less probable than another.",
+        ChainDisagreement.RowsDiffer => "The chains stayed apart, and their regions explain the observed rows differently.",
         _ when !_moved => "Every draw is the same, so there is nothing to compare.",
         _ when double.IsNaN(RHat) => "The fit has too few chains or draws to compare.",
         _ => "The chains disagree, and these measures do not show why.",
@@ -222,8 +217,13 @@ public sealed class ChainComparison : IContentSource
 
     private RichText DescribeMeasures(ContentOptions options)
     {
-        var text = options.Text($"The largest R-hat is {RHat:F3} (limit {MaxRHat}), for ") + Quantity!.Name + options.Text(
-            $". The mean log density differs by {LogDensityGap:G3} between chains (limit {LogDensityGapLimit:G3}).");
+        var text = options.Text($"The largest R-hat is {RHat:F3} (limit {MaxRHat}), for ") + Quantity!.Name + ".";
+        if (LogProbabilities.Count > 0)
+        {
+            text += options.Text(
+                $" The lowest log probability of a region is {LowestLogProbability():F1}, relative to the most probable (limit {MinLogProbability:F1}).");
+        }
+
         if (RowRHat is not { } rowRHat)
         {
             return text + " The model has no observed rows to compare.";

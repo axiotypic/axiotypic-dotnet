@@ -12,8 +12,8 @@ public enum ChainDisagreement
     Unknown,
     /// <summary>The chains fit every observed row equally well, but the draws of some do not overlap with the draws of others.</summary>
     RowsAgree,
-    /// <summary>At least one chain stayed in a region that fits far worse.</summary>
+    /// <summary>At least one chain stayed in a region that is far less probable than the region of another chain.</summary>
     Stuck,
-    /// <summary>Each chain settled, and the regions explain the observed rows differently.</summary>
+    /// <summary>The chains stayed apart, and their regions explain the observed rows differently.</summary>
     RowsDiffer,
 }

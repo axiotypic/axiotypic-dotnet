@@ -91,9 +91,8 @@ public sealed class CompareChainsTests
         var comparison = Compare(model, Sample(model, [10], [10], [10], [-10]));
 
         Assert.Equal(ChainDisagreement.Stuck, comparison.Disagreement);
-        Assert.Equal(10, comparison.LogDensityGapLimit);
-        Assert.True(comparison.LogDensityGap > 20);
-        Assert.Equal(comparison.LogDensities.Max() - comparison.LogDensities.Min(), comparison.LogDensityGap);
+        Assert.Equal(0, comparison.LogProbabilities.Max());
+        Assert.True(comparison.LogProbabilities[3] < -20);
         Assert.Equal(comparison.LogDensities.Min(), comparison.LogDensities[3]);
         Assert.Equal(comparison.LogLikelihoods.Min(), comparison.LogLikelihoods[3]);
         Assert.Contains("better points", comparison.Advice, StringComparison.Ordinal);
@@ -108,7 +107,7 @@ public sealed class CompareChainsTests
 
         Assert.Equal(ChainDisagreement.RowsDiffer, comparison.Disagreement);
         Assert.True(comparison.ChainsSettled);
-        Assert.True(comparison.LogDensityGap < comparison.LogDensityGapLimit);
+        Assert.All(comparison.LogProbabilities, value => Assert.InRange(value, ChainComparison.MinLogProbability, 0));
         Assert.True(comparison.RowRHat >= ChainComparison.MaxRowRHat);
         Assert.Contains("Report each answer", comparison.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("sign", comparison.Advice, StringComparison.Ordinal);
@@ -125,6 +124,7 @@ public sealed class CompareChainsTests
         Assert.True(fit.CheckSampling().Passed);
         Assert.Equal(ChainDisagreement.None, comparison.Disagreement);
         Assert.Null(comparison.SeparatedQuantity);
+        Assert.Empty(comparison.LogProbabilities);
         Assert.True(comparison.ChainsSettled);
         Assert.Contains("missed another answer", comparison.Advice, StringComparison.Ordinal);
     }
@@ -132,7 +132,7 @@ public sealed class CompareChainsTests
     [Theory]
     [InlineData(0, ChainDisagreement.Unknown)]
     [InlineData(-30, ChainDisagreement.Stuck)]
-    public void WithoutRowsTheLogDensityDecidesAlone(double height, ChainDisagreement expected)
+    public void WithoutRowsOnlyTheProbabilityOfARegionGivesAReason(double height, ChainDisagreement expected)
     {
         var model = new Model();
         var x = model.Parameter("x", new Normal(0, 1000));
@@ -144,7 +144,7 @@ public sealed class CompareChainsTests
         Assert.Empty(comparison.LogLikelihoods);
         Assert.Null(comparison.RowRHat);
         Assert.Null(comparison.ExpectedRHat);
-        Assert.Equal(-height, comparison.LogDensityGap, 0.5);
+        Assert.Equal(height, comparison.LogProbabilities.Min(), 0.5);
         Assert.Contains("no observed rows", comparison.ToString(), StringComparison.Ordinal);
     }
 
@@ -203,38 +203,120 @@ public sealed class CompareChainsTests
     }
 
     [Theory]
-    [InlineData(1.1, 50, 1.5, true, true, -9, ChainDisagreement.None)]
-    [InlineData(1.6, 10, 1.049, true, true, -9, ChainDisagreement.RowsAgree)]
-    [InlineData(1.6, 50, 1.049, true, true, -9, ChainDisagreement.Unknown)]
-    [InlineData(1.6, 0, 1.049, false, true, -9, ChainDisagreement.Unknown)]
-    [InlineData(1.6, 50, 1.05, true, true, -9, ChainDisagreement.Stuck)]
-    [InlineData(1.6, 10, 1.05, true, true, -9, ChainDisagreement.RowsDiffer)]
-    [InlineData(1.6, 10, 1.05, true, false, -9, ChainDisagreement.Unknown)]
-    [InlineData(1.6, 50, 1.05, true, false, 9, ChainDisagreement.Unknown)]
-    [InlineData(double.PositiveInfinity, 50, double.PositiveInfinity, true, false, -9, ChainDisagreement.Stuck)]
-    [InlineData(double.NaN, 50, 1.5, true, true, -9, ChainDisagreement.Unknown)]
-    public void TheMeasuresDecideTheName(double rHat, double gap, double rowRHat, bool separate, bool settled, double fitOfLowest,
-        ChainDisagreement expected)
+    [InlineData(1.1, -50, 1.5, true, true, ChainDisagreement.None)]
+    [InlineData(1.6, -9.2, 1.049, true, true, ChainDisagreement.RowsAgree)]
+    [InlineData(1.6, -9.2, 1.049, true, false, ChainDisagreement.RowsAgree)]
+    [InlineData(1.6, -9.3, 1.049, true, true, ChainDisagreement.Stuck)]
+    [InlineData(1.6, 0, 1.049, false, true, ChainDisagreement.Unknown)]
+    [InlineData(1.6, -9.2, 1.05, true, true, ChainDisagreement.RowsDiffer)]
+    [InlineData(1.6, -9.2, 1.05, true, false, ChainDisagreement.Unknown)]
+    [InlineData(1.6, -9.3, 1.05, true, false, ChainDisagreement.Stuck)]
+    [InlineData(1.6, -50, 1.5, false, true, ChainDisagreement.Unknown)]
+    [InlineData(double.PositiveInfinity, -50, double.PositiveInfinity, true, false, ChainDisagreement.Stuck)]
+    [InlineData(double.NaN, -50, 1.5, true, true, ChainDisagreement.Unknown)]
+    public void TheMeasuresDecideTheName(double rHat, double lowest, double rowRHat, bool separate, bool settled, ChainDisagreement expected)
     {
         var quantity = Sample(TwoPeaks(1), [0], [0]).Quantities[0];
-        var comparison = new ChainComparison(rHat, quantity, separate ? quantity : null, settled, [0, -gap, -gap / 2], 1,
-            [0, fitOfLowest, 3], [new("y", rowRHat, 0, 1, 0)]);
+        var comparison = new ChainComparison(rHat, quantity, separate ? quantity : null, settled, [0, 1, 2], [0, lowest, lowest / 2],
+            [0, 1, 2], [new("y", rowRHat, 0, 1, 0)]);
 
         Assert.Equal(expected, comparison.Disagreement);
     }
 
-    [Theory]
-    [InlineData(1, 10, ChainDisagreement.Stuck)]
-    [InlineData(2, 10, ChainDisagreement.Stuck)]
-    [InlineData(8, 40, ChainDisagreement.Unknown)]
-    public void TheLimitForTheGapGrowsWithTheVariationWithinAChain(double deviation, double limit, ChainDisagreement expected)
+    [Fact]
+    public void AChainThatHasNotSettledHasNoProbability()
     {
         var quantity = Sample(TwoPeaks(1), [0], [0]).Quantities[0];
-        var comparison = new ChainComparison(1.6, quantity, quantity, true, [0, -30], deviation, [0, -9], [new("y", 1.5, 0, null, null)]);
+        var comparison = new ChainComparison(1.6, quantity, quantity, true, [0, 1, 2, 3], [0, double.NaN, -20, -1], [0, 1, 2, 3],
+            [new("y", 1.5, 0, 1, 0)]);
 
-        Assert.Equal(limit, comparison.LogDensityGapLimit);
+        Assert.Equal(ChainDisagreement.Stuck, comparison.Disagreement);
+        Assert.Contains("a region is -20.0", comparison.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, ChainDisagreement.Stuck)]
+    [InlineData(2, ChainDisagreement.Unknown)]
+    public void OneChainInFourCanMoveWithoutHidingTheOthers(int movers, ChainDisagreement expected)
+    {
+        // The region at -200 has odds of about exp(-30) against the one at 200. The third is very far away, and a chain that starts
+        // near 2000 climbs towards it in small steps during the whole run.
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 100_000));
+        var far = (x - 30_000) / 300;
+        model.AddLogDensity(LogAddExp(LogAddExp(-0.5 * (x - 200) * (x - 200), -30 - 0.5 * (x + 200) * (x + 200)), -60 - 0.5 * far * far));
+        var options = new NutsOptions(1546) { Warmup = 1, Draws = 2000, AdaptMass = false, MaxDepth = 4, InitialStepSize = 0.2 };
+        double[][] starts = [[200], [-200], movers > 1 ? [2500] : [200], [2000]];
+        var fit = NutsSampler.Sample(model.Compile(), options, starts, TestContext.Current.CancellationToken)
+            .ToPosterior(TestContext.Current.CancellationToken);
+        var comparison = Compare(model, fit);
+
         Assert.Equal(expected, comparison.Disagreement);
-        Assert.Equal(expected == ChainDisagreement.Unknown, comparison.Advice.Contains("far less probable", StringComparison.Ordinal));
+        Assert.Equal(movers == 1 ? [false, false, false, true] : [], comparison.LogProbabilities.Select(double.IsNaN));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    [InlineData(-6)]
+    public void TheProbabilityOfARegionCountsItsWidthAsWellAsItsHeight(double height)
+    {
+        // Two normal regions in units that differ by a factor of a million. Within each region x and y have a correlation of 0.9,
+        // and the region on the left is 50 times narrower in both directions. So its log probability is height - 2 ln 50.
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1000));
+        var y = model.Parameter("y", new Normal(0, 1e9));
+        model.AddLogDensity(LogAddExp(Region(20, 1), height + Region(-20, 0.02)));
+        var comparison = Compare(model, Sample(model, [20, 0], [20, 0], [-20, 0], [-20, 0]));
+
+        var expected = height - 2 * Math.Log(50);
+        Assert.Equal(Math.Min(expected, -expected), comparison.LogProbabilities.Min(), 0.7);
+        Assert.Equal(height, comparison.LogDensities[2] - comparison.LogDensities[0], 0.7);
+
+        Expr Region(double center, double width)
+        {
+            var across = (x - center) / width;
+            var along = y / (1e6 * width);
+            return -(across * across - 1.8 * across * along + along * along) / (2 * (1 - 0.81));
+        }
+    }
+
+    [Fact]
+    public void TooFewDrawsForTheNumberOfParametersGiveNoProbabilityAndNoReason()
+    {
+        var model = new Model();
+        model.Observe("y", new Normal(model.Parameter("mu", Peaks(0.5)), 2), [0.0]);
+        model.Parameter("others", new Normal(0, 1), new Dimension("other", 250));
+        var none = new double[250];
+        var comparison = Compare(model, Sample(model, [4, .. none], [4, .. none], [-4, .. none], [-4, .. none]));
+
+        Assert.NotNull(comparison.SeparatedQuantity);
+        Assert.Empty(comparison.LogProbabilities);
+        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+        Assert.Contains("at least twice as many draws", comparison.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("probability of a region", comparison.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChainsThatMoveSlowlyThroughOneRegionGetNoReason()
+    {
+        // Only the sum matters, so the model has one long ridge. These settings move along it too slowly for the chains to meet.
+        var model = new Model();
+        var a = model.Parameter("a", new Normal(0, 1000));
+        var b = model.Parameter("b", new Normal(0, 1000));
+        model.Observe("y", new Normal(a + b, 1), [0.3, -0.4, 0.1]);
+        var options = new NutsOptions(1546) { Warmup = 300, Draws = 500, AdaptMass = false, MaxDepth = 4, InitialStepSize = 0.1 };
+        var fit = NutsSampler.Sample(model.Compile(), options, [[900, -900], [300, -300], [-300, 300], [-900, 900]],
+            TestContext.Current.CancellationToken).ToPosterior(TestContext.Current.CancellationToken);
+        var comparison = Compare(model, fit);
+
+        // Every draw of the first chain is above every draw of the last, and the chains agree about the rows.
+        var draws = fit["a"].Draws().Chunk(fit.Draws).ToArray();
+        Assert.True(draws[0].Min() > draws[3].Max());
+        Assert.True(comparison.RowRHat < ChainComparison.MaxRowRHat);
+        Assert.Null(comparison.SeparatedQuantity);
+        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+        Assert.Contains("move slowly", comparison.Advice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -289,10 +371,10 @@ public sealed class CompareChainsTests
     }
 
     [Fact]
-    public void SmallDifferencesThatAddUpAcrossRowsRuleOutAgreement()
+    public void SmallDifferencesThatAddUpAcrossRowsMakeARegionImprobable()
     {
-        // Each row barely favors the upper peak. Together the 300 rows favor it by odds of about exp(96).
-        const int rows = 300;
+        // Each row barely favors the upper peak. Together the 200 rows favor it by odds of about exp(64).
+        const int rows = 200;
         var model = new Model();
         var x = model.Parameter("x", Peaks(0.125));
         var effects = model.Parameter("b", new Normal(0, 1), new Dimension("row", rows));
@@ -300,9 +382,11 @@ public sealed class CompareChainsTests
         var none = new double[rows];
         var comparison = Compare(model, Sample(model, [4, .. none], [4, .. none], [-4, .. none], [-4, .. none]));
 
+        // The effects integrate out exactly, so each row is normal with a variance of 2.
+        var odds = rows * (Math.Pow(2 + 0.16, 2) - Math.Pow(2 - 0.16, 2)) / 4;
         Assert.True(comparison.RowRHat < ChainComparison.MaxRowRHat);
-        Assert.True(comparison.LogDensityGap > comparison.LogDensityGapLimit);
-        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+        Assert.InRange(comparison.LogProbabilities.Min(), -odds - 10, -odds + 10);
+        Assert.Equal(ChainDisagreement.Stuck, comparison.Disagreement);
         Assert.DoesNotContain("sign", comparison.Advice, StringComparison.Ordinal);
     }
 
@@ -340,14 +424,14 @@ public sealed class CompareChainsTests
     public void TheTextGivesTheMeasuresAndTheirLimits()
     {
         var quantity = Sample(TwoPeaks(1), [0], [0]).Quantities[0];
-        var comparison = new ChainComparison(1.7341, quantity, quantity, true, [-3.5, -5.25], 0.8, [-1, -2], [new("y", 1.6204, 0, 1.7, 0)]);
+        var comparison = new ChainComparison(1.7341, quantity, quantity, true, [-3.5, -5.25], [0, -2.3], [-1, -2], [new("y", 1.6204, 0, 1.7, 0)]);
 
         Assert.Equal("""
-            Each chain settled, but the regions explain the observed rows differently.
+            The chains stayed apart, and their regions explain the observed rows differently.
 
-            The largest R-hat is 1.734 (limit 1.1), for mu. The mean log density differs by 1.75 between chains (limit 10). The largest R-hat for the log likelihood of a row is 1.620 (limit 1.05). The largest for the expected value of a row is 1.700 (limit 1.05).
+            The largest R-hat is 1.734 (limit 1.1), for mu. The lowest log probability of a region is -2.3, relative to the most probable (limit -9.2). The largest R-hat for the log likelihood of a row is 1.620 (limit 1.05). The largest for the expected value of a row is 1.700 (limit 1.05).
 
-            Report each answer, or add what the model leaves out. These measures do not show how probable each region is. In a model with many parameters, one region can still be far less probable than another. The number of chains in a region does not measure its probability.
+            Report each answer, or add what the model leaves out. LogProbabilities gives a rough estimate of how probable each region is. The number of chains in a region does not measure its probability.
 
             """.ReplaceLineEndings("\n"), comparison.ToString());
         var german = TextContentWriter.Render(comparison, new() { FormatProvider = CultureInfo.GetCultureInfo("de-DE") });

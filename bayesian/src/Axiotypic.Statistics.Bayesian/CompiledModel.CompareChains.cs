@@ -3,14 +3,14 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class CompiledModel
 {
-    // A chain looks settled if its two halves agree and its draws are not too alike.
-    private const double SettledRHat = 1.05;
-    private const double SettledShare = 0.1;
+    // With fewer draws, the covariance of a chain says little about how wide its region is.
+    private const int DrawsPerCoordinate = 2;
 
     /// <inheritdoc cref="Model.CompareChains"/>
     public ChainComparison CompareChains(Posterior source, CancellationToken cancellationToken = default)
@@ -26,24 +26,25 @@ public sealed partial class CompiledModel
         CheckDensity(source);
         var inputs = Bind(source, cancellationToken);
         var means = new double[source.Chains];
-        var deviation = 0.0;
         for (var chain = 0; chain < means.Length; chain++)
         {
-            (means[chain], var spread) = DescribeLogDensity(source.Statistics(chain));
-            deviation = Math.Max(deviation, spread);
+            foreach (var record in source.Statistics(chain))
+            {
+                means[chain] += record.LogDensity / source.Draws;
+            }
         }
 
         // R-hat needs four draws. One chain can only disagree with itself.
         if (source.Chains < 2 || source.Draws < 4)
         {
-            return new(double.NaN, null, null, false, means, deviation, [], []);
+            return new(double.NaN, null, null, false, means, [], [], []);
         }
 
         var workspace = new RankWorkspace(source.Chains, source.Draws);
-        var (rHat, quantity, separated) = CompareQuantities(source, workspace, cancellationToken);
+        var (rHat, quantity, separated, chains) = CompareQuantities(source, workspace, cancellationToken);
         if (quantity is null)
         {
-            return new(double.NaN, null, null, false, means, deviation, [], [], moved: false);
+            return new(double.NaN, null, null, false, means, [], [], [], moved: false);
         }
 
         var totals = new double[_observations.Length == 0 ? 0 : source.Chains];
@@ -58,29 +59,104 @@ public sealed partial class CompiledModel
             }
         }
 
-        return new(rHat, quantity, separated, settled, means, deviation, totals, rows);
+        var logProbabilities = separated is null ? [] : EstimateLogProbabilities(source, inputs, means, chains, cancellationToken);
+        return new(rHat, quantity, separated, settled, means, logProbabilities, totals, rows);
     }
 
-    private static (double Mean, double Deviation) DescribeLogDensity(ReadOnlySpan<NutsDrawDiagnostics> records)
+    /// <summary>
+    /// Estimates the log probability of the region of each settled chain, relative to the largest. The log probability of a region is the
+    /// mean log density in it plus its entropy. The entropy of a normal distribution is half the log determinant of its covariance
+    /// plus a constant, which cancels. The list is empty if a chain has too few draws, or if its draws do not vary in every direction.
+    /// </summary>
+    private double[] EstimateLogProbabilities(Posterior source, VariableDraws[] inputs, double[] logDensities, bool[] settled,
+        CancellationToken token)
     {
-        var (mean, squares) = (0.0, 0.0);
-        for (var i = 0; i < records.Length; i++)
+        var (draws, order) = (source.Draws, CoordinateCount);
+        if (draws < DrawsPerCoordinate * (long)order)
         {
-            var distance = records[i].LogDensity - mean;
-            mean += distance / (i + 1);
-            squares += distance * (records[i].LogDensity - mean);
+            return [];
         }
 
-        return (mean, records.Length < 2 ? 0 : Math.Sqrt(squares / (records.Length - 1)));
+        var values = new double[checked(draws * order)];
+        var products = new double[checked(order * order)];
+        var (mean, scale) = (new double[order], new double[order]);
+        var result = new double[logDensities.Length];
+        for (var chain = 0; chain < result.Length; chain++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!settled[chain])
+            {
+                result[chain] = double.NaN;
+                continue;
+            }
+
+            for (var draw = 0; draw < draws; draw++)
+            {
+                RestorePosition(inputs, values.AsSpan(draw * order, order), chain, draw);
+            }
+
+            if (EstimateLogVolume(values, mean, scale, products) is not { } logVolume)
+            {
+                return [];
+            }
+
+            result[chain] = logDensities[chain] + logVolume;
+        }
+
+        PinnedPrimitives.Subtract(result, result.Where(value => !double.IsNaN(value)).Max(), result);
+        return result;
+    }
+
+    // Half the log determinant of the covariance, up to a constant. A scale for each column keeps very different units apart.
+    private static double? EstimateLogVolume(double[] values, double[] mean, double[] scale, double[] products)
+    {
+        var order = mean.Length;
+        Array.Clear(mean);
+        Array.Clear(scale);
+        for (var start = 0; start < values.Length; start += order)
+        {
+            PinnedPrimitives.Add(mean, values.AsSpan(start, order), mean);
+        }
+
+        PinnedPrimitives.Divide(mean, values.Length / order, mean);
+        for (var start = 0; start < values.Length; start += order)
+        {
+            var row = values.AsSpan(start, order);
+            PinnedPrimitives.Subtract(row, mean, row);
+            PinnedPrimitives.MultiplyAdd(row, row, scale, scale);
+        }
+
+        PinnedPrimitives.Sqrt(scale, scale);
+        if (scale.AsSpan().ContainsAnyExceptInRange(double.Epsilon, double.MaxValue))
+        {
+            return null;
+        }
+
+        for (var start = 0; start < values.Length; start += order)
+        {
+            var row = values.AsSpan(start, order);
+            PinnedPrimitives.Divide(row, scale, row);
+        }
+
+        var destination = new TensorSpan<double>(products, [order, order]);
+        Matrix.Gram(new ReadOnlyTensorSpan<double>(values, [values.Length / order, order]), destination);
+        if (!CholeskyFactorization.TryCreate<double>(destination, out var factor))
+        {
+            return null;
+        }
+
+        PinnedPrimitives.Log(scale, scale);
+        return factor.LogDeterminant() / 2 + PinnedPrimitives.Sum(scale);
     }
 
     // The quantity is null if no R-hat is defined, which means that every draw is the same.
-    private static (double RHat, ElementDraws? Quantity, ElementDraws? Separated) CompareQuantities(Posterior source,
+    private static (double RHat, ElementDraws? Quantity, ElementDraws? Separated, bool[] Settled) CompareQuantities(Posterior source,
         RankWorkspace workspace, CancellationToken token)
     {
         var values = new TensorSpan<double>(workspace.Values, [source.Chains, source.Draws]);
         var (rHat, separatedRHat) = (0.0, 0.0);
         ElementDraws? quantity = null, separated = null;
+        bool[] settled = [];
         foreach (var candidate in source.Quantities)
         {
             token.ThrowIfCancellationRequested();
@@ -93,31 +169,35 @@ public sealed partial class CompiledModel
                 (rHat, quantity) = (value, candidate);
             }
 
-            if (value > ChainComparison.MaxRHat && value > separatedRHat && Separates(workspace.Values, source.Draws))
+            if (value > ChainComparison.MaxRHat && value > separatedRHat && FindSeparateChains(workspace.Values, source.Draws) is { } chains)
             {
-                (separatedRHat, separated) = (value, candidate);
+                (separatedRHat, separated, settled) = (value, candidate, chains);
             }
         }
 
-        return (rHat, quantity, separated);
+        return (rHat, quantity, separated, settled);
     }
 
     private static double MeasureRHat(RankWorkspace workspace, Posterior source) => ChainDiagnostics.RankNormalizedRHat(
         new ReadOnlyTensorSpan<double>(workspace.Values, [source.Chains, source.Draws]), default, workspace);
 
-    /// <summary>Whether the chains form two groups, with every draw of one below every draw of the other.</summary>
-    private static bool Separates(ReadOnlySpan<double> values, int draws)
+    /// <summary>Whether the settled chains form two groups, with every draw of one below every draw of the other.</summary>
+    private static bool Separates(ReadOnlySpan<double> values, bool[] settled)
     {
-        var ranges = new (double Low, double High)[values.Length / draws];
-        for (var chain = 0; chain < ranges.Length; chain++)
+        var draws = values.Length / settled.Length;
+        List<(double Low, double High)> ranges = [];
+        for (var chain = 0; chain < settled.Length; chain++)
         {
-            var own = values.Slice(chain * draws, draws);
-            ranges[chain] = (TensorPrimitives.Min(own), TensorPrimitives.Max(own));
+            if (settled[chain])
+            {
+                var own = values.Slice(chain * draws, draws);
+                ranges.Add((TensorPrimitives.Min(own), TensorPrimitives.Max(own)));
+            }
         }
 
-        Array.Sort(ranges);
+        ranges.Sort();
         var highest = ranges[0].High;
-        foreach (var (low, high) in ranges.AsSpan(1))
+        foreach (var (low, high) in ranges)
         {
             if (low > highest)
             {
@@ -130,20 +210,41 @@ public sealed partial class CompiledModel
         return false;
     }
 
-    private static bool EachChainSettled(ReadOnlySpan<double> values, int draws)
+    /// <summary>
+    /// Finds settled chains that form two groups, or returns null. It tries all chains first. If they do not form two groups, it
+    /// leaves out up to a quarter of them, because one chain that moves to another region late in a run says nothing about the
+    /// others. That needs a stricter limit: where all chains are slow, some of them look settled by chance.
+    /// </summary>
+    private static bool[]? FindSeparateChains(ReadOnlySpan<double> values, int draws)
     {
-        for (var start = 0; start < values.Length; start += draws)
+        var halves = CompareHalves(values, draws);
+        var all = Array.ConvertAll(halves, _ => true);
+        if (Array.TrueForAll(halves, rHat => rHat < ChainComparison.MaxRHat) && Separates(values, all))
         {
-            var own = ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(values.Slice(start, draws), [1, draws]));
-
-            // Test for success, so that a chain that does not move is not settled.
-            if (!(own.RankNormalizedRHat < SettledRHat && own.BulkEffectiveSampleSize > SettledShare * draws))
-            {
-                return false;
-            }
+            return all;
         }
 
-        return true;
+        var most = Array.ConvertAll(halves, rHat => rHat < ChainComparison.MaxSettledRHat);
+        return 4 * most.Count(settled => settled) >= 3 * most.Length && Separates(values, most) ? most : null;
+    }
+
+    private static bool AreSettled(ReadOnlySpan<double> values, int draws)
+    {
+        var halves = CompareHalves(values, draws);
+        return Array.TrueForAll(halves, rHat => rHat < ChainComparison.MaxRHat)
+            || 4 * halves.Count(rHat => rHat < ChainComparison.MaxSettledRHat) >= 3 * halves.Length;
+    }
+
+    // The R-hat between the two halves of each chain. It is undefined for a chain that does not move, which fails every limit.
+    private static double[] CompareHalves(ReadOnlySpan<double> values, int draws)
+    {
+        var result = new double[values.Length / draws];
+        for (var chain = 0; chain < result.Length; chain++)
+        {
+            result[chain] = ChainDiagnostics.RankNormalizedRHat(new ReadOnlyTensorSpan<double>(values.Slice(chain * draws, draws), [1, draws]));
+        }
+
+        return result;
     }
 
     private (RowComparison Rows, bool Settled) CompareRows(Posterior source, VariableDraws[] inputs, ObservedFactor observed,
@@ -166,7 +267,7 @@ public sealed partial class CompiledModel
         var values = EvaluateRows(source, inputs, observed, totals, token);
         var (rHat, row) = FindLargest(values, workspace, source, token);
         CopyElement(values, row, workspace);
-        return (rHat, row, EachChainSettled(workspace.Values, source.Draws));
+        return (rHat, row, AreSettled(workspace.Values, source.Draws));
     }
 
     /// <summary>Evaluates the log likelihood of each row at each draw, and adds the mean of each chain to its total.</summary>
