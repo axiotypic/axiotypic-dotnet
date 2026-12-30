@@ -485,6 +485,8 @@ documents. Saving any of these pipelines records its own word list, any fitted s
 The scoring, seed and tie rules match sparse regression. Use `WeightUse.ScoreOnly` for scoring weights.
 The word counter counts documents once each, so a request for fitting weights fails before any fit.
 
+For a binary classifier on documents, [choose the plan and its threshold together](#choose-and-test-a-decision-threshold).
+
 ### Score the same predictions several ways
 
 Pass [`ValidationScores`](../learning/src/Axiotypic.MachineLearning/README.md#score-the-same-predictions-several-ways)
@@ -1037,6 +1039,14 @@ The separate call to `SelectThreshold` refits the winner on all development rows
 and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
 `selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
 use the chosen rule. The probability model itself keeps the plan's original rule.
+
+Both calls also take
+[original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
+with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
+scales from its own training documents. The outer report keeps no fitted models. To see the words behind outer fold
+`i`, pass the documents and labels of its training rows to `SelectThreshold` with the same plans, search and inner
+split. Set `FitOptions.Seed` to `report.Selections[i].Seed`. The result has the same rule and the same fitted pipeline
+as that fold.
 
 ## Extending the first pipeline
 
