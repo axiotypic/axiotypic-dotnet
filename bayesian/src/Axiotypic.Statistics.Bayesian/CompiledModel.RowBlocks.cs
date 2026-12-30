@@ -278,7 +278,7 @@ public sealed partial class CompiledModel
                     Step.ForwardRows(step.Node, first, left, right, output);
                     if (step.AllowsLogOfZero)
                     {
-                        Step.RefuseOverflow(step.Node, left, right, output);
+                        Step.RefuseOverflow(step.Node, left, right, output, default);
                     }
 
                     if (!IsAccepted(output, step.AllowsLogOfZero))

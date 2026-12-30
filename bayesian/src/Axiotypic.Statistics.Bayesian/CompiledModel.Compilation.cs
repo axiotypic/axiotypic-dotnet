@@ -107,33 +107,24 @@ public sealed partial class CompiledModel
     // Finds the nodes that can be minus infinity, the log of zero, without rejecting the position. Every use of such a
     // node ends in a log-sum, which gives it no weight and so a derivative of exactly zero. The operations are the ones
     // whose reverse pass keeps that zero. The order lists every operand before the nodes that use it.
-    // Also finds the inputs, which are all the nodes that a log-sum depends on, whatever else uses them. A log-sum
-    // ignores minus infinity, so an overflow in any of them could go unseen.
-    private static (HashSet<Expr> Allowed, HashSet<Expr> Inputs) LogsOfZero(List<Expr> order, Expr[] roots)
+    private static HashSet<Expr> LogsOfZero(List<Expr> order, Expr[] roots)
     {
         var allowed = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        var inputs = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        if (!order.Exists(node => node.Operation is Operation.LogSumExp or Operation.LogAddExp))
+        if (!order.Exists(ElementDependencies.IsLogSum))
         {
-            return (allowed, inputs);
+            return allowed;
         }
 
         var refused = new HashSet<Expr>(roots, ReferenceEqualityComparer.Instance);
         for (var i = order.Count - 1; i >= 0; i--)
         {
             var node = order[i];
-            var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
+            var isLogSum = ElementDependencies.IsLogSum(node);
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather
                 or Operation.Concat;
             if (!refused.Contains(node) && (isLogSum || passesOn || GivesLogOfZero(node)))
             {
                 allowed.Add(node);
-            }
-
-            ReadOnlySpan<Expr?> operands = [node.Left, node.Right];
-            if (isLogSum || inputs.Contains(node))
-            {
-                AddTo(inputs, operands);
             }
 
             if (isLogSum || (passesOn && allowed.Contains(node)))
@@ -142,21 +133,16 @@ public sealed partial class CompiledModel
                 continue;
             }
 
-            AddTo(refused, operands);
-        }
-
-        return (allowed, inputs);
-
-        static void AddTo(HashSet<Expr> nodes, ReadOnlySpan<Expr?> operands)
-        {
-            foreach (var operand in operands)
+            foreach (var operand in (ReadOnlySpan<Expr?>)[node.Left, node.Right])
             {
                 if (operand is not null)
                 {
-                    nodes.Add(operand);
+                    refused.Add(operand);
                 }
             }
         }
+
+        return allowed;
     }
 
     // Whether finite operands can give minus infinity as the log of a probability of zero, and not from an overflow.
@@ -179,9 +165,10 @@ public sealed partial class CompiledModel
         // Only nodes that depend on a parameter need derivatives in the reverse pass.
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        var (zeros, inputs) = LogsOfZero(order, roots);
-        // The density rejects any other infinity, so there only the steps that can keep one need the check.
-        var checkedForOverflow = useBlocks ? zeros : inputs;
+        var zeros = LogsOfZero(order, roots);
+        // A log-sum ignores minus infinity, so an overflow in anything that it depends on could go unseen. The density
+        // rejects any other infinity, so there only the steps that can keep one need the check.
+        var inputs = useBlocks ? [] : ElementDependencies.LogSumInputs(order, roots);
         var steps = new List<Step>();
         size = 0;
         connected = 0;
@@ -224,7 +211,7 @@ public sealed partial class CompiledModel
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
                 node.Weights?.WorkspaceLength ?? 0));
             steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
-                zeros.Contains(node), checkedForOverflow.Contains(node)));
+                zeros.Contains(node), inputs.GetValueOrDefault(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)

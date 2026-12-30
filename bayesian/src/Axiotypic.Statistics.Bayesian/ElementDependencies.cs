@@ -14,7 +14,9 @@ internal static class ElementDependencies
     internal const int None = -1;
     internal const int Several = -2;
 
-    private enum Reading { Element, Whole, Lookup, Product, Part }
+    private enum Reading { Element, Whole, Lookup, Product, Part, Earlier }
+
+    internal static bool IsLogSum(Expr node) => node.Operation is Operation.LogSumExp or Operation.LogAddExp;
 
     /// <summary>Returns the element of a parameter that each element of each node depends on.</summary>
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
@@ -93,6 +95,15 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Earlier:
+                        var earlier = None;
+                        for (var i = 0; i < own.Length; i++)
+                        {
+                            earlier = Combine(earlier, read[i]);
+                            own[i] = Combine(own[i], earlier);
+                        }
+
+                        break;
                 }
             }
 
@@ -113,6 +124,51 @@ internal static class ElementDependencies
     internal static Dictionary<Expr, int[]> Users(List<Expr> order, Expr result, int[] groups)
     {
         var labels = new Dictionary<Expr, int[]>(ReferenceEqualityComparer.Instance) { [result] = groups };
+        AddUsers(order, labels, static (_, own) => own);
+        return labels;
+    }
+
+    /// <summary>Finds the elements that the results depend on through a log-sum.</summary>
+    /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
+    /// <param name="results">The nodes with the results.</param>
+    /// <returns>
+    /// Whether each element of a node reaches a result through a log-sum. A node without such an element is missing.
+    /// </returns>
+    internal static Dictionary<Expr, bool[]> LogSumInputs(List<Expr> order, Expr[] results)
+    {
+        const int Direct = 0;
+        const int LogSum = 1;
+        var inputs = new Dictionary<Expr, bool[]>(ReferenceEqualityComparer.Instance);
+        if (!order.Exists(IsLogSum))
+        {
+            return inputs;
+        }
+
+        var labels = new Dictionary<Expr, int[]>(ReferenceEqualityComparer.Instance);
+        foreach (var result in results)
+        {
+            labels.TryAdd(result, [.. Enumerable.Repeat(Direct, result.Length)]);
+        }
+
+        // An element of a log-sum that no result uses passes nothing on.
+        AddUsers(order, labels, static (node, own) =>
+            IsLogSum(node) ? Array.ConvertAll(own, label => label == None ? None : LogSum) : own);
+        foreach (var (node, own) in labels)
+        {
+            var isInput = Array.ConvertAll(own, label => label is LogSum or Several);
+            if (isInput.Contains(true))
+            {
+                inputs.Add(node, isInput);
+            }
+        }
+
+        return inputs;
+    }
+
+    // Adds the labels of the elements that each node with labels uses. The function gives the labels that a node passes to
+    // its operands.
+    private static void AddUsers(List<Expr> order, Dictionary<Expr, int[]> labels, Func<Expr, int[], int[]> pass)
+    {
         for (var n = order.Count - 1; n >= 0; n--)
         {
             var node = order[n];
@@ -121,6 +177,7 @@ internal static class ElementDependencies
                 continue;
             }
 
+            own = pass(node, own);
             foreach (var (operand, reading, start) in Operands(node))
             {
                 if (!labels.TryGetValue(operand, out var read))
@@ -174,11 +231,18 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Earlier:
+                        var later = None;
+                        for (var i = read.Length - 1; i >= 0; i--)
+                        {
+                            later = Combine(later, own[i]);
+                            read[i] = Combine(read[i], later);
+                        }
+
+                        break;
                 }
             }
         }
-
-        return labels;
     }
 
     private static int Combine(int first, int second) =>
@@ -213,8 +277,11 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                Operation.MultivariateNormal or Operation.SpectralWeights:
+            case Operation.CumulativeSum:
+                yield return (node.Left!, Reading.Earlier, 0);
+                yield break;
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.MultivariateNormal or
+                Operation.SpectralWeights:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {

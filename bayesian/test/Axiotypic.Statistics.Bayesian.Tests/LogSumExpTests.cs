@@ -20,6 +20,10 @@ public sealed class LogSumExpTests
 
     private static readonly JsonElement s_data = ReferenceFile.Load("log_sum_exp.json");
 
+    private static readonly BinomialResponse s_successes = Response.Binomial([0, 0, 3, 2], [0, 3, 3, 5]);
+    private static readonly PoissonResponse s_counts = Response.Poisson([0, 1, 3, 3]);
+    private static readonly CountRange[] s_ranges = [new(0, 0), new(0, 2), new(3, 3), new(3, 9)];
+
     // Each total depends on a step that overflows. The parameter is close to 1, so 1e308 times it fits in a double, and
     // twice that does not. The comments give the exact total. Without a check, each calculation gives another number.
     private static readonly Dictionary<string, Func<Expr, Expr>> s_overflows = new(StringComparer.Ordinal)
@@ -44,6 +48,13 @@ public sealed class LogSumExpTests
         ["normal tail"] = x => LogAddExp(1e-308 * LogPhi(-2e154 * x), 0), // About 0.13, and not 0
         ["logarithm"] = x => LogAddExp(-Log(10 * Large(x)), -711), // About -710.53, and not -711
         ["division by zero"] = x => LogAddExp(-1 / (0 * x), 0), // No value
+        // A log of zero in the same calculation does not excuse them.
+        ["log of zero divided by zero"] = x => LogAddExp(Log(0 * x) / (0 * x), 0),
+        ["logs of zero divided by one zero"] = x => LogAddExp(Log(0 * Concat(x, x)) / (0 * x), 0)[1],
+        ["log of zero divided by a row of zero"] = x => LogAddExp(Log(0 * x) / Concat(x, 0 * x), 0)[1],
+        ["log of zero divided by negative zero"] = x => LogAddExp(-Log(0 * x) / (-1 * (0 * x)), 0),
+        ["row beside an infinite rate"] = x =>
+            LogAddExp(new Gamma(1, Concat(-Log(0 * x), 1e300 * x)).LogDensities([1.0, 1e10]), 0)[1],
     };
 
     // Each total has an impossible term, so it is the other term, which is 0.
@@ -51,6 +62,7 @@ public sealed class LogSumExpTests
     {
         ["product"] = x => LogAddExp(2 * Log(0 * x), 0),
         ["quotient"] = x => LogAddExp(Log(0 * x) / 2, 0),
+        ["quotient beside a division by zero"] = x => LogAddExp(Log(0 * x) / Concat(x, 0 * x), 0)[0],
         ["matrix product"] = x => Sum(LogAddExp(Dot(Matrix(2, 1, 2, 3, 4), Concat(Log(0 * x), x)), 0)),
         ["one value for two rows"] = x => Sum(LogAddExp(Log(0 * x) * Expr.Constant([1, 2]), 0)),
         ["larger of two"] = x => LogAddExp(Max(Log(0 * x), 2 * Log(0 * x)), 0),
@@ -64,6 +76,40 @@ public sealed class LogSumExpTests
         ["subtracted"] = x => LogAddExp(5 - (-Log(0 * x)), 0),
     };
 
+    // The first value is 0 and the second is a total. They share a vector with an overflow that the total does not use.
+    private static readonly Dictionary<string, Func<Expr, (Expr Value, Expr Total)>> s_shared = new(StringComparer.Ordinal)
+    {
+        ["lookup"] = x => Share(Exp(Concat(800 * x, x)), rates => LogAddExp(-rates[1], 0)),
+        ["sum"] = x => Share(Concat(Large(x), x) + Concat(Large(x), x), rates => LogAddExp(-rates[1], 0)),
+        ["running total"] = x =>
+        {
+            var rates = Exp(Concat(x, 800 * x));
+            return (1 / (1 + rates[1]), LogAddExp(-CumulativeSum(rates)[0], 0));
+        },
+        ["row of a log-sum"] = x => Share(Exp(Concat(800 * x, x)), rates => LogAddExp(-rates, 0)[1]),
+    };
+
+    // Each distribution has an input that is not finite because of an overflow. Some rows have no trials or a count of zero.
+    private static readonly Dictionary<string, Func<Expr, Expr>> s_distributions = new(StringComparer.Ordinal)
+    {
+        ["binomial"] = input => new Binomial(input).LogProbabilities(s_successes),
+        ["binomial of a logarithm"] = input => new Binomial(Exp(input)).LogProbabilities(s_successes),
+        ["binomial of a logit"] = input => new Binomial(Logistic(input)).LogProbabilities(s_successes),
+        ["binomial of a probit"] = input => new Binomial(Phi(input)).LogProbabilities(s_successes),
+        ["binomial of probits"] = input => new Binomial(Phi(input * Expr.Constant([1, 1, 1, 1]))).LogProbabilities(s_successes),
+        ["beta-binomial"] = input => new BetaBinomial(input, 2).LogProbabilities(s_successes),
+        ["Dirichlet-multinomial"] = input => new DirichletMultinomial(1, input, 2).LogProbabilities(
+            Response.Multinomial([[0, 0, 0], [2, 0, 0], [0, 3, 0], [1, 0, 1]])),
+        ["Poisson"] = input => new Poisson(input).LogProbabilities(s_counts),
+        ["Poisson of a logarithm"] = input => new Poisson(Exp(input)).LogProbabilities(s_counts),
+        ["negative binomial"] = input => new NegativeBinomial(input, 2).LogProbabilities(s_counts),
+        ["negative binomial of a logarithm"] = input => new NegativeBinomial(Exp(input), 2).LogProbabilities(s_counts),
+        ["negative binomial precision"] = input => new NegativeBinomial(2, input).LogProbabilities(s_counts),
+        ["Poisson range"] = input => new Poisson(input).LogProbabilities(s_ranges),
+        ["Poisson range of a logarithm"] = input => new Poisson(Exp(input)).LogProbabilities(s_ranges),
+        ["negative binomial range"] = input => new NegativeBinomial(input, 2).LogProbabilities(s_ranges),
+    };
+
     public static TheoryData<string> Vectors => ReferenceFile.Names(s_data.GetProperty("vectors"));
     public static TheoryData<string> Pairs => ReferenceFile.Names(s_data.GetProperty("pairs"));
     public static TheoryData<string> Ties => ReferenceFile.Names(s_data.GetProperty("ties"));
@@ -71,6 +117,8 @@ public sealed class LogSumExpTests
     public static TheoryData<string> Spreads => ReferenceFile.Names(s_data.GetProperty("spreads"));
     public static TheoryData<string> Overflows => [.. s_overflows.Keys];
     public static TheoryData<string> Zeros => [.. s_zeros.Keys];
+    public static TheoryData<string> Shared => [.. s_shared.Keys];
+    public static TheoryData<string> Distributions => [.. s_distributions.Keys];
 
     [Theory]
     [MemberData(nameof(Vectors))]
@@ -462,6 +510,32 @@ public sealed class LogSumExpTests
         Assert.Throws<ArithmeticException>(() => Declare(s_overflows[name]));
     }
 
+    [Theory]
+    [MemberData(nameof(Distributions))]
+    public void AnOverflowInADistributionStopsEveryRow(string name)
+    {
+        for (var row = 0; row < 4; row++)
+        {
+            Assert.Throws<ArithmeticException>(() => Calculate(x =>
+                LogAddExp(s_distributions[name]((-2 * Large(x)) + Large(x) + Large(x))[row], 0)));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Shared))]
+    public void AnOverflowThatNoLogSumUsesLeavesTheOutputsAlone(string name)
+    {
+        var model = new Model();
+        var (value, total) = s_shared[name](model.Parameter("x", new Uniform(1, 1.0001)));
+        model.Deterministic("value", value);
+        model.Deterministic("total", total);
+
+        var draws = model.SamplePrior(2, 42, TestContext.Current.CancellationToken);
+
+        Assert.All(draws["value"].Draws(), result => Assert.Equal(0, result));
+        Assert.Equal(Declare(x => s_shared[name](x).Total), draws["total"].Draws());
+    }
+
     // The first total is 0 to the last digit, but the check cannot tell. bayesian/Custom-models.md shows the limit.
     [Fact]
     public void ALimitBeforeAnExponentialAvoidsItsOverflow()
@@ -731,6 +805,8 @@ public sealed class LogSumExpTests
     }
 
     private static Expr Large(Expr x) => 1e308 * x;
+
+    private static (Expr Value, Expr Total) Share(Expr rates, Func<Expr, Expr> total) => (1 / (1 + rates[0]), total(rates));
 
     private static ReadOnlyTensorSpan<double> Matrix(int rows, params double[] values) =>
         new(values, [rows, values.Length / rows]);

@@ -496,6 +496,19 @@ public sealed class GroupAverageTests
         }
     }
 
+    [Fact]
+    public void ARunningTotalReadsNoLaterElement()
+    {
+        var parameter = new Expr(Operation.Parameter, 3);
+        var totals = Functions.CumulativeSum(parameter);
+        var order = CompiledModel.Order([totals]);
+
+        Assert.Equal([0, ElementDependencies.Several, ElementDependencies.Several],
+            ElementDependencies.Sources(order, 0)[totals]);
+        Assert.Equal([ElementDependencies.Several, 7, ElementDependencies.None],
+            ElementDependencies.Users(order, totals, [5, 7, ElementDependencies.None])[parameter]);
+    }
+
     private static double[] Values(PointwiseLogLikelihood terms)
     {
         var values = new double[terms.Source.Chains * terms.Source.Draws * terms.Units.Count];

@@ -12,8 +12,9 @@ public sealed partial class CompiledModel
     // several operations says in its kernel how it adds.
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
+    // The log-sum inputs are the elements that reach a result through a log-sum, or null if none does.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool RefusesOverflow)
+        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -60,17 +61,21 @@ public sealed partial class CompiledModel
                     break;
             }
 
-            if (RefusesOverflow)
+            // Only log-sums use a step that allows a log of zero, so check all of it. Anything can use the others. There an
+            // element that reaches no log-sum must keep its value.
+            if (AllowsLogOfZero || LogSumInputs is not null)
             {
-                RefuseOverflow(Node, x, y, output);
+                RefuseOverflow(Node, x, y, output, AllowsLogOfZero ? default : LogSumInputs);
             }
         }
 
         // Replaces each infinity that no log of zero caused with NaN. A finite calculation that overflows or divides by
         // zero has no value to pass on, and a log-sum must not take what follows from it for a probability of zero. The
         // steps before this one had the same check, so an infinite operand comes from a log of zero. That includes plus
-        // infinity, as in −(−ln(0)). NaN goes through every later step.
-        internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output)
+        // infinity, as in −(−ln(0)). NaN goes through every later step that reads it.
+        // Checks the elements that the last argument marks, or all of them if it is empty.
+        internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output,
+            ReadOnlySpan<bool> elements)
         {
             var isLogBinomial = node.Operation == Operation.BinomialOfLog;
             // A lookup only copies its operand.
@@ -80,14 +85,9 @@ public sealed partial class CompiledModel
                 return;
             }
 
-            // An operand with one value per row holds the same rows as the output. Any other can reach every row.
-            var leftHasRows = x.Length == output.Length && node.Operation != Operation.Dot;
-            var rightHasRows = y.Length == output.Length;
-            var isLeftInfinite = x.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
-            var isRightInfinite = y.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
             for (var i = 0; i < output.Length; i++)
             {
-                if (!double.IsInfinity(output[i]))
+                if (!double.IsInfinity(output[i]) || (!elements.IsEmpty && !elements[i]))
                 {
                     continue;
                 }
@@ -95,13 +95,45 @@ public sealed partial class CompiledModel
                 // The operand is the log of a probability. Below 0 the log probability of every count is finite.
                 var isLogOfZero = isLogBinomial
                     ? x[x.Length == 1 ? 0 : i] is not (< 0 and > double.NegativeInfinity)
-                    : (leftHasRows ? double.IsInfinity(x[i]) : isLeftInfinite)
-                        || (rightHasRows ? double.IsInfinity(y[i]) : isRightInfinite);
+                    // A quotient by zero has no value, even if a log of zero is the dividend.
+                    : ReadsInfinity(node, x, y, i, output.Length)
+                        && (node.Operation != Operation.Divide || y[y.Length == 1 ? 0 : i] != 0);
                 if (!isLogOfZero)
                 {
                     output[i] = double.NaN;
                 }
             }
+        }
+
+        // Whether a value that the row depends on is infinite.
+        private static bool ReadsInfinity(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, int row, int rows)
+        {
+            // The right operand of these joins the inputs of the distribution, each with one value or one per row.
+            var joined = node.Operation switch
+            {
+                Operation.StudentT or Operation.HalfStudentTLog => 2,
+                Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => 1,
+                _ => 0,
+            };
+            for (var rest = node.Right; joined > 0; joined--)
+            {
+                var length = rest!.Left!.Length;
+                if (IsInfinite(y[..length]))
+                {
+                    return true;
+                }
+
+                y = y[length..];
+                rest = rest.Right;
+            }
+
+            return IsInfinite(x) || IsInfinite(y);
+
+            // An operand with one value per row holds the same rows as the node. Any other can reach every row. So can the
+            // vector of a matrix product, even if the matrix has as many columns as rows.
+            bool IsInfinite(ReadOnlySpan<double> operand) => operand.Length == rows && node.Operation != Operation.Dot
+                ? double.IsInfinity(operand[row])
+                : operand.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
         }
 
         // Writes consecutive rows of a node, starting at the given row. An operand with one value per row holds the

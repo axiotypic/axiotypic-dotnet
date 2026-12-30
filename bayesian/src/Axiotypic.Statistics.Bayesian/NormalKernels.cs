@@ -58,7 +58,9 @@ internal static class NormalKernels
         for (var i = 0; i < output.Length; i++)
         {
             var row = x[isCommon ? 0 : i];
-            output[i] = constants[i] + CountTerm(hits[i], row, success) + CountTerm(failures[i], -row, failure);
+            // A row without trials adds nothing, but still needs a probability.
+            output[i] = double.IsNaN(row) ? double.NaN
+                : constants[i] + CountTerm(hits[i], row, success) + CountTerm(failures[i], -row, failure);
         }
     }
 
