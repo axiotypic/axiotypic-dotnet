@@ -823,6 +823,82 @@ a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOption
 the defaults are 256 possible cells, 128 independent equations, 100,000 pivots and 256 MiB of storage. A pivot is one
 step of the search.
 
+## Test with every possible table
+
+Most tests of a model compare a statistic with a chi-squared distribution. That is an approximation, and it can be poor
+if the counts are small. An exact test needs no approximation. It lists every table that has the same totals as the
+data, works out how likely each one is if the model is true, and adds up the probabilities of those at least as extreme.
+
+Here ten patients had one of three treatments. The counts are invented.
+
+```csharp
+var treatment = TableAxis.Create<string>("treatment", ["A", "B", "C"]);
+var outcome = TableAxis.Create<string>("outcome", ["worse", "same", "better"]);
+var patients = CountTable.Create([treatment, outcome], [2, 0, 2, 2, 0, 2, 0, 2, 0]);
+var unrelated = LogLinearSpec.Create(patients, GeneratorSet.Maximal(Generator.Of(treatment), Generator.Of(outcome)),
+    SamplingPlan.FixedBy(treatment));
+
+var problem = ConditionalProblem.Create(unrelated);
+switch (ExactConditional.Test(problem, TableOrdering.Deviance))
+{
+    case ExactResult.Complete { Test: var test } result:
+        Console.WriteLine($"{result.TableCount} {test.Statistic:F2} {test.PValue:F3}"); // 49 10.01 0.086
+        break;
+    case ExactResult.Failure { Error: var error }:
+        Console.WriteLine($"No answer: {error}");
+        break;
+}
+```
+
+```fsharp
+let treatment = TableAxis.Create("treatment", [| "A"; "B"; "C" |])
+let outcome = TableAxis.Create("outcome", [| "worse"; "same"; "better" |])
+let patients = CountTable.Create([| treatment; outcome |], [| 2L; 0L; 2L; 2L; 0L; 2L; 0L; 2L; 0L |])
+let terms = GeneratorSet.Maximal(Generator.Of(treatment), Generator.Of(outcome))
+let unrelated = LogLinearSpec.Create(patients, terms, SamplingPlan.FixedBy(treatment))
+
+let problem = ConditionalProblem.Create(unrelated)
+
+match ExactConditional.Test(problem, TableOrdering.Deviance) with
+| :? ExactResult.Complete as result ->
+    printfn $"{result.TableCount} %.2f{result.Test.Statistic.Value} %.3f{result.Test.PValue}" // 49 10.01 0.086
+| :? ExactResult.Failure as failure -> printfn $"No answer: {failure.Error}"
+| _ -> ()
+```
+
+The deviance is 10.01 with 4 degrees of freedom. The chi-squared approximation gives a p-value of 0.040. The exact
+p-value is more than twice as large.
+
+- **What is fixed.** `ConditionalProblem.Create` takes a model and fixes the totals that determine its fit. It can also
+  take only the margins, as a `MarginProblem`, or any whole-number sums of the counts, as `IntegerStatistics`. Include
+  every total that the design fixed.
+- **What counts as extreme.** `TableOrdering` offers the probability of a table, its Pearson statistic and its deviance.
+  For this table they give 0.147, 0.040 and 0.086. Choose one before you see the data. The last two need a decomposable
+  model with no offset and no impossible cells. The probability works for every problem.
+- **The smallest p-value.** No p-value can be smaller than the probability of the least likely table. If only one table
+  is possible, it is 1.
+- **Every table.** `ExactConditional.Enumerate` returns the tables themselves with their probabilities.
+- **Offsets.** An offset for a cell multiplies the weight of a table by e to the power of the offset, once for each
+  count in the cell. Give an offset only for effects that you know.
+
+### Limits on the search
+
+The number of tables grows fast. Two factors with four levels each and 24 observations can share their totals with
+34,000 tables. The `EnumerationBudget` stops a search after 1,000,000 states or 256 MiB. A state is the start, or a
+value tried in a cell that has more than one possible value. If a search stops, the result is a `Failure` with no
+p-value. The tables that it found so far say nothing about the rest. If the token is canceled, the call throws
+`OperationCanceledException` instead.
+
+`EnumerationError` also covers problems that no budget can solve. `NoTable` means that the margins contradict each
+other, or that only fractions satisfy them. `InfiniteSupport` means that the fixed sums allow counts of any size.
+`UnprovenSupport` means that the check for this gave up, which can happen with more than 256 cells that no single sum
+limits.
+
+Without an offset, the weights are whole numbers, so every tie is found and each probability is rounded only once. With
+an offset, the weights are rounded. The test then counts a table as a tie if rounding could hide one, and
+`UnresolvedProbability` gives the total probability of those tables. This also applies to counts so large that a weight
+would need more than about 80,000 digits.
+
 ## Map a two-way table
 
 A test of independence says whether the rows and columns of a table are related. A map helps you see how. Two types give
@@ -948,3 +1024,9 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+`EnumerationBudget.MaxWorkspaceBytes` limits the same kind of estimate for `ExactConditional`. The search starts with 64
+bytes for each weight that is not zero in a fixed sum, 256 for each possible cell and each sum, and 16 for each cell of
+the full table. It adds 16 for each cell and each sum whenever it goes one choice deeper. With an offset, the logs take
+16 for each count that a cell can have. `Enumerate` also keeps each table and its weight, which `Test` does not. On one
+machine a search of a million states took between one and three seconds.

@@ -401,6 +401,23 @@ same margins. In 3,000 random problems with up to 27 cells, it returned a fit fo
 none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
 Those runs are not part of the test suite.
 
+## Exact conditional tests
+
+[TableReference](TableReference.cs) finds the tables with some fixed sums in another way. It shares out the observations
+between the cells in every possible way, and keeps the results with the right sums. It has no limits for the cells and
+drops nothing early. The weight of a table is N!/∏ nᵢ!, as a whole number. [ExactConditionalTests](ExactConditionalTests.cs)
+compares each list of tables without tolerance, and each probability within 1e-12.
+
+| Method | Independent reference |
+| --- | --- |
+| C46 | A 3 × 3 table with row and column totals of 1, 2 and 3 has 12 tables. The one with 1, 2 and 3 on its diagonal has a Pearson statistic of 12, and its p-value is 1/60. For each table of three sets of margins, sort all the tables by probability, by Pearson statistic and by deviance, with fractions and powers of whole numbers. For one table a separate Python script gives 11/75, 1/25 and 3/35. All 624 tables of 2 × 2 cells with counts from 0 to 4 agree with `FisherExact`. |
+| C47 | A 2 × 2 × 2 table of ten observations has 9 tables under `[AC][BC]` and 28 under `[B][AC]`. Its probabilities are .36 and 1/7. With an offset of ln 3 in one cell and −ln 2 in another, multiply the weights by powers of 3 and 2 as whole numbers. Another 120 random tables in ten models include some with impossible cells. |
+
+The case also asks for constraints that are equivalent, contradictory or too large to finish. The first use the same margin
+twice, a margin of a margin, and sums with negative weights. The second include margins that only halves satisfy. A script
+found those 16 cells, and `SupportAnalysis` finds the halves. For the last,
+[ExactConditionalFailureTests](ExactConditionalFailureTests.cs) tries every limit on the states below the number needed.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -435,6 +452,8 @@ two independent readings by key and have another reviewer check the measurements
 - C36 needs the eight response counts of the three drugs in Example 10.6.1 and their printed sums of squares.
 - C37 needs the grouped injury counts of chapter 11.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
+- C46 needs a source review of Exercise 2.7.5. The test takes its margins from the worked check.
+- C47 needs the original counts of Table 14.2. The test uses other counts with the same numbers of tables.
 - C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
   [worked check](../../../docs/categorical-models-checks.md#c49).
 
