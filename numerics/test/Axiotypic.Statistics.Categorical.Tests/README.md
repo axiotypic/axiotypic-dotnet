@@ -360,6 +360,38 @@ same margins. In 3,000 random problems with up to 27 cells, it returned a fit fo
 none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
 Those runs are not part of the test suite.
 
+## Fixed scores
+
+[ScoreTermsTests](ScoreTermsTests.cs) uses synthetic counts. Compare ranks, cell indices, group assignments and degrees
+of freedom exactly. For numerical results use absolute error at most 10⁻¹⁰ plus 10⁻⁸ times the reference magnitude.
+Require the scaled equation errors to be at most 10⁻⁹. The following independent calculations used binary64 arithmetic.
+
+- C26 uses a 4 × 4 table with row totals 108, 104, 111 and 103. Start with a constant mean. In turn, scale each row and
+  each column to its observed total. For each score column x, multiply the means by exp(tx), bisecting for t so the
+  sum of x times the means equals the sum of x times the counts. Center the scores at 2.5. For the two alternatives,
+  cross a centered score with the differences of levels two through four from the first level of the other axis.
+  Repeat the cycle until every absolute discrepancy is below 2 × 10⁻¹². Adding the product updates gives 0.2241868470.
+  The deviances are 7.982140639 for the product, 6.905840784 for row slopes and 7.645775385 for column slopes.
+- With both main effects, adding 100,000 to both scores adds only main effects and a constant to the product.
+  Two tables check that the same models stay nested. In the 3 × 3 table the slopes for scores (1, 0, 1) require
+  identical profiles in columns one and three, which a product with scores (−1, 0, 1) need not give. In the 3 × 4
+  table the counts are symmetric in the column scores, so the score statistic for the product is zero.
+- In the last square of a table scored (0, 2000000, 2000001) on both axes, the product contrast is exactly 1.
+  The two steps are both 1 even though the four terms in the contrast each exceed or equal 4 × 10¹².
+- C26 also uses four groups, three opinions and six ages. For cell i from zero, start with 12 + ((17i + 5i²) mod 29).
+  For age index a from zero add 0, 2a or 5 − a for Undecided, Yes or No. Sum over groups and repeat the scaling and
+  bisection on the 3 × 6 margin with opinion contrasts and centered age. For the quadratic add squared centered age
+  less 35/12. Split each fitted count among groups in proportion to their totals for that opinion. Degree five can
+  interpolate any six values, so split the observed margin directly. The residual degrees of freedom are 53, 51 and 45.
+- C16 discards Undecided from the same table. Solve the grouped binomial equations for Yes among the 24 profiles.
+  Start with zero log odds. Cycle through a separate intercept per group and either five age indicators or age less
+  3.5. For each coefficient bisect until the expected weighted Yes total matches the observed one. For the tie, give
+  the two male groups a common intercept. Stop when all absolute discrepancies are below 10⁻¹². With and without the
+  tie, retain the denominators of all profiles. The trend with the tie gives a Yes slope of 0.06364643207 and a
+  deviance of 48.75410760 on 20 degrees of freedom.
+- The three symmetric 2 × 2 layers have diagonal to off-diagonal ratios 24/12, 9/18 and 24/6. Their odds ratios are
+  the squares of those ratios. Pooling the first and third gives 48/18 while their row totals stay at 36 and 30.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -382,10 +414,13 @@ two independent readings by key and have another reviewer check the measurements
 - C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C16 needs the original opinion cells, the Yes and No recode and the age trend and tied effects of §4.6 and Exercise
+  4.8.14. Keep the decided versus undecided rounding question separate.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
+- C26 needs the cholesterol and opinion tables of Examples 7.1.1 and 7.2.1, the score order and both sets of slopes.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
   11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.

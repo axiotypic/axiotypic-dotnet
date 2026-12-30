@@ -33,7 +33,7 @@ public sealed class TableFit
         Array.Fill(_deviance, double.NaN);
     }
 
-    /// <summary>Gets the full experiment, including original axes, support, offsets and fixed totals.</summary>
+    /// <summary>Gets the experiment and categorical terms. The <see cref="Basis"/> also includes any score columns.</summary>
     public LogLinearSpec Spec => Basis.Design.Spec;
 
     /// <summary>Gets the recipes, independent design, aliases and rank tolerance.</summary>
@@ -100,8 +100,8 @@ public sealed class TableFit
 
     /// <summary>Gets the largest absolute fitted minus observed margin difference, including the grand total.</summary>
     /// <remarks>
-    /// A fit with a <see cref="Restriction"/> need not keep those margins. It compares the fixed totals and the weighted sums
-    /// of the counts that it does keep, one for each fitted column.
+    /// A scored fit also checks the weighted sums of counts for its columns. A fit with a <see cref="Restriction"/> need
+    /// only keep the fixed totals and the weighted sums for the restricted columns.
     /// </remarks>
     public double MaximumMarginError { get; private set; }
 
@@ -126,6 +126,13 @@ public sealed class TableFit
 
         (MaximumMarginError, MaximumScaledMarginError) = Restricted is null
             ? TableMargins.Errors(Spec, _means, token) : TableMargins.Errors(Spec.Sample, Columns, _means, token);
+        if (Restricted is null && Basis.HasScores)
+        {
+            var errors = TableMargins.Errors(Spec.Sample, Columns, _means, token);
+            MaximumMarginError = Math.Max(MaximumMarginError, errors.Absolute);
+            MaximumScaledMarginError = Math.Max(MaximumScaledMarginError, errors.Scaled);
+        }
+
         LogLikelihood = TableMargins.LogLikelihood(Spec.Sample, _means, Poisson.LogLikelihood, token);
         if (!double.IsFinite(Deviance) || !double.IsFinite(LogLikelihood) || !double.IsFinite(MaximumScaledMarginError)
             || MaximumScaledMarginError > Math.Max(1e-9, double.ExpM1(Options.Counts.Tolerance)))

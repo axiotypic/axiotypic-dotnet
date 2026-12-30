@@ -16,11 +16,14 @@ public sealed class TableBasis
 
     private readonly int[] _basisToCandidate;
     private readonly int[] _candidateToBasis;
+    private readonly ScoreTerms.Column[] _scores;
 
-    internal TableBasis(TableDesign design, double tolerance, CancellationToken cancellationToken)
+    internal TableBasis(TableDesign design, double tolerance, CancellationToken cancellationToken,
+        ScoreTerms.Column[]? scores = null)
     {
         Design = design;
-        var full = Build(design, null, cancellationToken);
+        _scores = scores ?? [];
+        var full = Build(null, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         ColumnRank = DesignRank.Find(full, tolerance);
         cancellationToken.ThrowIfCancellationRequested();
@@ -35,10 +38,11 @@ public sealed class TableBasis
             _candidateToBasis[candidate] = j;
         }
 
-        Matrix = ColumnRank.Rank == full.ColumnCount ? full : Build(design, _basisToCandidate, cancellationToken);
+        Matrix = ColumnRank.Rank == full.ColumnCount ? full : Build(_basisToCandidate, cancellationToken);
     }
 
-    /// <summary>Gets all the candidate recipes, coding, counts and cell maps, before selecting columns.</summary>
+    /// <summary>Gets the categorical recipes, coding, counts and cell maps. Additional score columns follow these recipes
+    /// in <see cref="ColumnRank"/>.</summary>
     public TableDesign Design { get; }
 
     /// <summary>Gets the rank, effective tolerance and alias decisions. Test estimability on this original schema.</summary>
@@ -52,6 +56,23 @@ public sealed class TableBasis
 
     /// <summary>Gets the fitted position of each candidate, or −1 for a dependent column.</summary>
     public ReadOnlySpan<int> CandidateToBasis => _candidateToBasis;
+
+    internal bool HasScores => _scores.Length != 0;
+
+    /// <summary>Returns a new vector for a candidate in active row order, including any score or aliased column.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The index is outside the candidate columns.</exception>
+    public double[] GetColumn(int column)
+    {
+        if (column < Design.Columns.Count)
+            return Design.GetColumn(column);
+
+        var index = column - Design.Columns.Count;
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _scores.Length, nameof(column));
+        var values = new double[Design.RowToCell.Length];
+        for (var row = 0; row < values.Length; row++)
+            values[row] = _scores[index].Evaluate(Design.RowToCell[row]);
+        return values;
+    }
 
     /// <summary>States weighted sums of the logs of fitted counts as a contrast of the coefficients.</summary>
     /// <param name="cells">Positions in the full table, with the last axis varying fastest.</param>
@@ -87,11 +108,11 @@ public sealed class TableBasis
         }
 
         var rows = new Contrast[weights.Length / cells.Length];
-        var sums = new double[Design.Columns.Count];
+        var sums = new double[CandidateToBasis.Length];
         for (var i = 0; i < rows.Length; i++)
         {
             var row = weights.Slice(i * cells.Length, cells.Length);
-            for (var column = 0; column < sums.Length; column++)
+            for (var column = 0; column < Design.Columns.Count; column++)
             {
                 double sum = 0, size = 0;
                 for (var j = 0; j < row.Length; j++)
@@ -102,6 +123,16 @@ public sealed class TableBasis
                 }
 
                 sums[column] = Math.Abs(sum) <= Rounding * size ? 0 : sum;
+            }
+
+            // Unit steps in both scores give a difference of one even when the four products are trillions.
+            // Accumulate the weighted scores with extra precision and keep the difference at its own scale.
+            for (var k = 0; k < _scores.Length; k++)
+            {
+                DoubleDouble sum = 0;
+                for (var j = 0; j < row.Length; j++)
+                    sum += (DoubleDouble)row[j] * _scores[k].Evaluate(cells[j]);
+                sums[Design.Columns.Count + k] = sum.High;
             }
 
             rows[i] = LinearFunction.Linear(ColumnRank.Schema, sums, $"Sum {i}");
@@ -116,16 +147,16 @@ public sealed class TableBasis
     internal double[] Project(Contrast contrast, string parameter) =>
         ColumnSpace.Project(ColumnRank, contrast, parameter, "Basis.ColumnRank", "table");
 
-    private static DesignMatrix Build(TableDesign design, int[]? selected, CancellationToken cancellationToken)
+    private DesignMatrix Build(int[]? selected, CancellationToken cancellationToken)
     {
-        var builder = new DesignMatrixBuilder(design.RowToCell.Length).Intercept();
+        var builder = new DesignMatrixBuilder(Design.RowToCell.Length).Intercept();
         // The intercept is always first and independent on nonempty support. Use a generated
         // index rather than a display label, which can repeat or contain separators.
-        for (var j = 1; j < (selected?.Length ?? design.Columns.Count); j++)
+        for (var j = 1; j < (selected?.Length ?? (Design.Columns.Count + _scores.Length)); j++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var candidate = selected?[j] ?? j;
-            builder.Continuous<double>($"column{candidate}", design.GetColumn(candidate));
+            builder.Continuous<double>($"column{candidate}", GetColumn(candidate));
         }
 
         cancellationToken.ThrowIfCancellationRequested();

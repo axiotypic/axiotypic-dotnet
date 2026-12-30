@@ -293,7 +293,7 @@ public static class CategoricalWls
                 throw new ArgumentException("The new model does not have fewer parameters than the larger one.", nameof(spec));
 
             // A restriction with a target other than zero moves the larger model away from every model of a specification.
-            if (!larger.FixedPart.IsEmpty || !ColumnSpace.Contains(ColumnSpace.Orthonormal(larger.Columns), basis.Matrix))
+            if (!larger.FixedPart.IsEmpty || !ColumnSpace.Contains(ColumnSpace.Orthonormal(larger), basis.Matrix))
                 throw new ArgumentException("The larger model does not contain the new one.", nameof(spec));
         }
 

@@ -16,14 +16,46 @@ public static class LogLinear
 
     /// <summary>Fits a regular model. A separating direction is a failure and never requests a boundary estimate.</summary>
     /// <exception cref="OperationCanceledException">The caller canceled the request. No partial result is returned.</exception>
-    public static TableFitResult Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default)
+    public static TableFitResult Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default) =>
+        FitCore(spec, [], options, cancellationToken);
+
+    /// <summary>Fits a table with fixed score columns after the categorical effects in <paramref name="spec"/>.</summary>
+    /// <remarks>
+    /// Supply the unordered effects in the specification. For example, use both main effects with
+    /// <see cref="ScoreTerms.LinearByLinear"/>. The score columns follow in the order given, starting at
+    /// <see cref="LogLinearSpec.CandidateColumnCount"/> on the schema of <see cref="TableBasis.ColumnRank"/>.
+    /// The fit retains the score recipes and does not retain the input span. The default options use treatment coding.
+    /// Aliases on the active cells remain subject to the same estimability checks as the categorical effects.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A score term is null, uses an axis outside the table or exceeds the term
+    /// or column budget of the specification.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static TableFitResult FitScored(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores,
+        LogLinearOptions? options = null, CancellationToken cancellationToken = default) =>
+        FitCore(spec, scores, options ?? new LogLinearOptions(), cancellationToken);
+
+    private static TableFitResult FitCore(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores,
+        LogLinearOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
         options.Validate();
 
-        var bytes = TableWorkspace.Estimate(spec);
+        if (scores.Length > spec.MaxTerms - spec.Terms.Count)
+            throw new ArgumentException("The score terms exceed the term budget.", nameof(scores));
+        var width = spec.CandidateColumnCount;
+        foreach (var terms in scores)
+        {
+            ArgumentNullException.ThrowIfNull(terms, nameof(scores));
+            if (!terms.UsesOnly(spec.Table.Axes))
+                throw new ArgumentException("Use axis objects from the table for the score terms.", nameof(scores));
+            if (terms.ColumnCount > spec.MaxColumns - width)
+                throw new ArgumentException("The score terms exceed the column budget.", nameof(scores));
+            width += terms.ColumnCount;
+        }
+
+        var bytes = TableWorkspace.Estimate(spec.Table.Counts.Length, spec.Sample.ActiveCells.Length, width, spec.Table.Axes.Count);
         if (bytes is null || bytes > options.MaxWorkspaceBytes)
             return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, bytes);
         if (spec.Sample.ActiveCells.IsEmpty)
@@ -38,8 +70,12 @@ public static class LogLinear
 
         var design = spec.Compile(options.Coding);
         cancellationToken.ThrowIfCancellationRequested();
-        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken);
+        var columns = scores.IsEmpty ? null : ScoreTerms.Bind(design, scores, width - spec.CandidateColumnCount);
+        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns);
         cancellationToken.ThrowIfCancellationRequested();
+        if (basis.HasScores && !KeepsFixedTotals(spec.Sample, basis.Matrix))
+            return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, basis);
+
         // Offsets are already on the log scale, including when constructed from exposures.
         var offset = spec.Offset is null ? null : Offset.Fixed(design.Offsets);
         var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(design.Counts), Link.Log, offset);

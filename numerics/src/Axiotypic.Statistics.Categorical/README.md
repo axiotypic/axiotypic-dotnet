@@ -152,6 +152,74 @@ explains the decision. These checks say nothing about whether the observed table
   its original failure case. Separation gives no boundary estimate, but you can [find its cause](#find-forced-zeros).
   Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
 
+## Fixed scores
+
+To ask whether the association between two ordered variables has a common slope, keep both main effects categorical.
+Add a single product of the two scores. In this synthetic table both sets of scores increase by one at each step,
+so the coefficient is the log odds ratio in every adjacent 2 × 2 square. The fitted value is about 0.22419.
+
+```csharp
+using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+
+var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
+var column = TableAxis.Create<int>("column", [1, 2, 3, 4]);
+var counts = new long[] { 41, 30, 24, 13, 19, 38, 27, 20, 26, 23, 33, 29, 14, 21, 31, 37 };
+var table = CountTable.Create([row, column], counts);
+var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+var spec = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
+double[] scores = [1, 2, 3, 4];
+var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
+if (LogLinear.FitScored(spec, [product]) is TableFitResult.Regular result)
+{
+    var fit = result.Fit;
+    var gamma = Contrast.ForColumn(fit.Basis.ColumnRank.Schema.Columns[spec.CandidateColumnCount]);
+    Console.WriteLine(SamplingInference.From(fit).Estimate(gamma)[0].Estimate);
+}
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Tables
+
+let row = TableAxis.Create("row", [| 1; 2; 3; 4 |])
+let column = TableAxis.Create("column", [| 1; 2; 3; 4 |])
+let counts = [| 41L; 30L; 24L; 13L; 19L; 38L; 27L; 20L; 26L; 23L; 33L; 29L; 14L; 21L; 31L; 37L |]
+let table = CountTable.Create([| row; column |], counts)
+let main = GeneratorSet.Maximal(Generator.Of row, Generator.Of column)
+let spec = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
+let scores = [| 1.; 2.; 3.; 4. |]
+let product = ScoreTerms.LinearByLinear(row, ReadOnlySpan scores, column, ReadOnlySpan scores)
+
+match LogLinear.FitScored(spec, ReadOnlySpan [| product |]) with
+| :? TableFitResult.Regular as result ->
+    let fit = result.Fit
+    let gamma = Contrast.ForColumn fit.Basis.ColumnRank.Schema.Columns[spec.CandidateColumnCount]
+    printfn "%g" (SamplingInference.From(fit).Estimate(gamma).Values[0])
+| _ -> failwith "No regular fit"
+```
+
+Give scores in declared level order. Reversing one sequence here negates the coefficient and leaves the fitted counts
+unchanged. With unequal steps multiply the coefficient by both score differences to get the log odds ratio.
+If a nonzero product or power would overflow or round to zero, rescale the scores before constructing the term.
+
+- `SlopesByLevel(column, scores, row)` allows the column slope to differ by row. The reference row has slope zero under
+  treatment coding. Under sum coding the last slope is the negative sum of the others. Set `LogLinearOptions.Coding` to
+  choose the constraint. Use `TableComparison.Nested` to compare the product with either set of slopes.
+- `Polynomial(age, codes, 2, opinion)` adds linear and quadratic trends for each opinion contrast. Omit the last
+  argument for a trend in the log count itself. Powers use the supplied numbers, so center large values first.
+- `Layered(product, layer)` fits a coefficient per layer. Include the row and column effects within each layer in the
+  specification. To share a coefficient across the first and third layers, give group numbers `[0, 1, 0]`. All profiles
+  keep their own counts, fixed totals and residuals.
+
+`FitScored` appends the requested columns to the categorical model in `Spec`. Use `Basis.GetColumn` to read any
+candidate, including an alias. The fit checks both the margins and the weighted sums for the fitted columns. Each
+score term counts toward the term budget and all its columns count toward the column and workspace limits. A score
+can duplicate a categorical effect. Check estimability before interpreting a coefficient.
+
 ## Covariance under the sampling plan
 
 A Poisson fit lets every total vary. If the design fixed a total, that part of the variance is not real.
