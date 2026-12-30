@@ -14,14 +14,15 @@
 using System.Globalization;
 using Axiotypic.Statistics.Bayesian.TuningReuse;
 
+// The decision on made-up results, then the draws and fold scores of each model against those of the library.
 if (args is ["check"])
 {
     var passed = true;
-    foreach (var name in Problem.Names)
+    foreach (var name in Problem.Names.Prepend("decision"))
     {
-        var same = Study.AgreesWithLibrary(name);
-        Console.WriteLine($"{name}: {(same ? "same draws and scores as the library" : "DIFFERENT")}");
-        passed &= same;
+        var correct = name == "decision" ? Report.DecidesCorrectly() : Study.AgreesWithLibrary(name);
+        Console.WriteLine($"{name}: {(correct ? "passed" : "FAILED")}");
+        passed &= correct;
     }
 
     return passed ? 0 : 1;
@@ -35,14 +36,14 @@ if (args is ["run", ..] and { Length: 1 or 2 or 5 })
     var problems = args.Length == 1 ? Problem.Names : args[1].Split(',');
     var methods = main ? [] : args[2].Split(',');
     var start = main ? 1 : int.Parse(args[3], CultureInfo.InvariantCulture);
-    var datasets = main ? 100 : int.Parse(args[4], CultureInfo.InvariantCulture);
+    var datasets = main ? Study.MainDatasets : int.Parse(args[4], CultureInfo.InvariantCulture);
     Console.WriteLine(Row.Header);
     foreach (var name in problems)
     {
         // Each data set runs on one thread, so the results do not depend on the number of processors.
         foreach (var rows in Enumerable.Range(start, datasets).AsParallel().AsOrdered()
             .WithMergeOptions(ParallelMergeOptions.NotBuffered)
-            .Select(dataset => Study.Run(name, dataset, main ? Study.MainMethods(dataset) : methods)))
+            .Select(dataset => Study.Run(name, dataset, main ? Study.MethodsFor(dataset) : methods)))
         {
             rows.ForEach(Console.WriteLine);
         }

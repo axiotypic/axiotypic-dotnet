@@ -9,11 +9,32 @@ namespace Axiotypic.Statistics.Bayesian.TuningReuse;
 /// <summary>Tables of the results, and the decision by the rule in the README.</summary>
 internal sealed class Report(IReadOnlyList<Row> rows)
 {
-    // The limits of the rule. They were fixed before the main run.
-    private const double LeastSaving = 0.25;
-    private const double LargestFall = 0.03;
+    // The limits of the rule, in percent and in percentage points. They were fixed before the main run.
+    private const int LeastSaving = 25;
+    private const int LargestFall = 3;
 
-    private readonly string[] _problems = [.. Problem.Names.Where(name => rows.Any(row => row.Problem == name))];
+    // A model needs all three main methods to appear in the tables.
+    private readonly string[] _problems = [.. Problem.Names.Where(name =>
+        Study.MainMethods.All(method => rows.Any(row => row.Problem == name && row.Method == method)))];
+
+    /// <summary>Applies the rule to the main run. Returns null if a row that the rule needs is missing or repeated.</summary>
+    internal bool? MeetsRule()
+    {
+        foreach (var problem in Problem.Names)
+        {
+            foreach (var method in Study.MainMethods)
+            {
+                var found = Of(problem, method);
+                if (!found.Select(row => row.Dataset).SequenceEqual(Enumerable.Range(1, Study.MainDatasets))
+                    || Array.Exists(found, row => row.Fits != Problem.FoldCount))
+                {
+                    return null;
+                }
+            }
+        }
+
+        return Array.TrueForAll(Problem.Names, problem => Saves(problem) && KeepsPasses(problem));
+    }
 
     internal void Write(TextWriter output)
     {
@@ -28,19 +49,36 @@ internal sealed class Report(IReadOnlyList<Row> rows)
     {
         output.WriteLine("| Model | Refits | Gradients saved | Passed now | Passed with reuse | Change in points | Rule |");
         output.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: | --- |");
-        var go = true;
         foreach (var problem in _problems)
         {
             var (now, again, reuse) = Main(problem);
             var saving = Saving(now, again, reuse);
             var change = Interval([.. reuse.Select((row, i) => Share(row) - ((Share(now[i]) + Share(again[i])) / 2))]);
-            var saves = saving.Mean >= LeastSaving;
-            var passes = change.Mean >= -LargestFall;
-            go &= saves && passes;
+            var (saves, passes) = (Saves(problem), KeepsPasses(problem));
             output.WriteLine(Line($"| `{problem}` | {reuse.Sum(row => row.Fits):N0} | {saving.Mean:P1} ({saving.Low:P1} to {saving.High:P1}) | {(Pass(now) + Pass(again)) / 2:P1} | {Pass(reuse):P1} | {100 * change.Mean:+0.0;−0.0} ({100 * change.Low:+0.0;−0.0} to {100 * change.High:+0.0;−0.0}) | {(saves && passes ? "Met" : !saves && !passes ? "Both limits missed" : saves ? "Too few passed" : "Too little saved")} |"));
         }
 
-        output.WriteLine(go ? "\nThe rule is met.\n" : "\nThe rule is not met.\n");
+        output.WriteLine(MeetsRule() switch
+        {
+            true => "\nThe rule is met.\n",
+            false => "\nThe rule is not met.\n",
+            null => $"\nNo decision. The rule needs data sets 1 to {Study.MainDatasets} of every model.\n",
+        });
+    }
+
+    // Both limits allow equality. Whole numbers keep rounding from moving a result across a limit. "Now" is the average
+    // of two runs, so both sides are doubled.
+    private bool Saves(string problem)
+    {
+        var (now, again, reuse) = Main(problem);
+        return 200 * reuse.Sum(Gradients) <= (100 - LeastSaving) * (now.Sum(Gradients) + again.Sum(Gradients));
+    }
+
+    private bool KeepsPasses(string problem)
+    {
+        var (now, again, reuse) = Main(problem);
+        var fall = now.Sum(row => row.Passed) + again.Sum(row => row.Passed) - (2 * reuse.Sum(row => row.Passed));
+        return 100 * fall <= 2 * LargestFall * reuse.Sum(row => row.Fits);
     }
 
     private void Methods(TextWriter output)
@@ -57,9 +95,10 @@ internal sealed class Report(IReadOnlyList<Row> rows)
                     continue;
                 }
 
-                // Two methods ran on fewer data sets, so compare each method with the current one on its own data sets.
+                // Two methods ran on fewer data sets, so compare each method with both current runs on its own data sets.
                 var sets = chosen.Select(row => row.Dataset).ToHashSet();
-                var now = Of(problem, "current").Where(row => sets.Contains(row.Dataset)).Sum(Cost);
+                var (first, second, _) = Main(problem);
+                var now = first.Concat(second).Where(row => sets.Contains(row.Dataset)).Sum(Cost) / 2;
                 double fits = chosen.Sum(row => row.Fits);
                 output.WriteLine(Line($"| `{problem}` | `{method.Name}` | {fits:N0} | {chosen.Sum(row => row.WarmupGradients) / fits:N0} | {chosen.Sum(row => row.DrawGradients) / fits:N0} | {chosen.Sum(Cost) / now:P0} | {Pass(chosen):P1} | {chosen.Average(row => row.LowestBulk):N0} | {1000 * chosen.Sum(row => row.LowestBulk * row.Fits) / chosen.Sum(Cost):F2} |"));
             }
@@ -88,10 +127,11 @@ internal sealed class Report(IReadOnlyList<Row> rows)
     }
 
     // What the refits cost if the fit to all rows has to be paid for too, or if every failed refit runs once more with
-    // the normal warm-up. The rerun is the fit of the same fold by the second run of the current method.
+    // the normal warm-up. The rerun is the fit of the same fold by the second run of the current method. The results hold
+    // the cost of ten folds together, so a rerun costs the average of the ten.
     private void Extras(TextWriter output)
     {
-        output.WriteLine("| Model | Saved after paying for the fit to all rows | Passed after one rerun, now | Passed after one rerun, reuse | Saved with reruns |");
+        output.WriteLine("| Model | Saved after paying for the fit to all rows | Passed after one rerun, now | Passed after one rerun, reuse | Saved with reruns, approximately |");
         output.WriteLine("| --- | ---: | ---: | ---: | ---: |");
         foreach (var problem in _problems)
         {
@@ -142,9 +182,35 @@ internal sealed class Report(IReadOnlyList<Row> rows)
             : throw new InvalidOperationException($"The methods for {problem} did not run on the same data sets.");
     }
 
-    private static double Cost(Row row) => row.WarmupGradients + row.DrawGradients;
+    private static long Gradients(Row row) => row.WarmupGradients + row.DrawGradients;
+    private static double Cost(Row row) => Gradients(row);
     private static double Share(Row row) => (double)row.Passed / row.Fits;
     private static double Pass(Row[] rows) => (double)rows.Sum(row => row.Passed) / rows.Sum(row => row.Fits);
+
+    /// <summary>Checks the decision on made-up results at the limits, just beyond them, and with a part missing.</summary>
+    internal static bool DecidesCorrectly()
+    {
+        // Now, 800 of 1,000 refits pass at a cost of 1,000 for each data set. A fall of 30 passes is exactly 3 points.
+        var edge = Results(fewer: 30, cost: 750);
+        return new Report(edge).MeetsRule() is true
+            && new Report(Results(fewer: 31, cost: 750)).MeetsRule() is false
+            && new Report(Results(fewer: 30, cost: 751)).MeetsRule() is false
+            && new Report([]).MeetsRule() is null
+            && new Report([.. edge.Skip(1)]).MeetsRule() is null
+            && new Report([.. edge, edge[0]]).MeetsRule() is null
+            && new Report([.. edge.Where(row => row.Problem != Problem.Names[^1])]).MeetsRule() is null
+            && new Report([.. edge.Select(row => row with { Fits = 9 })]).MeetsRule() is null;
+
+        static Row[] Results(int fewer, long cost) =>
+        [
+            .. from problem in Problem.Names
+               from dataset in Enumerable.Range(1, Study.MainDatasets)
+               from method in Study.MainMethods
+               let reuses = method == "reuse"
+               select new Row(problem, dataset, method, 0, Problem.FoldCount, reuses && dataset <= fewer ? 7 : 8,
+                   reuses ? cost : 1000, 0, 0, 0, ""),
+        ];
+    }
 
     // Each entry names a fold by its digit and then the checks that failed.
     private static Dictionary<int, string> Failures(Row row) =>

@@ -55,9 +55,13 @@ internal static class Study
     internal static Problem Generate(string name, int dataset) =>
         Problem.Generate(name, new Philox(FirstSeed(Array.IndexOf(Problem.Names, name), dataset), 1));
 
-    // The rule needs the first three methods. The others ran on half of the data sets.
-    internal static string[] MainMethods(int dataset) =>
-        [.. Method.All.Take(dataset <= 50 ? Method.All.Length : 3).Select(method => method.Name)];
+    internal const int MainDatasets = 100;
+
+    // The rule needs these methods. The others ran on half of the data sets.
+    internal static readonly string[] MainMethods = ["current", "current-again", "reuse"];
+
+    internal static string[] MethodsFor(int dataset) =>
+        dataset <= MainDatasets / 2 ? [.. Method.All.Select(method => method.Name)] : MainMethods;
 
     /// <summary>Fits one data set, then refits it without each fold by each method.</summary>
     internal static List<Row> Run(string name, int dataset, IReadOnlyCollection<string> methods)
