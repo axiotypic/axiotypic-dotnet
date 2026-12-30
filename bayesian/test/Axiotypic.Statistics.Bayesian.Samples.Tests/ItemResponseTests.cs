@@ -3,6 +3,10 @@
 
 namespace Axiotypic.Statistics.Bayesian.Samples;
 
+// Each program fits four chains and scores the draws in parallel. Running other samples alongside it
+// can exhaust the five-minute limit before the fit and scoring finish.
+[Collection(nameof(ItemResponseTests))]
+[CollectionDefinition(nameof(ItemResponseTests), DisableParallelization = true)]
 [Trait("Tier", "Functional")]
 public sealed class ItemResponseTests
 {
