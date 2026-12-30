@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Controls for a fit from margins.</summary>
+/// <summary>Controls for a fit from margins or design column totals.</summary>
 public sealed record IpfOptions
 {
     /// <summary>The default limit on complete sweeps.</summary>
@@ -16,7 +16,8 @@ public sealed record IpfOptions
     public int MaxSweeps { get; init; } = DefaultMaxSweeps;
 
     /// <summary>Gets the largest acceptable difference between a fitted and a given total, divided by the larger of one and the
-    /// given total.</summary>
+    /// absolute value of the given total. <see cref="MatrixIpf"/> first divides each nonzero column and its total by the
+    /// largest absolute entry of the column.</summary>
     /// <remarks>
     /// Each sweep removes a share of the error that is left. If that share is small, the fitted counts can be much less accurate
     /// than the margins. The default is small for that reason.

@@ -298,6 +298,34 @@ The failure checks need no numerical reference. Each one follows from the totals
 - A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
 - A limit of one sweep, and offsets so far apart that their difference is not finite.
 
+## Fits from design column totals
+
+[MatrixIpfTests](MatrixIpfTests.cs) and [MatrixIpfFailureTests](MatrixIpfFailureTests.cs) use the same synthetic
+references and tolerances as the margin tests. Compare fitted counts, probabilities and first-sweep errors to absolute
+10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude. Require every scaled error of the last sweep to be at most
+10⁻¹² with the default settings. Compare ranks and column positions exactly. The F# consumer checks counts to 10⁻⁹.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | Use the 12 indicators for the three pair margins. Compare the first sweep to the fractions above and the fit to the eight integer means and four event probabilities. The history also agrees with grouped updates. |
+| C12 | Multiply both completions above by the transposed design. Both give the 21 totals and the same 18 means from the 60-digit calculation. Transferring one count between two totals contradicts a shared margin. |
+| C35 | Cross scores −1, 0, 1 with −1, 0, 1, 2. The means are four times two raised to the product of the scores, so every adjacent odds ratio is two. Add (1, −2, 1, 0) to the first row and subtract it from the second. This preserves both margins and the product total of 42. Check the means against Poisson scoring too, then reorder, repeat and rescale the score. |
+| C35 | In a 2 × 3 × 2 table take the outer product of (1, 2), (1, 2, 3) and (2, 3). Add alternating ones to a binary subtable. Every pair margin stays the same. Indicators and sum contrasts give the original means and rank ten. |
+| C35 | For 36 unordered pairs of independent ratings with probabilities 1/6, 2/6 and 3/6, double the off-diagonal products. The expected counts are 1, 4, 6, 4, 12 and 9. An equal pair contributes twice to one rating total. |
+
+With just the column (−1, 1) and an offset along it, the means have product one. Their difference is the supplied
+total, so the positive solution follows from a quadratic equation. With an intercept too, a score equal to the grand
+total forces the first mean to zero. Even loose stopping tolerances must refuse this fit.
+
+Four more checks use exact relations between the totals or the log counts.
+
+- A total of 10¹⁴ for one row cannot make 100 and 101 compatible totals for another row.
+- With an intercept and equal offsets, starting counts must be equal even for offsets of 10¹⁴ or −10²⁰.
+- Two contrasts require three equal means. The offsets sum to zero and each update preserves that sum of log means.
+  The answer is three ones, although one count overflows after the first sweep.
+- Exposures of 10 and 100,000 ones sum to 100,010. One sweep with an intercept or with a constant score of two must
+  retain the starting means at the default tolerance.
+
 ## Maps of two-way tables
 
 [CorrespondenceAnalysisTests](CorrespondenceAnalysisTests.cs) and [ResidualMapTests](ResidualMapTests.cs) use the same
