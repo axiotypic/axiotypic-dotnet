@@ -51,7 +51,9 @@ let private documents =
         "I\u0307"
     ]
 
-let private newDocuments = [ "red red apple"; "Caf\u00e9 \u03bf\u03b4\u03bf\u03c2!"; ""; "\u0130 bird" ]
+// Mixed case, accents, an empty document and words that no training document has.
+let private newDocuments =
+    [ "red red apple"; "Caf\u00e9 \u03bf\u03b4\u03bf\u03c2!"; ""; "\u0130 bird"; "rEd APPLE"; "bird song" ]
 
 let private targets = [| -3.; -1.; 3.; 5.; -3.; -1.; 3.; 5. |]
 
@@ -73,6 +75,10 @@ let private outputs (model: IBinaryClassificationModel) =
 let private sparseOutputs (model: ISparseBinaryClassificationModel) =
     let rows = sparse newRows
     Array.concat [ model.PredictLogOdds rows; model.PredictProbabilities rows; model.PredictLabels rows ]
+
+let private textOutputs (model: FittedTextClassificationPipeline<LogisticClassificationModel>) =
+    Array.concat
+        [ model.PredictLogOdds newDocuments; model.PredictProbabilities newDocuments; model.PredictLabels newDocuments ]
 
 let private saveAll folder =
     let save name (pipeline: FittedPipeline<'Model>) =
@@ -129,6 +135,14 @@ let private saveAll folder =
     let alone = logistic.Fit(sparse uneven, ReadOnlySpan labels)
     saveClassifier "classifierAlone" alone.Save (Array.append (outputs alone) (sparseOutputs alone))
 
+    let words = TextPipeline.Start(Transforms.CountWords())
+    let textClassifier = words.Then(logistic).Fit(documents, ReadOnlySpan labels)
+    saveClassifier "textClassifier" textClassifier.Save (textOutputs textClassifier)
+
+    let scaledTextClassifier = words.Then(Transforms.ScaleSparse()).Then(logistic).Fit(documents, ReadOnlySpan labels)
+
+    saveClassifier "scaledTextClassifier" scaledTextClassifier.Save (textOutputs scaledTextClassifier)
+
     let plan = start.Then(Classifiers.PositiveShare(LabelRule(3., -2., 0.5, false)))
     let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(3., -2.), 1., 4.))
     let selected = Validation.SelectThreshold(plan, uneven, labels, Splits.KFold(2, shuffle = false), search)
@@ -168,6 +182,9 @@ let private checkClassifiers folder =
     check "classifierAlone" LogisticClassificationModel.Load _.LabelRule (fun model ->
         Array.append (outputs model) (sparseOutputs model))
 
+    check "textClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
+    check "scaledTextClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
+
     use file = File.OpenRead(Path.Combine(folder, "threshold.pipeline"))
     let model = Pipeline.LoadClassifier<PositiveShareClassificationModel> file
     Assert.Equal(LabelRule(3., -2., 0.5, true), model.LabelRule)
@@ -182,7 +199,7 @@ let private checkClassifiers folder =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(24, Directory.GetFiles(folder).Length))
+        Assert.Equal(28, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
