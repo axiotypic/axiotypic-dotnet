@@ -84,8 +84,8 @@ internal sealed class Report(IReadOnlyList<Row> rows)
 
     private void Methods(TextWriter output)
     {
-        output.WriteLine("| Model | Method | Refits | Warm-up gradients | Gradients for draws | Total against now | Passed | Lowest bulk ESS | ESS per 1,000 gradients |");
-        output.WriteLine("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+        output.WriteLine("| Model | Method | Refits | Warm-up gradients | Gradients for draws | Total against now | Passed | Now, on the same data sets | Lowest bulk ESS | ESS per 1,000 gradients |");
+        output.WriteLine("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
         foreach (var problem in _problems)
         {
             foreach (var method in Method.All)
@@ -99,26 +99,27 @@ internal sealed class Report(IReadOnlyList<Row> rows)
                 // Two methods ran on fewer data sets, so compare each method with both current runs on its own data sets.
                 var sets = chosen.Select(row => row.Dataset).ToHashSet();
                 var (first, second, _) = Main(problem);
-                var now = first.Concat(second).Where(row => sets.Contains(row.Dataset)).Sum(Cost) / 2;
+                var now = first.Concat(second).Where(row => sets.Contains(row.Dataset)).ToArray();
                 double fits = chosen.Sum(row => row.Fits);
-                output.WriteLine(Line($"| `{problem}` | `{method.Name}` | {fits:N0} | {chosen.Sum(row => row.WarmupGradients) / fits:N0} | {chosen.Sum(row => row.DrawGradients) / fits:N0} | {chosen.Sum(Cost) / now:P0} | {Pass(chosen):P1} | {chosen.Average(row => row.LowestBulk):N0} | {1000 * chosen.Sum(row => row.LowestBulk * row.Fits) / chosen.Sum(Cost):F2} |"));
+                output.WriteLine(Line($"| `{problem}` | `{method.Name}` | {fits:N0} | {chosen.Sum(row => row.WarmupGradients) / fits:N0} | {chosen.Sum(row => row.DrawGradients) / fits:N0} | {2 * chosen.Sum(Cost) / now.Sum(Cost):P0} | {Pass(chosen):P1} | {Pass(now):P1} | {chosen.Average(row => row.LowestBulk):N0} | {1000 * chosen.Sum(row => row.LowestBulk * row.Fits) / chosen.Sum(Cost):F2} |"));
             }
         }
 
         output.WriteLine();
     }
 
-    // The sum of the held-out log scores of a data set. A second run of the current method shows the simulation error.
+    // The sum of the held-out log scores of a data set. The mean difference compares reuse with the average of both
+    // current runs. The typical and largest differences compare single runs, so that chance affects both alike.
     private void Scores(TextWriter output)
     {
-        output.WriteLine("| Model | Mean difference, reuse | Mean difference, second run | Typical difference, reuse | Typical difference, second run | Largest, reuse | Largest, second run |");
+        output.WriteLine("| Model | Mean difference, reuse and now | Mean difference, second and first run | Typical difference, reuse | Typical difference, second run | Largest, reuse | Largest, second run |");
         output.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: |");
         foreach (var problem in _problems)
         {
             var (now, again, reuse) = Main(problem);
             var changed = reuse.Zip(now, (a, b) => a.Elpd - b.Elpd).ToArray();
             var repeated = again.Zip(now, (a, b) => a.Elpd - b.Elpd).ToArray();
-            var (left, right) = (Interval(changed), Interval(repeated));
+            var (left, right) = (Interval([.. changed.Zip(repeated, (a, b) => a - (b / 2))]), Interval(repeated));
             output.WriteLine(Line($"| `{problem}` | {left.Mean:F4} ({left.Low:F4} to {left.High:F4}) | {right.Mean:F4} ({right.Low:F4} to {right.High:F4}) | {Typical(changed):F3} | {Typical(repeated):F3} | {changed.Max(Math.Abs):F3} | {repeated.Max(Math.Abs):F3} |"));
         }
 
