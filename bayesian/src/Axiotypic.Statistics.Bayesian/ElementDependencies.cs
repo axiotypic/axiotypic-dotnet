@@ -14,7 +14,7 @@ internal static class ElementDependencies
     internal const int None = -1;
     internal const int Several = -2;
 
-    private enum Reading { Element, Whole, Lookup, Product, Part }
+    private enum Reading { Element, Whole, Lookup, Product, Part, Prefix }
 
     /// <summary>Returns the element of a parameter that each element of each node depends on.</summary>
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
@@ -93,6 +93,15 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Prefix:
+                        var before = None;
+                        for (var i = 0; i < own.Length; i++)
+                        {
+                            before = Combine(before, read[i]);
+                            own[i] = Combine(own[i], before);
+                        }
+
+                        break;
                 }
             }
 
@@ -109,14 +118,15 @@ internal static class ElementDependencies
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
     /// <param name="result">The node whose elements have labels.</param>
     /// <param name="groups">The label of each element of the result.</param>
-    /// <param name="ignoresZeroFactors">
-    /// Whether an element that the calculation multiplies by a constant zero counts as unused there, as in a matrix
-    /// product.
+    /// <param name="skipsFlatUses">
+    /// Whether to skip an operation that reads an element but gives the same result for each of its values. Examples are
+    /// a product with a constant zero and the likelihood of a row with no trials.
     /// </param>
     /// <returns>The labels of each node that the result uses.</returns>
     internal static Dictionary<Expr, int[]> Users(List<Expr> order, Expr result, int[] groups,
-        bool ignoresZeroFactors = false)
+        bool skipsFlatUses = false)
     {
+        var zeros = skipsFlatUses ? Zeros(order) : null;
         var labels = new Dictionary<Expr, int[]>(ReferenceEqualityComparer.Instance) { [result] = groups };
         for (var n = order.Count - 1; n >= 0; n--)
         {
@@ -134,8 +144,7 @@ internal static class ElementDependencies
                     Array.Fill(read, None);
                 }
 
-                var own = ignoresZeroFactors && node.Operation == Operation.Multiply
-                    ? WithoutZeros(all, node.Left == operand ? node.Right! : node.Left!) : all;
+                var own = zeros is null ? all : WithoutFlatUses(node, operand, all, zeros);
 
                 switch (reading)
                 {
@@ -182,6 +191,15 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Prefix:
+                        var after = None;
+                        for (var i = read.Length - 1; i >= 0; i--)
+                        {
+                            after = Combine(after, own[i]);
+                            read[i] = Combine(read[i], after);
+                        }
+
+                        break;
                 }
             }
         }
@@ -189,9 +207,56 @@ internal static class ElementDependencies
         return labels;
     }
 
-    // Drops the label of each element that the other operand multiplies by zero.
-    private static int[] WithoutZeros(int[] labels, Expr factor) => factor.Operation != Operation.Constant ? labels
-        : [.. labels.Select((label, i) => factor.Data![factor.Length == 1 ? 0 : i] == 0 ? None : label)];
+    // Drops the label of each result that is the same for every value of the operand.
+    private static int[] WithoutFlatUses(Expr node, Expr operand, int[] labels, Dictionary<Expr, bool[]> zeros)
+    {
+        Func<int, bool>? isFlat = node.Operation switch
+        {
+            Operation.Multiply => i => IsZero(operand == node.Left ? node.Right! : node.Left!, i, zeros),
+            Operation.Divide when operand == node.Right => i => IsZero(node.Left!, i, zeros),
+            // The data are the successes of each row and then the failures. Without either, the probability is 1.
+            Operation.Binomial or Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or
+                Operation.BetaBinomial => i => node.Data![i] == 0 && node.Data[node.Length + i] == 0,
+            _ => null,
+        };
+        return isFlat is null ? labels : [.. labels.Select((label, i) => isFlat(i) ? None : label)];
+    }
+
+    // Finds the elements that are zero for every value of the parameters. A constant can reach a product through a lookup,
+    // a join or another product. Any other operation counts as nonzero.
+    private static Dictionary<Expr, bool[]> Zeros(List<Expr> order)
+    {
+        var zeros = new Dictionary<Expr, bool[]>(ReferenceEqualityComparer.Instance);
+        foreach (var node in order)
+        {
+            Func<int, bool>? isZero = node.Operation switch
+            {
+                Operation.Constant => i => node.Data![i] == 0,
+                Operation.Gather => i => IsZero(node.Left!, node.Indices![i], zeros),
+                Operation.Concat => i => i < node.Left!.Length ? IsZero(node.Left, i, zeros)
+                    : IsZero(node.Right!, i - node.Left.Length, zeros),
+                Operation.Multiply => i => IsZero(node.Left!, i, zeros) || IsZero(node.Right!, i, zeros),
+                Operation.Negate or Operation.Divide => i => IsZero(node.Left!, i, zeros),
+                _ => null,
+            };
+            if (isZero is null)
+            {
+                continue;
+            }
+
+            bool[] own = [.. Enumerable.Range(0, node.Length).Select(isZero)];
+            if (own.Contains(true))
+            {
+                zeros.Add(node, own);
+            }
+        }
+
+        return zeros;
+    }
+
+    // One value can serve every element of the result.
+    private static bool IsZero(Expr operand, int element, Dictionary<Expr, bool[]> zeros) =>
+        zeros.TryGetValue(operand, out var own) && own[own.Length == 1 ? 0 : element];
 
     private static int Combine(int first, int second) =>
         first == None || first == second ? second : second == None ? first : Several;
@@ -225,8 +290,11 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                Operation.MultivariateNormal or Operation.SpectralWeights:
+            case Operation.CumulativeSum:
+                yield return (node.Left!, Reading.Prefix, 0);
+                yield break;
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.MultivariateNormal or
+                Operation.SpectralWeights:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {

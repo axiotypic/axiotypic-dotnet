@@ -204,7 +204,8 @@ of the effect, given the draws of the other parameters. The score then averages 
 have. With `units`, the rows of the group share one effect at each draw.
 
 If only the held-out rows use a [parameter without a prior][free-parameter], nothing limits its value in that fit. The
-fit stops with an error that names the parameter, such as `a[2]`. Give the parameter a prior.
+fit stops with an error that names the parameter, such as `a[2]`. Give the parameter a prior. A row that multiplies the
+parameter by zero, or that has no trials, does not count as a use.
 
 The choice also accepts a `CustomDistribution`, a `CustomCountDistribution` and terms from `ObserveLogLikelihoods`. The
 term of each row must use the response of that row only. Otherwise the terms of the training rows can still hold a

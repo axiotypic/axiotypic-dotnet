@@ -227,6 +227,17 @@ public sealed class SelectedRowsTests
     }
 
     [Fact]
+    public void ARunningTotalStopsAtTheLastRowThatStays()
+    {
+        // At -2 the last logarithm is undefined. The first two totals do not read it.
+        var model = new Model();
+        var totals = Functions.CumulativeSum(Functions.Log(model.FreeParameter("a") + Expr.Constant([10, 10, 1])));
+        var selected = SelectedRows.Take(totals, [1]);
+        model.AddLogDensity(selected);
+        Assert.Equal(2 * Math.Log(8), model.Compile().Evaluate([-2], new double[1]), 1e-12);
+    }
+
+    [Fact]
     public void ALongChainOfAdditionsNeedsNoDeepStack()
     {
         var values = Values.Declare();

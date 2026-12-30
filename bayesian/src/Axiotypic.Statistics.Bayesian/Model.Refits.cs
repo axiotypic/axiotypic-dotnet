@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
@@ -51,19 +53,23 @@ public sealed partial class Model
     {
         Reserve(observed.Name);
         var terms = SelectedRows.Take(observed.Terms, rows);
+        var data = SelectedRows.Take(observed.Data, rows);
+        // If every count is exact, a model of these rows has no upper limits.
+        var upper = observed.UpperCounts is null ? null : SelectedRows.Take(observed.UpperCounts, rows);
         _outcomes.Add(outcome.ForRows(rows));
         _observations.Add(observed with
         {
             Terms = terms,
-            Data = SelectedRows.Take(observed.Data, rows),
+            Data = data,
             Trials = observed.Trials is null ? null : SelectedRows.Take(observed.Trials, rows),
-            UpperCounts = observed.UpperCounts is null ? null : SelectedRows.Take(observed.UpperCounts, rows),
+            UpperCounts = upper is null || upper.Select(count => (double)count).SequenceEqual(data) ? null : upper,
             Target = null,
         });
         AddFactor(Functions.Sum(terms));
     }
 
-    // The held-out rows can be the only ones that read a parameter without a prior. Nothing would then limit its draws.
+    // The held-out rows can be the only ones that depend on a parameter without a prior. Nothing would then limit its
+    // draws.
     // CheckFreeVectors finds this only for a vector, and only if the density looks up its elements directly.
     internal void CheckFreeParameters()
     {
@@ -73,7 +79,7 @@ public sealed partial class Model
         }
 
         var target = _target!.Unnamed;
-        var users = ElementDependencies.Users(CompiledModel.Order([target]), target, [0], ignoresZeroFactors: true)
+        var users = ElementDependencies.Users(CompiledModel.Order([target]), target, [0], skipsFlatUses: true)
             .Where(pair => pair.Key.Operation == Operation.Parameter).ToDictionary(pair => pair.Key.Offset, pair => pair.Value);
         for (var i = 0; i < _parameters.Count; i++)
         {
@@ -180,6 +186,7 @@ public sealed partial class Model
     /// <exception cref="InvalidOperationException">Automatic deletion would be unsafe.</exception>
     /// <exception cref="OverflowException">The schedule or aggregate score overflows.</exception>
 #pragma warning disable RS0026 // The required choice separates the overloads. No call without it can select this one.
+    [OverloadResolutionPriority(-1)] // A default argument by position keeps the meaning that it had before the choice.
     public RefitReport RefitFlagged(PredictiveScore score, NutsOptions options, HeldOutInputs inputs, int workers = 1,
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
 #pragma warning restore RS0026

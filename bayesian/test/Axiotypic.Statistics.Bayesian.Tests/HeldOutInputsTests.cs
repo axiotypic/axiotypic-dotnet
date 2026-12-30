@@ -385,6 +385,62 @@ public sealed class HeldOutInputsTests
         Assert.StartsWith($"The training rows leave '{name}' unused, and it has no prior.", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("a lookup of zeros", "b")]
+    [InlineData("a product with zeros", "b")]
+    [InlineData("zeros divided by it", "b")]
+    [InlineData("no trials", "x[1]")]
+    [InlineData("no trials, from log odds", "x[1]")]
+    [InlineData("no trials, from a normal quantile", "x[1]")]
+    [InlineData("no trials, from a log", "x[1]")]
+    [InlineData("no trials, beta-binomial", "x[1]")]
+    [InlineData("a running total", "x[2]")]
+    public void TrainingRowsThatPutNoLimitOnAParameterDoNotCountAsAUse(string use, string name)
+    {
+        // Only the last row says anything about the parameter. The other rows read it, but have the same density for each
+        // of its values.
+        var model = new Model();
+        var last = 3;
+        if (use == "a running total")
+        {
+            last = 2;
+            var steps = model.FreeParameter("x", new Dimension("step", 3));
+            model.Observe("y", new Normal(Functions.CumulativeSum(steps), 1), [0.3, -0.2, 1.1]);
+        }
+        else if (name == "b")
+        {
+            var b = model.FreeParameter("b");
+            var level = model.Parameter("level", new Normal(0, 1));
+            var slope = use switch
+            {
+                "a lookup of zeros" => b * Expr.Constant([0, 1])[(int[])[0, 0, 0, 1]],
+                "a product with zeros" => b * (level * Functions.Concat(Expr.Constant([0, 0]), -Expr.Constant([0, 1]))),
+                _ => Expr.Constant([0, 0, 0, 1]) / Functions.Exp(b),
+            };
+            model.Observe("y", new Normal(level + slope, 1), [0.3, -0.2, 1.1, 0.7]);
+        }
+        else
+        {
+            var x = model.FreeParameter("x", new Dimension("group", 2))[(int[])[0, 0, 1, 1]];
+            SuccessDistribution law = use switch
+            {
+                "no trials" => new Binomial(Functions.Logistic(x) * 0.9),
+                "no trials, from log odds" => new Binomial(Functions.Logistic(x)),
+                "no trials, from a normal quantile" => new Binomial(Functions.Phi(x)),
+                "no trials, from a log" => new Binomial(Functions.Exp(-Functions.Exp(x))),
+                _ => new BetaBinomial(Functions.Exp(x), 2),
+            };
+            model.Observe("y", law, Response.Binomial([1, 2, 0, 2], [4, 4, 0, 4]));
+        }
+
+        var score = Score(model);
+        var error = Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, last, HeldOutInputs.KeepAsFitted));
+        Assert.StartsWith($"The training rows leave '{name}' unused, and it has no prior.", error.Message, StringComparison.Ordinal);
+
+        // If the last row stays, the parameter has a use.
+        Assert.NotNull(model.LeaveOut(score, 0, HeldOutInputs.KeepAsFitted));
+    }
+
     [Fact]
     public void APriorThatReadsAFreeParameterIsAUseOfIt()
     {
@@ -416,6 +472,38 @@ public sealed class HeldOutInputsTests
             Assert.Equal(score, report.Pointwise[5].Elpd);
             return ([.. fit["a"].Draws(), .. fit["b"].Draws()], score);
         }
+    }
+
+    [Theory]
+    [InlineData("negative binomial", 0, 8)]
+    [InlineData("negative binomial", 0, 100_000)]
+    [InlineData("negative binomial range", 3, 5)]
+    [InlineData("Poisson range", 3, 5)]
+    public void AnotherHeldOutCountDoesNotChangeHowTheFitCalculatesTheOtherRows(string likelihood, int first, int second)
+    {
+        // The training rows have eight different counts, four times each. A table then saves work, but rounds differently.
+        // The last count, or its range, must not decide whether the training fit uses the table or the formula for ranges.
+        var draws = new[] { first, second }.Select(last =>
+        {
+            var model = new Model();
+            var mean = Functions.Exp(model.Parameter("a", new Normal(0, 1)) +
+                (model.Parameter("b", new Normal(0, 1)) * Enumerable.Range(0, 33).Select(i => (i - 16) * 0.025).ToArray()));
+            int[] counts = [.. Enumerable.Range(0, 32).Select(i => i % 8), last];
+            CountDistribution law = likelihood == "Poisson range" ? new Poisson(mean)
+                : new NegativeBinomial(mean, Functions.Exp(model.Parameter("k", new Normal(0, 1))));
+            if (likelihood == "negative binomial")
+            {
+                model.Observe("y", law, Response.Poisson(counts));
+            }
+            else
+            {
+                model.Observe("y", law, counts.Select((k, i) => new CountRange(i < 32 ? k : first, k)).ToArray());
+            }
+
+            var fit = model.LeaveOut(Score(model), 32, HeldOutInputs.KeepAsFitted).Training.Sample(Short, cancellationToken: Token);
+            return fit["a"].Draws();
+        }).ToArray();
+        Assert.Equal(draws[0], draws[1]);
     }
 
     [Fact]
@@ -556,6 +644,20 @@ public sealed class HeldOutInputsTests
             cancellationToken: Token);
         Assert.True(refused.IsComplete);
         Assert.DoesNotContain("kept the priors", refused.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CallsThatPassTheDefaultByPositionKeepTheirMeaning()
+    {
+        // These compiled before the choice existed. The first omits the units and the second asks for no workers.
+        var model = new Model();
+        model.Observe("y", new Normal(model.Parameter("a", new Normal(0, 2)), 1), s_y);
+        var report = model.CrossValidate("y", [0, 0, 0, 1, 1, 1], Short, default, checks: SchedulingLimits,
+            cancellationToken: Token);
+        Assert.Equal(6, report.Pointwise.Count);
+        var score = Score(model);
+        Assert.Throws<ArgumentOutOfRangeException>("workers", () => model.RefitFlagged(score, Short, default,
+            cancellationToken: Token));
     }
 
     [Fact]

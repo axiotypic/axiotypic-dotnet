@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
@@ -62,6 +64,7 @@ public sealed partial class Model
     /// </exception>
     /// <exception cref="OverflowException">The seed range or total score overflows.</exception>
 #pragma warning disable RS0026 // The required choice separates the overloads. No call without it can select this one.
+    [OverloadResolutionPriority(-1)] // A default argument by position keeps the meaning that it had before the choice.
     public CrossValidationReport CrossValidate(string name, ReadOnlySpan<int> folds, NutsOptions options, HeldOutInputs inputs,
         IReadOnlyList<int>? units = null, int workers = 1, SamplingCheckOptions? checks = null,
         Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)

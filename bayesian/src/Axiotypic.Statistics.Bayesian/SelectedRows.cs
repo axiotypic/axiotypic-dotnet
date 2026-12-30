@@ -64,8 +64,9 @@ internal static class SelectedRows
                 // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
                 // whichever results the rows use.
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
-                Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                    Operation.SpectralWeights => (Whole(node), null),
+                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights =>
+                    (Whole(node), null),
+                Operation.CumulativeSum => Totals(node, [.. Enumerable.Range(0, elements[^1] + 1)]),
                 _ when isWhole => (Selected(node, elements), null),
                 _ => (Selected(node, elements), elements),
             });
@@ -101,6 +102,14 @@ internal static class SelectedRows
             };
         }
 
+        // Each total reads the elements before it, so nothing after the last total has a use.
+        private (Expr, int[]?) Totals(Expr node, int[] elements)
+        {
+            var left = Read(node.Left!, elements);
+            return elements.Length < node.Length ? (new Expr(node.Operation, elements.Length, left), elements)
+                : (left == node.Left ? node : new Expr(node.Operation, node.Length, left), null);
+        }
+
         // Every operation needs its own line here, so that a new one cannot get its data from the wrong rows.
         // SelectedRowsTests checks that none is missing.
         private Expr Selected(Expr node, int[] elements) => node.Operation switch
@@ -111,6 +120,7 @@ internal static class SelectedRows
             Operation.Dot => Product(node, elements),
             Operation.Concat => Parts(node, elements),
             Operation.MultivariateNormal => Vectors(node, elements),
+            Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog => Counts(node, elements),
             Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => ByElement(node, elements, joins: 1),
             Operation.StudentT or Operation.HalfStudentTLog => ByElement(node, elements, joins: 2),
             // These data are the bounds or the inputs of a prior, common to all elements.
@@ -122,7 +132,6 @@ internal static class SelectedRows
                 Operation.Expm1 or Operation.Log1mExp or Operation.Phi or Operation.LogPhi or Operation.StudentTMean or
                 Operation.HalfStudentTMean or Operation.BetaData or Operation.BetaBinomial or Operation.Binomial or
                 Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or Operation.Poisson or
-                Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog or
                 Operation.NormalData => ByElement(node, elements),
             _ => throw new InvalidOperationException("Unknown graph operation."),
         };
@@ -138,11 +147,7 @@ internal static class SelectedRows
 
             var data = node.Data is null || hasCommonData ? node.Data : Columns(node.Data, node.Length, elements);
             return new Expr(node.Operation, elements.Length, left, right, data,
-                node.Indices is null ? null : Take(node.Indices, elements))
-            {
-                Repeated = node.Repeated is null ? null
-                    : RepeatedCounts.Find(Array.ConvertAll(data![..elements.Length], count => (int)count)),
-            };
+                node.Indices is null ? null : Take(node.Indices, elements));
 
             Expr Operand(Expr operand) => operand.Length == node.Length ? Read(operand, elements) : _kept[operand].Value;
 
@@ -158,6 +163,30 @@ internal static class SelectedRows
                 var rest = Joined(operand.Right!, count - 1);
                 return first == operand.Left && rest == operand.Right ? operand : Expr.Join(first, rest);
             }
+        }
+
+        // The counts decide which formula a model uses, and the formulas round differently. Choose it from the rows that
+        // stay, as a model of those rows alone does. Otherwise a held-out count could change the draws.
+        private Expr Counts(Expr node, int[] elements)
+        {
+            var copy = ByElement(node, elements);
+            if (copy == node)
+            {
+                return node;
+            }
+
+            var rows = copy.Length;
+            var data = copy.Data!;
+            if (node.Operation == Operation.PoissonRange)
+            {
+                // The data are the lower limits, the factorial terms and the upper limits.
+                return data.AsSpan(0, rows).SequenceEqual(data.AsSpan(2 * rows))
+                    ? new Expr(Operation.Poisson, rows, copy.Left, copy.Right, data[..(2 * rows)]) : copy;
+            }
+
+            var upper = copy.Indices;
+            var isExact = upper is null || upper.Select(count => (double)count).SequenceEqual(data[..rows]);
+            return NegativeBinomial.LogTerms(node.Operation, copy.Left!, copy.Right!, data, isExact ? null : upper);
         }
 
         private Expr Lookup(Expr node, int[] elements)
