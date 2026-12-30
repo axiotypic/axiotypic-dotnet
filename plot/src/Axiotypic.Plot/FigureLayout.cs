@@ -294,18 +294,18 @@ internal sealed partial class FigureLayout
             return UtcTicks.Choices(domain, MaxIntervals, _text.Culture).Reverse();
         }
 
-        var choices = Ticks.ListSparse(domain, scale.Kind, scale.WholeNumbers);
-        if (scale.TickFormat is { } format && choices.RemoveAll(ticks => !IsExact(ticks, format)) is { IsEmpty: false } exact)
+        if (scale.TickFormat is { } format && ListExact(domain, scale, format) is { IsEmpty: false } exact)
         {
-            choices = exact;
+            return exact.Reverse();
         }
 
         // If the format rounds a tick of every choice, keep them all. FindFaults then reports one of those ticks.
-        return choices.Select(ticks => Write(ticks, scale));
+        return Ticks.ListSparse(domain, scale.Kind, scale.WholeNumbers).Select(ticks => Write(ticks, scale));
     }
 
     // Rounded labels on evenly spaced ticks look uneven, such as 0, 3, 5 and 8 for steps of 2.5.
-    private static bool IsExact(ImmutableArray<Tick> ticks, TickFormat format) => ticks.All(tick => format.IsExact(tick.Value));
+    private ImmutableArray<ImmutableArray<Tick>> ListExact(PreparedDomain domain, PreparedScale scale, TickFormat format) =>
+        [.. Ticks.ListExact(domain, MaxIntervals, scale.Kind, scale.WholeNumbers, format.IsExact).Select(ticks => Write(ticks, scale))];
 
     /// <summary>
     /// Keeps every requested tick. For automatic ticks, tries fewer ticks each time until the labels fit.
@@ -371,11 +371,8 @@ internal sealed partial class FigureLayout
         if (scale.TickFormat is { } chosen)
         {
             // A format can rule out steps in the middle, so try each one that is left from fine to coarse.
-            var steps = Enumerable.Range(1, intervals).Reverse()
-                .Select(count => Ticks.Choose(domain, count, scale.Kind, scale.WholeNumbers)).Where(ticks => IsExact(ticks, chosen))
-                .Select(ticks => Write(ticks, scale));
-            return steps.Concat(Sparse(domain, scale).Reverse()).Select(arrange).FirstOrDefault(candidate => candidate.Fits)
-                ?? arrange(chooseLast(domain));
+            return ListExact(domain, scale, chosen).Where(ticks => ticks.Length <= intervals + 1)
+                .Select(arrange).FirstOrDefault(candidate => candidate.Fits) ?? arrange(chooseLast(domain));
         }
 
         var fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind, scale.WholeNumbers)));
@@ -561,26 +558,24 @@ internal sealed partial class FigureLayout
         }
     }
 
-    /// <summary>Describes an automatic tick whose label is rounded, or two chosen ticks with one label.</summary>
+    /// <summary>Describes two ticks with one label or, if there are none, an automatic tick whose label is rounded.</summary>
     private static string? FindMisleadingLabel(ImmutableArray<Tick> ticks, TickFormat format, bool automatic)
     {
-        if (automatic)
-        {
-            return ticks.Where(tick => !format.IsExact(tick.Value))
-                .Select(tick => $"No automatic ticks fit the format without rounding. The tick at {tick.Value} would read '{MessageText.Describe(tick.Label)}'")
-                .FirstOrDefault();
-        }
+        const string rounding = "No automatic ticks fit the format without rounding. ";
 
         // Rounding keeps the order, so equal labels are neighbors.
         for (var i = 1; i < ticks.Length; i++)
         {
             if (ticks[i].Label == ticks[i - 1].Label)
             {
-                return $"Two chosen ticks both read '{MessageText.Describe(ticks[i].Label)}'";
+                var label = MessageText.Describe(ticks[i].Label);
+                return automatic ? $"{rounding}Two ticks would both read '{label}'" : $"Two chosen ticks both read '{label}'";
             }
         }
 
-        return null;
+        return !automatic ? null : ticks.Where(tick => !format.IsExact(tick.Value))
+            .Select(tick => $"{rounding}The tick at {tick.Value} would read '{MessageText.Describe(tick.Label)}'")
+            .FirstOrDefault();
     }
 
     // The three strips for titles. None of them overlaps another.

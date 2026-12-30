@@ -305,8 +305,8 @@ let automatic = share |> Axis.withTickFormat TickFormat.Automatic
 - **Culture.** The layout culture sets the signs, the decimal separator and the place of the percent sign. The invariant
   culture, which is the default, writes 25 % with a space. US English writes 25%. Neither format separates thousands.
 - **Automatic ticks.** They go only where the format does not have to round. With one decimal place, an axis from 0 to 1
-  can have ticks at 0, 0.5 and 1, but not at 0.25. If there are no such places, layout reports `InvalidData`. Use more
-  decimal places.
+  can have ticks at 0, 0.5 and 1, but not at 0.25. A nonlinear axis then uses other steps
+  in the original units if it has to. If there are no such places, layout reports `InvalidData`. Use more decimal places.
 - **Chosen ticks.** Their labels are rounded, with halves away from zero. Layout never drops one. If two ticks in view
   would read alike, such as 0.121 and 0.124 as whole percentages, it reports `InvalidData`.
 - **Other labels.** Preparation reports `InvalidData` for a format beside literal labels. It reports `AxisTypeMismatch`

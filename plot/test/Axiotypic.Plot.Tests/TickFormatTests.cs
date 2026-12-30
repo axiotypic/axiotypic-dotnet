@@ -167,6 +167,83 @@ public class TickFormatTests
     }
 
     [Fact]
+    public void ASmallPageKeepsTheExactTicksThatFitIt()
+    {
+        var x = Axis.SquareRoot(new Range<int>(0, 3)).WithTickFormat(TickFormat.Fixed(0));
+        var figure = Figure.Single(Panel.Create().WithX(x).WithY(Axis.Linear(new Range<int>(0, 1))));
+        Assert.Equal(["0", "1"], Labels(Layout(figure, CultureInfo.InvariantCulture, new(64, 480))));
+
+        // The ticks are still exact on a page that is too small for them, so the format is not at fault.
+        Assert.False(figure.Prepare().TryLayout(
+            new SizeD(44, 480), Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
+        Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "x"), (Assert.Single(faults).Code, faults[0].Channel));
+    }
+
+    [Fact]
+    public void AWiderPageNeverLosesAFormattedAxisThatFits()
+    {
+        // Each of these axes has at least two whole numbers inside its limits.
+        var format = TickFormat.Fixed(0);
+        foreach (var axis in new[]
+        {
+            Axis.Linear(new Range<int>(0, 3)), Axis.Linear(new Range<decimal>(0.5m, 2.5m)), Axis.SquareRoot(new Range<int>(0, 3)),
+            Axis.SquareRoot(new Range<int>(2, 5)), Axis.Log10(new Range<int>(2, 5)), Axis.Log10(new Range<decimal>(0.01m, 1000)),
+        })
+        {
+            var figure = Figure.Single(
+                Panel.Create().WithX(axis.WithTickFormat(format)).WithY(Axis.Linear(new Range<int>(0, 1)))).Prepare();
+            var fits = false;
+            for (var width = 30; width <= 640; width += 10)
+            {
+                var result = figure.TryLayout(
+                    new SizeD(width, 480), Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults);
+                Assert.True(result || !fits, $"The axis fits a narrower page than {width}.");
+                Assert.All(faults, fault => Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code));
+                fits = result;
+            }
+
+            Assert.True(fits);
+        }
+    }
+
+    [Fact]
+    public void NonlinearAxesUseOtherExactPositionsWhenTheUsualOnesNeedRounding()
+    {
+        // The usual ticks of the first axis are at squares such as 2.25.
+        foreach (var axis in new[] { Axis.SquareRoot(new Range<int>(2, 5)), Axis.Log10(new Range<int>(2, 5)) })
+        {
+            var layout = Layout(Draw(axis.WithTickFormat(TickFormat.Fixed(0))), CultureInfo.InvariantCulture);
+            Assert.Equal(["2", "3", "4", "5"], Labels(layout));
+            foreach (var label in layout.Labels.Where(label => label.Role == LabelRole.XTick))
+            {
+                var expected = layout.Panels[0].X!.ToPosition(int.Parse(label.Text, CultureInfo.InvariantCulture));
+                Assert.Equal(expected, label.Box.X + (label.Box.Width / 2), 9);
+            }
+        }
+
+        // Whole percentages cannot write the first power of ten, but can write the others.
+        var decades = Axis.Log10(new Range<decimal>(0.001m, 10)).WithTickFormat(TickFormat.Percent(0));
+        Assert.Equal(["1 %", "10 %", "100 %", "1000 %"], Labels(Layout(Draw(decades), CultureInfo.InvariantCulture)));
+
+        // One power of ten is not enough to read a scale, so this axis has steps of one.
+        var narrow = Axis.Log10(new Range<decimal>(0.05m, 2)).WithTickFormat(TickFormat.Fixed(0));
+        Assert.Equal(["1", "2"], Labels(Layout(Draw(narrow), CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public void ARepeatedAutomaticLabelIsNamedBeforeARoundedOne()
+    {
+        // The first tick reads 0. The ones after it all read 1.
+        var axis = Axis.Linear(new Range<decimal>(0.25m, 1.1m)).WithTickFormat(TickFormat.Fixed(0));
+        foreach (var vertical in new[] { false, true })
+        {
+            var problem = Assert.Single(Faults(axis, vertical));
+            Assert.Equal((PlotDiagnosticCode.InvalidData, vertical ? "y" : "x"), (problem.Code, problem.Channel));
+            Assert.Contains("read '1'", problem.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void AFormattedLabelIsMeasuredBeforeItIsPlaced()
     {
         // The two numbers alone would fit on this page.

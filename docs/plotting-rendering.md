@@ -254,7 +254,9 @@ overrides the theme. Build legends from the resolved scale so repeated layers sh
 **Tick formats.** Round a number once, from its decimal text and with halves away from zero. Write no sign on a number
 that rounds to zero. Apply the culture before measuring. Leave out each automatic step with a tick that the
 [format](plotting-api.md#tick-formats) would round, because rounded labels on even steps look uneven. Try the steps that
-are left from fine to coarse. Report `InvalidData` if none is left, or if two visible chosen ticks read alike.
+are left from fine to coarse. If no step in powers or roots is left, try higher powers and then steps in data units.
+Report `InvalidData` if none is left, or if two visible chosen ticks read alike. If some are left but none fits, report
+`NotEnoughSpace`.
 
 **Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
 on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
