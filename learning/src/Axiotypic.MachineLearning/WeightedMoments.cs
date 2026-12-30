@@ -22,16 +22,17 @@ internal static class WeightedMoments
 
         var sum = ExactDotProduct.Compute(weights, values);
         var total = ExactDotProduct.Sum(weights, CancellationToken.None);
-        var mean = sum.GetSum(total);
-        if (maximum - minimum > Math.Max(Math.Abs(minimum), Math.Abs(maximum)) * 0.5)
-        {
-            // As in TrainingMean, the remainder only matters for values far from zero compared with their range.
-            return (mean, 0);
-        }
+        return maximum - minimum > Math.Max(Math.Abs(minimum), Math.Abs(maximum)) * 0.5
+            ? (sum.GetSum(total), 0) : Center(sum, total);
+    }
 
-        total.Multiply(-mean);
-        sum.Add(total);
-        return (mean, sum.GetSum(ExactDotProduct.Sum(weights, CancellationToken.None)));
+    private static (double Mean, double Remainder) Center(ExactProductSum sum, ExactProductSum total)
+    {
+        var mean = sum.GetSum(total);
+        var rounded = total;
+        rounded.Multiply(-mean);
+        sum.Add(rounded);
+        return (mean, sum.GetSum(total));
     }
 
     /// <summary>Returns the weighted median of values from 0 up, which can include infinity.</summary>
@@ -63,20 +64,35 @@ internal static class WeightedMoments
     }
 
     /// <summary>Returns the standard deviation as a value times a power of two. It is 0 only for equal values.</summary>
-    internal static (double Value, int Exponent) StandardDeviation(ReadOnlySpan<double> values, ReadOnlySpan<double> weights)
+    internal static (double Value, int Exponent) StandardDeviation(ReadOnlySpan<double> values, ReadOnlySpan<double> weights) =>
+        StandardDeviation(values, weights, out _, out _);
+
+    /// <summary>Reuses the sums needed for the variance to center a column without another pass over the rows.</summary>
+    internal static double Scale(ReadOnlySpan<double> values, ReadOnlySpan<double> weights,
+        out (double Mean, double Remainder) center)
+    {
+        var (value, exponent) = StandardDeviation(values, weights, out var sum, out var total);
+        // A distant row with little weight can widen the range while leaving the spread smaller than one ulp.
+        center = Center(sum, total);
+        return Math.ScaleB(value, exponent);
+    }
+
+    private static (double Value, int Exponent) StandardDeviation(ReadOnlySpan<double> values, ReadOnlySpan<double> weights,
+        out ExactProductSum sum, out ExactProductSum total)
     {
         // With S = Σw, the variance is (S Σwx² − (Σwx)²) / S².
         using var columns = new WeightedColumns(weights, 1);
         columns.Set(0, values);
         Span<ExactProductSum> squares = [default];
         columns.Multiply(0, 0, squares, CancellationToken.None);
-        var total = ExactDotProduct.Sum(weights, CancellationToken.None);
-        var sum = columns.Sum(0, CancellationToken.None);
-        sum.Multiply(sum);
-        sum.Multiply(-1);
+        total = ExactDotProduct.Sum(weights, CancellationToken.None);
+        sum = columns.Sum(0, CancellationToken.None);
+        var correction = sum;
+        correction.Multiply(sum);
+        correction.Multiply(-1);
         var numerator = squares[0];
         numerator.Multiply(total);
-        numerator.Add(sum);
+        numerator.Add(correction);
 
         // An even exponent has an exact root.
         var (value, exponent) = numerator.GetNormalizedSum();

@@ -124,8 +124,10 @@ public sealed class UnknownScaleGaussianProcessRegressor : Regressor<UnknownScal
             + GammaFunctions.LogGammaRemainder(0.5 * total) - GammaFunctions.LogGammaRemainder(0.5 * prior)
             + half * (growth - Math.Log(scale));
 
-        // Q / (ν₀ s₀²), which can overflow or underflow even where its logarithm fits.
-        var ratio = unit.HalfQuadratic / (0.5 * prior) / scale;
+        // Q / (ν₀ s₀²). If the first division loses range, divide by the scale first. The prior degrees
+        // are bounded, so this recovers a representable ratio even for extreme response units.
+        var perDegree = unit.HalfQuadratic / (0.5 * prior);
+        var ratio = double.IsNormal(perDegree) ? perDegree / scale : unit.HalfQuadratic / scale / (0.5 * prior);
         var quadratic = double.IsFinite(ratio) ? GammaFunctions.LogOnePlus(ratio)
             : Math.Log(unit.HalfQuadratic) - Math.Log(0.5 * prior) - Math.Log(scale);
         return (normalization + unit.LogNormalization - 0.5 * total * quadratic,

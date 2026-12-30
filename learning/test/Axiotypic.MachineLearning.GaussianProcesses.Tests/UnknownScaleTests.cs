@@ -453,6 +453,28 @@ public sealed class UnknownScaleTests
     }
 
     [Fact]
+    public void AZeroMassKernelDoesNotWidenTheQuantileSearch()
+    {
+        // Far from the data only the linear kernel has a large mean, and its mass rounded to zero.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Exponential(1, 1), Kernels.Linear(1)],
+            [2, double.Epsilon], 0, new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+        Assert.Equal(0, model.Candidates[1].PosteriorMass);
+        var result = model.PredictLatent(Rows(1, 1e60), Token);
+        Assert.Equal(0, result.Quantile(0, 0.5));
+    }
+
+    [Fact]
+    public void ARemotePointMassDoesNotDisplaceTheMedianByMoreThanItsProbabilityAllows()
+    {
+        // The median is the 2/3 quantile of the centered t component with 2 degrees of freedom.
+        // Its scale is sqrt((1 + 4) / 2) and the quantile of a standard t is 1/2.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Exponential(1, 1), Kernels.Linear(1)],
+            [3, 1], 0, new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+        var result = model.PredictLatent(Rows(1, 1e60), Token);
+        Assert.Equal(0.5 * Math.Sqrt(2.5), result.Quantile(0, 0.5), 1e-13);
+    }
+
+    [Fact]
     public void QuantilesInvertTheMixture()
     {
         // Two kernels that disagree: one follows the data and one treats them as noise.
@@ -497,6 +519,23 @@ public sealed class UnknownScaleTests
             Assert.Equal(1, Math.ScaleB(actual.Variance[i], -2 * power) / expected.Variance[i], 1e-13);
             Assert.Equal(1, Math.ScaleB(actual.Quantile(i, 0.95), -power) / expected.Quantile(i, 0.95), 1e-13);
         }
+    }
+
+    [Theory]
+    [InlineData(512, 0.5)]
+    [InlineData(-536, 16)]
+    public void ExtremeResponseUnitsPreserveTheIntegratedDensity(int power, double degrees)
+    {
+        // Multiplying a single response by 2^power divides its density by that factor. Dividing the
+        // quadratic by the prior degrees first would overflow or round to zero.
+        var x = Rows(1, 1);
+        var kernel = Kernels.Constant(1);
+        var plain = GaussianProcessRegressors.UnknownScale([kernel], [1], 0, new VarianceScalePrior(degrees, 0.5))
+            .Fit(x, [1], cancellationToken: Token);
+        var scaled = GaussianProcessRegressors.UnknownScale([kernel], [1], 0,
+            new VarianceScalePrior(degrees, Math.ScaleB(0.5, 2 * power)))
+            .Fit(x, [Math.ScaleB(1, power)], cancellationToken: Token);
+        Assert.Equal(plain.LogMarginalLikelihood - power * Math.Log(2), scaled.LogMarginalLikelihood, 1e-12);
     }
 
     [Fact]
