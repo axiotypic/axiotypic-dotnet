@@ -47,6 +47,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [Run logistic regression from an analysis plan][run-an-analysis-plan] fits a study and compares it with a replication.
 - [Fit Poisson regression][fit-poisson-regression] compares rates of events.
 - [Give the rows weights][weight-the-rows] covers frequencies and precisions.
+- [Fit correlated observations][fit-correlated-observations] uses a known covariance matrix of the errors.
 - [Bootstrap a fit][bootstrap-a-fit] covers nested tests, and intervals from rows or blocks.
 - [Permutation tests of nested models][permutation-tests] shuffles the outcomes of a randomized study.
 - [Estimate contrasts of an aliased design][estimate-aliased-contrasts] answers what the data can when a column repeats
@@ -75,6 +76,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 [rounding-in-tests]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/rounding-in-tests.html
 [plan-a-test]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/plan-a-test.html
 [choose-standard-errors]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/choose-standard-errors.html
+[fit-correlated-observations]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-correlated-observations.html
 [run-an-analysis-plan]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/run-an-analysis-plan.html
 [bootstrap-a-fit]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/bootstrap-a-fit.html
 [permutation-tests]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/permutation-tests.html

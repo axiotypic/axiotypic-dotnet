@@ -31,6 +31,7 @@ public sealed class GuideSampleTests
     [InlineData("PlanComparison")]
     [InlineData("EventRates")]
     [InlineData("WeightedRows")]
+    [InlineData("CorrelatedErrors")]
     [InlineData("BootstrapIntervals")]
     [InlineData("PermutedOutcomes")]
     [InlineData("AliasedGroups")]

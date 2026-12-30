@@ -319,7 +319,7 @@ Avoid overloads that make existing `null`, `default` or F# array calls ambiguous
 
 ### Existing breaks to distinguish from this proposal
 
-The [Numerics contract](eng/PackageContract.jsonc) uses v0.26.0 as its package comparison baseline. The following are
+The [Numerics contract](eng/PackageContract.jsonc) uses v0.27.0 as its package comparison baseline. The following are
 migration points of v0.25.0. Keep them out of the compatibility claim for the table work.
 
 | Existing migration | Caller consequence |

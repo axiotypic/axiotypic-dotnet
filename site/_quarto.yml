@@ -40,6 +40,7 @@ book:
         - guides/regression/run-an-analysis-plan.qmd
         - guides/regression/fit-poisson-regression.qmd
         - guides/regression/weight-the-rows.qmd
+        - guides/regression/fit-correlated-observations.qmd
         - guides/regression/bootstrap-a-fit.qmd
         - guides/regression/permutation-tests.qmd
         - guides/regression/estimate-aliased-contrasts.qmd

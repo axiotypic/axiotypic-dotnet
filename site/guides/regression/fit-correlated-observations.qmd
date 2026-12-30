@@ -1,0 +1,50 @@
+---
+title: Fit correlated observations
+description: Fit a line when you know how the errors of the rows vary together.
+---
+
+Use `GeneralizedLeastSquares.Fit` when you have a covariance matrix for Gaussian errors. Give the observations and
+the covariance their own row identifiers in order. They must match exactly. The matrix must be symmetric and positive
+definite. You can reuse it for another model on the same observations.
+
+{{< include _examples.qmd >}}
+
+## Fit three rows of which two share an error
+
+In the example, the first two errors share a component of variance one. Subtracting the first row from the second leaves
+three independent errors of variance one. The slope changes from 1.5 for ordinary least squares to 7/3.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/CorrelatedErrors/CorrelatedErrors.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/CorrelatedErrors/CorrelatedErrors.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/CorrelatedErrors/CorrelatedErrors.txt >}}
+```
+
+## Residuals and scale
+
+`Residuals` are in the original units. `WhitenedResiduals` use the same Cholesky solve as the adjusted response and
+design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`,
+the fit estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6.
+That needs more observations than coefficients.
+
+## Uncertainty of means and new observations
+
+`MeanCovariance` accounts for estimating the coefficients. `PredictiveCovariance` adds the error covariance of a new
+sample independent of the training sample, here a repeat at the same predictor values. Supply the new covariance
+under the same scale convention. A fixed offset adds no uncertainty.
