@@ -161,7 +161,8 @@ public sealed partial class CompiledModel
                 observedIndex++;
             }
 
-            var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null && outcome.Answers is null
+            var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null
+                && outcome.Multinomial is null && outcome.Answers is null
                 ? LikelihoodKind.Density : LikelihoodKind.Probability;
             var rows = seed.HasValue
                 ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
@@ -256,7 +257,7 @@ public sealed partial class CompiledModel
                 {
                     foreach (var (variable, offset, fitted) in bindings)
                     {
-                        var destination = position.AsSpan(offset, variable.Length);
+                        var destination = position.AsSpan(offset, variable.CoordinateCount);
                         if (fitted)
                         {
                             variable.CopyFittedInput(chain, draw, destination);
@@ -552,7 +553,7 @@ public sealed partial class CompiledModel
 
         internal Law(OutcomeSpec spec, bool draws)
         {
-            // Only a distribution from the caller can lack one of these. Category counts get their means from the shapes.
+            // Only a distribution from the caller can lack one of these. Category means use the shapes or probabilities.
             var canDraw = spec.Distribution?.CanDraw ?? spec.Counts?.CanDraw ?? true;
             if (spec.ScoresOnly || !(draws ? canDraw : HasMean(spec)))
             {
@@ -566,7 +567,11 @@ public sealed partial class CompiledModel
             // A random value needs no mean, which can overflow on its own. The mean of a built-in count must fit an integer.
             // Only compile the process hyperparameters, never its observed residuals.
             var inputs = spec.Inputs;
-            if (spec.Multivariate is { } normal)
+            if (spec.Multinomial is { } multinomial)
+            {
+                inputs = [multinomial.Probabilities];
+            }
+            else if (spec.Multivariate is { } normal)
             {
                 inputs = [normal.Mean, normal.Parameters];
             }
@@ -709,6 +714,17 @@ public sealed partial class CompiledModel
             if (_spec.Successes is { } successes)
             {
                 GenerateSuccesses(successes, _spec.Trials!, workspace, values, rng, chain, draw);
+                return;
+            }
+
+            if (_spec.Multinomial is { } multinomial)
+            {
+                var probabilities = workspace.Slice(_offsets[0], multinomial.Probabilities.Length);
+                if (!Multinomial.TryGenerate(probabilities, _spec.Trials!, values, rng))
+                {
+                    throw Refused("probabilities", _spec.Name, chain, draw, 0);
+                }
+
                 return;
             }
 

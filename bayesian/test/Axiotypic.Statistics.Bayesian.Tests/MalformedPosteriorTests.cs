@@ -48,7 +48,7 @@ public sealed class MalformedPosteriorTests
 
     [Theory]
     [InlineData("posterior", "UnknownFormat", "", "format", "\"axiotypic.pipeline\"")]
-    [InlineData("posterior", "UnknownVersion", "", "version", "4")]
+    [InlineData("posterior", "UnknownVersion", "", "version", "5")]
     [InlineData("posterior", "UnknownVersion", "", "version", "0")]
     [InlineData("posterior", "UnknownField", "", "version", "2")]
     [InlineData("posterior", "UnknownField", "", "version", "1")]
