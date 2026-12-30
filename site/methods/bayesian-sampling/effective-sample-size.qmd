@@ -66,13 +66,15 @@ and the ESS is [@vehtari2021, equation 12 and the text after equation 13]
 
 $$ S_\text{eff} = \frac{S}{\max(\hat\tau,\ 1 / \log_{10} S)} . $$ {#eq-ess-estimate}
 
-The maximum limits the ESS to $S \log_{10} S$.
+The maximum limits the ESS to $S \log_{10} S$. The bulk and tail ESS differ from @eq-ess-tau in two cases, which the
+[departures](#departures) list.
 
 **Bulk ESS.** Apply this to the normal scores of the ranks of the draws, which the page for [R-hat](r-hat.qmd#algorithm)
 defines.
 
 **Tail ESS.** Make a chain of ones and zeros that shows which draws are at or below the 5% quantile, and find its ESS. Do
-the same for the draws at or above the 95% quantile. The tail ESS is the smaller of the two.
+the same for the draws at or above the 95% quantile. The tail ESS is the smaller of the two. Both quantiles come from
+all the draws. They include the middle draw of a chain of odd length, which its two halves leave out.
 
 **Weighted draws.** With normalized weights $w_s$, let $\bar x_w = \sum_s w_s x_s$ and $r_s = x_s - \bar x_w$. For
 independent draws, the variance of $\bar x_w$ is about $\sum_s w_s^2 r_s^2$ [@owen2013, equation 9.9]. The code compares
@@ -96,6 +98,8 @@ Fourier transform.
 | The upper part of the tail ESS counts draws at or above the 95% quantile. @vehtari2021 [equation 16] count the draws at or below it. | Not recorded in the source code. The two agree unless a draw equals the quantile. The posterior package for R does the same as the code. |
 | If one tail indicator never varies, the tail ESS uses the other alone. | A constant says nothing, and must not hide the ESS of the other tail. |
 | When all the pairs are positive, the bulk and tail ESS stop near lag $n - 5$. The mean ESS uses every pair. | The bulk and tail ESS follow the [posterior](https://mc-stan.org/posterior/reference/ess_bulk.html) package for R. The paper does not give a last lag. |
+| If the first pair $P_0$ is zero or negative, the bulk and tail ESS take $\hat\tau = 2$, so they are $S / 2$. @eq-ess-tau gives $\hat\tau = 0$, and the mean ESS is then $S \log_{10} S$. | They follow the source of [posterior 1.8.1](https://github.com/stan-dev/posterior/blob/v1.8.1/R/convergence.R). |
+| After the first pair, the bulk and tail ESS add $\hat\rho_{2K}$ even if it is negative in two cases. They stop at a pair that adds up to zero, or they stop at the last lag and the pair there is positive. | The same |
 | The weighted ESS has a limit and a factor for dependence. @owen2013 has neither. | Owen's formula is for independent draws. The limit covers a draw with a large weight that is close to the mean, because it barely changes the ratio. |
 
 : Differences from the sources {tbl-colwidths="[60,40]"}
@@ -112,6 +116,8 @@ Fourier transform.
   [@vehtari2021, section 3.2]. If all the chains miss the same mode, the ESS cannot show it.
 - **Very short chains.** With 6 to 11 draws per chain, no pair of correlations comes before the last lag that the bulk and
   tail ESS allow. They are then $S / 2$, whatever the order of the draws.
+- **Draws that alternate.** If each draw is on the opposite side of the mean from the one before, the first pair can be
+  negative. For 200 draws that switch between $-1$ and $1$, the mean ESS is 460 and the bulk ESS is 100.
 - **Undefined values.** The mean ESS needs four draws per chain. The bulk and tail ESS need six. The result is not a
   number with a draw that is not finite, or if all the draws are equal.
 
