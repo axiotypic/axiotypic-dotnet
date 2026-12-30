@@ -7,6 +7,9 @@
   <!-- The code that the repository's scripts include. A script is one file that the SDK builds and runs, so it has no
        project to reference. -->
   <ItemGroup>
+    <Compile Include="../../../bayesian/benchmarks/PyMCComparison/Judgment.cs" LinkBase="Scripts" />
+    <Compile Include="../../../bayesian/benchmarks/PyMCComparison/Scoring.cs" LinkBase="Scripts" />
+    <Compile Include="../../../bayesian/benchmarks/PyMCComparison/Selection.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/GaussianExamples.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
