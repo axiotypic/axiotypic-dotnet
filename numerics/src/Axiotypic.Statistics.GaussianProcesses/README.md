@@ -290,7 +290,28 @@ coefficient. To draw a curve, multiply each weight by an independent standard no
 coefficients at every input. With n inputs and m waves, evaluating the curve takes work proportional to n × m.
 
 All the waves are zero at the ends, so extend the interval beyond the inputs you want to predict. Include enough
-waves to capture changes on the shortest length scale you expect. The guide
+waves to capture changes on the shortest length scale you expect. `ForLengthScales` chooses both from the range of the
+inputs and the range of length scales. It keeps the covariance error below 0.5% of the variance. `GetLengthScaleRange`
+gives the length scales that a basis covers.
+
+```csharp
+var basis = HilbertSpaceBasis.ForLengthScales(smallestInput: 0, largestInput: 10,
+    shortestLengthScale: 2.5, longestLengthScale: 6.5);
+// The center is 5, the half-width 18 and the count 15.
+```
+
+```fsharp
+let basis =
+    HilbertSpaceBasis.ForLengthScales(
+        smallestInput = 0.,
+        largestInput = 10.,
+        shortestLengthScale = 2.5,
+        longestLengthScale = 6.5
+    )
+// The center is 5, the half-width 18 and the count 15.
+```
+
+The guide
 [says how to choose the interval and the number of
 functions](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#basis-functions-for-a-curve),
 and has examples in C# and F#.

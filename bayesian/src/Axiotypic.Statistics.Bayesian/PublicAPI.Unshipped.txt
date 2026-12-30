@@ -27,6 +27,8 @@ Axiotypic.Statistics.Bayesian.OrderedAnswers.Count.get -> int
 Axiotypic.Statistics.Bayesian.OrderedAnswers.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Statistics.Bayesian.OrderedAnswers.OrderedAnswers(System.Collections.Generic.IReadOnlyList<string!>! labels, System.ReadOnlySpan<string!> answers) -> void
 Axiotypic.Statistics.Bayesian.OrderedAnswers.Positions.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Bayesian.InverseGamma
+Axiotypic.Statistics.Bayesian.InverseGamma.InverseGamma(Axiotypic.Statistics.Bayesian.DistributionInput shape, Axiotypic.Statistics.Bayesian.DistributionInput scale) -> void
 Axiotypic.Statistics.Bayesian.OrderedLogistic
 Axiotypic.Statistics.Bayesian.OrderedLogistic.LogProbabilities(Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.OrderedLogistic.OrderedLogistic(Axiotypic.Statistics.Bayesian.DistributionInput predictor, Axiotypic.Statistics.Bayesian.ThresholdsExpr! thresholds) -> void
