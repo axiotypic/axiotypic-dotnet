@@ -16,6 +16,10 @@ from mpmath import mpf
 mpmath.mp.dps = 60
 
 
+def dot(row, coefficients):
+    return mpmath.fsum(x * b for x, b in zip(row, coefficients, strict=True))
+
+
 def probabilities(logits):
     largest = max(logits)
     terms = [mpmath.exp(value - largest) for value in logits]
@@ -26,7 +30,7 @@ def log_likelihood(design, counts, beta):
     """Sum the log multinomial probabilities. There is one list of coefficients for each class."""
     total = mpf(0)
     for row, ys in zip(design, counts, strict=True):
-        p = probabilities([mpmath.fdot(row, b) for b in beta])
+        p = probabilities([dot(row, b) for b in beta])
         total += mpmath.loggamma(sum(ys) + 1)
         total += mpmath.fsum(y * mpmath.log(q) - mpmath.loggamma(y + 1) for y, q in zip(ys, p, strict=True))
     return total
@@ -40,7 +44,7 @@ def newton(design, counts):
         score, information = mpmath.zeros(size, 1), mpmath.zeros(size)
         for row, ys in zip(design, counts, strict=True):
             n = sum(ys)
-            p = probabilities([mpmath.fdot(row, b) for b in beta])
+            p = probabilities([dot(row, b) for b in beta])
             for k in range(classes - 1):
                 for j in range(width):
                     score[k * width + j] += row[j] * (ys[k] - n * p[k])
@@ -88,7 +92,7 @@ def case(name, columns, counts):
     beta, information = newton(design, observed)
     classes, width = len(beta), len(columns)
     mean = [mpmath.fsum(b[j] for b in beta) / classes for j in range(width)]
-    p = [probabilities([mpmath.fdot(row, b) for b in beta]) for row in design]
+    p = [probabilities([dot(row, b) for b in beta]) for row in design]
     deviance = pearson = mpf(0)
     for ys, ps in zip(observed, p, strict=True):
         for y, q in zip(ys, ps, strict=True):

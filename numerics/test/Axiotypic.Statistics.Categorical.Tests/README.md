@@ -28,7 +28,7 @@ counts do not come from Table 4.7, so they do not check the published fits.
 compares counts, degrees of freedom and failures exactly. All the data are synthetic.
 
 - `multinomial_logit.json` holds four fits from 60-digit Newton steps. Its information comes from differences of the
-  log likelihood. The [reference values guide](../Axiotypic.Numerics.Tests/ReferenceValues/README.md) says how to update it.
+  log likelihood. The [reference values guide](../Axiotypic.Numerics.Tests/ReferenceValues/README.md) has the script.
 - For C15 the 15 models use the same 72 counts as the margin fits. Each joint fit must match a log-linear fit with the
   24 RSA totals fixed. The published counts of Table 4.7 are not here, so this does not check the published fits.
 - A continuous predictor must match a Poisson fit with one constant for each profile. Two classes must match grouped
