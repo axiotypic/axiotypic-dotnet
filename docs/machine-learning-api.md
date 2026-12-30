@@ -152,10 +152,11 @@ Only an estimator may terminate a prediction pipeline. Reject a second estimator
 input type at compile time where possible. Check dimensionality and names before allocation.
 
 * **Shapes.** Use `[observation, feature]` for inputs and `[observation]` for targets, scalar predictions and the
-  probability of the positive label. Reserve `[observation, class]` for multiclass probabilities and
-  `[observation, output]` for multiple outputs. Preserve the batch axis for one row. Reject empty
-  training data, wrong rank and inconsistent lengths. Accept zero prediction rows with the fitted width. Require an
-  exact logical output shape and reject overlapping writes. Leave padding untouched.
+  probability of the positive label. Use `[observation, class]` for the probabilities of
+  [several classes](#classifiers-for-several-classes). Reserve `[observation, output]` for multiple outputs. Preserve
+  the batch axis for one row. Reject empty training data, wrong rank and inconsistent lengths. Accept zero prediction
+  rows with the fitted width. Require an exact logical output shape and reject overlapping writes. Leave padding
+  untouched.
 * **Ownership.** `Tensor.Create` can wrap mutable storage. Borrow through the call only. A fitted value owns all state
   needed after return. Snapshot arrays in options, coefficients, training inputs needed for prediction, vocabularies and
   class order. A read-only view alone cannot guarantee immutability. Simultaneous predictions use separate workspaces.
@@ -164,9 +165,10 @@ input type at compile time where possible. Check dimensionality and names before
   reason and warnings. A failed fit cannot silently produce a usable predictor. Provide a separate
   diagnostic result for iterative runs whose best iterate may still be worth inspecting.
 * **Task capabilities.** A classifier exposes labels and class order. Intervals, marginal distributions and joint draws
-  are opt-in capabilities. So are the raw scores and probabilities of a model with more than two classes. A
-  [classifier for two labels](#classifiers-for-two-labels) always gives both. Distinguish a logit from a probability. A
-  clustering result can expose assignments alone.
+  are opt-in capabilities. A [classifier for two labels](#classifiers-for-two-labels) always gives log odds and
+  probabilities. A [classifier for several classes](#classifiers-for-several-classes) always gives probabilities. Its raw
+  scores are an opt-in capability. Distinguish a logit from a probability. A clustering result can expose assignments
+  alone.
 * **Weights.** A row with weight `w` has the effect of `w` copies of that row. Require finite weights of zero or more
   with a total above zero, and name the row of a bad one. The loss is a weighted sum and not a mean, so doubling every
   weight has the effect of halving a penalty. Reject weights if any step cannot use them, and never ignore them.
@@ -229,6 +231,59 @@ public interface IBinaryClassificationModel
 * **Saving.** A pipeline that ends in a classifier is read with `LoadClassifier<TModel>`. `Load<TModel>` cannot serve
   both, because C# does not allow two methods that differ only in the constraint on `TModel`. The file has
   [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold.
+
+### Classifiers for several classes
+
+An outcome of this kind has exactly one of the declared classes in each row. The contracts share no interface with those
+for two labels, because each row needs one probability per class.
+
+```csharp
+public interface IMulticlassClassifier<out TModel> where TModel : IMulticlassClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    ClassLabels Classes { get; }
+    TModel Fit(Tensor<double> features, string[] targets, FitOptions? options = null,
+               CancellationToken cancellationToken = default);
+}
+
+public interface IMulticlassClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    int FeatureCount { get; }
+    ClassLabels Classes { get; }
+    Tensor<double> PredictProbabilities(Tensor<double> features);
+    void PredictProbabilitiesInto(in ReadOnlyTensorSpan<double> features, Span<double> destination);
+    string[] PredictLabels(Tensor<double> features);
+}
+```
+
+* **Classes.** `ClassLabels` holds at least two different strings in the order of the probability columns. The plan, the
+  fitted model, the validation report and each confusion matrix expose the same list. No step derives the classes or
+  their order from the rows, so a sample that lacks a class cannot move a column. Labels are compared by ordinal value.
+  An unknown label is an error that gives the row and not the label, because a label can hold data about a person.
+* **Text labels.** Classes often have names, and a string prints the same way everywhere. A generic label type would add
+  a type parameter to every plan, model and report. A caller with numeric codes converts them to text once.
+* **Probabilities.** They have the shape `[observation, class]`. Each is from 0 to 1, and the sum of a row must be within
+  10⁻⁵ of 1. That allows single precision, and rounding to six decimals with fewer than 20 classes. It rejects the scores
+  of separate binary models that nobody scaled to one distribution. No check changes a value.
+* **Label and ties.** The label is the class with the highest probability. An exact tie goes to the class declared
+  first, so the order of declaration is the only setting. A decision that depends on the costs of each mistake needs
+  another rule, which can use the probabilities.
+* **Baseline.** `Classifiers.ClassShares` gives every row the training shares. For the labels A, A, B, C they are 1/2,
+  1/4 and 1/4. It sums the weights exactly, so the order of the rows and classes does not change a share.
+* **Scores.** `MulticlassMetrics` has the log loss and the confusion matrix. Actual classes are on the rows. The matrix
+  gives the accuracy, which is the weight on the diagonal over the total weight. A probability of 0 for a class that
+  occurred gives an infinite loss. The methods are not overloads in `Metrics`, because those would stop an F# 11 function
+  from compiling if it passes on labels or probabilities without a type.
+* **Weights.** A row with weight `w` has the effect of `w` copies in a fit, the log loss and the accuracy. The counts
+  include every row, and a separate matrix holds the weights. A row with weight 0 must be valid, but it cannot make the
+  loss infinite.
+* **A missing class.** Every declared class needs a training row, with a positive weight if the fit uses weights.
+  `CrossValidate` checks every fold before the first fit. Its error names the first fold that fails, and the first class
+  in the declared order that this fold lacks. A held-out fold can lack a class. The class then keeps its column, and a
+  row of zeros in the confusion matrix.
+* **Not included yet.** Pipelines, sparse features, `FitNumeric`, named scores, searches, repeated validation and saved
+  files do not take these classifiers.
 
 ### Numerical choices that change the answer
 
@@ -1045,7 +1100,7 @@ Each addition needs something that ridge does not.
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
 | Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
-| Multiclass classification | Use a declared class axis and softmax loss, then add one-vs-rest composition for compatible estimators. Preserve columns for declared classes. | A training fold missing a class must follow a documented policy and never shift label IDs |
+| Multiclass classification | The [contracts, baseline and scores](#classifiers-for-several-classes) use a declared class axis. Add a fit with softmax loss, then one-vs-rest composition for compatible estimators. | A training fold that lacks a class is rejected before any fit, and never shifts a column |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |

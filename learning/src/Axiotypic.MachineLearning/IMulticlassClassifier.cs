@@ -1,0 +1,30 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.MachineLearning;
+
+/// <summary>A classifier for an outcome that has exactly one of several classes. It can be fitted independently on each
+/// training partition.</summary>
+/// <typeparam name="TModel">Type of the fitted classifier.</typeparam>
+public interface IMulticlassClassifier<out TModel> where TModel : IMulticlassClassificationModel
+{
+    /// <summary>Whether the plan and its fitted model accept NaN for a missing feature. The default is false.</summary>
+    /// <remarks>Infinities are always invalid, and every target must be a declared class.</remarks>
+    bool AcceptsMissingFeatures => false;
+
+    /// <summary>The classes that the targets can have, in the order of the probability columns.</summary>
+    ClassLabels Classes { get; }
+
+    /// <summary>Fits a fresh model from rows of features and one label per row. Inputs are borrowed.</summary>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One declared label per row. Every declared class must occur.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted classifier with the same classes in the same order.</returns>
+    /// <exception cref="ArgumentException">The data have the wrong shape, a feature is not valid, a target is not a
+    /// declared class, or no row has one of the classes.</exception>
+    TModel Fit(Tensor<double> features, string[] targets, FitOptions? options = null,
+        CancellationToken cancellationToken = default);
+}

@@ -3,10 +3,11 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Creates plans for predicting which of two labels a row has.</summary>
-/// <remarks>Call <c>Fit</c> with both labels present. The fitted model can return a probability for the positive label
-/// or use its <see cref="LabelRule"/> to make a decision. Use probabilities to measure how confident the model is and
-/// labels to count false alarms and misses.</remarks>
+/// <summary>Creates plans for predicting which of two labels, or which of several classes, a row has.</summary>
+/// <remarks>For two labels, call <c>Fit</c> with both labels present. The fitted model can return a probability for the
+/// positive label or use its <see cref="LabelRule"/> to make a decision. Use probabilities to measure how confident the
+/// model is and labels to count false alarms and misses. For several classes, start from <see cref="ClassLabels"/>. The
+/// fitted model gives each class a probability.</remarks>
 /// <example>
 /// One out of four training rows is positive. The baseline assigns probability 0.25 to every new row, so the default
 /// threshold of 0.5 gives label 0.
@@ -31,6 +32,13 @@ public static class Classifiers
     /// <param name="labelRule">The two labels, the threshold and what happens at a tie, or null for the labels 1 and 0 and
     /// a threshold of 0.5.</param>
     public static PositiveShareClassifier PositiveShare(LabelRule? labelRule = null) => new(labelRule);
+
+    /// <summary>Predicts the share of training rows in each class for every row, whatever its features.</summary>
+    /// <remarks>Use it as a baseline for an outcome with several classes. A classifier that learns something from the
+    /// features should have a lower log loss. The label it predicts is the most common class, and the class declared first
+    /// if several are equally common.</remarks>
+    /// <param name="classes">The classes in the order of the probability columns. Each needs a training row.</param>
+    public static ClassShareClassifier ClassShares(ClassLabels classes) => new(classes);
 
     /// <summary>Fits logistic regression with a penalty on the squared slopes.</summary>
     /// <remarks>

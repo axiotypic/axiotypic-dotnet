@@ -102,7 +102,7 @@ public static partial class Validation
     }
 #pragma warning restore RS0026
 
-    private static void CheckWeightedInputs(object plan, Tensor<double> features, double[] targets, double[] weights,
+    private static void CheckWeightedInputs(object plan, Tensor<double> features, Array targets, double[] weights,
         ValidationSplit split, WeightUse weightUse, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);

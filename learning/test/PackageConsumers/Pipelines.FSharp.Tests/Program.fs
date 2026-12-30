@@ -198,6 +198,30 @@ classifierAlone
     _.PredictProbabilities(sparseAges)
     _.PredictLabels(sparseAges)
 
+// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
+let classes = ClassLabels [ "A"; "B"; "C" ]
+let observed = [| "A"; "A"; "B"; "C" |]
+let rows = matrix 1 [| 1.; 2.; 3.; 4. |]
+let shares = Classifiers.ClassShares classes
+let chances = shares.Fit(rows, observed).PredictProbabilities rows
+near "class share" 0.25 (Seq.last chances)
+near "class log loss" (1.5 * log 2.) (MulticlassMetrics.LogLoss(observed, chances, classes))
+let decisions = MulticlassMetrics.DecisionsFromProbabilities(observed, chances, classes)
+near "class accuracy" 0.5 decisions.Accuracy
+near "B predicted as A" 1. (float (decisions.GetCount("B", "A")))
+
+// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
+let folds =
+    Validation.CrossValidate(
+        shares,
+        matrix 1 [| 1.; 2.; 3.; 4.; 5. |],
+        [| "A"; "B"; "A"; "C"; "B" |],
+        Splits.FromAssignments [| 0; 1; -1; -1; -1 |]
+    )
+
+near "held-out class share" 0.25 (folds.GetProbabilities(1)[1])
+near "held-out class log loss" (2. * log 2.) folds.PooledLogLoss
+
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])

@@ -1,6 +1,7 @@
 # Axiotypic.MachineLearning
 
-Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). You can also
+Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). For an outcome
+with more than two classes, it has a baseline and scores so far. You can also
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
 
@@ -16,6 +17,7 @@ intercept themselves.
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
+| Score predictions of several classes | [Declare the classes](#predict-one-of-several-classes) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
 
@@ -620,6 +622,87 @@ with and without scaling.
 took between 0.4 and 1.5 seconds on one thread, depending on the penalty. It allocated less than 90 MB. A dense matrix
 would need 8 GB.
 
+## Predict one of several classes
+
+Some outcomes have more than two values, and each row has exactly one of them. Each value is a **class**. Here, each
+child chose one of three activities. Declare the classes once, in the order that you want. The labels are text.
+
+So far there is one classifier of this kind, a baseline. It gives every row the share of training rows in each class,
+whatever the features are. A classifier that learns from the features should score better than this.
+
+```csharp
+var activities = new ClassLabels("art", "music", "sport");
+var grades = Tensor.Create(new double[] { 1, 2, 3, 4 }, [4, 1]);
+string[] chosen = ["art", "art", "music", "sport"];
+
+var shares = Classifiers.ClassShares(activities).Fit(grades, chosen);
+var chances = shares.PredictProbabilities(grades); // 0.5, 0.25 and 0.25 for each child
+string[] predicted = shares.PredictLabels(grades); // "art" for each child
+
+double loss = MulticlassMetrics.LogLoss(chosen, chances, activities); // 1.040
+var decisions = MulticlassMetrics.DecisionsFromProbabilities(chosen, chances, activities);
+double accuracy = decisions.Accuracy; // 0.5
+int musicAsArt = decisions.GetCount(actual: "music", predicted: "art"); // 1
+```
+
+```fsharp
+let activities = ClassLabels [ "art"; "music"; "sport" ]
+let grades = column [| 1.; 2.; 3.; 4. |]
+let chosen = [| "art"; "art"; "music"; "sport" |]
+
+let shares = Classifiers.ClassShares(activities).Fit(grades, chosen)
+let chances = shares.PredictProbabilities grades // 0.5, 0.25 and 0.25 for each child
+let predicted = shares.PredictLabels grades // "art" for each child
+
+let loss = MulticlassMetrics.LogLoss(chosen, chances, activities) // 1.040
+let decisions = MulticlassMetrics.DecisionsFromProbabilities(chosen, chances, activities)
+let accuracy = decisions.Accuracy // 0.5
+let musicAsArt = decisions.GetCount(actual = "music", predicted = "art") // 1
+```
+
+**The matrix of probabilities.** `PredictProbabilities` returns one row per observation and one column per class, in the
+declared order. If you declare the classes in another order, the columns move with their labels. The log loss stays the
+same. The accuracy does too, unless rows with a tie get another label.
+
+**The predicted label** is the class with the highest probability. If several classes share it exactly, the one declared
+first wins. To pick labels from the probabilities of another program, use `activities.PickLabels(chances)`.
+
+**The log loss** takes the probability p that the model gave to the class that occurred, and averages −ln(p) over the
+rows. Here p is 1/2 for two children and 1/4 for the other two, so the loss is (2 ln 2 + 2 ln 4) / 4 = 1.040. Lower is
+better. A model that gave probability 0 to a class that occurred has an infinite loss. No probability is moved away from
+0 to hide that.
+
+**The confusion matrix** counts each pair of an actual and a predicted class. `Counts` holds it as a matrix with the
+actual classes on the rows. Here every prediction is art:
+
+| Actual class | Predicted art | Predicted music | Predicted sport |
+| --- | --- | --- | --- |
+| art | 2 | 0 | 0 |
+| music | 1 | 0 | 0 |
+| sport | 1 | 0 | 0 |
+
+The accuracy is the share of rows on the diagonal, 2 of 4. The scores above use the training rows to show the
+arithmetic. To estimate performance on new rows, [hold out rows](#validate-a-classifier-for-several-classes).
+
+**Rules for the inputs.**
+
+* Two labels are the same class only if every character is the same, so `art` and `Art` differ. Convert numeric codes to
+  text first.
+* A label that you did not declare is an error. The message gives its row but does not repeat the label.
+* `Fit` needs a row of every declared class. A model could not learn the probability of a class that it never saw.
+* `MulticlassMetrics` accepts probabilities from any program. Each must be from 0 to 1, and the sum of a row must be
+  within 0.00001 of 1.
+
+**Weights.** `FitWeighted` counts a row with weight 2 as two rows. The metrics take weights as their last argument. The
+accuracy and the log loss then use the weights, and `Counts` still counts every row. `Weights` holds the sum of the
+weights in each cell. In a weighted fit, every class needs a row with a weight above 0.
+
+**Write your own classifier.** Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from
+`MulticlassClassificationModel`. `FitCore` gets the zero-based column of each row's label. The model only has to write
+the probabilities. The base class checks them and picks the labels.
+
+A classifier for several classes cannot yet be a step of a pipeline, use sparse features or be saved.
+
 ## Validate a plan
 
 A training error tells you how well the model fits rows it has seen. To estimate error on new rows, set aside a
@@ -884,6 +967,51 @@ label is rare. Use `Splits.StratifiedKFold(folds, outcomes)` to spread the rows 
 **Name the cancellation token** if you pass it without options: `cancellationToken: token` in C# and
 `cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
 it, such as `(plan: IBinaryClassifier<_>)`.
+
+### Validate a classifier for several classes
+
+`CrossValidate` also takes a [classifier for several classes](#predict-one-of-several-classes). The report holds a
+probability for each class and held-out row, the log loss, and a confusion matrix. Here each fold holds out three of the
+six children and trains on the other three.
+
+```csharp
+var activities = new ClassLabels("art", "music", "sport");
+var grades = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6 }, [6, 1]);
+string[] chosen = ["art", "music", "sport", "sport", "music", "art"];
+var byClass = Validation.CrossValidate(Classifiers.ClassShares(activities), grades, chosen,
+    Splits.StratifiedKFold(2, chosen));
+double chanceOfSport = byClass.Probabilities[0, 2]; // 0.333
+double heldOutLoss = byClass.PooledLogLoss; // 1.099
+double heldOutAccuracy = byClass.PooledDecisions.Accuracy; // 0.333
+```
+
+```fsharp
+let activities = ClassLabels [ "art"; "music"; "sport" ]
+let grades = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+let chosen = [| "art"; "music"; "sport"; "sport"; "music"; "art" |]
+
+let byClass =
+    Validation.CrossValidate(Classifiers.ClassShares activities, grades, chosen, Splits.StratifiedKFold(2, chosen))
+
+let chanceOfSport = byClass.GetProbabilities(0)[2] // 0.333
+let heldOutLoss = byClass.PooledLogLoss // 1.099
+let heldOutAccuracy = byClass.PooledDecisions.Accuracy // 0.333
+```
+
+The three classes are equally common in each training set, so each gets a probability of 1/3 and the loss is ln 3.
+`FoldLogLosses` and `FoldDecisions` give the scores of each fold.
+
+**Every training set needs every class.** If a fold would train without a declared class, the call throws
+`ArgumentException` before it fits anything. The message names the first such fold and class. Stratified folds spread
+the rows of each class, but a class with a single row can never be held out. Keep that row in every training set with
+`Splits.FromAssignments`, or combine the class with another one.
+
+**A held-out fold can lack a class.** The class keeps its column of probabilities, and its row and column in the
+confusion matrix of that fold.
+
+**Weights.** `CrossValidateWeighted` uses one weight per row for fitting, scoring or both. If the weights apply to the
+fits, each training set needs a row with a weight above 0 in every class. The message names the first fold and class
+that fail.
 
 ### Compare plans and keep the best
 
@@ -1592,7 +1720,7 @@ which names the row. The features and the target of a row with weight 0 must sti
 
 **The penalty.** Ridge and logistic regression add their penalties to a weighted sum over the rows. Doubling every
 weight has the same effect as halving the penalty. To use only the ratios, divide the weights by their mean first.
-The mean, least squares and positive share models use only the ratios.
+The mean, least squares, positive share and class share models use only the ratios.
 
 **Standardization.** A weighted fit uses the sum of the weights as the divisor for the mean and variance.
 The transform keeps the rounding error of the mean, so it can center two nearly equal values even when a distant
@@ -1607,6 +1735,7 @@ search throws `NotSupportedException` and names the step.
 | Mean and ordinary least squares | Yes | No sparse plan |
 | Ridge and logistic regression | Yes | No |
 | Positive share | Yes | Yes |
+| Class shares | Yes | No sparse plan |
 | Standardization and sparse scaling | Yes, weighted means and scales | No |
 | Boosted trees for regression and classification, including early stopping, in `Axiotypic.MachineLearning.Trees` (no package yet) | Yes | No sparse plan |
 | Single regression tree in `Axiotypic.MachineLearning.Trees`, exact Gaussian process in `Axiotypic.MachineLearning.GaussianProcesses` | No | No sparse plan |
