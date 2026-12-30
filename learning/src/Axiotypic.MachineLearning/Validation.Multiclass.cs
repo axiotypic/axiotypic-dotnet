@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.MachineLearning;
 
@@ -89,18 +90,109 @@ public static partial class Validation
         }
 
         var observed = CheckClassRows(classes, features, targets, scoring, plan.AcceptsMissingFeatures);
+        return RunClasses(classes, observed, scores, scoring, split, options,
+            FoldFitOf(plan, features, targets, scoring.FitWeights, cancellationToken), cancellationToken);
+    }
 
+    /// <summary>Fits a classifier for several declared classes once per fold of sparse features and scores its
+    /// probabilities with all requested measures.</summary>
+    /// <remarks>
+    /// <para>The rules for the classes of each fold, the scores and the result are the same as for dense features. Each fit
+    /// receives a sparse matrix with only the training rows, in source order. It keeps every column, including those with no
+    /// entry in a training row. No step makes a dense copy of the features.</para>
+    /// <para>The scores can use row weights, but a sparse fit for several classes cannot. For weighted scores, pass
+    /// <see cref="WeightUse.ScoreOnly"/> to <see cref="ValidationScores.WithWeights"/>.</para>
+    /// </remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Classifier to fit on each training set. Its classes are the columns of the
+    /// probabilities.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One declared label per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out probabilities in source order, fold scores and a pooled score.</returns>
+    /// <exception cref="ArgumentException">The data have the wrong shape, a feature, label or weight is not valid, the
+    /// split does not suit the rows, a training set lacks a class, or a score does not support several
+    /// classes.</exception>
+    /// <exception cref="NotSupportedException">The fits need weights.</exception>
+    /// <exception cref="InvalidOperationException">A fitted model changed the classes or their order, or returned
+    /// probabilities that are not valid.</exception>
+    /// <example>
+    /// Six messages and three words. The model for each half of the messages is fitted to the other half.
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.Numerics.LinearAlgebra;
+    ///
+    /// // Each entry is a message, a word and a count.
+    /// var words = SparseMatrix.FromCoordinates&lt;double&gt;(6, 3,
+    ///     [0, 1, 1, 2, 3, 3, 4, 5], [0, 0, 1, 2, 0, 2, 1, 2], [2, 1, 2, 1, 1, 1, 1, 2]);
+    /// string[] topics = ["billing", "delivery", "returns", "billing", "delivery", "returns"];
+    /// var plan = Classifiers.MultinomialLogistic(new ClassLabels("billing", "delivery", "returns"), penalty: 0.5);
+    /// var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy);
+    /// var report = Validation.CrossValidate(scores, plan, words, topics, Splits.KFold(2, shuffle: false));
+    /// double loss = report.PooledScore;                        // 0.574
+    /// double accuracy = report.Metrics[1].PooledScore.Value;   // 5/6
+    /// string? fourth = report.PredictedLabels[3];              // "returns", but it is about billing
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.MachineLearning
+    /// open Axiotypic.Numerics.LinearAlgebra
+    ///
+    /// // Each entry is a message, a word and a count.
+    /// let messages, columns = [| 0; 1; 1; 2; 3; 3; 4; 5 |], [| 0; 0; 1; 2; 0; 2; 1; 2 |]
+    /// let counts = [| 2.; 1.; 2.; 1.; 1.; 1.; 1.; 2. |]
+    /// let words = SparseMatrix.FromCoordinates(6, 3, ReadOnlySpan messages, ReadOnlySpan columns, ReadOnlySpan counts)
+    /// let topics = [| "billing"; "delivery"; "returns"; "billing"; "delivery"; "returns" |]
+    /// let plan = Classifiers.MultinomialLogistic(ClassLabels("billing", "delivery", "returns"), penalty = 0.5)
+    /// let scores = ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy)
+    /// let report = Validation.CrossValidate(scores, plan, words, topics, Splits.KFold(2, shuffle = false))
+    /// let loss = report.PooledScore                        // 0.574
+    /// let accuracy = report.Metrics[1].PooledScore.Value   // 5/6
+    /// let fourth = report.PredictedLabels[3]               // "returns", but it is about billing
+    /// </code>
+    /// </example>
+    public static MulticlassValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
+        ISparseMulticlassClassifier<TModel> plan, SparseMatrix<double> features, string[] targets, ValidationSplit split,
+        FitOptions? options = null, CancellationToken cancellationToken = default)
+        where TModel : ISparseMulticlassClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
+        cancellationToken.ThrowIfCancellationRequested();
+        var classes = plan.Classes;
+        var scoring = new Scoring(scores, classifier: true, severalClasses: true) { Classes = classes };
+        scoring.CheckRows(targets.Length);
+        if (scoring.FitWeights is not null)
+        {
+            throw RowWeights.SparseNotSupported(plan);
+        }
+
+        DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
+        SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
+        return RunClasses(classes, EncodeClassRows(classes, targets, scoring), scores, scoring, split, options,
+            FoldFitOf(plan, features, targets, cancellationToken), cancellationToken);
+    }
+#pragma warning restore RS0026
+
+    private static MulticlassValidationResult<TModel> RunClasses<TModel>(ClassLabels classes, int[] observed,
+        ValidationScores scores, Scoring scoring, ValidationSplit split, FitOptions? options, FoldFit<TModel> fitAndPredict,
+        CancellationToken cancellationToken)
+    {
         var run = FitOptions.Resolve(options);
-        var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
+        var assignments = AssignFolds(split, observed.Length, run.Seed!.Value);
         CheckFoldClasses(classes, observed, assignments, split, scoring.FitWeights);
         scores.Progress?.Begin(split.Folds);
         var result = (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds,
-            Array.ConvertAll(observed, position => (double)position), scoring, run,
-            FoldFitOf(plan, features, targets, scoring.FitWeights, cancellationToken), scoring.KeepModels,
+            Array.ConvertAll(observed, position => (double)position), scoring, run, fitAndPredict, scoring.KeepModels,
             planIndex: null, cancellationToken);
-        return new MulticlassValidationResult<TModel>(classes, observed, scoring.ScoreWeights, result);
+        return new(classes, observed, scoring.ScoreWeights, result);
     }
-#pragma warning restore RS0026
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IMulticlassClassifier<TModel> plan, Tensor<double> features,
         string[] targets, double[]? fitWeights, CancellationToken cancellationToken)
@@ -114,13 +206,26 @@ public static partial class Validation
             (model, rows, probabilities) =>
             {
                 model.PredictProbabilitiesInto(rows.AsReadOnlyTensorSpan(), probabilities);
-                if (Metrics.FindInvalidRow(probabilities, plan.Classes.Count) is { } problem)
-                {
-                    throw new InvalidOperationException("A fitted model gave the rows of a fold probabilities that are "
-                        + "not valid. " + problem);
-                }
+                CheckProbabilities(probabilities, plan.Classes);
             },
             cancellationToken, fitWeights, outputs: plan.Classes.Count);
+
+    private static FoldFit<TModel> FoldFitOf<TModel>(ISparseMulticlassClassifier<TModel> plan, SparseMatrix<double> features,
+        string[] targets, CancellationToken cancellationToken)
+        where TModel : ISparseMulticlassClassificationModel
+        => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
+            (rows, training, _, _, options) =>
+            {
+                var model = plan.Fit(training, MulticlassTargets.Select<string>(targets, rows), options, cancellationToken);
+                CheckClasses(plan.Classes, model.Classes);
+                return model;
+            },
+            (model, rows, probabilities) =>
+            {
+                model.PredictProbabilitiesInto(rows, probabilities);
+                CheckProbabilities(probabilities, plan.Classes);
+            },
+            cancellationToken, outputs: plan.Classes.Count);
 
     private static TModel FitClasses<TModel>(IMulticlassClassifier<TModel> plan, Tensor<double> features,
         string[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
@@ -129,10 +234,26 @@ public static partial class Validation
         var model = weights is null ? plan.Fit(features, targets, options, cancellationToken)
             : ((IWeightedMulticlassClassifier<TModel>)plan).FitWeighted(features, targets, weights, options,
                 cancellationToken);
+        CheckClasses(plan.Classes, model.Classes);
+        return model;
+    }
 
-        // Another order would move every probability to the wrong class without any other sign.
-        return plan.Classes.Equals(model.Classes) ? model : throw new InvalidOperationException(
-            "The fitted model must have the classes of its plan, in the same order.");
+    // Another order would move every probability to the wrong class without any other sign.
+    private static void CheckClasses(ClassLabels planned, ClassLabels fitted)
+    {
+        if (!planned.Equals(fitted))
+        {
+            throw new InvalidOperationException("The fitted model must have the classes of its plan, in the same order.");
+        }
+    }
+
+    private static void CheckProbabilities(ReadOnlySpan<double> probabilities, ClassLabels classes)
+    {
+        if (Metrics.FindInvalidRow(probabilities, classes.Count) is { } problem)
+        {
+            throw new InvalidOperationException("A fitted model gave the rows of a fold probabilities that are not valid. "
+                + problem);
+        }
     }
 
     private static void RequireWeightedFit<TModel>(IMulticlassClassifier<TModel> plan)
@@ -150,6 +271,11 @@ public static partial class Validation
     {
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: acceptsMissingFeatures);
+        return EncodeClassRows(classes, targets, scoring);
+    }
+
+    private static int[] EncodeClassRows(ClassLabels classes, string[] targets, Scoring scoring)
+    {
         var observed = classes.EncodeTargets(targets);
         MulticlassTargets.CheckEveryClass(classes, observed, scoring.FitWeights,
             scoring.FitWeights is null ? nameof(targets) : "scores", hasWeights: scoring.FitWeights is not null);

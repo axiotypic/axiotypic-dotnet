@@ -49,6 +49,27 @@ let ``one function can fit any sparse classifier`` () =
     Assert.InRange(losses[0], 0.5, log 3.)
 
 [<Fact>]
+let ``sparse validation can weight the scores but not the fits`` () =
+    let scores = ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy)
+    let weights = [| 1.; 1.; 1.; 3.; 1.; 1. |]
+    let plan = Classifiers.MultinomialLogistic(topics, penalty = 0.5)
+    let check scores = Validation.CrossValidate(scores, plan, words, observed, Splits.KFold(2, shuffle = false))
+    let report = check scores
+
+    let predicted: (string | null) array = [| "billing"; "delivery"; "returns"; "returns"; "delivery"; "returns" |]
+    Assert.Equal<string | null>(predicted, report.PredictedLabels)
+    Assert.Equal(5. / 6., report.Metrics[1].PooledScore.Value)
+    Assert.Equal(0.574, report.PooledScore, 0.0005)
+
+    // The one wrong row has three times the weight of the others.
+    let weighted = check (scores.WithWeights(weights, WeightUse.ScoreOnly))
+    Assert.Equal(5. / 8., weighted.Metrics[1].PooledScore.Value)
+
+    for weightUse in [ WeightUse.FitAndScore; WeightUse.FitOnly ] do
+        Assert.Throws<NotSupportedException>(fun () -> check (scores.WithWeights(weights, weightUse)) |> ignore)
+        |> ignore
+
+[<Fact>]
 let ``invalid sparse data and cancellation give no model`` () =
     let plan = Classifiers.MultinomialLogistic(topics, 1.)
     let missing = Array.map (fun topic -> if topic = "returns" then "billing" else topic) observed

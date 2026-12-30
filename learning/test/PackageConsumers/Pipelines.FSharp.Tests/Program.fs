@@ -393,6 +393,19 @@ near "three classes, sparse, no entries" (1. / 3.) sparseProbabilities[5]
 
 if sparseClasses.PredictLabels sparseRows <> [| "B"; "C" |] then failwith "three classes, sparse: wrong labels."
 
+// Each fold trains on the same three rows, so every held-out row has the probability 1/2 again.
+let sparseReport =
+    Validation.CrossValidate(
+        ValidationScores ValidationScore.LogLoss,
+        Classifiers.MultinomialLogistic(declared, 3. / (4. * log 2.), tolerance = 1e-13),
+        toSparse (matrix 3 (Array.append indicators indicators)),
+        Array.append rowClasses rowClasses,
+        Splits.KFold(2, shuffle = false),
+        FitOptions(MaxDegreeOfParallelism = 2)
+    )
+
+near "three classes, sparse, held-out log loss" (log 2.) sparseReport.PooledScore
+
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])
