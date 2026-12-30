@@ -74,6 +74,14 @@ public sealed class SelectedRowsTests
         ["binomial from a log"] = v => new Binomial(Functions.Exp(-v.PositiveRow)).LogProbabilities(s_successes),
         ["binomial from log odds"] = v => new Binomial(Functions.Logistic(v.Row)).LogProbabilities(s_successes),
         ["binomial from a normal quantile"] = v => new Binomial(Functions.Phi(v.Row)).LogProbabilities(s_successes),
+        ["complementary log-log"] = v => Functions.InverseCloglog(v.Row) + Functions.LogInverseCloglog(v.Row)
+            + new Expr(Operation.CloglogSurvival, Rows, v.Row) + Functions.Log(1 - Functions.InverseCloglog(v.Row)),
+        ["binomial from a complementary log-log"] = v =>
+            new Binomial(Functions.InverseCloglog(v.Row)).LogProbabilities(s_successes),
+        ["binomial from the complement of a complementary log-log"] = v =>
+            new Binomial(1 - Functions.InverseCloglog(v.Row)).LogProbabilities(s_successes),
+        ["beta from a complementary log-log"] = v =>
+            Beta.FromMeanAndConcentration(Functions.InverseCloglog(v.Row), v.PositiveRow).LogDensities(s_fractions),
         ["Poisson"] = v => new Poisson(1 + v.PositiveRow).LogProbabilities(s_counts),
         ["Poisson from a log"] = v => new Poisson(v.PositiveRow).LogProbabilities(s_counts),
         ["Poisson ranges"] = v => new Poisson(v.PositiveRow).LogProbabilities(s_ranges),

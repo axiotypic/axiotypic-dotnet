@@ -420,6 +420,8 @@ public sealed class HeldOutInputsTests
     [InlineData("no trials, from log odds", "x[1]")]
     [InlineData("no trials, from a normal quantile", "x[1]")]
     [InlineData("no trials, from a log", "x[1]")]
+    [InlineData("no trials, from a complementary log-log", "x[1]")]
+    [InlineData("no trials, from the complement of a complementary log-log", "x[1]")]
     [InlineData("no trials, beta-binomial", "x[1]")]
     [InlineData("a running total", "x[2]")]
     public void TrainingRowsThatPutNoLimitOnAParameterDoNotCountAsAUse(string use, string name)
@@ -455,6 +457,8 @@ public sealed class HeldOutInputsTests
                 "no trials, from log odds" => new Binomial(Functions.Logistic(x)),
                 "no trials, from a normal quantile" => new Binomial(Functions.Phi(x)),
                 "no trials, from a log" => new Binomial(Functions.Exp(-Functions.Exp(x))),
+                "no trials, from a complementary log-log" => new Binomial(Functions.InverseCloglog(x)),
+                "no trials, from the complement of a complementary log-log" => new Binomial(1 - Functions.InverseCloglog(x)),
                 _ => new BetaBinomial(Functions.Exp(x), 2),
             };
             model.Observe("y", law, Response.Binomial([1, 2, 0, 2], [4, 4, 0, 4]));

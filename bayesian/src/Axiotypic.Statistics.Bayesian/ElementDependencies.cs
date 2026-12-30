@@ -241,9 +241,10 @@ internal static class ElementDependencies
         {
             Operation.Multiply => i => IsZero(operand == node.Left ? node.Right! : node.Left!, i, zeros),
             Operation.Divide when operand == node.Right => i => IsZero(node.Left!, i, zeros),
-            // The data are the successes of each row and then the failures. Without either, the probability is 1.
+            // The data are the successes of each row and then the failures, or the reverse. Without either, the probability
+            // is 1.
             Operation.Binomial or Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or
-                Operation.BetaBinomial => i => node.Data![i] == 0 && node.Data[node.Length + i] == 0,
+                Operation.BinomialOfCloglog or Operation.BetaBinomial => i => node.Data![i] == 0 && node.Data[node.Length + i] == 0,
             _ => null,
         };
         return isFlat is null ? labels : [.. labels.Select((label, i) => isFlat(i) ? None : label)];
@@ -366,7 +367,10 @@ internal static class ElementDependencies
                 Operation.PoissonRange or Operation.LogAddExp or Operation.Max or Operation.Min or Operation.Sqrt or
                 Operation.Expm1 or Operation.Log1mExp or Operation.StudentTMean or Operation.HalfStudentTMean or
                 Operation.NegativeBinomial or Operation.NegativeBinomialLog or Operation.Phi or Operation.LogPhi or
-                Operation.BinomialOfProbit or Operation.NormalPrior or Operation.NormalData:
+                Operation.BinomialOfProbit or Operation.InverseCloglog or Operation.LogInverseCloglog or
+                Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BinomialOfCloglog or
+                Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or
+                Operation.NormalPrior or Operation.NormalData:
                 yield return Row(node.Left!);
                 if (node.Right is { } right)
                 {

@@ -151,8 +151,11 @@ internal static class SelectedRows
                 Operation.LogGamma or Operation.LogAddExp or Operation.Max or Operation.Min or Operation.Sqrt or
                 Operation.Expm1 or Operation.Log1mExp or Operation.Phi or Operation.LogPhi or Operation.StudentTMean or
                 Operation.HalfStudentTMean or Operation.BetaData or Operation.BetaBinomial or Operation.Binomial or
-                Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or Operation.Poisson or
-                Operation.NormalData => ByElement(node, elements),
+                Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or
+                Operation.BinomialOfCloglog or Operation.InverseCloglog or Operation.LogInverseCloglog or
+                Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BetaShapeFromCloglog or
+                Operation.BetaShapeFromCloglogSurvival or Operation.Poisson or Operation.NormalData =>
+                ByElement(node, elements),
             _ => throw new InvalidOperationException("Unknown graph operation."),
         };
 
