@@ -73,7 +73,8 @@ The maximum limits the ESS to $S \log_{10} S$. The bulk and tail ESS differ from
 defines.
 
 **Tail ESS.** Make a chain of ones and zeros that shows which draws are at or below the 5% quantile, and find its ESS. Do
-the same for the draws at or above the 95% quantile. The tail ESS is the smaller of the two.
+the same for the draws at or above the 95% quantile. The tail ESS is the smaller of the two. Both quantiles come from
+all the draws. They include the middle draw of a chain of odd length, which its two halves leave out.
 
 **Weighted draws.** With normalized weights $w_s$, let $\bar x_w = \sum_s w_s x_s$ and $r_s = x_s - \bar x_w$. For
 independent draws, the variance of $\bar x_w$ is about $\sum_s w_s^2 r_s^2$ [@owen2013, equation 9.9]. The code compares
