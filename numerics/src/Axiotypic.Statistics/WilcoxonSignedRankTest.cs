@@ -28,9 +28,9 @@ namespace Axiotypic.Statistics;
 /// uses the normal approximation with the continuity correction.
 /// </para>
 /// <para>
-/// For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value near 0.01, and further
-/// from a smaller one. Fewer sizes make it worse: about 6% with five sizes in equal numbers, 11% with two and 18% if all
-/// are the same. Ask for <see cref="RankTestMethod.Exact"/> then.
+/// For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value between 0.005 and 0.02,
+/// and further from a smaller one. Fewer sizes make it worse: about 6% with five sizes in equal numbers, 11% with two and
+/// 18% if all or nearly all are the same. Ask for <see cref="RankTestMethod.Exact"/> then.
 /// </para>
 /// <para>
 /// Differences are compared as <see cref="double"/> values. Subtracting measurements that a <see cref="double"/> rounds

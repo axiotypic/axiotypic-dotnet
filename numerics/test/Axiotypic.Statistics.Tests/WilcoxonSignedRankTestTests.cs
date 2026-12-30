@@ -256,6 +256,11 @@ public sealed class WilcoxonSignedRankTestTests
         double[] y = [-double.MaxValue, double.Epsilon, 2 * double.Epsilon, -1e308, 1.5e308];
         var test = WilcoxonSignedRankTest.Paired(x, y);
         Assert.Equal((9.0, 6.0, 5), (test.PositiveRankSum, test.NegativeRankSum, test.NonzeroCount));
+
+        // Whole numbers of any size subtract in another way. The largest double is about 1.8 × 10³⁰⁸.
+        BigInteger[] large = [3 * BigInteger.Pow(10, 308), 0, 0];
+        test = WilcoxonSignedRankTest.Paired<BigInteger, BigInteger>(large, [0, 1, 15 * BigInteger.Pow(10, 307)]);
+        Assert.Equal((3.0, 3.0, 3), (test.PositiveRankSum, test.NegativeRankSum, test.NonzeroCount));
     }
 
     [Fact]

@@ -1585,15 +1585,15 @@ The test subtracts the second value from the first, so passing the later measure
   0.2 − 0.1 differ in their last digits. Pass `decimal` values or whole numbers to keep such ties.
 - **Method.** The p-value is exact for up to 200 differences that are not zero, also with ties. Above that, it comes from
   a normal approximation. Pass a `RankTestMethod` to choose. `Exact` takes at most 1,000 and never approximates instead.
-- **Accuracy.** For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value near 0.01.
-  Fewer sizes make it worse: about 6% with five sizes in equal numbers, 11% with two and 18% if all are the same. Ask
-  for `RankTestMethod.Exact` then.
+- **Accuracy.** For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value between
+  0.005 and 0.02. Fewer sizes make it worse: about 6% with five sizes in equal numbers, 11% with two and 18% if all or
+  nearly all are the same. Ask for `RankTestMethod.Exact` then.
 - **Continuity correction.** The approximation starts the tail half a unit earlier, because a rank sum moves in steps.
   SciPy does not, unless you ask. To match it, pass `RankTestMethod.NormalWithoutContinuityCorrection`. SciPy also
   approximates smaller samples, from 51 differences without ties or zeros and from 14 with them.
 - **All zeros.** Every p-value is 1, because only one rank sum is possible. SciPy's approximation gives NaN.
 - **Input.** An empty sample, samples of different lengths, or a missing or infinite value throw
-  `NumericsArgumentException`.
+  `NumericsArgumentException`. So does a difference of more than twice the largest `double`.
 
 ### Compare several samples by rank
 
