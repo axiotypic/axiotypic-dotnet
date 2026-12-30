@@ -1,7 +1,7 @@
 # Axiotypic.MachineLearning
 
-Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). For three or
-more labels it has a [baseline and scores](#predict-one-of-several-classes) so far. You can also
+Use this .NET 11 package to predict a number (regression) or a label (classification). The label can be
+[one of two](#predict-one-of-two-labels) or [one of several](#predict-one-of-several-classes). You can also
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
 
@@ -17,7 +17,7 @@ intercept themselves.
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
-| Score predictions of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
+| Predict one of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
 
@@ -698,8 +698,9 @@ would need 8 GB.
 Some outcomes have more than two labels, such as a reading level below, at or above what is expected. Declare every
 class first with `ClassLabels`. The order in which you list them is the order of the probability columns.
 
-So far there is one classifier for this, a baseline. It gives every row the share of training rows in each class,
-whatever the features are. A classifier that learns from the features should score better. You can already
+Two classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
+each class, whatever the features are. `Classifiers.MultinomialLogistic`
+[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better. You can also
 [write your own](#write-a-classifier-for-several-classes).
 
 ```csharp
@@ -747,6 +748,68 @@ names the class. A row with weight 0 does not count. The model could only guess 
 
 **Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
 class is then its part of the total weight. The score methods below accept weights as their last argument.
+
+### Fit logistic regression for several classes
+
+`Classifiers.MultinomialLogistic` learns how the odds between the classes change with each feature. As in
+[logistic regression for two labels](#fit-logistic-regression), a penalty on the squared slopes keeps them small.
+
+```csharp
+// Nine children, the hours each one reads in a week, and their reading levels.
+var hours = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, [9, 1]);
+string[] grades = ["below", "below", "expected", "below", "expected", "expected", "above", "expected", "above"];
+
+var readingPlan = Classifiers.MultinomialLogistic(levels, penalty: 1.0);
+var reading = readingPlan.Fit(hours, grades);
+var readers = Tensor.Create(new double[] { 2, 8 }, [2, 1]);
+var levelChances = reading.PredictProbabilities(readers); // 0.774, 0.222, 0.005 and 0.012, 0.448, 0.540
+string[] likeliest = reading.PredictLabels(readers); // "below" and "above"
+double expectedSlope = reading.Slopes[1, 0]; // 0.045
+double aboveSlope = reading.Slopes[2, 0]; // 0.721
+```
+
+```fsharp
+// Nine children, the hours each one reads in a week, and their reading levels.
+let hours = column [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |]
+let grades = [| "below"; "below"; "expected"; "below"; "expected"; "expected"; "above"; "expected"; "above" |]
+
+let readingPlan = Classifiers.MultinomialLogistic(levels, penalty = 1.0)
+let reading = readingPlan.Fit(hours, grades)
+let readers = column [| 2.; 8. |]
+let levelChances = reading.PredictProbabilities readers // 0.774, 0.222, 0.005 and 0.012, 0.448, 0.540
+let likeliest = reading.PredictLabels readers // "below" and "above"
+let expectedSlope = reading.Slopes[ReadOnlySpan<nativeint> [| 1n; 0n |]] // 0.045
+let aboveSlope = reading.Slopes[ReadOnlySpan<nativeint> [| 2n; 0n |]] // 0.721
+```
+
+**From scores to probabilities.** Each class has a score, which is its intercept plus the sum of each feature times its
+slope. Take the exponential of each score and divide by their sum. The results are positive and add up to 1.
+
+**Read a pair of slopes.** Compare two classes, because a single slope says little. Holding the other features fixed, one
+more hour multiplies the odds of "above" against "expected" by exp(0.721 − 0.045), about 1.97. If the two are equally
+likely at some number of hours, then one hour more makes "above" about twice as likely as "expected".
+
+**No class is the reference.** Adding the same number to every score of a row does not change its probabilities. So the
+scores need a rule. Here the slopes of each feature add up to 0 over the classes, and so do the intercepts. Another
+order of the classes only moves the columns, apart from small numerical differences.
+
+**What the fit minimizes.** It is the summed log loss plus `penalty / 2` times the sum of the squared slopes of every
+class. The log loss of a row is −ln(p), where p is the probability that the model gives to the class of that row. It is
+a sum and not a mean, so the penalty matters less as you add rows. The intercepts have no penalty.
+
+**Two classes.** The probabilities are those of `Classifiers.Logistic` with half the penalty. That model has one slope
+where this one has two that are opposite, so the sum of squares differs.
+
+**Standardize the features.** The effect of a penalty depends on their units, and a fit can fail if their scales differ
+by a factor of 1,000 or more. A pipeline does not accept a classifier for several classes yet. Fit the scales with
+`Transforms.Standardize().Fit(x)`, and give the plan the transformed features. If you then cross-validate, the scales
+have already seen the held-out rows, so the score can be a little too good.
+
+**Accuracy and failure.** `ErrorBound` limits the error in the probabilities of the training rows, compared with the
+exact fit. If the fit cannot bring it below the `tolerance`, 10⁻⁸ by default, it throws `InvalidOperationException`.
+Then standardize the features, or try a larger penalty.
+
+This classifier does not accept row weights yet.
 
 ### Score predictions of several classes
 
