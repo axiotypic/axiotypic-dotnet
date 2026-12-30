@@ -18,6 +18,7 @@ internal enum Operation
     PoissonRange,
     MultivariateNormal,
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
+    NormalPrior, NormalData,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
@@ -52,6 +53,7 @@ public sealed class Expr
         _right = right;
         Data = data;
         Indices = indices;
+        Runs = operation == Operation.Gather ? RowRuns.Find(indices) : null;
         Owner = owner ?? left?.Owner ?? right?.Owner;
         Offset = offset;
     }
@@ -171,6 +173,9 @@ public sealed class Expr
     internal GaussianProcessNode? Process { get; init; }
     internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
+    // Null where the node has nothing to gain from them. A copy that only adds names is never evaluated and has neither.
+    internal RepeatedCounts? Repeated { get; init; }
+    internal RowRuns? Runs { get; }
     internal Expr? Left { get; }
     internal Expr? Right { get; }
     internal double[]? Data { get; }

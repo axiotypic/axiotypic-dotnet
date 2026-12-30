@@ -130,6 +130,37 @@ public sealed class GroupAverageTests
         }
     }
 
+    // With this many rows, the density of the data is a single node of the graph instead of one node per operation.
+    [Fact]
+    public void ANormalModelWithManyRowsMatchesItsClosedForm()
+    {
+        int[] codes = [.. Enumerable.Range(0, 24).Select(row => row * row % 5)];
+        double[] y = [.. codes.Select((code, row) => (0.5 * code) + Math.Sin(row))];
+        var people = People(codes, 5);
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var tau = model.Parameter("tau", new HalfNormal(1));
+        var sigma = model.Parameter("sigma", new HalfNormal(1));
+        var effect = model.ParameterBy("effect", new Normal(0, tau), people);
+        var likelihood = new Normal(mean + effect[people], sigma);
+        Assert.Equal(Operation.NormalData, likelihood.LogDensities(y).Unnamed.Operation);
+        model.Observe("y", likelihood, y);
+        var fit = model.Sample(new NutsOptions(312) { Chains = 2, Warmup = 300, Draws = 100, TargetAcceptance = 0.95 },
+            cancellationToken: Token);
+        var terms = model.LogLikelihood(fit, "y", "effect", Token);
+        Assert.Equal(codes.Distinct(), terms.Units);
+        var (means, taus, sigmas) = (fit["mean"].Draws(), fit["tau"].Draws(), fit["sigma"].Draws());
+        var values = Values(terms);
+        for (var draw = 0; draw < means.Length; draw++)
+        {
+            for (var g = 0; g < terms.Units.Count; g++)
+            {
+                double[] residuals = [.. y.Where((_, row) => codes[row] == terms.Units[g]).Select(value => value - means[draw])];
+                Assert.Equal(ClosedForm(residuals, taus[draw], sigmas[draw]), values[(draw * terms.Units.Count) + g], 1e-8);
+            }
+        }
+    }
+
     private static ReadOnlyTensorSpan<double> OneColumnPerPerson()
     {
         var matrix = new double[s_codes.Length * 4];
