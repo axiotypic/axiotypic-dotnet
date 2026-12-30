@@ -1,4 +1,4 @@
-# Load data from databases and files
+# Load data from databases and files, and save it to a database
 
 [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) ·
 [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) ·
@@ -15,6 +15,8 @@ your source. This page has a recipe for each source below. We ran every recipe w
 | A database that Entity Framework Core supports | `Microsoft.EntityFrameworkCore.Sqlite` 11.0.1, or the one for your database | [Entity Framework Core](#entity-framework-core) |
 | Parquet and JSON Lines files | `DuckDB.NET.Data.Full` 2.0.1 | [Parquet and JSON Lines](#parquet-and-json-lines) |
 | Excel workbooks | `Sylvan.Data.Excel` 0.5.8 | [Excel](#excel) |
+
+To write a frame to one of the first three, see [Save a frame to a database](#save-a-frame-to-a-database).
 
 For a text file with fixed positions, use the [layouts of the Import
 package](../numerics/src/Axiotypic.DataFrames.Import/README.md#read-a-file-with-fixed-positions). For CSV, use the
@@ -525,11 +527,242 @@ let readExcel (path: string) (ct: CancellationToken) =
   that never happened. Version 0.5.8 of the package reads such dates correctly from Excel's own numbers, but writes them
   one day late. It wrote January 5, 1900 as January 6.
 
+## Save a frame to a database
+
+`AsDataReader` presents a frame as a `DbDataReader`, which the bulk loaders of .NET drivers can read. It copies no
+columns and needs no driver of its own. You create the table first. Each recipe below then saves every row or, if one
+fails, none.
+
+Databases do not share every type with .NET, so the reader gives some columns a wider type than the frame does. The wider
+type holds each value exactly. A column that can hold missing values, such as `NaInt<int>`, follows the type that it
+wraps.
+
+| Frame | Reader | PostgreSQL | SQL Server | SQLite |
+| --- | --- | --- | --- | --- |
+| `sbyte`, `short` | `short` | `smallint` | `smallint` | `integer` |
+| `byte` | `byte` | `smallint` | `tinyint` | `integer` |
+| `ushort`, `int` | `int` | `int` | `int` | `integer` |
+| `uint`, `long` | `long` | `bigint` | `bigint` | `integer` |
+| `ulong` | `decimal` | `numeric(20, 0)` | `numeric(20, 0)` | `text` |
+| `Half`, `float` | `float` | `real` | `real` | `real` |
+| `double` | `double` | `double precision` | `float` | `real` |
+| `decimal` | `decimal` | `numeric` | `numeric(p, s)` | `text` |
+| `bool` | `bool` | `boolean` | `bit` | `integer` |
+| `char` | `string` | `text` | `nchar(1)` | `text` |
+| `string` | `string` | `text` | `nvarchar(n)` | `text` |
+| `DateOnly` | `DateOnly` | `date` | `date` | `text` |
+| `DateTime` with no time zone | `DateTime` | `timestamp` | `datetime2` | `text` |
+| `DateTime` in UTC, `DateTime64` | `DateTime` in UTC | `timestamptz` | `datetimeoffset` | `text` |
+| `DateTimeOffset` | `DateTimeOffset` | `timestamptz` | `datetimeoffset` | `text` |
+| `Int128`, `UInt128` | an error | | | |
+
+- **Missing values become null, and so does NaN.** SQL Server and SQLite cannot store NaN. PostgreSQL stores it as a
+  number, so its average of 1, 3 and NaN is NaN with a count of 3. With null, the average is 2 with a count of 2. To keep
+  NaN in `double`, `float` and `Half` columns, call `AsDataReader(keepNaN: true)`, or `AsDataReader(keepNaN = true)` in
+  F#. In a `NaFloat<double>` column, NaN means missing, so it always becomes null.
+- **Categories and labels stay behind.** The reader carries the values only. It has no categories, no category order and
+  no value labels. If you need them again, save them in a table of their own or save the frame
+  [as JSON](../numerics/src/Axiotypic.DataFrames/README.md#json).
+- **Every column needs a name of its own.** A column with no name, a repeated name or a 128-bit integer throws an
+  `ArgumentException` that names the column, before the first row. Convert a 128-bit column first, for example with
+  `frame.WithColumn(total.Map("total", n => checked((decimal)n)))` in C# or
+  `frame.WithColumn(total.Map("total", fun n -> Int128.op_Explicit n: decimal))` in F#.
+- **A `DateTime` can lose its time zone.** A `DateTime` says whether it is in UTC, in local time or neither. If you save
+  08:30 in UTC to a `timestamp` or `datetime2` column, it comes back as 08:30 with no time zone, and later code can take
+  it for local time. SQLite's text does not record the time zone either. Convert local times with `ToUniversalTime` before
+  you save them. `COPY` writes 08:30 local time to a `timestamptz` column as 08:30 in UTC, which is another moment.
+- **Databases round.** A `numeric(9, 2)` column in PostgreSQL or SQL Server stores 12.345 as 12.35 without an error.
+  PostgreSQL keeps times to the microsecond, and a `DateTime` can hold a tenth of that.
+
+A frame cannot hold unique identifiers, so the tables below keep `person` as text. To fill a `uuid` or `uniqueidentifier`
+column, load the text into a staging table and cast it there with SQL.
+
+### Save to SQLite
+
+The driver has no bulk loader. One command inside one transaction does the same work.
+
+```sql
+create table saved_visits (case_id text primary key, site text not null, hours real, fee text, score integer,
+    visited text not null, person text not null) strict;
+```
+
+```csharp
+async Task SaveToSqliteAsync(ReadOnlyDataFrame frame, string connectionString, CancellationToken ct)
+{
+    await using var connection = new SqliteConnection(connectionString);
+    await connection.OpenAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await using var insert = connection.CreateCommand();
+    insert.CommandText = """
+        insert into saved_visits (case_id, site, hours, fee, score, visited, person)
+        values ($case_id, $site, $hours, $fee, $score, $visited, $person)
+        """;
+    await using var rows = frame.AsDataReader();
+    for (var i = 0; i < rows.FieldCount; i++)
+    {
+        insert.Parameters.AddWithValue("$" + rows.GetName(i), DBNull.Value);
+    }
+
+    while (await rows.ReadAsync(ct))
+    {
+        for (var i = 0; i < rows.FieldCount; i++)
+        {
+            insert.Parameters[i].Value = rows.GetValue(i);
+        }
+
+        await insert.ExecuteNonQueryAsync(ct);
+    }
+
+    await transaction.CommitAsync(ct);
+}
+```
+
+```fsharp
+let saveToSqlite (frame: ReadOnlyDataFrame) (connectionString: string) (ct: CancellationToken) =
+    task {
+        use connection = new SqliteConnection(connectionString)
+        do! connection.OpenAsync(ct)
+        use! transaction = connection.BeginTransactionAsync(ct)
+        use insert = connection.CreateCommand()
+        insert.CommandText <-
+            """
+            insert into saved_visits (case_id, site, hours, fee, score, visited, person)
+            values ($case_id, $site, $hours, $fee, $score, $visited, $person)
+            """
+        use rows = frame.AsDataReader()
+
+        for i in 0 .. rows.FieldCount - 1 do
+            insert.Parameters.AddWithValue("$" + rows.GetName(i), DBNull.Value) |> ignore
+
+        while! rows.ReadAsync(ct) do
+            for i in 0 .. rows.FieldCount - 1 do
+                insert.Parameters[i].Value <- rows.GetValue(i)
+
+            let! _ = insert.ExecuteNonQueryAsync(ct)
+            ()
+
+        do! transaction.CommitAsync(ct)
+    }
+```
+
+The parameters match the columns by name, so the order of the frame's columns does not matter. The driver writes a
+`decimal` as text without the zeros at its end, so 12.50 comes back as 12.5. The schema in [SQLite](#sqlite) reads this
+table too.
+
+### Save to PostgreSQL
+
+`COPY` is the bulk loader of PostgreSQL. Npgsql writes one row at a time to it.
+
+```sql
+create table saved_visits (case_id text primary key, site text not null, hours double precision, fee numeric(9, 2),
+    score int, visited date not null, person text not null);
+```
+
+```csharp
+async Task SaveToPostgreSqlAsync(ReadOnlyDataFrame frame, string connectionString, CancellationToken ct)
+{
+    await using var connection = new NpgsqlConnection(connectionString);
+    await connection.OpenAsync(ct);
+    await using var writer = await connection.BeginBinaryImportAsync(
+        "copy saved_visits (case_id, site, hours, fee, score, visited, person) from stdin (format binary)", ct);
+    await using var rows = frame.AsDataReader();
+    var values = new object[rows.FieldCount];
+    while (await rows.ReadAsync(ct))
+    {
+        rows.GetValues(values);
+        await writer.WriteRowAsync(ct, values);
+    }
+
+    await writer.CompleteAsync(ct);
+}
+```
+
+```fsharp
+let saveToPostgreSql (frame: ReadOnlyDataFrame) (connectionString: string) (ct: CancellationToken) =
+    task {
+        use connection = new NpgsqlConnection(connectionString)
+        do! connection.OpenAsync(ct)
+
+        use! writer =
+            connection.BeginBinaryImportAsync(
+                "copy saved_visits (case_id, site, hours, fee, score, visited, person) from stdin (format binary)",
+                ct
+            )
+
+        use rows = frame.AsDataReader()
+        let values = Array.zeroCreate<obj> rows.FieldCount
+
+        while! rows.ReadAsync(ct) do
+            rows.GetValues(values) |> ignore
+            do! writer.WriteRowAsync(ct, values)
+
+        let! _ = writer.CompleteAsync(ct)
+        ()
+    }
+```
+
+- **List the columns in the order of the frame.** `COPY` matches them by position.
+- **Give each column the type in the table above.** A binary `COPY` converts nothing. For example, an `int` column of the
+  frame does not load into a `bigint` column, and the server reports invalid data.
+- **Convert each `DateTimeOffset` to UTC first.** Npgsql refuses any other offset. Use
+  `seen.Map(time => time.ToUniversalTime())`.
+
+### Save to SQL Server
+
+```sql
+create table saved_visits (case_id nvarchar(9) primary key, site nvarchar(9) not null, hours float, fee numeric(9, 2),
+    score int, visited date not null, person nvarchar(36) not null);
+```
+
+```csharp
+async Task SaveToSqlServerAsync(ReadOnlyDataFrame frame, string connectionString, CancellationToken ct)
+{
+    await using var connection = new SqlConnection(connectionString);
+    await connection.OpenAsync(ct);
+    using var bulk = new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null)
+    {
+        DestinationTableName = "saved_visits",
+    };
+    await using var rows = frame.AsDataReader();
+    for (var i = 0; i < rows.FieldCount; i++)
+    {
+        bulk.ColumnMappings.Add(rows.GetName(i), rows.GetName(i));
+    }
+
+    await bulk.WriteToServerAsync(rows, ct);
+}
+```
+
+```fsharp
+let saveToSqlServer (frame: ReadOnlyDataFrame) (connectionString: string) (ct: CancellationToken) =
+    task {
+        use connection = new SqlConnection(connectionString)
+        do! connection.OpenAsync(ct)
+        use bulk =
+            new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null, DestinationTableName = "saved_visits")
+        use rows = frame.AsDataReader()
+
+        for i in 0 .. rows.FieldCount - 1 do
+            bulk.ColumnMappings.Add(rows.GetName(i), rows.GetName(i)) |> ignore
+
+        do! bulk.WriteToServerAsync(rows, ct)
+    }
+```
+
+- **Keep the loop that maps the columns by name.** Without it, `SqlBulkCopy` matches columns by position and ignores their
+  names. If two columns of the same type are in another order in the table, their values change places with no error.
+- **Keep `KeepNulls`.** Without it, SQL Server replaces a missing value with the default of its column. If the default of
+  `hours` were 0, the average of the five visits would be 0.8 instead of 1.
+- **Give each `numeric` and `nvarchar` column a size.** A plain `numeric` means `numeric(18, 0)`, which rounds 12.50 to
+  13. A plain `nvarchar` means `nvarchar(1)`, which cannot hold `001`. In `numeric(p, s)`, `s` is the most digits that any
+  value has after the point, and `p` is `s` plus the most digits before it, up to 38. In `nvarchar(n)`, `n` is the largest
+  `Length` of the text, up to 4,000. Use `nvarchar(max)` for longer text.
+
 ## Run the checks
 
 The [tests](../numerics/test/Axiotypic.DataFrames.Import.Providers.Tests/DatabaseTests.cs) load the five visits from each
-database and check every type in the table above, apart from DuckDB's. SQLite needs no server. The other two are skipped
-unless you [name a server](development.md#tests-that-need-a-database-server).
+database and save them again. They check the types in both tables above, apart from those of DuckDB. SQLite needs no
+server. The other two are skipped unless you [name a server](development.md#tests-that-need-a-database-server).
 
 ```shell
 dotnet test --project numerics/test/Axiotypic.DataFrames.Import.Providers.Tests

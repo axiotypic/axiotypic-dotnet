@@ -1,8 +1,9 @@
 # Axiotypic.DataFrames.Import
 
 Read application records, the current result of a database query or a file with fixed positions into a
-`ReadOnlyDataFrame`. The package brings in no database driver. It uses the one that the application already has. To read
-CSV files with the same schema and reports, add the [CSV package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Csv/README.md).
+`ReadOnlyDataFrame`, and [save a frame to a database](#save-a-frame-to-a-database). The package brings in no database
+driver. It uses the one that the application already has. To read CSV files with the same schema and reports, add the
+[CSV package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Csv/README.md).
 For SPSS surveys, add the [SPSS package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Spss/README.md).
 
 ```shell
@@ -239,6 +240,83 @@ so raise `MaxRows` for more than 10 million records. The [birth records
 example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/BirthRecords) shows all of this with
 five records.
 
+## Save a frame to a database
+
+`AsDataReader` presents a frame as a `DbDataReader`. The bulk loader of a driver, such as `SqlBulkCopy`, can read it, and
+so can `DataTable.Load`. The reader copies no columns, and it reads them once from the first row to the last. The table
+must exist already. .NET warns that `DataTable.Load` may not work in a trimmed or Native AOT program.
+
+### C# save
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Import;
+using Microsoft.Data.SqlClient;
+
+static async Task SaveVisits(ReadOnlyDataFrame visits, SqlConnection connection, CancellationToken ct)
+{
+    using var bulk = new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null)
+    {
+        DestinationTableName = "saved_visits",
+    };
+    await using var rows = visits.AsDataReader();
+    for (var i = 0; i < rows.FieldCount; i++)
+    {
+        bulk.ColumnMappings.Add(rows.GetName(i), rows.GetName(i));
+    }
+
+    await bulk.WriteToServerAsync(rows, ct);
+}
+```
+
+### F# save
+
+```fsharp
+open System.Threading
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.Import
+open Microsoft.Data.SqlClient
+
+let saveVisits (visits: ReadOnlyDataFrame) (connection: SqlConnection) (ct: CancellationToken) =
+    task {
+        use bulk =
+            new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null, DestinationTableName = "saved_visits")
+        use rows = visits.AsDataReader()
+
+        for i in 0 .. rows.FieldCount - 1 do
+            bulk.ColumnMappings.Add(rows.GetName(i), rows.GetName(i)) |> ignore
+
+        do! bulk.WriteToServerAsync(rows, ct)
+    }
+```
+
+Keep the loop. Without it, `SqlBulkCopy` matches columns by position and ignores their names. Keep `KeepNulls` too.
+Without it, SQL Server replaces a missing value with the default of its column, if there is one. The [guide][saving] has
+the statements that create each table, and recipes for PostgreSQL and SQLite.
+
+The reader gives a column a wider type if some databases lack its own type. The wider type holds each value exactly.
+
+| Column | Reader |
+| --- | --- |
+| `sbyte` | `short` |
+| `ushort` | `int` |
+| `uint` | `long` |
+| `ulong` | `decimal` |
+| `Half` | `float` |
+| `char` | `string` |
+| `DateTime64` | `DateTime` in UTC |
+| `byte`, `short`, `int`, `long`, `float`, `double`, `decimal`, `bool`, `string`, `DateOnly`, `DateTime`, `DateTimeOffset` | The same type |
+| `Int128`, `UInt128` | None. Convert the column first, for example to `decimal` or text. |
+
+- `NaInt<T>`, `NaFloat<T>` and `NaValue<T>` follow the type `T` in the table. A missing value becomes a database null, and
+  so does a null string.
+- NaN in a `double`, `float` or `Half` column also becomes null, because SQL Server and SQLite cannot store it. To keep
+  it, call `AsDataReader(keepNaN: true)`, or `AsDataReader(keepNaN = true)` in F#. NaN in a `NaFloat<T>` column means
+  missing, so it always becomes null.
+- A column with no name, a repeated name or a 128-bit integer throws an `ArgumentException` that names the column before
+  the first row.
+- The reader carries no categories, category order or value labels.
+
 ## Bind and check the fields
 
 - Names match exactly, including case and spaces. Use `From("cost")` for an alias or `From(2)` for the third
@@ -293,4 +371,5 @@ A schema that does not fit the reader, or a reader with too many columns, throws
 row. Input beyond the record limit throws `InvalidOperationException`.
 
 [decimals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-decimal.md#read-exact-values
+[saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-sources.md#save-a-frame-to-a-database
 [sources]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-sources.md

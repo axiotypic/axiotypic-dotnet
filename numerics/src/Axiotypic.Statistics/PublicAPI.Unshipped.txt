@@ -1,3 +1,23 @@
 #nullable enable
+Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.SimulatedMean.Equals(Axiotypic.Statistics.SimulatedMean other) -> bool
+Axiotypic.Statistics.SimulatedMean.Level.get -> double
+Axiotypic.Statistics.SimulatedMean.Lower.get -> double
+Axiotypic.Statistics.SimulatedMean.Missing.get -> int
+Axiotypic.Statistics.SimulatedMean.SimulatedMean() -> void
+Axiotypic.Statistics.SimulatedMean.StandardError.get -> double
+Axiotypic.Statistics.SimulatedMean.Studies.get -> int
+Axiotypic.Statistics.SimulatedMean.Upper.get -> double
+Axiotypic.Statistics.SimulatedMean.Value.get -> double
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetBias(System.Func<TResult, double>! estimate, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetCoverage(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
+override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.SeriesStatistics.QuantileBins(this Axiotypic.DataFrames.IReadOnlySeries<Axiotypic.NaValue<decimal>>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
 static Axiotypic.Statistics.SeriesStatistics.QuantileBins<T>(this Axiotypic.DataFrames.IReadOnlySeries<T>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
+static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
+static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
+~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool
+~override Axiotypic.Statistics.SimulatedMean.ToString() -> string
