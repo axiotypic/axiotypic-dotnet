@@ -78,6 +78,15 @@ public sealed class MatrixIpfFailureTests
     }
 
     [Fact]
+    public void AScoreProductBelowTheSmallestDoubleCannotHideAForcedZero()
+    {
+        // The first mean is one. Adding half the second mean must still give one.
+        var design = Design([[1, 0], [1, 0.5]]);
+        var problem = SufficientStatistics.Create(design, [1, 1], Offset.Fixed([0, Math.Log(double.Epsilon)]));
+        Failure(MatrixIpf.Fit(problem, new IpfOptions { MaxSweeps = 2 }, Token), MatrixFitError.NumericalFailure);
+    }
+
+    [Fact]
     public void AScoreAtItsUpperBoundCannotGiveAFiniteFitEvenWhenTheErrorsAreSmall()
     {
         // A total of ten and a score of ten force the first count to zero.

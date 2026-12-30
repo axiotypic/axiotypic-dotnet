@@ -169,14 +169,21 @@ internal sealed class MatrixCycle
             var values = Column(column);
             DoubleDouble residual = -_targets[column];
             for (var row = 0; row < Means.Length; row++)
-                residual += (DoubleDouble)values[row] * Means[row];
+                residual += Product(values[row], Means[row]);
             return Math.Abs(residual.High);
         }
 
         var exponent = -Math.ILogB(scale) - 1;
         DoubleDouble difference = -Math.ScaleB(_problem.Targets[column], exponent);
         for (var row = 0; row < Means.Length; row++)
-            difference += (DoubleDouble)Math.ScaleB(_problem.Design[row, column], exponent) * Means[row];
+            difference += Product(Math.ScaleB(_problem.Design[row, column], exponent), Means[row]);
         return Math.Abs(difference.High) / Math.ScaleB(scale, exponent);
+    }
+
+    // A nonzero term that rounds to zero could be the entire residual of a boundary equation.
+    private static DoubleDouble Product(double score, double mean)
+    {
+        var product = (DoubleDouble)score * mean;
+        return product.High == 0 && score != 0 && mean != 0 ? double.NaN : product;
     }
 }
