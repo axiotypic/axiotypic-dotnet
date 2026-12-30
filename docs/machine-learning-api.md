@@ -228,7 +228,8 @@ public interface IBinaryClassificationModel
   prefers an ordinary method to an extension, so such a function still gets the one for a regressor.
 * **Saving.** A pipeline that ends in a classifier is read with `LoadClassifier<TModel>`. `Load<TModel>` cannot serve
   both, because C# does not allow two methods that differ only in the constraint on `TModel`. The file has
-  [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold.
+  [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold. A classifier
+  that takes documents has [another](saved-files.md#the-fields-of-a-text-classifier), which also holds the words.
 
 ### Numerical choices that change the answer
 

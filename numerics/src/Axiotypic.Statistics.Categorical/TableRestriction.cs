@@ -17,7 +17,7 @@ internal sealed class TableRestriction
     private readonly NumericMatrix<double> _directions;
     private readonly double[] _freeLengths;
 
-    private TableRestriction(LinearHypothesis hypothesis, NumericMatrix<double> directions, double[] targets)
+    private TableRestriction(LinearHypothesis? hypothesis, NumericMatrix<double> directions, double[] targets)
     {
         (Hypothesis, _directions, Targets) = (hypothesis, directions, targets);
         _freeLengths = new double[directions.RowCount];
@@ -25,7 +25,7 @@ internal sealed class TableRestriction
             _freeLengths[j] = TensorPrimitives.Norm<double>(directions.RowSpan(j)[Count..]);
     }
 
-    internal LinearHypothesis Hypothesis { get; }
+    internal LinearHypothesis? Hypothesis { get; }
 
     /// <summary>Gets the number of independent equations.</summary>
     internal int Count => Targets.Length;
@@ -40,8 +40,14 @@ internal sealed class TableRestriction
     {
         var rank = basis.ColumnRank.Rank;
         var rows = basis.Project(hypothesis.Contrast, nameof(hypothesis));
-        var count = hypothesis.Contrast.RowCount;
-        var targets = hypothesis.Target.ToArray();
+        return Create(rank, rows, hypothesis.Target.ToArray(), nameof(hypothesis), hypothesis);
+    }
+
+    // A fixed combination of functions in a singular covariance imposes the same kind of equation as a hypothesis.
+    internal static TableRestriction Create(int rank, double[] rows, double[] targets, string parameter,
+        LinearHypothesis? hypothesis = null)
+    {
+        var count = targets.Length;
         var columns = new double[rows.Length];
         for (var i = 0; i < count; i++)
         {
@@ -63,7 +69,7 @@ internal sealed class TableRestriction
         while (independent < r.RowCount && Math.Abs(r[independent, independent]) > Rounding)
             independent++;
         if (independent == 0)
-            throw new ArgumentException("The hypothesis does not restrict any coefficient.", nameof(hypothesis));
+            throw new ArgumentException("The hypothesis does not restrict any coefficient.", parameter);
 
         // The coefficients satisfy L β = t if and only if Rᵀ Qᵀ β = Pᵀ t. Each row that depends on others must agree with them.
         var values = new double[independent];
@@ -80,7 +86,8 @@ internal sealed class TableRestriction
             if (i < independent)
                 values[i] = left / r[i, i];
             else if (!(Math.Abs(left) <= Rounding * size))
-                throw new ArgumentException("The rows of the hypothesis contradict each other.", nameof(hypothesis));
+                throw new ArgumentException(hypothesis is null ? "The fixed combinations of functions contradict each other."
+                    : "The rows of the hypothesis contradict each other.", parameter);
         }
 
         return new TableRestriction(hypothesis, factorization.GetQ(full: true), values);
