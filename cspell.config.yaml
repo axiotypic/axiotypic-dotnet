@@ -478,6 +478,7 @@ words:
   - misalign
   - misra
   - missingness
+  - mlemodel
   - mnorm
   - Modrák
   - Molenaar
@@ -600,6 +601,7 @@ words:
   - polyroots
   - polyval
   - Polzer
+  - posdef
   - posteriordb
   - posteriori
   - poststratification
