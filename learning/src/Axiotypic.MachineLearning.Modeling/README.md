@@ -1,7 +1,7 @@
 # Axiotypic.MachineLearning.Modeling
 
-Use this package from C# or F# to prepare named columns, fit and validate ridge regression, save the fitted predictor
-or explain a fitted regression formula.
+Use this package from C# or F# to prepare named columns and fit a ridge regression or a binary logistic classifier.
+You can also validate and save a ridge predictor or explain a fitted regression formula.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Modeling
@@ -9,6 +9,7 @@ dotnet add package Axiotypic.MachineLearning.Modeling
 
 The examples build their frames in memory, so they need no import or CSV package. Give every Axiotypic package in a
 program the same version. Follow the attendance examples in order in one C# program or F# script.
+You can [save a binary classifier](#save-a-binary-classifier) in one language and load it in the other.
 The final example about explaining a formula stands alone.
 
 For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser]. The MachineLearning packages require CoreCLR
@@ -141,6 +142,74 @@ Use `encoder.Features` to inspect each branch. `FittedNumericFeature` exposes th
 standardizer. `FittedTreatmentFeature` exposes the keys and any reserved key. A column's `TermId` indexes
 the branch. The corresponding `CategoricalInput<string>` in `encoder.Schema.Inputs` gives the reference
 index. Use the encoder on raw rows. The schema alone skips filling, scaling, trimming and handling unseen keys.
+
+## Predict a yes-or-no outcome
+
+Suppose four visits have a recorded outcome. A value of 1 means the person returned for a follow-up visit.
+Use the `hours` and `site` column references from the first example. Fit on these four rows alone. The new
+visit has no outcome column and lists the predictors in the opposite order.
+
+```csharp
+ReadOnlyDataFrame labeled =
+[
+    ReadOnlySeries.Create([0d, 2, double.NaN, 2], "hours"),
+    ReadOnlySeries.Create(["A", "B", "A", "B"], "site"),
+    ReadOnlySeries.Create([0d, 1, 1, 0], "returned")
+];
+var inputs = Features.Combine(
+    hours.ImputeMean().Standardize(),
+    site.Trim().Treatment(reference: "A", unknownLevel: "Other"));
+var classifier = inputs.Then(Classifiers.Logistic(penalty: 1));
+var fit = classifier.Fit(labeled, Col.Named<double>("returned"));
+
+ReadOnlyDataFrame next =
+[
+    ReadOnlySeries.Create(["C"], "site"),
+    ReadOnlySeries.Create([double.NaN], "hours")
+];
+var logOdds = fit.PredictLogOdds(next);
+var probability = fit.PredictProbabilities(next); // about 0.516550
+var label = fit.PredictLabels(next); // 1
+```
+
+```fsharp
+let labeled =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 0.; 2.; nan; 2. |], "hours"),
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "B" |], "site"),
+        ReadOnlySeries.Create([| 0.; 1.; 1.; 0. |], "returned")
+    )
+
+let inputs =
+    Features.Combine(
+        hours.ImputeMean().Standardize(),
+        site.Trim().Treatment(reference = "A", unknownLevel = "Other")
+    )
+
+let classifier = inputs.Then(Classifiers.Logistic(penalty = 1.))
+let fit = classifier.Fit(labeled, Col.Named<float>("returned"))
+
+let next =
+    ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "C" |], "site"), ReadOnlySeries.Create([| nan |], "hours"))
+
+let logOdds = fit.PredictLogOdds(next)
+let probability = fit.PredictProbabilities(next) // about 0.516550
+let label = fit.PredictLabels(next) // 1
+```
+
+The three observed durations average 4/3 hours. The encoder fills the missing duration with that mean, so
+the standardized value is zero. Site C did not occur in training. Reserving `Other` gives the new visit the
+row `[0, 0, 1]` in the order hours, B, Other. Without that setting the encoder rejects C. The training rows
+give no information about a separate effect for Other, so its fitted slope is zero.
+
+The classifier fits a slope for each encoded column and an intercept. The penalty shrinks the slopes and
+leaves the intercept unpenalized. For a probability `p` of returning, the log odds are `log(p / (1 - p))`.
+By default a probability of at least 0.5 gives label 1. Supply a `LabelRule` to `Classifiers.Logistic` to
+change the labels, threshold or decision at a tie. Both labels must occur in training.
+
+Inspect `fit.Encoder` for the learned rules and `fit.Model` for the coefficients. Each prediction call returns
+one value per input row. The corresponding `Into` methods write to a buffer of that length. Frame preparation
+does not support row weights. A fit that requests them throws `NotSupportedException` before learning any rules.
 
 ## Fit ridge regression on all five visits
 
@@ -277,6 +346,44 @@ duplicate encoded column names throws `NotSupportedException` before writing any
 Both calls accept `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Set `MaxColumns` for the number of
 encoded columns, including each indicator. A corrupt file, unknown version or limit violation during loading
 throws `FormatException`. See the [file format](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-frame-predictor).
+
+## Save a binary classifier
+
+Use the classifier `fit` and the new visit `next` from the [yes-or-no example](#predict-a-yes-or-no-outcome).
+The writer saves the feature order, fill values, scales, site mapping, coefficients and label rule together.
+The reader needs only `site` and `hours`. It matches them by name, so either column can come first.
+
+```csharp
+using var classifierFile = new System.IO.MemoryStream();
+fit.Save(classifierFile);
+classifierFile.Position = 0;
+var loaded = FittedFrameLogistic.Load(classifierFile);
+var logOddsAgain = loaded.PredictLogOdds(next);
+var probabilityAgain = loaded.PredictProbabilities(next); // about 0.516550
+var labelAgain = loaded.PredictLabels(next); // 1
+```
+
+```fsharp
+let loadAgain (model: FittedFrameLogistic) =
+    use file = new System.IO.MemoryStream()
+    model.Save(file)
+    file.Position <- 0L
+    FittedFrameLogistic.Load(file)
+
+let loaded = loadAgain fit
+let logOddsAgain = loaded.PredictLogOdds next
+let probabilityAgain = loaded.PredictProbabilities next // about 0.516550
+let labelAgain = loaded.PredictLabels next // 1
+```
+
+The reader uses the training mean for missing hours and maps C to the reserved level `Other`. If the writer
+fitted the classifier without a reserved level, the reader still rejects an unseen site. `loaded.LabelRule`
+gives the positive and negative labels, the threshold and which label wins a tie.
+
+Through `IFramePredictor`, `Predict` and `PredictInto` give the positive label's probability. Use
+`PredictLabels` for decisions. `loaded.Inputs` lists the required columns. The same stream and size limits
+apply as for ridge. Each reader rejects the other model's file. The classifier reports `SavedTrainingData.None`
+because the file holds only fitted results. Check category keys for identifying information before sharing it.
 
 ## Explain a fitted formula with Shapley values
 

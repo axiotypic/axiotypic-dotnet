@@ -1,1 +1,21 @@
 #nullable enable
+Axiotypic.MachineLearning.Modeling.FeaturePlan.Then(Axiotypic.MachineLearning.LogisticClassifier! classifier) -> Axiotypic.MachineLearning.Modeling.FrameLogisticPlan!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Encoder.get -> Axiotypic.MachineLearning.Modeling.FittedFeaturePlan!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.PredictorInput!>!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.LabelRule.get -> Axiotypic.MachineLearning.LabelRule!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Model.get -> Axiotypic.MachineLearning.LogisticClassificationModel!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictLabels(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictLabelsInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictLogOdds(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictLogOddsInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictProbabilities(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictProbabilitiesInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.MachineLearning.Modeling.FrameLogisticPlan
+Axiotypic.MachineLearning.Modeling.FrameLogisticPlan.Classifier.get -> Axiotypic.MachineLearning.LogisticClassifier!
+Axiotypic.MachineLearning.Modeling.FrameLogisticPlan.Features.get -> Axiotypic.MachineLearning.Modeling.FeaturePlan!
+Axiotypic.MachineLearning.Modeling.FrameLogisticPlan.Fit(Axiotypic.DataFrames.IReadOnlyDataFrame! train, Axiotypic.DataFrames.ColumnRef<double>! target, Axiotypic.MachineLearning.FitOptions? options = null, Axiotypic.DataFrames.ColumnRef? splitKey = null, Axiotypic.DataFrames.ColumnRef<double>? weights = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!
+Axiotypic.MachineLearning.Modeling.FrameLogisticPlan.LabelRule.get -> Axiotypic.MachineLearning.LabelRule!
+static Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!

@@ -159,10 +159,10 @@ let ``Ticks keep their units and labels whether the limits come first or last`` 
 
 [<Theory>]
 [<Trait("Tier", "Functional")>]
-[<InlineData("SecondsAsDistanceLimit.fsx", "(9,29): error FS0001")>]
-[<InlineData("DistanceAsTimeLimitDecimal.fsx", "(9,36): error FS0001")>]
-[<InlineData("SecondsAsDistanceTicks.fsx", "(9,31): error FS0001")>]
-let ``The compiler rejects limits and ticks in the unit of the other axis`` (file: string, diagnostic: string) : Task =
+[<InlineData("SecondsAsDistanceLimit.fsx", 29)>]
+[<InlineData("DistanceAsTimeLimitDecimal.fsx", 36)>]
+[<InlineData("SecondsAsDistanceTicks.fsx", 31)>]
+let ``The compiler rejects limits and ticks in the unit of the other axis`` (file: string, column: int) : Task =
     task {
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)
         start.ArgumentList.Add "fsi"
@@ -181,9 +181,11 @@ let ``The compiler rejects limits and ticks in the unit of the other axis`` (fil
         do! compiler.WaitForExitAsync timeout.Token
         Assert.NotEqual(0, compiler.ExitCode)
 
-        // One error, at the wrong unit. So the rest of the script is right.
-        Assert.Equal(1, errors.Split("error FS").Length - 1)
-        Assert.Contains(file + diagnostic, errors)
+        // Check the location and units without relying on the compiler's wording.
+        Assert.Contains($"{file}(9,{column})", errors)
+        Assert.Contains("FS0001", errors)
+        Assert.Contains("<s>", errors)
+        Assert.Contains("<m>", errors)
     }
 
 [<Fact>]

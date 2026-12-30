@@ -9,8 +9,10 @@ public sealed class ItemResponseTests
     [Fact]
     public async Task BothLanguagesFindTheTrueValuesAndTheCopiedPair()
     {
-        var lines = await SampleProgram.OutputAsync("ItemResponse.cs");
-        Assert.Equal(lines, await SampleProgram.OutputAsync("ItemResponse.fsx"));
+        // The C# sample reached the five-minute limit during a full Windows x64 test run.
+        var limit = TimeSpan.FromMinutes(10);
+        var lines = await SampleProgram.OutputAsync("ItemResponse.cs", limit);
+        Assert.Equal(lines, await SampleProgram.OutputAsync("ItemResponse.fsx", limit));
         Assert.Contains("Every check passed: True", lines);
 
         // The limits on the average standard deviation stop estimates that have learned nothing from passing. The priors

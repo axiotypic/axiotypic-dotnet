@@ -12,7 +12,7 @@ and for the calls that are still proposals.
 
 ## Compose a figure
 
-`Plots` makes a panel with one layer. Add more layers, set the axes, then put the panel in a figure.
+Use `Plots` to make a panel. Add layers, set the axes, then put the panel in a figure.
 
 ```csharp
 using Axiotypic;
@@ -61,9 +61,9 @@ let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
-Both languages use the same types, so either can change a figure that the other made. Equality compares the title,
-description, theme, grid, shared axes, axes and layers in paint order. For each layer it includes the data, style,
-title, key and whether the caller chose the key. Two Q–Q plots are equal only if they use the same distribution object.
+Both languages use the same types. Figure equality compares the title, description, theme, grid, sharing settings,
+axes and layers in paint order. For each layer it includes the data, style, title, key and whether the caller chose
+the key. For Q–Q plots the comparison includes the distribution.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -105,7 +105,7 @@ without changing the table.
 
 ## Replace a layer by its key
 
-A figure never changes. Every method returns a new one that shares the data it keeps.
+A figure never changes. Replacing a layer returns a new figure that shares the unchanged data.
 
 ```csharp
 using Axiotypic.Plot;
@@ -189,9 +189,8 @@ or replace a layer with `figure.ReplaceLayer("panel-2", "limits", layer)` or `Fi
 
 ### Compare panels on common axes
 
-`WithSharedX` and `WithSharedY` are separate. They change nothing on a figure with one panel. In this example both
-panels cover days 0 through 4 and temperatures from 10 to 18. The two readings for each sensor still belong to their own
-panel.
+`WithSharedX` and `WithSharedY` work independently. They have no effect on a 1 × 1 grid. In this example the readings
+span days 0 through 4 and temperatures from 10 to 18. Both panels use the same limits, including the default margins.
 
 ```csharp
 using Axiotypic.Plot;
@@ -280,9 +279,9 @@ the group. If several panels supply them, the positions and labels must agree be
 
 ## Change the margin around the data
 
-Limits that come from the data have a margin of 5% of the data's range at each end, so that no mark sits on an axis
-line. Here the doses run from 1 to 3 and the responses from 2 to 5, so the axes run from 0.9 to 3.1 and from 1.85
-to 5.15. The summary and the SVG description give the limits of the axes. The table keeps the original values.
+By default, Plot adds 5% of the data range at each end of a continuous axis. Here the doses run from 1 to 3 and the
+responses from 2 to 5, so the axes run from 0.9 to 3.1 and from 1.85 to 5.15. The summary and the SVG description give
+the limits of the axes. The table keeps the original values.
 
 ```csharp
 using Axiotypic.Plot;
@@ -320,8 +319,8 @@ and otherwise the decimal.
 
 ## Check a figure before drawing it
 
-`Prepare` checks the data, finds the limits of each axis and works out the values behind a fitted line. It throws a
-`PlotException` that lists every problem in the figure. `TryPrepare` returns the same list without an exception.
+`Prepare` checks the data, finds the axis limits and calculates the layer tables. If it finds a problem, it throws a
+`PlotException`. Its `Diagnostics` property lists the problems found. `TryPrepare` returns the same list without throwing.
 
 ```csharp
 using Axiotypic.Plot;
@@ -363,15 +362,16 @@ match Figure.tryPrepare figure with
         printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
 ```
 
-Test the code of a diagnostic and never its message. Rows count from zero.
+Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a calculated
+count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
 
 | In the data | What `Prepare` does |
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram or a box plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
-| An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
+| An infinite value | Reports `InvalidData` on a complete row. A box plot also rejects infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
-| One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
+| One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. Otherwise it is a tenth of the absolute value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
 | A fixed axis that starts and ends at one value | Reports `InvalidData`. |
 
@@ -562,7 +562,7 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
         printfn $"{diagnostic.Message}"
 ```
 
-`Layout` returns the same result, or throws a `PlotException` that lists every problem.
+`Layout` returns the same result or throws a `PlotException` with the diagnostics.
 
 - **Text.** Typography measures the outlines that Drawing paints. If it declines a label, `UnsupportedLabel` gives the
   text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
@@ -574,6 +574,7 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
+  Numeric ticks use invariant labels if the culture has a blank minus sign or would give two ticks the same label.
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
   [tick you chose](#choose-numeric-ticks). If no pair of tick steps fits or a title is
@@ -624,6 +625,8 @@ let writeReport () =
 
     page.WriteHeading(1, "Dose study")
     page.Write figure
+
+writeReport ()
 ```
 
 - **Words.** The title goes with the image. A reader who cannot see the image gets the text from `WithDescription`, or
@@ -632,12 +635,16 @@ let writeReport () =
   write `figure.Layout(size, style, culture)`.
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
-- **Tables.** The `Data` of the image holds the table behind each fit, statistic, sampled function, residual plot, range
-  and band. Grouped and stacked bars also have tables. Plain points, lines and overlay bars have none.
-  `MaxRows` limits each table. The outliers of a box plot have a table of their own.
+- **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, residuals, ranges,
+  bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside its edges. Plain
+  points, lines and overlay bars have no table. `MaxRows` limits each table, including the separate table of outliers.
 
-`figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
-first ten. It prepares the figure each time, which reads every value.
+`figure.ToString()` prepares the figure each time. It gives the title and description as text. If preparation reports
+problems, the text lists the first ten.
+
+Check the output before sharing a figure made from sensitive data. The summary can include category labels, column
+names and layer keys. A custom description replaces the summary, but the SVG still contains the axis and legend labels.
+Writing the figure to a page also supplies its data tables. Write the layout to omit the tables.
 
 ## Put several figures in one HTML page
 
@@ -1117,13 +1124,15 @@ distinguish series without color. There are six such styles. If two titled serie
 the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers other than rules count toward
 the six but are not checked.
 
-Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the
-figure a description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category
-labels and uses the layer key when there is no title. It writes a limit from a `double` as the shortest text that reads
-back as the same `double`, such as `1.2`, and rounds a limit that it calculates from doubles. A limit with a margin
-comes from both outermost values, so a `double` at either end is enough for that. A limit that comes only
-from integers or decimals is exact, such as `4/15`. In the SVG title and generated summary, characters that XML cannot
-represent become U+FFFD. An explicit description must already be valid XML text.
+Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
+description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses
+the layer key when there is no title. In the SVG title and generated summary, characters that XML cannot represent
+become U+FFFD. An explicit description must already be valid XML text.
+
+The summary writes a `double` in the shortest form that reads back as the same number, such as `1.2`. It rounds a limit
+calculated from binary floating-point values to the nearest `double`, unless that would give infinity or hide a nonzero
+value. If shortening the limits would make them equal or reverse their order, the summary gives both exactly. A linear
+limit from integers or decimals alone is exact, such as `4/15`. A margin depends on both ends of the data range.
 
 ## Draw ranges and error bars
 
@@ -1315,7 +1324,7 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 
 ## Leave out missing values
 
-These all mean that a value is missing, in every number type, and a figure treats them alike:
+Plot treats each of the following as missing:
 
 - a null, or an F# `None` or `ValueNone`
 - a floating-point NaN
@@ -1354,8 +1363,7 @@ let empty = prepared.IsEmpty // false
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
 
-An infinite value is not missing. `Prepare` reports it, because it often comes from a mistake such as a division by
-zero. To leave it out on purpose, give it a false flag, as in
+An infinite value in a complete observation fails preparation. To omit it on purpose, give it a false flag, as in
 `Column.Copy(values, Array.ConvertAll(values, double.IsFinite))`.
 
 `IsEmpty` is true when no layer has a row to draw after preparation. Declared categories and fixed limits still apply.
@@ -1363,7 +1371,7 @@ Clipping rows to the axis limits during layout does not change `IsEmpty`.
 
 ## Take columns from a data frame
 
-A `Source` reads typed columns from a data frame. The axes take the names of the columns as their titles.
+A `Source` reads typed columns from a data frame. An untitled axis takes the column name if all named columns agree.
 
 ```csharp
 using Axiotypic.DataFrames;
@@ -1412,6 +1420,7 @@ one hides the name. A name that is too long for the page is an error, as any tit
 ## Take a column from a tensor
 
 `Column.FromTensor` copies a tensor with one dimension. The tensor can skip storage, so one column of a matrix works.
+An empty tensor of rank zero also gives an empty column.
 
 ```csharp
 using System.Buffers;

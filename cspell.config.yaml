@@ -114,6 +114,7 @@ words:
   - blazor
   - bluestein
   - bobyqa
+  - Boeck
   - bogacki
   - Bolin
   - Bowdler
@@ -182,6 +183,7 @@ words:
   - discordances
   - discordants
   - dismissable
+  - DLMF
   - docfx
   - dois
   - Dongarra
@@ -215,6 +217,7 @@ words:
   - EOBERT
   - epsabs
   - epsrel
+  - equipartition
   - erfinv
   - Eshof
   - estimability
@@ -277,6 +280,7 @@ words:
   - Gneiting
   - golay
   - goldfarb
+  - Gorinova
   - Golub
   - Gosset
   - gough
@@ -340,6 +344,7 @@ words:
   - interquartile
   - interventional
   - intraclass
+  - invertlaplace
   - irank
   - irfft
   - IRLS
@@ -380,6 +385,7 @@ words:
   - Kruschke
   - Kunzmann
   - Kurowicka
+  - Kutta
   - Kuznetsova
   - lakefile
   - lanczos
@@ -505,6 +511,7 @@ words:
   - nonadditivity
   - nonbinary
   - nonblank
+  - noncenter
   - noncentered
   - noncentering
   - noncolor
@@ -620,6 +627,7 @@ words:
   - rasterizer
   - rasterizes
   - rasterizing
+  - Ratcliff
   - rcond
   - rcoreteam
   - recentered
@@ -653,6 +661,7 @@ words:
   - rint
   - Riutort
   - Rizzo
+  - Robnik
   - Rodríguez
   - rootfinding
   - rootogram
@@ -668,9 +677,11 @@ words:
   - Rscript
   - rstv
   - rtol
+  - Runge
   - Rutishauser
   - rvalue
   - Schipf
+  - Schucany
   - Silvapulle
   - Skaug
   - SLATEC
@@ -692,6 +703,7 @@ words:
   - sdcb
   - Sealy
   - Sebastiani
+  - Seljak
   - semidefinite
   - Seyboldt
   - sfnt

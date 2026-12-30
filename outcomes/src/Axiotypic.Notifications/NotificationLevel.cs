@@ -13,37 +13,21 @@ namespace Axiotypic.Notifications;
 [JsonConverter(typeof(JsonStringNotificationLevelConverter))]
 public enum NotificationLevel
 {
-    /// <summary>
-    /// Notifications that contain the most detailed messages. These messages may contain sensitive
-    /// application data.
-    /// </summary>
+    /// <summary>Detailed diagnostic messages that may contain sensitive data.</summary>
     Trace = 0,
 
-    /// <summary>
-    /// Notifications that are used for interactive investigation during development.
-    /// </summary>
+    /// <summary>Messages for debugging during development.</summary>
     Debug = 1,
 
-    /// <summary>
-    /// Notifications that track the general flow of the application.
-    /// </summary>
+    /// <summary>Events in the normal course of an operation.</summary>
     Information = 2,
 
-    /// <summary>
-    /// Notifications that highlight an abnormal or unexpected event in the application flow, but do not
-    /// otherwise cause the application execution to stop.
-    /// </summary>
+    /// <summary>An unexpected event that does not stop the operation.</summary>
     Warning = 3,
 
-    /// <summary>
-    /// Notifications that highlight when the current flow of execution is stopped due to a failure.
-    /// These should indicate a failure in the current activity, not an application-wide failure.
-    /// </summary>
+    /// <summary>A failure that stops the current operation.</summary>
     Error = 4,
 
-    /// <summary>
-    /// Notifications that describe an unrecoverable application or system crash, or a catastrophic
-    /// failure that requires immediate attention.
-    /// </summary>
+    /// <summary>A failure that requires immediate attention, such as an application crash.</summary>
     Critical = 5,
 }

@@ -15,10 +15,11 @@ module Source =
     /// A source for the columns that a frame has now. It copies no values yet.
     val ofFrame: frame: IReadOnlyDataFrame -> Source
 
-    /// The column that has a name. An axis with no title takes that name. Raises ArgumentException if no column has the
-    /// name, if several do, or if the column holds another type.
+    /// Finds a column by its case-sensitive name. An untitled axis uses the name if all named columns agree.
+    /// Raises ArgumentException for an unknown or ambiguous name, a type mismatch or categories that cannot be copied.
     val column<'T when 'T :> IEquatable<'T> and 'T: not null> : name: string -> source: Source -> Column<'T>
 
-    /// The column at a position, counted from zero. Use it when columns share a name or have none. Raises
-    /// ArgumentException for a position that the frame does not have, or if the column holds another type.
+    /// Finds a column by its zero-based position. Use it when columns share a name or have none.
+    /// Raises ArgumentOutOfRangeException for an invalid position and ArgumentException for a type mismatch
+    /// or categories that cannot be copied.
     val columnAt<'T when 'T :> IEquatable<'T> and 'T: not null> : index: int -> source: Source -> Column<'T>

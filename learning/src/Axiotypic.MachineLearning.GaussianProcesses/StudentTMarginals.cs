@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
@@ -51,7 +52,7 @@ public sealed class StudentTMarginals
             _variance[q] = degreesOfFreedom > 2
                 ? UnknownScaleGaussianProcessModel.Covariance(degreesOfFreedom, candidates, means, variances, q,
                     (q, _mean[q]), (q, _mean[q]))
-                : IsKnown(q) ? 0 : double.PositiveInfinity;
+                : VarianceAtLowDegreesOfFreedom(q);
         }
     }
 
@@ -70,10 +71,10 @@ public sealed class StudentTMarginals
     /// add the weighted variance of their means. For example, two equally likely kernels with means
     /// 2 and 4 and variances 1 and 1 give mean 3 and variance 1 + 1 = 2.
     /// <para>
-    /// With two degrees of freedom or fewer, this property returns positive infinity if any
-    /// kernel gives positive spread. Otherwise it returns zero, even if the kernels predict
-    /// different values with certainty. In that case it misses the variation between kernels.
-    /// Use <see cref="GetInterval"/> to check the range of predictions.
+    /// With two degrees of freedom or fewer, the variance is positive infinity if any kernel
+    /// with positive posterior probability gives positive spread. Otherwise each such kernel
+    /// predicts a single value. The variance is the weighted variance of those values.
+    /// For example, equal probabilities at 2 and 4 give mean 3 and variance 1.
     /// </para>
     /// </remarks>
     public ReadOnlySpan<double> Variance => _variance;
@@ -161,8 +162,53 @@ public sealed class StudentTMarginals
         return (Find(query, tail, upper: false), Find(query, tail, upper: true));
     }
 
-    // Checks for zero spread within each kernel. The predicted values can differ across kernels.
-    private bool IsKnown(int query) => Array.TrueForAll(_scales, scales => scales[query] == 0);
+    // With at most two degrees of freedom, any Student t component with positive weight
+    // and positive spread gives the mixture an infinite variance.
+    private double VarianceAtLowDegreesOfFreedom(int query)
+    {
+        var allMeansEqual = true;
+        for (var i = 0; i < _candidates.Length; i++)
+        {
+            if (_candidates[i].PosteriorMass > 0 && _scales[i][query] > 0)
+            {
+                return double.PositiveInfinity;
+            }
+
+            allMeansEqual &= _means[i][query] == _means[0][query];
+        }
+
+        return allMeansEqual ? 0 : PointMassVariance(query);
+    }
+
+    // For point masses x with weights w and total weight W, the variance is
+    // (W Σwx² − (Σwx)²) / W². Keep the products exact until the division.
+    // Rounding the mean first can double the variance of two adjacent doubles.
+    private double PointMassVariance(int query)
+    {
+        var total = new ExactProductSum();
+        var sum = new ExactProductSum();
+        var squares = new ExactProductSum();
+        for (var i = 0; i < _candidates.Length; i++)
+        {
+            var weight = _candidates[i].PosteriorMass;
+            var value = _means[i][query];
+            total.AddProduct(weight, 1);
+            var term = new ExactProductSum();
+            term.AddProduct(weight, value);
+            sum.Add(term);
+            term.Multiply(value);
+            squares.Add(term);
+        }
+
+        squares.Multiply(total);
+        sum.Multiply(sum);
+        sum.Multiply(-1);
+        squares.Add(sum);
+        total.Multiply(total);
+        var variance = squares.GetSum(total);
+        return double.IsFinite(variance) ? variance
+            : throw new OverflowException("A predictive variance exceeded the range of double precision.");
+    }
 
     // The probability of a value at most the limit, or above it.
     private double Tail(int query, double value, bool upper)

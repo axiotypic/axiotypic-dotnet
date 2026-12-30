@@ -77,24 +77,27 @@ public static class Functions
     /// <summary>Computes the natural logarithm of each positive value, undoing <see cref="Exp"/>.</summary>
     /// <remarks>
     /// Multiplication becomes addition on this scale. For example, add log likelihoods for independent observations.
-    /// For an exponential, an inverse logit or the complement of an inverse logit, the logarithm uses the original
-    /// argument, even through <see cref="Gather"/>. This keeps a finite logarithm where a probability rounds to zero.
+    /// For an exponential, an inverse logit, a normal probability from <see cref="Phi"/>, or the complement of either
+    /// probability, the logarithm uses the original argument, even through <see cref="Gather"/>. This keeps a finite
+    /// logarithm where a probability rounds to zero.
     /// </remarks>
     public static Expr Log(Expr value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var (logit, logarithm) = ProbabilityInputs(value);
-        if (logit is not null)
-        {
-            return LogLogistic(logit).WithNamesOf(value);
-        }
-
-        return logarithm?.WithNamesOf(value) ?? Expr.Unary(Operation.Log, value);
+        return KnownLogarithm(value)?.WithNamesOf(value) ?? Expr.Unary(Operation.Log, value);
     }
 
-    // Log and the likelihoods of counts can use the argument before an exponential or inverse logit rounds.
+    // Finds the logarithm of a value from the argument that gave the value. Null means that only the value is known.
+    internal static Expr? KnownLogarithm(Expr value)
+    {
+        var (logit, probit, logarithm) = ProbabilityInputs(value);
+        return logit is not null ? LogLogistic(logit) : probit is not null ? LogPhi(probit) : logarithm;
+    }
+
+    // Log and the likelihoods of counts can use the argument before an exponential, an inverse logit or a normal
+    // probability rounds. The probit is the argument of the normal probability.
     // Walk a chain of lookups and complements iteratively, then apply them to the argument in their original order.
-    internal static (Expr? Logit, Expr? Logarithm) ProbabilityInputs(Expr value)
+    internal static (Expr? Logit, Expr? Probit, Expr? Logarithm) ProbabilityInputs(Expr value)
     {
         Stack<Expr>? path = null;
         var hasComplement = false;
@@ -106,8 +109,9 @@ public static class Functions
             value = value.Operation == Operation.Gather ? value.Left! : value.Right!;
         }
 
-        // Only a logit changes sign under a complement.
-        if (value.Operation != Operation.Logistic && (value.Operation != Operation.Exp || hasComplement))
+        // A logit and a probit change sign under a complement. A logarithm has no such rule.
+        if (value.Operation is not (Operation.Logistic or Operation.Phi)
+            && (value.Operation != Operation.Exp || hasComplement))
         {
             return default;
         }
@@ -121,7 +125,12 @@ public static class Functions
                 : -input;
         }
 
-        return value.Operation == Operation.Logistic ? (input, null) : (null, input);
+        return value.Operation switch
+        {
+            Operation.Logistic => (input, null, null),
+            Operation.Phi => (null, input, null),
+            _ => (null, null, input),
+        };
     }
 
     /// <summary>Returns ln(p) given the log odds ln(p / (1 − p)) of success.</summary>
@@ -166,6 +175,81 @@ public static class Functions
     /// </code>
     /// </example>
     public static Expr Logistic(Expr value) => Expr.Unary(Operation.Logistic, value);
+
+    /// <summary>Returns the probability that a standard normal value is below each x.</summary>
+    /// <remarks>
+    /// This is the cumulative distribution function of a normal distribution with mean 0 and standard deviation 1. It
+    /// is often written Φ, and its inverse is the probit. At x = 0 the result is 0.5, and at x = 1.96 it is about
+    /// 0.975. For another mean and standard deviation, use <c>Phi((x - mean) / standardDeviation)</c>. The derivative
+    /// is the standard normal density at x.
+    /// <para>
+    /// To get the probability of a value above x, use <c>Phi(-x)</c>. It equals <c>1 - Phi(x)</c>, but the subtraction
+    /// loses digits as <c>Phi(x)</c> approaches 1, and gives zero for x above about 8.3. The result itself rounds to
+    /// zero for x below about −38.5. <see cref="LogPhi"/> gives its logarithm there.
+    /// </para>
+    /// <para>
+    /// <see cref="Binomial"/> and <see cref="Log"/> use x itself if they receive <c>Phi(x)</c>, <c>1 - Phi(x)</c> or a
+    /// <see cref="Gather"/> of either one. They then stay accurate where the probability rounds to 0 or 1.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// In a signal detection task a person says whether each trial contains a signal. The sensitivity d measures how
+    /// far apart the two kinds of trial are for this person. A larger bias b means fewer answers of "yes" to both.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    /// var model = new Model();
+    /// var d = model.Parameter("d", new Normal(1, 1));
+    /// var b = model.Parameter("b", new Normal(0, 1));
+    /// model.Observe("hits", new Binomial(Functions.Phi(d / 2 - b)), Response.Binomial([60], 100));
+    /// model.Observe("falseAlarms", new Binomial(Functions.Phi(-d / 2 - b)), Response.Binomial([11], 100));
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model = Model()
+    /// let d = model.Parameter("d", Normal(1., 1.))
+    /// let b = model.Parameter("b", Normal(0., 1.))
+    /// let hits = Response.Binomial(ReadOnlySpan [| 60 |], 100)
+    /// let falseAlarms = Response.Binomial(ReadOnlySpan [| 11 |], 100)
+    /// model.Observe("hits", Binomial(Functions.Phi(d / 2. - b)), hits)
+    /// model.Observe("falseAlarms", Binomial(Functions.Phi(-d / 2. - b)), falseAlarms)
+    /// </code>
+    /// </example>
+    public static Expr Phi(Expr value) => Expr.Unary(Operation.Phi, value);
+
+    /// <summary>
+    /// Returns the natural logarithm of the probability that a standard normal value is below each x.
+    /// </summary>
+    /// <remarks>
+    /// This is the logarithm of <see cref="Phi"/>. It stays accurate where the probability rounds to zero, which
+    /// happens below about −38.5. At x = −40 the result is about −804.6. For the logarithm of the probability of a
+    /// value above x, use <c>LogPhi(-x)</c>. The derivative is the standard normal density at x divided by
+    /// <c>Phi(x)</c>. For large negative x it is close to −x. The result overflows for x below about −1.9e154, and a
+    /// fit then rejects the position.
+    /// </remarks>
+    /// <example>
+    /// A sensor gives normal readings with an unknown mean and a standard deviation of 2. It cannot report more than
+    /// 10, and shows that limit instead. Two readings are at the limit, so all we know is that each is 10 or more.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    /// var model = new Model();
+    /// var mean = model.Parameter("mean", new Normal(8, 5));
+    /// model.Observe("readings", new Normal(mean, 2), [7.9, 9.2, 8.4]);
+    /// model.AddLogDensity(2 * Functions.LogPhi((mean - 10) / 2));
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// let mean = model.Parameter("mean", Normal(8., 5.))
+    /// model.Observe("readings", Normal(mean, 2.), [| 7.9; 9.2; 8.4 |])
+    /// model.AddLogDensity(2. * Functions.LogPhi((mean - 10.) / 2.))
+    /// </code>
+    /// </example>
+    public static Expr LogPhi(Expr value) => Expr.Unary(Operation.LogPhi, value);
 
     /// <summary>Computes the natural logarithm of the gamma function on the positive real line.</summary>
     /// <remarks>
@@ -299,8 +383,8 @@ public static class Functions
             throw new ArgumentOutOfRangeException(nameof(indices));
         }
 
-        // A single coefficient can be an exponential or inverse logit inside a packed vector. Keep its
-        // argument available to Log and the count likelihoods even if the value rounded to an endpoint.
+        // A single coefficient can be an exponential, inverse logit or normal probability inside a packed vector. Keep
+        // its argument available to Log and the count likelihoods even if the value rounded to an endpoint.
         if (copy.Length == 1 && values.Operation == Operation.Concat)
         {
             var index = copy[0];
@@ -319,7 +403,7 @@ public static class Functions
                 }
             }
 
-            if (part.Length == 1 && part.Operation is Operation.Exp or Operation.Logistic)
+            if (part.Length == 1 && part.Operation is Operation.Exp or Operation.Logistic or Operation.Phi)
             {
                 return part;
             }

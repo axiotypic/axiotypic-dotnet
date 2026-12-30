@@ -23,8 +23,6 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class Source
 {
-    // Enough to spot a name that is spelled wrong. A frame can have thousands of columns.
-
     private readonly FrameColumnIndex _columns;
     private readonly object?[] _copies;
     private readonly Lock _lock = new();
@@ -45,7 +43,7 @@ public sealed class Source
     }
 
     /// <summary>Returns the column that has a name, with its categories and value labels.</summary>
-    /// <remarks>An axis with no title takes the name of its column.</remarks>
+    /// <remarks>An untitled axis takes this name if all named columns on it agree.</remarks>
     /// <typeparam name="T">The type that the frame stores the values in. Nothing is converted.</typeparam>
     /// <param name="name">The name. Names that differ only in case are different.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>

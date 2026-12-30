@@ -52,12 +52,8 @@ public sealed class FrameRidgePlan
     internal FittedFrameRidge Fit(FrameColumnIndex index, ReadOnlySpan<double> response, FitOptions run,
         int[]? sourceRows, CancellationToken cancellationToken, out DesignMatrix training)
     {
-        // The builder already owns the prepared columns. Encode them once, with no intercept column.
-        var builder = new DesignMatrixBuilder(index.RowCount);
-        var branches = Features.FitBranches(index, builder, sourceRows, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        training = builder.Build();
+        var encoder = Features.FitAndTransform(index, sourceRows, cancellationToken, out training);
         var model = Regressor.FitSpan(training.AsTensorSpan(), response, run, cancellationToken);
-        return new(new FittedFeaturePlan(training.Schema, branches), model);
+        return new(encoder, model);
     }
 }

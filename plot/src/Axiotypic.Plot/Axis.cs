@@ -8,9 +8,9 @@ namespace Axiotypic.Plot;
 /// <summary>Says how a panel places values along one side. An axis never changes, and threads can share one.</summary>
 /// <remarks>
 /// <para>
-/// Limits that come from the data have a margin of 5% of the axis's data range at each end, so that no mark sits on an axis line.
-/// Use <see cref="WithMargin"/> to change it. There is none beyond the baseline of bars, counts, histograms and areas when that
-/// baseline is the outermost value. Fixed limits and category axes have no margin.
+/// By default, a continuous axis adds 5% of the data range at each end. Use <see cref="WithMargin"/> to change it.
+/// Bars, counts, histograms and areas have no margin beyond an outermost baseline. Fixed limits, categories and single
+/// values ignore the margin setting.
 /// </para>
 /// <para>Two axes are equal when they have the same kind, direction, title, margin, tick settings and typed limits.</para>
 /// </remarks>

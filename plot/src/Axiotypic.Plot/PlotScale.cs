@@ -158,7 +158,9 @@ public sealed class PlotScale
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The position is not finite or would require a negative square root.</exception>
     /// <exception cref="NotSupportedException">There is no conversion to the requested type.</exception>
-    /// <exception cref="OverflowException">The result is out of range.</exception>
+    /// <exception cref="OverflowException">
+    /// The result is out of range or the position is more than 1,024 decades beyond a logarithmic limit.
+    /// </exception>
     public T FromPosition<T>(double position)
         where T : INumber<T>
     {

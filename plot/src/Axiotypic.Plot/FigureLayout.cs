@@ -114,11 +114,11 @@ internal sealed partial class FigureLayout
             valid &= Check(entry.Layer.Title, "legend");
         }
 
-        // The first pass measures the tick labels. A font can put ink outside its usual line height.
         var size = new SizeD(bounds.Width, bounds.Height);
         var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend);
         var margins = aligned?.Margins ?? layout.ChooseMargins();
-        if (aligned is null && layout._lineHeight != text.Ascent + text.Descent)
+        // A new tick step can introduce a taller glyph or a fallback font. The measured height can only grow.
+        while (aligned is null && layout._lineHeight < text.Ascent + text.Descent)
         {
             layout = new FigureLayout(place, title, panel, size, text, legend);
             margins = layout.ChooseMargins();
@@ -261,7 +261,20 @@ internal sealed partial class FigureLayout
 
     private ImmutableArray<Tick> Localize(ImmutableArray<Tick> ticks)
     {
-        return ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
+        var format = _text.Culture.NumberFormat;
+        if (format.NegativeSign == "-" && format.PositiveSign == "+" && format.NumberDecimalSeparator == ".")
+        {
+            return ticks;
+        }
+
+        // A custom sign can disappear or make two different values read alike. Keep the whole axis consistent.
+        if (string.IsNullOrWhiteSpace(format.NegativeSign))
+        {
+            return ticks;
+        }
+
+        var localized = ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
+        return localized.Select(tick => tick.Label).Distinct(StringComparer.Ordinal).Count() == ticks.Length ? localized : ticks;
     }
 
     private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale) =>

@@ -120,11 +120,16 @@ public class NumericTickTests
     public void OnlyGeneratedLabelsLocalizeBothExponentSigns()
     {
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-        culture.NumberFormat.NumberDecimalSeparator = ",";
-        culture.NumberFormat.NegativeSign = "NEG";
         culture.NumberFormat.PositiveSign = "POS";
         double[] values = [1.23e-20, 1.23e20];
         var axis = Axis.Log10(new Range<double>(values[0], values[1]));
+        Assert.Equal(["1.23E-20", "1.23EPOS20"], Write(axis.WithTicks(values)));
+
+        culture.NumberFormat.NegativeSign = "POS";
+        Assert.Equal(["1.23E-20", "1.23E+20"], Write(axis.WithTicks(values)));
+
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NegativeSign = "NEG";
         Assert.Equal(["1,23ENEG20", "1,23EPOS20"], Write(axis.WithTicks(values)));
         Assert.Equal(["1.23E-20", "1.23E+20"], Write(axis.WithTicks(values, ["1.23E-20", "1.23E+20"])));
 

@@ -12,16 +12,17 @@ public class DamagedFileTests
 {
     private const int HeaderSize = 176;
 
+    // The files come from the folder and not from a list, so a new fixture is cut too.
+    public static TheoryData<string> EveryFile => [.. Sav.Fixtures()];
+
     [Theory]
-    [InlineData("survey.sav")]
-    [InlineData("survey-uncompressed.sav")]
-    [InlineData("wide.sav")]
-    [InlineData("haven/multiple-response-sets.sav")]
-    [InlineData("codes.sav")]
+    [MemberData(nameof(EveryFile))]
     public void ACutFileIsRefusedUnlessItHasEveryRow(string name)
     {
         var bytes = Sav.Fixture(name);
-        var whole = Sav.Read(bytes);
+
+        // This file has a date that .NET cannot hold, so no part of it may give a frame.
+        var whole = name == "haven/datetime.sav" ? null : Sav.Read(bytes);
         for (int length = 0; length < bytes.Length; length++)
         {
             // The header gives the number of rows, so a file that has lost only its end mark is still complete.
@@ -35,6 +36,7 @@ public class DamagedFileTests
                 continue;
             }
 
+            Assert.NotNull(whole);
             Assert.InRange(length, bytes.Length - 8, bytes.Length);
             Assert.All(whole.Variables, variable =>
                 Assert.Equal(Sav.Values(whole, variable.Name), Sav.Values(cut, variable.Name)));

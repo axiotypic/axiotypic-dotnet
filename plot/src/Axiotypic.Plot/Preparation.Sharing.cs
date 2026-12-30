@@ -59,6 +59,7 @@ internal sealed partial class ScalePreparation
         }
 
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
+        var fixedLimits = fixedScale?._limits;
         var tickScale = group.FirstOrDefault(scale => scale._ticks is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
@@ -93,6 +94,13 @@ internal sealed partial class ScalePreparation
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
             }
 
+            // Both fixed limits have the same type. As for equal data limits, one binary float
+            // is enough to use short text, regardless of which panel comes first.
+            if (scale._limits is { StartFromDouble: true } typed && typed == fixedLimits)
+            {
+                fixedLimits = typed;
+            }
+
             if (scale._smallest is { } low && scale._largest is { } high)
             {
                 first.Include(low, scale._smallestFromDouble, scale._smallestIsBaseline);
@@ -103,7 +111,7 @@ internal sealed partial class ScalePreparation
 
         // The margin belongs to the united range, so add it once here. Finish uses the limits of a shared axis as they are.
         first._margin = marginScale?._margin;
-        var limits = fixedScale?._limits ?? first.FindTypedLimits();
+        var limits = fixedLimits ?? first.FindTypedLimits();
         var hasCounts = group.Any(scale => scale._hasCounts);
         var hasOtherLayers = group.Any(scale => scale._hasOtherLayers);
         foreach (var scale in group)

@@ -50,7 +50,7 @@ public sealed partial class GaussianFit : RegressionFit
             _restored = new double[ObservationCount];
             for (var i = 0; i < ObservationCount; i++)
             {
-                _restored[i] = Restore(solution.FittedValues[i], offset, i);
+                _restored[i] = Restore(solution.FittedValues[i], spec.Design.RowSpan(i), offset, i);
             }
         }
     }
@@ -141,6 +141,10 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
+    /// <remarks>
+    /// A model with only an intercept predicts from its coefficient, which is rounded. If an offset cancels nearly all of the
+    /// coefficient, the prediction can be mostly rounding error. <see cref="FittedValues"/> does not have this error.
+    /// </remarks>
     /// <inheritdoc/>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
     {
@@ -156,15 +160,27 @@ public sealed partial class GaussianFit : RegressionFit
         {
             var row = rows.RowSpan(i);
             means[i] = row.Contains(double.NaN) ? double.NaN
-                : Restore(model.Predict(model.HasIntercept ? row[1..] : row), offset, i);
+                : Restore(model.Predict(model.HasIntercept ? row[1..] : row), row, offset, i);
         }
 
         return means;
     }
 
-    private static double Restore(double fitted, Offset? offset, int row)
+    private double Restore(double fitted, ReadOnlySpan<double> entries, Offset? offset, int row)
     {
-        var mean = offset is null ? fitted : fitted + offset.Values[row];
+        var mean = fitted;
+        if (offset is not null && State.Slopes is { Predictor: var model })
+        {
+            mean = model.AddOffset(fitted, model.HasIntercept ? entries[1..] : entries, offset.Values[row]);
+        }
+        else if (offset is not null)
+        {
+            // An intercept alone has no weights, but the solver kept what rounding took from it. That matters only if the
+            // offset cancels most of the intercept.
+            mean += offset.Values[row];
+            mean += Math.Abs(fitted) > 2 * Math.Abs(mean) ? Solution.MeanRounding : 0;
+        }
+
         if (!double.IsFinite(mean) && !(offset is not null && double.IsNaN(offset.Values[row])))
         {
             throw new OverflowException($"The fitted mean overflowed at row {row}.");
