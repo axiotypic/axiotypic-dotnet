@@ -11,6 +11,7 @@
     <Compile Include="ModelScopeTests.fs" />
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
+    <Compile Include="NormalProbabilityTests.fs" />
     <Compile Include="ModelDistributionTests.fs" />
     <Compile Include="ProbabilityPriorTests.fs" />
     <Compile Include="ModelProgramTests.fs" />

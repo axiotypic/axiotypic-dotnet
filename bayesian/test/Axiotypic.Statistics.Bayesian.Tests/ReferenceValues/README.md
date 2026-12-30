@@ -15,6 +15,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
+| `normal_probability.py` | `normal_probability.json` | [Normal probabilities](#normal-probabilities) in both tails at 700 digits, and the posterior of a signal detection model by numerical integration. [`NormalProbabilityTests`](../NormalProbabilityTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
@@ -178,6 +179,7 @@ uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked --group arviz precision.py
 uv run --locked log_sum_exp.py
+uv run --locked normal_probability.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked probability_priors.py
@@ -409,6 +411,33 @@ from.
 
 A share computed as the exponential of the term minus the result fails these bounds. At 1e6 the result alone has a
 rounding error of about 1e-10.
+
+## Normal probabilities
+
+`normal_probability.py` computes the probability that a standard normal value is below x from the complementary error
+function in mpmath. Each case holds this probability, the normal density at x, the logarithm of the probability and the
+slope of that logarithm. The slope is the density divided by the probability. The values of x run from -1.5e154 to
+1.5e154 and include both sides of each point where a result rounds to zero, to one or below the smallest normal
+`double`. The script stops if SciPy's `ndtr` or `log_ndtr` disagrees.
+
+Each tolerance is `16 × ε` times the size of the expected result, with no absolute floor. The one exception is a result
+below the smallest normal `double`, which can differ by one step of the smallest `double`. For a count, the scale adds
+up the sizes of the terms for successes and failures, because their slopes have opposite signs and can cancel.
+
+The second part is a model with two parameters. There are 60 hits in 100 trials with a signal and 11 false alarms in 100
+trials without one:
+
+```text
+d            ~ Normal(1, 1)
+b            ~ Normal(0, 1)
+hits         ~ Binomial(100, Φ(d / 2 − b))
+false alarms ~ Binomial(100, Φ(−d / 2 − b))
+```
+
+The script adds up the density on a grid of equally spaced points at 25 digits. It stops if a grid with half the
+spacing or a wider grid moves a result by more than 1e-14, or if SciPy's `dblquad` differs by more than 1e-7. All these
+limits are relative. The posterior means are 1.46667 for `d` and 0.48270 for `b`, and the logarithm of the evidence is
+-8.69349.
 
 ## Pareto smoothing
 
