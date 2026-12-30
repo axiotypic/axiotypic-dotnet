@@ -281,10 +281,10 @@ public sealed partial class CompiledModel
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
                     {
-                        var support = distribution.Support;
-                        foreach (ref var value in values)
+                        for (var row = 0; row < values.Length; row++)
                         {
-                            value = VariableDraws.FromCoordinate(value, support.Transform, support.Bounds);
+                            var support = distribution.SupportAt(row);
+                            values[row] = VariableDraws.FromCoordinate(values[row], support.Transform, support.Bounds);
                         }
                     }
 
@@ -801,7 +801,7 @@ public sealed partial class CompiledModel
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
                 }
 
-                values[i] = rng is null ? Mean(workspace, i) : distribution.Draw(_inputs, rng);
+                values[i] = rng is null ? Mean(workspace, i) : distribution.DrawAt(_inputs, rng, i);
             }
         }
 

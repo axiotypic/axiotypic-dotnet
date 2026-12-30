@@ -369,8 +369,8 @@ count or a sampled function. For a Q–Q plot it identifies the original observa
 
 | In the data | What `Prepare` does |
 | --- | --- |
-| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram or a box plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
-| An infinite value | Reports `InvalidData` on a complete row. A box plot also rejects infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. |
+| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram, a box plot or a violin plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
+| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
 | One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. Otherwise it is a tenth of the absolute value. |
@@ -1028,6 +1028,67 @@ value is an outlier. `SourceRows` lists all the original indices for each box.
 `OutlierRows` lists just the outliers in input order. For observations of type `T`, read their values in that same
 order with `Values<ImmutableArray<T>>("outliers")` from `System.Collections.Immutable`.
 
+## Draw violin plots
+
+A violin shows the shape of a sample as well as its middle. The outline is a smooth estimate of how densely the values
+lie at each height, drawn on both sides of the center. It is the [density curve][density] from Statistics.
+
+```csharp
+using Axiotypic.Statistics;
+using Axiotypic.Plot;
+
+string[] routes = [.. Enumerable.Repeat("North", 10), .. Enumerable.Repeat("South", 10)];
+double[] onTime = [0, 0, 0.05, 0.1, 0.1, 0.2, 0.3, 0.5, 0.9, 1, 0.4, 0.5, 0.5, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8, 0.9];
+var options = new ViolinOptions
+{
+    Scale = ViolinScale.EqualArea,
+    Density = new KernelDensityOptions { Lower = 0, Upper = 1 },
+};
+var shares = Mark.Violin(routes, onTime, options).WithKey("shares");
+var table = Figure.Single(Panel.Create(shares)).Prepare().GetTable("shares");
+var bandwidth = table.Values<double>("bandwidth")[0]; // about 0.164
+```
+
+```fsharp
+open Axiotypic.Statistics
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let routes = Array.append (Array.replicate 10 "North") (Array.replicate 10 "South")
+let onTime =
+    [| 0.; 0.; 0.05; 0.1; 0.1; 0.2; 0.3; 0.5; 0.9; 1.; 0.4; 0.5; 0.5; 0.6; 0.6; 0.6; 0.7; 0.7; 0.8; 0.9 |]
+let options =
+    ViolinOptions(Scale = ViolinScale.EqualArea, Density = KernelDensityOptions(Lower = 0., Upper = 1.))
+let shares = Mark.violinByWith options routes onTime |> Mark.withKey "shares"
+let prepared = shares |> Panel.single |> Figure.single |> Figure.prepare
+let bandwidth = prepared.GetTable("shares").Values<float>("bandwidth")[0]
+```
+
+Leave out the options for equal areas and no limits. Leave out the categories for a single sample. `Plots.Violin` in C#
+and `Plots.violinBy` in F# make the panel in one call. Categories and missing values follow the rules for box plots.
+
+- **Equal areas.** With `ViolinScale.EqualArea`, the default, the same width means the same density in every category.
+  The highest density in the layer fills four fifths of its category. One narrow sample can make the others look thin.
+- **Equal widths.** With `ViolinScale.EqualWidth`, every shape has the same greatest width. Compare the shapes, and not
+  their widths. The page does not show which scale you chose, so say so in the title. The summary and the table do.
+- **One layer.** The scale covers one layer. Do not compare widths between layers or panels.
+- **Limits.** Without limits, a shape goes four bandwidths beyond the values and can show shares below 0 or above 1. Set
+  the limits that the quantity has. No shape goes beyond them, and its area stays the same. A value outside them fails
+  preparation.
+- **Bandwidth.** This sets how smooth the outline is. By default a rule chooses one for each category. Set
+  `Density.Bandwidth` to use one for all.
+- **Median and quartiles.** The dot marks the median, and the bar covers the middle half of the values. They come from
+  the values, as in a box plot, and not from the curve. The bar can be wider than a thin part of the shape.
+- **Few values.** A category with fewer than ten values, or with equal values only, shows each value as a point. Equal
+  values stand side by side, and a long row overlaps to stay in its category. The shape of so few values is mostly
+  chance. Even with a hundred values, a small bump can be chance too.
+- **Axes.** The vertical axis must be linear. On another scale, equal areas would not look equal.
+
+Each table row gives the `category`, `count`, `shape` (`density` or `points`), `scale`, `bandwidth`, `width` and
+`method`, then the `lowerQuartile`, `median` and `upperQuartile`. The width is a fraction of the category. It is NaN for
+points, and so is the bandwidth. `Values<DensityCurve>("density")` gives the curve behind each outline. `SourceRows`
+lists the original indices for each category.
+
 ## Compare sample and theoretical quantiles
 
 A Q–Q plot compares sorted observations with the quantiles of a continuous distribution. The horizontal coordinate
@@ -1510,6 +1571,7 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 
 [dataframes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/BoxPlots
+[density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#density-curves
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
