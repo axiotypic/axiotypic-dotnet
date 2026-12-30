@@ -228,7 +228,8 @@ public interface IBinaryClassificationModel
   prefers an ordinary method to an extension, so such a function still gets the one for a regressor.
 * **Saving.** A pipeline that ends in a classifier is read with `LoadClassifier<TModel>`. `Load<TModel>` cannot serve
   both, because C# does not allow two methods that differ only in the constraint on `TModel`. The file has
-  [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold.
+  [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold. A classifier
+  that takes documents has [another](saved-files.md#the-fields-of-a-text-classifier), which also holds the words.
 
 ### Numerical choices that change the answer
 
@@ -1068,6 +1069,14 @@ The separate call to `SelectThreshold` refits the winner on all development rows
 and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
 `selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
 use the chosen rule. The probability model itself keeps the plan's original rule.
+
+For named columns, pass a list of plans to `FrameValidation.SelectThreshold` or `FrameValidation.EvaluateThreshold`.
+Every inner and outer fit learns its fill values, scales and category levels from its own training rows. The search,
+its order and its tie rules are the same. The nested result also keeps each fold's fitted classifier in
+`ProbabilityModels`. These classifiers keep the original rule of their plan, and `Selections[i].LabelRule` gives the
+chosen one. The [frame example][frame-threshold] compares two penalties in C# and F#.
+
+[frame-threshold]: ../learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-a-penalty-and-a-decision-threshold
 
 ## Extending the first pipeline
 
