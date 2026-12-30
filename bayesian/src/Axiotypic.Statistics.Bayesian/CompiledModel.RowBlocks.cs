@@ -328,14 +328,14 @@ public sealed partial class CompiledModel
 
         // Whether each row of the node needs only the same row of the operand. A design matrix can have as many
         // columns as rows, and a group index can have as many groups, so the lengths alone do not say.
-        private static bool ReadsRows(Expr node, Expr operand) =>
+        internal static bool ReadsRows(Expr node, Expr operand) =>
             node.Operation is not (Operation.Dot or Operation.Gather) && operand.Length == node.Length;
 
         private static bool IsFactor(Expr node) => node.Operation == Operation.Sum && node.Left!.Length >= MinimumRows
             && CanSplit(node.Left);
 
         // Add an operation here only if ForwardRows and ReverseRows give the right result for any range of its rows.
-        private static bool CanSplit(Expr node) => node.Operation switch
+        internal static bool CanSplit(Expr node) => node.Operation switch
         {
             Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
             Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp => true,
