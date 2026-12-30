@@ -7,8 +7,8 @@ using System.Text.Json.Nodes;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 
-/// <summary>Runs one part of the comparison for one model at a time.</summary>
-internal sealed class Study(string directory, string dataFile, string part, Action<JsonObject> output)
+/// <summary>Runs one part of the comparison for one model at a time. Without Python, it times Axiotypic alone.</summary>
+internal sealed class Study(string directory, string dataFile, string part, bool python, Action<JsonObject> output)
 {
     internal static readonly string[] Parts = ["check", "gradients", "matched", "defaults", "launch"];
     internal static readonly string[] Engines = ["axiotypic", "nutpie", "pymc"];
@@ -66,12 +66,7 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
         var left = points.ConvertAll(ours.Evaluate);
         var right = theirs.Evaluate(points);
         var value = left.Zip(right, (a, b) => Math.Abs(a.Value - b.Value) / Math.Max(1, Math.Abs(a.Value))).Max();
-        // Compare each derivative with the largest one at the point, because a derivative near zero has no relative scale.
-        var slope = left.Zip(right, (a, b) =>
-        {
-            var size = Math.Max(1, a.Gradient.Values.Max(g => g.Max(Math.Abs)));
-            return a.Gradient.Max(p => p.Value.Zip(b.Gradient[p.Key], (x, y) => Math.Abs(x - y)).Max()) / size;
-        }).Max();
+        var slope = left.Zip(right, (a, b) => a.GradientGap(b)).Max();
         var agree = value < 1e-8 && slope < 1e-8;
         Write(new { kind = "density", model, coordinates = ours.Parameters.Sum(p => p.Length), value, slope, agree });
         return agree;
@@ -83,9 +78,9 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
         var ours = Ours(model);
         var names = ours.Parameters.SelectMany(p => Enumerable.Range(0, p.Length)
             .Select(i => p.Length == 1 ? p.Name : $"{p.Name}[{i}]")).ToArray();
-        using var nutpie = Python(model, "nutpie", ours);
-        using var pymc = Python(model, "pymc", ours);
-        IEngine[] engines = [ours, nutpie, pymc];
+        using var nutpie = python ? Python(model, "nutpie", ours) : null;
+        using var pymc = python ? Python(model, "pymc", ours) : null;
+        IEngine[] engines = [ours, .. Others(nutpie, pymc)];
         foreach (var engine in engines)
         {
             // The JIT keeps optimizing over the first few fits. numba compiles before the first one.
@@ -147,11 +142,11 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
     {
         var ours = Ours(model);
         var points = ours.Points(8, posterior: true);
-        using var nutpie = Python(model, "nutpie", ours);
-        using var pymc = Python(model, "pymc", ours);
+        using var nutpie = python ? Python(model, "nutpie", ours) : null;
+        using var pymc = python ? Python(model, "pymc", ours) : null;
         for (var repeat = 0; repeat < 3; repeat++)
         {
-            foreach (var engine in new IEngine[] { ours, nutpie, pymc })
+            foreach (var engine in new IEngine[] { ours }.Concat(Others(nutpie, pymc)))
             {
                 Write(new
                 {
@@ -168,16 +163,17 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
     private void Launch(string model, int repeats)
     {
         var settings = SettingsFor(part, "");
+        var engines = python ? Engines : Engines[..1];
         for (var repeat = 0; repeat < repeats; repeat++)
         {
-            for (var k = 0; k < Engines.Length; k++)
+            for (var k = 0; k < engines.Length; k++)
             {
-                var engine = Engines[(repeat + k) % Engines.Length];
+                var engine = engines[(repeat + k) % engines.Length];
                 string[] rest = [dataFile, $"{2000 + repeat}", $"{settings.Warmup}", $"{settings.Draws}",
                     FormattableString.Invariant($"{settings.Target}")];
                 var info = engine == "axiotypic"
                     ? new ProcessStartInfo(Environment.ProcessPath!, ["once", model, .. rest])
-                    : PythonEngine.Script(directory, ["once", model, engine, .. rest]);
+                    : PythonScript.Start(directory, ["once", model, engine, .. rest]);
                 info.RedirectStandardOutput = true;
                 info.UseShellExecute = false;
                 var clock = Stopwatch.GetTimestamp();
@@ -216,8 +212,10 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
 
     private AxiotypicEngine Ours(string model) => new(model, _data.GetProperty(model));
 
-    private PythonEngine Python(string model, string engine, AxiotypicEngine ours) =>
-        new(directory, model, engine, dataFile, [.. ours.Parameters.Select(p => p.Name)]);
+    private WorkerEngine Python(string model, string engine, AxiotypicEngine ours) =>
+        new(engine, PythonScript.Start(directory, "serve", model, engine, dataFile), [.. ours.Parameters.Select(p => p.Name)]);
+
+    private static IEnumerable<IEngine> Others(params IEngine?[] engines) => engines.OfType<IEngine>();
 
     private void Write(object row)
     {

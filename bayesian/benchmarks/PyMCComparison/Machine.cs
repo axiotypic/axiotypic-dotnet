@@ -17,20 +17,23 @@ namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 /// computer and the user, because the results are public. Library is the last commit that changed the source of a
 /// library, and says whether there are later edits. Inputs is a hash of the data and of both declarations of the models.
 /// Settings and Harness, a hash of the code that runs and times the fits, keep results of different methods apart.
+/// Python, Packages and Blas are empty when only Axiotypic ran.
 /// </summary>
 internal sealed record Machine(string Processor, int LogicalProcessors, int VectorBits, string OS, string Architecture,
     string DotNet, string Python, string Packages, string Blas, string Library, string Inputs,
     string Settings, string Harness, int Repeats)
 {
-    internal static Machine Read(string directory, string data, int repeats)
+    internal static Machine Read(string directory, string data, int repeats, bool python)
     {
-        var python = JsonElement.Parse(Output(PythonEngine.Python(directory), Path.Combine(directory, "fit.py"), "about")
-            ?? throw new InvalidOperationException("The Python environment does not work. Run 'uv sync --locked'."));
+        var about = python
+            ? JsonElement.Parse(Output(PythonScript.Python(directory), Path.Combine(directory, "fit.py"), "about")
+                ?? throw new InvalidOperationException("The Python environment does not work. Run 'uv sync --locked'."))
+            : (JsonElement?)null;
+        string About(string name) => about?.GetProperty(name).GetString() ?? "";
         return new(Name(), Environment.ProcessorCount,
             Vector512.IsHardwareAccelerated ? 512 : Vector256.IsHardwareAccelerated ? 256 : 128,
             RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture.ToString(),
-            RuntimeInformation.FrameworkDescription, python.GetProperty("python").GetString()!,
-            python.GetProperty("packages").GetString()!, python.GetProperty("blas").GetString()!, Commit(directory),
+            RuntimeInformation.FrameworkDescription, About("python"), About("packages"), About("blas"), Commit(directory),
             Hash(directory, data, "Models.cs", "models.py"), DescribeSettings(),
             Hash(directory, "", "Study.cs", "Engines.cs", "Scoring.cs", "fit.py"), repeats);
     }
@@ -45,7 +48,7 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
         }
     }
 
-    private static string Name()
+    internal static string Name()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -63,7 +66,7 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
             .FirstOrDefault(line => line.StartsWith(Label, StringComparison.Ordinal))?[Label.Length..].Trim() ?? "unknown";
     }
 
-    private static string Commit(string directory)
+    internal static string Commit(string directory)
     {
         const string Sources = ":(top,glob)*/src/**";
         var commit = Output("git", "-C", directory, "log", "-1", "--format=%h", "--abbrev=12", "--", Sources);
@@ -90,7 +93,7 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
     }
 
     // Returns null when the program is missing or fails.
-    private static string? Output(string program, params string[] arguments)
+    internal static string? Output(string program, params string[] arguments)
     {
         var info = new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, UseShellExecute = false };
         // lscpu translates its labels.

@@ -10,6 +10,8 @@
 #:include Study.cs
 #:include Machine.cs
 #:include Report.cs
+#:include Versions.cs
+#:include Judgment.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -20,21 +22,40 @@ using System.Text.Json.Nodes;
 using Axiotypic.Statistics.Bayesian.PyMCComparison;
 
 const string Usage = """
-    Compare.cs run <file> [part ...] [model ...] [--repeats <n>]
+    Compare.cs run <file> [part ...] [model ...] [--repeats <n>] [--no-python]
         Runs the comparison on this machine and adds the rows to the file. It skips what the file already has,
         so run the same command again to continue after a stop. The default is every part and model, 5 repeats.
+        With --no-python it times Axiotypic alone. It then needs no Python, and leaves out the check.
         Parts:  check gradients matched defaults launch
         Models: schools radon logistic items visits growth curve volatility
     Compare.cs report <file> [file ...]
         Writes tables from one file, or compares the machines of several.
+    Compare.cs versions <commit> [part ...] [model ...] [--pairs <n>] [--limit <ratio>]
+        Times the library of that commit against the one in this checkout, edits included. It exits with 1 when
+        a model is slower beyond the limit. The default is every part and model, 9 pairs, and a limit of 1.1,
+        which is a tenth slower.
+        Parts:  gradients fits
     """;
 
+var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 switch (args)
 {
-    case ["run", var file, .. var rest] when Selection.Parse(rest) is { } selection:
-        return Run(file, selection);
+    case ["run", var file, .. var rest]
+        when Selection.Parse(rest, Study.Parts, ["--repeats"], ["--no-python"]) is { } chosen
+            && chosen.Number("--repeats", 5) is var repeats and >= 1 and <= 1000
+            && !(chosen.Has("--no-python") && rest.Contains("check")):
+        return Run(directory, file, chosen, (int)repeats, python: !chosen.Has("--no-python"));
     case ["report", _, ..]:
         Report.Write(args[1..], Console.Out);
+        return 0;
+    case ["versions", var commit, .. var rest]
+        when Selection.Parse(rest, Versions.Parts, ["--pairs", "--limit"], []) is { } chosen
+            && chosen.Number("--pairs", 9) is var pairs and >= Judgment.FewestPairs and <= 1000
+            && chosen.Number("--limit", 1.1) is var limit and >= 1:
+        return Versions.Compare(directory, commit, chosen.Parts, chosen.ModelNames, (int)pairs, limit, Console.Out);
+    case ["serve", var model, var path]:
+        // Another build of this program that Versions starts and sends commands to.
+        Worker.Serve(model, path);
         return 0;
     case ["once", var model, var path, var seed, var warmup, var draws, var target]:
         // A fresh process that fits one model. Study.Launch starts it and times it.
@@ -54,12 +75,15 @@ static void Once(string name, string path, int seed, Settings settings)
     Console.WriteLine(fit[model.Parameters[0].Name].Summary().Mean);
 }
 
-static int Run(string file, Selection selection)
+static int Run(string directory, string file, Selection selection, int repeats, bool python)
 {
-    var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
-    Machine.InstallPython(directory);
+    if (python)
+    {
+        Machine.InstallPython(directory);
+    }
+
     var data = JsonSerializer.Serialize(Datasets.Create(directory));
-    var machine = JsonSerializer.SerializeToNode(Machine.Read(directory, data, selection.Repeats), JsonSerializerOptions.Web)!
+    var machine = JsonSerializer.SerializeToNode(Machine.Read(directory, data, repeats, python), JsonSerializerOptions.Web)!
         .AsObject();
     machine.Insert(0, "kind", "machine");
     var lines = new List<string> { machine.ToJsonString() };
@@ -98,18 +122,18 @@ static int Run(string file, Selection selection)
     try
     {
         File.WriteAllText(path, data);
-        foreach (var part in selection.Parts)
+        foreach (var part in selection.Parts.Where(p => python || p != "check"))
         {
             foreach (var model in selection.ModelNames.Where(m => !done.Contains((part, m))))
             {
                 var rows = new List<string>();
-                var agree = new Study(directory, path, part, row =>
+                var agree = new Study(directory, path, part, python, row =>
                 {
                     rows.Add(row.ToJsonString());
                     var time = (double?)(row["sampling"] ?? row["seconds"]);
                     Console.Error.WriteLine(FormattableString.Invariant(
                         $"{clock.Elapsed:hh\\:mm\\:ss} {part} {model} {row["kind"]} {row["engine"]} {time:G3}"));
-                }).Run(model, selection.Repeats);
+                }).Run(model, repeats);
                 if (!agree)
                 {
                     Console.Error.WriteLine($"The two declarations of {model} disagree: {rows[^1]}");
@@ -136,25 +160,45 @@ static void Save(string file, List<string> lines)
     File.Move(file + ".tmp", file, overwrite: true);
 }
 
-/// <summary>What to run. An empty list of parts or models means all of them.</summary>
-internal sealed record Selection(string[] Parts, string[] ModelNames, int Repeats)
+/// <summary>What a command runs. When the arguments name no part or no model, it is all of them.</summary>
+internal sealed record Selection(string[] Parts, string[] ModelNames, Dictionary<string, string> Options)
 {
-    internal static Selection? Parse(string[] arguments)
+    /// <summary>Reads parts, models, options with a value and flags in any order. Returns null for anything else.</summary>
+    internal static Selection? Parse(string[] arguments, string[] parts, string[] options, string[] flags)
     {
-        var repeats = 5;
-        if (arguments is [.. var names, "--repeats", var count])
+        var words = new HashSet<string>();
+        var values = new Dictionary<string, string>();
+        for (var i = 0; i < arguments.Length; i++)
         {
-            if (!int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out repeats) || repeats == 0)
+            var argument = arguments[i];
+            if (flags.Contains(argument))
+            {
+                values[argument] = "";
+            }
+            else if (options.Contains(argument) && i + 1 < arguments.Length)
+            {
+                values[argument] = arguments[++i];
+            }
+            else if (parts.Contains(argument) || Models.Names.Contains(argument))
+            {
+                words.Add(argument);
+            }
+            else
             {
                 return null;
             }
-
-            arguments = names;
         }
 
-        string[] parts = [.. Study.Parts.Intersect(arguments)];
-        string[] models = [.. Models.Names.Intersect(arguments)];
-        return arguments.Except(parts).Except(models).Any() ? null
-            : new(parts is [] ? Study.Parts : parts, models is [] ? Models.Names : models, repeats);
+        string[] chosen = [.. parts.Intersect(words)];
+        string[] models = [.. Models.Names.Intersect(words)];
+        return new(chosen is [] ? parts : chosen, models is [] ? Models.Names : models, values);
     }
+
+    internal bool Has(string flag) => Options.ContainsKey(flag);
+
+    /// <summary>The number after an option. Text that is not a number gives NaN, which is in no range.</summary>
+    internal double Number(string option, double absent) =>
+        !Options.TryGetValue(option, out var text) ? absent
+        : double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) ? number
+        : double.NaN;
 }

@@ -220,6 +220,13 @@ build on a machine with four 2.3 GHz processors:
 dotnet run --file Compare.cs -c Release -- run try.jsonl check matched gradients launch schools radon --repeats 1
 ```
 
+To time Axiotypic alone, add `--no-python`. The run then needs only the .NET SDK, so it works wherever .NET does. It
+leaves out the check that the models match, which needs PyMC. It took 42 of the 100 minutes of timing in the full run.
+
+```bash
+dotnet run --file Compare.cs -c Release -- run results/my-machine.jsonl --no-python
+```
+
 Then compare the files of two or more machines:
 
 ```bash
@@ -243,3 +250,74 @@ computer name or user name, so you can add the file to `results` in a pull reque
 The locked packages have ready-made builds for Linux x64, Windows x64 and Macs with Apple silicon. Elsewhere, some must
 be compiled first, which can fail: PyTensor on Linux arm64, nutpie and others on Windows arm64, and numba on Macs with
 an Intel processor. Linux x64 and Windows x64 have been tested.
+
+## Check a change for slowdowns
+
+This command times an older commit against your checkout, including edits that you have not committed. It needs no
+Python.
+
+```bash
+dotnet run --file Compare.cs -c Release -- versions origin/main
+```
+
+It builds the library of that commit with the models and timing code of your checkout. If the older library lacks
+something that they use, the build fails. If `main` has moved on since your branch left it, compare with
+`$(git merge-base origin/main HEAD)`, or the changes on `main` count too.
+
+For each model it starts one process for each version and times them in turn, nine times over. Each pair of processes
+gives a ratio, new divided by old, for three measures:
+
+- **Time per gradient** is the cost of the model itself on one thread.
+- **Time per step of a fit** adds the work of the sampler and of four chains at once.
+- **Steps per effective draw** says how much work the sampler needs for the same information. It does not depend on the
+  speed of the machine. When a change leaves the draws the same, it is exactly 1. Otherwise it also varies by chance.
+
+With the library from before a change that sped up two of these models, the check found the difference:
+
+| Model | Time per gradient | Time per step of a fit | Steps per effective draw |
+| --- | --- | --- | --- |
+| schools | 1.43 (1.41 to 1.46) **slower** | 1.24 (1.15 to 1.29) **slower** | 0.98 (0.90 to 1.00) |
+| radon | 2.44 (2.40 to 2.46) **slower** | 2.18 (2.03 to 2.34) **slower** | 0.93 (0.85 to 1.25) *unclear* |
+| growth | 1.00 (0.99 to 1.02) | 0.97 (0.90 to 1.15) *unclear* | 1.11 (0.76 to 1.19) *unclear* |
+
+The table gives the median ratio and an interval around it. The interval runs from the second smallest of the nine
+ratios to the second largest. It misses the true median at most 4% of the time if the pairs are independent, whatever
+the shape of the noise. The verdict comes from the whole interval:
+
+- **Slower.** The whole interval is above the limit, which is 1.1 unless you set `--limit`. The command exits with 1.
+- **Unclear.** The interval contains the limit. Run it again on a quieter machine or with more `--pairs`.
+- **Faster.** The whole interval is below 1 divided by the limit.
+- **No mark.** The whole interval is at or below the limit. A smaller slowdown can still be there.
+
+The command also exits with 1 if the two versions give different gradients, because their speeds then do not compare.
+
+Do not compare new timings with a saved file to find a slowdown. The speed of a shared machine changes from hour to
+hour, and here that once made the gradient of `growth` look 1.9 times as slow when the code was not slower at all.
+
+Name parts or models to run less. This checks the gradients alone:
+
+```bash
+dotnet run --file Compare.cs -c Release -- versions origin/main gradients
+```
+
+## Run it on the GitHub runners
+
+The [benchmark workflow](../../../.github/workflows/benchmarks.yml) runs Axiotypic alone on Linux and Windows, each on
+x64 and Arm64, and on a Mac with Apple silicon. Start it from the Actions page, or with the GitHub CLI:
+
+```bash
+gh workflow run benchmarks.yml -f baseline=v0.26.0
+```
+
+With a baseline, it also compares the commit with that one on each runner, and the job of a runner fails when a model is
+slower there. A last job puts the results of every runner in one report, on the page of the run. The files are in its
+`benchmarks` artifact, so you can add them to a report with your own machines.
+
+To add a runner, such as a larger one, put its label in the list in the workflow. To try one once, pass the labels:
+
+```bash
+gh workflow run benchmarks.yml -f runners='["ubuntu-26.04", "my-larger-runner"]'
+```
+
+GitHub's standard runners are shared, so expect them to find large slowdowns and not small ones. The one with macOS has
+three processors for the four chains, so do not compare the time of its fits with the others.
