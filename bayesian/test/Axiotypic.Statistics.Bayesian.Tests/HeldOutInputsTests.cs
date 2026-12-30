@@ -520,7 +520,7 @@ public sealed class HeldOutInputsTests
         var quantity = new InfluenceTarget(target, "level", "level of the measurements");
         var influence = score.Influence(full, quantity, ["f"], options,
             split => model.LeaveOut(split, HeldOutInputs.KeepAsFitted), cancellationToken: Token);
-        Assert.Equal(fit["level"].Summary(cancellationToken: TestContext.Current.CancellationToken).Mean, influence.Rows[0].Omitted!.Mean);
+        Assert.Equal(fit["level"].Summary(0, 0.9, Token).Mean, influence.Rows[0].Omitted!.Mean);
         Assert.Contains(KeptInputs, influence.ToString(), StringComparison.Ordinal);
 
         // Without the choice the same call refuses the model, and says nothing about its inputs.

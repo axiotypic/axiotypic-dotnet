@@ -114,6 +114,7 @@ public sealed class SelectedRowsTests
     [MemberData(nameof(Selections))]
     public void ASelectionHasTheValuesOfItsRows(string name, int[] rows)
     {
+        ArgumentNullException.ThrowIfNull(rows);
         var values = Values.Declare();
         var terms = s_terms[name](values);
         values.Model.Deterministic("all rows", terms);
@@ -133,6 +134,7 @@ public sealed class SelectedRowsTests
     [MemberData(nameof(Selections))]
     public void ASelectionHasTheGradientOfItsRows(string name, int[] rows)
     {
+        ArgumentNullException.ThrowIfNull(rows);
         var (expected, expectedGradient) = Evaluate(terms => terms[rows]);
         var (actual, gradient) = Evaluate(terms => SelectedRows.Take(terms, rows));
         Assert.Equal(expected, actual, 1e-12 * Math.Max(1, Math.Abs(expected)));
