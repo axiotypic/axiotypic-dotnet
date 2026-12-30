@@ -82,11 +82,13 @@ Three functions give most of the cumulative probabilities. @olver2026 defines ea
 
 : Cumulative probabilities {tbl-colwidths="[18,47,35]"}
 
-The others follow from these. The logarithm of a log-normal amount is normal. The square of a t value with $\nu$ degrees
-of freedom has an F distribution with 1 and $\nu$ degrees of freedom, so the probability of a t value more than $t$
-from zero is
+The others follow from these. The logarithm of a log-normal amount is normal. For a t distribution, first take the
+distance from the location in units of the scale, $T = (X - \text{location}) / \text{scale}$. Then $T^2$ has an F
+distribution with 1 and $\nu$ degrees of freedom, so for $t \ge 0$
 
 $$ P(|T| > t) = I_y(\nu / 2, 1 / 2) , \qquad y = \frac{\nu}{\nu + t^2} . $$ {#eq-distributions-t}
+
+This is also the probability that a half-t value is more than $t$ times its scale.
 
 The formula for a binomial count holds for $k < n$, and $F(n) = 1$. If the number of trials is small and $p$ has few
 binary digits, the code adds up whole numbers instead, which is exact. This covers up to 120 trials with $p = 1/2$.
@@ -103,16 +105,17 @@ of a distribution, the first term of a formula can be enough, and the code uses 
 ### Densities and probabilities of counts
 
 The factorials in these formulas are very large, and nearly cancel. Subtracting their logarithms then loses digits.
-@loader2002 [section 2] avoids this for the binomial distribution. The Poisson form for $k \ge 1$, equation 7 there,
-shows the idea:
+@loader2002 [section 2] avoids this for the binomial distribution. The Poisson form for $k \ge 1$ and $\lambda > 0$,
+equation 7 there, shows the idea:
 
 $$ P(X = k) = \frac{1}{\sqrt{2 \pi k}} \exp\bigl(-\delta(k) - \lambda D_0(k / \lambda)\bigr) , $$ {#eq-distributions-poisson}
 
 $$ D_0(r) = r \ln r + 1 - r . $$ {#eq-distributions-deviance}
 
 Here $\delta(k)$ is the small error of Stirling's approximation of $\ln k!$, in equation 4 there. No term in the
-exponent is positive, so none cancels. For $k = 0$ the probability is $e^{-\lambda}$. The code uses the same idea for
-the binomial, gamma, beta, t, F and hypergeometric distributions.
+exponent is positive, so none cancels. For $k = 0$ the probability is $e^{-\lambda}$. For $\lambda = 0$ this is 1, and
+every other count has the probability 0. The code uses the same idea for the binomial, gamma, beta, t, F and
+hypergeometric distributions.
 
 ## Departures
 
@@ -138,7 +141,14 @@ the binomial, gamma, beta, t, F and hypergeometric distributions.
 
 ## Validation
 
-mpmath calculates the reference values to at least 50 digits, and the scripts stop if SciPy disagrees.
+mpmath calculates the reference values to at least 50 digits. The scripts compare some of them with SciPy, and stop if it
+disagrees. They leave out values that SciPy calculates less accurately:
+
+- For continuous distributions, they compare densities and tails if the target tail is at least $10^{-20}$ and the
+  argument is between $10^{-100}$ and $10^{100}$ in size.
+- For counts, they compare values if both tails are above $10^{-9}$ and the mean is below $10^5$.
+
+The table shows the main checks against these values.
 
 | Check | Largest difference allowed |
 | --- | --- |
@@ -150,7 +160,8 @@ mpmath calculates the reference values to at least 50 digits, and the scripts st
 
 For a continuous distribution $p$ is the smaller tail, and $c$ allows for the rounding of $x$ itself. For a count $p$ is
 the value being checked. The 200 applies to the chi-squared, F, gamma and beta distributions. Log-normal and triangular
-distributions have tests of their own.
+distributions have tests of their own. So do counts for which large parts of the exponent cancel. Those tests allow larger
+differences.
 
 See the tests of the [continuous](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/Distributions/DistributionReferenceTests.cs)
 and [discrete](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/Distributions/DiscreteDistributionReferenceTests.cs)
