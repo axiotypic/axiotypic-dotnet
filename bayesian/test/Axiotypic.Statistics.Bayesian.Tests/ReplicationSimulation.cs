@@ -12,6 +12,11 @@ internal static class ReplicationSimulation
     internal const int Repeats = 32;
     internal const int DrawCount = 8000;
     internal const double Alpha = 0.05;
+
+    /// <summary>The limits of the sampler that ReferenceValues/README.md sets before sampling. Each fit has four chains.</summary>
+    internal static SamplingCheckOptions Limits { get; } = new(maxRHat: 1.02, minEssPerChain: 100, minEbfmi: 0.3, maxDivergencesPerChain: 0,
+        maxDepthHitsPerChain: 0);
+
     internal static double Critical => new StudentTDistribution(Repeats - 1).UpperQuantile(Alpha / 24);
     internal sealed record Pair(ulong Original, ulong Replication);
     internal sealed record Fit(ulong Seed, double[] Values, int Divergences, int DepthHits, double[] Energy,
@@ -114,9 +119,9 @@ internal static class ReplicationSimulation
         }
 
         if (fit.Divergences != 0 || fit.DepthHits != 0 || fit.Energy.Length != 4 ||
-            fit.Energy.Any(e => !double.IsFinite(e) || e < 0.3) || fit.Diagnostics.Length != 7 ||
-            fit.Diagnostics.Any(d => !(d.RankNormalizedRHat is > 0 and <= 1.02 &&
-                d.BulkEffectiveSampleSize >= 400 && d.TailEffectiveSampleSize >= 400)))
+            fit.Energy.Any(e => !double.IsFinite(e) || e < Limits.MinEbfmi) || fit.Diagnostics.Length != 7 ||
+            fit.Diagnostics.Any(d => !(d.RankNormalizedRHat > 0 && d.RankNormalizedRHat <= Limits.MaxRHat &&
+                d.BulkEffectiveSampleSize >= 4 * Limits.MinEssPerChain && d.TailEffectiveSampleSize >= 4 * Limits.MinEssPerChain)))
         {
             return "Sampler diagnostics";
         }

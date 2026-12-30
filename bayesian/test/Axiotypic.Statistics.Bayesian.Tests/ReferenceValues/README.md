@@ -783,11 +783,14 @@ dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypi
   --filter-method Axiotypic.Statistics.Bayesian.ReplicationSimulationTests.TheMethodsOfAnAnalysisPlanAgainstContinuousReferences
 ```
 
-It saves and reloads each record and each set of draws before it compares the two studies, and it has the same checks and
-limits. It also needs each change to agree with the calculation above within 1e-12, and the Wald change with R within
-1e-7. A pair without a change keeps its reasons in `replication-plan-release.json`. With the same seed, both tests get the
-same draws. The second test says that the methods, the files and the comparison keep the result. It is no further evidence
-about the sampler.
+It saves and reloads each record and each set of draws before it compares the two studies. The plan has the limits of the
+sampler above, so the methods and the checks accept the same fits. Each change must also agree with the calculation above
+within 1e-12, and the Wald change with R within 1e-7.
+
+The decision in `replication-plan-release.json` covers all of this. It is `Unresolved` if a pair has no change, and
+`Investigate` if one differs. The report gives the reason with the seeds, also for a record that does not load. With the
+same seed, both tests get the same draws. The second test says that the methods, the files and the comparison keep the
+result. It is no further evidence about the sampler.
 
 ### Measured baseline
 

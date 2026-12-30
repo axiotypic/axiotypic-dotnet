@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
 using Axiotypic.Statistics.Regression;
@@ -19,6 +20,7 @@ public sealed class ReplicationExchangeTests
 {
     private const string FolderVariable = "AXIOTYPIC_POSTERIOR_EXCHANGE";
     private const string Evidence = "Other schools";
+    private const string Unverified = "three-streams";
 
     /// <summary>One later study. ReplicationExchangeTests.fs has the same list.</summary>
     /// <param name="Name">The name of its files.</param>
@@ -49,6 +51,9 @@ public sealed class ReplicationExchangeTests
             [RunIssueCode.PlanChanged, RunIssueCode.EstimateUnavailable, RunIssueCode.StreamOverlap], false),
         new("unknown-streams", "unknown", 9203, Replication, RunIssueCode.StreamIdentityUnknown, [], true,
             [RunIssueCode.EstimateUnavailable, RunIssueCode.StreamIdentityUnknown], false),
+
+        // The plan names three streams for four chains. They block no study, but nothing can verify them after the runs.
+        new("unverified-streams", Unverified, 9203, Replication, null, [], true, [RunIssueCode.StreamIdentityUnknown], false),
         new("copy", "original", 9203, Copied, null, [RunIssueCode.SuspectedReuse], false, [RunIssueCode.SuspectedReuse], false),
         new("recounted", "original", 9203, Recounted, null, [], true, [], true),
 
@@ -102,7 +107,8 @@ public sealed class ReplicationExchangeTests
             }
 
             // Another run of the same study has the same outcomes, and stops for the same reasons.
-            var (replay, draws) = Fit(later.Plan.Bind(Data(item.Cells, "replication"), RunRequest.Replay(later)));
+            var again = later.Plan.Bind(Data(item.Cells, "replication"), RunRequest.Replay(later));
+            var (replay, draws) = item.Earlier == Unverified ? FitElsewhere(again, item.Cells) : Fit(again);
             CheckOutcomes(item, replay);
             Assert.Equal(later.Outcomes.Select(outcome => outcome.Reason), replay.Outcomes.Select(outcome => outcome.Reason));
             Assert.Equal(later.Outcomes.Select(outcome => outcome.Status == MethodStatus.Succeeded ? ReplayResult.Match : ReplayResult.Inconclusive),
@@ -131,15 +137,10 @@ public sealed class ReplicationExchangeTests
         var (ungridded, same) = Fit(Bind(Plan(hasGrid: false)));
         Save(folder, "no-grid", ungridded, same);
 
-        // BayesianLogit does not run a plan that leaves out its streams, so this stands for another program with the same results.
-        var bound = Bind(Plan(namesStreams: false));
-        var run = bound.StartRun();
-        foreach (var outcome in record.Outcomes)
-        {
-            run.Record(MethodOutcome.Succeeded(bound, outcome.MethodId, [.. outcome.Effects], outcome.Details));
-        }
-
-        Save(folder, "unknown", run.Finish(), draws);
+        var (unnamed, second) = FitElsewhere(Bind(Plan(nuts => nuts.WithUnknownStreams())), ReplicationStudy.Original);
+        Save(folder, "unknown", unnamed, second);
+        var (unverified, third) = FitElsewhere(Bind(Plan(nuts => nuts.WithStreams(RandomStreamOperation.BayesianFit, 3))), ReplicationStudy.Original);
+        Save(folder, Unverified, unverified, third);
 
         static BoundAnalysis Bind(AnalysisPlan plan) => plan.Bind(Data(ReplicationStudy.Original, "original"),
             plan.Sample!.GroupColumn is null ? RunRequest.Original(4101) : OriginalRequest);
@@ -165,7 +166,7 @@ public sealed class ReplicationExchangeTests
 
             var bound = (item.Earlier is "original" or "two-chains" ? plan : earlier.Plan).Bind(Data(item.Cells, "replication"), request);
             Assert.Equal(item.WaldIssues.Contains(RunIssueCode.SuspectedReuse), bound.Notes.Any(note => note.Code == RunIssueCode.SuspectedReuse));
-            var (record, draws) = Fit(bound);
+            var (record, draws) = item.Earlier == Unverified ? FitElsewhere(bound, item.Cells) : Fit(bound);
             CheckOutcomes(item, record);
             CheckWald(item, earlier, record);
             Assert.Equal(item.Block is null, draws is not null);
@@ -184,6 +185,20 @@ public sealed class ReplicationExchangeTests
         run.Record(sampled.Outcome);
         Assert.Equal(bound.IsBlocked(Nuts), sampled.Sampling is null);
         return (run.Finish(), sampled.Posterior);
+    }
+
+    /// <summary>Stands for another program that gets the same results. BayesianLogit does not run a plan with the wrong streams.</summary>
+    private static (RunRecord Record, Posterior? Draws) FitElsewhere(BoundAnalysis bound, Cell[] cells)
+    {
+        var request = RunRequest.Original(bound.Request.Seed).WithExpectedGrid(bound.Request.ExpectedGrid!);
+        var (record, draws) = Fit(Plan().Bind(Data(cells), request));
+        var run = bound.StartRun();
+        foreach (var outcome in record.Outcomes)
+        {
+            run.Record(MethodOutcome.Succeeded(bound, outcome.MethodId, [.. outcome.Effects], outcome.Details));
+        }
+
+        return (run.Finish(), draws);
     }
 
     private static void CheckOutcomes(Case item, RunRecord record)
@@ -230,7 +245,7 @@ public sealed class ReplicationExchangeTests
     }
 
     /// <summary>The plan of the example with few draws, and limits that they pass.</summary>
-    private static AnalysisPlan Plan(int chains = 4, bool hasGrid = true, bool namesStreams = true)
+    private static AnalysisPlan Plan(Func<MethodSpec, MethodSpec>? change = null, int chains = 4, bool hasGrid = true)
     {
         var rows = SampleRule.RequireComplete("cell");
         var recipe = new NutsRecipe { Chains = chains, Warmup = 100, Draws = 60, Checks = new SamplingCheckOptions(3, 0, 0, 1000, 1000) };
@@ -240,7 +255,7 @@ public sealed class ReplicationExchangeTests
             .WithSample(hasGrid ? rows.RequireBinomialGrid("group", "age", "trials") : rows)
             .WithEstimand(Estimand.LogOddsRatio(Effect, At(12, "B"), At(12, "A")))
             .WithMethod(WaldLogit.Plan(Wald, new CountFitOptions { MaxIterations = 50, Tolerance = 1e-9 }, 0.95, Effect))
-            .WithMethod(namesStreams ? nuts : nuts.WithUnknownStreams());
+            .WithMethod(change?.Invoke(nuts) ?? nuts);
     }
 
     private static void Save(string folder, string name, RunRecord record, Posterior? draws)

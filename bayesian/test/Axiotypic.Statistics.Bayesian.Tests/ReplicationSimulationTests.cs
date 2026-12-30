@@ -191,47 +191,79 @@ public sealed class ReplicationSimulationTests
     {
         var schedule = Schedule();
         Assert.True(Disjoint(schedule));
-        var plan = Plan(CoefficientPrior.IndependentNormal(0, 1), new() { Chains = 4, Warmup = 1000, Draws = 2000 });
-        var records = new Dictionary<ulong, RunRecord>();
-        var draws = new Dictionary<ulong, Posterior>();
-        var repeats = schedule.Select(pair => Run(pair, (_, options) => SampleStudy(plan, pair, options.Seed, records, draws), Estimands)).ToArray();
+        var plan = Plan(CoefficientPrior.IndependentNormal(0, 1), new() { Chains = 4, Warmup = 1000, Draws = 2000, Checks = Limits });
+        var studies = new Studies(plan);
+        var repeats = schedule.Select(pair => Run(pair, (_, options) => studies.Sample(pair, options.Seed), Estimands)).ToArray();
         var checks = Screen(repeats);
-        var decision = Decision(checks);
-
-        // A pair without a change keeps its reasons, so the report says which seeds have none.
-        var comparisons = schedule.Select(pair => (
-            Wald: FrequentistComparison.Independent(records[pair.Original], records[pair.Replication], ReplicationStudy.Wald, ReplicationStudy.Effect),
-            Nuts: BayesianComparison.Independent(records[pair.Original], draws.GetValueOrDefault(pair.Original), records[pair.Replication],
-                draws.GetValueOrDefault(pair.Replication), ReplicationStudy.Nuts, ReplicationStudy.Effect))).ToArray();
+        var comparisons = schedule.Zip(repeats, studies.Compare).ToArray();
+        var decision = Decide(Decision(checks), comparisons);
         SaveReport("replication-plan-release.json", new
         {
             Alpha,
             Critical,
             Schedule = schedule,
             Repeats = repeats,
-            Changes = comparisons.Select(item => new { Values = Values(item.Nuts.Change), Issues = item.Nuts.Issues.Select(issue => issue.ToString()) }),
+            Comparisons = comparisons,
             Checks = checks,
             Decision = decision,
         });
         Assert.Equal("Pass", decision);
+    }
 
-        var wald = Reference("wald");
-        foreach (var (repeat, pair, comparison) in repeats.Zip(schedule, comparisons))
+    [Fact]
+    public void TheDecisionCoversBothComparisonsOfEachPair()
+    {
+        // Few draws and wide limits. The screen of the 32 pairs does not take part.
+        var pair = Schedule()[0];
+        var (repeat, good, studies) = Compare(maxRHat: 3);
+        Assert.Empty(good.Missing);
+        Assert.Empty(good.Different);
+        Assert.Equal("Pass", Decide("Pass", [good]));
+        Assert.Equal("Investigate", Decide("Investigate", [good]));
+        Assert.Equal("Unresolved", Decide("Unresolved", [good]));
+
+        // No fit has an R-hat of exactly 1, so the comparison holds back the change.
+        var (_, withheld, _) = Compare(maxRHat: 1);
+        Assert.Empty(withheld.Change);
+        Assert.Contains(withheld.Missing, reason => reason.StartsWith("nuts: EstimateNotComparable: ", StringComparison.Ordinal));
+        Assert.Equal(good.WaldChange, withheld.WaldChange);
+        Assert.Equal("Unresolved", Decide("Pass", [good, withheld]));
+
+        // The harness expects another number, as if the library had made an error.
+        var different = studies.Compare(pair, repeat with { Change = [repeat.Change[0] + 1e-9, .. repeat.Change[1..]] });
+        Assert.StartsWith("nuts, change: ", Assert.Single(different.Different), StringComparison.Ordinal);
+        Assert.Equal("Investigate", Decide("Pass", [good, different]));
+        Assert.Equal("Unresolved", Decide("Pass", [different, withheld]));
+
+        (Repeat, PlanComparison, Studies) Compare(double maxRHat)
         {
-            // The harness and the library each have their own way to find a quantile of all pairs of draws.
-            Close(repeat.Original.Values, Values(comparison.Nuts.OriginalEffect));
-            Close(repeat.Replication.Values, Values(comparison.Nuts.ReplicationEffect));
-            Close(repeat.Change, Values(comparison.Nuts.Change));
-
-            // The Wald method draws no random numbers, so each pair gives the change from R.
-            var change = comparison.Wald.Change!;
-            Assert.Equal([wald[8], wald[10], wald[11]], [change.Estimate, change.Lower, change.Upper], (x, y) => Math.Abs(x - y) <= 1e-7);
-
-            void Close(double[] expected, double[] actual) => Assert.Equal(expected, actual, (x, y) => Math.Abs(x - y) <= 1e-12);
+            var recipe = new NutsRecipe { Warmup = 100, Draws = 60, Checks = new SamplingCheckOptions(maxRHat, 0, 0, 1000, 1000) };
+            var studies = new Studies(Plan(CoefficientPrior.IndependentNormal(0, 1), recipe));
+            var repeat = Run(pair, (_, options) => studies.Sample(pair, options.Seed), Estimands);
+            return (repeat, studies.Compare(pair, repeat), studies);
         }
+    }
 
-        static double[] Values(ReportedEffect? effect) => effect is not null && effect.Details.TryGetNumber("probabilityPositive", out var positive)
-            ? [effect.Estimate, positive, effect.Lower, effect.Upper] : [];
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARecordThatDoesNotLoadIsReportedWithItsSeedAndItsError(bool isReplication)
+    {
+        var pair = Schedule()[0];
+        var broken = isReplication ? pair.Replication : pair.Original;
+        var studies = new Studies(Plan(CoefficientPrior.IndependentNormal(0, 1), new() { Warmup = 10, Draws = 10 }),
+            (seed, bytes) => seed == broken ? bytes[..(bytes.Length / 2)] : bytes);
+        var repeat = Run(pair, (_, options) => studies.Sample(pair, options.Seed), Estimands);
+        var comparison = studies.Compare(pair, repeat);
+        Assert.Equal(pair, comparison.Pair);
+        Assert.Empty(comparison.WaldChange);
+        Assert.Empty(comparison.Change);
+        Assert.Contains(comparison.Missing, reason => reason.StartsWith($"Seed {broken}: {typeof(FormatException).FullName}", StringComparison.Ordinal));
+
+        // Nothing can replicate a study without its record. The second failure says so and does not hide the first.
+        Assert.Equal(isReplication ? 1 : 2, comparison.Missing.Length);
+        Assert.Equal(!isReplication, comparison.Missing[^1].Contains($"The record of seed {pair.Original} is missing", StringComparison.Ordinal));
+        Assert.Equal("Unresolved", Decide("Pass", [comparison]));
     }
 
     [Fact]
@@ -239,12 +271,11 @@ public sealed class ReplicationSimulationTests
     {
         // The square of the distance from this prior mean is too large for a double, so no chain finds a start.
         var pair = Schedule()[17];
-        var records = new Dictionary<ulong, RunRecord>();
-        var plan = Plan(CoefficientPrior.IndependentNormal(1e200, 1), new() { Warmup = 10, Draws = 10 });
-        var repeat = Run(pair, (_, options) => SampleStudy(plan, pair, options.Seed, records, []), Estimands);
+        var studies = new Studies(Plan(CoefficientPrior.IndependentNormal(1e200, 1), new() { Warmup = 10, Draws = 10 }));
+        var repeat = Run(pair, (_, options) => studies.Sample(pair, options.Seed), Estimands);
         foreach (var (seed, fit) in new[] { (pair.Original, repeat.Original), (pair.Replication, repeat.Replication) })
         {
-            var record = records[seed];
+            var record = studies.Records[seed];
             Assert.Equal((RunStatus.Partial, seed), (record.Status, record.Request.Seed));
             var outcome = record.Outcomes.Single(outcome => outcome.MethodId == ReplicationStudy.Nuts);
             Assert.Equal(MethodStatus.Failed, outcome.Status);
@@ -252,9 +283,12 @@ public sealed class ReplicationSimulationTests
             Assert.Contains(outcome.Reason!, fit.Failure, StringComparison.Ordinal);
         }
 
-        var comparison = BayesianComparison.Independent(records[pair.Original], null, records[pair.Replication], null, ReplicationStudy.Nuts, ReplicationStudy.Effect);
-        Assert.Null(comparison.Change);
-        Assert.Equal([RunIssueCode.EstimateUnavailable, RunIssueCode.EstimateUnavailable], comparison.Issues.Select(issue => issue.Code));
+        // The Wald method did not fail, so its change is there.
+        var comparison = studies.Compare(pair, repeat);
+        Assert.Empty(comparison.Change);
+        Assert.Equal(3, comparison.WaldChange.Length);
+        Assert.Equal(2, comparison.Missing.Count(reason => reason.StartsWith("nuts: EstimateUnavailable: ", StringComparison.Ordinal)));
+        Assert.Equal("Unresolved", Decide("Pass", [comparison]));
         Assert.Empty(repeat.Change);
         Assert.NotNull(repeat.Failure);
 
@@ -275,34 +309,105 @@ public sealed class ReplicationSimulationTests
             .WithMethod(WaldLogit.Plan(ReplicationStudy.Wald, new CountFitOptions { MaxIterations = 50, Tolerance = 1e-9 }, 0.95, ReplicationStudy.Effect))
             .WithMethod(BayesianLogit.Plan(ReplicationStudy.Nuts, prior, recipe, 0.95, ReplicationStudy.Effect));
 
-    /// <summary>Runs both methods on one study of a pair, and keeps the record even if the sampler fails.</summary>
-    private static Posterior SampleStudy(AnalysisPlan plan, Pair pair, ulong seed, Dictionary<ulong, RunRecord> records, Dictionary<ulong, Posterior> draws)
+    /// <summary>What the two comparisons of a pair gave.</summary>
+    /// <param name="Pair">The seeds.</param>
+    /// <param name="WaldChange">The Wald change and its limits, or nothing.</param>
+    /// <param name="Change">The change of the posterior mean, its probability and its limits, or nothing.</param>
+    /// <param name="Missing">Why there is no change.</param>
+    /// <param name="Different">Each result that is not the expected one.</param>
+    private sealed record PlanComparison(Pair Pair, double[] WaldChange, double[] Change, string[] Missing, string[] Different);
+
+    /// <summary>Adds the comparisons to the decision of the screen. A missing change counts before a wrong one.</summary>
+    private static string Decide(string checks, IReadOnlyCollection<PlanComparison> comparisons) =>
+        checks == "Unresolved" || comparisons.Any(item => item.Missing.Length > 0) ? "Unresolved"
+            : comparisons.Any(item => item.Different.Length > 0) ? "Investigate" : checks;
+
+    /// <summary>Runs both methods of a plan on each study, and keeps each record and each set of draws that it could load again.</summary>
+    private sealed class Studies(AnalysisPlan plan, Func<ulong, byte[], byte[]>? damage = null)
     {
-        var token = TestContext.Current.CancellationToken;
-        var isReplication = seed == pair.Replication;
-        var request = isReplication ? RunRequest.Replicate(records[pair.Original], seed, "Synthetic studies with separate trials") : RunRequest.Original(seed);
-        var (cells, grid) = isReplication ? (ReplicationStudy.Replication, ReplicationStudy.ReplicationRequest.ExpectedGrid!)
-            : (ReplicationStudy.Original, ReplicationStudy.OriginalRequest.ExpectedGrid!);
-        var bound = plan.Bind(ReplicationStudy.Data(cells, isReplication ? "replication" : "original"), request.WithExpectedGrid(grid));
-        var run = bound.StartRun();
-        run.Record(WaldLogit.Run(bound, ReplicationStudy.Wald, token).Outcome);
-        var sampled = BayesianLogit.Run(bound, ReplicationStudy.Nuts, cancellationToken: token);
-        run.Record(sampled.Outcome);
-        using var record = new MemoryStream();
-        run.Finish().Save(record);
-        record.Position = 0;
-        records.Add(seed, RunRecord.Load(record));
-        if (sampled.Posterior is null)
+        private readonly Dictionary<ulong, Posterior> _draws = [];
+
+        internal Dictionary<ulong, RunRecord> Records { get; } = [];
+
+        /// <summary>Samples one study of a pair. The record is there even if the sampler fails.</summary>
+        internal Posterior Sample(Pair pair, ulong seed)
         {
-            throw new InvalidOperationException(sampled.Outcome.Reason);
+            var token = TestContext.Current.CancellationToken;
+            var isReplication = seed == pair.Replication;
+            var request = !isReplication ? RunRequest.Original(seed)
+                : Records.TryGetValue(pair.Original, out var original) ? RunRequest.Replicate(original, seed, "Synthetic studies with separate trials")
+                : throw new InvalidOperationException($"The record of seed {pair.Original} is missing, so nothing can replicate it.");
+            var (cells, grid) = isReplication ? (ReplicationStudy.Replication, ReplicationStudy.ReplicationRequest.ExpectedGrid!)
+                : (ReplicationStudy.Original, ReplicationStudy.OriginalRequest.ExpectedGrid!);
+            var bound = plan.Bind(ReplicationStudy.Data(cells, isReplication ? "replication" : "original"), request.WithExpectedGrid(grid));
+            var run = bound.StartRun();
+            run.Record(WaldLogit.Run(bound, ReplicationStudy.Wald, token).Outcome);
+            var sampled = BayesianLogit.Run(bound, ReplicationStudy.Nuts, cancellationToken: token);
+            run.Record(sampled.Outcome);
+            using var saved = new MemoryStream();
+            run.Finish().Save(saved);
+            using var file = new MemoryStream(damage?.Invoke(seed, saved.ToArray()) ?? saved.ToArray());
+            Records.Add(seed, RunRecord.Load(file));
+            if (sampled.Posterior is null)
+            {
+                throw new InvalidOperationException(sampled.Outcome.Reason);
+            }
+
+            using var draws = new MemoryStream();
+            sampled.Posterior.Save(draws);
+            draws.Position = 0;
+            var loaded = ParameterDraws.Load<Posterior>(draws);
+            _draws.Add(seed, loaded);
+            return loaded;
         }
 
-        using var file = new MemoryStream();
-        sampled.Posterior.Save(file);
-        file.Position = 0;
-        var loaded = ParameterDraws.Load<Posterior>(file);
-        draws.Add(seed, loaded);
-        return loaded;
+        /// <summary>Compares the two studies of a pair, and checks the result against R and against the harness.</summary>
+        internal PlanComparison Compare(Pair pair, Repeat repeat)
+        {
+            if (!Records.TryGetValue(pair.Original, out var original) || !Records.TryGetValue(pair.Replication, out var replication))
+            {
+                return new(pair, [], [], [.. new[] { repeat.Original, repeat.Replication }.Where(fit => !Records.ContainsKey(fit.Seed))
+                    .Select(fit => $"Seed {fit.Seed}: {fit.Failure}")], []);
+            }
+
+            List<string> missing = [], different = [];
+            var wald = FrequentistComparison.Independent(original, replication, ReplicationStudy.Wald, ReplicationStudy.Effect);
+            var nuts = BayesianComparison.Independent(original, _draws.GetValueOrDefault(pair.Original), replication,
+                _draws.GetValueOrDefault(pair.Replication), ReplicationStudy.Nuts, ReplicationStudy.Effect);
+            AddMissing(ReplicationStudy.Wald, wald.Change, wald.Issues);
+            AddMissing(ReplicationStudy.Nuts, nuts.Change, nuts.Issues);
+
+            // The Wald method draws no random numbers, so each pair gives the change from R.
+            var expected = Reference("wald");
+            double[] waldChange = wald.Change is { } change ? [change.Estimate, change.Lower, change.Upper] : [];
+            AddDifferent("wald, change", [expected[8], expected[10], expected[11]], waldChange, 1e-7);
+
+            // The harness and the library each have their own way to find a quantile of all pairs of draws.
+            AddDifferent("nuts, original", repeat.Original.Values, Values(nuts.OriginalEffect), 1e-12);
+            AddDifferent("nuts, replication", repeat.Replication.Values, Values(nuts.ReplicationEffect), 1e-12);
+            AddDifferent("nuts, change", repeat.Change, Values(nuts.Change), 1e-12);
+            return new(pair, waldChange, Values(nuts.Change), [.. missing], [.. different]);
+
+            void AddMissing(string method, ReportedEffect? change, IReadOnlyList<RunIssue> issues)
+            {
+                if (change is null)
+                {
+                    missing.AddRange(issues.Where(issue => issue.IsBlocking).Select(issue => $"{method}: {issue.Code}: {issue.Message}"));
+                }
+            }
+
+            // The list above has each result that is missing.
+            void AddDifferent(string name, double[] expected, double[] actual, double tolerance)
+            {
+                if (actual.Length > 0 && !expected.SequenceEqual(actual, EqualityComparer<double>.Create((x, y) => Math.Abs(x - y) <= tolerance)))
+                {
+                    different.Add($"{name}: expected {JsonSerializer.Serialize(expected)}, found {JsonSerializer.Serialize(actual)}");
+                }
+            }
+        }
+
+        private static double[] Values(ReportedEffect? effect) => effect is not null && effect.Details.TryGetNumber("probabilityPositive", out var positive)
+            ? [effect.Estimate, positive, effect.Lower, effect.Upper] : [];
     }
 
     private static void SaveReport(string name, object report)

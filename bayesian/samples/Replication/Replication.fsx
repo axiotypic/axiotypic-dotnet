@@ -142,8 +142,14 @@ let replay folder study (record: RunRecord) =
 
         [ $"The rows of the {study} do not fit its record." ]
     else
-        // The plan refuses a study with a missing value, a missing cell or another number of trials.
-        page.WriteLine "The rows fill the grid of the study. None is left out."
+        // With a grid, the plan refuses a study with a missing cell or another number of trials.
+        page.WriteLine(
+            if isNull request.ExpectedGrid then
+                "The plan has no grid, so nothing checks for a missing row."
+            else
+                "The rows fill the grid of the study. None is left out."
+        )
+
         let again, _ = fit (record.Plan.Bind(data, request))
 
         [

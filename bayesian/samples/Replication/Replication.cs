@@ -192,8 +192,9 @@ void Replay(string folder, string study, RunRecord record, List<string> problems
         return;
     }
 
-    // The plan refuses a study with a missing value, a missing cell or another number of trials.
-    page.WriteLine("The rows fill the grid of the study. None is left out.");
+    // With a grid, the plan refuses a study with a missing cell or another number of trials.
+    page.WriteLine(request.ExpectedGrid is null ? "The plan has no grid, so nothing checks for a missing row."
+        : "The rows fill the grid of the study. None is left out.");
     var (replay, _) = Fit(record.Plan.Bind(data, request));
     foreach (var outcome in record.Outcomes)
     {

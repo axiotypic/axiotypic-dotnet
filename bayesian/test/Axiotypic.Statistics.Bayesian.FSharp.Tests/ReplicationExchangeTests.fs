@@ -8,6 +8,7 @@ module Axiotypic.Statistics.Bayesian.FSharp.Tests.ReplicationExchangeTests
 open System
 open System.IO
 open System.Threading
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Modeling
@@ -18,6 +19,7 @@ open Axiotypic.Statistics.Bayesian.FSharp.Tests.PosteriorExchangeTests
 open Axiotypic.Statistics.Bayesian.FSharp.Tests.ReplicationTests
 
 let private effect = "B-A-at-12"
+let private unverified = "three-streams"
 
 /// One later study. ReplicationExchangeTests.cs has the same list, and says what each field holds.
 type private Case =
@@ -71,6 +73,14 @@ let private cases =
             WaldIssues = [ RunIssueCode.PlanChanged ]
         }
         { blocked "unknown-streams" RunIssueCode.StreamIdentityUnknown [] with Earlier = "unknown" }
+
+        // The plan names three streams for four chains. They block no study, but nothing can verify them after the runs.
+        { independent with
+            Name = "unverified-streams"
+            Earlier = unverified
+            NutsIssues = [ RunIssueCode.StreamIdentityUnknown ]
+            HasNutsChange = false
+        }
         { independent with
             Name = "copy"
             Cells = copied
@@ -102,7 +112,7 @@ let private cases =
     ]
 
 /// The plan of the example with few draws, and limits that they pass.
-let private planWith chains hasGrid namesStreams =
+let private planWith chains hasGrid (change: MethodSpec -> MethodSpec) =
     let age = Formula.Continuous<float>("age", Center.At 10.)
     let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
     let at12 = Profile.Empty.With("age", 12.)
@@ -117,9 +127,9 @@ let private planWith chains hasGrid namesStreams =
         .WithSample(if hasGrid then rows.RequireBinomialGrid("group", "age", "trials") else rows)
         .WithEstimand(Estimand.LogOddsRatio(effect, at12.With("group", "B"), at12.With("group", "A")))
         .WithMethod(WaldLogit.Plan("wald", CountFitOptions(MaxIterations = 50, Tolerance = 1e-9), 0.95, effect))
-        .WithMethod(if namesStreams then nuts else nuts.WithUnknownStreams())
+        .WithMethod(change nuts)
 
-let private plan () = planWith 4 true true
+let private plan () = planWith 4 true id
 
 let private grid (cells: Cell array) =
     let ages = cells |> Array.map _.Age |> Array.distinct |> Array.sort
@@ -154,6 +164,17 @@ let private fit (bound: BoundAnalysis) =
     Assert.Equal(isBlocked, isNull sampled.Sampling)
     run.Finish(), sampled.Posterior
 
+/// Stands for another program that gets the same results. BayesianLogit does not run a plan with the wrong streams.
+let private fitElsewhere (bound: BoundAnalysis) cells =
+    let request = RunRequest.Original(bound.Request.Seed).WithExpectedGrid(grid cells)
+    let record, draws = fit ((plan ()).Bind(data "study" cells, request))
+    let run = bound.StartRun()
+
+    for outcome in record.Outcomes do
+        run.Record(MethodOutcome.Succeeded(bound, outcome.MethodId, Seq.toArray outcome.Effects, outcome.Details))
+
+    run.Finish(), draws
+
 let private saveOriginals folder =
     let bind (plan: AnalysisPlan) hasGrid =
         let cells = observed false
@@ -163,17 +184,12 @@ let private saveOriginals folder =
     using (File.Create(Path.Combine(folder, "study.plan.json"))) (plan ()).Save
     let record, draws = fit (bind (plan ()) true)
     save folder "original" record draws
-    fit (bind (planWith 2 true true) true) ||> save folder "two-chains"
-    fit (bind (planWith 4 false true) false) ||> save folder "no-grid"
-
-    // BayesianLogit does not run a plan that leaves out its streams, so this stands for another program with the same results.
-    let bound = bind (planWith 4 true false) true
-    let run = bound.StartRun()
-
-    for outcome in record.Outcomes do
-        run.Record(MethodOutcome.Succeeded(bound, outcome.MethodId, Seq.toArray outcome.Effects, outcome.Details))
-
-    save folder "unknown" (run.Finish()) draws
+    fit (bind (planWith 2 true id) true) ||> save folder "two-chains"
+    fit (bind (planWith 4 false id) false) ||> save folder "no-grid"
+    let unnamed = planWith 4 true _.WithUnknownStreams()
+    fitElsewhere (bind unnamed true) (observed false) ||> save folder "unknown"
+    let threeStreams = planWith 4 true _.WithStreams(RandomStreamOperation.BayesianFit, 3)
+    fitElsewhere (bind threeStreams true) (observed false) ||> save folder unverified
 
 let private checkOutcomes case (record: RunRecord) =
     Assert.Equal((if case.Block.IsNone then RunStatus.Succeeded else RunStatus.Partial), record.Status)
@@ -243,7 +259,7 @@ let private saveReplications folder =
         let bound = plan.Bind(data "replication" case.Cells, request)
         let isSuspected = bound.Notes |> Seq.exists (fun note -> note.Code = RunIssueCode.SuspectedReuse)
         Assert.Equal(List.contains RunIssueCode.SuspectedReuse case.WaldIssues, isSuspected)
-        let record, draws = fit bound
+        let record, draws = if case.Earlier = unverified then fitElsewhere bound case.Cells else fit bound
         checkOutcomes case record
         checkWald case earlier record
         Assert.Equal(case.Block.IsSome, isNull draws)
@@ -298,7 +314,8 @@ let Verify () =
                 checkProduct (estimands first) (estimands second) change
 
             // Another run of the same study has the same outcomes, and stops for the same reasons.
-            let replay, draws = fit (later.Plan.Bind(data "replication" case.Cells, RunRequest.Replay later))
+            let again = later.Plan.Bind(data "replication" case.Cells, RunRequest.Replay later)
+            let replay, draws = if case.Earlier = unverified then fitElsewhere again case.Cells else fit again
             checkOutcomes case replay
             let reasons (record: RunRecord) = record.Outcomes |> Seq.map _.Reason |> Seq.toArray
             Assert.Equal<string | null>(reasons later, reasons replay)
@@ -340,7 +357,7 @@ let ``a study of one language is replicated in the other and both agree in new p
         try
             do! run first "ReplicationExchangeTests.Original" folder.FullName
             move folder hidden
-            Assert.Equal(4, hidden.GetFiles().Length)
+            Assert.Equal(5, hidden.GetFiles().Length)
             do! run second "ReplicationExchangeTests.Replicate" folder.FullName
             move hidden folder
             do! run first "ReplicationExchangeTests.Verify" folder.FullName

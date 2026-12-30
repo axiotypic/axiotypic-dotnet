@@ -198,6 +198,22 @@ let ``The product uses adjacent order statistics and includes zero in the denomi
     let positive = values |> Array.filter (fun x -> x > 0.) |> Array.length
     Assert.Equal(0.5, float positive / float values.Length)
 
+/// TheFourDifferencesOfTheDesignUseTheElementThatWasAskedFor in the C# test project has the same draws.
+[<Fact>]
+let ``The four differences of the design come from the draws of two studies`` () =
+    let study (values: float list) =
+        let draws = VariableDraws(1, values.Length, "estimands", 1, null, null, true)
+        values
+        |> List.iteri (fun i value -> draws.Store(0, i, ReadOnlySpan<float> [| value |], ParameterTransform.Identity))
+        draws
+
+    // 0 and 2 against 0 and 10 give -2, 0, 8 and 10. Pairs of equal position would give only 0 and 8.
+    let change = ProductPrecision.Measure(study [ 0.; 2. ], study [ 0.; 10. ], 0, 0.025)
+    Assert.Equal(4., change.Mean)
+    Assert.Equal(0.5, change.Positive.Value)
+    Assert.Equal(-1.85, change.Lower.Value, 1e-12)
+    Assert.Equal(9.85, change.Upper.Value, 1e-12)
+
 let private analyze sample replication (seed: uint64) (parent: uint64 option) =
     let spec, delta = bind (expected replication) (observed replication)
     let rank = DesignRank.Find(spec.Design)
