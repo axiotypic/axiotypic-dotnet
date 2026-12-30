@@ -135,7 +135,7 @@ public sealed class FittedStandardizer
         {
             if (name is not null)
             {
-                throw new OverflowException($"Standardized value of '{name}' at row {row} is outside the finite double range.");
+                throw new OverflowException($"Scaled value of '{name}' at row {row} is outside the finite double range.");
             }
 
             throw new OverflowException($"Standardized value at row {row}, column {column} is outside the finite double range.");

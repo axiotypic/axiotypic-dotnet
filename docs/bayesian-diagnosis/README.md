@@ -320,6 +320,9 @@ So a pass alone does not show a misfit. In the hierarchy, 17 of the 19 passes ca
 passes for some datasets and fails for others. Use a pass as a reason to check the fit against the data. The golf
 example gave us the idea, so only the 8 failures with two answers are a fair test of the first row.
 
+A later [test on models from other people](refit-test/README.md) did not bear out the first row. There, a pass was about
+as common for sound models as with data made for another model.
+
 ### Is a short pilot enough?
 
 The article advises to fit fast and fail fast. A pilot here has 200 warm-up steps and 200 draws for each chain. It

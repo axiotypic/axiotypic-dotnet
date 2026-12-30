@@ -845,9 +845,10 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Version 1 of
-each format saves the rules for preparing named columns and a fitted model. Each reader checks the format
-name and the kind of the final step. The ridge format and its version stay unchanged.
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Each format saves
+the rules for preparing named columns and a fitted model. Each reader checks the format name and the kind of the
+final step. Version 2 of both adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`, and changes nothing else.
+The library writes version 2 and reads both.
 
 | Field | Content |
 | --- | --- |
@@ -861,10 +862,20 @@ name and the kind of the final step. The ridge format and its version stay uncha
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
 corresponding schema input. The encoded column names must be distinct and match the coding order.
 
-- `imputeMean` replaces NaN with the finite `fill`. The optional `scaler` holds a one-column `standardizer` with any mean
-  remainder and multiplier. Array names start with the zero-based input position, as in `input0.means`. The schema
-  takes the prepared doubles with center 0 and divisor 1. The reader checks that the mean and scale are finite in
-  the original units, the scale is positive and the standardized fill is finite.
+- `imputeMean` replaces NaN with the finite `fill`. From version 2, `imputeMedian` does the same. The two names record
+  where the number came from. The schema takes the prepared doubles with center 0 and divisor 1.
+- Either of them can have a `scaler`, which applies after filling. The reader checks that the center and scale are finite
+  in the original units, the scale is positive and the scaled fill is finite. A constant column has scale 1. The `kind`
+  of the scaler is one of these:
+  - `standardizer` for one column, with any mean remainder and multiplier. Array names start with the zero-based input
+    position, as in `input0.means`.
+  - `rangeScaler`, from version 2. It subtracts `center`, the training minimum, and divides by `scale`, the maximum
+    minus the minimum.
+  - `interquartileRangeScaler`, from version 2. It subtracts `center`, the training median, and divides by `scale`, the
+    distance between the quartiles. Optional: `centerRemainder`, the part of the median that rounding lost, which it
+    subtracts after `center`, and `multiplier`, which it applies to the value first. With a `multiplier`, the other
+    three numbers are in multiplied units. The writer adds one of 2^96 when the distance is too small for a double to
+    hold with full precision.
 - `trimTreatment` trims text and matches keys using `ordinal` or `ordinalIgnoreCase`. The schema holds the reference
   position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
   unseen key fails. A missing string always fails.
@@ -1296,7 +1307,7 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
-| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. The parameter can also have a `dimension` and a `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
@@ -1311,10 +1322,14 @@ parameter itself.
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
 
-For `stickBreaking`, the parameter's `length` counts the K − 1 coordinates. Each is the log odds of taking a fraction
-of the remaining total. The required `dimension` describes the K values in category order. Each is between zero and one,
-and the sum must be within 1e-12 of one. The last axis of `values` has length K and that of `coordinates` has length
-K − 1. This transform takes no bounds or design schema.
+For `stickBreaking`, each set of K proportions has K − 1 coordinates. Each coordinate is the log odds of taking a
+fraction of the remaining total. The required `dimension` describes the shares in category order. Each share is between
+zero and one. The shares in each set must sum to one within 1e-12. This transform takes no bounds or design schema.
+
+Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns.
+With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
+Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
+G × (K − 1) coordinates. The last axis of `values` has length G × K.
 
 Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
 prediction must have the same bounds.
@@ -1790,7 +1805,7 @@ A changed plan adds this to `parent`:
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:
