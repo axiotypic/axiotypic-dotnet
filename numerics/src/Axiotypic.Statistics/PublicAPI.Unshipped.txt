@@ -3,6 +3,10 @@ Axiotypic.Statistics.Distributions.StudentizedRangeDistribution
 Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.DegreesOfFreedom.get -> double
 Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Groups.get -> int
 Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.StudentizedRangeDistribution(int groups, double degreesOfFreedom) -> void
+Axiotypic.Statistics.Distributions.WeibullDistribution
+Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
+Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
+Axiotypic.Statistics.Distributions.WeibullDistribution.WeibullDistribution(double shape, double scale) -> void
 Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.SimulatedMean.Equals(Axiotypic.Statistics.SimulatedMean other) -> bool
 Axiotypic.Statistics.SimulatedMean.Level.get -> double
@@ -22,6 +26,11 @@ override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Maximum
 override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Minimum.get -> double
 override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Variance.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.StandardDeviation.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Variance.get -> double
 override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
