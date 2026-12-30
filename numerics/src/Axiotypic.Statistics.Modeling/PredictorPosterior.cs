@@ -62,7 +62,18 @@ internal sealed record PredictorPosterior
             return Stats.Mean<double>(values);
         }
 
-        // Each product is at most its weight times the largest number, so their sum cannot overflow before the average does.
-        return NumericInput.Dot(weights.Span, values);
+        // Large numbers of opposite signs can cancel, so keep the digits that each addition rounds away. The sum of the weights
+        // is also only close to 1.
+        var (sum, total) = (new NeumaierSum<double>(), new NeumaierSum<double>());
+        var (smallest, largest) = (double.PositiveInfinity, double.NegativeInfinity);
+        for (var draw = 0; draw < values.Length; draw++)
+        {
+            var (weight, value) = (weights.Span[draw], values[draw]);
+            sum.Add(weight * value);
+            total.Add(weight);
+            (smallest, largest) = (Math.Min(smallest, value), Math.Max(largest, value));
+        }
+
+        return Math.Clamp(sum.GetSum() / total.GetSum(), smallest, largest);
     }
 }

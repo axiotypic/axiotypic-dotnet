@@ -75,6 +75,35 @@ public sealed class PosteriorPredictorTests
         Assert.Equal([0.25, 0.75], predictor.PredictDraws(frame).Weights());
     }
 
+    [Theory]
+    // The products of the two large numbers cancel, and leave half of 1.
+    [InlineData(new[] { 1e17, 1, -1e17 }, new[] { 0.25, 0.5, 0.25 }, 0.5)]
+    // An average cannot be outside the range of its numbers, whatever the rounding of the weights.
+    [InlineData(new[] { 0.7, 0.7, 0.7 }, new[] { 0.1, 0.2, 0.7000000001 }, 0.7)]
+    [InlineData(new[] { double.MaxValue, double.MaxValue }, new[] { 0.25, 0.7500000001 }, double.MaxValue)]
+    public void AWeightedAverageKeepsItsDigits(double[] values, double[] weights, double expected)
+    {
+        ArgumentNullException.ThrowIfNull(weights);
+        Assert.Equal(expected, Weighted(weights).Average(values));
+    }
+
+    [Fact]
+    public void AWeightedAverageOfProbabilitiesIsAtMostOne()
+    {
+        // Fourteen draws have twice the weight of the last one.
+        var weights = Enumerable.Range(0, 15).Select(i => (i < 14 ? 1 : 0.5) / 14.5).ToArray();
+        Assert.Equal(1, Weighted(weights).Average([.. Enumerable.Repeat(1d, 15)]));
+    }
+
+    private static PredictorPosterior Weighted(double[] weights) => new()
+    {
+        DrawCount = weights.Length,
+        UseDoublePrecision = true,
+        Coefficients = PredictorNumbers.Create(new double[weights.Length], useDoublePrecision: true),
+        Weights = weights,
+        Checks = new PosteriorChecks(0, null, null, null, isModelProved: true),
+    };
+
     [Fact]
     public void AMissingNumberGivesNaNInEveryDraw()
     {
