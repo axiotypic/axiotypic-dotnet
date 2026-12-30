@@ -9,17 +9,20 @@ namespace Axiotypic.MachineLearning.Trees;
 /// <summary>Writes and reads the <c>axiotypic.boosted-trees</c> format. See <c>docs/saved-files.md</c> for its fields.</summary>
 internal static class BoostedTreesFormat
 {
+    private const string KeyType = "int32";
+    private const string Comparer = "default";
+
     private static readonly SavedFormat s_format = new("axiotypic.boosted-trees", 1,
+        SavedElementType.Float64, SavedElementType.Int32, SavedElementType.Bool);
+
+    // Version 2 adds columns of categories. A model without one still gives a file of version 1, which older code can read.
+    private static readonly SavedFormat s_categoryFormat = new("axiotypic.boosted-trees", 2,
         SavedElementType.Float64, SavedElementType.Int32, SavedElementType.Bool);
 
     public static void Save(Stream destination, BoostedTreesRegressionModel model, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        if (model.Categories.Count > 0)
-        {
-            throw new NotSupportedException("A model with a column marked as a category cannot be saved yet.");
-        }
-
+        var format = model.Categories.Count > 0 ? s_categoryFormat : s_format;
         var nodes = model.Nodes.ToArray();
         List<SavedArray> arrays = [SavedArray.Create<double>("gains", model.TotalGains.ToArray(), model.FeatureCount)];
 
@@ -33,16 +36,27 @@ internal static class BoostedTreesFormat
             arrays.Add(SavedArray.Create<bool>("missingLeft", Array.ConvertAll(nodes, node => node.MissingLeft), nodes.Length));
         }
 
-        SavedFile.Write(destination, s_format, model.TrainingData, Write, arrays, limits);
+        if (model.CategorySets.Length > 0)
+        {
+            var keysLeft = GetKeysLeft(model);
+            arrays.Add(SavedArray.Create<bool>("keysLeft", keysLeft, keysLeft.Length));
+        }
+
+        SavedFile.Write(destination, format, model.TrainingData, Write, arrays, limits);
 
         void Write(Utf8JsonWriter json)
         {
             json.WriteStartObject();
-            s_format.Write(json);
+            format.Write(json);
             json.WriteNumber("features", model.FeatureCount);
             json.WriteNumber("nodes", nodes.Length);
             json.WriteNumber("trees", model.TreeCount);
             SavedJson.WriteFiniteNumber(json, "start", model.StartingValue);
+            if (model.Categories.Count > 0)
+            {
+                WriteCategories(json, model.Categories);
+            }
+
             foreach (var array in arrays)
             {
                 SavedJson.WriteReference(json, array.Name, array.Name);
@@ -54,10 +68,11 @@ internal static class BoostedTreesFormat
 
     public static BoostedTreesRegressionModel Load(Stream source, SavedFileLimits limits)
     {
-        var file = SavedFile.Read(source, s_format, limits);
+        var file = SavedFile.Read(source, s_categoryFormat, limits);
         var content = file.Content;
-        content.CheckObject("format", "version", "features", "nodes", "trees", "start", "gains", "roots", "numbers",
-            "children", "columns", "missingLeft");
+        var hasCategories = s_categoryFormat.Check(content) == s_categoryFormat.Version;
+        content.CheckObject(["format", "version", "features", "nodes", "trees", "start", "gains", "roots", "numbers",
+            "children", "columns", "missingLeft", .. hasCategories ? (ReadOnlySpan<string>)["categories", "keysLeft"] : []]);
         var features = Count("features", 1);
         var nodeCount = Count("nodes", 0);
         var start = content.Required("start").FiniteNumber();
@@ -67,10 +82,12 @@ internal static class BoostedTreesFormat
             throw content.Required("gains").Invalid("numbers that are not negative");
         }
 
+        var encoder = new CategoryEncoder(features, hasCategories ? ReadCategories(content.Required("categories"), features) : []);
         var trees = Count("trees", 0);
         if (nodeCount == 0 && trees == 0)
         {
-            foreach (var name in (ReadOnlySpan<string>)["roots", "numbers", "children", "columns", "missingLeft"])
+            foreach (var name in (ReadOnlySpan<string>)["roots", "numbers", "children", "columns", "missingLeft",
+                "keysLeft"])
             {
                 if (content.Optional(name) is { } extra)
                 {
@@ -78,7 +95,7 @@ internal static class BoostedTreesFormat
                 }
             }
 
-            return Create([], []);
+            return Create([], [], []);
         }
 
         var roots = file.Values<int>(content.Required("roots"), trees).ToArray();
@@ -93,11 +110,12 @@ internal static class BoostedTreesFormat
         }
 
         CheckTrees(content, roots, nodes, features);
-        return Create(roots, nodes);
+        return Create(roots, nodes, ReadSets(file, nodes, encoder));
 
-        BoostedTreesRegressionModel Create(int[] roots, BoostedNode[] nodes)
+        BoostedTreesRegressionModel Create(int[] roots, BoostedNode[] nodes, CategoryBins[] sets)
         {
-            var model = new BoostedTreesRegressionModel(start, roots, nodes, gains, null);
+            var model = new BoostedTreesRegressionModel(
+                new BoostedEnsemble(start, roots, nodes, gains, sets, encoder), null);
             PipelineFormat.CheckTrainingData(file, model.TrainingData);
             return model;
         }
@@ -108,6 +126,205 @@ internal static class BoostedTreesFormat
             var value = field.Integer<int>();
             return value >= least ? value : throw field.Invalid($"a number of at least {least}");
         }
+    }
+
+    private static void WriteCategories(Utf8JsonWriter json, IReadOnlyList<TrainingCategories> categories)
+    {
+        json.WriteStartArray("categories");
+        foreach (var column in categories)
+        {
+            json.WriteStartObject();
+            json.WriteNumber("column", column.Column);
+            json.WriteString("type", KeyType);
+            json.WriteString("comparer", Comparer);
+            WriteNumbers("keys", column.Codes);
+            if (column.PooledCodes.Count > 0)
+            {
+                WriteNumbers("kept", column.KeptPositions);
+            }
+
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
+
+        void WriteNumbers(string name, IReadOnlyList<int> values)
+        {
+            json.WriteStartArray(name);
+            foreach (var value in values)
+            {
+                json.WriteNumberValue(value);
+            }
+
+            json.WriteEndArray();
+        }
+    }
+
+    // The keys are increasing, so a search finds one without a hash table, whatever numbers the file has.
+    private static TrainingCategories[] ReadCategories(SavedField field, int features)
+    {
+        var last = -1;
+        var categories = field.Items(item =>
+        {
+            item.CheckObject("column", "type", "comparer", "keys", "kept");
+            var position = item.Required("column");
+            var column = position.Integer<int>();
+            if (column <= last || column >= features)
+            {
+                throw position.Invalid("the position of a feature, after that of the item before");
+            }
+
+            last = column;
+            var type = item.Required("type");
+            if (type.Text() != KeyType)
+            {
+                throw SavedFileError.Load(SavedFileError.UnknownType, $"Expected '{KeyType}' at {type.Path}.");
+            }
+
+            var comparer = item.Required("comparer");
+            if (comparer.Text() != Comparer)
+            {
+                throw SavedFileError.Load(SavedFileError.UnsupportedComparer, $"Expected '{Comparer}' at {comparer.Path}.");
+            }
+
+            var keys = ReadIncreasing(item.Required("keys"), int.MaxValue);
+            if (keys.Length <= BinnedColumn.Missing)
+            {
+                return item.Optional("kept") is { } extra
+                    ? throw extra.Invalid($"no field, because there are at most {BinnedColumn.Missing} keys")
+                    : TrainingCategories.Restore(column, keys, [.. Enumerable.Range(0, keys.Length)]);
+            }
+
+            var kept = item.Required("kept");
+            var positions = ReadIncreasing(kept, keys.Length - 1);
+            return positions.Length == BinnedColumn.Missing
+                ? TrainingCategories.Restore(column, keys, positions)
+                : throw SavedFileError.Load(SavedFileError.DimensionMismatch,
+                    $"Expected {BinnedColumn.Missing} positions at {kept.Path}.");
+        });
+        return categories.Length > 0 ? categories : throw field.Invalid("at least one column");
+    }
+
+    private static int[] ReadIncreasing(SavedField field, int largest)
+    {
+        var last = -1;
+        return field.Items(item =>
+        {
+            var value = item.Integer<int>();
+            if (value >= 0 && value == last)
+            {
+                throw SavedFileError.Load(SavedFileError.RepeatedKey, $"The number at {item.Path} is the same as the one before.");
+            }
+
+            return value > last && value <= largest
+                ? last = value
+                : throw item.Invalid($"a whole number from 0 to {largest}, in increasing order");
+        });
+    }
+
+    // One value for each kept key of the column of each split on categories, in the order of the nodes.
+    private static bool[] GetKeysLeft(BoostedTreesRegressionModel model)
+    {
+        var counts = CountKept(model.FeatureCount, model.Categories);
+        var total = 0L;
+        foreach (var node in model.Nodes)
+        {
+            total += node.Set > 0 ? counts[node.Column] : 0;
+        }
+
+        if (total > Array.MaxLength)
+        {
+            throw SavedFileError.Save(SavedFileError.LimitExceeded, "The splits on categories need too long an array.");
+        }
+
+        var keysLeft = new bool[total];
+        var next = 0;
+        foreach (var node in model.Nodes)
+        {
+            for (var bin = 0; node.Set > 0 && bin < counts[node.Column]; bin++)
+            {
+                keysLeft[next++] = model.CategorySets[node.Set - 1].Contains(bin);
+            }
+        }
+
+        return keysLeft;
+    }
+
+    // Finds the splits on categories by their columns, and gives each its set.
+    private static CategoryBins[] ReadSets(SavedFile file, BoostedNode[] nodes, CategoryEncoder encoder)
+    {
+        var counts = CountKept(encoder.Width, encoder.Categories);
+        var splits = 0;
+        var total = 0L;
+        foreach (var node in nodes)
+        {
+            if (node.Left == 0 || counts[node.Column] < 0)
+            {
+                continue;
+            }
+
+            if (counts[node.Column] == 0)
+            {
+                throw file.Content.Required("columns").Invalid("no split on a column of categories without keys");
+            }
+
+            if (node.Number != 0)
+            {
+                throw file.Content.Required("numbers").Invalid("0 for each split on categories");
+            }
+
+            splits++;
+            total += counts[node.Column];
+        }
+
+        if (splits == 0)
+        {
+            return file.Content.Optional("keysLeft") is { } extra
+                ? throw extra.Invalid("no array, because the model has no split on categories")
+                : [];
+        }
+
+        // No array is as long as int.MaxValue, so a total that does not fit in an int fails too.
+        var keysLeft = file.Values<bool>(file.Content.Required("keysLeft"), (int)Math.Min(total, int.MaxValue)).Span;
+        var sets = new CategoryBins[splits];
+        var set = 0;
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            var node = nodes[i];
+            if (node.Left == 0 || counts[node.Column] < 0)
+            {
+                continue;
+            }
+
+            // As in a fit, missing, pooled and new categories go the way of missing values.
+            if (node.MissingLeft)
+            {
+                sets[set].IncludeAll();
+            }
+
+            for (var bin = 0; bin < counts[node.Column]; bin++)
+            {
+                sets[set].Set(bin, keysLeft[bin]);
+            }
+
+            keysLeft = keysLeft[counts[node.Column]..];
+            nodes[i] = node with { Set = ++set };
+        }
+
+        return sets;
+    }
+
+    // The number of keys that the splits on each feature tell apart, or -1 for a feature of numbers.
+    private static int[] CountKept(int features, IReadOnlyList<TrainingCategories> categories)
+    {
+        var counts = new int[features];
+        Array.Fill(counts, -1);
+        foreach (var column in categories)
+        {
+            counts[column.Column] = column.Codes.Count - column.PooledCodes.Count;
+        }
+
+        return counts;
     }
 
     // A child comes after its parent and in the same tree, so every prediction ends. Each node other than a root has exactly
