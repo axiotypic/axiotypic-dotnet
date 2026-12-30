@@ -52,20 +52,15 @@ internal sealed partial class PanelPreparation
 
             var from = new FractionColumn("y", starts.MoveToImmutable());
             var to = new FractionColumn("y", ends.MoveToImmutable());
-            var bounds = new PreparedTable([.. table.Columns, Bound("start", from), Bound("end", to)])
-            {
-                SourceRows = table.SourceRows,
-                OmittedRows = table.OmittedRows,
-            };
+            var rows = new CompleteRows(layer.Runs, indices.Length);
+            var bounds = new PreparedTable(table, Bound("start", from), Bound("end", to));
 
             return layer with { Channels = [layer.Channels[0], from, to], IsStacked = true, Table = bounds };
 
             FractionColumn Bound(string name, FractionColumn column)
             {
-                var values = table.SourceRows.Length == column.Length
-                    ? column.Values
-                    : ImmutableArray.CreateRange(table.SourceRows, rows => column.Values[rows[0]]);
-                return new(name, values);
+                // Count tables include every declared level even when there are no runs to draw.
+                return new(name, layer.Source is GroupSource ? column.Values : rows.Keep(column.Values));
             }
         }
     }

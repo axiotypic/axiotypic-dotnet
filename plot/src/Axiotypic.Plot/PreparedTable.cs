@@ -44,6 +44,15 @@ public sealed class PreparedTable
         OmittedRows = rows.Omitted();
     }
 
+    // Adding the bounds of a stack keeps either the deferred row numbers of bars or the groups of a count table.
+    internal PreparedTable(PreparedTable bars, FractionColumn start, FractionColumn end)
+        : this([.. bars.Columns, start, end])
+    {
+        _observations = bars._observations;
+        SourceRows = _observations is null ? bars.SourceRows : [];
+        OmittedRows = bars.OmittedRows;
+    }
+
     /// <summary>Gets the column names in table order.</summary>
     public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
 
