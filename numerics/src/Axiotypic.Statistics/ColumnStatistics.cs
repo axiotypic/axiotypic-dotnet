@@ -12,8 +12,6 @@ namespace Axiotypic.Statistics;
 
 /// <summary>Measures how the columns of a table vary together or agree.</summary>
 /// <remarks>
-/// A row holds one observation and a column holds one variable. In a covariance or correlation matrix, entry [i,
-/// j] compares columns i and j. Swapping the two column indices gives the same value.
 /// <para>
 /// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series
 /// for each column. All results are in double precision. An intraclass correlation is one number for the whole table.
@@ -218,8 +216,9 @@ public static partial class ColumnStatistics
                 var product = result[(i * count) + j];
                 var exponent = table.Exponents[i] + table.Exponents[j];
 
-                // Even an exact dot product cannot recover an offset that rounded to zero during scaling.
-                if (Math.Abs(product) < NegligibleRounding
+                // When the products nearly cancel, a small mean lost in centering or an offset lost in
+                // scaling can determine the covariance. Center the saved values in the exact sum.
+                if (Math.Abs(product) < Stats.SmallOffset
                     && (table.Unscaled[i] is not null || table.Unscaled[j] is not null))
                 {
                     result[(i * count) + j] = result[(j * count) + i] = GetUnscaledCovariance(table, i, j);
@@ -446,15 +445,16 @@ public static partial class ColumnStatistics
             var destination = this[column];
             Exponents[column] = center.Exponent;
 
-            var underflows = false;
+            var saveOffsets = keepSmallOffsets && Stats.HasSmallSum(center.MeanOffset, length);
             for (var i = 0; i < destination.Length; i++)
             {
                 var offset = center.GetValue(source[i]);
                 destination[i] = offset - center.MeanOffset;
-                underflows |= keepSmallOffsets && center.Underflows(source[i], offset);
+                saveOffsets |= keepSmallOffsets && (center.Underflows(source[i], offset)
+                    || Stats.LostSmallOffset(offset, center.MeanOffset, destination[i]));
             }
 
-            if (underflows)
+            if (saveOffsets)
             {
                 var offsets = new double[length];
                 if (ExactOffsets.TryRead(source, center.Origin, offsets))
