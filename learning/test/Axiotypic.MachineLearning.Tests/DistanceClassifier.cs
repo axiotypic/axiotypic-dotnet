@@ -54,8 +54,12 @@ internal sealed class DistanceModel(ClassLabels classes, double[] means) : Multi
 {
     public double[] Means => means;
 
+    // Gets the number of values in each destination.
+    public Action<int>? OnPredict { get; init; }
+
     protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
+        OnPredict?.Invoke(destination.Length);
         for (var row = 0; row < features.Lengths[0]; row++)
         {
             var output = destination.Slice(row * means.Length, means.Length);

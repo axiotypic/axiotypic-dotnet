@@ -136,7 +136,7 @@ public sealed class MulticlassClassifierTests
         // A label must be valid even in a row without weight.
         var unknown = Assert.Throws<ArgumentException>("targets",
             () => plan.FitWeighted(s_x, ["A", "B", "D", "C"], [1, 1, 0, 1], cancellationToken: Token));
-        Assert.StartsWith("The label at row 2, 'D', is not one of the declared classes.", unknown.Message,
+        Assert.StartsWith("The label at row 2 is not one of the declared classes.", unknown.Message,
             StringComparison.Ordinal);
         Assert.Throws<OperationCanceledException>(
             () => plan.Fit(s_x, s_labels, cancellationToken: new CancellationToken(true)));
@@ -215,6 +215,40 @@ public sealed class MulticlassClassifierTests
         Assert.Equal(model.PredictProbabilities(Column([0, 2, 10, 20])).ToArray(), output);
         var weighted = plan.FitWeightedSpan(view, ["A", "A", "B", "C"], [1, 3, 1, 1], cancellationToken: Token);
         Assert.Equal([1.5, 10, 20], weighted.Means);
+    }
+
+    [Fact]
+    public void LabelsComeFromABatchOfRowsAtATime()
+    {
+        // All the probabilities at once would need 1,600 KB. The nearest mean decides each label.
+        const int Classes = 1024;
+        const int Rows = 200;
+        var labels = new ClassLabels([.. Enumerable.Range(0, Classes).Select(i => $"class {i}")]);
+        var sizes = new List<int>();
+        var model = new DistanceModel(labels, [.. Enumerable.Range(0, Classes).Select(i => (double)i)]) { OnPredict = sizes.Add };
+        double[] nearest = [.. Enumerable.Range(0, Rows).Select(row => (double)(row * 37 % Classes))];
+        Assert.Equal(nearest.Select(i => $"class {i}"), model.PredictLabels(Column(nearest)));
+        Assert.Equal(Rows * Classes, sizes.Sum());
+        Assert.All(sizes, size => Assert.InRange(size, Classes, 1 << 16));
+
+        // A row with more classes than a batch holds values is a batch of its own.
+        var wide = new ClassLabels([.. Enumerable.Range(0, 70_000).Select(i => $"class {i}")]);
+        var many = new DistanceModel(wide, [.. Enumerable.Range(0, 70_000).Select(i => (double)i)]);
+        Assert.Equal(["class 69999", "class 3"], many.PredictLabels(Column([69_999, 3])));
+
+        // A later batch gets the same check as the first.
+        nearest[^1] = double.MaxValue;
+        Assert.Throws<OverflowException>(() => model.PredictLabels(Column(nearest)));
+    }
+
+    [Fact]
+    public void FeaturesAreCheckedBeforeMemoryIsAllocated()
+    {
+        // One value stands for every row, which is more rows than an array of labels can hold.
+        var model = new DistanceModel(new ClassLabels("A", "B"), [0, 1]);
+        var features = Tensor.Create([double.PositiveInfinity], [int.MaxValue, 1], [0, 0]);
+        Assert.Throws<ArgumentException>("features", () => model.PredictLabels(features));
+        Assert.Throws<ArgumentException>("features", () => model.PredictProbabilities(features));
     }
 
     [Fact]
