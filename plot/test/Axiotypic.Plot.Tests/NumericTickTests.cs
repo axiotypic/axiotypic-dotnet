@@ -226,6 +226,37 @@ public class NumericTickTests
     }
 
     [Fact]
+    public void PanelsReuseTheTicksProjectedForTheirOwnRow()
+    {
+        var request = Panel.Create().WithX(Axis.Log10().WithMargin(0).WithTicks([1, 10, 100], ["a", "b", "c"]));
+        var first = Plots.Line([1, 10], [0, 1]).WithX(Axis.Log10());
+        var second = Plots.Line([10, 100], [0, 1]).WithX(Axis.Log10());
+        var panels = Figure.Grid(2, 2, request, first, request, second).WithSharedX(AxisSharing.Row).Prepare().Panels;
+
+        CheckRow(0, ["a", "b"]);
+        CheckRow(2, ["b", "c"]);
+
+        void CheckRow(int start, string[] expected)
+        {
+            var ticks = panels[start].X.RequestedTicks!.Value;
+            Assert.Equal(expected, ticks.Select(tick => tick.Label));
+            Assert.True(ticks.AsSpan().Overlaps(panels[start + 1].X.RequestedTicks!.Value.AsSpan()));
+            Assert.True(panels[start + 1].X.LiteralTickLabels);
+        }
+    }
+
+    [Fact]
+    public void ConflictingLimitsAreRejectedBeforeProjectingSharedTicks()
+    {
+        var log = Panel.Create().WithX(Axis.Log10().WithTicks([1]));
+        var linear = Panel.Create().WithX(Axis.Linear(new Range<int>(0, 1)));
+        var grid = Figure.Grid(1, 2, log, linear).WithSharedX();
+
+        Assert.False(grid.TryPrepare(out _, out var faults));
+        Assert.Equal(PlotDiagnosticCode.AxisTypeMismatch, Assert.Single(faults).Code);
+    }
+
+    [Fact]
     public void LayoutRetriesNeverSubstituteAutomaticTicks()
     {
         var points = Plots.Points([0, 1], [0, 1]);
