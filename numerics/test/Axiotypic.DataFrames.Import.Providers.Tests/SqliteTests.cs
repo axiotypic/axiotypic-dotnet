@@ -19,6 +19,13 @@ public sealed class SqliteTests : DatabaseTests
             DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture)),
         Person);
 
+    private protected override FrameSchema SavedSchema => Schema;
+
+    private protected override string SavedVisits => """
+        table saved_visits (case_id text primary key, site text not null, hours real, fee text, score integer,
+            visited text not null, person text not null) strict
+        """;
+
     [Theory]
     [InlineData("int", "1", typeof(long))]
     [InlineData("bigint", "1", typeof(long))]
@@ -84,11 +91,61 @@ public sealed class SqliteTests : DatabaseTests
         Assert.All(result.Issues, issue => Assert.Equal(FrameImportReason.OutOfRange, issue.Reason));
     }
 
+    [Theory]
+    [InlineData(SeriesDataType.NaInt8, "integer", "126")]
+    [InlineData(SeriesDataType.NaUInt8, "integer", "254")]
+    [InlineData(SeriesDataType.NaInt16, "integer", "32766")]
+    [InlineData(SeriesDataType.NaUInt16, "integer", "65534")]
+    [InlineData(SeriesDataType.NaInt32, "integer", "2147483646")]
+    [InlineData(SeriesDataType.NaUInt32, "integer", "4294967294")]
+    [InlineData(SeriesDataType.NaInt64, "integer", "9223372036854775806")]
+    [InlineData(SeriesDataType.NaUInt64, "text", "18446744073709551614.0")]
+    [InlineData(SeriesDataType.Float16, "real", "1.5")]
+    [InlineData(SeriesDataType.Float32, "real", "1.5")]
+    [InlineData(SeriesDataType.Float64, "real", "1.5")]
+    [InlineData(SeriesDataType.NaDecimal, "text", "12.5")]
+    [InlineData(SeriesDataType.NaBool, "integer", "1")]
+    [InlineData(SeriesDataType.NaChar, "text", "x")]
+    [InlineData(SeriesDataType.NaString, "text", "x")]
+    [InlineData(SeriesDataType.NaDateOnly, "text", "2024-02-29")]
+    [InlineData(SeriesDataType.NaDateTime, "text", "2024-02-29 10:30:00")]
+    [InlineData(SeriesDataType.NaDateTimeOffset, "text", "2024-02-29 10:30:00+00:00")]
+    [InlineData(SeriesDataType.NaDateTime64, "text", "2024-02-29 10:30:00")]
+    public Task EachTypeOfColumnIsSavedAsTheGuideSays(SeriesDataType dataType, string columnType, string expected) =>
+        CheckSavedAsync("table saved", columnType, dataType, expected);
+
     private protected override async Task<DbConnection> ConnectAsync()
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         return connection;
+    }
+
+    private protected override async Task SaveAsync(DbConnection connection, string table, ReadOnlyDataFrame frame)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var rows = frame.AsDataReader();
+        var names = Enumerable.Range(0, rows.FieldCount).Select(rows.GetName).ToArray();
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var insert = (SqliteCommand)Command(connection,
+            $"insert into {table} ({string.Join(", ", names)}) values ({string.Join(", ", names.Select(name => $"${name}"))})");
+        insert.Transaction = (SqliteTransaction)transaction;
+        foreach (var name in names)
+        {
+            insert.Parameters.AddWithValue($"${name}", DBNull.Value);
+        }
+
+        while (await rows.ReadAsync(ct))
+        {
+            for (var i = 0; i < rows.FieldCount; i++)
+            {
+                insert.Parameters[i].Value = rows.GetValue(i);
+            }
+
+            await insert.ExecuteNonQueryAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
     }
 
     private protected override Task CreateVisitsAsync(DbConnection connection) => ExecuteAsync(connection, $"""
