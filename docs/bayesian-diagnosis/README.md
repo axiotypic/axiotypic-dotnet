@@ -300,6 +300,80 @@ In 57 fits the largest R-hat was above 1.1.
 - **The row R-hat finds the flipped signs that the first rules missed.** It was at most 1.002 in all five fits, although
   their chains had not settled. We saw this only afterwards, so it needs a new test.
 
+### A test on models from other people
+
+`CompareChains` came from this experiment. It has a new limit for the gap, a new test for chains that stay apart, and an
+R-hat over the expected value of each row. The [plan for its test][chain-plan] fixed the limits, the models, the right
+names and the pass mark before any of these fits ran. We did not change the limits afterwards.
+
+**Result.** The method met three of the four parts of the pass mark. It missed the second.
+
+| Pass mark | Result | |
+| --- | --- | --- |
+| Each reason: at least 90% of the fits with that right name get it | Rows agree 20 of 20, stuck 14 of 15, rows differ 19 of 19 | Met |
+| At most 2% of the fits that count get a wrong name | 20 of 87, or 23% | **Missed** |
+| No advice to set an order or a sign unless the rows agree | None in 200 fits | Met |
+| No reason for a fit that passes `CheckSampling` | None in 50 fits | Met |
+
+A fit counts if its largest R-hat is above 1.1. The row R-hats and gaps below are for those fits.
+
+| Model | Parameters | Count | Right name | Given name | Gap | Row R-hat |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mixture with free labels | 5 | 19 of 20 | rows agree 19 | rows agree 19 | 0.0235 to 0.304 | 1.002 to 1.007 |
+| Item response | 80 | 20 of 20 | rows agree 1, unknown 19 | rows agree 1, rows differ 19 | 2.01 to 17.4 | 1.045 to 1.772 |
+| Student t prior against a Student t likelihood | 1 | 0 of 20 | | | | |
+| Two normal parts with known shares | 2 | 17 of 20 | rows differ 15, stuck 2 | rows differ 16, stuck 1 | 0.18 to 13.9 | 1.529 to 1.740 |
+| One Cauchy, two equal clusters | 1 | 11 of 20 | stuck 7, rows differ 4 | stuck 7, rows differ 4 | 0.956 to 87.3 | 1.530 to 1.741 |
+| One Cauchy, two unequal clusters | 1 | 5 of 20 | stuck 5 | stuck 5 | 49.7 to 120 | 1.531 to 1.738 |
+| FitzHugh-Nagumo equations | 3 | 1 of 10 | stuck 1 | stuck 1 | 1,100 | 1.585 |
+| Eight schools, centered | 10 | 4 of 20 | unknown 4 | unknown 4 | 3.33 to 6.59 | 1.035 to 1.177 |
+| Radon, slopes for each county | 89 | 3 of 10 | unknown 3 | unknown 3 | 40.4 to 61.2 | 1.060 to 1.140 |
+| Radon, intercepts and slopes | 175 | 7 of 10 | unknown 7 | unknown 7 | 19.8 to 57.9 | 1.019 to 1.046 |
+| Rats | 65 | 0 of 10 | | | | |
+
+The prior with a peak on each side ran for 20 more fits. It is not new, so it does not count above. In 17 the chains
+disagreed. The method said *rows agree* in all 17 and never suggested an order or a sign.
+
+**What went wrong.** One of the 20 wrong names is a fit with known shares. Its gap was 9.84, just under the limit of 10.
+The other 19 come from the item-response model. Its signs can all flip together, and we expected that to be the only
+disagreement. After we gave each chain the right sign, the chains still disagreed in 19 of 20 fits. The plan calls such
+a fit *unknown*, and the method said *rows differ*.
+
+We then looked further, which the plan did not include. From the mean of each chain we climbed to the nearest peak of
+the posterior density.
+
+- **The chains did find different answers.** In those 19 fits they reached three or four peaks. The chance of a right
+  answer, for some person and question, differed by 0.31 to 0.81 between two peaks. So *rows differ* describes these
+  fits, and the plan named them wrongly. In the other fit all four chains reached one peak.
+- **Some of those answers are improbable.** A normal approximation at each peak gives its share of the probability. In 8
+  of the 19 fits some chain was in a region with less than 1/10,000 of the share of the best one. For the other models
+  the plan calls that *stuck*. The limit for the gap was 35.6 to 58.9 in these 8, and the gaps were 8.16 to 17.4.
+
+So a better plan would not have saved the result. With the names from this second look, 9 of 87 would be wrong, and the
+method would have found 14 of 23 stuck fits.
+
+We conclude the following.
+
+- The method separates the reasons in models with one to five parameters.
+- It gave no reason to a slow hierarchy, in 14 fits with up to 175 parameters.
+- It can miss a stuck chain in a larger model. The limit for the gap grows with the variation within a chain. That is
+  what keeps slow hierarchies from the name. The advice for *rows differ* now warns about this. We changed that text
+  after the test.
+- No test fit shows that it can find a stuck chain in a model with more than three parameters.
+
+A lower limit for chains that have settled may help. None of the 14 slow hierarchies had settled. With a limit of 10, 6
+of the 8 item-response fits with an improbable region would count as stuck, and none of the other 12 would. We chose
+that number after seeing the fits, so it needs new models.
+
+[disagreement.csv](disagreement.csv) holds every fit and [peaks.csv](peaks.csv) the second look. The program needs four
+files from [posteriordb][posteriordb], which this folder does not copy: `radon_mn.json`, `low_dim_gauss_mix.json`,
+`rats_data.json` and `eight_schools.json`.
+
+```shell
+dotnet run --file docs/bayesian-diagnosis/Disagreement.cs -c Release -- folder-with-the-data
+dotnet run --file docs/bayesian-diagnosis/Disagreement.cs -c Release -- peaks
+```
+
 ### Does the trouble need the real data?
 
 After a failed fit, take the last draw of the chain with the highest log density. Simulate a dataset from it, and fit
@@ -456,9 +530,12 @@ tries, the better the winner looks and the worse it is.
 - The two new checks came from the published examples, which favors them there.
 - Eight datasets for each case give wide ranges. A count of 8 of 8 allows a true rate as low as 63% (95% exact
   interval). The published golf fits share one dataset, so their counts show only how the sampler varies.
-- The models are small. The largest has 53 parameters, the one with an effect for each row. No other has more than 32.
+- Most models are small. The largest in the first experiments has 53 parameters, the one with an effect for each row, and
+  no other there has more than 32. The test on models from other people goes up to 175.
 - Two fixes, for the year and for the mixture, also change a prior. They do not show that new coordinates alone suffice.
 
 [article]: https://arxiv.org/abs/2011.01808
 [book]: https://avehtari.github.io/Bayesian-Workflow/
+[chain-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8221536128
 [golf]: https://mc-stan.org/learn-stan/case-studies/golf.html
+[posteriordb]: https://github.com/stan-dev/posteriordb
