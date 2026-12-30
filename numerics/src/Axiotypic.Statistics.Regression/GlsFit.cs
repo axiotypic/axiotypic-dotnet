@@ -17,12 +17,15 @@ public sealed class GlsFit
     private readonly double[] _factor;
     private readonly double[] _covariance;
 
-    internal GlsFit(RegressionSpec spec, ObservationCovariance covariance, CovarianceScale scale, LinearSolution solution)
+    internal GlsFit(RegressionSpec spec, ObservationCovariance covariance, CovarianceScale scale, LinearSolution solution,
+        DoublePair center)
     {
         (Specification, ObservationCovariance, Scale) = (spec, covariance, scale);
         var coefficients = new double[Rank];
         for (var j = 0; j < Rank; j++)
             coefficients[j] = Math.ScaleB(solution.Coefficients[j].High, -solution.ColumnExponents[j]);
+        if (center != default)
+            coefficients[0] = (center + solution.Coefficients[0].Scale(-solution.ColumnExponents[0])).High;
         if (!TensorPrimitives.IsFiniteAll<double>(coefficients))
             throw new OverflowException("A coefficient overflowed.");
         Coefficients = spec.Design.Schema.BindCoefficients(coefficients);
@@ -33,7 +36,7 @@ public sealed class GlsFit
         _residuals = new double[response.Length];
         for (var i = 0; i < response.Length; i++)
         {
-            var mean = new DoublePair(spec.OffsetAt(i));
+            var mean = new DoublePair(spec.OffsetAt(i)) + center;
             for (var j = 0; j < Rank; j++)
                 mean += Math.ScaleB(spec.Design[i, j], -solution.ColumnExponents[j]) * solution.Coefficients[j];
             _means[i] = mean.High;

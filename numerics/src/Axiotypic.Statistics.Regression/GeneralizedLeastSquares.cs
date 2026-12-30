@@ -10,7 +10,7 @@ namespace Axiotypic.Statistics.Regression;
 /// <remarks>
 /// For covariance proportional to LLᵀ, solve with the lower Cholesky factor L for both the adjusted response and
 /// every design column, including the intercept. This gives ordinary least squares in the transformed coordinates.
-/// See <see href="https://doi.org/10.1017/S030500410001931X">Aitken (1935)</see>.
+/// See <see href="https://doi.org/10.1017/S0370164600014346">Aitken (1936)</see>.
 /// </remarks>
 public static class GeneralizedLeastSquares
 {
@@ -45,14 +45,36 @@ public static class GeneralizedLeastSquares
             return new RankDeficient { AliasedColumn = column };
 
         var adjusted = new double[n];
+        var remainder = new double[n];
         for (var i = 0; i < n; i++)
-            adjusted[i] = response.Values[i] - spec.OffsetAt(i);
+            (adjusted[i], remainder[i]) = GeneralizedLinearModel.SubtractOffset(response.Values[i], spec.OffsetAt(i));
         if (!TensorPrimitives.IsFiniteAll<double>(adjusted))
             throw new OverflowException("An adjusted response overflowed.");
+
+        // A common offset can dwarf the differences between rows. Remove a multiple of the intercept
+        // before whitening so that rounding in the triangular solve cannot turn it into a slope.
+        var center = default(DoublePair);
+        if (spec.Design.Schema.Terms[0].Kind == TermKind.Intercept)
+        {
+            var minimum = TensorPrimitives.Min<double>(adjusted);
+            var maximum = TensorPrimitives.Max<double>(adjusted);
+            center = new DoublePair(Math.Clamp(0.0, minimum, maximum));
+            for (var i = 0; i < n; i++)
+                (adjusted[i], remainder[i]) = new DoublePair(adjusted[i], remainder[i]) - center;
+        }
 
         var values = new double[checked(n * p)];
         covariance.Factor.SolveLowerMany(spec.Design.AsTensorSpan(), new TensorSpan<double>(values, [n, p]));
         covariance.Factor.SolveLower(adjusted, adjusted);
+        if (remainder.AsSpan().ContainsAnyExcept(0.0))
+            covariance.Factor.SolveLower(remainder, remainder);
+        var whitened = new DoublePair[n];
+        for (var i = 0; i < n; i++)
+        {
+            whitened[i] = new DoublePair(adjusted[i]) + new DoublePair(remainder[i]);
+            adjusted[i] = whitened[i].High;
+        }
+
         if (!TensorPrimitives.IsFiniteAll<double>(values) || !TensorPrimitives.IsFiniteAll<double>(adjusted))
             throw new OverflowException("A transformed row overflowed.");
 
@@ -62,7 +84,7 @@ public static class GeneralizedLeastSquares
         var units = new double[n];
         Array.Fill(units, 1);
         var weights = new RowWeights(units, [], true);
-        return CountSolver.FitGaussian(transformed, Array.ConvertAll(adjusted, value => new DoublePair(value)), weights,
-            CountFitOptions.DefaultIterations, default).Then<GlsFit>(solution => new GlsFit(spec, covariance, scale, solution));
+        return CountSolver.FitGaussian(transformed, whitened, weights, CountFitOptions.DefaultIterations, default)
+            .Then<GlsFit>(solution => new GlsFit(spec, covariance, scale, solution, center));
     }
 }
