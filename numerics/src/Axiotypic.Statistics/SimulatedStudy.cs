@@ -8,6 +8,6 @@ namespace Axiotypic.Statistics;
 /// <param name="Data">What the analysis gets.</param>
 /// <param name="Truth">
 /// The true effect, with the units and the direction of the estimate. The analysis does not get it, but the report compares the
-/// results with it.
+/// results with it. Use NaN if there is no single true effect. The methods that compare results with it then throw.
 /// </param>
 public readonly record struct SimulatedStudy<TData>(TData Data, double Truth);

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics;
 
 /// <summary>The average of a value over simulated studies, with an interval for its random error.</summary>
@@ -10,7 +12,14 @@ namespace Axiotypic.Statistics;
 /// </remarks>
 public readonly record struct SimulatedMean
 {
-    internal SimulatedMean(ReadOnlySpan<double> values, int missing, double level)
+    /// <param name="values">
+    /// The value of each study, divided by two to the power of <paramref name="exponent"/>. A value can be too large for a
+    /// <see cref="double"/> even if the average is not.
+    /// </param>
+    /// <param name="exponent">The power of two to multiply the average by.</param>
+    /// <param name="missing">The number of studies without a value.</param>
+    /// <param name="level">The confidence level of the interval.</param>
+    internal SimulatedMean(ReadOnlySpan<double> values, int exponent, int missing, double level)
     {
         StudentTInference.ValidateLevel(level);
         (Missing, Studies, Level) = (missing, values.Length + missing, level);
@@ -20,10 +29,12 @@ public readonly record struct SimulatedMean
             return;
         }
 
-        Value = Stats.Mean(values);
+        Value = double.ScaleB(Stats.Mean(values), exponent);
         if (values.Length > 1)
         {
-            StandardError = Stats.StandardDeviation(values) / Math.Sqrt(values.Length);
+            // The standard deviation can be too large as well, so divide the variance by the number of studies first.
+            var divisor = (double)values.Length * (values.Length - 1);
+            StandardError = SampleVariance.Create(values, divisor).GetStandardDeviation(-exponent);
             (Lower, Upper) = StudentTInference.GetConfidenceInterval(level, Value, StandardError, values.Length - 1,
                 AlternativeHypothesis.TwoSided);
         }

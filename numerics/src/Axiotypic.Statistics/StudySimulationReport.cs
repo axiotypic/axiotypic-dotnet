@@ -105,23 +105,28 @@ public sealed class StudySimulationReport<TResult>
     /// <param name="level">The confidence level of the interval for the bias.</param>
     /// <returns>The bias, in the units of the estimate. It is NaN if any study has no result.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    /// <exception cref="InvalidOperationException">The true effect of a study is NaN or infinite.</exception>
     public SimulatedMean GetBias(Func<TResult, double> estimate, double level = 0.95)
     {
         ArgumentNullException.ThrowIfNull(estimate);
-        return Average((result, truth) => estimate(result) - truth, level);
+        CheckComparison(level);
+        return Average((result, truth) => (estimate(result), truth), level);
     }
 
     /// <summary>Calculates how often an interval contains the true effect.</summary>
     /// <remarks>
     /// About 95% of 95% confidence intervals should. A lower rate means that the analysis claims to know more than it does.
     /// </remarks>
-    /// <param name="interval">Gets the interval from a result. It contains its ends. If an end is NaN, it contains nothing.</param>
+    /// <param name="interval">Gets the interval from a result. It contains its ends. If an end is NaN, or the ends are in the wrong
+    /// order, it contains nothing.</param>
     /// <param name="level">The confidence level of the interval for the rate, and not that of the intervals of the studies.</param>
     /// <returns><inheritdoc cref="GetRate(Func{TResult, bool}, double)" path="/returns"/></returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    /// <exception cref="InvalidOperationException">The true effect of a study is NaN or infinite.</exception>
     public SimulatedRate GetCoverage(Func<TResult, (double Lower, double Upper)> interval, double level = 0.95)
     {
         ArgumentNullException.ThrowIfNull(interval);
+        CheckComparison(level);
         return GetRate((result, truth) =>
         {
             var (lower, upper) = interval(result);
@@ -132,15 +137,19 @@ public sealed class StudySimulationReport<TResult>
     /// <summary>Calculates the average width of an interval.</summary>
     /// <param name="interval">Gets the interval from a result.</param>
     /// <param name="level">The confidence level of the interval for the average, and not that of the intervals of the studies.</param>
-    /// <returns>The average width, in the units of the interval. It is NaN if any study has no result.</returns>
+    /// <returns>
+    /// The average width, in the units of the interval. It is NaN if any study has no result, or if the ends of any interval are
+    /// NaN or in the wrong order.
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public SimulatedMean GetMeanWidth(Func<TResult, (double Lower, double Upper)> interval, double level = 0.95)
     {
         ArgumentNullException.ThrowIfNull(interval);
+        StudentTInference.ValidateLevel(level);
         return Average((result, _) =>
         {
             var (lower, upper) = interval(result);
-            return upper - lower;
+            return upper < lower ? (double.NaN, double.NaN) : (upper, lower);
         }, level);
     }
 
@@ -163,11 +172,12 @@ public sealed class StudySimulationReport<TResult>
     /// The rate. It is NaN if no study claims an effect. It is NaN, with bounds, if any study failed or the run was canceled.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    /// <exception cref="InvalidOperationException">The true effect of a study is NaN or infinite.</exception>
     public SimulatedRate GetWrongSignRate(Func<TResult, double> estimate, Func<TResult, bool> claim, double level = 0.95)
     {
         ArgumentNullException.ThrowIfNull(estimate);
         ArgumentNullException.ThrowIfNull(claim);
-        StudentTInference.ValidateLevel(level);
+        CheckComparison(level);
         var (wrong, claims, missing) = (0, 0, 0);
         foreach (var outcome in _outcomes)
         {
@@ -208,15 +218,16 @@ public sealed class StudySimulationReport<TResult>
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The studies have different true effects. The ratio would then depend mostly on the studies with an effect near zero.
+    /// The true effect of a study is NaN or infinite, or the studies have different true effects. With different ones, the ratio
+    /// would depend mostly on the studies with an effect near zero.
     /// </exception>
     public SimulatedMean GetExaggeration(Func<TResult, double> estimate, Func<TResult, bool> claim, double level = 0.95)
     {
         ArgumentNullException.ThrowIfNull(estimate);
         ArgumentNullException.ThrowIfNull(claim);
-        StudentTInference.ValidateLevel(level);
+        CheckComparison(level);
         double? effect = null;
-        var ratios = new List<double>();
+        var sizes = new List<double>();
         foreach (var outcome in _outcomes)
         {
             if (outcome?.Truth is not { } truth)
@@ -233,11 +244,22 @@ public sealed class StudySimulationReport<TResult>
 
             if (truth != 0.0 && outcome.TryGetResult(out var result) && claim(result))
             {
-                ratios.Add(Math.Abs(estimate(result) / truth));
+                sizes.Add(Math.Abs(estimate(result)));
             }
         }
 
-        return new(CollectionsMarshal.AsSpan(ratios), Scheduled - Completed, level);
+        if (sizes.Count == 0)
+        {
+            return new([], 0, Scheduled - Completed, level);
+        }
+
+        // Bring the largest estimate and the effect near one, so that a ratio fits if the average does.
+        var largest = sizes.Max();
+        var sizeExponent = largest > 0.0 && double.IsFinite(largest) ? Math.ILogB(largest) : 0;
+        var effectExponent = Math.ILogB(effect!.Value);
+        var scaledEffect = Math.Abs(double.ScaleB(effect.Value, -effectExponent));
+        double[] ratios = [.. sizes.Select(size => double.ScaleB(size, -sizeExponent) / scaledEffect)];
+        return new(ratios, sizeExponent - effectExponent, Scheduled - Completed, level);
     }
 
     /// <summary>Gives the size, the counts and the type of the first failure, if there is one.</summary>
@@ -255,13 +277,35 @@ public sealed class StudySimulationReport<TResult>
             : text;
     }
 
-    private SimulatedMean Average(Func<TResult, double, double> value, double level)
+    /// <summary>Checks the level and the true effects. Call this before a function of the caller runs.</summary>
+    private void CheckComparison(double level)
     {
-        // As in Count, check this before the function of the caller runs.
         StudentTInference.ValidateLevel(level);
-        double[] values = [.. _outcomes.OfType<StudyOutcome<TResult>>().Where(outcome => outcome.Status == StudyStatus.Completed)
-            .Select(outcome => value(outcome.Result, outcome.Truth.GetValueOrDefault()))];
-        return new(values, Scheduled - Completed, level);
+        for (var i = 0; i < _outcomes.Length; i++)
+        {
+            if (_outcomes[i]?.Truth is { } truth && !double.IsFinite(truth))
+            {
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"The true effect of study {i} is {truth}, so its result cannot be compared with it."));
+            }
+        }
+    }
+
+    /// <summary>Averages a difference over the studies.</summary>
+    private SimulatedMean Average(Func<TResult, double, (double From, double Subtract)> difference, double level)
+    {
+        var values = new List<double>(Completed);
+        foreach (var outcome in _outcomes)
+        {
+            if (outcome is { Status: StudyStatus.Completed })
+            {
+                // Half of a difference always fits. The exponent of one doubles the average again.
+                var (from, subtract) = difference(outcome.Result, outcome.Truth.GetValueOrDefault());
+                values.Add((0.5 * from) - (0.5 * subtract));
+            }
+        }
+
+        return new(CollectionsMarshal.AsSpan(values), 1, Scheduled - Completed, level);
     }
 
     private SimulatedRate Count(Func<StudyOutcome<TResult>, bool> goal, double level)

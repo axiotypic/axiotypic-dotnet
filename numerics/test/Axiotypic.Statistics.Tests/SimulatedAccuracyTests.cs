@@ -94,6 +94,60 @@ public sealed class SimulatedAccuracyTests
     }
 
     [Fact]
+    public void AnAverageFitsEvenIfAStepOnTheWayDoesNot()
+    {
+        // The standard deviation of the errors is too large for a double. Their standard error is not.
+        var spread = Tabulate([-1.5e308, 1.5e308], truth: 0).GetBias(value => value, level: 0.25);
+        Assert.Equal(0.0, spread.Value);
+        Assert.Equal(1.0, spread.StandardError / 1.5e308, 1e-12);
+        Assert.Equal(Math.Sqrt(2) - 1, spread.Upper / 1.5e308, 1e-12);
+
+        // One error is 2e308, and so is one width. The other is zero.
+        AssertFits(1e308, 1e308, Tabulate([1e308, -1e308], truth: -1e308).GetBias(value => value, level: 0.25));
+        AssertFits(1e308, 1e308, Tabulate([1e308, 0], truth: 0).GetMeanWidth(value => (-value, value), level: 0.25));
+    }
+
+    [Theory]
+    [InlineData(1e-308, 2, 0.5, 1.25e308, 7.5e307)]
+    [InlineData(-4e-309, 0.9, -0.1, 1.25e308, 1e308)]
+    [InlineData(1e-310, 1e-310, 3e-310, 2, 1)]
+    [InlineData(1e308, 5e307, 1.5e308, 1, 0.5)]
+    public void AnExaggerationFitsEvenIfTheEffectIsAlmostZero(
+        double truth, double first, double second, double value, double standardError) =>
+        AssertFits(value, standardError, Tabulate([first, second], truth).GetExaggeration(result => result, _ => true, level: 0.25));
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void ResultsAreNotComparedWithAnUnknownEffect(double truth)
+    {
+        // Without a known effect, no sign is right or wrong and no interval can be checked.
+        foreach (var estimate in new[] { -1.0, 1.0 })
+        {
+            var report = Tabulate([estimate, estimate], truth);
+            Assert.Throws<InvalidOperationException>(() => report.GetBias(value => value));
+            Assert.Throws<InvalidOperationException>(() => report.GetCoverage(value => (value, value)));
+            Assert.Throws<InvalidOperationException>(() => report.GetWrongSignRate(value => value, _ => true));
+            Assert.Throws<InvalidOperationException>(() => report.GetExaggeration(value => value, _ => true));
+
+            // These do not need the effect.
+            Assert.Equal(1.0, report.GetRate(value => value.Equals(estimate)).Rate);
+            Assert.Equal(1.0, report.GetMeanWidth(value => (value, value + 1)).Value);
+        }
+    }
+
+    [Fact]
+    public void AnIntervalWithItsEndsInTheWrongOrderHasNoWidth()
+    {
+        // The second interval is from 1 to −1. A width of −2 would hide the 2 of the first one.
+        var report = Tabulate([1, -1], truth: 0);
+        Assert.Equal(double.NaN, report.GetMeanWidth(value => (-value, value)).Value);
+        Assert.Equal((1, 2, 0), Describe(report.GetCoverage(value => (-value, value))));
+        Assert.Equal(0.0, report.GetMeanWidth(value => (value, value)).Value);
+    }
+
+    [Fact]
     public void AnIntervalContainsItsEnds()
     {
         var report = Tabulate([1, 2, 3, 4, double.NaN], truth: 3);
@@ -252,7 +306,7 @@ public sealed class SimulatedAccuracyTests
         Assert.Throws<ArgumentNullException>("estimate", () => report.GetExaggeration(null!, _ => true));
         Assert.Throws<ArgumentNullException>("claim", () => report.GetExaggeration(value => value, null!));
 
-        // The level is checked even if there is nothing to average, and before any function of the caller runs.
+        // The level is checked before any function of the caller runs.
         foreach (var level in new[] { 0, 1, double.NaN })
         {
             Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetBias(double (_) => throw new FormatException(), level));
@@ -264,11 +318,6 @@ public sealed class SimulatedAccuracyTests
                 () => report.GetWrongSignRate(value => value, bool (_) => throw new FormatException(), level));
             Assert.Throws<ArgumentOutOfRangeException>("level",
                 () => report.GetExaggeration(value => value, bool (_) => throw new FormatException(), level));
-            Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetBias(value => value, level));
-            Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetMeanWidth(value => (0, value), level));
-            Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetCoverage(value => (0, value), level));
-            Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetWrongSignRate(value => value, _ => false, level));
-            Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetExaggeration(value => value, _ => false, level));
         }
     }
 
@@ -278,6 +327,16 @@ public sealed class SimulatedAccuracyTests
             (data, study, _) => study.Index < failFrom ? data[study.Index] : throw new FormatException(), cancellationToken: Token)[0];
 
     private static (int Met, int Studies, int Missing) Describe(SimulatedRate rate) => (rate.Met, rate.Studies, rate.Missing);
+
+    /// <summary>Checks an average of two studies at a level of 0.25, where the t quantile is the square root of 2, minus 1.</summary>
+    private static void AssertFits(double value, double standardError, SimulatedMean average)
+    {
+        var ends = standardError / value * (Math.Sqrt(2) - 1);
+        Assert.Equal(1.0, average.Value / value, 1e-12);
+        Assert.Equal(1.0, average.StandardError / standardError, 1e-12);
+        Assert.Equal(1.0 - ends, average.Lower / value, 1e-12);
+        Assert.Equal(1.0 + ends, average.Upper / value, 1e-12);
+    }
 
     private static void AssertEmpty(SimulatedRate rate, SimulatedMean average)
     {
