@@ -120,10 +120,6 @@ public sealed partial class Model
             throw new InvalidOperationException("Validation requires a scalar response per row.");
         }
 
-        return new ScoringTarget(name, observed.Kind, observed.Data, observed.Trials, null,
-            observed.UpperCounts, Identity: observed.Target)
-        {
-            DensityId = _densityId,
-        };
+        return ScoringTarget.For(observed) with { DensityId = _densityId };
     }
 }
