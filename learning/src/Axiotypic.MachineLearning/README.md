@@ -14,6 +14,7 @@ intercept themselves.
 | Predict a number from a table | [Fit a regression model](#fit-and-predict-in-c) |
 | Work with mostly zero entries | [Fit a sparse model](#fit-features-that-are-mostly-zero) |
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
+| Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
@@ -311,6 +312,52 @@ printfn $"{newPrices[0]:F3} {newPrices[1]:F3}" // 2.639 3.393
 To [scale the counts](#scale-sparse-columns), add `.Then(Transforms.ScaleSparse())` before the regressor.
 [Validate the plan on documents](#validate-a-plan-on-documents), and
 [save the model with its words](#save-a-model-for-documents).
+
+### Classify documents
+
+Suppose each document has label 1 or 0. Keep a word only if at least two training documents contain it. The four
+training documents below keep `blue` and `red`. The last two documents both contain `green`. If we counted all six
+documents before splitting, we would add a word that no training document contains.
+
+```csharp
+string[] notes = ["red red", "blue", "red", "blue", "green", "green"];
+double[] labels = [1, 0, 1, 0, 0, 1];
+var classifier = TextPipeline.Start(Transforms.CountWords(minDocuments: 2))
+    .Then(Classifiers.Logistic(1));
+var fit = classifier.Fit(notes[..4], labels.AsSpan(0, 4));
+var cases = fit.PredictLabels(["green", ""]);
+
+var split = Splits.FromAssignments([-1, -1, -1, -1, 0, 0]);
+var scores = new ValidationScores(ValidationScore.BrierScore) { KeepModels = true };
+var report = Validation.CrossValidate(classifier, scores, notes, labels, split);
+Console.WriteLine($"{report.Predictions[4]:F6}"); // 0.428100
+```
+
+```fsharp
+open System
+
+let notes = [ "red red"; "blue"; "red"; "blue"; "green"; "green" ]
+let labels = [| 1.; 0.; 1.; 0.; 0.; 1. |]
+let classifier = TextPipeline.Start(Transforms.CountWords(minDocuments = 2)).Then(Classifiers.Logistic 1.)
+let fit = classifier.Fit(notes |> List.take 4, ReadOnlySpan labels[0..3])
+let cases = fit.PredictLabels [ "green"; "" ]
+
+let split = Splits.FromAssignments [| -1; -1; -1; -1; 0; 0 |]
+let scores = ValidationScores(ValidationScore.BrierScore, KeepModels = true)
+let report = Validation.CrossValidate(classifier, scores, notes, labels, split)
+printfn $"{report.Predictions[4]:F6}" // 0.428100
+```
+
+Inspect `report.FoldModels[0].WordCounter.Words` to see which words the fold learned. Both copies of `green` and
+the empty document give zero counts in every column. The intercept alone sets their probability of label 1.
+`PredictProbabilities` returns that probability, `PredictLogOdds` returns its log odds and `PredictLabels` applies the
+classifier's decision rule. Here both decisions in `cases` are 0.
+
+To scale the counts, insert `.Then(Transforms.ScaleSparse())` before the classifier. Each fold learns its own scales.
+To keep each author's documents together, create `grouped` with `Splits.GroupKFold` and the author IDs. Call
+`Validation.CrossValidateRepeated` with `Splits.Repeat(grouped, 3)` as the split to draw three sets of folds. Each
+prediction records the repetition, split and original row. Use `WeightUse.ScoreOnly` to weight the scores. The word
+counter counts each training document once and rejects fitting weights.
 
 ## Fit and predict with other number types
 
@@ -1740,7 +1787,7 @@ The rest is the same as for a dense pipeline. The errors, limits and advice on f
 
 ### Save a model for documents
 
-A fitted text pipeline saves its words with the model, so the loaded model takes documents. This continues the
+A fitted text regression pipeline saves its words with the model, so the loaded model takes documents. This continues the
 [example with six documents](#fit-a-model-to-documents).
 
 ```csharp

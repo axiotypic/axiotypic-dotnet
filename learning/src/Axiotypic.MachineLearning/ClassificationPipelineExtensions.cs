@@ -33,4 +33,17 @@ public static class ClassificationPipelineExtensions
         ArgumentNullException.ThrowIfNull(classifier);
         return new SparseClassificationPipeline<TModel>(pipeline.Scaler, classifier);
     }
+
+    /// <summary>Fits a binary classifier to word counts after any scaling.</summary>
+    /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
+    /// <param name="pipeline">The word counter and optional column scaler to fit on each training set.</param>
+    /// <param name="classifier">The classifier that defines the positive label and decision threshold.</param>
+    /// <exception cref="ArgumentNullException">The pipeline or classifier is null.</exception>
+    public static TextClassificationPipeline<TModel> Then<TModel>(this TextPipeline pipeline,
+        ISparseBinaryClassifier<TModel> classifier) where TModel : ISparseBinaryClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(classifier);
+        return new TextClassificationPipeline<TModel>(pipeline, classifier);
+    }
 }

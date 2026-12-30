@@ -1,11 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Starts a regression pipeline for documents, with a list of words learned on each training partition.
+/// <summary>Starts a pipeline for regression or classification that learns a vocabulary from each training set.
 /// </summary>
 public sealed class TextPipeline
 {
@@ -44,7 +45,7 @@ public sealed class TextPipeline
         where TModel : ISparseRegressionModel
     {
         ArgumentNullException.ThrowIfNull(regressor);
-        return new TextRegressionPipeline<TModel>(_wordCounter, _scaler, regressor);
+        return new TextRegressionPipeline<TModel>(this, regressor);
     }
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
@@ -64,4 +65,33 @@ public sealed class TextPipeline
     public static FittedTextPipeline<TModel> Load<TModel>(Stream source, SavedFileLimits? limits = null)
         where TModel : ISparseRegressionModel =>
         SparsePipelineFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    internal (FittedWordCounter Words, FittedSparseScaler? Scaler, SparseMatrix<double> Features) FitFeatures(
+        IReadOnlyList<string> documents, CancellationToken cancellationToken)
+    {
+        var (words, features) = _wordCounter.FitAndCount(documents, cancellationToken);
+        var scaler = _scaler?.FitValidated(features);
+        if (scaler is not null)
+        {
+            features = scaler.TransformValidated(features);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return (words, scaler, features);
+    }
+
+    internal static void CheckTraining(int documents, ReadOnlySpan<double> targets)
+    {
+        if (documents == 0)
+        {
+            throw new ArgumentException("Training requires at least one document.", nameof(documents));
+        }
+
+        if (documents != targets.Length)
+        {
+            throw new ArgumentException("Supply one target per document.", nameof(targets));
+        }
+
+        DenseData.CheckTargets(targets);
+    }
 }
