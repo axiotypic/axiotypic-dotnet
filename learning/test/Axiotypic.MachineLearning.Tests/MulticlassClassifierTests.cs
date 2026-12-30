@@ -242,6 +242,16 @@ public sealed class MulticlassClassifierTests
     }
 
     [Fact]
+    public void FeaturesAreCheckedBeforeMemoryIsAllocated()
+    {
+        // One value stands for every row, which is more rows than an array of labels can hold.
+        var model = new DistanceModel(new ClassLabels("A", "B"), [0, 1]);
+        var features = Tensor.Create([double.PositiveInfinity], [int.MaxValue, 1], [0, 0]);
+        Assert.Throws<ArgumentException>("features", () => model.PredictLabels(features));
+        Assert.Throws<ArgumentException>("features", () => model.PredictProbabilities(features));
+    }
+
+    [Fact]
     public void APredictionThatIsNotANumberIsAnError()
     {
         var model = new DistanceClassifier(new("A", "B", "C")).Fit(s_x, s_labels, cancellationToken: Token);

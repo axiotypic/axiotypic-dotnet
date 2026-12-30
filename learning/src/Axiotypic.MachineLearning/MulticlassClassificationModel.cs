@@ -72,21 +72,26 @@ public abstract class MulticlassClassificationModel : IMulticlassClassificationM
     {
         ArgumentNullException.ThrowIfNull(features);
         var view = features.AsReadOnlyTensorSpan();
-        var labels = new string[DenseData.CheckWidth(view, FeatureCount)];
+        var count = DenseData.CheckWidth(view, FeatureCount);
         DenseData.CheckFeatures(view, acceptsMissingFeatures: AcceptsMissingFeatures);
+        var labels = new string[count];
 
         // The probabilities of all rows can need far more memory than the features and the labels, or not fit in an array.
-        var batch = Math.Min(labels.Length, Math.Max(1, MaxBatchValues / Classes.Count));
+        var batch = Math.Min(count, Math.Max(1, MaxBatchValues / Classes.Count));
         var buffer = new double[batch * Classes.Count];
-        for (var start = 0; start < labels.Length; start += batch)
+        var start = 0;
+        while (start < count)
         {
-            var rows = Math.Min(batch, labels.Length - start);
+            var rows = Math.Min(batch, count - start);
             PredictChecked(view.Slice(start..(start + rows), ..), buffer.AsSpan(0, rows * Classes.Count));
             for (var row = 0; row < rows; row++)
             {
                 var probabilities = buffer.AsSpan(row * Classes.Count, Classes.Count);
                 labels[start + row] = Classes.Labels[ClassLabels.Decide(probabilities)];
             }
+
+            // Adding a whole batch after the last rows could overflow.
+            start += rows;
         }
 
         return labels;
