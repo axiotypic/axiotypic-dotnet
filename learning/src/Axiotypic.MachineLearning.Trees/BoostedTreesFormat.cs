@@ -38,7 +38,7 @@ internal static class BoostedTreesFormat
 
         if (model.CategorySets.Length > 0)
         {
-            var keysLeft = GetKeysLeft(model);
+            var keysLeft = GetKeysLeft(model, limits.MaxFileBytes - arrays.Sum(array => array.ByteLength));
             arrays.Add(SavedArray.Create<bool>("keysLeft", keysLeft, keysLeft.Length));
         }
 
@@ -110,7 +110,9 @@ internal static class BoostedTreesFormat
         }
 
         CheckTrees(content, roots, nodes, features);
-        return Create(roots, nodes, ReadSets(file, nodes, encoder));
+
+        // CheckObject has refused the fields of categories in version 1.
+        return Create(roots, nodes, hasCategories ? ReadSets(file, nodes, encoder) : []);
 
         BoostedTreesRegressionModel Create(int[] roots, BoostedNode[] nodes, CategoryBins[] sets)
         {
@@ -222,14 +224,20 @@ internal static class BoostedTreesFormat
         });
     }
 
-    // One value for each kept key of the column of each split on categories, in the order of the nodes.
-    private static bool[] GetKeysLeft(BoostedTreesRegressionModel model)
+    // One value for each kept key of the column of each split on categories, in the order of the nodes. Each takes a byte, so
+    // this checks the bytes that the file has left before it makes the array. SavedFile.Write checks the exact length.
+    private static bool[] GetKeysLeft(BoostedTreesRegressionModel model, long bytesLeft)
     {
         var counts = CountKept(model.FeatureCount, model.Categories);
         var total = 0L;
         foreach (var node in model.Nodes)
         {
             total += node.Set > 0 ? counts[node.Column] : 0;
+        }
+
+        if (total > bytesLeft)
+        {
+            throw SavedFileError.Save(SavedFileError.LimitExceeded, "The file is too long.");
         }
 
         if (total > Array.MaxLength)

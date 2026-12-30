@@ -313,6 +313,68 @@ public sealed class SavedCategorySplitTests
     }
 
     [Fact]
+    public void AFileOverTheLimitNeedsNoArrayOfKeys()
+    {
+        // Each tree has one split on 254 kept keys, so the array of keys would take 1,040,384 bytes.
+        const int Trees = 4096;
+        var content = JsonNode.Parse(Pool([.. Enumerable.Range(0, 254)]))!;
+        content["nodes"] = 3 * Trees;
+        content["trees"] = Trees;
+        var model = Load("derived", content.ToJsonString(),
+        [
+            Vector("gains", 1.0), Vector("roots", [.. Enumerable.Range(0, Trees).Select(tree => 3 * tree)]),
+            Vector("numbers", Repeat(0.0, 1, 2)),
+            Vector("children", [.. Enumerable.Range(0, 3 * Trees).Select(node => node % 3 == 0 ? node + 1 : 0)]),
+            Vector("columns", new int[3 * Trees]), Vector("missingLeft", new bool[3 * Trees]),
+            Vector("keysLeft", [.. Enumerable.Range(0, 254 * Trees).Select(i => i % 254 == 0)]),
+        ]);
+        var limits = new SavedFileLimits { MaxFileBytes = 16 << 10 };
+        using var output = new MemoryStream();
+        var before = AllocationCounter.Start();
+        var error = Record.Exception(() => model.Save(output, limits));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 1, 1_000_000);
+        Assert.StartsWith("LimitExceeded. ", Assert.IsType<NotSupportedException>(error).Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
+
+        static double[] Repeat(params double[] values) => [.. Enumerable.Repeat(values, Trees).SelectMany(value => value)];
+    }
+
+    [Fact]
+    public void AModelOfNumbersNeedsNoListOfItsColumns()
+    {
+        // A count for each feature would take 4 more bytes for each.
+        const int Features = 100_000;
+        const string Tree = """
+            {
+                "format": "axiotypic.boosted-trees", "version": 1, "features": 100000, "nodes": 3, "trees": 1, "start": 0,
+                "gains": { "array": "gains" }, "roots": { "array": "roots" }, "numbers": { "array": "numbers" },
+                "children": { "array": "children" }, "columns": { "array": "columns" },
+                "missingLeft": { "array": "missingLeft" }
+            }
+            """;
+        const string None = """
+            {
+                "format": "axiotypic.boosted-trees", "version": 1, "features": 100000, "nodes": 0, "trees": 0, "start": 0,
+                "gains": { "array": "gains" }
+            }
+            """;
+        var gains = Vector("gains", new double[Features]);
+        var tree = Wrap("derived", Tree, [gains, Vector("roots", 0), Vector("numbers", 0.0, 1, 2), Vector("children", 1, 0, 0),
+            Vector("columns", 0, 0, 0), Vector("missingLeft", false, false, false)]);
+        var none = Wrap("none", None, [gains]);
+        Load(tree);
+        Load(none);
+        Assert.InRange(Measure(tree) - Measure(none), 0, 100_000);
+
+        static long Measure(byte[] bytes)
+        {
+            var before = AllocationCounter.Start();
+            Load(bytes);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void AShortListWithALargeKeyNeedsLittleMemory()
     {
         // A table up to the key would need 64 KiB for each column, or 65 MB for all of them.
