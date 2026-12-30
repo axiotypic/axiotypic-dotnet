@@ -251,6 +251,9 @@ Save `fit` directly if you only need draws and sampling information. Keep the mo
 To reproduce simulations, use the same model, settings, seeds, library version and platform. Group names and log
 likelihoods can reveal data. See [what a file holds][saved] before sharing a file.
 
+For a regression, `model.Compile().ToPredictor(fit, "name")` makes a [small file for predictions][small-file]. A program
+that loads it does not need this package, the model or the data.
+
 ## Compile Gaussian regression
 
 Suppose y is normal with standard deviation 1 and mean intercept + slope × x + offset. Each offset is known.
@@ -608,6 +611,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [predictions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md
 [updates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
 [saved]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md
+[small-file]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md#make-a-small-file-for-predictions
 [comparison]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md
 [held-out]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md
 [plans]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md

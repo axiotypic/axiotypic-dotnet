@@ -239,8 +239,8 @@ does not predict for them yet.
 block, the spread of its groups. The file above has 4,000 draws of 2 + 3 + 1 numbers, or 97 kB. Before it returns,
 `ToPredictor` predicts up to 1,000 training rows with the model and with the predictor. For each row it takes the
 posterior standard deviation of the linear predictor, and throws `InvalidOperationException` if any draw differs by more
-than a thousandth of that. This can happen if a predictor has a large average and a small spread, such as a year. Center
-it, or use 8 bytes for each number:
+than a thousandth of that. This can happen if a column of numbers has a large average and a small spread, such as a
+year. Center the column, or use 8 bytes for each number:
 
 ```csharp
 var precise = model.Compile().ToPredictor(fit, "passed", new PredictorOptions { UseDoublePrecision = true });
@@ -250,9 +250,11 @@ var precise = model.Compile().ToPredictor(fit, "passed", new PredictorOptions { 
 let precise = model.Compile().ToPredictor(fit, "passed", PredictorOptions(UseDoublePrecision = true))
 ```
 
-**After a reload.** Declare the same model again, compile it and pass it the reloaded draws. The
-[limits of that check](#save-and-reload-draws) apply here too, so `predictor.PosteriorChecks.IsModelProved` is then false.
-`PosteriorChecks` also has the divergences of the fit, and R-hat and the effective sample sizes of the exported numbers.
+**After a reload.** Declare the same model again, compile it and pass it the reloaded draws. The library checks what it
+[can check about them](#save-and-reload-draws), which leaves out the priors and the data. The file therefore records
+that nothing proved the model to be the fitted one, and `predictor.PosteriorChecks.IsModelProved` is false.
+`PosteriorChecks` also has the divergences of the fit, and R-hat and the effective sample sizes of the numbers in the
+file.
 
 **Privacy.** The file has no training rows, but it is not anonymous. The keys of the groups stay in it, and they can be
 names. The effect of a group with one row describes that row. If the names must stay private, use codes in the model.
