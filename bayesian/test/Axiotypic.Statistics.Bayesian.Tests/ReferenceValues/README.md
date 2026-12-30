@@ -18,6 +18,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `group_average.py` | `group_average.json` | [Averages over a group effect](#averages-over-a-group-effect), by numerical integration at 25 digits. [`GroupAverageTests`](../GroupAverageTests.cs) reads them. |
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
 | `normal_probability.py` | `normal_probability.json` | [Normal probabilities](#normal-probabilities) in both tails at 700 digits, and the posterior of a signal detection model by numerical integration. [`NormalProbabilityTests`](../NormalProbabilityTests.cs) reads them. |
+| `ordered_logistic.py` | `ordered_logistic.json` | [Ordered answers](#ordered-answers): probabilities and slopes at 100 digits, a posterior by numerical integration, and an example with the answers no and yes. [`OrderedLogisticTests`](../OrderedLogisticTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
@@ -183,6 +184,7 @@ uv run --locked --group arviz precision.py
 uv run --locked group_average.py
 uv run --locked log_sum_exp.py
 uv run --locked normal_probability.py
+uv run --locked ordered_logistic.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked probability_priors.py
@@ -483,6 +485,48 @@ The script adds up the density on a grid of equally spaced points at 25 digits. 
 spacing or a wider grid moves a result by more than 1e-14, or if SciPy's `dblquad` differs by more than 1e-7. All these
 limits are relative. The posterior means are 1.46667 for `d` and 0.48270 for `b`, and the logarithm of the evidence is
 -8.69349.
+
+## Ordered answers
+
+`ordered_logistic.py` computes the probability of the lowest, of the highest and of a middle answer. It subtracts two
+values of the logistic function in mpmath at 100 digits. The smallest probability is near 4e-30, so at least 40 digits
+are left after the subtraction. The library multiplies three factors instead, so the two share no formula. Each
+threshold minus the predictor runs from -40 to 40. The two thresholds of a middle answer are between 1e-12 and 800
+apart, and 1e-6 is one of the distances. The script stops if a numerical derivative disagrees with a slope, or if SciPy
+disagrees with a probability. It skips SciPy where the thresholds are less than 0.1 apart, because the subtraction then
+loses digits.
+
+The tolerance is `64 × ε` times the size of the expected result, with no absolute floor. Where an exact slope is zero,
+the result must be zero. A `double` near 40 can be wrong by half of its spacing, which is `16 × ε`. The exponential
+turns that into a relative error of the same size, and a middle answer has two such factors. The rest is room for other
+roundings.
+
+The second part, `model`, has the log density of one middle answer in a model with the priors `first ~ Normal(0, 1)` and
+`gap ~ HalfNormal(1)`, and its slopes for the predictor, the first threshold and the logarithm of the gap. The smallest
+gap is near 1e-16. Moving the first threshold moves both thresholds. If the gap is small, the slopes for these two are
+large and opposite, so a program that adds them loses digits. The slopes are numerical derivatives at 100 digits. The
+script stops if the slope for the first threshold is not minus the slope for the predictor, apart from the slope of the
+prior. Each slope is a sum of terms that are at most about 1, so the tolerance here is `64 × ε` times the result or 1,
+whichever is larger.
+
+The third part, `posterior`, is a model of ten invented answers, of which the last five have x = 1:
+
+```text
+change ~ Normal(0, 1)
+first  ~ Normal(-1, 1.5)
+gap    ~ HalfNormal(2)
+P(answer <= never)     = Logistic(first - change x)
+P(answer <= sometimes) = Logistic(first + gap - change x)
+```
+
+The script adds up the density on a grid of equally spaced points, with the logarithm of the gap as the third variable.
+It stops if a finer or a wider grid moves a result by more than 1e-11, or if SciPy's `cubature` over the gap itself
+differs by more than 1e-8. All these limits are relative.
+
+The fourth part, `yesOrNo`, has ten answers, no or yes, at x from 0 to 9. It holds the threshold and the slope with the
+largest likelihood, and the probability of yes at each x. No prior takes part, so any program that fits a logistic
+regression or a cumulative logit model by maximum likelihood should give the same probabilities. A logistic regression
+reports the intercept, which is minus the threshold.
 
 ## Pareto smoothing
 

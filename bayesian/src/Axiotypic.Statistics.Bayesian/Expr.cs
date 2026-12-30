@@ -19,6 +19,7 @@ internal enum Operation
     MultivariateNormal,
     GammaLog, GammaData, InverseGammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
     NormalPrior, NormalData,
+    Thresholds, OrderedLogistic,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>

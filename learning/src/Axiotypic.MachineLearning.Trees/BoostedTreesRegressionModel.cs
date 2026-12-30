@@ -54,7 +54,7 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     /// <remarks>The file reports <see cref="SavedTrainingData.Derived"/> when it includes trees. Numeric
     /// cuts and leaf values can reveal details of small training samples. With zero trees the file reports
     /// <see cref="SavedTrainingData.None"/> but still stores the starting prediction, which can itself
-    /// equal a training target.</remarks>
+    /// equal a training target. In both cases it lists the codes in <see cref="Categories"/>.</remarks>
     public SavedTrainingData TrainingData => Nodes.Length > 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
 
     /// <summary>Gets the training codes for each marked column in increasing column order.
@@ -91,13 +91,14 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     /// column contains a value other than NaN or an integer from zero to <see cref="int.MaxValue"/>.</exception>
     public NewCategoryCounts CountNewCategories(Tensor<double> features) => _ensemble.CountNewCategories(features);
 
-    /// <summary>Writes a numeric boosted regression model for prediction and leaves the stream open.</summary>
+    /// <summary>Writes a boosted regression model for prediction and leaves the stream open.</summary>
     /// <param name="destination">A writable stream positioned where the model should start.</param>
     /// <param name="limits">File limits to enforce, or null for the defaults.</param>
     /// <remarks>The file omits <see cref="EarlyStopping"/>. Keep the feature order and units for prediction.
+    /// The file has the codes in <see cref="Categories"/> but no names for them, so keep those separately.
     /// Check <see cref="TrainingData"/> before sharing. A limit violation leaves the destination untouched.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
-    /// <exception cref="NotSupportedException">The file exceeds a limit or the model has a marked categorical column.</exception>
+    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BoostedTreesFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 

@@ -55,6 +55,9 @@ public sealed partial class CompiledModel
                 case Operation.LogSumExp:
                     output[0] = LogSumKernels.LogSumExp(x);
                     return;
+                case Operation.Thresholds:
+                    OrderedLogisticKernels.Thresholds(x, y, output);
+                    return;
                 default:
                     ForwardRows(Node, 0, x, y, output);
                     break;
@@ -267,6 +270,11 @@ public sealed partial class CompiledModel
                     PoissonRangeKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), x, y, output);
                     return;
+                case Operation.OrderedLogistic:
+                    OrderedLogisticKernels.LogProbability(x, y, node.Indices.AsSpan(first, output.Length),
+                        node.Indices.AsSpan(node.Length + first, output.Length),
+                        node.Indices.AsSpan((2 * node.Length) + first, output.Length), output);
+                    return;
                 case Operation.Poisson when node.Right is not null:
                     PoissonKernels.LogProbabilityOfLog(Rows(node, 0, first, output.Length),
                         Rows(node, 1, first, output.Length), x, y, output);
@@ -349,6 +357,9 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogSumExp:
                     LogSumKernels.AccumulateLogSumExpDerivative(dx, upstream[0], x);
+                    return;
+                case Operation.Thresholds:
+                    OrderedLogisticKernels.AccumulateThresholdDerivatives(upstream, width, LeftActive ? dx : default, dy);
                     return;
                 default:
                     ReverseRows(Node, 0, upstream, values.Slice(Start, Node.Length), x, y, LeftActive ? dx : default, dy);
@@ -487,6 +498,11 @@ public sealed partial class CompiledModel
                 case Operation.PoissonRange:
                     PoissonRangeKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length),
                         Rows(node, 2, first, upstream.Length), x, output, node.Right is not null, node.Right is null ? dx : dy);
+                    return;
+                case Operation.OrderedLogistic:
+                    OrderedLogisticKernels.AccumulateDerivatives(upstream, x, y, node.Indices.AsSpan(first, upstream.Length),
+                        node.Indices.AsSpan(node.Length + first, upstream.Length),
+                        node.Indices.AsSpan((2 * node.Length) + first, upstream.Length), dx, dy);
                     return;
                 case Operation.Poisson when node.Right is not null:
                     // The rate is the exponential of the right operand, so both depend on the same parameters.

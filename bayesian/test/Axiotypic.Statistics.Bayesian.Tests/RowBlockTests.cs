@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Modeling;
@@ -54,6 +55,26 @@ public sealed class RowBlockTests
         {
             var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("group", 29));
             return [Sum(LogLogistic(Gather(effect, groups) * data))];
+        });
+    }
+
+    // The second case has as many thresholds as rows, which must not look like one threshold for each row.
+    [Theory]
+    [InlineData(20_000, 40)]
+    [InlineData(6000, 2000)]
+    public void OrderedAnswersMatchTheWholeGraph(int rows, int count)
+    {
+        var random = new Philox(1448);
+        string[] labels = ["never", "sometimes", "often", "always"];
+        var questions = GroupIndex.Create(Series.Create(Indices(random, rows, count), name: "question"),
+            levels: [.. Enumerable.Range(0, count)]);
+        var answers = new OrderedAnswers(labels, [.. Indices(random, rows, 4).Select(i => labels[i])]);
+        var x = Expr.Constant(Uniform(random, rows));
+        Compare(random, rows, model =>
+        {
+            var slope = model.Parameter("slope", new Normal(0, 1));
+            var cut = model.Thresholds("cut", labels, new Normal(0, 1), new HalfNormal(1), questions);
+            return [Sum(new OrderedLogistic(slope * x, cut[questions]).LogProbabilities(answers))];
         });
     }
 
