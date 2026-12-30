@@ -18,7 +18,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <para>
 /// A declaration builds a calculation. For example, <see cref="Parameter(string, RealDistribution, Dimension?)"/>
 /// returns an <see cref="Expr"/> that stands for the unknown value. Read its draws by name from the resulting
-/// <see cref="Posterior"/>. Use <see cref="Deterministic"/> to save a calculation on the same draws.
+/// <see cref="Posterior"/>. Use <see cref="Deterministic"/> to save a calculation on the same draws, or
+/// <see cref="Calculate"/> to add one after the fit.
 /// </para>
 /// </remarks>
 /// <example>
@@ -249,6 +250,19 @@ public sealed partial class Model
         ArgumentNullException.ThrowIfNull(distribution);
         distribution.ValidateCounts(counts, _owner, nameof(distribution));
         AddSuccesses(name, distribution, counts);
+    }
+
+    /// <summary>Adds one joint multinomial log probability per row, including all constants.</summary>
+    /// <remarks>Counts follow the order of the probabilities. A row without trials contributes zero.</remarks>
+    /// <exception cref="ArgumentNullException">The distribution or counts are null.</exception>
+    /// <exception cref="ArgumentException">The name is blank or in use, or the probabilities do not fit the model or counts.</exception>
+    public void Observe(string name, Multinomial distribution, MultinomialResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        var terms = distribution.LogProbabilities(counts, _owner, nameof(distribution));
+        var trials = counts.Trials.ToArray();
+        MultinomialOutcome(name, distribution, trials);
+        AddProbabilities(name, nameof(Multinomial), terms, counts.Counts, trials);
     }
 
     /// <summary>Adds one log probability per row of category counts, including all constants.</summary>
@@ -504,32 +518,10 @@ public sealed partial class Model
     /// </exception>
     public Expr Deterministic(string name, Expr value, Dimension? dimension = null)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        if (value.Owner is not null && value.Owner != _owner)
-        {
-            throw new ArgumentException("Use an expression from this model.", nameof(value));
-        }
-
-        if (dimension is not null && dimension.Length != value.Length)
-        {
-            throw new ArgumentException("The output must have as many elements as its dimension.", nameof(dimension));
-        }
-
-        if (dimension?.Groups is { } groups && (value.GroupDimension is null || !groups.SharesLevels(value.GroupDimension.Groups!)))
-        {
-            throw new ArgumentException("The output belongs to a different group dimension.", nameof(dimension));
-        }
-
-        if (dimension?.ElementNames is not null && new ElementOrders(value).Reorders(dimension))
-        {
-            throw new ArgumentException("A parameter or a calculation in the expression has the same element names in another order. " +
-                "Use the same order, or change the order of the values with Functions.Gather.", nameof(dimension));
-        }
-
+        var record = CheckCalculation(_owner, value, dimension);
         var names = dimension?.ElementNames is null ? null : dimension;
-        dimension = Dimension.ForRecord(dimension ?? value.GroupDimension, value.Dimension);
         Reserve(name);
-        _outputs.Add(new NamedOutput(name, value, dimension));
+        _outputs.Add(new NamedOutput(name, value, record));
         return names is null ? value : value.WithNames(names);
     }
 
@@ -584,17 +576,19 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
             DeclaredPriors = [.. _priors],
+            Owner = _owner,
         };
     }
 
     private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
         Support[]? columnSupports = null)
     {
-        var length = dimension?.Length ?? 1;
+        var length = support.Transform == ParameterTransform.StickBreaking ? dimension!.Length - 1 : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
-        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
+        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count,
+            dimension: length == dimension?.Length ? dimension : null);
         _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema)
         {
             Bounds = support.Bounds,

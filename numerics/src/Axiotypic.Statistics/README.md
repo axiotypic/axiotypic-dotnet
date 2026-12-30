@@ -1145,6 +1145,7 @@ number before you see the data.
 | `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
 | `GammaDistribution` | A positive amount that is less likely to be far above its median, such as a waiting time | `shape` and `rate`. The mean is the shape over the rate |
 | `ExponentialDistribution` | The wait for the next event when events occur independently at a constant average rate | `rate`, which is one over the mean |
+| `WeibullDistribution` | A lifetime when the failure rate can rise or fall with age | `shape` and `scale`, both positive and finite |
 | `BetaDistribution` | A share or a probability, between 0 and 1 | `alpha` and `beta`. The mean is `alpha` over their sum |
 | `HalfNormalDistribution` | A spread or another size that is zero or more | `scale`. The size is below about twice the scale in 95% of cases |
 | `HalfStudentTDistribution` | The same, if large sizes are more likely. With one degree of freedom it is the half-Cauchy distribution | `degreesOfFreedom` and `scale` |
@@ -1176,6 +1177,26 @@ let expected = cost.Mean                    // 110, which is above the most like
 let overBudget = cost.UpperProbability 120. // 0.257
 let ninetieth = cost.Quantile 0.9           // 131.3
 let costs = cost.Sample(10_000, Philox(seed = 42))
+```
+
+For a Weibull lifetime with shape k and scale s, the probability of surviving past time x is `exp(-(x/s)^k)` for x ≥ 0.
+The failure rate falls with age for k below 1 and rises for k above 1. At k = 1 the lifetime is exponential with rate
+1/s. The density at zero is infinite, 1/s or zero for k below, equal to or above 1, respectively. In SciPy use
+[`stats.weibull_min(c=k, loc=0, scale=s)`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.weibull_min.html).
+
+For example, suppose a part wears out faster as it ages. With a shape of 2 and a scale of 10 years, about 78% of the
+parts last more than five years.
+
+```csharp
+var lifetime = new WeibullDistribution(shape: 2, scale: 10);
+var pastFiveYears = lifetime.UpperProbability(5); // 0.779
+var medianYears = lifetime.Quantile(0.5);        // 8.33
+```
+
+```fsharp
+let lifetime = WeibullDistribution(shape = 2., scale = 10.)
+let pastFiveYears = lifetime.UpperProbability 5. // 0.779
+let medianYears = lifetime.Quantile 0.5          // 8.33
 ```
 
 You can look at a prior before you use it in a model. Here `Beta(2, 8)` is the prior for the rate of an event:
@@ -1252,9 +1273,9 @@ let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
 #### Accuracy
 
 The table gives the largest relative error found in `Density`, `CumulativeProbability` and `UpperProbability`, rounded
-up. The largest found in a mean, variance or standard deviation is 2e-15, apart from the noncentral t distribution. The
-errors are measured against exact values and are not guarantees. `ProbabilityBetween` can lose more digits when its ends
-are close together.
+up. For the distributions in the table, the largest found in a mean, variance or standard deviation is 2e-15, apart from
+the noncentral t distribution. The errors are measured against exact values and are not guarantees. `ProbabilityBetween`
+can lose more digits when its ends are close together.
 
 | Distribution | Probabilities from 1e-8 | Down to 1e-300 |
 | --- | ---: | ---: |
