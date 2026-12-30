@@ -131,6 +131,75 @@ public sealed class SparseLeastSquaresTests
     }
 
     [Theory]
+    [InlineData(600)]
+    [InlineData(1023)]
+    public void AResponseInTheSmallColumnIsNotMistakenForAnOrthogonalResponse(int exponent)
+    {
+        var design = SparseMatrix.FromCompressedRows<double>(2, 2, [0, 1, 2], [0, 1], [Math.ScaleB(1, exponent), 1]);
+        var fit = SparseLeastSquares.Solve(design, [0, 1], 0, 0, 1, Token);
+
+        Assert.Equal(SparseLeastSquaresStatus.ResidualTolerance, fit.Status);
+        Assert.Equal(1, fit.Iterations);
+        Assert.Equal([0.0, 1], fit.Coefficients);
+        Assert.Equal(0, fit.ResidualNorm);
+    }
+
+    [Fact]
+    public void ASubnormalColumnSurvivesTheInitialProductWithASmallResponse()
+    {
+        // Before normalizing the response, its largest entry is still only 2^-51 after scaling by 2^1023.
+        var design = SparseMatrix.FromCompressedRows<double>(2, 2, [0, 1, 2], [0, 1],
+            [Math.ScaleB(1, -512), double.Epsilon]);
+        var fit = SparseLeastSquares.Solve(design, [0, double.Epsilon], 0, 0, 1, Token);
+
+        Assert.Equal(SparseLeastSquaresStatus.ResidualTolerance, fit.Status);
+        Assert.Equal([0.0, 1], fit.Coefficients);
+    }
+
+    [Fact]
+    public void AnExactlyOrthogonalResponseSurvivesNormalization()
+    {
+        // The response sums to zero before dividing by its irrational length.
+        var design = SparseMatrix.FromCompressedRows<double>(3, 1, [0, 1, 2, 3], [0, 0, 0],
+            [double.Epsilon, double.Epsilon, double.Epsilon]);
+        var fit = SparseLeastSquares.Solve(design, [4, 16, -20], cancellationToken: Token);
+
+        Assert.Equal(SparseLeastSquaresStatus.NormalResidualTolerance, fit.Status);
+        Assert.Equal(0, fit.Iterations);
+        Assert.Equal(0, fit.Coefficients[0]);
+        Assert.Equal(Math.Sqrt(672), fit.ResidualNorm, 1e-14);
+        Assert.Equal(0, fit.NormalResidualNorm);
+    }
+
+    [Fact]
+    public void AFiniteCoefficientSurvivesScalingOfTheWorkingVectors()
+    {
+        var design = SparseMatrix.FromCompressedRows<double>(2, 2, [0, 1, 2], [0, 1],
+            [Math.ScaleB(1, -512), Math.ScaleB(1, -1024)]);
+        var fit = SparseLeastSquares.Solve(design, [0, Math.ScaleB(1, -1022)], 0, 0, 1, Token);
+
+        Assert.Equal(SparseLeastSquaresStatus.ResidualTolerance, fit.Status);
+        Assert.Equal(1, fit.Iterations);
+        Assert.Equal([0.0, 4], fit.Coefficients);
+        Assert.Equal(0, fit.ResidualNorm);
+    }
+
+    [Fact]
+    public void NormalResidualNormSurvivesUnderflowOfTheScaledProduct()
+    {
+        var small = Math.ScaleB(1, -100);
+        var design = SparseMatrix.FromCompressedRows<double>(2, 2, [0, 1, 3], [0, 0, 1],
+            [Math.ScaleB(1, 500), small, small]);
+        var fit = SparseLeastSquares.Solve(design, [Math.ScaleB(1, 700), 0], 0, 0, 1, Token);
+
+        // The first step fits the first column alone. The residual has length 2^100 to rounding,
+        // and its dot product with the second column has magnitude 2^-100 times that length.
+        Assert.Equal(SparseLeastSquaresStatus.IterationLimit, fit.Status);
+        Assert.Equal(Math.ScaleB(1, 100), fit.ResidualNorm);
+        Assert.Equal(1, fit.NormalResidualNorm);
+    }
+
+    [Theory]
     [InlineData(600, 400)]
     [InlineData(-600, -400)]
     [InlineData(-1074, -1074)]

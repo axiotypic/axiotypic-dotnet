@@ -55,11 +55,14 @@ public static class SparseLeastSquares
         // Scale the products, so no second copy of the matrix is needed.
         var designExponent = Exponent(design.Values, nameof(design));
         var responseExponent = Exponent(response, nameof(response));
-        var scale = Math.ScaleB(1, -designExponent);
-        // MultiplyVector scales after summing. For extreme entries, also shift all working vectors by half the
-        // exponent range so that even the unscaled dot products have room to accumulate.
-        var vectorExponent = -(designExponent / Scaled.SplitExponent) * Scaled.SplitExponent;
-        var vectorScale = Math.ScaleB(1, vectorExponent);
+
+        // MultiplyVector scales after summing. For tiny designs, lift the input enough to multiply even a
+        // subnormal entry by a small response. For large designs, shift down only as far as the sum needs.
+        // At exponent 990, fewer than 2^31 entries below 2^991 times inputs below 2 sum to less than 2^1023.
+        var inputExponent = designExponent <= -Scaled.SplitExponent
+            ? Scaled.SplitExponent : Math.Min(0, 990 - designExponent);
+        var inputScale = Math.ScaleB(1, inputExponent);
+        var productScale = Math.ScaleB(1, -designExponent - inputExponent);
         cancellationToken.ThrowIfCancellationRequested();
         var x = new double[design.ColumnCount];
         var u = new double[design.RowCount];
@@ -70,15 +73,16 @@ public static class SparseLeastSquares
             return Finish(0, SparseLeastSquaresStatus.ResidualTolerance, 0, 0);
         }
 
-        PinnedPrimitives.Divide(u, responseNorm / vectorScale, u);
+        // Form Aᵀb before dividing by ‖b‖. Rounding the divisions separately can spoil exact cancellation.
         var v = new double[design.ColumnCount];
-        Matrix.MultiplyVector(design, u, v, scale, 0, transpose: true);
-        var alpha = Normalize(v, vectorScale);
+        Multiply(u, v, 0, transpose: true);
+        var alpha = Normalize(v) / responseNorm;
         if (alpha == 0)
         {
             return Finish(0, SparseLeastSquaresStatus.NormalResidualTolerance, responseNorm, 0);
         }
 
+        PinnedPrimitives.Divide(u, responseNorm, u);
         var w = (double[])v.Clone();
         var rhoBar = alpha;
         var phiBar = responseNorm;
@@ -87,14 +91,14 @@ public static class SparseLeastSquares
         {
             // One Golub–Kahan step. Overwrite the two unit vectors with their successors.
             cancellationToken.ThrowIfCancellationRequested();
-            Matrix.MultiplyVector(design, v, u, scale, -alpha);
-            var beta = Normalize(u, vectorScale);
+            Multiply(v, u, -alpha, transpose: false);
+            var beta = Normalize(u);
             designNorm = double.Hypot(designNorm, double.Hypot(alpha, beta));
             cancellationToken.ThrowIfCancellationRequested();
             if (beta != 0)
             {
-                Matrix.MultiplyVector(design, u, v, scale, -beta, transpose: true);
-                alpha = Normalize(v, vectorScale);
+                Multiply(u, v, -beta, transpose: true);
+                alpha = Normalize(v);
             }
             else
             {
@@ -109,7 +113,7 @@ public static class SparseLeastSquares
             phiBar *= sine;
             rhoBar = -cosine * alpha;
             PinnedPrimitives.FusedMultiplyAdd(w, phi / rho, x, x);
-            var xNorm = DenseMatrix.CheckResult(DenseMatrix.Norm(x) / vectorScale);
+            var xNorm = DenseMatrix.CheckResult(DenseMatrix.Norm(x));
 
             // The normal residual estimate is |rhoBar| * phiBar. Cancel phiBar before testing for orthogonality.
             if (phiBar <= designTolerance * designNorm * xNorm + responseTolerance * responseNorm)
@@ -130,9 +134,25 @@ public static class SparseLeastSquares
             PinnedPrimitives.FusedMultiplyAdd(w, -sine * alpha / rho, v, w);
         }
 
+        // Only the sparse dot products need the extra shift. Restore the input before the next recurrence
+        // so the step direction and accumulated coefficients never carry this factor.
+        void Multiply(Span<double> input, Span<double> output, double previous, bool transpose)
+        {
+            if (inputScale != 1)
+            {
+                PinnedPrimitives.Multiply(input, inputScale, input);
+            }
+
+            Matrix.MultiplyVector(design, input, output, productScale, previous, transpose);
+            if (inputScale != 1)
+            {
+                PinnedPrimitives.Divide(input, inputScale, input);
+            }
+        }
+
         SparseLeastSquaresResult Finish(int iterations, SparseLeastSquaresStatus status, double residual, double factor)
         {
-            var shift = responseExponent - designExponent - vectorExponent;
+            var shift = responseExponent - designExponent;
             if (shift != 0)
             {
                 for (var i = 0; i < x.Length; i++)
@@ -142,8 +162,10 @@ public static class SparseLeastSquares
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            return new(x, iterations, status, Math.ScaleB(residual, responseExponent),
-                Math.ScaleB(Math.Abs(factor) * residual, designExponent + responseExponent));
+            // Multiplying in the scaled units can underflow even when the final normal residual is near one.
+            var r = new Scaled(residual, responseExponent).Normalize();
+            var a = new Scaled(Math.Abs(factor), designExponent).Normalize();
+            return new(x, iterations, status, r.Restore(), Math.ScaleB(a.Value * r.Value, a.Exponent + r.Exponent));
         }
     }
 
@@ -167,9 +189,9 @@ public static class SparseLeastSquares
         return largest == 0 ? 0 : Math.Max(-1023, Math.ILogB(largest));
     }
 
-    private static double Normalize(Span<double> vector, double vectorScale)
+    private static double Normalize(Span<double> vector)
     {
-        var norm = DenseMatrix.CheckResult(DenseMatrix.Norm(vector) / vectorScale);
+        var norm = DenseMatrix.CheckResult(DenseMatrix.Norm(vector));
         if (norm != 0)
         {
             PinnedPrimitives.Divide(vector, norm, vector);
