@@ -360,13 +360,17 @@ printfn $"{report.Predictions[4]:F6}" // 0.428100
 Inspect `report.FoldModels[0].WordCounter.Words` to see which words the fold learned. Both copies of `green` and
 the empty document give zero counts in every column. The intercept alone sets their probability of label 1.
 `PredictProbabilities` returns that probability, `PredictLogOdds` returns its log odds and `PredictLabels` applies the
-classifier's decision rule. Here both decisions in `cases` are 0.
+classifier's decision rule. Here both decisions in `cases` are 0. To classify documents in another program,
+[save the classifier](#save-a-classifier-for-documents).
 
 To scale the counts, insert `.Then(Transforms.ScaleSparse())` before the classifier. Each fold learns its own scales.
 To keep each author's documents together, create `grouped` with `Splits.GroupKFold` and the author IDs. Call
 `Validation.CrossValidateRepeated` with `Splits.Repeat(grouped, 3)` as the split to draw three sets of folds. Each
 prediction records the repetition, split and original row. Use `WeightUse.ScoreOnly` to weight the scores. The word
 counter counts each training document once and rejects fitting weights.
+
+To choose the penalty and the decision threshold from the training documents, see
+[Choose a text classifier and its threshold](#choose-a-text-classifier-and-its-threshold).
 
 ## Fit and predict with other number types
 
@@ -1534,6 +1538,83 @@ the classifier's labels. Pass different names to compare two rules in one report
 `ValidationScore.F1(rule, "early")` and `ValidationScore.F1(otherRule, "late")`. A decision score used to choose a
 plan compares pooled predictions. Lower costs and higher rates win.
 
+### Choose a text classifier and its threshold
+
+A shop wants to find the messages that need an answer today. A missed message costs four units and a false alarm costs
+one. Six customers wrote two messages each. How much should a penalty shrink the slopes, and at what probability should
+we raise an alarm?
+
+Each outer fold sets aside two customers. A search on the other four tries both penalties on the same two inner folds
+and pools the held-out probabilities of each plan. The plan and cutoff with the lowest total cost win. The winner then
+learns its words again from all eight training messages and classifies the four messages set aside.
+
+```csharp
+int[] customer = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5];
+string[] messages =
+[
+    "parcel arrived broken", "thanks for the parcel", "where is my refund", "is the parcel late", "thanks",
+    "the refund arrived", "my parcel is late", "still broken", "thanks for the refund", "parcel arrived",
+    "still no refund", "the parcel is still late",
+];
+double[] urgent = [1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1];
+double[] penalties = [0.3, 0.03];
+var plans = Array.ConvertAll(penalties, penalty =>
+    TextPipeline.Start(Transforms.CountWords(minDocuments: 2)).Then(Classifiers.Logistic(penalty)));
+var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), falsePositiveCost: 1, falseNegativeCost: 4));
+
+var folds = Splits.GroupKFold(3, customer, shuffle: false);
+var test = Validation.EvaluateThreshold(plans, messages, urgent, folds,
+    rows => Splits.GroupKFold(2, rows.Select(row => customer[row]).ToArray(), shuffle: false), search);
+var errors = Metrics.DecisionsFromLabels(urgent, test.Decisions.ToArray(), new LabelRule());
+Console.WriteLine($"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, cost {test.Outer.PooledScore}");
+// 6 false alarms, 1 miss, cost 10
+
+var final = Validation.SelectThreshold(plans, messages, urgent, folds, search);
+double[] alarms = final.PredictLabels(["my parcel is broken", "thanks"]); // 1 and 0
+```
+
+```fsharp
+let customer = [| 0; 1; 2; 3; 4; 5; 0; 1; 2; 3; 4; 5 |]
+let messages =
+    [ "parcel arrived broken"; "thanks for the parcel"; "where is my refund"; "is the parcel late"; "thanks"
+      "the refund arrived"; "my parcel is late"; "still broken"; "thanks for the refund"; "parcel arrived"
+      "still no refund"; "the parcel is still late" ]
+let urgent = [| 1.; 0.; 1.; 0.; 0.; 0.; 0.; 1.; 0.; 0.; 1.; 1. |]
+let plans =
+    [ for penalty in [ 0.3; 0.03 ] ->
+          TextPipeline.Start(Transforms.CountWords(minDocuments = 2)).Then(Classifiers.Logistic penalty) ]
+let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(), falsePositiveCost = 1., falseNegativeCost = 4.))
+
+let folds = Splits.GroupKFold(3, customer, shuffle = false)
+let inner (rows: int seq) =
+    let groups = rows |> Seq.map (fun row -> customer[row]) |> Seq.toArray
+    Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit
+let test = Validation.EvaluateThreshold(plans, messages, urgent, folds, inner, search)
+let decisions = Seq.toArray test.Decisions
+let errors = Metrics.DecisionsFromLabels(urgent, decisions, LabelRule())
+printfn $"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, cost {test.Outer.PooledScore}"
+// 6 false alarms, 1 miss, cost 10
+
+let final = Validation.SelectThreshold(plans, messages, urgent, folds, search)
+let alarms = final.PredictLabels [ "my parcel is broken"; "thanks" ] // 1 and 0
+```
+
+At a threshold of 0.5, the same outer probabilities would give three false alarms and four misses, for a cost of 19. But
+an alarm for every message would cost only 7, so this classifier is not worth using yet. Twelve messages are too few to
+train it or to judge it.
+
+For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `LabelRule` and the cost of each cutoff that
+each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
+
+`SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` on `final`
+itself, because the probability model keeps the threshold of its plan. `final.Save` throws a `NotSupportedException`,
+since a selection made on documents cannot be saved yet. The probability model has
+[its own `Save`](#save-a-classifier-for-documents), but that file holds the threshold of the plan, not the chosen one.
+
+To count some messages more than others in the cost, pass `search.WithWeights(weights, WeightUse.ScoreOnly)`. The word
+counter rejects fitting weights.
+
 ## Weight the rows
 
 Weights set how much each row contributes. In a weighted mean, a weight of 3 counts like three copies of a value.
@@ -1907,7 +1988,11 @@ let loadClassifier path =
     Pipeline.LoadClassifier<LogisticClassificationModel> file
 ```
 
-The file also holds the `LabelRule`, so a loaded model gives the same labels. Three methods read the three kinds of file:
+The file also holds the `LabelRule`, so a loaded model has the same two labels, threshold and rule for a tie. The last
+digits of a probability can still depend on the processor, the version of .NET and the other rows in the call, as they
+do without a file. A probability at the threshold can then get the other label.
+
+Three methods read the three kinds of file:
 
 | What you saved | How to load it |
 | --- | --- |
@@ -1922,6 +2007,48 @@ do not know which classifier a pipeline holds, put `IBinaryClassificationModel` 
 **Privacy.** `TrainingData` is `None`, but the means, scales and slopes can still describe one row, as for
 [a sparse model](#save-a-sparse-model). The errors, limits and advice on files from other people are the same as for a
 pipeline that ends in a regressor.
+
+### Save a classifier for documents
+
+A classifier fitted to documents saves its words, any scales, its coefficients and its decision rule in one file.
+`TextPipeline.LoadClassifier` reads it. This continues the [example with red and blue](#classify-documents).
+
+```csharp
+using (var file = File.Create("notes.pipeline"))
+{
+    fit.Save(file);
+}
+
+using var savedNotes = File.OpenRead("notes.pipeline");
+var loadedNotes = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedNotes);
+double[] laterNotes = loadedNotes.PredictProbabilities(["green", "Red!"]); // About 0.428 and 0.625
+double[] laterDecisions = loadedNotes.PredictLabels(["green", "Red!"]); // 0 and 1
+```
+
+```fsharp
+open System.IO
+
+let saveNotes (model: FittedTextClassificationPipeline<LogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadNotes path =
+    use file = File.OpenRead path
+    TextPipeline.LoadClassifier<LogisticClassificationModel> file
+
+saveNotes fit "notes.pipeline"
+let loadedNotes = loadNotes "notes.pipeline"
+let laterNotes = loadedNotes.PredictProbabilities [ "green"; "Red!" ] // About 0.428 and 0.625
+let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
+```
+
+The loaded model predicts from exactly the same words and numbers as `fit`. It has the same decision rule, which says
+what happens to a probability that equals the threshold. The last digits of a probability can still depend on the
+processor, the version of .NET and the other documents in the call, as they do without a file. A probability at the
+threshold can then get the other label.
+
+The file holds the words but no training document. The advice on
+[privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
 
 ## Data and ownership
 

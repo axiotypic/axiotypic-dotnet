@@ -1,0 +1,10 @@
+Column 0: Intercept
+Column 1: age
+Column 2: group[B]
+Column 3: group[C]
+Column 4: age:group[B]
+Column 5: age:group[C]
+The interaction has columns 4 and 5.
+Group B at age 12: 1, 2, 1, 0, 2, 0
+A new student in B: 1, 2, 1, 0, 2, 0
+The buffer: 1, 2, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 2, 0, 0, 0

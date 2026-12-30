@@ -48,9 +48,10 @@ The curve can cross the baseline. A missing observation breaks the fill.
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, ECDFs, ranges,
-box plots and rules also take `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults
-and a complete example.
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, ECDFs,
+ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.withDashes`. Points, residuals, Q–Q plots and box
+plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms and rectangles take
+`Mark.withFillPattern`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
 The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when

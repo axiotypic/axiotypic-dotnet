@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Xml.Linq;
+using Axiotypic.Plot.Tests;
 using Axiotypic.Processes;
 
 namespace Axiotypic.Statistics.Bayesian.Plot;
@@ -70,6 +71,7 @@ public sealed class GalleryTests
                 {
                     var svg = File.ReadAllText(path + suffix);
                     Assert.Equal(svg, File.ReadAllText(other + suffix));
+                    AxisClearance.Check(svg, (0, 0));
                     var document = XDocument.Parse(svg).Root!;
                     var ns = document.Name.Namespace;
                     Assert.Equal($"Separate minus varying with {assignment} labels", document.Element(ns + "title")!.Value);
@@ -121,6 +123,12 @@ public sealed class GalleryTests
                 Assert.Contains(description, text, StringComparison.Ordinal);
                 // The file adds the labels in the drawing below the description.
                 Assert.Contains($"{name}.svg\n{title}\n{text.Split('\n')[0]}\n", printed, StringComparison.Ordinal);
+                // The other two figures have fixed limits, from 0 to 1.
+                if (name is "forest" or "compare" or "densities")
+                {
+                    AxisClearance.Check(svg);
+                }
+
                 if (name == "forest")
                 {
                     for (var i = 0; i < 50; i++)

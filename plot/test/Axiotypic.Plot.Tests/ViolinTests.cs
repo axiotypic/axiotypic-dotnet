@@ -376,7 +376,8 @@ public class ViolinTests
     {
         var panel = Panel.Create(Mark.Violin(_values).WithTitle("Shape"), Mark.Violin([1.0, 2]).WithTitle("Points"));
         var entries = LegendEntry.Group(Prepare(panel).Panels[0].Layers);
-        Assert.Equal([(true, false, false), (false, false, true)], entries.Select(entry => (entry.Fills, entry.Lines, entry.Points)));
+        Assert.Equal([(true, false, false), (false, false, true)],
+            entries.Select(entry => (entry.Fills, entry.Lined is not null, entry.Pointed is not null)));
     }
 
     [Fact]

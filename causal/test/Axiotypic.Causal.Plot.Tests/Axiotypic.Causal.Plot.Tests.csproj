@@ -9,6 +9,7 @@
     <ProjectReference Include="../../src/Axiotypic.Causal.Regression/Axiotypic.Causal.Regression.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
+    <Compile Include="../../../plot/test/Axiotypic.Plot.Tests/AxisClearance.cs" Link="AxisClearance.cs" />
     <Compile Include="../../samples/TutoringStudy.cs" Link="TutoringStudy.cs" />
     <Content Include="../../samples/TutoringStudy.fs" Link="TutoringStudy.fs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Diagram.fsx" CopyToOutputDirectory="PreserveNewest" />

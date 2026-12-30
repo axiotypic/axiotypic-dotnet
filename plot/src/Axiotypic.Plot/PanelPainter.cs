@@ -7,28 +7,93 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The marks that share one legend sample. The first layer supplies its title and style.</summary>
-internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, bool Pattern, bool Lines, bool Points)
+/// <summary>The marks that share one legend sample.</summary>
+/// <param name="Layer">The first layer, which supplies the title and the color.</param>
+/// <param name="Fills">Whether any layer has a fill.</param>
+/// <param name="Patterned">The first layer whose fill can have a pattern, or null.</param>
+/// <param name="Lined">The first layer with a stroke, or null.</param>
+/// <param name="Pointed">The first layer with points, or null.</param>
+internal sealed record LegendEntry(
+    PreparedLayer Layer, bool Fills, PreparedLayer? Patterned, PreparedLayer? Lined, PreparedLayer? Pointed)
 {
-    // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
-    public double MinimumHeight => Points ? Marker.MaxHeight : Lines ? Layer.Style.LineWidth : 0;
+    /// <summary>Gets the width that the sample needs. A line beside a large marker shows as much of its dashes as a line alone.</summary>
+    public double MinimumWidth => PanelPainter.SampleWidth + (2 * HiddenHalf);
 
+    /// <summary>Gets how much of the line, on each side of the middle, a marker above the default size covers with its outline.</summary>
+    /// <remarks>The sample leaves this part out of the dashes. A smaller marker covers the middle of an unbroken line instead.</remarks>
+    public double HiddenHalf => Lined is not null && Pointed is not null && PanelPainter.MarkerSize(Pointed) > Marker.DefaultDiameter
+        ? PanelPainter.Symbol(Pointed).HalfWidth + Marker.OutlineWidth
+        : 0;
+
+    // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
+    public double MinimumHeight => Math.Max(
+        Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)), Lined?.Style.LineWidth ?? 0);
+
+    /// <summary>Joins the titled layers of a series that look the same wherever two of them have the same kind of ink.</summary>
+    /// <remarks>
+    /// A line has no marker and points have no dashes, so a choice of one cannot part them. A layer joins the first entry that it
+    /// agrees with.
+    /// </remarks>
     public static ImmutableArray<LegendEntry> Group(ImmutableArray<PreparedLayer> layers)
     {
-        return [.. layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title))
-            .GroupBy(layer => (layer.Series, layer.Style))
-            .Select(group => new LegendEntry(
-                group.First(),
-                group.Any(layer => layer.UsesFill),
-                group.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles),
-                group.Any(layer => layer.UsesStroke),
-                group.Any(layer => layer.UsesPoints)))];
+        var entries = new List<LegendEntry>();
+        var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
+        foreach (var layer in layers)
+        {
+            if (string.IsNullOrWhiteSpace(layer.Title))
+            {
+                continue;
+            }
+
+            var own = new LegendEntry(
+                layer,
+                layer.UsesFill,
+                layer.Kind is MarkKind.Bars or MarkKind.Rectangles ? layer : null,
+                layer.UsesStroke ? layer : null,
+                layer.UsesPoints ? layer : null);
+            var key = (layer.Series, layer.Style.TakeCommon());
+            if (!places.TryGetValue(key, out var candidates))
+            {
+                places.Add(key, candidates = []);
+            }
+
+            var place = candidates.FindIndex(i => entries[i].Agrees(own));
+            if (place < 0)
+            {
+                candidates.Add(entries.Count);
+                entries.Add(own);
+                continue;
+            }
+
+            var entry = entries[candidates[place]];
+            entries[candidates[place]] = entry with
+            {
+                Fills = entry.Fills || own.Fills,
+                Patterned = entry.Patterned ?? own.Patterned,
+                Lined = entry.Lined ?? own.Lined,
+                Pointed = entry.Pointed ?? own.Pointed,
+            };
+        }
+
+        return [.. entries];
+    }
+
+    private bool Agrees(LegendEntry other)
+    {
+        return (Patterned is null || other.Patterned is null || PanelPainter.Pattern(Patterned) == PanelPainter.Pattern(other.Patterned))
+            && (Lined is null || other.Lined is null || PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined))
+            && (Pointed is null || other.Pointed is null
+                || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
+                    && PanelPainter.MarkerSize(Pointed) == PanelPainter.MarkerSize(other.Pointed)));
     }
 }
 
 /// <summary>Draws a prepared panel once its place on the page is known.</summary>
 internal static partial class PanelPainter
 {
+    /// <summary>The width of a legend sample, unless a large marker needs more.</summary>
+    public const double SampleWidth = 24;
+
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
 
@@ -88,13 +153,30 @@ internal static partial class PanelPainter
         return builder;
     }
 
-    /// <summary>Returns the number of the dashes, the marker and the fill pattern of a layer. All marks of its series share it.</summary>
+    /// <summary>Returns the number of the default dashes, marker and fill pattern of a series. All its marks share it.</summary>
     /// <remarks>
     /// The colors start again after six series. The style then moves on by one, so that 36 series differ in color or in style.
     /// Only the first six differ in style alone. A layer without a series has the first style, which is solid and plain.
     /// </remarks>
-    public static int Style(PreparedLayer layer) =>
-        layer.Series is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
+    private static int Style(int? place) =>
+        place is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
+
+    public static MarkerShape Shape(PreparedLayer layer) => Shape(layer.Style, layer.Series);
+
+    public static double MarkerSize(PreparedLayer layer) => MarkerSize(layer.Style);
+
+    public static LineDashes Dashes(PreparedLayer layer) => Dashes(layer.Style, layer.Series);
+
+    public static FillPattern Pattern(PreparedLayer layer) => Pattern(layer.Style, layer.Series);
+
+    // The members of each enumeration are in the order of the six styles.
+    public static MarkerShape Shape(LayerStyle style, int? series) => style.Marker ?? (MarkerShape)Style(series);
+
+    public static double MarkerSize(LayerStyle style) => style.MarkerSize ?? Marker.DefaultDiameter;
+
+    public static LineDashes Dashes(LayerStyle style, int? series) => style.Dashes ?? (LineDashes)Style(series);
+
+    public static FillPattern Pattern(LayerStyle style, int? series) => style.Pattern ?? (FillPattern)Style(series);
 
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
 
@@ -121,8 +203,7 @@ internal static partial class PanelPainter
 
     public static void Sample(PictureBuilder builder, LegendEntry entry, PlotTheme theme, RectD row)
     {
-        var first = entry.Layer;
-        var color = Color(first, theme);
+        var color = Color(entry.Layer, theme);
         if (color.A == 0)
         {
             return;
@@ -135,20 +216,34 @@ internal static partial class PanelPainter
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (entry.Pattern)
+            if (entry.Patterned is { } patterned)
             {
-                PaintPattern(builder, first, box, [box], theme, color, CancellationToken.None);
+                PaintPattern(builder, patterned, box, [box], theme, color, CancellationToken.None);
             }
         }
 
-        if (entry.Lines)
+        if (entry.Lined is { } lined)
         {
-            builder.DrawLine(new(left, y), new(left + width, y), Stroke(first, color));
+            var pen = Stroke(lined, color);
+            var hidden = entry.HiddenHalf;
+            if (hidden == 0)
+            {
+                builder.DrawLine(new(left, y), new(left + width, y), pen);
+            }
+            else
+            {
+                // The dashes go on after the marker from where they stopped, so that it hides none of them.
+                var shown = (width / 2) - hidden;
+                builder.DrawLine(new(left, y), new(left + shown, y), pen);
+                builder.DrawLine(
+                    new(left + width - shown, y), new(left + width, y),
+                    new(pen.Color, pen.Width) { Cap = pen.Cap, Join = pen.Join, Dashes = pen.Dashes, DashPhase = pen.Dashes.IsEmpty ? 0 : shown });
+            }
         }
 
-        if (entry.Points)
+        if (entry.Pointed is { } pointed)
         {
-            PaintOutlined(builder, first, [new(left + (width / 2), y)], color, theme);
+            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, theme);
         }
     }
 
@@ -168,19 +263,19 @@ internal static partial class PanelPainter
         {
             Cap = LineCap.Round,
             Join = LineJoin.Round,
-            Dashes = Style(layer) switch
+            Dashes = Dashes(layer) switch
             {
-                1 => [6, gap],
-                2 => [1, gap],
-                3 => [14, gap + 1],
-                4 => [8, gap, 1, gap],
-                5 => [8, gap, 1, gap, 1, gap],
+                LineDashes.Dashed => [6, gap],
+                LineDashes.Dotted => [1, gap],
+                LineDashes.LongDashed => [14, gap + 1],
+                LineDashes.DashDot => [8, gap, 1, gap],
+                LineDashes.DashDotDot => [8, gap, 1, gap, 1, gap],
                 _ => [],
             },
         };
     }
 
-    private static Marker Symbol(PreparedLayer layer) => Marker.Defaults[Style(layer)];
+    public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
 
     private static Path2D MakeAxes(
         RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)

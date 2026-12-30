@@ -76,7 +76,11 @@ internal static partial class PanelPainter
         builder.FillPath(bars.Build(), ink);
         if (medians.Count > 0)
         {
-            builder.DrawSymbols(Marker.Defaults[0].Surround, [.. medians], background, new(ink, Marker.OutlineWidth));
+            // A disc of the default size, grown by half of its outline.
+            const double radius = 3 + (Marker.OutlineWidth / 2);
+            var dot = new PathBuilder();
+            dot.AddEllipse(new(0, 0), radius, radius);
+            builder.DrawSymbols(dot.Build(), [.. medians], background, new(ink, Marker.OutlineWidth));
         }
 
         if (points.Count > 0)
