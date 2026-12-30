@@ -2007,7 +2007,7 @@ var sign = gap.Sign;       // 1
 var chance = gap.PValue;   // 0.0676
 var method = gap.Method;   // Exact
 
-// Do values before tend to be smaller?
+// Is the share of the first sample larger somewhere?
 var smaller = KolmogorovSmirnovTest.TwoSample(before, after, AlternativeHypothesis.Greater).PValue; // 0.0338
 ```
 
@@ -2029,18 +2029,22 @@ let smaller =
 At 15, five of the six values before and one of the seven after are at or below. The sign is 1 because the first sample
 has the larger share. If several gaps are equally large, `Location` is the smallest value at which one occurs.
 
-- **One-sided tests.** `Greater` looks for a larger share in the first sample, so for values in it that tend to be
-  *smaller*. `Less` looks for the opposite. SciPy and R use the same names, but `TTest` uses them the other way round.
+- **One-sided tests.** `Greater` looks for some value with a larger share of the first sample at or below it, and `Less`
+  for one with a larger share of the second. SciPy and R use the same names. Moving a whole population to smaller values
+  makes its share larger, so `TTest` uses the names the other way round.
+- **What a small one-sided p-value means.** It does not show that the first sample tends to have smaller values. If one
+  sample holds 1 to 10 and 31 to 40, and the other 11 to 30, both have a mean of 20.5. Half of the first lies below all
+  of the second and half above, so `Greater` and `Less` both give 0.0062.
 - **Ties.** The exact p-value supposes that every way to share out the observed values between the samples is equally
   likely. So it is right for rounded or discrete values too. SciPy's exact p-value ignores ties, and can be much larger.
 - **Exact or approximate.** `PValueMethod.Automatic` is exact if the product of the sample sizes is at most 100 million,
-  as for two samples of 10,000. Larger samples use Smirnov's approximation. `PValueMethod.Exact` has no limit, and its
-  time grows with that product. `Method` says which one you got.
-- **Error of the approximation.** It is usually too large. With at least 10,000 values in each sample, the measured error
-  was up to 2% of a p-value near 0.05 and up to 3% of one near 0.001. If one sample is small, the approximation is poor
-  however large the other is. With 10 values against a million, a p-value near 0.05 was up to 46% too large, and one near
-  0.001 was up to 3.6 times the exact one. Use `Exact` then. Ties make the approximation larger still, so check
-  `HasTies`.
+  as for two samples of 10,000. Larger samples use Smirnov's approximation. `PValueMethod.Exact` has no limit. Its time
+  grows at most with that product. `Method` says which one you got.
+- **Error of the approximation.** It is usually too large. The figures here are the largest errors found, and not
+  limits. With at least 10,000 values in each sample, it was up to 3% too large where the exact p-value is near 0.05,
+  and up to 5% where that is near 0.001. If one sample is small, the approximation is poor however large the other is.
+  With 10 values against a million, it was up to 1.5 times an exact p-value near 0.05 and 2.5 times one near 0.001. Use
+  `Exact` then. Ties make the approximation larger still, so check `HasTies`.
 - **Input.** Values can be infinite, because only their order matters. An empty sample or a missing value throws
   `NumericsArgumentException`.
 

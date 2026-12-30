@@ -187,16 +187,9 @@ public sealed class KolmogorovSmirnovTestTests
     [Fact]
     public void LargeSamplesOfEqualSizeMatchTheClosedForm()
     {
-        // Without ties and with n values each, the number of ways with a gap of at least h/n above zero is C(2n, n − h) by
-        // the reflection principle, out of C(2n, n).
         const int N = 5_000;
         const int H = 150;
-        var expected = 1.0;
-        for (var i = 0; i < H; i++)
-        {
-            expected *= (double)(N - i) / (N + i + 1);
-        }
-
+        var expected = GetEqualSizeTail(N, H);
         var x = Enumerable.Range(0, N).Select(i => 2 * i).ToArray();
         var y = Array.ConvertAll(x, v => v + (2 * H) - 1);
         var test = KolmogorovSmirnovTest.TwoSample(x, y, AlternativeHypothesis.Greater);
@@ -204,6 +197,87 @@ public sealed class KolmogorovSmirnovTestTests
 
         // Rounding can add up over 10,000 steps.
         AssertClose(expected, test.PValue, 1e-11);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ExactHasNoLimit()
+    {
+        // The product of the sizes is 2.5 billion, which an int cannot hold.
+        const int N = 50_000;
+        const int H = 500;
+        var expected = GetEqualSizeTail(N, H);
+        var x = Enumerable.Range(0, N).Select(i => 2 * i).ToArray();
+        var y = Array.ConvertAll(x, v => v + (2 * H) - 1);
+
+        foreach (var test in new[]
+        {
+            KolmogorovSmirnovTest.TwoSample(x, y, AlternativeHypothesis.Greater, PValueMethod.Exact),
+            KolmogorovSmirnovTest.TwoSample(y, x, AlternativeHypothesis.Less, PValueMethod.Exact),
+        })
+        {
+            Assert.Equal(PValueMethod.Exact, test.Method);
+            Assert.Equal((double)H / N, test.Statistic);
+
+            // Rounding can add up over 100,000 steps.
+            AssertClose(expected, test.PValue, 1e-10);
+        }
+
+        // Smirnov's approximation differs by far more than that.
+        var approximate = KolmogorovSmirnovTest.TwoSample(x, y, AlternativeHypothesis.Greater);
+        Assert.Equal(PValueMethod.Approximate, approximate.Method);
+        Assert.True(Math.Abs(approximate.PValue - expected) > 1e-7 * expected);
+
+        var separated = KolmogorovSmirnovTest.TwoSample(x, Array.ConvertAll(x, v => v + 200_000));
+        Assert.Equal((1.0, 99_998.0, 1), (separated.Statistic, separated.Location, separated.Sign));
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(700)]
+    [InlineData(1000)]
+    public void OneSidedTailsOfEveryDepthMatchTheClosedForm(int steps)
+    {
+        // The proportions along the way fall far below the smallest double, although the last one is between 1e-87 and 0.14.
+        const int N = 5_000;
+        var x = Enumerable.Range(0, N).Select(i => 2 * i).ToArray();
+        var y = Array.ConvertAll(x, v => v + (2 * steps) - 1);
+        var expected = GetEqualSizeTail(N, steps);
+        AssertClose(expected, KolmogorovSmirnovTest.TwoSample(x, y, AlternativeHypothesis.Greater).PValue, 1e-11);
+        AssertClose(expected, KolmogorovSmirnovTest.TwoSample(y, x, AlternativeHypothesis.Less).PValue, 1e-11);
+
+        // A small two-sided p-value is twice this, because a path that meets both gaps is far rarer still.
+        if (steps > 100)
+        {
+            AssertClose(2.0 * expected, KolmogorovSmirnovTest.TwoSample(x, y).PValue, 1e-11);
+        }
+    }
+
+    [Fact]
+    public void ADifferenceInSpreadMakesBothDirectionsSmall()
+    {
+        // Both samples have a mean and a median of 20.5.
+        int[] x = [.. Enumerable.Range(1, 10), .. Enumerable.Range(31, 10)];
+        var y = Enumerable.Range(11, 20).ToArray();
+        var greater = KolmogorovSmirnovTest.TwoSample(x, y, AlternativeHypothesis.Greater);
+        var less = KolmogorovSmirnovTest.TwoSample(x, y, AlternativeHypothesis.Less);
+        Assert.Equal((0.5, 10.0, 1), (greater.Statistic, greater.Location, greater.Sign));
+        Assert.Equal((0.5, 30.0, -1), (less.Statistic, less.Location, less.Sign));
+
+        // C(40, 10) out of C(40, 20) ways.
+        Assert.Equal(847_660_528.0 / 137_846_528_820.0, greater.PValue);
+        Assert.Equal(greater.PValue, less.PValue);
+    }
+
+    [Fact]
+    public void TheApproximationIsDoubledBeforeItIsRounded()
+    {
+        // The statistic is 2,730/10,001, and 2 exp(−2 z²) is 0.921 times the smallest double.
+        var x = Enumerable.Range(0, 10_001).Select(i => 2 * i).ToArray();
+        var y = Array.ConvertAll(x, v => v + 5_459);
+        var test = KolmogorovSmirnovTest.TwoSample(x, y);
+        Assert.Equal((2_730.0 / 10_001, PValueMethod.Approximate), (test.Statistic, test.Method));
+        Assert.Equal(double.Epsilon, test.PValue);
     }
 
     [Fact]
@@ -230,6 +304,9 @@ public sealed class KolmogorovSmirnovTestTests
         Assert.Equal(0.0, KolmogorovSmirnovTest.TwoSample<double>([-0.0], [0.0]).Statistic);
         var zero = KolmogorovSmirnovTest.TwoSample<double>([-0.0], [1.0]).Location;
         Assert.False(double.IsNegative(zero));
+
+        // A float cannot hold this location.
+        Assert.Equal(16_777_217.5, KolmogorovSmirnovTest.TwoSample<double>([16_777_217.5], [16_777_218]).Location);
     }
 
     [Fact]
@@ -268,6 +345,19 @@ public sealed class KolmogorovSmirnovTestTests
             "x", () => KolmogorovSmirnovTest.TwoSample(null!, (IReadOnlySeries<double>)Series.Create(sample)));
         Assert.Throws<ArgumentNullException>(
             "y", () => KolmogorovSmirnovTest.TwoSample((IReadOnlySeries<double>)Series.Create(sample), null!));
+    }
+
+    /// <summary>Gets the one-sided p-value of a gap of h/n for two samples of n values without ties.</summary>
+    private static double GetEqualSizeTail(int n, int h)
+    {
+        // By the reflection principle, C(2n, n − h) of the C(2n, n) ways have a gap of at least h/n above zero.
+        var result = 1.0;
+        for (var i = 0; i < h; i++)
+        {
+            result *= (double)(n - i) / (n + i + 1);
+        }
+
+        return result;
     }
 
     private static void AssertClose(double expected, double actual, double tolerance)

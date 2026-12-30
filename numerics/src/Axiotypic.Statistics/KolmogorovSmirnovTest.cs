@@ -23,6 +23,9 @@ public static class KolmogorovSmirnovTest
     // The largest product of the sample sizes for which Automatic is exact.
     internal const long LargestAutomaticProduct = 100_000_000;
 
+    // A scaled proportion below this cannot change a result, which is zero below about 1e-170 at the same scale.
+    private const double Negligible = 1e-200;
+
     // A double holds every whole number up to this one.
     private const long LargestExactCount = 1L << 53;
 
@@ -34,17 +37,21 @@ public static class KolmogorovSmirnovTest
     /// <remarks>
     /// <para>
     /// The gap at a value is the share of <paramref name="x"/> at or below it, less the share of <paramref name="y"/> at
-    /// or below it. <see cref="AlternativeHypothesis.TwoSided"/> takes the largest gap in either direction.
-    /// <see cref="AlternativeHypothesis.Greater"/> takes the largest gap above zero, where the share of
-    /// <paramref name="x"/> is the greater one. That happens when values in <paramref name="x"/> tend to be
-    /// <b>smaller</b>, so the direction is the opposite of the one in <see cref="TTest"/>.
-    /// <see cref="AlternativeHypothesis.Less"/> takes the largest gap below zero. SciPy and R use the same names. If
-    /// several gaps are equally large, the result gives the smallest value at which one occurs.
+    /// or below it. <see cref="AlternativeHypothesis.TwoSided"/> takes the largest gap in either direction. If several gaps
+    /// are equally large, the result gives the smallest value at which one occurs.
+    /// </para>
+    /// <para>
+    /// <see cref="AlternativeHypothesis.Greater"/> takes the largest gap above zero, so it looks for some value with a larger
+    /// share of <paramref name="x"/> at or below it. <see cref="AlternativeHypothesis.Less"/> takes the largest gap below
+    /// zero. SciPy and R use the same names. If all of a population is moved to smaller values, its share is larger, so
+    /// the direction is the opposite of the one in <see cref="TTest"/>. But a small p-value does not show that values in
+    /// <paramref name="x"/> tend to be smaller. A difference in spread alone can make both one-sided p-values small.
     /// </para>
     /// <para>
     /// The exact p-value keeps all the observations and supposes that every way to share them out between two samples of
     /// these sizes is equally likely. It is the proportion of those ways with a gap at least as large. This allows for
-    /// ties, so the observations can be rounded or discrete. The time grows with the product of the sample sizes.
+    /// ties, so the observations can be rounded or discrete. The time grows at most with the product of the sample sizes, and
+    /// is shorter for a small gap.
     /// </para>
     /// <para>
     /// The approximation is Smirnov's, for large samples from a continuous distribution. With <c>z²</c> equal to
@@ -52,11 +59,12 @@ public static class KolmogorovSmirnovTest
     /// two-sided one is <c>2 (exp(−2 z²) − exp(−8 z²) + exp(−18 z²) − …)</c>.
     /// </para>
     /// <para>
-    /// Compared with exact p-values, the approximate ones are usually too large. With at least 10,000 values in each
-    /// sample, the measured error was up to 2% of a p-value near 0.05 and up to 3% of one near 0.001. The size of the
-    /// smaller sample matters most. With 100 values against a million, the errors reached 10% and 20%. With 10 values
-    /// against a million, a p-value near 0.05 was up to 46% too large, one near 0.001 was up to 3.6 times the exact one,
-    /// and one near 10⁻⁶ was up to about 100 times it. Ties make the approximate p-value larger still.
+    /// The approximate p-value is usually too large. These are the largest errors found for samples without ties, and not
+    /// limits. With at least 10,000 values in each sample, it was up to 3% too large where the exact p-value is near 0.05,
+    /// and up to 5% where that is near 0.001. Sizes that are nearly equal are the worst. The size of the smaller sample
+    /// matters most. With 100 values against a million, the errors reached 11% and 20%. With 10 values against a million,
+    /// the approximate p-value was up to 1.5, 2.5 and 16 times an exact one near 0.05, 0.001 and 10⁻⁶. Ties make it larger
+    /// still.
     /// </para>
     /// <para>
     /// <see cref="PValueMethod.Automatic"/> is exact if the product of the sample sizes is at most 100,000,000, as for two
@@ -76,7 +84,7 @@ public static class KolmogorovSmirnovTest
     /// <exception cref="NumericsArgumentException">A value is missing.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The alternative or the method is not a named one.</exception>
     /// <exception cref="OverflowException">
-    /// The two samples together have more than <see cref="int.MaxValue"/> observations.
+    /// The two samples together have more than <see cref="Array.MaxLength"/> observations.
     /// </exception>
     /// <example>
     /// <code>
@@ -100,7 +108,7 @@ public static class KolmogorovSmirnovTest
         where T : struct, INumber<T>
     {
         Validate(x.Length, y.Length, alternative, method);
-        var count = checked(x.Length + y.Length);
+        var count = x.Length + y.Length;
 
         using var bufferX = new PooledBuffer<T>(x.Length);
         using var bufferY = new PooledBuffer<T>(y.Length);
@@ -171,6 +179,12 @@ public static class KolmogorovSmirnovTest
         if (method is not (PValueMethod.Automatic or PValueMethod.Exact or PValueMethod.Approximate))
         {
             throw new ArgumentOutOfRangeException(nameof(method), method, "The method is not known.");
+        }
+
+        // A tensor can repeat one stored value, so check before anything copies the samples.
+        if ((long)lengthX + lengthY > Array.MaxLength)
+        {
+            throw new OverflowException("The two samples together have too many observations.");
         }
     }
 
@@ -285,6 +299,10 @@ public static class KolmogorovSmirnovTest
         // Outside this range of j every path has already met a large gap, or j is impossible.
         var (low, high) = (0, 0);
 
+        // The proportions from the first to the last of these are zero, so they need no work. The range is empty once the
+        // paths from both sides meet, and when counting.
+        var (firstZero, lastZero) = (0, isCounting ? -1 : 0);
+
         for (var k = 1; k <= count; k++)
         {
             low = Math.Max(low, k - larger);
@@ -298,12 +316,28 @@ public static class KolmogorovSmirnovTest
                     values[j + 1] += values[j];
                 }
             }
+            else if (firstZero > lastZero)
+            {
+                Advance(values, k, low, high);
+            }
             else
             {
-                var scale = 1.0 / k;
-                for (var j = high; j >= low; j--)
+                Advance(values, k, Math.Max(low, lastZero + 1), high);
+                Advance(values, k, low, Math.Min(firstZero, high));
+
+                // The value above the lowest zero is no longer zero, because it adds the one below it. A proportion that is
+                // far too small to change the result counts as zero. Calculating with such small numbers is very slow.
+                firstZero++;
+                while (firstZero > low && values[firstZero] < Negligible)
                 {
-                    values[j + 1] = ((values[j + 1] * (k - j)) + (values[j] * j)) * scale;
+                    firstZero--;
+                    values[firstZero + 1] = 0.0;
+                }
+
+                while (lastZero < high && values[lastZero + 2] < Negligible)
+                {
+                    lastZero++;
+                    values[lastZero + 1] = 0.0;
                 }
             }
 
@@ -335,10 +369,28 @@ public static class KolmogorovSmirnovTest
             {
                 return 1.0;
             }
+
+            if (firstZero <= lastZero)
+            {
+                (firstZero, lastZero) = (Math.Max(firstZero, low), Math.Min(lastZero, high));
+            }
         }
 
         var result = values[smaller + 1];
         return isCounting ? (paths - result) / paths : result / met;
+    }
+
+    /// <summary>
+    /// Averages the proportions after k − 1 values into those after k, for each j from <paramref name="low"/> to
+    /// <paramref name="high"/>.
+    /// </summary>
+    private static void Advance(Span<double> values, int k, int low, int high)
+    {
+        var scale = 1.0 / k;
+        for (var j = high; j >= low; j--)
+        {
+            values[j + 1] = ((values[j + 1] * (k - j)) + (values[j] * j)) * scale;
+        }
     }
 
     /// <summary>Gets the number of ways to choose the smaller sample, or 0 if a double may not hold it.</summary>
@@ -374,6 +426,13 @@ public static class KolmogorovSmirnovTest
             var ratio = Math.PI * Math.PI / (8.0 * square);
             var sum = Math.Exp(-ratio) + Math.Exp(-9.0 * ratio) + Math.Exp(-25.0 * ratio);
             return 1.0 - (Math.Sqrt(2.0 * Math.PI / square) * sum);
+        }
+
+        if (square > 30.0)
+        {
+            // The other terms no longer count. The first can round to zero before it is doubled.
+            var root = Math.Exp(-square);
+            return 2.0 * root * root;
         }
 
         // The next term is below 1e-21 times the first.
