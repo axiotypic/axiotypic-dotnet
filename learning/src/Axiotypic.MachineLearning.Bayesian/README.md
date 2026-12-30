@@ -1,15 +1,18 @@
 # Axiotypic.MachineLearning.Bayesian
 
-How much does an input contribute to a prediction, and how sure are we about its direction? In Bayesian regression,
-a **posterior draw** is one set of coefficient values sampled after taking account of the data and prior assumptions.
-Different draws can give different answers, even for the same person.
+How much does each input raise or lower a regression prediction compared with a group of reference rows?
+How certain is the direction of that change? A Bayesian regression gives us many plausible sets of coefficients.
+Each **posterior draw** is one such set, sampled after taking account of the data and our prior assumptions.
+This library explains the prediction separately for each draw.
 
 Consider a 12-year-old in group B. In [one run][sample], the model predicted a 69.24% chance of success
 on average. Group membership made a positive contribution in 71.8% of the draws. The first percentage
-describes the outcome. The second tells us how often the contribution pointed upward.
+estimates the chance of success on one trial. The second tells us how often the group contribution pointed
+upward relative to the chosen reference group.
 
 Reference the draft [Axiotypic.MachineLearning.Bayesian project][project]. Choose a method based on how you store the
-draws. Both require fixed effects, where the same coefficients apply to every row within a draw.
+draws. Both methods require fixed effects. Within a draw, the same set of coefficients applies to every row.
+You can include categories and interactions, as in the example below. Models with varying effects are unsupported.
 
 - Use [`PosteriorShap.Exact`](#fit-and-explain-the-same-model-in-c-and-f) with a named block of coefficients
   from a Bayesian model.
@@ -45,11 +48,15 @@ For example, suppose one draw gives the following averages. Both orders start at
 Age contributes an average of 25 percentage points and group contributes 15. Together they account for the full
 difference of 40 percentage points. Repeat this calculation for each draw to see how the contributions vary.
 
-With more inputs the same idea applies to all possible orders. The code visits every subset of original inputs. It takes
-the remaining inputs together from each reference row and rebuilds the formula's derived columns. A group can have
-several indicator columns and interactions but still gets one contribution. Replacing inputs can create combinations
-absent from the training data. Check that these comparisons make sense for your question. They explain the model and do
-not establish causation. For background, see [Lundberg and Lee on SHAP](https://arxiv.org/abs/1705.07874).
+The two orders give different answers because the change due to age depends on the group. Averaging over orders
+lets both inputs share that dependence. With more inputs, the method achieves the same average by evaluating
+subsets of inputs. For each subset it takes the remaining inputs together from the same reference row and
+rebuilds the formula's derived columns.
+
+The result has one contribution per original input. A group can have several indicator columns and interactions
+but still gets one contribution. Replacing inputs can create combinations absent from the training data.
+Check that these comparisons make sense for your question. They explain the model and cannot establish causation.
+For background, see [Lundberg and Lee on SHAP](https://arxiv.org/abs/1705.07874).
 
 ## Fit and explain the same model in C# and F#
 
@@ -61,10 +68,15 @@ the comparison category. The intercept gives the log odds of success in A at age
 change in log odds per year in A. The other four coefficients give the differences in intercept and slope for B and C
 relative to A. Each coefficient has an independent normal prior with mean zero and standard deviation two.
 
-`Bind` records how the formula turns the input columns into numbers. Keep that same bound specification for declaring
-the coefficient block, fitting and explaining. Here the sampler runs four chains (sequences of draws), each with 500
-warmup steps followed by 1,000 retained draws. Each draw keeps its six coefficients together. Mixing the intercept from
-one draw with the slope from another can lose a relationship the model learned from the data.
+In the formula, `age * group` includes age, group and their interaction. For example, the coefficient for group B
+is the difference in log odds between B and A at age 10. To predict for B at age 12 the model also uses the age
+slope and the change in slope for B. The SHAP contribution for group measures a change in predicted probability
+relative to the reference rows. You cannot read that change directly from the coefficient for B.
+
+`Bind` records how the formula encodes inputs, including the age used for centering. Reuse that specification
+when declaring the coefficient block, fitting and explaining. The sampler runs four chains (sequences of draws).
+Each takes 500 warmup steps and keeps 1,000 draws. Keep all six coefficients of each draw together. Mixing an
+intercept from one draw with a slope from another can lose a relationship the model learned from the data.
 
 ```csharp
 using System;
@@ -87,6 +99,7 @@ var model = new Model();
 var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 2));
 model.Observe("hits", spec, beta);
 var posterior = model.Sample(new NutsOptions(42) { Chains = 4, Warmup = 500, Draws = 1000 });
+Console.WriteLine(posterior.CheckSampling());
 
 ReadOnlyDataFrame query =
 [
@@ -98,6 +111,7 @@ var baseline = result.SummarizeBaseValue(row: 0);
 var prediction = result.SummarizePrediction(row: 0);
 Console.WriteLine($"Reference mean {baseline.Mean:P2}");
 Console.WriteLine($"Prediction {prediction.Mean:P2} (95% interval {prediction.Lower:P2} to {prediction.Upper:P2})");
+Console.WriteLine("Signed contributions and central 95% intervals in percentage points");
 for (var i = 0; i < result.InputNames.Length; i++)
 {
     var s = result.SummarizeContribution(0, i, 0.95);
@@ -125,6 +139,7 @@ let model = Model()
 let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 2.))
 model.Observe("hits", spec, beta)
 let posterior = model.Sample(NutsOptions(42UL, Chains = 4, Warmup = 500, Draws = 1000))
+printfn "%O" (posterior.CheckSampling())
 
 let query = DataFrame()
 query.Add(Series.Create([| "B" |], name = "group"))
@@ -135,6 +150,7 @@ let prediction = result.SummarizePrediction(0)
 printfn "Reference mean %.2f%%" (100. * baseline.Mean)
 printfn "Prediction %.2f%% (95%% interval %.2f%% to %.2f%%)"
     (100. * prediction.Mean) (100. * prediction.Lower) (100. * prediction.Upper)
+printfn "Signed contributions and central 95%% intervals in percentage points"
 for i in 0 .. result.InputNames.Length - 1 do
     let s = result.SummarizeContribution(0, i, 0.95)
     printfn "%s %.2f (%.2f to %.2f)" result.InputNames[i] (100. * s.Mean) (100. * s.Lower) (100. * s.Upper)
@@ -164,13 +180,13 @@ strictly above zero. An exact zero counts toward the total weight only. For the 
 predicted probability exceeds zero. Use `prediction.Mean` for the estimated chance of success.
 
 The reference group defines the comparison. Here the starting value gives equal weight to all nine rows,
-including A, B and C. If the reference contains only rows in B, group already matches the query and contributes
-zero in every draw. Choosing A as the comparison category in the formula does not set the SHAP reference group.
+including A, B and C. The formula uses A to code the coefficients. You choose the SHAP reference rows separately.
 
-The printed table answers a different question. For each input, `ToContent` and `ToString` take the **absolute**
-contribution at each query, average those magnitudes within each draw, then summarize the draws. This ranking
-shows size. Read `SummarizeContribution` for the direction at one query. `ContentOptions.MaxRows` limits the
-number of inputs displayed.
+The printed ranking answers a different question. For each input, `ToContent` and `ToString` take the **absolute**
+contribution at each query, average those magnitudes within each draw, then summarize the draws. In the sample
+run the signed mean for group was +4.13 percentage points. The mean magnitude was about 6.98 points because
+decreases also count toward the size of a change. The ranking reports 0.0697819 on the probability scale.
+Use `SummarizeContribution` for the direction at one query. `ContentOptions.MaxRows` limits the inputs displayed.
 
 The credible intervals describe uncertainty in the chosen model output due to uncertainty in the coefficients.
 They exclude random variation in future observations. Exact enumeration removes the need to sample input
@@ -178,11 +194,82 @@ orders. A finite set of posterior draws still gives an estimate. Check for diver
 Correlated draws can carry less information than independent ones. The [sample][sample] shows how to check
 effective sample sizes, including those in the tails that determine interval endpoints.
 
+### Compare contributions within each draw in C#
+
+Continue the fitted C# example above. How often does group add more than five percentage points? How often does
+age add more than group? To compare two contributions, use the **same chain, draw and query** for both. The
+separate intervals cannot tell you how often one exceeds the other.
+
+```csharp
+var ageIndex = result.InputNames.IndexOf("age");
+var groupIndex = result.InputNames.IndexOf("group");
+double aboveFivePoints = 0;
+double ageLarger = 0;
+double ageLargerMagnitude = 0;
+for (var chain = 0; chain < result.Chains; chain++)
+{
+    for (var draw = 0; draw < result.Draws; draw++)
+    {
+        var weight = result.Weights[chain, draw];
+        if (weight == 0)
+        {
+            continue;
+        }
+
+        var ageChange = result.Values[chain, draw, 0, ageIndex];
+        var groupChange = result.Values[chain, draw, 0, groupIndex];
+        if (groupChange > 0.05)
+        {
+            aboveFivePoints += weight;
+        }
+
+        if (ageChange > groupChange)
+        {
+            ageLarger += weight;
+        }
+
+        if (Math.Abs(ageChange) > Math.Abs(groupChange))
+        {
+            ageLargerMagnitude += weight;
+        }
+    }
+}
+
+Console.WriteLine($"Group adds more than five points in {aboveFivePoints:P1} of draws");
+Console.WriteLine($"Age has the larger signed contribution in {ageLarger:P1} of draws");
+Console.WriteLine($"Age has the larger magnitude in {ageLargerMagnitude:P1} of draws");
+```
+
+In one run, group raised the prediction in 71.8% of draws but added more than five percentage points in only
+46.6%. Age had the larger signed contribution in 95.2% of draws and the larger magnitude in 91.5%. For example,
+if age adds three points and group subtracts five, +3 exceeds −5 but its magnitude of 3 is smaller than 5.
+
+The draws here have equal weights. With unequal weights the same sums give the share of the total weight
+that meets each condition. Skip zero weights before reading contributions because zero times `NaN` is still `NaN`.
+
+### Change the reference group in C#
+
+What changes if we compare the same query with group B alone? Reuse the model and query from the fitted C#
+example. Rows 3 through 5 of the training frame are the three rows in B, counting from zero.
+
+```csharp
+var groupB = reference.SliceRows(3, 3);
+var withinB = PosteriorShap.Exact(spec, posterior, "beta", groupB, query, PredictionScale.Probability);
+Console.WriteLine($"Reference mean in B {withinB.SummarizeBaseValue(0).Mean:P2}");
+Console.WriteLine($"Prediction {withinB.SummarizePrediction(0).Mean:P2}");
+var groupInB = withinB.SummarizeContribution(0, withinB.InputNames.IndexOf("group"));
+Console.WriteLine($"Group contribution {100 * groupInB.Mean:F2} percentage points");
+```
+
+The prediction stays the same in every draw. The starting value now averages predictions over the three ages
+in B. In this run, it rose from 46.87% to 49.34%. Replacing the group with B leaves every reference row unchanged.
+Group contributes zero and age accounts for the whole difference, about 19.9 percentage points on average.
+
 ## Check the arithmetic with two weighted draws
 
 Suppose a model predicts a mean along a straight line. Use reference inputs 0 and 2 and explain a query at 3.
 With one input, the contribution is simply the prediction minus the starting value. These illustrative draws
-are supplied directly, so this example needs no sampler.
+are supplied directly, so this example needs no sampler. Start a new program for this example.
 
 | Line | Relative weight | Mean at the two reference inputs | Prediction at 3 | Contribution |
 | --- | ---: | ---: | ---: | ---: |
@@ -215,6 +302,7 @@ var result = PosteriorShap.ExactFromCoefficients(
     spec, beta, reference, query, PredictionScale.Mean, weights);
 var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
 System.Console.WriteLine($"Mean {effect.Mean}, interval [{effect.Lower}, {effect.Upper}]");
+System.Console.WriteLine($"Probability of a positive contribution {effect.ProbabilityPositive:P0}"); // 75%
 System.Console.WriteLine(result.BaseValues[0, 1, 0] + result.Values[0, 1, 0, 0]); // Second draw, 3 + 4 = 7.
 System.Console.WriteLine(result); // Mean absolute contribution of x is 3.5.
 ```
@@ -258,11 +346,13 @@ interval contains all the weight even though the requested level is 50%.
 - `Exact` requires the same schema instance used to declare the coefficients. Rebinding the formula creates
   a different instance. The named block must contain the full fixed-effect predictor apart from any offset.
 - `ExactFromCoefficients` expects a tensor indexed by chain, draw and design column in the bound formula's column order.
-  Check that order before passing the tensor. Swapping two coefficients leaves the shape unchanged but can change every
-  prediction. Optional weights have shape `[chains, draws]`. They must be finite and nonnegative, with at least one
-  positive weight. The method normalizes them across all chains. By default, draws count equally.
-- A draw supplied with weight zero may contain a nonfinite coefficient. It then keeps its position with
-  `NaN` results. Draws with finite coefficients still get predictions, even with zero weight.
+  Check `spec.Design.Schema.Columns` before passing the tensor. Each column has an `Index` and a `DisplayName`.
+  Swapping two coefficients leaves the shape unchanged but can change every prediction.
+- Optional weights have shape `[chains, draws]`. They must be finite and nonnegative, with at least one positive
+  weight. The method normalizes them across all chains. By default, draws count equally.
+- A nonfinite coefficient is allowed only at an original weight of zero. That draw keeps its position with
+  `NaN` results. Finite draws are scored even at zero weight. A tiny positive weight still requires finite
+  coefficients, even if it rounds to zero during normalization. Summaries skip all zero normalized weights.
 - `Weights[chain, draw]` gives the normalized draw weight. `BaseValues` and `Predictions` add a query index.
   `Values[chain, draw, row, input]` gives the signed contribution of `InputNames[input]`. All indices start
   at zero. Look up the input index in `InputNames`. It follows schema order even if the query columns differ.
@@ -288,8 +378,9 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 - For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other scales.
   Each comparison uses the query's measurements. For example, at 20 trials a contribution of 0.04 on
   the probability scale becomes 0.8 expected successes. Rates always use one unit of exposure.
-- Choose the [scale][scales] before averaging predictions. For example, the average of several
-  probabilities can differ from the probability calculated from the average log odds.
+- Choose the [scale][scales] before averaging predictions. For example, probabilities of 0.5 and 0.9 average
+  to 0.7. Their odds are 1 and 9. Averaging the log odds gives `ln(3)`, which converts to a probability of
+  3 / (1 + 3) = 0.75. Explain probabilities directly if you want changes in percentage points.
 
 | Response | Scale | Meaning |
 | --- | --- | --- |
@@ -309,8 +400,9 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
   subset for the mean and its rounding remainder. A single reference row needs 8 bytes per subset.
 - For the age and group example, each draw needs nine predictions for the starting value, nine for age
   alone, nine for group alone and one for the query. That gives `4 × 1,000 × 28 = 112,000` row predictions.
-  Read `result.EvaluationCount` for the actual count. Several queries can share the starting value when
-  there are no query measurements or the scale is `Rate`.
+  Read `result.EvaluationCount` for the actual count. A second query in this example needs only another 19
+  predictions per draw because it reuses the nine reference predictions. Sharing is possible when the scale
+  is `Rate` or you supply no offsets, exposures or trial counts.
 - The token lets you request cancellation between batches, draws and subsets. The call throws
   `OperationCanceledException` when it detects cancellation. Both methods ignore `ShapLimits.Progress`.
 

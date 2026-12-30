@@ -89,6 +89,41 @@ public sealed class SampleIntegrationTests
     }
 
     [Fact]
+    public void PartialSimpsonIntervalsUseTheCorrectionWithoutChangingIt()
+    {
+        // With zero endpoints and spacing 3, each panel contributes four times its middle value.
+        // The first half of the third panel cancels the first panel, as do the last two panels together.
+        var large = Math.ScaleB(3, 60);
+        double[] y = [0, -large, 0, 0.25, 0, 2 * large, 0, -large, 0];
+        double[] x = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+        var areas = Integrate.CumulativeSimpson(y, x);
+        Assert.Equal(1, areas[5]);
+        Assert.Equal(1, areas[^1]);
+        Assert.Equal(areas, Integrate.CumulativeSimpson(y, 3));
+        Assert.Equal(areas[^1], Integrate.Simpson(y, x));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void SimpsonPropagatesNaNInEverySamplePosition(int position)
+    {
+        double[] y = [double.MaxValue, -0.0, double.MaxValue];
+        y[position] = double.NaN;
+        var areas = Integrate.CumulativeSimpson(y);
+        Assert.True(double.IsNaN(areas[1]));
+        Assert.True(double.IsNaN(areas[2]));
+    }
+
+    [Fact]
+    public void AnInfiniteSimpsonAreaStaysInfiniteWhenAddingFiniteAreas()
+    {
+        var areas = Integrate.CumulativeSimpson([1, double.PositiveInfinity, 1, 1, 1]);
+        Assert.All(areas[1..], value => Assert.Equal(double.PositiveInfinity, value));
+    }
+
+    [Fact]
     public void ShortIntervalsCanOffsetLargeSampleValues()
     {
         double[] y = [1e308, -1e308, 1e308];
@@ -113,6 +148,46 @@ public sealed class SampleIntegrationTests
 
         // At spacings 1 and 2 the first sample has zero weight in the full integral.
         Assert.Equal(2 * double.Epsilon, Integrate.Simpson([double.MaxValue, double.Epsilon, 0], [0, 1, 3]));
+    }
+
+    [Fact]
+    public void SimpsonKeepsEitherEndpointWhenTheOtherCancelsTheMiddle()
+    {
+        // At spacing 3 the weights are 1, 4 and 1.
+        const double small = 1e-20;
+        Assert.Equal(small, Integrate.Simpson([small, 1, -4], 3));
+        Assert.Equal(-small, Integrate.CumulativeSimpson([-4, 1, small], [6, 3, 0])[^1]);
+    }
+
+    [Fact]
+    public void SimpsonKeepsTheSmallTermOnAnIrregularGrid()
+    {
+        // The weights at 0, 1 and 4 are -2/3, 32/9 and 10/9.
+        Assert.Equal(-2e-20, Integrate.Simpson([3e-20, 5, -16], [0, 1, 4]), 1e-35);
+    }
+
+    [Fact]
+    public void APartialSimpsonIntervalKeepsTheSmallTerm()
+    {
+        // At spacing 12 the first interval has weights 5, 8 and -1.
+        Assert.Equal(5e-20, Integrate.CumulativeSimpson([1e-20, 1, 8], 12)[1], 1e-35);
+    }
+
+    [Fact]
+    public void SimpsonNeedsNoExtraStorageForSymmetricZeroCrossings()
+    {
+        double[] wave = [1, 0, -1, 0, 1];
+        double[] x = [0, 1, 2, 3, 4];
+        var areas = new double[wave.Length];
+        Assert.Equal(0, Integrate.Simpson(wave));
+        Integrate.CumulativeSimpson(wave, x, areas);
+        var before = AllocationCounter.Start();
+        var area = Integrate.Simpson(wave);
+        Integrate.CumulativeSimpson(wave, x, areas);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, area);
+        Assert.Equal([0, 0.5, 0, -0.5, 0], areas);
+        Assert.Equal(0, allocated);
     }
 
     [Fact]

@@ -136,7 +136,9 @@ dotnet run --file numerics/samples/RaschModel/RaschModel.cs -c Release -- times
 
 - **It assumes that every word separates children equally well.** Often some words do so better than others. Then the
   number of yes answers no longer says everything about a child.
-- **It gives no error for an ability.** `Modes` holds only the most likely value.
+- **It does not give the full uncertainty of an ability.** `fit.Varying[0].ModeErrors` gives an error for each value in
+  `Modes`, but takes the estimated difficulties and the standard deviation of ability as known. The true uncertainty is
+  larger.
 - **It does not score new children.** They have to be part of the fit.
 
 [lmer]: https://doi.org/10.18637/jss.v039.i12

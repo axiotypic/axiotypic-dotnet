@@ -230,8 +230,8 @@ counts must still be whole numbers.
   centering and categories as the observations.
 - **Center the predictors.** The prior means the same with or without centering, but uncentered predictors usually make
   the intercept and slope strongly correlated, and the sampler then learns less from each draw.
-- **Use the logit link.** `InducedPrior.Logit` gives the log odds of each profile the stated distribution. With another
-  link the same coefficients give other probabilities, so the prior would not match your statements.
+- **Use the logit link.** With `InducedPrior.Logit`, the probability of success at each profile has the stated beta
+  distribution. Another link gives different probabilities for the same coefficients.
 - **Check the prior for the coefficients.** `prior.Solve([0.3, 0.8])` gives the intercept and slope at which the chances
   are 0.3 and 0.8. `model.SamplePrior` draws from the prior, and `prior.LogDensity` gives its log density.
 
@@ -301,9 +301,9 @@ let towns =
   `new Normal(sum, Functions.Exp(sum))` are therefore accepted. A new parameter with those names still needs every
   parameter in the calculation to have its order.
 
-`Coefficients` pairs each input with the columns of the design by position and never compares names. A column name is
-only a label for display. If the names of an input are in another order, nothing throws, and each coefficient can get the
-prior of another column. Compare the order with `Schema.Columns`, and change it with a lookup.
+`Coefficients` checks the order of the prior inputs against one another. It pairs them with design columns by position,
+without checking column names. Each coefficient can therefore get the prior of another column. Compare the order with
+`Schema.Columns` and change it with a lookup.
 
 ```csharp
 var patients = new DesignMatrixBuilder().Continuous<double>("age", [-1, 0, 1]).Continuous<double>("dose", [2, 1, 4]).Build();

@@ -55,7 +55,7 @@ public sealed class Binomial : SuccessDistribution
 
         var (logit, probit, logarithm) = Functions.ProbabilityInputs(probability);
         var resolved = logit is not null ? Functions.Logistic(logit)
-            : probit is not null ? Functions.Phi(probit) : probability;
+            : probit is not null ? Functions.Phi(probit) : Functions.ValueFromLog(probability, logarithm);
         return (resolved, logit, probit, logarithm);
     }
 

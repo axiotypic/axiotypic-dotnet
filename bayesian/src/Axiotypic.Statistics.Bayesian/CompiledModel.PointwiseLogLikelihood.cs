@@ -8,29 +8,35 @@ public sealed partial class CompiledModel
     private readonly ObservedFactor[] _observations;
     internal object DensityId { get; }
 
-    /// <inheritdoc cref="Model.LogLikelihood"/>
+    /// <inheritdoc cref="Model.LogLikelihood(Posterior, string, CancellationToken)"/>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         cancellationToken.ThrowIfCancellationRequested();
-        if (source.DensityId is null)
-        {
-            throw new InvalidOperationException("TrainingDataRequired. These draws come from a file, which does not keep the " +
-                "training data. Evaluate the log likelihood on the original fit, and add it with WithLogLikelihoods before " +
-                "you save. Then get it from the reloaded draws with Posterior.LogLikelihood.");
-        }
-
+        CheckTrainingData(source);
         CheckDensity(source);
-        var observed = _observations.FirstOrDefault(o => o.Name == name)
-            ?? throw new ArgumentException($"No observed likelihood named '{name}'.", nameof(name));
+        var observed = FindObserved(name);
         var inputs = Bind(source, cancellationToken);
         var width = observed.Terms.Length;
         var values = new double[checked(source.Chains * source.Draws * width)];
         EvaluateTerms(source, inputs, [(name, observed.Terms)],
             (index, _, terms) => terms.CopyTo(values.AsSpan(index * width)), cancellationToken);
         return new PointwiseLogLikelihood(source, observed, values);
+    }
+
+    private ObservedFactor FindObserved(string name) => _observations.FirstOrDefault(o => o.Name == name)
+        ?? throw new ArgumentException($"No observed likelihood named '{name}'.", nameof(name));
+
+    private static void CheckTrainingData(Posterior source)
+    {
+        if (source.DensityId is null)
+        {
+            throw new InvalidOperationException("TrainingDataRequired. These draws come from a file, which does not keep the " +
+                "training data. Evaluate the log likelihood on the original fit, and add it with WithLogLikelihoods before " +
+                "you save. Then get it from the reloaded draws with Posterior.LogLikelihood.");
+        }
     }
 
     private void CheckDensity(Posterior source)

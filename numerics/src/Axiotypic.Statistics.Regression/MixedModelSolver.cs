@@ -46,6 +46,8 @@ internal sealed partial class MixedModelSolver
     private readonly double[] _rowSolutions;
     private double[] _rotated;
     private double _dispersion = 1;
+    // The factored system of the last evaluation.
+    private MixedSystem? _system;
 
     // Pass coefficients of a Gaussian model to fit only what their means and the offsets leave of the response. Very large offsets
     // need this. A double does not have room for the digits of the response next to them, or for those of a coefficient.
@@ -205,12 +207,12 @@ internal sealed partial class MixedModelSolver
         }
 
         var norm = search.ProjectedGradientNorm;
-        if (search.Converged && double.IsFinite(Objective(point, gradient)))
+        if (search.Converged && double.IsFinite(Objective(point, gradient)) && _system is { } system)
         {
             try
             {
                 _cancellation.Check();
-                var root = PopulationRoot();
+                var root = PopulationRoot(system);
                 _cancellation.Check();
                 var covariance = PopulationCovariance(root);
                 PinnedPrimitives.Multiply<double>(gradient, scales, gradient);
@@ -220,7 +222,7 @@ internal sealed partial class MixedModelSolver
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
                 }
 
-                var effects = _design.Effects(parameters, _u, _dispersion);
+                var effects = _design.Effects(parameters, _u, _dispersion, system);
                 var factors = _design.RestoreFactors(parameters);
                 PopulationMeans? means = null;
                 if (_start is not null)
@@ -432,6 +434,8 @@ internal sealed partial class MixedModelSolver
     private double Evaluate(ReadOnlySpan<double> point, Span<double> gradient)
     {
         gradient.Clear();
+        // Let go of the last system before this evaluation makes another.
+        _system = null;
         _design.Update(point);
         try
         {
@@ -454,7 +458,7 @@ internal sealed partial class MixedModelSolver
     {
         var restricted = _method == MixedModelMethod.RestrictedMaximumLikelihood;
         var m = restricted ? _n - _p : _n;
-        var system = _design.Factor();
+        var system = _system = _design.Factor();
         _cancellation.Check();
         _population.Project(_design, system, response: _response);
         _cancellation.Check();
@@ -523,7 +527,7 @@ internal sealed partial class MixedModelSolver
             PinnedPrimitives.MultiplyAdd(_population[j], rotated[j], _eta, _eta);
         }
 
-        var system = FindMode();
+        var system = _system = FindMode();
         if (system is null)
         {
             return double.PositiveInfinity;
@@ -762,13 +766,12 @@ internal sealed partial class MixedModelSolver
     }
 
     // A matrix B with B B' = s² (X'V^-1 X)^-1, for the residual variance s² and V at a residual variance of one.
-    private double[] PopulationRoot()
+    // The system is that of the last evaluation, whose weights are those of the final mode.
+    private double[] PopulationRoot(MixedSystem system)
     {
         // A Gaussian evaluation has already projected the columns.
         if (_counts)
         {
-            var system = _design.Factor(_weights);
-            _cancellation.Check();
             _population.Project(_design, system, _weights);
         }
 
