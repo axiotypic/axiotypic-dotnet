@@ -14,7 +14,7 @@ public sealed partial class CompiledModel
     // which does not read it.
     // The active inputs are those of a function from the caller that depend on a parameter.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        bool[]? ActiveInputs, RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
+        bool[]? ActiveInputs, RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool IsLogSumTerm)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -68,7 +68,7 @@ public sealed partial class CompiledModel
                     break;
             }
 
-            if (AllowsLogOfZero)
+            if (IsLogSumTerm)
             {
                 RefuseOverflow(Node, x, y, output);
             }
