@@ -74,6 +74,19 @@ uv run --locked exchange.py ../../../../artifacts/dotnet.arrow
 From that same directory, run `uv run --locked exchange.py` without arguments to regenerate `python.arrow`. The
 file holds three rows in two batches. Its timestamps include one tick before the Unix epoch.
 
+### Files that axiotypic-python also tests
+
+`survey.arrow`, `typed.arrow` and `empty.arrow` are for two repositories. The tests here check that they still match what
+.NET writes. [axiotypic-python](https://github.com/axiotypic/axiotypic-python) copies them, and tests that its reader
+keeps every label. If you change the format, write them again and tell that repository:
+
+```shell
+dotnet run --file numerics/eng/WriteSharedFiles.cs -- numerics/test/Axiotypic.DataFrames.Arrow.Tests/Fixtures
+```
+
+The rows are in [SharedFiles.cs](../test/Axiotypic.DataFrames.Arrow.Tests/SharedFiles.cs), and the survey is the
+[sample for SPSS files][survey]. All of the data is invented.
+
 [attendance]: ../../docs/data-frames-plan.md#stage-2-import-without-losing-information
 [gaussian]: ../../docs/statistical-modelling-plan.md#shared-gaussian-acceptance-test
 [survey]: ../samples/SpssSurvey/README.md
