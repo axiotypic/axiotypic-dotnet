@@ -1513,6 +1513,51 @@ The index is the sample variance divided by the sample mean. Conditional on the 
 equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
 counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
 
+### Standardized rates
+
+In the United States, 17.4 women per 100,000 births died of causes linked to pregnancy in 2018, and 22.3 in 2022. The
+risk rises with age, and mothers were older in 2022. How much of the increase does that explain?
+`StandardizedRate.Direct` gives the rate that 2022 would have had with the ages of 2018. It averages the rates of the age
+groups, weighted by the births in 2018.
+
+```csharp
+using Axiotypic.Statistics;
+
+// Women under 25, from 25 to 39, and 40 or over
+var rate = StandardizedRate.Direct(
+    counts: [113, 578, 126],
+    populations: [784_299, 2_738_802, 144_657],
+    weights: [907_782, 2_756_974, 126_956]); // The births in 2018
+double deaths = 1e5 * rate.Rate;                   // 21.7 per 100,000 births
+var (lower, upper) = rate.GetConfidenceInterval(); // 20.2 to 23.3 per 100,000 births
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let rate =
+    StandardizedRate.Direct(
+        counts = ReadOnlySpan [| 113; 578; 126 |],
+        populations = ReadOnlySpan [| 784_299.; 2_738_802.; 144_657. |],
+        weights = ReadOnlySpan [| 907_782.; 2_756_974.; 126_956. |]
+    )
+let deaths = 1e5 * rate.Rate
+let struct (lower, upper) = rate.GetConfidenceInterval()
+```
+
+Age explains about 0.6 of the increase of 4.9. The counts come from the
+[National Center for Health Statistics](https://www.cdc.gov/nchs/data/hestat/maternal-mortality/2022/maternal-mortality-rates-2022.htm).
+
+- **Order.** The three lists describe the same groups in the same order. The method checks their lengths, but it cannot
+  check the order.
+- **Weights.** Use the same weights for every rate that you compare. A standardized rate is for comparison. It depends on
+  the weights, so it does not say how many people died.
+- **Interval.** This is the gamma interval of [Fay and Feuer (1997)](https://pubmed.ncbi.nlm.nih.gov/9131766/). With one
+  group it is the exact interval from `RateInterval`. With more it is approximate, and usually wider than necessary.
+- **Empty groups.** A group with a weight needs a population. Without one it has no rate, and the method throws
+  `ArgumentOutOfRangeException`. Combine it with the group next to it. A group with no events is valid.
+
 ## Hypothesis tests
 
 `TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.

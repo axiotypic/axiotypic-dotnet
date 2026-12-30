@@ -36,3 +36,18 @@ let ``exact intervals for a proportion and a rate follow from their counts`` () 
     Assert.Equal(4.4, most, 0.05)
 
     Assert.Throws<ArgumentOutOfRangeException>(fun () -> RateInterval.Exact(3, exposure = 0.) |> ignore) |> ignore
+
+[<Fact>]
+let ``maternal deaths in 2022 are compared at the ages of 2018`` () =
+    let rate =
+        StandardizedRate.Direct(
+            counts = ReadOnlySpan [| 113; 578; 126 |],
+            populations = ReadOnlySpan [| 784_299.; 2_738_802.; 144_657. |],
+            weights = ReadOnlySpan [| 907_782.; 2_756_974.; 126_956. |]
+        )
+
+    let deaths = 1e5 * rate.Rate
+    let struct (lower, upper) = rate.GetConfidenceInterval()
+    Assert.Equal(21.7, deaths, 0.05)
+    Assert.Equal(20.2, 1e5 * lower, 0.05)
+    Assert.Equal(23.3, 1e5 * upper, 0.05)
