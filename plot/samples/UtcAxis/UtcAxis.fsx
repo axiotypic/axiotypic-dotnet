@@ -16,11 +16,13 @@ let dates =
         DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours -4.0)
     |]
 
+let x = Axis.utc |> Axis.withTitle "Date" |> Axis.withUtcTickLabels dates [| "1 Feb 2024"; "1 Mar 2024"; "1 Apr 2024" |]
+
 let figure =
     Mark.rangeY false dates [| 1; 2; 3 |] [| 3; 4; 5 |]
     |> Mark.withKey "forecast"
     |> Panel.single
-    |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
+    |> Panel.withX x
     |> Figure.single
 
 let directory = Directory.CreateDirectory(defaultArg (Array.tryItem 1 fsi.CommandLineArgs) "artifacts/plots")
