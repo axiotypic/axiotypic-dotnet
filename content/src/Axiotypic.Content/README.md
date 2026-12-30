@@ -42,7 +42,7 @@ languages. It shows how to:
 
 - [print a data frame](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#print-a-data-frame)
 - [save a page to a file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-a-page-to-a-file),
-  and who closes the file
+  so that an error never leaves half of one
 - [save images beside a Markdown file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-images-beside-a-markdown-file)
 - [open a figure from a terminal](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#open-a-figure-from-a-terminal),
   where its file is saved and how to turn that off

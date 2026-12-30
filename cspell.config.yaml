@@ -300,6 +300,7 @@ words:
   - Hairer
   - halekoh
   - halfnorm
+  - Halton
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
@@ -384,6 +385,7 @@ words:
   - Kleene
   - Kleiber
   - Koehler
+  - Kolmogorov
   - Kotz
   - Kreiner
   - Kristensen
@@ -391,6 +393,7 @@ words:
   - kron
   - kronrod
   - Kruschke
+  - Kruskal
   - Kunzmann
   - Kurowicka
   - Kutta
@@ -434,6 +437,9 @@ words:
   - logpmf
   - longley
   - lotka
+  - LSMR
+  - LSODA
+  - LSQR
   - lstsq
   - Lundberg
   - LXXVI
@@ -547,6 +553,7 @@ words:
   - nonsingular
   - nonstationary
   - nonstiff
+  - nonsymmetric
   - nonterminal
   - nonuniform
   - nonzeros
@@ -635,6 +642,7 @@ words:
   - pᵀaᵀr
   - quadpack
   - Rabee
+  - Radau
   - Raftery
   - ranef
   - rankdata
@@ -736,8 +744,10 @@ words:
   - slnf
   - slnx
   - slogdet
+  - Smirnov
   - smyth
   - snupkg
+  - Sobol
   - spearmanr
   - speedup
   - sqeuclidean
@@ -837,6 +847,7 @@ words:
   - Welford
   - weniger
   - Wermuth
+  - Wilcoxon
   - wilk
   - winkler
   - WKYR
