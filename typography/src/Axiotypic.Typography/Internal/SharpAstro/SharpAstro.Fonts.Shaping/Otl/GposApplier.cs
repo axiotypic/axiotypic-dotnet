@@ -382,8 +382,7 @@ internal static class GposApplier
     }
 
     /// <summary>
-    /// Type 5 attaches the mark to the last component of the preceding ligature.
-    /// The buffer does not track which component originally carried the mark.
+    /// Type 5 attaches a mark to the component it followed before substitution.
     /// </summary>
     private static bool ApplyMarkToLigature(ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
@@ -418,7 +417,8 @@ internal static class GposApplier
             return false;
         }
 
-        if (!TryReadLigatureAnchor(subtable, ligArrayOffset, ligIdx, markClass, markClassCount, out var bx, out var by))
+        var component = buffer.LigatureComponent(ligPos, i);
+        if (!TryReadLigatureAnchor(subtable, ligArrayOffset, ligIdx, component, markClass, markClassCount, out var bx, out var by))
         {
             return false;
         }
@@ -450,7 +450,7 @@ internal static class GposApplier
         var prevFlags = lookup.Flags
             & ~(LookupFlags.IgnoreBaseGlyphs | LookupFlags.IgnoreLigatures | LookupFlags.IgnoreMarks);
         var prev = GlyphIterator.Prev(buffer, font.Gdef, prevFlags, lookup.MarkFilteringSet, i);
-        if (prev < 0 || (GlyphClass)buffer.ClassesMutable[prev] != GlyphClass.Mark)
+        if (prev < 0 || (GlyphClass)buffer.ClassesMutable[prev] != GlyphClass.Mark || !buffer.OnSameComponent(prev, i))
         {
             return false;
         }
@@ -522,10 +522,9 @@ internal static class GposApplier
         return Anchor.TryGet(array, anchorOffset, out x, out y);
     }
 
-    /// <summary>Read a ligature anchor (type 5): LigatureArray → LigatureAttach[ligIndex] →
-    /// componentRecords[last][markClass]. Uses the last component (see <see cref="ApplyMarkToLigature"/>).</summary>
+    /// <summary>Read the anchor for one component and mark class from a LigatureAttach table.</summary>
     private static bool TryReadLigatureAnchor(ReadOnlySpan<byte> subtable, int ligArrayOffset, int ligIndex,
-        int markClass, ushort markClassCount, out short x, out short y)
+        int component, int markClass, ushort markClassCount, out short x, out short y)
     {
         x = 0;
         y = 0;
@@ -549,9 +548,10 @@ internal static class GposApplier
             return false;
         }
 
-        var comp = componentCount - 1;
-
-        var anchorOffset = ReadU16(ligAttach, AnchorPosition(comp, markClass, markClassCount));
+        // A trailing mark or a ligature mapped directly from text has no recorded component.
+        // A font can also provide fewer anchor rows than the substitution has components.
+        var row = component == 0 ? componentCount - 1 : Math.Min(component, componentCount) - 1;
+        var anchorOffset = ReadU16(ligAttach, AnchorPosition(row, markClass, markClassCount));
         return Anchor.TryGet(ligAttach, anchorOffset, out x, out y);
     }
 

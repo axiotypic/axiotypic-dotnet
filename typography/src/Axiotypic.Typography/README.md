@@ -164,7 +164,8 @@ source at revision `65775137a7d716babd806a7e3e2272225644741b`.
 | Indic and other scripts requiring reordering or a syllable model | Declined |
 | Collections, variable, color and CFF fonts | Declined at load |
 
-For a mark attached to a ligature, layout uses the anchor of the last component. A mark intended for an
-earlier component can therefore appear in the wrong place.
+When letters form a ligature, layout places each intervening mark at the anchor for the corresponding
+component. A mark after the whole ligature uses the last component. If the font supplies fewer rows of
+anchors than there are components, layout uses the last row for the remaining components.
 
 Typography references no other Axiotypic library. An application can measure text without Drawing or Plot.

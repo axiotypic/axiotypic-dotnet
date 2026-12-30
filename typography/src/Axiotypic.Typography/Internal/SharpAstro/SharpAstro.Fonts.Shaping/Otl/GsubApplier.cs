@@ -352,6 +352,14 @@ internal static class GsubApplier
                 return false;
             }
 
+            // Marks on different letters can become neighbors when those letters join.
+            if ((GlyphClass)buffer.ClassesMutable[start] == GlyphClass.Mark
+                && (GlyphClass)buffer.ClassesMutable[next] == GlyphClass.Mark
+                && !buffer.OnSameComponent(start, next))
+            {
+                return false;
+            }
+
             // Compare past the limit too, because a ligature that does not match is not a problem.
             if (c < components.Length)
             {

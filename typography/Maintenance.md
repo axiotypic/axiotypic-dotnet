@@ -53,6 +53,10 @@ before trying layout. A different ID suggests mapping or substitution. A wrong a
 metrics or positioning. If both agree, check size, scaling, fallback and source ranges in `TextLayoutTests.cs`
 and `PreviewTests.cs`. Also run the Drawing and Plot suites when positions change.
 
+For a misplaced accent on a ligature, start with `LigatureTests.cs`. The letters and marks share a source
+range. `ShapeBuffer.RecordLigature` keeps the component numbers separately as GSUB joins the letters.
+`GposApplier` uses them to select anchors and to keep stacks of marks on their own components.
+
 For a `LimitExceeded` diagnostic, check the [limits](src/Axiotypic.Typography/README.md#which-fonts-it-reads).
 `LayoutBudget` in `Otl/LayoutTable.cs` counts records during parsing and feature selection. `ShapeBuffer.cs`
 shares the shaping budget across all runs and faces of a line. `LayoutErrorTests.cs` and `SubstitutionTests.cs`
