@@ -1819,7 +1819,7 @@ same reason, `Rate` is NaN if any study has no result. Report the range instead:
 SimulatedRate rate = reports[0].GetRate(result => result.PValue <= 0.05);
 if (rate.Missing > 0)
 {
-    Console.WriteLine($"{rate.Missing} of {rate.Scheduled} studies have no result. "
+    Console.WriteLine($"{rate.Missing} of {rate.Studies} studies have no result. "
         + $"The power in this run is between {rate.LowestRate:P1} and {rate.HighestRate:P1}.");
 }
 ```

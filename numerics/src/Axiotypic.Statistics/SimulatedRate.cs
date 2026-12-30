@@ -10,11 +10,11 @@ namespace Axiotypic.Statistics;
 /// </remarks>
 public readonly record struct SimulatedRate
 {
-    internal SimulatedRate(int met, int missing, int scheduled, double level)
+    internal SimulatedRate(int met, int missing, int studies, double level)
     {
-        (Met, Missing, Scheduled, Level) = (met, missing, scheduled, level);
-        Lower = ProportionInterval.Wilson(met, scheduled, level).Lower;
-        Upper = ProportionInterval.Wilson(met + missing, scheduled, level).Upper;
+        (Met, Missing, Studies, Level) = (met, missing, studies, level);
+        Lower = ProportionInterval.Wilson(met, studies, level).Lower;
+        Upper = ProportionInterval.Wilson(met + missing, studies, level).Upper;
     }
 
     /// <summary>Gets the number of studies that met the goal.</summary>
@@ -23,8 +23,8 @@ public readonly record struct SimulatedRate
     /// <summary>Gets the number of studies without a result, because they failed or the run was canceled.</summary>
     public int Missing { get; }
 
-    /// <summary>Gets the number of studies that the simulation was asked for.</summary>
-    public int Scheduled { get; }
+    /// <summary>Gets the number of studies that the rate is about, with the missing ones.</summary>
+    public int Studies { get; }
 
     /// <summary>Gets the confidence level of the interval.</summary>
     public double Level { get; }
@@ -37,10 +37,10 @@ public readonly record struct SimulatedRate
     public double Rate => Missing == 0 ? LowestRate : double.NaN;
 
     /// <summary>Gets the rate if none of the missing studies met the goal.</summary>
-    public double LowestRate => (double)Met / Scheduled;
+    public double LowestRate => (double)Met / Studies;
 
     /// <summary>Gets the rate if all of the missing studies met the goal.</summary>
-    public double HighestRate => ((double)Met + Missing) / Scheduled;
+    public double HighestRate => ((double)Met + Missing) / Studies;
 
     /// <summary>Gets the lower end of the interval.</summary>
     /// <remarks>

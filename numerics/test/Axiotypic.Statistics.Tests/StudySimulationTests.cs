@@ -325,7 +325,7 @@ public sealed class StudySimulationTests
             return index < 20;
         });
         Assert.Equal(80, calls);
-        Assert.Equal((20, 0, 80, 0.95), (rate.Met, rate.Missing, rate.Scheduled, rate.Level));
+        Assert.Equal((20, 0, 80, 0.95), (rate.Met, rate.Missing, rate.Studies, rate.Level));
         Assert.Equal((0.25, 0.25, 0.25), (rate.Rate, rate.LowestRate, rate.HighestRate));
         Assert.Equal(ProportionInterval.Wilson(20, 80), (rate.Lower, rate.Upper));
 
@@ -395,7 +395,7 @@ public sealed class StudySimulationTests
     {
         Assert.Equal((0, missing), (full.Missing, partial.Missing));
         Assert.Equal(missing == 0 ? full.Rate : double.NaN, partial.Rate);
-        Assert.Equal((double)missing / partial.Scheduled, partial.HighestRate - partial.LowestRate, 1e-12);
+        Assert.Equal((double)missing / partial.Studies, partial.HighestRate - partial.LowestRate, 1e-12);
         Assert.InRange(full.Rate, partial.LowestRate, partial.HighestRate);
         Assert.InRange(full.Lower, partial.Lower, partial.Upper);
         Assert.InRange(full.Upper, partial.Lower, partial.Upper);

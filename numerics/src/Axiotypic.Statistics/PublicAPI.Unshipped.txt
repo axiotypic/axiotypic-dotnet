@@ -109,8 +109,8 @@ Axiotypic.Statistics.SimulatedRate.LowestRate.get -> double
 Axiotypic.Statistics.SimulatedRate.Met.get -> int
 Axiotypic.Statistics.SimulatedRate.Missing.get -> int
 Axiotypic.Statistics.SimulatedRate.Rate.get -> double
-Axiotypic.Statistics.SimulatedRate.Scheduled.get -> int
 Axiotypic.Statistics.SimulatedRate.SimulatedRate() -> void
+Axiotypic.Statistics.SimulatedRate.Studies.get -> int
 Axiotypic.Statistics.SimulatedRate.Upper.get -> double
 Axiotypic.Statistics.SimulatedStudy<TData>
 Axiotypic.Statistics.SimulatedStudy<TData>.Data.get -> TData
