@@ -1052,9 +1052,10 @@ probability of a draw in that interval. For a discrete [count](#counts), a singl
 
 `NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
 intervals. `NoncentralStudentTDistribution` and `NoncentralFDistribution` describe a t and an F statistic when there is
-an effect, so they give the [power](#power-and-sample-size) of a test. [More distributions](#uncertain-amounts)
+an effect, so they give the [power](#power-and-sample-size) of a test. `StudentizedRangeDistribution` describes the
+[largest difference between several means](#largest-difference-between-means). [More distributions](#uncertain-amounts)
 describe amounts, shares and spreads that are not known. All of them calculate in `double`. Degrees of freedom can be
-fractions, from 0.01 to 1e15.
+fractions, from 0.01 to 1e15, or from 1 for the studentized range.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -1098,6 +1099,38 @@ var small = NormalDistribution.Standard.ProbabilityBetween(9, 10);  // 1.13e-19
 ```fsharp
 let small = NormalDistribution.Standard.ProbabilityBetween(9., 10.) // 1.13e-19
 ```
+
+### Largest difference between means
+
+The more groups you compare, the larger the largest difference between two of their means tends to be, even if nothing
+sets the groups apart. `StudentizedRangeDistribution` allows for this. Its value is the largest mean less the smallest,
+divided by the standard error of one mean. It needs independent normal observations with the same variance, and groups of
+the same size.
+
+Suppose that three groups of five leave 12 degrees of freedom for the pooled variance:
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+
+var range = new StudentizedRangeDistribution(groups: 3, degreesOfFreedom: 12);
+double limit = range.UpperQuantile(0.05);    // 3.773 standard errors of one mean
+double chance = range.UpperProbability(4.5); // 0.0200
+```
+
+```fsharp
+open Axiotypic.Statistics.Distributions
+
+let range = StudentizedRangeDistribution(groups = 3, degreesOfFreedom = 12.)
+let limit = range.UpperQuantile 0.05     // 3.773 standard errors of one mean
+let chance = range.UpperProbability 4.5  // 0.0200
+```
+
+If the groups do not differ, the largest difference is more than 3.773 standard errors with a chance of 5%. With two
+groups the value is √2 times the size of a t statistic. SciPy calls the distribution `studentized_range`, and its first
+argument `k` is the number of groups. SciPy's `sf` subtracts from one, so it loses the digits of a tail below about 1e-8.
+
+With more than two groups, each probability is a double integral. It takes about a millisecond, or up to about 15 with
+fewer than four degrees of freedom. A quantile or a random draw needs several of them.
 
 ### Log densities
 
@@ -1248,9 +1281,9 @@ let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
 #### Accuracy
 
 The table gives the largest relative error found in `Density`, `CumulativeProbability` and `UpperProbability`, rounded
-up. The largest found in a mean, variance or standard deviation is 2e-15, apart from the noncentral t distribution. The
-errors are measured against exact values and are not guarantees. `ProbabilityBetween` can lose more digits when its ends
-are close together.
+up. The largest found in a mean, variance or standard deviation is 2e-15, apart from the noncentral t distribution and
+the studentized range. The errors are measured against exact values and are not guarantees. `ProbabilityBetween` can lose
+more digits when its ends are close together.
 
 | Distribution | Probabilities from 1e-8 | Down to 1e-300 |
 | --- | ---: | ---: |
@@ -1260,6 +1293,7 @@ are close together.
 | F | 6e-14 | 4e-12 |
 | Noncentral t, with a noncentrality up to 30 | 6e-14 | 8e-13 |
 | Noncentral F, with a noncentrality up to 1,000 | 2e-14 | 6e-13 |
+| Studentized range, with more than two groups | 8e-15 | 7e-14 |
 
 - **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
   the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
@@ -1272,6 +1306,8 @@ are close together.
   cancel.
 - **Noncentral F.** The checks cover probabilities down to 1e-287. For probabilities from 1e-8, the errors reach 2e-13
   with a noncentrality of 100,000 to a million.
+- **Studentized range.** The checks cover probabilities down to 1e-224 and up to a million groups. The error in a mean
+  is below 1e-14. In a variance it reaches 3e-14 with up to 1,000 groups and 3e-13 with a million.
 - **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
   one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
 - **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.

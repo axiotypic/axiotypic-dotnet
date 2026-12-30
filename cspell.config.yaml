@@ -267,6 +267,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaincc
   - gammaln
   - gammaprod
   - Garbow
@@ -412,6 +413,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - Lentz
   - levenberg
   - Lewandowski
   - lfilter
@@ -717,6 +719,7 @@ words:
   - Starmer
   - stepanov
   - Stigler
+  - studentized
   - subnamespace
   - Säilynoja
   - samp

@@ -155,3 +155,12 @@ let ``multinomial groups keep their totals and independent streams`` () =
     Assert.Equal<int>(sample, product.SampleByGroup(seed = 42UL, run = 7L))
     Assert.Throws<System.ArgumentException>(fun () -> second.Conditional(1, System.ReadOnlySpan [| 0 |]) |> ignore)
     |> ignore
+
+[<Fact>]
+let ``The studentized range takes the number of groups and the degrees of freedom`` () =
+    let range = StudentizedRangeDistribution(groups = 3, degreesOfFreedom = 12.)
+    Assert.Equal((3, 12.), (range.Groups, range.DegreesOfFreedom))
+
+    // SciPy 1.18.1 gives 3.772928965727.
+    Assert.Equal(3.772928965727, range.UpperQuantile 0.05, 1e-9)
+    Assert.Equal(0.05, range.UpperProbability(range.UpperQuantile 0.05), 1e-14)
