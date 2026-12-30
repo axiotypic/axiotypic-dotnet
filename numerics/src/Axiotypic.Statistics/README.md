@@ -1586,7 +1586,8 @@ The test subtracts the second value from the first, so passing the later measure
 - **Method.** The p-value is exact for up to 200 differences that are not zero, also with ties. Above that, it comes from
   a normal approximation. Pass a `RankTestMethod` to choose. `Exact` takes at most 1,000 and never approximates instead.
 - **Accuracy.** For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value near 0.01.
-  If nearly all have the same size, it can be 18% from it. Ask for `RankTestMethod.Exact` then.
+  Fewer sizes make it worse: about 6% with five sizes in equal numbers, 11% with two and 18% if all are the same. Ask
+  for `RankTestMethod.Exact` then.
 - **Continuity correction.** The approximation starts the tail half a unit earlier, because a rank sum moves in steps.
   SciPy does not, unless you ask. To match it, pass `RankTestMethod.NormalWithoutContinuityCorrection`. SciPy also
   approximates smaller samples, from 51 differences without ties or zeros and from 14 with them.

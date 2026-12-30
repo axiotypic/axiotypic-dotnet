@@ -234,18 +234,79 @@ public sealed class WilcoxonSignedRankTestTests
     }
 
     [Fact]
+    public void ADifferenceThatNoDoubleCanHoldIsRefused()
+    {
+        // An earlier call must not leave numbers that this one ranks.
+        BigInteger[] x = [BigInteger.Pow(10, 400), 1, 1, 1, 1, 1];
+        BigInteger[] y = [0, 2, 3, 4, 5, 6];
+        Assert.Equal(1.0 / 32, WilcoxonSignedRankTest.Differences<double>([1, 1, 1, 1, 1, 1]).PValue);
+        Assert.Throws<NumericsArgumentException>("x", () => WilcoxonSignedRankTest.Paired(x, y));
+
+        Complex[] complex = [new(1, 1), 1, 1, 1, 1, 1];
+        Assert.Throws<NumericsArgumentException>(
+            "x", () => WilcoxonSignedRankTest.Paired<Complex, Complex>(complex, [0, 2, 3, 4, 5, 6]));
+        Assert.Throws<NumericsArgumentException>("differences", () => WilcoxonSignedRankTest.Differences<Complex>(complex));
+    }
+
+    [Fact]
+    public void DifferencesThatOverflowRankAboveTheOthers()
+    {
+        // Two differences are too large for a double. The smallest is the smallest double, which has no half.
+        double[] x = [double.MaxValue, 0, 0, 1e308, 0];
+        double[] y = [-double.MaxValue, double.Epsilon, 2 * double.Epsilon, -1e308, 1.5e308];
+        var test = WilcoxonSignedRankTest.Paired(x, y);
+        Assert.Equal((9.0, 6.0, 5), (test.PositiveRankSum, test.NegativeRankSum, test.NonzeroCount));
+    }
+
+    [Fact]
+    public void TwoTypesSubtractBeforeTheyRound()
+    {
+        // Both differences have a size of 2⁵³. As a double, the first value would already have lost its last unit.
+        const long Large = 1L << 53;
+        var test = WilcoxonSignedRankTest.Paired<long, int>([Large + 1, -Large], [1, 0]);
+        Assert.Equal((1.5, 1.5), (test.PositiveRankSum, test.NegativeRankSum));
+    }
+
+    [Fact]
+    public void RankSumsCanBeLargerThanAnInt32()
+    {
+        // The even numbers up to 50,000 add up to 25,000 × 25,001.
+        var differences = Enumerable.Range(1, 50_000).Select(i => i % 2 == 0 ? i : -i).ToArray();
+        var test = WilcoxonSignedRankTest.Differences<int>(differences);
+        Assert.Equal((625_025_000.0, 625_000_000.0), (test.PositiveRankSum, test.NegativeRankSum));
+
+        // The sum is 12,500 below its mean. The variance is n (n + 1) (2 n + 1) / 24.
+        var deviation = Math.Sqrt(50_000.0 * 50_001 * 100_001 / 24);
+        AssertClose(2 * new NormalDistribution(0, 1).CumulativeProbability(-12_499.5 / deviation), test.PValue, 1e-11);
+
+        var all = WilcoxonSignedRankTest.Differences<int>(Array.ConvertAll(differences, Math.Abs));
+        Assert.Equal((1_250_025_000.0, 0.0), (all.PositiveRankSum, all.NegativeRankSum));
+    }
+
+    [Fact]
     public void SeriesAndTensorsGiveTheSameResult()
     {
         double[] x = [4, 9, 1, 7];
         double[] y = [3, 11, 1, 2];
-        var expected = WilcoxonSignedRankTest.Paired(x, y);
-        Assert.Equal(expected, WilcoxonSignedRankTest.Paired(Series.Create(x), Series.Create(y)));
-        Assert.Equal(expected, WilcoxonSignedRankTest.Paired(new ReadOnlyTensorSpan<double>(x), new ReadOnlyTensorSpan<double>(y)));
-
         double[] differences = [1, -2, 0, 5];
-        Assert.Equal(expected, WilcoxonSignedRankTest.Differences(differences));
-        Assert.Equal(expected, WilcoxonSignedRankTest.Differences(Series.Create(differences)));
-        Assert.Equal(expected, WilcoxonSignedRankTest.Differences(new ReadOnlyTensorSpan<double>(differences)));
+
+        // Neither argument is the default, and each changes the p-value.
+        const AlternativeHypothesis Greater = AlternativeHypothesis.Greater;
+        var expected = WilcoxonSignedRankTest.Paired(x, y, Greater, Uncorrected);
+        Assert.NotEqual(WilcoxonSignedRankTest.Paired(x, y).PValue, expected.PValue);
+        Assert.NotEqual(WilcoxonSignedRankTest.Paired(x, y, Greater).PValue, expected.PValue);
+        Assert.Equal((Greater, Uncorrected), (expected.Alternative, expected.Method));
+
+        Assert.Equal(expected, WilcoxonSignedRankTest.Paired(Series.Create(x), Series.Create(y), Greater, Uncorrected));
+        Assert.Equal(
+            expected,
+            WilcoxonSignedRankTest.Paired(
+                new ReadOnlyTensorSpan<double>(x), new ReadOnlyTensorSpan<double>(y), Greater, Uncorrected));
+        Assert.Equal(expected, WilcoxonSignedRankTest.Differences(differences, Greater, Uncorrected));
+        Assert.Equal(expected, WilcoxonSignedRankTest.Differences(Series.Create(differences), Greater, Uncorrected));
+        Assert.Equal(
+            expected,
+            WilcoxonSignedRankTest.Differences(new ReadOnlyTensorSpan<double>(differences), Greater, Uncorrected));
     }
 
     [Fact]

@@ -29,8 +29,8 @@ namespace Axiotypic.Statistics;
 /// </para>
 /// <para>
 /// For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value near 0.01, and further
-/// from a smaller one. If nearly all have the same size, it can be 18% from it. Ask for
-/// <see cref="RankTestMethod.Exact"/> then.
+/// from a smaller one. Fewer sizes make it worse: about 6% with five sizes in equal numbers, 11% with two and 18% if all
+/// are the same. Ask for <see cref="RankTestMethod.Exact"/> then.
 /// </para>
 /// <para>
 /// Differences are compared as <see cref="double"/> values. Subtracting measurements that a <see cref="double"/> rounds
@@ -65,8 +65,9 @@ public static class WilcoxonSignedRankTest
     /// The rank sums, the p-value and the calculation that gave it. If every difference is zero, the p-value is 1.
     /// </returns>
     /// <exception cref="NumericsArgumentException">
-    /// The samples differ in length, there are no pairs, or a value is missing or infinite. Or the method is
-    /// <see cref="RankTestMethod.Exact"/>, and more than 1,000 differences are not zero.
+    /// The samples differ in length, there are no pairs, or a value is missing or infinite. Or a difference is not a real
+    /// number or is more than twice the largest <see cref="double"/>. Or the method is <see cref="RankTestMethod.Exact"/>,
+    /// and more than 1,000 differences are not zero.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The alternative or the method is not a named one.</exception>
     /// <example>
@@ -104,16 +105,15 @@ public static class WilcoxonSignedRankTest
 
         ValidateFinite(x, nameof(x));
         ValidateFinite(y, nameof(y));
-        using var buffer = new PooledBuffer<double>(x.Length);
-        var differences = buffer.Values;
+        using var buffer = new PooledBuffer<long>(x.Length);
+        var keys = buffer.Values;
 
-        // A difference of finite values can overflow, and half of it cannot. Halving changes no rank.
-        if (!TrySubtract(x, y, 1.0, differences))
+        for (var i = 0; i < keys.Length; i++)
         {
-            _ = TrySubtract(x, y, 0.5, differences);
+            keys[i] = GetKey(x[i], y[i], nameof(x));
         }
 
-        return Test(differences, alternative, method);
+        return Test(keys, alternative, method);
     }
 
     /// <summary>Tests paired observations from two rank-one tensors.</summary>
@@ -156,8 +156,9 @@ public static class WilcoxonSignedRankTest
     /// The rank sums, the p-value and the calculation that gave it. If every difference is zero, the p-value is 1.
     /// </returns>
     /// <exception cref="NumericsArgumentException">
-    /// There are no differences, or one is missing, infinite or too large for a <see cref="double"/>. Or the method is
-    /// <see cref="RankTestMethod.Exact"/>, and more than 1,000 differences are not zero.
+    /// There are no differences, or one is missing, infinite, not a real number or more than twice the largest
+    /// <see cref="double"/>. Or the method is <see cref="RankTestMethod.Exact"/>, and more than 1,000 differences are not
+    /// zero.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The alternative or the method is not a named one.</exception>
     /// <example>
@@ -183,20 +184,15 @@ public static class WilcoxonSignedRankTest
         }
 
         ValidateFinite(differences, nameof(differences));
-        using var buffer = new PooledBuffer<double>(differences.Length);
-        var values = buffer.Values;
+        using var buffer = new PooledBuffer<long>(differences.Length);
+        var keys = buffer.Values;
 
-        for (var i = 0; i < values.Length; i++)
+        for (var i = 0; i < keys.Length; i++)
         {
-            values[i] = Subtract(differences[i], T.Zero, 1.0);
-
-            if (!double.IsFinite(values[i]))
-            {
-                throw new NumericsArgumentException("A difference is too large for a double.", nameof(differences));
-            }
+            keys[i] = GetKey(differences[i], T.Zero, nameof(differences));
         }
 
-        return Test(values, alternative, method);
+        return Test(keys, alternative, method);
     }
 
     /// <summary>Tests differences in a rank-one tensor.</summary>
@@ -247,22 +243,33 @@ public static class WilcoxonSignedRankTest
         }
     }
 
-    private static bool TrySubtract<TX, TY>(
-        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, double scale, Span<double> differences)
+    /// <summary>
+    /// Gets a whole number with the sign of <c>x − y</c>, and with a size in the same order as the sizes of the
+    /// differences. It is zero only for a difference of zero.
+    /// </summary>
+    private static long GetKey<TX, TY>(TX x, TY y, string name)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        for (var i = 0; i < differences.Length; i++)
-        {
-            differences[i] = Subtract(x[i], y[i], scale);
+        // The bits of positive doubles, read as whole numbers, have the same order as the doubles.
+        var difference = Subtract(x, y, 1.0);
+        var size = BitConverter.DoubleToInt64Bits(Math.Abs(difference));
 
-            if (!double.IsFinite(differences[i]))
+        if (!double.IsFinite(difference))
+        {
+            // The difference of two finite doubles can overflow, and half of it cannot. Adding one to the exponent of the
+            // half then puts it above every finite difference.
+            difference = Subtract(x, y, 0.5);
+            size = BitConverter.DoubleToInt64Bits(Math.Abs(difference)) + (1L << 52);
+
+            if (!double.IsFinite(difference))
             {
-                return false;
+                throw new NumericsArgumentException(
+                    "A difference is not a real number, or is more than twice the largest double.", name);
             }
         }
 
-        return true;
+        return difference < 0.0 ? -size : size;
     }
 
     /// <summary>Subtracts and rounds once if it can, so that equal differences stay equal.</summary>
@@ -278,14 +285,14 @@ public static class WilcoxonSignedRankTest
     }
 
     private static WilcoxonSignedRankTestResult Test(
-        Span<double> differences, AlternativeHypothesis alternative, RankTestMethod method)
+        Span<long> keys, AlternativeHypothesis alternative, RankTestMethod method)
     {
         var count = 0;
-        foreach (var difference in differences)
+        foreach (var key in keys)
         {
-            if (difference != 0.0)
+            if (key != 0)
             {
-                differences[count++] = difference;
+                keys[count++] = key;
             }
         }
 
@@ -302,24 +309,24 @@ public static class WilcoxonSignedRankTest
                 : RankTestMethod.NormalWithContinuityCorrection;
         }
 
-        using var sizeBuffer = new PooledBuffer<double>(count);
+        using var sizeBuffer = new PooledBuffer<long>(count);
         using var rankBuffer = new PooledBuffer<double>(count);
         var sizes = sizeBuffer.Values;
         var ranks = rankBuffer.Values;
 
         for (var i = 0; i < count; i++)
         {
-            sizes[i] = Math.Abs(differences[i]);
+            sizes[i] = Math.Abs(keys[i]);
         }
 
-        _ = Stats.TryGetMeanRanks<double>(sizes, ranks, out var ties);
+        _ = Stats.TryGetMeanRanks<long>(sizes, ranks, out var ties);
 
         // Twice a mean rank is a whole number, and so are these sums. Together they are n (n + 1).
         var (positive, negative) = (0L, 0L);
         for (var i = 0; i < count; i++)
         {
             var twice = (long)(2.0 * ranks[i]);
-            if (differences[i] > 0.0)
+            if (keys[i] > 0)
             {
                 positive += twice;
             }
