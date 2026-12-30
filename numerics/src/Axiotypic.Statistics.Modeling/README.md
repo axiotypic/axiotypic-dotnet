@@ -849,6 +849,102 @@ The comparison has a `Result` for each estimate, for each method and for the who
 - **A match does not show that the plan is right.** It also does not show that a new study would find the same effect.
   Nothing checks that you ran the methods again and did not copy the numbers.
 
+### Share a report of a run
+
+A record stays private. `PublicReport` takes from it what others can read. The report has the whole plan, the names and
+size of the study, the seed, the status of every method, the rounded estimates and a general description of each issue.
+It leaves out the rest unless you release it. It also lists what it leaves out, and what a reader cannot check without
+that.
+
+A `Disclosure` has what only you can say: whether you planned the analysis, where the code is, and how to get the rows.
+It also names each private part that you decide to release.
+
+```csharp
+RunRecord original;
+using (var file = File.OpenRead("original.run"))
+{
+    original = RunRecord.Load(file);
+}
+
+var disclosure = Disclosure.Create(AnalysisKind.Planned,
+        code: "https://example.org/task-success, commit 4f2a9c1",
+        dataAccess: "Write to data@example.org. A committee decides within a month.")
+    .WithRemark("No pupil had used the material before.")
+    .ReleaseDetails("wald", "standardError");
+var report = PublicReport.Create(original, disclosure);
+Console.WriteLine(report); // Read all of it before you go on.
+
+using (var file = File.Create("original.report.json"))
+{
+    report.Save(file);
+}
+```
+
+```fsharp
+let original =
+    use file = File.OpenRead "original.run"
+    RunRecord.Load file
+
+let disclosure =
+    Disclosure
+        .Create(
+            AnalysisKind.Planned,
+            code = "https://example.org/task-success, commit 4f2a9c1",
+            dataAccess = "Write to data@example.org. A committee decides within a month."
+        )
+        .WithRemark("No pupil had used the material before.")
+        .ReleaseDetails("wald", "standardError")
+
+let report = PublicReport.Create(original, disclosure)
+printfn $"{report}" // Read all of it before you go on.
+
+do
+    use file = File.Create "original.report.json"
+    report.Save file
+```
+
+The printed report has sections for the results, the plan, what the report leaves out and how to check it. This is a part
+of it:
+
+```text
+Method  Estimand   Status        Estimate   Lower  Upper  Level  Meaning            Reason
+------  ---------  ------------  --------  ------  -----  -----  -----------------  ------
+wald    B-A-at-12  Succeeded         1.24  -0.452   2.93   0.95  MaximumLikelihood
+nuts    B-A-at-12  NotAttempted
+```
+
+`MarkdownContentWriter` and `HtmlContentWriter` in Axiotypic.Content write the same report for a paper or a web page. The
+saved file is JSON that people can read. `PublicReport.Load` reads it in either language.
+
+| A report leaves out | To release it |
+| --- | --- |
+| The rows and their keys | You cannot. The record does not have them. |
+| The fingerprints of the rows, for this study and an earlier one | You cannot. |
+| The later digits of each number from a method | `WithSignificantDigits`. The default is 3, and 17 gives every number exactly. |
+| The planned grid, with the number of trials in each cell | `ReleaseExpectedGrid` |
+| Why a method failed or was blocked | `ReleaseReason`, for one method |
+| Other values from a method, such as diagnostics | `ReleaseDetails`, for one method and by name. Without that, the report gives only their number. |
+| Why a replication is independent, and why its plan was changed | `ReleaseEvidence` and `ReleasePlanChangeReason` |
+| The words of each note in the record | You cannot. The report has a general description of each. Use `WithRemark` to say more. |
+
+- **A report is not anonymous, and rounding does not make it so.** Someone who knows the number of trials in each cell can
+  try every possible set of counts. In the example above, about 1.6 million sets of counts for groups A and B have an
+  estimate. Only 40 of them give the estimate and the limits in the report, and all the digits would leave the same 40.
+  With a small study, ask who could be recognized before you share even the estimates.
+- **Read the whole report before you save it.** `ToString` shows everything that the file has. The names of the study, of
+  the version of its data and of the levels in the plan are in every report. A name can identify a person or a school.
+- **Making a report publishes nothing.** Only `Save` writes a file, and nothing sends it anywhere.
+- **A hash is refused in a text from the study or its results.** A method can keep a SHA-256 hash of its draws, and a
+  version can be named after one of a data file. Someone could test guesses about the rows against it. If anyone can get
+  the rows, call `AllowHashes`. Nothing checks the plan for a hash, because a plan should have nothing from a study.
+- **`Planned` is your statement.** Use it only if the plan was fixed before anyone saw an outcome. `Create` refuses it if
+  the record says that the plan was changed after that. Nothing else checks it. If you registered the plan, name the
+  place with `WithRegistration`.
+- **You can check a report against its record.** Make it again with `PublicReport.Create(original, loaded.Disclosure)`,
+  where `loaded` is the report from the file, and save it. The two files are equal if nothing from the record changed. What
+  you said yourself is only in the report, so read that again.
+- **A reader without the record cannot check that.** The file has no checksum and no signature.
+
 ## Gaussian responses and offsets
 
 Use the [nine-row design](#build-a-design) and [two prediction rows](#predict-on-new-rows).
