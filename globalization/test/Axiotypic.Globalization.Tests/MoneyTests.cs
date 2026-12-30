@@ -1080,13 +1080,27 @@ public class MoneyTests
     }
 
     [Fact]
-    public void TryParse_WithLowercaseCurrencyCode_ShouldReturnTrue()
+    public void TryParse_NormalizesEveryAcceptedCurrencyCode()
     {
-        var result = Money.TryParse("gbp 12.56", CultureInfo.InvariantCulture, out var money);
+        foreach (var code in CurrencyInfoTests.AcceptedCodes)
+        {
+            var text = $"{code.ToLowerInvariant()} 12.56";
+            Assert.True(Money.TryParse(text, CultureInfo.InvariantCulture, out var money), code);
+            Assert.Equal(code, money.CurrencyCode.ToString());
+            Assert.Equal(12.56m, money.Amount);
+        }
+    }
 
-        Assert.True(result);
-        Assert.Equal(12.56m, money.Amount);
-        Assert.Equal(CurrencyCode.BritishPound, money.CurrencyCode);
+    [Theory]
+    [InlineData("ZZZ 1.25")]
+    [InlineData("G\uFF22P 1.25")] // Fullwidth B.
+    [InlineData("U$D 1.25")]
+    [InlineData("gbp $1.25")]
+    [InlineData("xau £1.25")]
+    public void TryParse_RejectsInvalidCodesAndMismatchedSymbols(string text)
+    {
+        Assert.False(Money.TryParse(text, CultureInfo.InvariantCulture, out var money));
+        Assert.True(money.IsDefault);
     }
 
     [Fact]
