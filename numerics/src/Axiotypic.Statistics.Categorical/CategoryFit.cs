@@ -44,7 +44,7 @@ public sealed class CategoryFit
         }
 
         LogLikelihood = SaturatedLogLikelihood(spec.Response) - (Deviance / 2);
-        MaximumScaledScoreError = ScoreError(solver.Scores);
+        MaximumScaledScoreError = ScoreError(spec, rows, solver.Scores, _fitted);
     }
 
     /// <summary>Gets the counts, the class labels and the predictors.</summary>
@@ -81,8 +81,8 @@ public sealed class CategoryFit
     /// <summary>Gets the largest error of the score equations.</summary>
     /// <remarks>
     /// The estimates make the sum of each design column times the observed less the fitted counts of a class zero. This is the
-    /// largest such sum, divided by the larger of one and the sum of the sizes of the terms with the observed counts. It first
-    /// divides each column by a power of two near its largest entry.
+    /// largest such sum, divided by the larger of one and the sum of the sizes of the terms with either count. It first divides
+    /// each column by a power of two near its largest entry.
     /// </remarks>
     public double MaximumScaledScoreError { get; }
 
@@ -155,24 +155,27 @@ public sealed class CategoryFit
         return sum;
     }
 
-    private double ScoreError(ReadOnlySpan<double> scores)
+    // The scores are in the order of the rows, and the fitted counts in that of the response.
+    internal static double ScoreError(CategoricalResponseSpec spec, int[] rows, ReadOnlySpan<double> scores,
+        ReadOnlySpan<double> fitted)
     {
-        var (classes, width) = (Spec.Classes.LevelCount, Spec.Design.ColumnCount);
+        var (classes, width) = (spec.Classes.LevelCount, spec.Design.ColumnCount);
         var largest = 0.0;
         for (var j = 0; j < width; j++)
         {
             var scale = 0.0;
-            foreach (var row in _rows)
-                scale = Math.Max(scale, Math.Abs(Spec.Design[row, j]));
+            foreach (var row in rows)
+                scale = Math.Max(scale, Math.Abs(spec.Design[row, j]));
             scale = Math.ScaleB(1, Math.ILogB(scale));
             for (var k = 0; k < classes; k++)
             {
                 double sum = 0, size = 0;
-                for (var i = 0; i < _rows.Length; i++)
+                for (var i = 0; i < rows.Length; i++)
                 {
-                    var value = Spec.Design[_rows[i], j] / scale;
+                    var value = spec.Design[rows[i], j] / scale;
                     sum += value * scores[(i * classes) + k];
-                    size += Math.Abs(value) * Spec.Response.Counts[(_rows[i] * classes) + k];
+                    var cell = (rows[i] * classes) + k;
+                    size += Math.Abs(value) * (spec.Response.Counts[cell] + fitted[cell]);
                 }
 
                 largest = Math.Max(largest, Math.Abs(sum) / Math.Max(1, size));

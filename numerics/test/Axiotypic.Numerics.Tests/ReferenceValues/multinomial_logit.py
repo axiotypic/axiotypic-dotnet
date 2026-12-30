@@ -1,6 +1,6 @@
 """Regenerate multinomial_logit.json with uv run --locked multinomial_logit.py.
 
-Joint fits of several classes, from Newton steps with 60 digits and the last class as the reference. The information
+Joint fits of several classes, from Newton steps with 100 digits and the last class as the reference. The information
 comes from central differences of the log likelihood, so it shares no formula with the steps. The script stops if the
 steps do not settle or if the two kinds of information disagree.
 """
@@ -13,7 +13,11 @@ import mpmath
 import numpy as np
 from mpmath import mpf
 
-mpmath.mp.dps = 60
+mpmath.mp.dps = 100
+
+M = 10_000_000
+REPEATED = np.array([0.1, 0.7, -0.3, 1.2, -1.1, 0.4, 0.9, -0.6])
+OUTLIER = [[4, 2], [3, 4], [2, 5], [1, 2], [0, 3]]
 
 
 def dot(row, coefficients):
@@ -160,6 +164,25 @@ def main():
             # No one chose the last class. Without a constant its coefficient still has a finite estimate.
             case("missingClassWithoutConstant", [np.array([-2.0, -1, 0.5, 1, 3])],
                  [[3, 4, 0], [5, 2, 0], [1, 6, 0], [2, 7, 0], [1, 9, 0]]),
+            # Rare outcomes and large counts. A small rounding error in the deviance is larger than its last decreases.
+            case("rare", [np.ones(3)], [[7, 99993], [7, 99993], [3, 99997]]),
+            case("nearlyEqualRates", [np.ones(3)], [[12, 9988], [13, 9987], [14, 9986]]),
+            case("nearlyEqualLargeCounts", [np.ones(2)], [[19680026, 21440870], [14943745, 16279687]]),
+            case("rareAmongSix", [np.ones(3)],
+                 [[237836, 202720, 596, 7759032, 58, 37312904], [439569, 373896, 1078, 14307890, 92, 68845936],
+                  [364927, 311584, 934, 11909046, 87, 57281377]]),
+            # Where the second class was observed, the predictor is zero.
+            case("observedOnlyAtZero", [np.ones(3), np.array([-1.0, 0, 1])],
+                 [[M, 0, M // 3], [M // 2, M, M // 4], [M // 3, 0, M]]),
+            case("largeMissingClassWithoutConstant", [np.array([-1.3, -0.4, 0.7, 1.1])],
+                 [[10 * M, 5 * M, 0], [5 * M, 10 * M, 0], [10 * M // 3, 10 * M // 7, 0], [2 * M, 10 * M, 0]]),
+            # The last two columns differ by about 1e-10.
+            case("nearlyRepeated", [np.ones(8), REPEATED, REPEATED + 1e-10 * np.array([3.0, -1, 4, 1, -5, 9, 2, -6])],
+                 [[4, 7, 3], [6, 2, 5], [3, 8, 4], [5, 5, 5], [7, 1, 6], [2, 9, 4], [4, 4, 8], [9, 3, 2]]),
+            # The last profile is far from the others.
+            case("outlier5e3", [np.ones(5), np.array([0.0, 1, 2, 3, 5e3])], OUTLIER),
+            case("outlier7e4", [np.ones(5), np.array([0.0, 1, 2, 3, 7e4])], OUTLIER),
+            case("outlier1e6", [np.ones(5), np.array([0.0, 1, 2, 3, 1e6])], OUTLIER),
         ],
         "rows": [
             one_row([800, 0, -800.5], [5, 0, 0]),

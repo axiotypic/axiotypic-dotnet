@@ -10,8 +10,12 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>Maximizes the joint likelihood of all classes over one set of design columns.</summary>
 /// <remarks>
 /// <para>
-/// The logits of profile i are C T q, for the row q of orthonormal design columns, the unknown matrix T and a matrix C whose
+/// The logits of profile i are C T q, for the row q of a basis of the design columns, the unknown matrix T and a matrix C whose
 /// columns are orthonormal contrasts of the classes. No class is a reference here, so the choice of one cannot change the fit.
+/// </para>
+/// <para>
+/// The basis would be orthonormal if each column were divided by a typical entry and then each row by its largest one. Without
+/// that, a profile far from the others would set the basis alone, and rounding would hide the differences between the others.
 /// </para>
 /// <para>
 /// Each step solves the least-squares problem of <see href="https://doi.org/10.1111/j.2517-6161.1984.tb01288.x">Green
@@ -34,9 +38,10 @@ internal sealed class MultinomialSolver
     private readonly int _contrasts;
     private readonly int _width;
 
-    // The largest entry of each design column, rounded to a power of two, and the matrix that makes the scaled columns
-    // orthonormal.
+    // A typical entry of each design column, the largest entry of each row after dividing by it, and the matrix that makes the
+    // columns orthonormal after both divisions. Both sizes are powers of two.
     private readonly double[] _scale;
+    private readonly double[] _rowScale;
     private readonly double[] _rotation;
     private readonly double[] _basis;
     private readonly double[] _classBasis;
@@ -57,6 +62,7 @@ internal sealed class MultinomialSolver
         _contrasts = _classes - 1;
         _width = checked(_columns * _contrasts);
         _scale = new double[_columns];
+        _rowScale = new double[rows.Length];
         _rotation = new double[checked(_columns * _columns)];
         _basis = new double[checked(rows.Length * _columns)];
         _classBasis = ClassContrasts(_classes);
@@ -91,17 +97,23 @@ internal sealed class MultinomialSolver
     {
         for (var j = 0; j < _columns; j++)
         {
-            foreach (var row in _rows)
-                _scale[j] = Math.Max(_scale[j], Math.Abs(_design[row, j]));
-            if (_scale[j] == 0)
-                return Outcome.RankDeficient;
+            // The rank check has already refused a column of zeros.
+            double[] sizes = [.. _rows.Select(row => Math.Abs(_design[row, j])).Where(size => size > 0).Order()];
             // Dividing by a power of two is exact.
-            _scale[j] = Math.ScaleB(1, Math.ILogB(_scale[j]));
+            _scale[j] = Math.ScaleB(1, Math.ILogB(sizes[sizes.Length / 2]));
             for (var i = 0; i < _rows.Length; i++)
                 _basis[(i * _columns) + j] = _design[_rows[i], j] / _scale[j];
         }
 
-        if (Factor(_basis, _rows.Length, _columns) is not { } factors)
+        var balanced = new double[_basis.Length];
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            var largest = Math.Abs(TensorPrimitives.MaxMagnitude(Row(i)));
+            _rowScale[i] = largest == 0 ? 1 : Math.ScaleB(1, Math.ILogB(largest));
+            TensorPrimitives.Divide(Row(i), _rowScale[i], balanced.AsSpan(i * _columns, _columns));
+        }
+
+        if (Factor(balanced, _rows.Length, _columns) is not { } factors)
             return Outcome.NotConverged;
         if (factors.Rank < _columns)
             return Outcome.RankDeficient;
@@ -139,15 +151,16 @@ internal sealed class MultinomialSolver
     {
         var inside = new double[_columns];
         for (var i = 0; i < _rows.Length; i++)
-            TensorPrimitives.Add(inside, Row(i), inside);
-        var outside = 0.0;
+            TensorPrimitives.MultiplyAdd(Row(i), 1 / _rowScale[i] / _rowScale[i], inside, inside);
+        double outside = 0, size = 0;
         for (var i = 0; i < _rows.Length; i++)
         {
-            var rest = 1 - TensorPrimitives.Dot(Row(i), inside);
+            var rest = (1 - TensorPrimitives.Dot(Row(i), inside)) / _rowScale[i];
             outside += rest * rest;
+            size += 1 / _rowScale[i] / _rowScale[i];
         }
 
-        return Math.Sqrt(outside) <= ColumnSpace.LargestPartOutside * Math.Sqrt(_rows.Length);
+        return Math.Sqrt(outside) <= ColumnSpace.LargestPartOutside * Math.Sqrt(size);
     }
 
     /// <summary>Takes scoring steps until the logits settle. Call after <see cref="Prepare"/>.</summary>
@@ -165,8 +178,7 @@ internal sealed class MultinomialSolver
 
             Predict(direction, _change);
             var largest = LargestChange();
-            if (!double.IsFinite(largest))
-                return Outcome.NotConverged;
+            var isSettled = IsSettled(tolerance);
             if (largest > 0 && Separates(direction))
                 return Outcome.Separated;
 
@@ -184,8 +196,7 @@ internal sealed class MultinomialSolver
                 _token.ThrowIfCancellationRequested();
                 TensorPrimitives.MultiplyAdd(direction, step, estimate, next);
                 candidate = Evaluate(next);
-                // A step within the tolerance can change the deviance by less than its rounding error.
-                if (double.IsFinite(candidate) && (largest <= tolerance || candidate <= deviance + allowance))
+                if (double.IsFinite(candidate) && candidate <= deviance + allowance)
                     break;
                 step /= 2;
                 if (step < 1e-12)
@@ -194,8 +205,7 @@ internal sealed class MultinomialSolver
 
             (estimate, next) = (next, estimate);
             deviance = candidate;
-            // A shortened step cannot establish convergence.
-            if (step == 1 && largest <= tolerance)
+            if (isSettled)
             {
                 Deviance = deviance;
                 Coefficients = ToDesign(estimate);
@@ -226,7 +236,8 @@ internal sealed class MultinomialSolver
 
     private ReadOnlySpan<int> Counts(int i) => _response.Counts.Slice(_rows[i] * _classes, _classes);
 
-    // The logs of the counts, each with a half added, projected on the design. The contrasts remove their mean.
+    // The logs of the counts, each with a half added, projected on the design. The contrasts remove their mean. Dividing both
+    // sides by the scale of the row makes the columns orthonormal.
     private double[] Initial()
     {
         var result = new double[_width];
@@ -239,7 +250,7 @@ internal sealed class MultinomialSolver
                 for (var k = 0; k < _classes; k++)
                     value += _classBasis[(k * _contrasts) + m] * Math.Log(counts[k] + 0.5);
                 var target = result.AsSpan(m * _columns, _columns);
-                TensorPrimitives.MultiplyAdd(Row(i), value, target, target);
+                TensorPrimitives.MultiplyAdd(Row(i), value / _rowScale[i] / _rowScale[i], target, target);
             }
         }
 
@@ -349,12 +360,28 @@ internal sealed class MultinomialSolver
         var largest = 0.0;
         for (var i = 0; i < _rows.Length; i++)
         {
-            var row = _change.AsSpan(i * _classes, _classes);
-            largest = Math.Max(largest, TensorPrimitives.Max<double>(row) - TensorPrimitives.Min<double>(row));
+            largest = Math.Max(largest, Range(_change.AsSpan(i * _classes, _classes)));
         }
 
         return largest;
     }
+
+    // Whether the last step changes no log odds by more than the tolerance, or by more than that share of large log odds. A
+    // profile far from the others has large ones, and an absolute limit would then be less than their rounding.
+    private bool IsSettled(double tolerance)
+    {
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            var limit = tolerance * Math.Max(1, Range(_logs.AsSpan(i * _classes, _classes)));
+            if (!(Range(_change.AsSpan(i * _classes, _classes)) <= limit))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static double Range(ReadOnlySpan<double> values) =>
+        TensorPrimitives.Max(values) - TensorPrimitives.Min(values);
 
     // Along a separating direction no log probability of an observed class falls, whatever the distance, and one of them rises.
     // So every observed class must change by as much as the class that rises most. See

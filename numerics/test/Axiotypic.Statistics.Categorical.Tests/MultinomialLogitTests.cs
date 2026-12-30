@@ -22,7 +22,17 @@ public sealed class MultinomialLogitTests
     [InlineData("sparse", 4, 40)]
     [InlineData("largeCounts", 4, 8)]
     [InlineData("missingClassWithoutConstant", 2, 5)]
-    public void TheFitMatchesSixtyDigitArithmetic(string name, int parameters, int profiles)
+    [InlineData("rare", 1, 3)]
+    [InlineData("nearlyEqualRates", 1, 3)]
+    [InlineData("nearlyEqualLargeCounts", 1, 2)]
+    [InlineData("rareAmongSix", 5, 3)]
+    [InlineData("observedOnlyAtZero", 4, 3)]
+    [InlineData("largeMissingClassWithoutConstant", 2, 4)]
+    [InlineData("nearlyRepeated", 6, 8)]
+    [InlineData("outlier5e3", 2, 5)]
+    [InlineData("outlier7e4", 2, 5)]
+    [InlineData("outlier1e6", 2, 5)]
+    public void TheFitMatchesHundredDigitArithmetic(string name, int parameters, int profiles)
     {
         var expected = ReferenceFile.Find(References.GetProperty("cases"), name);
         var spec = Read(expected);
@@ -58,6 +68,14 @@ public sealed class MultinomialLogitTests
         var spec = Read(expected);
         var fit = Regular(MultinomialLogit.Fit(spec, Symmetric, Token));
         var (classes, width) = (spec.Classes.LevelCount, spec.Design.ColumnCount);
+        // The steps converge quadratically, so the estimates are more accurate than the tolerance on a step.
+        for (var k = 0; k < classes; k++)
+        {
+            var coefficients = ReferenceFile.Doubles(expected.GetProperty("coefficients")[k]);
+            for (var j = 0; j < width; j++)
+                Assert.Equal(coefficients[j], fit.GetCoefficients(k)[j], 1e-12);
+        }
+
         var all = expected.GetProperty("information");
         for (var a = 0; a < classes; a++)
         {
@@ -90,6 +108,8 @@ public sealed class MultinomialLogitTests
             {
                 var expected = ReferenceFile.Doubles(row.GetProperty("score"))[0];
                 Assert.Equal(expected, score[0], 1e-8 * expected);
+                expected = ReferenceFile.Doubles(row.GetProperty("logs"))[0];
+                Assert.Equal(expected, logs[0], -1e-8 * expected);
             }
         }
     }
@@ -225,18 +245,87 @@ public sealed class MultinomialLogitTests
         Assert.Equal(0, Regular(MultinomialLogit.Fit(spec)).Coding.ReferenceIndex);
     }
 
-    [Fact]
-    public void AnotherOrderOfTheClassesGivesTheSameFit()
+    [Theory]
+    [InlineData("continuous")]
+    [InlineData("rareAmongSix")]
+    public void EveryOrderOfTheClassesGivesTheSameFit(string name)
     {
-        var expected = ReferenceFile.Find(References.GetProperty("cases"), "continuous");
+        var expected = ReferenceFile.Find(References.GetProperty("cases"), name);
         var spec = Read(expected);
-        int[] order = [2, 0, 3, 1];
-        int[][] rows = [.. Enumerable.Range(0, spec.Response.Count)
-            .Select(row => Array.ConvertAll(order, k => spec.Response.Counts[(row * 4) + k]))];
-        var moved = CategoricalResponseSpec.Create(TableAxis.Create("class", order), Response.Multinomial(rows), spec.Design);
-        var fit = Regular(MultinomialLogit.Fit(moved, Symmetric, Token));
-        for (var k = 0; k < 4; k++)
-            AllNear(ReferenceFile.Doubles(expected.GetProperty("coefficients")[k]), fit.GetCoefficients(k).AsReadOnlySpan());
+        var classes = spec.Classes.LevelCount;
+        foreach (var order in Orders([.. Enumerable.Range(0, classes)]))
+        {
+            int[][] rows = [.. Enumerable.Range(0, spec.Response.Count)
+                .Select(row => Array.ConvertAll(order, k => spec.Response.Counts[(row * classes) + k]))];
+            var moved = CategoricalResponseSpec.Create(TableAxis.Create("class", order), Response.Multinomial(rows), spec.Design);
+            var fit = Regular(MultinomialLogit.Fit(moved, Symmetric, Token));
+            Near(expected.GetProperty("deviance").GetDouble(), fit.Deviance);
+            for (var k = 0; k < classes; k++)
+                AllNear(ReferenceFile.Doubles(expected.GetProperty("coefficients")[k]), fit.GetCoefficients(k).AsReadOnlySpan());
+        }
+
+        static IEnumerable<int[]> Orders(int[] items) => items.Length < 2 ? [items]
+            : items.SelectMany(first => Orders([.. items.Where(item => item != first)]), (first, rest) => (int[])[first, .. rest]);
+    }
+
+    [Theory]
+    [InlineData(10_000)]
+    [InlineData(30_000)]
+    [InlineData(10_000_000)]
+    public void RareOutcomesConverge(int trials)
+    {
+        // With only a constant, the fitted proportion is the observed one. Multiples of an irrational number spread the cases.
+        for (var i = 0; i < 500; i++)
+        {
+            var rate = Math.Pow(10, -5 + (3 * Spread(i, 0.6180339887498949)));
+            var events = Enumerable.Range(0, 6)
+                .Select(j => (int)Math.Ceiling(2 * rate * trials * Spread((6 * i) + j, 0.7548776662466927))).ToArray();
+            int[][] rows = [.. events.Select(count => new[] { count, trials - count })];
+            var fit = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(2), Response.Multinomial(rows),
+                new DesignMatrixBuilder(6).Intercept().Build())));
+            var expected = events.Sum() / (6.0 * trials);
+            Assert.Equal(expected, fit.Probabilities[0], 1e-8 * expected);
+        }
+
+        static double Spread(int index, double step) => (index * step) % 1;
+    }
+
+    [Fact]
+    public void ADistantProfileDoesNotDisturbTheOthers()
+    {
+        // The fitted probability of the last profile is one from the first distance on, so its distance does not matter.
+        int[][] rows = [[4, 2], [3, 4], [2, 5], [1, 2], [0, 3]];
+        for (var power = 3; power <= 300; power++)
+        {
+            var spec = CategoricalResponseSpec.Create(Classes(2), Response.Multinomial(rows), Line([0, 1, 2, 3, Math.Pow(10, power)]));
+            var fit = Regular(MultinomialLogit.Fit(spec));
+            AllNear([-0.46113914294306612, 0.5721307432861756], fit.GetCoefficients(1).AsReadOnlySpan());
+        }
+    }
+
+    [Fact]
+    public void TheScoreCheckFindsAnErrorOfOneClass()
+    {
+        // The column is 2 and 4, so the scale is 4. An excess of one in the first profile gives 0.5 for the first class, over
+        // sizes of 0.5 * (3 + 2) + 1 * (1 + 1) = 4.5. The second class has 0.5 over 0.5 * (4 + 5) + 1 * (3 + 3) = 10.5.
+        var design = new DesignMatrixBuilder().Continuous<double>("x", [2, 4]).Build();
+        var spec = CategoricalResponseSpec.Create(Classes(2), Response.Multinomial([[3, 4], [1, 3]]), design);
+        Near(0.5 / 4.5, CategoryFit.ScoreError(spec, [0, 1], [1, -1, 0, 0], [2, 5, 1, 3]));
+        Assert.Equal(0, CategoryFit.ScoreError(spec, [0, 1], [0, 0, 0, 0], [3, 4, 1, 3]));
+    }
+
+    [Theory]
+    [InlineData(1e-200)]
+    [InlineData(1e200)]
+    public void TheUnitsOfAPredictorDoNotMatter(double unit)
+    {
+        double[] x = [0, 1, 2, 3];
+        var response = Response.Multinomial([[4, 2], [3, 4], [2, 5], [1, 2]]);
+        var fit = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(2), response, Line(x))));
+        var scaled = Regular(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(2), response,
+            Line(Array.ConvertAll(x, value => value * unit)))));
+        AllNear(fit.Probabilities, scaled.Probabilities);
+        Near(fit.GetCoefficients(1)[1], scaled.GetCoefficients(1)[1] * unit);
     }
 
     [Fact]
@@ -259,6 +348,11 @@ public sealed class MultinomialLogitTests
         var response = Response.Multinomial([[3, 4, 0], [5, 2, 0], [1, 6, 0]]);
         var failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(3), response, Line([0, 1, 2]))));
         Assert.Equal((CategoryFitError.MissingClass, 2), (failure.Error, failure.MissingClass));
+
+        // The first of two unobserved classes is the one reported.
+        failure = Failure(MultinomialLogit.Fit(CategoricalResponseSpec.Create(Classes(4),
+            Response.Multinomial([[3, 0, 2, 0], [1, 0, 4, 0]]), Line([0, 1]))));
+        Assert.Equal((CategoryFitError.MissingClass, 1), (failure.Error, failure.MissingClass));
 
         // An indicator for each group adds up to a constant without an intercept.
         var groups = new DesignMatrixBuilder(3).Continuous<double>("a", [1, 1, 0]).Continuous<double>("b", [0, 0, 1]).Build();
@@ -323,6 +417,15 @@ public sealed class MultinomialLogitTests
     }
 
     [Fact]
+    public void SeparationIsFoundBesideADistantProfile()
+    {
+        // The first class appears only in the distant profile. The other two overlap.
+        int[][] rows = [[0, 2, 1], [0, 3, 1], [0, 1, 2], [3, 1, 1]];
+        var spec = CategoricalResponseSpec.Create(Classes(3), Response.Multinomial(rows), Line([0.2, 0.8, 0.5, -1000]));
+        Assert.Equal(CategoryFitError.Separated, Failure(MultinomialLogit.Fit(spec)).Error);
+    }
+
+    [Fact]
     public void OneOpposingObservationMakesTheFitFinite()
     {
         // These are the counts of the last case above, with one more trial of the third class at the smallest value.
@@ -344,6 +447,28 @@ public sealed class MultinomialLogitTests
     }
 
     [Fact]
+    public void TheRankToleranceDecidesWhetherAColumnRepeatsAnother()
+    {
+        var design = new DesignMatrixBuilder().Continuous<double>("x", [0, 1, 2, 3])
+            .Continuous<double>("nearly", [0, 1.001, 2, 3]).Build();
+        var spec = CategoricalResponseSpec.Create(Classes(2), Response.Multinomial([[4, 2], [3, 4], [2, 5], [1, 2]]), design);
+        Regular(MultinomialLogit.Fit(spec));
+        var loose = new CategoryFitOptions { Counts = new CountFitOptions { RankTolerance = 0.01 } };
+        var failure = Failure(MultinomialLogit.Fit(spec, loose, Token));
+        Assert.Equal(CategoryFitError.RankDeficient, failure.Error);
+        Assert.Same(design.Schema.Columns[1], Assert.Single(failure.AliasedColumns));
+
+        // The solver also refuses columns that a very small tolerance lets through. It does not know which one to name.
+        design = new DesignMatrixBuilder().Continuous<double>("x", [1, 2, 3, 5])
+            .Continuous<double>("nearly", [1, 2, 3, double.BitIncrement(5)]).Build();
+        spec = CategoricalResponseSpec.Create(Classes(2), Response.Multinomial([[4, 2], [3, 4], [2, 5], [1, 2]]), design);
+        var strict = new CategoryFitOptions { Counts = new CountFitOptions { RankTolerance = 1e-17 } };
+        failure = Failure(MultinomialLogit.Fit(spec, strict, Token));
+        Assert.Equal(CategoryFitError.RankDeficient, failure.Error);
+        Assert.Empty(failure.AliasedColumns);
+    }
+
+    [Fact]
     public void OtherFailuresAreReportedWithoutEstimates()
     {
         var response = Response.Multinomial([[3, 4], [5, 2], [1, 6]]);
@@ -352,6 +477,9 @@ public sealed class MultinomialLogitTests
         Assert.Equal(CategoryFitError.WorkspaceLimit, limited.Error);
         Assert.True(limited.EstimatedWorkspaceBytes > 100);
         Assert.Null(CategoryWorkspace.Estimate(int.MaxValue, int.MaxValue, int.MaxValue));
+        // Ten profiles, three classes and two columns make a weighted design of 30 by 4. Its share is 5 * 120 + 8 * 16 numbers,
+        // that of the design 12 * 20 + 8 * 4 and that of the vectors 12 * 30 + 8 * 10 + 16 * 4 + 2 * 9.
+        Assert.Equal(8 * (728 + 272 + 522), CategoryWorkspace.Estimate(10, 3, 2));
 
         var stopped = Failure(MultinomialLogit.Fit(spec,
             new CategoryFitOptions { Counts = new CountFitOptions { MaxIterations = 1 } }, Token));
@@ -368,8 +496,16 @@ public sealed class MultinomialLogitTests
         var other = CodingOptions.Treatment.With(TableAxis.Create<int>("other", [0, 1]), Coding.Treatment(1));
         Assert.Throws<ArgumentException>("options",
             () => MultinomialLogit.Fit(spec, new CategoryFitOptions { Coding = other }, Token));
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => MultinomialLogit.Fit(spec, new CategoryFitOptions { MaxWorkspaceBytes = 0 }, Token));
+        CategoryFitOptions[] outside =
+        [
+            new() { MaxWorkspaceBytes = 0 },
+            new() { Counts = new CountFitOptions { MaxIterations = 0 } },
+            new() { Counts = new CountFitOptions { Tolerance = 0 } },
+            new() { Counts = new CountFitOptions { Tolerance = 1 } },
+            new() { Counts = new CountFitOptions { RankTolerance = 1 } },
+        ];
+        foreach (var options in outside)
+            Assert.Throws<ArgumentOutOfRangeException>(() => MultinomialLogit.Fit(spec, options, Token));
         var fit = Regular(MultinomialLogit.Fit(spec));
         Assert.Throws<ArgumentException>("key", () => fit.GetCoefficients(2));
         Assert.Throws<ArgumentException>(() => fit.GetCoefficients("0"));

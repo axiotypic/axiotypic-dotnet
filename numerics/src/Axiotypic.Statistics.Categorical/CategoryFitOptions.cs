@@ -22,8 +22,9 @@ public sealed record CategoryFitOptions
 
     /// <summary>Gets the limits on the iterations and the tolerances.</summary>
     /// <remarks>
-    /// <see cref="CountFitOptions.Tolerance"/> applies to the largest change in the log odds of two classes. With no rank
-    /// tolerance the fit uses <see cref="DesignRank.DefaultTolerance"/>.
+    /// <see cref="CountFitOptions.Tolerance"/> limits the last change in the log odds of two classes in each profile. If those
+    /// log odds are larger than one, it limits the change relative to them. With no rank tolerance the fit uses
+    /// <see cref="DesignRank.DefaultTolerance"/>.
     /// </remarks>
     public CountFitOptions Counts { get; init; } = new();
 

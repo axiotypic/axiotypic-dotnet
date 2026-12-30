@@ -8,7 +8,7 @@ public enum CategoryFitError
 {
     /// <summary>The estimated buffers exceed the request or an array length limit.</summary>
     WorkspaceLimit,
-    /// <summary>A predictor has a missing value.</summary>
+    /// <summary>A predictor has a missing value, possibly in a profile with no trials.</summary>
     MissingData,
     /// <summary>No profile has any trials.</summary>
     NoTrials,

@@ -642,7 +642,8 @@ The second number is the change in the log odds of the car against the bus for o
 - **Read the fit.** `Probabilities` and `FittedCounts` list the classes of the first profile, then those of the second.
   `Deviance` compares the fit with a separate probability for each class in each profile. If most profiles have only a
   few trials, do not compare it with a chi-squared distribution.
-- **Profiles with no trials** add nothing to the fit. Their probabilities are NaN, as in the last row above.
+- **Profiles with no trials** add nothing to the fit. Their probabilities are NaN, as in the last row above. Their
+  predictors must still be present.
 - **What it does not give yet.** The fit has no standard errors or tests, and it does not predict new profiles.
 
 If there is no fit, the result is a `CategoryResult.Failure`. Its `Error` says why:
@@ -651,10 +652,10 @@ If there is no fit, the result is a `CategoryResult.Failure`. Its `Error` says w
 | --- | --- |
 | `MissingClass` | No one chose the class at position `MissingClass`, and the design contains a constant. The best probability of that class is zero, so its log odds have no finite estimate. |
 | `Separated` | The predictors split some classes completely, or do so apart from ties. The likelihood keeps rising as a coefficient grows, so no estimate is finite. |
-| `RankDeficient` | `AliasedColumns` names design columns that repeat others in the profiles with trials. |
-| `NotConverged` | The solver stopped early. This does not show whether a finite estimate exists. It can happen if a predictor is far from zero compared with its spread, so subtract a typical value from it. |
-| `NoTrials`, `MissingData`, `WorkspaceLimit` | Every total is zero, a predictor has a missing value, or the fit needs more memory than `MaxWorkspaceBytes`. |
-| `InvalidSolution` | The estimates failed a check of the equations that they should satisfy. |
+| `RankDeficient` | `AliasedColumns` names design columns that repeat others in the profiles with trials. The list is empty if only the solver, which has a stricter limit, found columns too close to each other. |
+| `NotConverged` | The solver stopped early. This does not show whether a finite estimate exists. It can happen if one profile is many thousands of times farther out than the others and its counts contradict their trend, or if two columns are almost the same. Check such values. |
+| `NoTrials`, `MissingData`, `WorkspaceLimit` | Every total is zero, a predictor has a missing value in any profile, or the fit needs more memory than `MaxWorkspaceBytes`. |
+| `InvalidSolution` | The estimates failed a check of the equations that they should satisfy. This can happen with the same data as `NotConverged`. |
 
 ## Fit from margins
 

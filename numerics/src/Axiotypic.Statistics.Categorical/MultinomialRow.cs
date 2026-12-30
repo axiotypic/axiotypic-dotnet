@@ -26,7 +26,7 @@ internal static class MultinomialRow
                 others += probabilities[k];
         }
 
-        var correction = double.LogP1(others);
+        var correction = LogOnePlus(others);
         for (var k = 0; k < logits.Length; k++)
         {
             probabilities[k] /= 1 + others;
@@ -77,7 +77,28 @@ internal static class MultinomialRow
     }
 
     /// <summary>Gets c - log(1 + c), also for a small c, where the two parts cancel.</summary>
-    internal static double RelativeLoss(double change) => Math.Abs(change) < 1e-5
-        ? change * change * (0.5 - change / 3 + change * change / 4)
-        : change - double.LogP1(change);
+    internal static double RelativeLoss(double change)
+    {
+        if (Math.Abs(change) > 0.1)
+            return change - Math.Log(1 + change);
+
+        // The sum of (-c)^k / k from k = 2. The first term left out is below 1e-19 times the sum.
+        var power = change * change;
+        var sum = power / 2;
+        for (var k = 3; k <= 20; k++)
+        {
+            power *= -change;
+            sum += power / k;
+        }
+
+        return sum;
+    }
+
+    // double.LogP1 rounds 1 + x first and loses the digits of a small x. The quotient cancels that rounding. See theorem 4 of
+    // Goldberg (1991), https://doi.org/10.1145/103162.103163.
+    private static double LogOnePlus(double x)
+    {
+        var sum = 1 + x;
+        return sum == 1 ? x : Math.Log(sum) * (x / (sum - 1));
+    }
 }
