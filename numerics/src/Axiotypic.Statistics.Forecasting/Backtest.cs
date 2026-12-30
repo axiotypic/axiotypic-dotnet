@@ -25,10 +25,10 @@ public static class Backtest
     /// season, such as yearly values. The two simple forecasts are then the same.</param>
     /// <param name="level">The probability that a range should hold the outcome.</param>
     /// <remarks>
-    /// At each starting point the method is fitted again, and receives the values before that point and no others. The
-    /// starting points run from the earliest to the latest, so a method that remembers an earlier fit in this test still
-    /// learns nothing about the future. If a method remembers what it was fitted to before the test, it may already know
-    /// the outcomes. Use a new instance of such a method for each test.
+    /// Each forecast uses only the values before its starting point. The two simple methods update their fits with
+    /// each new row. The test fits any other method again at each starting point, from the earliest to the latest.
+    /// If a custom method remembers data from a previous test, it may already know the outcomes. Use a new instance
+    /// of such a method for each test.
     /// <para>
     /// A missing outcome is not scored, and neither is a total that includes one. An exception from the method ends the
     /// test.
@@ -78,20 +78,27 @@ public static class Backtest
         Forecaster[] methods = [method, Forecasters.LastValue(), Forecasters.LastSeason(season)];
 
         // Each later history holds the first one, so if the simple forecasts can be fitted here, they always can.
-        foreach (var simple in methods.AsSpan(1))
+        var simple = new LastSeasonForecaster.Model?[methods.Length];
+        var first = values.AsSpan(0, firstLength);
+        for (var m = 1; m < methods.Length; m++)
         {
             try
             {
-                simple.Fit(values.AsSpan(0, firstLength));
+                simple[m] = ((LastSeasonForecaster)methods[m]).Start(first);
             }
             catch (ArgumentException exception)
             {
                 throw new ArgumentException(
                     $"The first starting point, after {firstLength} periods, has too few known values before it for "
-                        + $"{simple.Name}. Use fewer starting points, or a series with fewer missing values.",
+                        + $"{methods[m].Name}. Use fewer starting points, or a series with fewer missing values.",
                     nameof(series),
                     exception);
             }
+        }
+
+        if (method is LastSeasonForecaster baseline)
+        {
+            simple[0] = baseline.Start(first);
         }
 
         var periods = new BacktestPrediction[methods.Length][];
@@ -115,7 +122,14 @@ public static class Backtest
 
             for (var m = 0; m < methods.Length; m++)
             {
-                var forecast = methods[m].Fit(history).Forecast(horizon);
+                // Advance a simple forecast only when the new row belongs to its history. Always refit a custom
+                // method, even if it returns a model obtained from one of the simple methods.
+                if (origin > 0)
+                {
+                    simple[m]?.Append(history[^1]);
+                }
+
+                var forecast = (simple[m] ?? methods[m].Fit(history)).Forecast(horizon);
                 for (var ahead = 0; ahead < horizon; ahead++)
                 {
                     periods[m][(ahead * origins) + origin] =
