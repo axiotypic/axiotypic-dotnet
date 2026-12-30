@@ -1107,9 +1107,9 @@ let report = visits |> Frame.withSeries known // adds hours_running_total
   only the row of the gap is missing, and the total resumes at the next recorded value. A recorded zero is not a gap.
 - **Result types.** They are those of the [grouped sum](#summarize-a-column-by-group), with the same checks. Categorical
   columns are rejected.
-- **Overflow.** An integer or decimal total that does not fit throws `OverflowException`. The grouped sum gives a missing
-  result if the group also has a gap. A running total throws if the overflow comes before the gap, because those rows need
-  a total. A floating-point total becomes infinite instead.
+- **Overflow.** An integer or decimal total that does not fit throws `OverflowException`. By default, the grouped sum
+  gives a missing result if the group also has a gap. A running total throws if the overflow comes before the gap, because
+  those rows need a total. A floating-point total becomes infinite instead.
 - **Missing participants.** Rows with a missing key form one group, so their total can mix readings from different people.
   Call `visits.DropMissing(participant)` before grouping to leave those rows out.
 

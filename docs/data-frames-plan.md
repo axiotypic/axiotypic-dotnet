@@ -197,8 +197,8 @@ lags and differences bit for bit with the series methods in the
 
 For running totals, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, NA, NA, NA, 10, NA, 5, NA, NA]`. With
 `Missing.Omit`, expect `[2, NA, NA, NA, 10, NA, 7, NA, NA]`. By default, only the first row has a total. Compare random
-data with a loop over each group's members. A total that overflows before a gap must throw, although the grouped sum of
-the same values is missing.
+data with a loop over each group's members. A total that overflows before a gap must throw, although by default the
+grouped sum of the same values is missing.
 
 ## Stage 3. Fit and reuse a model
 

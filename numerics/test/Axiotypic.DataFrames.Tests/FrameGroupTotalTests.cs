@@ -132,6 +132,31 @@ public sealed class FrameGroupTotalTests
         Assert.Equal<NaValue<decimal>>([0.1m, 0.3m], One(0.1m, 0.2m).RunningTotal(Col.Named<decimal>("score")).ToArray());
     }
 
+    [Theory]
+    [InlineData(Missing.Propagate, double.NaN)]
+    [InlineData(Missing.Omit, 4.0)]
+    public void EveryFloatingPointTypeFollowsTheMissingValueRule(Missing missing, double last)
+    {
+        double[] expected = [1.5, double.NaN, last];
+        Assert.Equal(expected, One(1.5, double.NaN, 2.5).RunningTotal(s_score, missing).ToArray());
+        Assert.Equal(expected, One(1.5f, float.NaN, 2.5f).RunningTotal(Col.Named<float>("score"), missing).ToArray());
+        Assert.Equal(expected, One((Half)1.5, Half.NaN, (Half)2.5).RunningTotal(Col.Named<Half>("score"), missing).ToArray());
+        Assert.Equal(expected, One<NaFloat<float>>(1.5f, NaFloat<float>.Na, 2.5f).RunningTotal(Col.Named<NaFloat<float>>("score"), missing).ToArray());
+    }
+
+    [Fact]
+    public void OnlyNumericCalculationsRejectACategoricalColumn()
+    {
+        var codes = Series.Create([1.0, 2, 2], "score", CategorySet.CreateOrdered(1.0, 2));
+        var groups = DataFrame.Create(Series.Create(["A", "A", "B"], "site"), codes).GroupByColumns(s_site);
+        Assert.Equal([2.0, 1], groups.Summarize(s_score.Summarize("rows", values => (double)values.Length)).Column<double>("rows").ToArray());
+        foreach (var calculate in new Action[] { () => groups.RunningTotal(s_score), () => groups.Summarize(s_score.Sum()) })
+        {
+            var error = Assert.Throws<InvalidOperationException>(calculate);
+            Assert.Equal("Column 'score' is categorical. This calculation requires numeric measurements.", error.Message);
+        }
+    }
+
     [Fact]
     public void ATotalThatDoesNotFitThrowsAndTheReservedIntegerNeverBecomesMissing()
     {

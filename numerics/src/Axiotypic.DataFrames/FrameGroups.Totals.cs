@@ -18,8 +18,9 @@ public sealed partial class FrameGroups
     /// only its own row is missing, and the total resumes at the next present value.
     /// <para>
     /// The arithmetic is that of <see cref="FrameColumnExtensions.Sum{T}(ColumnRef{T}, Missing)"/>. Each row holds a
-    /// total, so an overflow throws even if a later missing value would make the grouped sum missing. Rows with a
-    /// missing key form one group and share a total. The result has its own storage and no categories or value labels.
+    /// total, so an overflow throws even if a later missing value would make the grouped sum missing, as it does by
+    /// default. Rows with a missing key form one group and share a total. The result has its own storage and no
+    /// categories or value labels.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The column does not match or is not numeric.</exception>
