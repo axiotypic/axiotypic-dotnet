@@ -223,6 +223,31 @@ let chances, inDraws = predict () // About 0.83 and 0.58, then the chance in sch
 uncertain it is. If the draws have weights, `Predict` uses them and `draws.Weights()` lists them. The mean is not a new
 observation: the spread of its draws leaves out the chance in each student's result.
 
+The weights have a sum of 1. This function uses them to find the probability that the mean of a row is above a limit:
+
+```csharp
+static double ChanceAbove(RegressionPredictor predictor, IReadOnlyDataFrame oneRow, double limit)
+{
+    var draws = predictor.PredictDraws(oneRow);
+    var weights = draws.Weights();
+    var chance = 0.0;
+    for (var draw = 0; draw < draws.DrawCount; draw++)
+    {
+        chance += draws.Row(0)[draw] > limit ? weights[draw] : 0;
+    }
+
+    return chance;
+}
+```
+
+```fsharp
+let chanceAbove (predictor: RegressionPredictor) (oneRow: IReadOnlyDataFrame) limit =
+    let draws = predictor.PredictDraws oneRow
+
+    Array.map2 (fun mean weight -> if mean > limit then weight else 0.) (draws.Row(0).ToArray()) (draws.Weights())
+    |> Array.sum
+```
+
 **What a predictor can hold.** The response must come from `Observe` with a `RegressionSpec`. The rest of the model can
 hold anything, and the predictor leaves it out. The draws must come from a fit, or from an update or a resample of one.
 `ToPredictor` throws `NotSupportedException`, with the part in the message, for:

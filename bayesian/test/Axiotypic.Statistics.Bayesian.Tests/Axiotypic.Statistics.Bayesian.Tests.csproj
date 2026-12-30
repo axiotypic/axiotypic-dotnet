@@ -41,6 +41,7 @@
     <Content Include="../../samples/ChangeYear/coal.json" Link="ReferenceValues/coal.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/hunters.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ReferenceValues/o-ring-erosion-or-blowby.data" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/energy/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/netmc/*.json" CopyToOutputDirectory="PreserveNewest" />

@@ -147,6 +147,8 @@ internal sealed record CountData<T>(Column<T> Values, MissingValues Missing) : M
 {
     public override bool IsCount => true;
 
+    public override bool SupportsPattern => true;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Counts(layer, this);
 }
 
@@ -155,13 +157,15 @@ internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramSc
 {
     public override bool IsCount => Scale == HistogramScale.Count;
 
+    public override bool SupportsPattern => true;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Histogram(layer, this);
 }
 
 internal sealed record RuleData<T>(MarkKind Kind, Column<T> Coordinate) : MarkData
     where T : notnull
 {
-    public override bool SupportsLineWidth => true;
+    public override bool SupportsStroke => true;
 
     public override bool IsRule => true;
 
@@ -172,5 +176,7 @@ internal sealed record RectangleData<TX, TY>(Column<TX> X0, Column<TX> X1, Colum
     where TX : notnull
     where TY : notnull
 {
+    public override bool SupportsPattern => true;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Rectangles(layer, this);
 }
