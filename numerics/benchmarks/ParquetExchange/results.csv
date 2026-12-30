@@ -84,10 +84,14 @@ empty,python,arrow,pandas,grade,levels,pyarrow writes Parquet,,"[""low"", ""medi
 empty,python,arrow,pandas,grade,labels,pandas reads Parquet and writes Arrow,,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
 empty,python,arrow,pandas,,rejected,ArrowFrame reads Arrow,,,Field 1 'visited': Unsupported Arrow type Null. Field 2 'fee': Unsupported Arrow type Null. Field 3 'rate': Unsupported Arrow type Null. Field 7 'site': Unsupported Arrow type LargeString. Field 8 'grade': Unsupported Arrow type Null.
 empty,python,arrow,pandas_schema,fee,precision,pyarrow reads Arrow,,9,38
+empty,python,arrow,pandas_schema,fee,declaredScale,pyarrow reads Arrow,,2,0
 empty,python,arrow,pandas_schema,rate,precision,pyarrow reads Arrow,,9,38
+empty,python,arrow,pandas_schema,rate,declaredScale,pyarrow reads Arrow,,2,0
 empty,python,arrow,pandas_schema,grade,levels,pyarrow writes Parquet,,"[""low"", ""medium"", ""high"", ""top""]",[]
 empty,python,arrow,pyarrow,fee,precision,pyarrow reads Arrow,,9,38
+empty,python,arrow,pyarrow,fee,declaredScale,pyarrow reads Arrow,,2,0
 empty,python,arrow,pyarrow,rate,precision,pyarrow reads Arrow,,9,38
+empty,python,arrow,pyarrow,rate,declaredScale,pyarrow reads Arrow,,2,0
 empty,python,arrow,pyarrow,grade,levels,pyarrow writes Parquet,,"[""low"", ""medium"", ""high"", ""top""]",[]
 empty,python,duckdb,pandas,row,nullable,pandas reads and writes Parquet,,false,true
 empty,python,duckdb,pandas,visited,kind,pandas reads and writes Parquet,,date,null
@@ -277,13 +281,13 @@ reserved_int64,python,arrow,"gaps, wider in Python",n,same,,,9223372036854775807
 reserved_int64,python,arrow,"no gaps, plain integer",n,same,,,9223372036854775807,9223372036854775807 as int64
 reserved_int64,net,arrow,"no gaps, written by .NET",n,same,,,9223372036854775807,9223372036854775807 as int64
 reserved_int64,python,arrow,"gaps, through pandas",n,values,,,9223372036854775807,9.223372036854776E+18 as na_float64
-levels,python,pyarrow,defaults,grade,same,,,"[""low"", ""medium"", ""high"", ""top""]","[""low"", ""medium"", ""high"", ""top""]"
-levels,python,pyarrow,every value missing,grade,same,,,"[""low"", ""medium"", ""high"", ""top""]","[""low"", ""medium"", ""high"", ""top""]"
-levels,python,pyarrow,no rows,grade,levels,,,"[""low"", ""medium"", ""high"", ""top""]",[]
-levels,python,pyarrow,use_dictionary=False,grade,levels,,,"[""low"", ""medium"", ""high"", ""top""]","[""high"", ""low""]"
-levels,python,pyarrow,own levels per row group,grade,levels,,,"[""low"", ""medium"", ""high"", ""top""]","[[""high""], [""low""], [""medium""]]"
-levels,python,pyarrow,"own levels per row group, as an Arrow file",grade,rejected,,,"[""low"", ""medium"", ""high"", ""top""]",Dictionary replacement detected when writing IPC file format. Arrow IPC files only support a single non-delta dictionary for a given field across all batches.
-levels,python,pyarrow,"own levels per row group, after unify_dictionaries",grade,levels,,,"[""low"", ""medium"", ""high"", ""top""]","[""high"", ""low"", ""medium""]"
+levels,python,pyarrow,defaults,grade,same,,,"[""low"", ""medium"", ""high"", ""top""], ordered","[""low"", ""medium"", ""high"", ""top""], ordered"
+levels,python,pyarrow,every value missing,grade,same,,,"[""low"", ""medium"", ""high"", ""top""], ordered","[""low"", ""medium"", ""high"", ""top""], ordered"
+levels,python,pyarrow,no rows,grade,levels,,,"[""low"", ""medium"", ""high"", ""top""], ordered","[], ordered"
+levels,python,pyarrow,use_dictionary=False,grade,levels,,,"[""low"", ""medium"", ""high"", ""top""], ordered","[""high"", ""low""], ordered"
+levels,python,pyarrow,own levels per row group,grade,levels,,,"[""low"", ""medium"", ""high"", ""top""], ordered","[[""high""], [""low""], [""medium""]], ordered"
+levels,python,pyarrow,"own levels per row group, as an Arrow file",grade,rejected,,,"[""low"", ""medium"", ""high"", ""top""], ordered",Dictionary replacement detected when writing IPC file format. Arrow IPC files only support a single non-delta dictionary for a given field across all batches.
+levels,python,pyarrow,"own levels per row group, after unify_dictionaries",grade,levels,,,"[""low"", ""medium"", ""high"", ""top""], ordered","[""high"", ""low"", ""medium""], ordered"
 pandas_file,python,arrow,its own schema,site,rejected,,,,Field 0 'site': Unsupported Arrow type LargeString.
 pandas_file,python,arrow,a schema with string,site,same,,,,"[""A"", ""NA"", ""café""]"
 fixture,net,duckdb,"pyarrow, levels declared in .NET",rate,scale,Import with declared levels and labels,3,1.2,1.20

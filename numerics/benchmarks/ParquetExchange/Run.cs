@@ -294,6 +294,7 @@ static Column FromDuckDb(string name, string type)
         },
         Native = type,
         Precision = numbers.Success ? int.Parse(numbers.Groups[1].Value, CultureInfo.InvariantCulture) : null,
+        DeclaredScale = numbers.Success ? int.Parse(numbers.Groups[2].Value, CultureInfo.InvariantCulture) : null,
         // DuckDB compares the values of an enum by their position.
         Levels = names ? [.. Regex.Matches(type, "'([^']*)'").Select(match => match.Groups[1].Value)] : null,
         Ordered = names ? true : null,
@@ -396,6 +397,7 @@ internal sealed class Column
     public required string Native { get; init; }
     public bool? Nullable { get; init; }
     public int? Precision { get; init; }
+    public int? DeclaredScale { get; init; }
     public string[]? Levels { get; init; }
     public bool? Ordered { get; init; }
     public Dictionary<string, string>? Labels { get; init; }

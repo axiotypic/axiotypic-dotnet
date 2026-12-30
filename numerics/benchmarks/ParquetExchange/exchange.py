@@ -1,6 +1,7 @@
 """The Python half of the Parquet study. README.md gives the order of the commands."""
 
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -20,6 +21,8 @@ GROUP_SIZE = FIXTURE["rowGroups"]["size"]
 LABELS_KEY = b"axiotypic.labels.v1"
 # pandas uses its defaults. pandas_schema keeps Arrow types and applies the schema of the file that it read.
 TOOLS = ["pyarrow", "pandas", "pandas_schema"]
+# The directories of the smaller checks.
+CHECKS = ["reserved_int32", "reserved_int64", "levels", "pandas_file"]
 CASES = ["fixture", "empty", "groups"]
 PARSE = {
     "int32": int,
@@ -122,7 +125,7 @@ def describe(table, row_groups=None):
             "values": [text(value) for value in data.to_pylist()],
         }
         if pa.types.is_decimal(field.type):
-            column["precision"] = field.type.precision
+            column["precision"], column["declaredScale"] = field.type.precision, field.type.scale
         if pa.types.is_dictionary(field.type):
             column["ordered"] = field.type.ordered
             # A table keeps one dictionary per chunk. Report them all if they differ.
@@ -180,7 +183,8 @@ def read_arrow(path):
 
 def write_arrow(table, path):
     try:
-        with ipc.new_file(path, table.schema) as writer:
+        # Open the file here, because pyarrow leaves it open after an error and Windows then cannot delete it.
+        with path.open("wb") as sink, ipc.new_file(sink, table.schema) as writer:
             writer.write_table(table)
     except pa.ArrowException:
         path.unlink()
@@ -353,13 +357,47 @@ def canonical(column, name):
 
 
 # In this order, a lost row or gap is reported once and not again as a changed value.
-PROPERTIES = ["gaps", "kind", "nullable", "precision", "values", "scale", "levels", "ordered", "labels"]
+PROPERTIES = ["gaps", "kind", "nullable", "precision", "declaredScale", "values", "scale", "levels", "ordered"]
+PROPERTIES += ["labels"]
 # A tool that does not report these has not lost them. The other properties are lost if they are absent.
-OPTIONAL = {"nullable", "precision", "scale"}
+OPTIONAL = {"nullable", "precision", "declaredScale", "scale"}
 
 
 def brief(value):
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def check_rounding(name, step, values, column, changed):
+    """Raise unless each changed value is the nearest double. The study knows no other cause of a new value."""
+    for row in changed:
+        value, new = values[row], column["values"][row]
+        # A lost or invented gap already counts as a change of its own.
+        gap = value is None or new is None
+        if not gap and (column["kind"] != "float64" or Decimal(new) != Decimal(float(value))):
+            raise ValueError(f"{step['step']}: rounding does not turn {name} in row {row} from {value} into {new}.")
+
+
+def check_start(case, start, step):
+    """Raise unless the first step holds the fixture, so that both languages start from the same values."""
+    rows = fixture_rows(case)
+    if [column["name"] for column in step["columns"]] != [column["name"] for column in FIXTURE["columns"]]:
+        raise ValueError(f"{case} from {start} starts with other columns.")
+    for i, (column, expected) in enumerate(zip(step["columns"], FIXTURE["columns"], strict=True)):
+        values = [row[i] for row in rows]
+        if start == "python" and "scale" in expected:
+            values = [None if value is None else f"{Decimal(value):.{expected['scale']}f}" for value in values]
+        same = column["values"] == values and all(
+            column.get(key) == expected.get(key) for key in ("kind", "nullable", "levels", "ordered", "labels")
+        )
+        if not same:
+            raise ValueError(f"{case} from {start} starts with another {column['name']}.")
+
+
+def digest(content):
+    """Return a short hash of everything that a step recorded."""
+    # A message can hold the line ends of the system that wrote it.
+    text = json.dumps(content, ensure_ascii=False, sort_keys=True).replace("\\r\\n", "\\n")
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 def differences(steps):
@@ -377,7 +415,7 @@ def differences(steps):
                 if after == before or (after is None and prop in OPTIONAL):
                     continue
                 if before is None and prop in OPTIONAL:
-                    # .NET decimals have no declared precision, so the first declared one is the start.
+                    # .NET decimals have no declared precision or scale, so the first declared ones are the start.
                     origin, before = column, after
                     continue
                 if prop not in ("gaps", "values", "scale"):
@@ -386,6 +424,8 @@ def differences(steps):
                     yield name, prop, step["step"], "", f"{len(before)} rows", f"{len(after)} rows"
                 else:
                     changed = [k for k, pair in enumerate(zip(before, after, strict=True)) if pair[0] != pair[1]]
+                    if prop == "values":
+                        check_rounding(name, step, origin["values"], column, changed)
                     old, new = origin["values"][changed[0]], column["values"][changed[0]]
                     yield name, prop, step["step"], len(changed), old or "missing", new or "missing"
                 origin, before = column, after
@@ -418,30 +458,47 @@ def check_steps(name, steps):
         raise ValueError(f"{name} recorded {found}. It should record {expected}, or stop at a rejected step.")
 
 
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def compare_chain(root, key):
+    """Return the changes of one chain, its schemas and the digest of each step."""
+    case, start, route, tool = key
+    folder = root / ".".join(key)
+    records = [load(path) for path in sorted(folder.glob("[0-9]*.json"))]
+    check_steps(folder.name, records)
+    steps = [step for step in records if "rejected" not in step]
+    check_start(case, start, steps[0])
+    changes = [[*key, *difference] for difference in differences(steps)]
+    changes += [
+        [*key, "", "rejected", step["step"], "", "", re.sub(r"\s*\n\s*", " ", step["rejected"])]
+        for step in records
+        if "rejected" in step
+    ]
+    if case == "groups" and any(step.get("rowGroups", 3) not in (3, None) for step in steps):
+        raise ValueError(f"{folder.name} does not have three row groups.")
+    shown = case == "fixture" and tool == "pyarrow"
+    schemas = [[start, route, step["step"], *[column["native"] for column in step["columns"]]] for step in steps]
+    digests = [[folder.name, step["step"], digest(step)] for step in records]
+    return changes or [[*key, "", "same", "", "", "", ""]], schemas if shown else [], digests
+
+
 def compare(root):
-    """Write results.csv and schemas.csv, and fail if either differs from the committed copy."""
+    """Write the three CSV files, and fail if one differs from the committed copy."""
     finish(root)
     results = [["case", "start", "route", "python", "column", "property", "step", "rows", "before", "after"]]
     schemas = [["start", "route", "step", *[column["name"] for column in FIXTURE["columns"]]]]
+    digests = [["chain", "step", "sha256"]]
     for key in sorted(product(CASES, ["net", "python"], ["duckdb", "arrow"], TOOLS), key=".".join):
-        case, start, route, tool = key
-        folder = root / ".".join(key)
-        steps = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.glob("[0-9]*.json"))]
-        check_steps(folder.name, steps)
-        stopped = [step for step in steps if "rejected" in step]
-        steps = [step for step in steps if "rejected" not in step]
-        found = [[*key, *difference] for difference in differences(steps)]
-        found += [
-            [*key, "", "rejected", step["step"], "", "", re.sub(r"\s*\n\s*", " ", step["rejected"])] for step in stopped
-        ]
-        results += found or [[*key, "", "same", "", "", "", ""]]
-        if case == "groups" and any(step.get("rowGroups", 3) not in (3, None) for step in steps):
-            raise ValueError(f"{folder.name} does not have three row groups.")
-        if case == "fixture" and tool == "pyarrow":
-            schemas += [[start, route, step["step"], *[c["native"] for c in step["columns"]]] for step in steps]
+        for rows, more in zip((results, schemas, digests), compare_chain(root, key), strict=True):
+            rows += more
     results += checks(root)
+    digests += [[name, "results", digest(load(root / name / "results.json"))] for name in CHECKS]
+    declared = [load(path) for path in sorted((root / "declared").glob("*.json"))]
+    digests += [["declared", step["step"], digest(step)] for step in declared]
     failed = False
-    for name, rows in [("results.csv", results), ("schemas.csv", schemas)]:
+    for name, rows in [("results.csv", results), ("schemas.csv", schemas), ("steps.csv", digests)]:
         with (root / name).open("w", encoding="utf-8", newline="") as file:
             csv.writer(file, lineterminator="\n").writerows(rows)
         committed = HERE / name
@@ -466,7 +523,7 @@ def finish(root):
 def checks(root):
     """Yield the checks of reserved values, of levels and of a schema that declares them."""
     for kind, largest in RESERVED.items():
-        for result in json.loads((root / f"reserved_{kind}" / "results.json").read_text(encoding="utf-8")):
+        for result in load(root / f"reserved_{kind}" / "results.json"):
             start = "net" if "by .NET" in result["attempt"] else "python"
             row = [f"reserved_{kind}", start, result["route"], result["attempt"], "n"]
             if "rejected" in result:
@@ -478,18 +535,20 @@ def checks(root):
             gap = middle in ("NA", "NaN") if result["attempt"].startswith("gaps") else middle == "0"
             same = gap and Decimal(last) == largest
             yield [*row, "same" if same else "values", "", "", str(largest), f"{last} as {result['type']}"]
-    levels = brief(FIXTURE["columns"][-1]["levels"])
-    for result in json.loads((root / "levels" / "results.json").read_text(encoding="utf-8")):
+    levels = f"{brief(FIXTURE['columns'][-1]['levels'])}, ordered"
+    for result in load(root / "levels" / "results.json"):
         row = ["levels", "python", "pyarrow", result["attempt"], "grade"]
-        after = result.get("rejected") or brief(result["levels"])
+        after = result.get("rejected")
+        if after is None:
+            after = f"{brief(result['levels'])}, {'ordered' if result['ordered'] else 'not ordered'}"
         outcome = "rejected" if "rejected" in result else "same" if after == levels else "levels"
         yield [*row, outcome, "", "", levels, after]
-    for result in json.loads((root / "pandas_file" / "results.json").read_text(encoding="utf-8")):
+    for result in load(root / "pandas_file" / "results.json"):
         row = ["pandas_file", "python", "arrow", result["attempt"], "site"]
         after = result.get("rejected") or brief(result["values"])
         same = after == brief(["A", "NA", "café"])
         yield [*row, "rejected" if "rejected" in result else "same" if same else "values", "", "", "", after]
-    steps = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((root / "declared").glob("*.json"))]
+    steps = [load(path) for path in sorted((root / "declared").glob("*.json"))]
     key = ["fixture", "net", "duckdb", "pyarrow, levels declared in .NET"]
     if len(steps) != 2 or "rejected" in steps[1]:
         raise ValueError("The frame with declared levels is missing.")

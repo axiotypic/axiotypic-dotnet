@@ -51,6 +51,8 @@ original in everything but the 1.2 that became 1.20.
 
 - **pyarrow lost the levels without an error.** The column was still an ordered category, but with no levels. The labels
   stayed.
+- **`ArrowFrame` lost the scale of the decimals.** It takes the scale from the values, and there were none.
+  `decimal128(9, 2)` came back as `decimal128(38, 0)`. If you append rows later, set the type again.
 - **pandas with its defaults lost the types** of the dates, decimals and categories. Both .NET readers then rejected the
   file.
 - **DuckDB marked every column as required** in the Parquet file. pyarrow then reported that no column can have gaps.
@@ -149,9 +151,17 @@ dotnet run --file numerics/benchmarks/ParquetExchange/Run.cs -- reply artifacts/
 uv run --project numerics/benchmarks/ParquetExchange numerics/benchmarks/ParquetExchange/exchange.py compare artifacts/parquet
 ```
 
-The last command writes `results.csv` and `schemas.csv` to the directory. It fails if either differs from the copy here,
-so a new version of a tool shows what it changed. It also fails if a chain lacks a step and no error explains why. If
-the change is right, copy the new files here and correct this page.
+The last command writes `results.csv`, `schemas.csv` and `steps.csv` to the directory. It fails if one differs from the
+copy here, so a new version of a tool shows what it changed. It also fails if a chain lacks a step and no error explains
+why. [steps.csv](steps.csv) holds a hash of everything that each step recorded, so a change that the other two files do
+not show still fails the comparison. If the change is right, copy the new files here and correct this page.
+
+To check the comparison itself, run this after the last command. It changes one recorded value at a time, about 18,000
+in all, and fails if a hash stays the same. It takes about a minute.
+
+```shell
+uv run --project numerics/benchmarks/ParquetExchange numerics/benchmarks/ParquetExchange/damage.py artifacts/parquet
+```
 
 Each step also writes what it holds as JSON. Both languages build the starting table from the text in `fixture.json`, so
 neither depends on a Parquet or Arrow reader for the values it expects.
