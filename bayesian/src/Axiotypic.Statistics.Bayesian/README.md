@@ -311,6 +311,50 @@ A compiled model captures the graph as it stands. Adding another factor later le
 unchanged. For other models, check `target.Parameters` for the order and transformation of the coordinates
 (`Identity`, `Log`, `Logit` or `ScaledLogit`). For a `Mixed` block, use `TransformAt` for each column.
 
+## Estimate a probability and the dose that gives it
+
+With a straight line on the link scale, you can ask either how often a response occurs at a given dose or what dose
+gives a specified probability. For example, LD25 is the dose where the probability reaches 0.25. Use the same link for
+the observations and the target.
+
+| Link | Probability at predictor x | Predictor at probability 0.25 |
+| --- | --- | ---: |
+| Logit | `Functions.Logistic(x)` | −ln(3) |
+| Probit | `Functions.Phi(x)` | −0.6744897501960817 |
+| Complementary log-log | `Functions.InverseCloglog(x)` | ln(−ln(0.75)) |
+
+Here the intercept is the predictor at dose 2. Record both answers on each joint draw so that the intercept and
+slope stay paired.
+
+```csharp
+var dose = new Model();
+var center = dose.Parameter("center", new Normal(0, 1));
+var slope = dose.Parameter("slope", new Normal(0, 1));
+var p = Functions.InverseCloglog(center + slope * new double[] { -1, 0, 1 });
+dose.Observe("responses", new Binomial(p), Response.Binomial([2, 7, 15], 20));
+dose.Deterministic("p2", Functions.InverseCloglog(center));
+dose.Deterministic("ld25", 2 + (Math.Log(-Math.Log(0.75)) - center) / slope);
+var draws = dose.Sample(new NutsOptions(1065));
+var median = draws["ld25"].QuantilePrecision(0.5);
+```
+
+```fsharp
+let dose = Model()
+let center = dose.Parameter("center", Normal(0., 1.))
+let slope = dose.Parameter("slope", Normal(0., 1.))
+let p = Functions.InverseCloglog(center + slope * [| -1.; 0.; 1. |])
+dose.Observe("responses", Binomial(p), Response.Binomial([| 2; 7; 15 |], 20))
+dose.Deterministic("p2", Functions.InverseCloglog center) |> ignore
+dose.Deterministic("ld25", 2. + (log (-log 0.75) - center) / slope) |> ignore
+let draws = dose.Sample(NutsOptions 1065UL)
+let median = draws["ld25"].QuantilePrecision 0.5
+```
+
+A slope near zero can give a dose far outside the observed range. A zero slope makes the inverse undefined. If the
+calculation gives a nonfinite value, projection reports the variable, chain, draw and element. Keep the original chain
+order for `QuantilePrecision`. Check `median.Failure` before using `median.MonteCarloStandardError`, which is in dose
+units. To add a log probability directly, use `Functions.LogInverseCloglog` even where the probability rounds to zero.
+
 ## Fit hierarchical models
 
 This grouped binomial example fits one population line and a pair of deviations per school. The six synthetic

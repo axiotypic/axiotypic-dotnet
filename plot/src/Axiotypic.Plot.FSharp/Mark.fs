@@ -59,6 +59,14 @@ module Mark =
 
     let withLineWidth (width: float) (layer: Layer) : Layer = layer.WithLineWidth width
 
+    let withDashes (dashes: LineDashes) (layer: Layer) : Layer = layer.WithDashes dashes
+
+    let withMarker (shape: MarkerShape) (layer: Layer) : Layer = layer.WithMarker shape
+
+    let withMarkerSize (diameter: float) (layer: Layer) : Layer = layer.WithMarkerSize diameter
+
+    let withFillPattern (pattern: FillPattern) (layer: Layer) : Layer = layer.WithFillPattern pattern
+
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
 
     let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Layer =

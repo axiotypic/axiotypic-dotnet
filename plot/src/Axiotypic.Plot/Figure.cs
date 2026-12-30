@@ -108,7 +108,8 @@ public sealed class Figure : IContentSource
 
     /// <summary>Uses one legend below the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
     /// <remarks>A titled layer identifies a series by its explicit key, or by title if it has no explicit key.
-    /// Layers of the same series must have the same title and style.</remarks>
+    /// Layers of the same series must have the same title and style. A choice of marker, dashes or pattern must agree only between
+    /// layers that can use it.</remarks>
     public Figure WithSharedLegend(bool shared = true) => WithSharing(Shape.Sharing with { Legend = shared });
 
     private Figure WithSharing(GridSharing sharing) =>
