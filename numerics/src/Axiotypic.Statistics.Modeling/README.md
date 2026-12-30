@@ -942,7 +942,8 @@ saved file is JSON that people can read. `PublicReport.Load` reads it in either 
   place with `WithRegistration`.
 - **You can check a report against its record.** Make it again with `PublicReport.Create(original, loaded.Disclosure)`,
   where `loaded` is the report from the file, and save it. The two files are equal if nothing from the record changed. What
-  you said yourself is only in the report, so read that again.
+  you said yourself is only in the report, so read that again. Keep the new file private until you have. A changed report
+  can ask for more digits or for a private part, and `loaded.Disclosure` then releases it.
 - **A reader without the record cannot check that.** The file has no checksum and no signature.
 
 ## Gaussian responses and offsets

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Processes;
 using Axiotypic.Processes.Tests;
 using Axiotypic.Statistics.Modeling.Plans;
 
@@ -24,11 +25,37 @@ public sealed class PublicReportsTests
     [Fact]
     public async Task BothProgramsCheckTheSuppliedReports()
     {
-        // The programs check the open reports and then the restricted ones.
-        string[] folder = ["original: the report agrees with the record", "replication: the report agrees with the record", "Checked."];
-        string[] expected = [.. folder, .. folder];
+        string[] expected = [
+            "original, open: the report agrees with the record", "replication, open: the report agrees with the record",
+            "original, restricted: the report agrees with the record", "replication, restricted: the report agrees with the record", "Checked."
+        ];
         Assert.Equal(expected, await SampleProgram.OutputAsync(CSharp));
         Assert.Equal(expected, await SampleProgram.OutputAsync(FSharp));
+    }
+
+    [Theory]
+    [InlineData(CSharp, "open")]
+    [InlineData(CSharp, "restricted")]
+    [InlineData(FSharp, "open")]
+    [InlineData(FSharp, "restricted")]
+    public async Task ASuppliedReportWithTheOtherAccessDoesNotPassTheCheck(string program, string changed)
+    {
+        // The report itself agrees with the record. Only the folder says which access it should have.
+        using var copy = new TestDirectory();
+        var reports = CopyFiles(SampleProgram.DirectoryFor("PublicReports"), Path.Combine(copy.FullName, "PublicReports"));
+        var restricted = CopyFiles(Restricted, Path.Combine(reports, "restricted"));
+        var bundle = CopyFiles(Bundle, Path.Combine(copy.FullName, "Replication", "bundle"));
+        var (from, to) = changed == "open" ? (Restricted, bundle) : (Bundle, restricted);
+        File.Copy(Path.Combine(from, s_reports[0]), Path.Combine(to, s_reports[0]), overwrite: true);
+
+        var result = await RunCopyAsync(program, reports);
+        Assert.Equal(1, result.ExitCode);
+        var lines = result.StandardOutput.Split('\n');
+        Assert.Equal(5, lines.Length);
+        Assert.StartsWith($"original, {changed}: the report differs at line ", Assert.Single(lines, line => line.Contains("differs", StringComparison.Ordinal)),
+            StringComparison.Ordinal);
+        Assert.Equal(3, lines.Count(line => line.EndsWith("the report agrees with the record", StringComparison.Ordinal)));
+        Assert.Equal("Not checked.", lines[^1]);
     }
 
     [Theory]
@@ -51,7 +78,7 @@ public sealed class PublicReportsTests
         }
 
         Assert.Equal(preview, await SucceedAsync(reader, "read", target));
-        Assert.Equal("Checked.", (await SucceedAsync(reader, "check", Bundle, target))[^1]);
+        Assert.Equal("Checked.", (await SucceedAsync(reader, "check", Bundle, target, access))[^1]);
     }
 
     [Theory]
@@ -89,47 +116,69 @@ public sealed class PublicReportsTests
         Assert.Contains(lines, line => line.StartsWith("Reason", StringComparison.Ordinal) && line.Contains("was blocked", StringComparison.Ordinal));
     }
 
+    // The second pair of changes asks for all the digits and for the evidence. The report must not decide what the check prints.
     [Theory]
-    [InlineData(CSharp)]
-    [InlineData(FSharp)]
-    public async Task AChangedReportDoesNotPassTheCheck(string program)
+    [InlineData(CSharp, "\"estimate\": 1.24,", "\"estimate\": 1.42,", "\"estimate\": 1.14,", "\"estimate\": 1.1357,")]
+    [InlineData(FSharp, "\"estimate\": 1.24,", "\"estimate\": 1.42,", "\"estimate\": 1.14,", "\"estimate\": 1.1357,")]
+    [InlineData(CSharp, "\"significantDigits\": 3,", "\"significantDigits\": 17,", "\"seed\": \"4101\",", "\"seed\": \"4101\",\n    \"evidence\": \"any\",")]
+    [InlineData(FSharp, "\"significantDigits\": 3,", "\"significantDigits\": 17,", "\"seed\": \"4101\",", "\"seed\": \"4101\",\n    \"evidence\": \"any\",")]
+    public async Task AFailedCheckGivesOnlyThePlace(string program, string original, string changedOriginal, string replication, string changedReplication)
     {
         using var directory = new TestDirectory();
-        await CopyChangedAsync(s_reports[0], "\"estimate\": 1.24,", "\"estimate\": 1.42,");
-        await CopyChangedAsync(s_reports[1], "\"estimate\": 1.14,", "\"estimate\": 1.1357,");
+        var first = await CopyChangedAsync(s_reports[0], original, changedOriginal);
+        var second = await CopyChangedAsync(s_reports[1], replication, changedReplication);
 
-        var result = await SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, "check", Bundle, directory.FullName);
-        Assert.Equal(1, result.ExitCode);
-        var lines = result.StandardOutput.Split('\n');
+        var result = await CheckAsync(program, directory.FullName);
         Assert.Equal([
-            "original: the report differs from the record", "  report: \"estimate\": 1.42,", "  record: \"estimate\": 1.24,"
-        ], lines[..3]);
+            $"original, restricted: the report differs at line {first}", $"replication, restricted: the report differs at line {second}", "Not checked."
+        ], result.StandardOutput.Split('\n'));
 
-        // The report says that it has three digits, so the reader refuses a number with five.
-        Assert.StartsWith("replication: the report cannot be checked. ", lines[3], StringComparison.Ordinal);
-        Assert.Equal("Not checked.", lines[^1]);
-
-        async Task CopyChangedAsync(string name, string old, string changed)
+        async Task<int> CopyChangedAsync(string name, string old, string changed)
         {
             var text = await ReadTextAsync(Restricted, name);
             Assert.Equal(2, text.Split(old).Length);
-            await File.WriteAllTextAsync(Path.Combine(directory.FullName, name), text.Replace(old, changed, StringComparison.Ordinal), Token);
+            var changedText = text.Replace(old, changed, StringComparison.Ordinal);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, name), changedText, Token);
+            return 1 + text.AsSpan(0, text.AsSpan().CommonPrefixLength(changedText)).Count('\n');
         }
     }
 
     [Theory]
     [InlineData(CSharp)]
     [InlineData(FSharp)]
-    public async Task AnExportDoesNotReplaceAFile(string program)
+    public async Task AFailedCheckDoesNotPrintAPrivateValueOfTheReport(string program)
+    {
+        // The first line that differs has the evidence, which this report should not have.
+        using var directory = new TestDirectory();
+        var evidence = Load(Bundle, "replication").Request.Parent!.Evidence;
+        foreach (var name in s_reports)
+        {
+            var text = await ReadTextAsync(Restricted, name);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, name),
+                text.Replace("\"seed\": \"4101\",", $"\"evidence\": \"{evidence}\", \"seed\": \"4101\",", StringComparison.Ordinal), Token);
+        }
+
+        var result = await CheckAsync(program, directory.FullName);
+        Assert.Equal(2, result.StandardOutput.Split("differs at line").Length - 1);
+        Assert.DoesNotContain(evidence, result.StandardOutput + result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(CSharp, 0)]
+    [InlineData(CSharp, 1)]
+    [InlineData(FSharp, 0)]
+    [InlineData(FSharp, 1)]
+    public async Task AFailedExportLeavesTheFolderAsItWas(string program, int present)
     {
         using var directory = new TestDirectory();
-        var path = Path.Combine(directory.FullName, s_reports[0]);
+        var path = Path.Combine(directory.FullName, s_reports[present]);
         await File.WriteAllTextAsync(path, "an earlier report", Token);
 
         var result = await SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, "export", Bundle, directory.FullName, "open");
         Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal([path], Directory.GetFiles(directory.FullName));
         Assert.Equal("an earlier report", await File.ReadAllTextAsync(path, Token));
-        Assert.Single(Directory.GetFiles(directory.FullName));
+        Assert.DoesNotContain("Exported", result.StandardOutput, StringComparison.Ordinal);
     }
 
     // What the record has and a restricted report leaves out. The exact numbers have more digits than the report.
@@ -165,6 +214,43 @@ public sealed class PublicReportsTests
     {
         using var file = File.OpenRead(Path.Combine(folder, study + ".run"));
         return RunRecord.Load(file);
+    }
+
+    private static string CopyFiles(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var path in Directory.GetFiles(source))
+        {
+            File.Copy(path, Path.Combine(target, Path.GetFileName(path)));
+        }
+
+        return target;
+    }
+
+    // Runs a copy of a program without arguments, so that it reads the copies of the reports beside it.
+    private static async Task<ProcessTextResult> RunCopyAsync(string program, string directory)
+    {
+        var path = Path.Combine(directory, program);
+        if (program == CSharp)
+        {
+            return await SampleProgram.RunAsync(Path.ChangeExtension(path, OperatingSystem.IsWindows() ? ".exe" : null), SampleProgram.DefaultLimit, Token);
+        }
+
+        // The copied script loads the libraries from their first place.
+        var samples = Path.GetDirectoryName(SampleProgram.DirectoryFor("PublicReports"))!.Replace('\\', '/');
+        var text = await File.ReadAllTextAsync(path, Token);
+        await File.WriteAllTextAsync(path, text.Replace("#load \"../", $"#load \"{samples}/", StringComparison.Ordinal), Token);
+        return await SampleProgram.RunAsync("dotnet", SampleProgram.DefaultLimit, Token, "fsi", "--warnaserror+", "--exec", path);
+    }
+
+    // Fails if the output has a private value of the two studies.
+    private static async Task<ProcessTextResult> CheckAsync(string program, string target)
+    {
+        var result = await SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, "check", Bundle, target, "restricted");
+        Assert.Equal(1, result.ExitCode);
+        Assert.All(Secrets(Load(Bundle, "original")).Concat(Secrets(Load(Bundle, "replication"))),
+            secret => Assert.DoesNotContain(secret, result.StandardOutput + result.StandardError, StringComparison.OrdinalIgnoreCase));
+        return result;
     }
 
     private static async Task<string> ReadTextAsync(string folder, string name) =>

@@ -13,13 +13,16 @@ dotnet fsi --exec bayesian/samples/PublicReports/PublicReports.fsx
 ```
 
 Without arguments, each program makes the supplied reports again from the [records](../Replication/bundle/) and compares
-them. It ends with `Checked.` and exit code 0, or with the first line that differs, `Not checked.` and exit code 1. It
-does not fit the studies again.
+them. It ends with `Checked.` and exit code 0. If a report differs, the program gives the number of the first line that
+does, and ends with `Not checked.` and exit code 1. It does not fit the studies again.
+
+A failed check does not print the line itself. The line can have a private value, and others may read the output, as in
+the log of a public build.
 
 ## Read a report before you export it
 
 `preview` prints everything that the files would have, and writes no file. `export` writes them. It refuses to replace a
-file, and it sends nothing anywhere.
+file. If it cannot write both reports, it leaves neither. It sends nothing anywhere.
 
 ```shell
 dotnet run --file bayesian/samples/PublicReports/PublicReports.cs -c Release -- preview bayesian/samples/Replication/bundle restricted
@@ -36,17 +39,17 @@ dotnet fsi --exec bayesian/samples/PublicReports/PublicReports.fsx read public
 | Numbers from the methods | 3 significant digits | All digits |
 | Other values from the methods | The standard error, and whether each method finished well | All, with the hash of the draws |
 | Planned grid, reasons and evidence | Left out | Released |
-| Fingerprints of the rows | Left out | Left out. The record beside the report has them. |
+| Fingerprints of the rows | Left out | Left out. The record has them. |
 
 ## Repeat a public analysis
 
 The folder [bundle](../Replication/bundle/) has everything about the two synthetic studies, with their reports. Two
 commands take a reader from the rows to the reports. The first fits both studies again and compares them with the
-records. The second compares the reports with the records.
+records. The second makes the reports again from the records, with the choices for `open` rows, and compares them.
 
 ```shell
 dotnet run --file bayesian/samples/Replication/Replication.cs -c Release -- verify bayesian/samples/Replication/bundle
-dotnet run --file bayesian/samples/PublicReports/PublicReports.cs -c Release -- check bayesian/samples/Replication/bundle bayesian/samples/Replication/bundle
+dotnet run --file bayesian/samples/PublicReports/PublicReports.cs -c Release -- check bayesian/samples/Replication/bundle bayesian/samples/Replication/bundle open
 ```
 
 The first command also finds a changed row, or a file of draws that is not the one in the record.
@@ -61,7 +64,8 @@ question, the model, every setting, the results and how to ask for the rows. The
 - whether a repeated calculation gives exactly the same numbers
 - why the authors say that the two studies are independent.
 
-Someone who gets access to the rows can also get the record. That person can run `verify` and `check` as above.
+Someone who gets access to the rows can also get the record. That person can run `verify` as above, and `check` with
+`restricted`.
 
 **These reports would not protect real people.** Each group has only 10 or 20 trials at each age. Someone who knows that
 can [try every set of counts](../../../numerics/src/Axiotypic.Statistics.Modeling/README.md#share-a-report-of-a-run) for

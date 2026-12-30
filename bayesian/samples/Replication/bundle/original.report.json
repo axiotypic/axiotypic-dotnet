@@ -3,7 +3,7 @@
   "version": 1,
   "kind": "planned",
   "code": "https://github.com/axiotypic/axiotypic-dotnet/tree/v0.26.0/bayesian/samples/Replication",
-  "dataAccess": "The rows are in original.csv, beside this report.",
+  "dataAccess": "The rows are in https://github.com/axiotypic/axiotypic-dotnet/blob/v0.26.0/bayesian/samples/Replication/bundle/original.csv",
   "remarks": [
     "The rows are synthetic. The statements about planning and access are examples."
   ],

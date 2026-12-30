@@ -25,6 +25,7 @@ let loadReport folder study =
 
 let disclose (record: RunRecord) access =
     let code = "https://github.com/axiotypic/axiotypic-dotnet/tree/v0.26.0/bayesian/samples/Replication"
+    let rows = "https://github.com/axiotypic/axiotypic-dotnet/blob/v0.26.0/bayesian/samples/Replication/bundle"
     let remark = "The rows are synthetic. The statements about planning and access are examples."
 
     match access with
@@ -43,7 +44,7 @@ let disclose (record: RunRecord) access =
         // Anyone can get these rows, so nothing in the record needs protection.
         let disclosure =
             Disclosure
-                .Create(AnalysisKind.Planned, code, $"The rows are in {record.StudyId}.csv, beside this report.")
+                .Create(AnalysisKind.Planned, code, $"The rows are in {rows}/{record.StudyId}.csv")
                 .WithRemark(remark)
                 .WithSignificantDigits(17)
                 .AllowHashes()
@@ -74,16 +75,23 @@ let preview folder access =
 
     0
 
-// Make both reports before the first file, so that a refused report leaves nothing behind.
+// Write both reports or neither. A pair with one report from another export could mix the two kinds of access.
 let export folder target access =
-    let reports = studies |> List.map (makeReport folder access)
+    let reports = [ for study in studies -> pathTo target study, makeReport folder access study ]
     Directory.CreateDirectory target |> ignore
+    let created = ResizeArray()
 
-    for study, report in List.zip studies reports do
-        use file = new FileStream(pathTo target study, FileMode.CreateNew, FileAccess.Write)
-        report.Save file
-        Console.WriteLine $"{study}: exported for {access} data"
+    try
+        for path, report in reports do
+            use file = new FileStream(path, FileMode.CreateNew, FileAccess.Write)
+            created.Add path
+            report.Save file
+    with _ ->
+        Seq.iter File.Delete created
+        reraise ()
 
+    let names = String.concat " and " studies
+    Console.WriteLine $"Exported {names} for {access} data."
     0
 
 // A reader has only the exported files.
@@ -93,37 +101,35 @@ let read target =
 
     0
 
-// Git can change the line ends of a text file, so compare what the reports say and not the bytes of their files.
-let lines (report: PublicReport) =
+let textOf (report: PublicReport) =
     use text = new MemoryStream()
     report.Save text
-    (Encoding.UTF8.GetString(text.ToArray())).Split '\n'
+    Encoding.UTF8.GetString(text.ToArray())
+
+// Git can change the line ends of a text file.
+let lines (text: string) = text.Replace("\r\n", "\n").Split '\n'
 
 /// Compares one report with its record, and says whether they agree.
-let agrees folder target study =
-    try
-        let report = loadReport target study
-        let published = lines report
-        let expected = lines (PublicReport.Create(loadRecord folder study, report.Disclosure))
+let agrees folder target access study =
+    let published = lines (File.ReadAllText(pathTo target study))
+    let expected = lines (textOf (makeReport folder access study))
 
-        if published = expected then
-            Console.WriteLine $"{study}: the report agrees with the record"
-            true
-        else
-            let line = Seq.zip published expected |> Seq.takeWhile (fun (one, other) -> one = other) |> Seq.length
-            Console.WriteLine $"{study}: the report differs from the record"
-            Console.WriteLine $"  report: {published[line].Trim()}"
-            Console.WriteLine $"  record: {expected[line].Trim()}"
-            false
-    with
-    | :? FormatException
-    | :? ArgumentException as problem ->
-        Console.WriteLine $"{study}: the report cannot be checked. {problem.Message}"
+    if published = expected then
+        Console.WriteLine $"{study}, {access}: the report agrees with the record"
+        true
+    else
+        // Print only the place. Either line can have a private value, and the output can end up in a public log.
+        let same = Seq.zip published expected |> Seq.takeWhile (fun (one, other) -> one = other) |> Seq.length
+        Console.WriteLine $"{study}, {access}: the report differs at line {same + 1}"
         false
 
-// Someone with the private records can check that the reports say what the records say.
-let check folder target =
-    let results = studies |> List.map (agrees folder target)
+// Someone with the private records can check that the reports say what the records say, and release only what they should.
+let check sets =
+    let results =
+        [
+            for folder, target, access in sets do
+                yield! List.map (agrees folder target access) studies
+        ]
     let isChecked = List.forall id results
     Console.WriteLine(if isChecked then "Checked." else "Not checked.")
     if isChecked then 0 else 1
@@ -133,11 +139,11 @@ let code =
     | [| "preview"; folder; access |] -> preview folder access
     | [| "export"; folder; target; access |] -> export folder target access
     | [| "read"; target |] -> read target
-    | [| "check"; folder; target |] -> check folder target
-    | [||] -> max (check bundle bundle) (check bundle (Path.Combine(__SOURCE_DIRECTORY__, "restricted")))
+    | [| "check"; folder; target; access |] -> check [ folder, target, access ]
+    | [||] -> check [ bundle, bundle, "open"; bundle, Path.Combine(__SOURCE_DIRECTORY__, "restricted"), "restricted" ]
     | _ ->
         invalidArg
             "args"
-            "Use preview FOLDER ACCESS, export FOLDER TARGET ACCESS, read TARGET, check FOLDER TARGET or no arguments."
+            "Use preview FOLDER ACCESS, export FOLDER TARGET ACCESS, read TARGET, check FOLDER TARGET ACCESS or no arguments."
 
 exit code
