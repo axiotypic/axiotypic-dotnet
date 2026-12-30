@@ -94,14 +94,19 @@ If each row is a group of its own, a Gaussian fit gives the same standard errors
 
 ### Nearby periods
 
-`NearbyPeriods` uses the equal-weighted cosine method with $v = \lfloor 0.4 n^{2/3} \rfloor$ terms [@lazarus2018].
-For $j = 1, \ldots, v$ it adds the row scores with cosine weights, then averages the products of these sums.
+Let $s_t = x_t r_t$ for period $t = 1, \dots, n$. If the errors of neighboring periods tend to have the same sign, the
+$s_t$ drift slowly up and down. The method measures this drift with $v$ slow waves, and gives each the same weight:
 
-$$ s_j = \sqrt{2} \sum_{i=1}^n \cos\left(\frac{\pi j (i - 1/2)}{n}\right) x_i r_i . $$
+$$ \hat M = \frac{n}{v} \sum_{j=1}^{v} a_j a_j^\top , $$ {#eq-robust-cosine}
 
-$$ \hat M = \frac{1}{v} \sum_{j=1}^v s_j s_j^\top . $$ {#eq-robust-periods}
+$$ a_j = \sqrt{\frac{2}{n}} \sum_{t=1}^{n} \cos\!\left( \frac{\pi j (t - \frac12)}{n} \right) s_t . $$ {#eq-robust-wave}
 
-The fit needs at least four rows and at least $v$ residual degrees of freedom.
+The sums $a_j$ are those of @lazarus2018 [equation 10]. The factor $n$ is there because $\hat M$ estimates the covariance
+of the sum of the $s_t$.
+
+The number of waves is $0.4 \, n^{2/3}$, rounded down [@lazarus2018, equation 4 and footnote 3]. With 120 months, there
+are 9 waves. The $t$ distribution with $v$ degrees of freedom, used below, comes from the same page of that paper. The
+name of this method in the results is `Equal-weighted cosine`.
 
 ### Tests and intervals
 
@@ -124,18 +129,22 @@ $V_d$ be its covariance matrix from the method. The statistic is
 
 $$ T = d^\top V_d^{-1} d . $$ {#eq-robust-wald}
 
-For a normal reference, the code compares $T$ with the chi-squared distribution with $q$ degrees of freedom. For a
-$t$ reference, $q$ cannot exceed the degrees of freedom of the $t$ distribution. With unequal variance or groups the
-code compares $T / q$ with an $F$ distribution whose denominator has those degrees of freedom [@cameron2015, section
-VII.A]. For nearby periods it compares $(v - q + 1) T / (v q)$ with an $F$ distribution with $q$ and $v - q + 1$
-degrees of freedom.
+For a normal reference, the code compares $T$ with the chi-squared distribution with $q$ degrees of freedom. With
+unequal variance in a Gaussian fit or with groups, it compares $T / q$ with an $F$ distribution [@cameron2015,
+section VII.A]. The denominator degrees of freedom are those of the $t$ distribution in the table. The code limits
+$q$ to that number, so with $G$ groups at most $\min(G - 1, n - p)$ restrictions can be tested together.
+
+For nearby periods, the code multiplies $T / q$ by $(v - q + 1) / v$. It compares the product with an $F$ distribution
+with $q$ and $v - q + 1$ degrees of freedom, so $q$ can be at most $v$. `Scaling` holds the factor. This is the
+distribution that the product approaches in long series if the restrictions are true [@lazarus2018, section 2.2, equation
+14]. In a short series, the test is approximate.
 
 ### Calculation
 
 The code does not form $\hat M$. It takes from the fit a matrix $L$ for which $L L^\top$ is the usual covariance matrix,
-and stores the contributions to $\hat M$ in the coordinates of $L$. It keeps them as the rows of a matrix. If there
-are more rows than columns, it reduces the matrix to a triangle with [QR](../linear-algebra/qr.qmd). Each variance
-is then a sum of squares, so rounding cannot make it negative.
+and stores the contributions from @eq-robust-rows, @eq-robust-groups or @eq-robust-cosine in the coordinates of $L$.
+It keeps them as the rows of a matrix. If there are more rows than columns, it reduces the matrix to a triangle with
+[QR](../linear-algebra/qr.qmd). Each variance is then a sum of squares, so rounding cannot make it negative.
 
 ## Departures
 
@@ -144,6 +153,7 @@ is then a sum of squares, so rounding cannot make it negative.
 | Groups give $t$ and $F$ tests for logistic and Poisson fits too. @cameron2015 [section VII.A] report that Stata uses normal and chi-squared tests there. | Not recorded in the source code. @cameron2015 think the $t$ and $F$ tests reasonable for these models, because tests with few groups reject a true hypothesis too often. |
 | The degrees of freedom for groups are $n - p$ if that is less than $G - 1$. | Not recorded in the source code. It matters only if $n - G < p - 1$, such as when nearly every row is a group of its own. |
 | For groups, @zeileis2020 [equation 15] print $n / (n - p)$ as the second part of $c$. The code uses $(n - 1) / (n - p)$. | This is the factor of @cameron2015. The R package sandwich, which @zeileis2020 describe, also gives results with this factor. |
+| Nearby periods need at least 4 rows and $v \le n - p$. We could not check whether @lazarus2018 set a limit. | With fewer rows there is no wave. The second limit has no recorded reason. |
 | `HC2` and `HC3` throw if a leverage is above $1 - 1.5 \times 10^{-8}$. | They would divide by zero, or by a number that has lost half of its digits to rounding. The R package sandwich warns from the same value. |
 | The code throws if an error could be only rounding, or if rounding could change a test. | The products that an error depends on can add up to zero. An example is a category that only one group has. The calculated error is then a tiny number, and the effect would look certain. |
 | There is no version of `HC2` or `HC3` for groups. @cameron2015 [section VI.B] and @zeileis2020 [equations 16 and 17] describe them. | Not recorded in the source code. |
@@ -152,15 +162,19 @@ is then a sum of squares, so rounding cannot make it negative.
 
 ## Accuracy and limits
 
-- **The methods need many rows, groups or periods.** For unequal variance and groups, the estimates approach the truth
-  as the number of rows or groups grows [@zeileis2004, section 3.1; @cameron2015, section II.C]. With strong dependence
-  and a short series, intervals for nearby periods can be too short.
+- **The methods need many rows, or many groups.** Both estimates approach the truth as the number of rows or groups
+  grows [@zeileis2004, section 3.1; @cameron2015, section II.C]. With a limited number, the tests are approximate.
 - **With few groups, intervals are too short.** Tests then reject a true hypothesis too often, even with the factor $c$
   and the $t$ distribution [@cameron2015, section VI]. There is no clear limit. The authors say that "few" can mean
   fewer than 20 groups in some data and fewer than 50 in others. In our simulation with 10 groups of 10 rows, whose
   errors had a correlation of 0.5 in each group, 95% intervals held the true value in 88% of the sets of data.
 - **Groups of different sizes make this worse** [@cameron2015, section VI.A]. The degrees of freedom do not show it.
   With one group of 400 rows and 39 of one row, the same simulation gave 64%.
+- **Nearby periods need a long series.** From 4 to 11 rows there is one wave, and a 95% interval is 12.7 standard errors
+  on each side. Even with 120 months and a correlation of 0.8 between neighbors, 95% intervals held the true value in
+  90% of our simulated sets of data. The usual intervals held it in 65%.
+- **The periods must be in order, with none missing.** `PeriodSequence` checks this. In a random order, the same
+  intervals held the true value in 67%.
 - **`HC2` is right on average only in a special case.** This is a Gaussian fit whose rows have equal variances
   [@cameron2015, section VI.A]. No correction is right on average for every pattern of variances.
 - **`HC1` has less support for logistic and Poisson fits.** @zeileis2006 [section 4.2] says that the factor of
@@ -174,21 +188,22 @@ helps to choose a method, and has the full table of the simulation.
 
 ## Validation
 
-The tests compare the results with sandwich 3.1-3 in R 4.6.2.
+The tests compare the results for unequal variance and groups with sandwich 3.1-3 in R 4.6.2.
 
 | Problems | Reference | Largest difference allowed |
 | --- | --- | --- |
 | Four fits of 20 rows: a Gaussian one, a Gaussian one with an offset and no intercept, a logistic one and a Poisson one. Each has the four corrections, and six groups | `vcovHC` and `vcovCL` | $5 \times 10^{-11}$ in each covariance |
 | The standard errors, p-values, 95% intervals and joint tests of the same fits | The same covariances, with R's distributions | $10^{-9}$, relative |
+| Five fits with errors for nearby periods, of 14 to 120 rows: three Gaussian, one logistic and one Poisson | A separate program that uses the cosine transform of SciPy | $10^{-11}$ in each covariance, and $10^{-9}$, relative, in the tests |
+| The number of waves for 4 to 1,331 rows | A calculation with 50 digits | None |
 | The mean of three numbers | A calculation by hand | 14 decimal places |
 
 : Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
 
 A second test simulates 10,000 sets of data for each of six designs. It counts how often a 95% interval holds the true
 value, and compares the counts with bounds that were set before the first run.
-
-For nearby periods, [separate tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CosineErrorTests.cs)
-check five fits against an independent script and a four-row example against a calculation by hand.
+[Another](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CosineErrorSimulationTests.cs)
+does the same for nearby periods, with 10,000 sets of 120 months.
 
 See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/RobustErrorTests.cs),
 the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/robust_errors.R)
