@@ -19,7 +19,10 @@ public static partial class Validation
     /// Otherwise it draws orders at random with replacement. Permutation i draws from
     /// <c>PhiloxStreams.Create(seed, RandomStreamOperation.LearningOutcomePermutation, job: i)</c>. The number of workers
     /// does not change the result.</para>
-    /// <para>A permutation fails if the procedure throws or returns NaN. The test then goes on, and the result lists the
+    /// <para>The test checks for cancellation before copying outcomes, during preparation and shuffling, immediately
+    /// before each procedure call and before returning. A running procedure must check the token to stop early.
+    /// The test waits for all workers to finish and returns no partial result on cancellation.</para>
+    /// <para>Unless canceled, a permutation fails if the procedure throws or returns NaN. The result lists the
     /// failure. The p-value is NaN, with bounds for what it could be. See <see cref="OutcomePermutationTest"/> for what
     /// the p-value means and for why it does not estimate the error on new data.</para>
     /// </remarks>
@@ -37,9 +40,15 @@ public static partial class Validation
     /// <exception cref="ArgumentOutOfRangeException">The number of permutations or workers is not positive.</exception>
     /// <exception cref="InvalidOperationException">The procedure threw on the original outcomes, or its score is
     /// NaN.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the test.</exception>
     public static OutcomePermutationTest TestPermutedOutcomes(ValidationScore score, double[] outcomes,
         OutcomeExchange exchange, OutcomeProcedure procedure, int permutations, FitOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        TestPermutedOutcomesCore(score, outcomes, exchange, procedure, permutations, options, null, cancellationToken);
+
+    internal static OutcomePermutationTest TestPermutedOutcomesCore(ValidationScore score, double[] outcomes,
+        OutcomeExchange exchange, OutcomeProcedure procedure, int permutations, FitOptions? options,
+        Action<OutcomeStep>? observe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(score);
         ArgumentNullException.ThrowIfNull(outcomes);
@@ -47,71 +56,69 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(procedure);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(permutations);
         var run = FitOptions.Resolve(options);
+        var cancellation = new OutcomeCancellation(observe, cancellationToken);
+        cancellation.Check();
         double[] original = [.. outcomes];
-        var invalid = Array.FindIndex(original, outcome => !double.IsFinite(outcome));
-        if (invalid >= 0)
+        for (var row = 0; row < original.Length; row++)
         {
-            throw new ArgumentException($"The outcome of row {invalid} is not finite.", nameof(outcomes));
+            cancellation.Visit(OutcomeStep.CheckOutcome, row);
+            if (!double.IsFinite(original[row]))
+            {
+                throw new ArgumentException($"The outcome of row {row} is not finite.", nameof(outcomes));
+            }
         }
 
-        var units = exchange.Resolve(original, nameof(outcomes), nameof(exchange));
+        var units = exchange.Resolve(original, nameof(outcomes), nameof(exchange), cancellation);
         var seed = run.Seed!.Value;
         var settings = run with { MaxDegreeOfParallelism = 1 };
-        cancellationToken.ThrowIfCancellationRequested();
-        var observed = ScoreOriginal();
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var orders = units.Count(permutations);
-        var exact = orders.HasValue;
-        var scores = new double[orders ?? permutations];
         var failures = new ConcurrentBag<PermutationFailure>();
+        cancellation.Check();
+        var observed = Score([.. original], null);
+
+        var orders = units.Count(permutations, cancellation);
+        var exact = orders.HasValue;
+        cancellation.Check();
+        var scores = new double[orders ?? permutations];
         ReplicateLoop.Run(scores.Length, run.MaxDegreeOfParallelism, () => scores, (index, results) =>
-            results[index] = exact && index == 0 ? observed : ScorePermutation(index),
+            results[index] = exact && index == 0 ? observed
+                : Score(units.Permute(original, index, exact, seed, cancellation), index),
             finish: null, progress: null, cancellationToken);
-        return new OutcomePermutationTest(score, observed, exchange, units, seed, exact, scores,
-            [.. failures.OrderBy(failure => failure.Index)]);
+        var result = new OutcomePermutationTest(score, observed, exchange, units, seed, exact, scores,
+            [.. failures.OrderBy(failure => failure.Index)], cancellation);
+        cancellation.Check();
+        return result;
 
-        double ScoreOriginal()
+        double Score(double[] values, int? index)
         {
-            double value;
-            try
-            {
-                value = procedure([.. original], settings, cancellationToken);
-            }
-            catch (Exception error) when (!IsCancellation(error))
-            {
-                throw new InvalidOperationException($"The procedure failed on the original outcomes: {error.Message}", error);
-            }
-
-            return double.IsNaN(value)
-                ? throw new InvalidOperationException($"The score '{score.Name}' is NaN on the original outcomes.") : value;
-        }
-
-        double ScorePermutation(int index)
-        {
-            var shuffled = Array.ConvertAll(units.SourceRows(index, exact, seed), row => original[row]);
             Exception? failure = null;
             var value = double.NaN;
+            cancellation.Check();
             try
             {
-                value = procedure(shuffled, settings, cancellationToken);
+                value = procedure(values, settings, cancellationToken);
             }
 #pragma warning disable CA1031 // The result reports whatever the caller's procedure throws.
-            catch (Exception error) when (!IsCancellation(error))
+            catch (Exception error)
 #pragma warning restore CA1031
             {
                 failure = error;
             }
 
+            // A procedure can cancel and then throw without a token, or return an undefined score.
+            cancellation.Check();
             if (double.IsNaN(value))
             {
-                failures.Add(new PermutationFailure(index, failure));
+                if (!index.HasValue)
+                {
+                    throw failure is null
+                        ? new InvalidOperationException($"The score '{score.Name}' is NaN on the original outcomes.")
+                        : new InvalidOperationException($"The procedure failed on the original outcomes: {failure.Message}", failure);
+                }
+
+                failures.Add(new PermutationFailure(index.Value, failure));
             }
 
             return value;
         }
-
-        bool IsCancellation(Exception error) =>
-            error is OperationCanceledException && cancellationToken.IsCancellationRequested;
     }
 }

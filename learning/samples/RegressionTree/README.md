@@ -28,14 +28,17 @@ two rows with a missing input, which the code represents as `NaN`.
 | Missing | 10 |
 
 The tree tries the missing rows on both sides of the cut. Sending them to the right gives every row in
-each leaf the same target. The tree learns that choice and uses it for a new missing input.
+each leaf the same target. The tree learns that choice and uses it for a new missing input, `NaN` in the last row.
 
 ```text
-Leaves 2
-Input 1 predicts 0
-Input 2.5 predicts 0
-Input 4 predicts 10
-Missing input predicts 10
+The tree has 2 leaves.
+
+Input  Prediction
+-----  ----------
+    1           0
+  2.5           0
+    4          10
+  NaN          10
 ```
 
 [BoostedTrees](../BoostedTrees/README.md) uses the four complete rows to show how a second tree corrects the first.

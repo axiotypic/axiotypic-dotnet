@@ -13,6 +13,14 @@ public static partial class Validation
     /// <summary>Fits and tests a plan on each fold of a split of documents, and scores it with root mean squared
     /// error.</summary>
     /// <remarks>Each fold learns its words from its own training documents.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="plan">Pipeline that learns a vocabulary from each training set.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The split does not suit the number of documents, a document is null, the
     /// number of targets differs from the number of documents, a target is not finite, or no word occurs in enough
     /// training documents of a fold.</exception>
@@ -30,6 +38,15 @@ public static partial class Validation
     /// seed and split hold out the same rows as for dense features. The rules for rows that no fold holds out, several
     /// workers, failed folds and cancellation are the same too.
     /// </remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="plan">Pipeline that learns a vocabulary from each training set.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The split does not suit the number of documents, a document is null, the
     /// number of targets differs from the number of documents, a target is not finite, or no word occurs in enough
     /// training documents of a fold.</exception>
@@ -55,6 +72,15 @@ public static partial class Validation
     /// <summary>Scores the same predictions several ways, learning the words and any scales within each fold.</summary>
     /// <remarks>Use <see cref="ValidationScores.KeepModels"/> to inspect each fold's words. Text plans accept
     /// scoring weights only.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Pipeline that learns a vocabulary from each training set.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score.</returns>
     [OverloadResolutionPriority(-11)]
     public static CrossValidationResult<FittedTextPipeline<TModel>> CrossValidate<TModel>(ValidationScores scores,
         TextRegressionPipeline<TModel> plan, IReadOnlyList<string> documents, double[] targets,
@@ -71,6 +97,17 @@ public static partial class Validation
     /// <summary>Compares text pipelines on the same folds, then fits the winner on all supplied documents.</summary>
     /// <remarks>Each fit learns its own words and any scales. The first plan wins a tie. A failed fit or
     /// undefined score stops the search and identifies the plan and fold.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <param name="best">Whether to prefer the smallest or largest score.</param>
+    /// <param name="compared">Whether to compare pooled scores or means of fold scores.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
     [OverloadResolutionPriority(-11)]
     public static PlanSelection<FittedTextPipeline<TModel>> SelectBest<TModel>(
         IReadOnlyList<TextRegressionPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
@@ -83,6 +120,15 @@ public static partial class Validation
     /// <summary>Chooses a text pipeline by the primary score, then learns its words and model on all documents.</summary>
     /// <remarks>Each fold learns its own vocabulary. The first plan wins a tie. The search requires defined
     /// primary test scores. Additional measures can be undefined. Text plans accept scoring weights only.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
     [OverloadResolutionPriority(-11)]
     public static PlanSelection<FittedTextPipeline<TModel>> SelectBest<TModel>(ValidationScores scores,
         IReadOnlyList<TextRegressionPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
@@ -95,6 +141,19 @@ public static partial class Validation
     /// <remarks>The inner split builder receives source indices of the outer training documents in order.
     /// Its split indexes that list from zero. Every inner fit and outer refit learns its own words and any scales.
     /// Use <c>SelectBest</c> separately for a model fitted to all documents.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="metric">Scores both levels. An undefined inner score stops the search.</param>
+    /// <param name="best">Whether to prefer the smallest or largest score.</param>
+    /// <param name="compared">Whether to compare pooled scores or means of fold scores.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     [OverloadResolutionPriority(-11)]
     public static NestedValidationResult EvaluateSelection<TModel>(IReadOnlyList<TextRegressionPipeline<TModel>> plans,
         IReadOnlyList<string> documents, double[] targets, ValidationSplit outerSplit,
@@ -108,6 +167,17 @@ public static partial class Validation
     /// <summary>Tests text pipeline selection and reports every measure at both levels.</summary>
     /// <remarks>The inner split indexes the list of outer training documents. Each retained outer pipeline
     /// learned its words, any scales and its model on just those documents. Text plans accept scoring weights only.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     [OverloadResolutionPriority(-11)]
     public static NestedValidationResult<FittedTextPipeline<TModel>> EvaluateSelection<TModel>(ValidationScores scores,
         IReadOnlyList<TextRegressionPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,

@@ -20,16 +20,16 @@ internal sealed class SavedFileHeader
     private const string LayoutField = "axiotypic";
     private const string LayoutVersion = "1";
 
-    private SavedFileHeader(int manifestLength, Entry[] arrays, long dataLength) =>
-        (ManifestLength, Arrays, DataLength) = (manifestLength, arrays, dataLength);
+    private SavedFileHeader(int manifestLength, Entry[] arrays, long fileLength) =>
+        (ManifestLength, Arrays, FileLength) = (manifestLength, arrays, fileLength);
 
     public int ManifestLength { get; }
 
     /// <summary>Gets the model's arrays in file order, without the manifest and the checksum.</summary>
     public IReadOnlyList<Entry> Arrays { get; }
 
-    /// <summary>Gets the number of bytes after the header.</summary>
-    public long DataLength { get; }
+    /// <summary>Gets the length of the whole file in bytes.</summary>
+    public long FileLength { get; }
 
     /// <summary>Checks everything in a header that does not depend on the format of the content.</summary>
     public static SavedFileHeader Parse(ReadOnlySpan<byte> json, SavedFileLimits limits)
@@ -70,7 +70,7 @@ internal sealed class SavedFileHeader
             throw SavedFileError.Load(SavedFileError.LimitExceeded, "The manifest is too long.");
         }
 
-        return new SavedFileHeader(arrays[0].Count, arrays[1..^1], position);
+        return new SavedFileHeader(arrays[0].Count, arrays[1..^1], Alignment + json.Length + position);
     }
 
     /// <summary>Checks that a format uses the type of every array.</summary>

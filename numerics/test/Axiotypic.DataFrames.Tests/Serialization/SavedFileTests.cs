@@ -12,19 +12,19 @@ namespace Axiotypic.DataFrames.Serialization;
 
 public sealed class SavedFileTests
 {
-    private static readonly SavedFormat s_format = new("test.model", 2, [.. SavedElementType.All]);
+    internal static readonly SavedFormat s_format = new("test.model", 2, [.. SavedElementType.All]);
 
     // Written out by hand, so that a change to the layout cannot pass by changing the writer and the reader together.
-    private const string SmallManifest =
+    internal const string SmallManifest =
         """{"trainingData":"none","content":{"format":"test.model","version":2,"x":{"array":"x"},"on":{"array":"on"}}}""";
 
-    private const string SmallHeader =
+    internal const string SmallHeader =
         """{"__metadata__":{"axiotypic":"1"},"manifest":{"dtype":"U8","shape":[112],"data_offsets":[0,112]}""" +
         ""","x":{"dtype":"F64","shape":[1,2],"data_offsets":[112,128]}""" +
         ""","on":{"dtype":"BOOL","shape":[3],"data_offsets":[128,131]}""" +
         ""","sha256":{"dtype":"U8","shape":[32],"data_offsets":[131,163]}}""";
 
-    private static readonly byte[] s_smallData = [.. Bytes(1.5), .. Bytes(-0.0), 1, 0, 1];
+    internal static readonly byte[] s_smallData = [.. Bytes(1.5), .. Bytes(-0.0), 1, 0, 1];
 
     [Fact]
     public void WriterProducesTheDocumentedBytes()
@@ -209,8 +209,11 @@ public sealed class SavedFileTests
     {
         var header = SmallHeader.Replace(old, replacement, StringComparison.Ordinal);
         Assert.NotEqual(SmallHeader, header);
-        Fails(word, Build(header, SmallManifest, s_smallData));
-        Fails(word, Build(header, SmallManifest, s_smallData), seekable: false);
+        var bytes = Build(header, SmallManifest, s_smallData);
+        Fails(word, bytes);
+        Fails(word, bytes, seekable: false);
+        SavedFileInfoTests.FailsLikeALoader(bytes);
+        SavedFileInfoTests.FailsLikeALoader(bytes, seekable: false);
     }
 
     [Fact]
@@ -565,10 +568,10 @@ public sealed class SavedFileTests
         Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
     }
 
-    private static Stream Open(byte[] bytes, bool seekable) =>
+    internal static Stream Open(byte[] bytes, bool seekable) =>
         seekable ? new MemoryStream(bytes) : new ForwardOnlyStream(bytes);
 
-    private static ReadOnlyMemory<byte> HeaderOf(byte[] bytes) =>
+    internal static ReadOnlyMemory<byte> HeaderOf(byte[] bytes) =>
         bytes.AsMemory(8, (int)BinaryPrimitives.ReadInt64LittleEndian(bytes));
 
     private static byte[] Bytes(double value)
@@ -581,7 +584,7 @@ public sealed class SavedFileTests
     private static int Padding(string text) => (8 - (Encoding.UTF8.GetByteCount(text) % 8)) % 8;
 
     // Pads both JSON parts and adds the checksum, without the code under test.
-    private static byte[] Build(string header, string manifest, byte[] data)
+    internal static byte[] Build(string header, string manifest, byte[] data)
     {
         var text = Encoding.UTF8.GetBytes(header + new string(' ', Padding(header)));
         var length = new byte[8];
@@ -591,7 +594,7 @@ public sealed class SavedFileTests
     }
 
     // Moves every position in the small header to fit another manifest.
-    private static byte[] BuildAround(string manifest)
+    internal static byte[] BuildAround(string manifest)
     {
         var length = Encoding.UTF8.GetByteCount(manifest) + Padding(manifest);
         var header = Regex.Replace(SmallHeader, "112|128|131|163",

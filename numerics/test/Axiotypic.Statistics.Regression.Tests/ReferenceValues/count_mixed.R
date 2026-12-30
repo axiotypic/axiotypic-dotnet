@@ -24,7 +24,7 @@ alpha <- data.frame(particles = rep(a$particles, a$intervals), group = rep(a$exp
 # Absolute differences for both the comparison between engines and a repeat run. See README.md.
 tolerance <- function(path) {
   if (endsWith(path, "logLikelihood")) return(1e-9)
-  if (endsWith(path, "variance")) return(2e-8)
+  if (grepl("variance", path)) return(2e-8)
   if (grepl("coefficients|modes", path)) return(1e-6)
   0
 }
@@ -44,6 +44,8 @@ reference <- function(name, data, formula) {
   if (length(found) > 0) {
     stop(name, ": glmmTMB and MixedModels.jl disagree.\n", paste(found, collapse = "\n"))
   }
+  # The covariance comes from the second derivatives of the log likelihood. MixedModels.jl takes the variance as known.
+  r$covariance <- unname(vcov(fit)$cond)
   list(name = name, groups = groups, glmmTMB = r,
        mixedModels = c(list(julia = julia$julia, version = julia$MixedModels), other))
 }

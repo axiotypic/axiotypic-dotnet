@@ -30,7 +30,7 @@ public closed partial class ParameterDraws
     /// <example>
     /// Start with a uniform prior and observe three successes in four trials. The likelihood 4 p³ (1 − p)
     /// gives the most weight to draws near p = 0.75. The exact posterior is Beta(4, 2) with mean 2/3.
-    /// <code>
+    /// <code language="csharp">
     /// using Axiotypic.Statistics.Bayesian;
     /// using Axiotypic.Statistics.Modeling;
     /// var model = new Model();
@@ -41,6 +41,21 @@ public closed partial class ParameterDraws
     /// var updated = batch.Update();
     /// if (!updated.UpdateDiagnostics.RefitRecommended)
     ///     System.Console.WriteLine(updated["p"].Summary().Mean);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model = Model()
+    /// model.Parameter("p", Beta(1., 1.)) |&gt; ignore
+    /// let prior = model.SamplePrior(5000, 42UL)
+    /// let batch = prior.BeginUpdate()
+    /// let hits = Response.Binomial(ReadOnlySpan [| 3 |], 4)
+    /// batch.Observe("hits", Binomial(batch.Retain "p"), hits)
+    /// let updated = batch.Update()
+    /// if not updated.UpdateDiagnostics.RefitRecommended then
+    ///     printfn "%g" (updated["p"].Summary().Mean)
     /// </code>
     /// </example>
     public UpdateModel BeginUpdate() => new(this);

@@ -7,7 +7,15 @@ using Axiotypic.Plot;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
-/// <summary>Signed changes for every query, with a common zero and one row per input.</summary>
+/// <summary>A dot plot of signed contributions across queries, with one row per input.</summary>
+/// <remarks>
+/// Each point is one input's contribution to one prediction. Points left of zero lower the score and
+/// points right of zero raise it. The vertical line marks zero. The chart uses the same horizontal
+/// scale for every input, so equally long distances from zero represent equally large changes.
+/// Points at the same position overlap. Read <see cref="ShapSeries.Values"/> to recover every value
+/// in query order. The spread describes differences across the supplied queries. It does not measure
+/// uncertainty about any one prediction.
+/// </remarks>
 public sealed class ShapDistribution : ShapChart
 {
     internal ShapDistribution(string title, string units, ImmutableArray<ShapSeries> inputs)
@@ -17,7 +25,12 @@ public sealed class ShapDistribution : ShapChart
         Inputs = inputs;
     }
 
-    /// <summary>Series in order of decreasing mean absolute contribution.</summary>
+    /// <summary>Series in display order, largest mean absolute contribution first.</summary>
+    /// <remarks>
+    /// The number beside each input name is its mean absolute contribution. Ties keep input order.
+    /// For example, <c>chart.Inputs[0].Values[1]</c> is the signed change for the second query
+    /// and the highest ranked input. Its index in the original result is <c>chart.Inputs[0].Input</c>.
+    /// </remarks>
     public ImmutableArray<ShapSeries> Inputs { get; }
 
     private static Panel Draw(ImmutableArray<ShapSeries> inputs, string units, out string[] labels, out string axis)

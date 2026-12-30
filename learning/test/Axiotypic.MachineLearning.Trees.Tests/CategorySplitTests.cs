@@ -417,6 +417,115 @@ public sealed class CategorySplitTests
     }
 
     [Fact]
+    public void LearningAShortColumnUsesSpaceInProportionToItsRows()
+    {
+        int[] codes = [0, 65_535, -1, 0, 17, 17, 65_535, -1];
+        var learned = TrainingCategories.Learn(0, codes, []);
+        Assert.Equal([0, 17, 65_535], learned.Codes);
+        Assert.Equal((0, 1, 2, TrainingCategories.New),
+            (learned.GetBin(0), learned.GetBin(17), learned.GetBin(65_535), learned.GetBin(1)));
+        // Neither the temporary flags nor the model should allocate one byte per possible code.
+        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [])), 0, 4096);
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(32)]
+    [InlineData(300)]
+    public void SparseLookupsAgreeWithTheDirectTable(int count)
+    {
+        // Repeating the same rows gives the direct table room without changing the pooling order.
+        int[] codes = [.. Enumerable.Range(0, count).Select(i => i * 65_535 / (count - 1))];
+        var sparse = TrainingCategories.Learn(0, codes, []);
+        int[] repeated = [.. Enumerable.Range(0, (4096 + count - 1) / count).SelectMany(_ => codes)];
+        var direct = TrainingCategories.Learn(0, repeated, []);
+        Assert.Equal(direct.PooledCodes, sparse.PooledCodes);
+        for (var code = 0; code <= 65_535; code++)
+        {
+            Assert.Equal(direct.GetBin(code), sparse.GetBin(code));
+        }
+
+        Assert.Equal(TrainingCategories.New, sparse.GetBin(int.MaxValue));
+        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [])), 0, 4096 + (128 * count));
+    }
+
+    [Fact]
+    public void CrowdedSlotsWrapAroundAndFallBackToSortedCodes()
+    {
+        // Each code starts at the last slot of a 64-slot index. The seventeenth exceeds the probe limit.
+        int[] codes = [55, 144, 199, 288, 343, 377, 432, 521, 576, 665, 720, 754, 809, 898, 953, 987, 1042];
+        foreach (var last in new[] { 65_535, codes[^1] })
+        {
+            var learned = TrainingCategories.Learn(0, [.. codes[..^1], last], []);
+            for (var i = 0; i < codes.Length; i++)
+            {
+                Assert.Equal(i, learned.GetBin(learned.Codes[i]));
+            }
+
+            Assert.Equal(TrainingCategories.New, learned.GetBin(1131));
+        }
+    }
+
+    [Fact]
+    public void ATreeReadsOnlyTheSplitsOnItsPathButChecksEveryCategory()
+    {
+        double[] data = [0.5, 0, 7, -1, 0.5, 65_535, 7, -1, 0.5, 0, 7, -1, 0.5, 65_535, 7, -1];
+        var x = new ReadOnlyTensorSpan<double>(data, [4, 3], [4, 1]);
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 2, categories: new CategoryColumns([1, 2], 1, 0));
+        double[] y = [0, 10, 0, 10];
+        var model = tree.FitSpan(x, y, cancellationToken: Token);
+        var output = new double[4];
+        model.PredictInto(x, output);
+        Assert.Equal(y, output);
+        var before = AllocationCounter.Start();
+        model.PredictInto(x, output);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        var many = TreeRegressors.BoostedTrees(2, tree: tree).FitSpan(x, y, cancellationToken: Token);
+        var query = Tensor.Create<double>([0.5, 0, 8, 0.5, 0, 7], [2, 3]);
+        foreach (var predictions in new[] { model.Predict(query), many.Predict(query) })
+        {
+            Assert.Equal(predictions[0], predictions[1]);
+        }
+
+        Assert.Equal(1, model.CountNewCategories(query).RowCount);
+        Assert.Equal(1, many.CountNewCategories(query).RowCount);
+        query[1, 2] = 1.5;
+        Assert.Throws<ArgumentException>("features", () => model.Predict(query));
+        Assert.Throws<ArgumentException>("features", () => many.Predict(query));
+    }
+
+    [Fact]
+    public void DenseAndStridedCategoriesGiveTheSameBoostedPredictions()
+    {
+        var tree = Tree(maxLeaves: 2, columns: [0, 1]);
+        var train = Tensor.Create<double>([7, 0, 7, 65_535, 7, 0, 7, 65_535], [4, 2]);
+        var model = TreeRegressors.BoostedTrees(3, tree: tree).Fit(train, [0, 10, 0, 10], cancellationToken: Token);
+        var dense = Tensor.Create<double>([7, 0, 8, 65_535, 7, Missing, 7, 42], [4, 2]);
+        double[] padded = [7, 0, -1, 8, 65_535, -1, 7, Missing, -1, 7, 42, -1];
+        var strided = new ReadOnlyTensorSpan<double>(padded, [4, 2], [3, 1]);
+        var output = new double[4];
+        model.PredictInto(strided, output);
+        Assert.NotEqual(output[0], output[1]);
+        Assert.Equal(output[2], output[3]);
+        AssertSameBits(output, model.Predict(dense));
+        Assert.Equal(2, model.CountNewCategories(dense).RowCount);
+        dense[3, 0] = -1;
+        Assert.Throws<ArgumentException>("features", () => model.Predict(dense));
+    }
+
+    [Fact]
+    public void CategoryWeightsCanAddToMoreThanTheLargestDouble()
+    {
+        // The first 254 categories have two rows each. The last has three and must displace the last tie.
+        int[] codes = [.. Enumerable.Range(0, 255), .. Enumerable.Range(0, 255), 254];
+        double[] weights = [.. Enumerable.Repeat(double.MaxValue, codes.Length)];
+        var learned = TrainingCategories.Learn(0, codes, weights);
+        Assert.Equal([253], learned.PooledCodes);
+    }
+
+    [Fact]
     public void TheWeightsDecideWhichCategoriesAFitKeeps()
     {
         // Without weights the last 46 of 300 categories would count as missing.
@@ -599,7 +708,7 @@ public sealed class CategorySplitTests
         Assert.Equal(3, learned.Column);
         Assert.Equal(Enumerable.Range(0, 300), learned.Codes);
         Assert.Equal([.. Enumerable.Range(40, 10), .. Enumerable.Range(264, 36)], learned.PooledCodes);
-        Assert.Equal(254, learned.BinCount);
+        Assert.Equal(254, learned.Codes.Count - learned.PooledCodes.Count);
         Assert.Equal((0, 253, BinnedColumn.Missing, BinnedColumn.Missing, TrainingCategories.New),
             (learned.GetBin(0), learned.GetBin(263), learned.GetBin(45), learned.GetBin(299), learned.GetBin(300)));
 
@@ -623,6 +732,29 @@ public sealed class CategorySplitTests
         Assert.Equal(predictions[1], predictions[2]);
         Assert.NotEqual(predictions[1], predictions[3]);
         Assert.Equal(1, model.CountNewCategories(Column(299, Missing, 300, 5)).RowCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFullSetOfBinsRoutesMissingPooledAndUnseenCodesTogether(bool missingLeft)
+    {
+        // Codes 0 through 253 fill the available bins. Code 254 loses the tie for the last bin.
+        var x = Column([.. Enumerable.Range(0, 255), Missing]);
+        var other = missingLeft ? 0.0 : 10.0;
+        double[] y = [.. Enumerable.Repeat(0.0, 127), .. Enumerable.Repeat(10.0, 127), other, other];
+        var plan = Tree(maxLeaves: 2);
+        var tree = plan.Fit(x, y, cancellationToken: Token);
+        var ensemble = TreeRegressors.BoostedTrees(1, 1, tree: plan).Fit(x, y, cancellationToken: Token);
+        Assert.Equal(missingLeft, tree.Nodes[0].MissingLeft);
+        Assert.Equal([254], Assert.Single(tree.Categories).PooledCodes);
+
+        var query = Column(0, 253, 254, Missing, 255, int.MaxValue);
+        double[] expected = [0, 10, other, other, other, other];
+        AssertClose(expected, tree.Predict(query), 1e-13);
+        AssertClose(expected, ensemble.Predict(query), 1e-13);
+        Assert.Equal(2, tree.CountNewCategories(query).RowCount);
+        Assert.Equal(2, ensemble.CountNewCategories(query).RowCount);
     }
 
     [Fact]
@@ -740,6 +872,30 @@ public sealed class CategorySplitTests
             var error = Assert.Throws<ArgumentException>("features", action);
             Assert.Contains("Column 0 holds categories", error.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0.5)]
+    [InlineData(2_147_483_648)]
+    public void DenseValidationReportsTheFirstBadColumnInEveryVectorAndTheTail(double invalid)
+    {
+        // Blocks cross row boundaries, with a partial block after the last full one.
+        var rows = System.Numerics.Vector<double>.Count + 1;
+        double[] values = [.. Enumerable.Range(0, rows).SelectMany(_ => new[] { Missing, -0.0, int.MaxValue })];
+        var x = Tensor.Create(values, [rows, 3]);
+        var model = Tree(maxLeaves: 2, columns: [0, 1, 2]).Fit(x, new double[rows], cancellationToken: Token);
+        var destination = new double[rows];
+        Array.Fill(destination, 9);
+        for (var i = values.Length - 1; i >= 0; i--)
+        {
+            values[i] = invalid;
+            var error = Assert.Throws<ArgumentException>("features",
+                () => model.PredictInto(x.AsReadOnlyTensorSpan(), destination));
+            Assert.Contains($"Column {i % 3} holds categories", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.All(destination, value => Assert.Equal(9, value));
     }
 
     [Fact]

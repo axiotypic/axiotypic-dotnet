@@ -1,11 +1,12 @@
 name: SQL Server
 
-# Runs the SQL deployment tests with a SQL Server. Every other build skips the ones that need a server. Each of these
-# tests creates a database, and sqlpackage's first query of a new database costs the server about 11 seconds of
-# processor time, so the tests are split over several runners.
+# Runs the SQL deployment tests and the import of data frames with a SQL Server. Every other build skips the tests that
+# need a server. Each deployment test creates a database, and sqlpackage's first query of a new database costs the
+# server about 11 seconds of processor time, so those tests are split over several runners.
 
 on:
-  # A change to the deployment libraries, what their tool and sqlpackage run through, their tests or this workflow.
+  # A change to the deployment libraries, what their tool and sqlpackage run through, their tests or this workflow. A
+  # change to the import does not start all this. The nightly full checks run its part.
   pull_request:
     paths:
       - 'commandline/src/**'
@@ -35,16 +36,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The last part runs what the others leave out, so a new test class always runs.
+        # The third part runs what the first two leave out, so a new test class of the deployment always runs.
         include:
           - part: publishing
+            project: sql/test/Axiotypic.Sql.Deployment.Tests
             filter: --filter-class *.PublishTests
           - part: upgrade checks
+            project: sql/test/Axiotypic.Sql.Deployment.Tests
             filter: --filter-class *.UpgradeCheckTests
           - part: reports and the rest
+            project: sql/test/Axiotypic.Sql.Deployment.Tests
             filter: --filter-not-class *.PublishTests *.UpgradeCheckTests
+          - part: data frame import
+            project: numerics/test/Axiotypic.DataFrames.Import.Providers.Tests
+            filter: --filter-class *.SqlServerTests
     env:
-      PROJECT: sql/test/Axiotypic.Sql.Deployment.Tests/Axiotypic.Sql.Deployment.Tests.csproj
+      PROJECT: ${{ matrix.project }}
       # 2025-CU11-GDR1-ubuntu-24.04
       IMAGE: mcr.microsoft.com/mssql/server@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901
       SQLPACKAGE_VERSION: 170.6.60

@@ -36,7 +36,7 @@ namespace Axiotypic.Statistics.Regression;
 /// </example>
 public sealed class FitRecord
 {
-    private static readonly SavedFormat s_format = new("axiotypic.fit-record", 1);
+    private static readonly SavedFormat s_format = new("axiotypic.fit-record", 2);
 
     [JsonConstructor]
     internal FitRecord() { }
@@ -163,9 +163,22 @@ public sealed class FitRecord
 
         var content = file.Content;
         content.CheckObject("format", "version", "fit");
+        var version = s_format.Check(content);
         try
         {
-            var record = content.Required("fit").Value.Deserialize(FitRecordJson.Default.FitRecord);
+            var fit = content.Required("fit").Value;
+            var record = fit.Deserialize(FitRecordJson.Default.FitRecord);
+            if (record?.Mixed is { } mixed)
+            {
+                // Version 1 has no field for the formula, because there was only one.
+                if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.CovarianceMethod), out _) != (version > 1))
+                {
+                    throw new FormatException("The version of a fit record decides whether it names a covariance method.");
+                }
+
+                record.Mixed = version > 1 ? mixed : mixed with { CovarianceMethod = MixedCovarianceMethod.KnownVariances };
+            }
+
             if (record is null || !record.IsValid())
             {
                 throw new FormatException("Inconsistent fit record.");
@@ -216,6 +229,8 @@ public sealed class FitRecord
             && Mixed.MaxIterations > 0 && Iterations <= Mixed.MaxIterations && Mixed.Tolerance > 0
             && double.IsFinite(Mixed.Tolerance) && EffectiveTolerance == Math.Min(Mixed.Tolerance, MixedModelSolver.MaxTolerance)
             && Method == GeneralizedLinearMixedModel.ResolveMethod(Link == Link.Identity, Mixed.Method)
+            && Enum.IsDefined(Mixed.CovarianceMethod)
+            && (Link != Link.Identity || Mixed.CovarianceMethod != MixedCovarianceMethod.Curvature)
             && Factorization is null or MixedModelFactorization.Dense or MixedModelFactorization.Sparse
             && (Factorization is null || Mixed.Factorization == MixedModelFactorization.Automatic
                 || Factorization == Mixed.Factorization)

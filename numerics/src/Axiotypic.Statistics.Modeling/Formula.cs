@@ -6,6 +6,39 @@ using System.Numerics;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>Factories for reusable regression formulas over typed frame columns.</summary>
+/// <remarks>
+/// Use these factories when you know the column names before the data arrive. Combine terms
+/// with addition. Multiplication includes both terms and their interaction. Specify
+/// <see cref="Intercept"/> explicitly to include a constant column. Call <c>On</c> on the
+/// response to create a <see cref="RegressionFormula"/>, then bind it to training data.
+/// </remarks>
+/// <example>
+/// Fit the encoding to the training frame. The mean age is 10, so age 12 becomes 2. A fresh
+/// binding learns its own mean.
+/// <code language="csharp">
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.Statistics.Modeling;
+///
+/// var model = Formula.Gaussian("score").On(Formula.Intercept +
+///     Formula.Continuous&lt;double&gt;("age", Center.Mean));
+/// DataFrame training = [Series.Create([8d, 10, 12], name: "age"),
+///     Series.Create([3d, 4, 6], name: "score")];
+/// var spec = model.Bind(training);
+/// double age = spec.Design[2, 1]; // 2
+/// </code>
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+///
+/// let terms = Formula.Intercept + Formula.Continuous&lt;float&gt;("age", Center.Mean)
+/// let model = Formula.Gaussian("score").On(terms)
+/// let training = DataFrame()
+/// training.Add(Series.Create([| 8.; 10.; 12. |], name = "age"))
+/// training.Add(Series.Create([| 3.; 4.; 6. |], name = "score"))
+/// let spec = model.Bind training
+/// let age = spec.Design[2, 1] // 2
+/// </code>
+/// </example>
 public static class Formula
 {
     /// <summary>Includes a column of ones at position zero. Omit it for no intercept.</summary>

@@ -59,9 +59,9 @@ Prior draws have no fitted density. [Reloaded draws](Saved-draws.md) use the che
 
 ### Sample a latent curve
 
-For a non-Gaussian likelihood, declare the joint support up front. The curve uses one
-standard normal coordinate per distinct point in first-appearance order. The result
-retains the independent coordinates as `trend.z` and curve values as `trend`.
+To sample the curve itself, declare all its inputs up front. This works for both Gaussian and non-Gaussian likelihoods.
+The curve uses one standard normal coordinate per distinct point in first-appearance order. The result retains the
+coordinates as `trend.z` and the curve values as `trend`.
 
 ```csharp
 var model = new Model();

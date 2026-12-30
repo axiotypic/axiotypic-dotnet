@@ -6,6 +6,10 @@ using Axiotypic.DataFrames;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>A grouping column bound from a training frame.</summary>
+/// <remarks>
+/// Rows with the same key share the same group deviations. To give schools separate intercepts,
+/// for example, use the school identifier as the grouping column in <see cref="Formula.Varying"/>.
+/// </remarks>
 public sealed class Grouping
 {
     private readonly Type _type;

@@ -118,6 +118,22 @@ let ``a binomial distribution answers questions about successes`` () =
     Assert.Equal<int>(Array.init 1000 (fun _ -> rng.NextBinomial(100, 0.05)), boxes)
 
 [<Fact>]
+let ``a hypergeometric distribution answers questions about draws without replacement`` () =
+    let hearts = HypergeometricDistribution(population = 52, successes = 13, draws = 5)
+    let struct (fewest, most) = hearts.Support
+    Assert.Equal((0, 5), (fewest, most))
+    Assert.Equal(1.25, hearts.Mean, 1e-15)
+    // There are 2,598,960 hands, and 1,287 of them have five hearts.
+    Assert.Equal(1287. / 2598960., hearts.Probability 5, 1e-18)
+    Assert.Equal(1., Seq.sumBy hearts.Probability (seq { fewest..most }), 1e-15)
+    let hands = hearts.Sample(1000, Philox(seed = 42))
+    Assert.All(hands, fun count -> Assert.InRange(count, fewest, most))
+
+    Assert.Throws<System.ArgumentOutOfRangeException>(fun () ->
+        HypergeometricDistribution(population = 10, successes = 11, draws = 5) |> ignore)
+    |> ignore
+
+[<Fact>]
 let ``log probabilities compare two distributions on the same counts`` () =
     let counts = [| 3; 0; 5; 300 |]
     let logLikelihood (d: DiscreteDistribution) = counts |> Array.sumBy d.LogProbability

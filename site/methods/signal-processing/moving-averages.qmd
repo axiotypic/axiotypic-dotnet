@@ -1,0 +1,87 @@
+---
+title: Moving averages
+description: Smooth a series with the mean of recent values, or with weights that fade with age.
+apis:
+  - Axiotypic.Numerics.MovingAverage
+---
+
+## Definition
+
+The samples are $x_0, \dots, x_{n-1}$. The *simple* moving average with a window of $w$ is the mean of each run of $w$
+samples:
+
+$$ s_i = \frac{1}{w} \sum_{j=i}^{i+w-1} x_j , \qquad 0 \le i \le n - w . $$ {#eq-moving-average-simple}
+
+The NIST handbook [@nist2022, section 6.4.2.1] has the same formula, but numbers each mean by the last sample in it. The
+result here has $n - w + 1$ values, with nothing for windows that are not complete.
+
+The *exponential* moving average uses every sample so far. Each new sample has the weight $\alpha$, with
+$0 < \alpha \le 1$:
+
+$$ m_0 = x_0 , \qquad m_i = \alpha x_i + (1 - \alpha) m_{i-1} . $$ {#eq-moving-average-exponential}
+
+The weight of a sample falls by the factor $1 - \alpha$ with each step. This is the formula of the handbook [@nist2022,
+section 6.3.2.4], which credits @roberts1959. That section starts from the mean of older data. The start from the first
+sample is one of the choices in section 6.4.3.1. That section pairs each average with the next sample, because it is a
+forecast. The values are the same.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names no source. We could not get @roberts1959, so nobody has yet compared the code with that paper for
+this page. The comparison here is with the handbook.
+:::
+
+## Algorithm
+
+**Simple.** The code keeps the sum of the current window. For the next window it subtracts the sample that leaves and
+adds the one that enters, so the time does not grow with $w$. For finite samples the sum is exact. The code holds it as
+two `double` values, and changes to whole numbers of any length if two are not enough. It adds up the window afresh
+after every $w$ results, which lets it return to the faster form. Rounding happens only when it turns the exact sum into
+a mean.
+
+**Exponential.** The code computes $m_{i-1} + \alpha (x_i - m_{i-1})$ if $\alpha \le \tfrac{1}{2}$, and
+$x_i - (1 - \alpha)(x_i - m_{i-1})$ otherwise. Both equal @eq-moving-average-exponential. If $x_i$ and $m_{i-1}$ have
+different signs, or if their difference overflows, it uses a weighted mean that corrects for rounding.
+
+If $w = 1$ or $\alpha = 1$, the result is a copy of the samples.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The simple average keeps an exact sum. The handbook gives only the formula. | A very large sample that leaves the window must not erase the digits of the others. |
+| The exponential average starts from the first sample. Section 6.3.2.4 of the handbook starts from the mean of older data. | Not recorded in the source code. The method has no older data. |
+
+: Differences from the NIST handbook {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- The window must be between 1 and $n$. For an empty series, `Simple` throws and `Exponential` returns an empty result.
+- In a simple average, a NaN or an infinity affects only the windows that hold it. Infinities of both signs in one
+  window give NaN.
+- In an exponential average with $\alpha < 1$, a NaN or an infinity stays in every later result.
+- With a small $\alpha$, the first sample affects the results for a long time. Its weight after $i$ steps is
+  $(1 - \alpha)^i$.
+- A simple average lags behind a trend, because each result covers only samples up to the current one. To center it,
+  match result $i$ with the time of the middle of its window.
+
+## Validation
+
+| Comparison | Largest difference allowed |
+| --- | --- |
+| Simple averages of six series, from NumPy 2.6.0 `convolve` | $3 \times 10^{-13} \max(1, \lvert v \rvert)$ |
+| Exponential averages of the same series, with $\alpha$ of 0.01, 0.25, 0.7 and 1, from SciPy 1.18.1 `lfilter` | $3 \times 10^{-13} \max(1, \lvert v \rvert)$ |
+| Simple averages of 97 samples for every window, against the mean of each window alone | $10^{-15}$ |
+
+: Tests of the averages. $v$ is the value from the other program. {tbl-colwidths="[65,35]"}
+
+See the
+[reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/InterpolationReferenceTests.cs),
+the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/interpolation.py)
+and the
+[other tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/MovingAverageTests.cs).
+
+## References {.unnumbered}

@@ -4,7 +4,15 @@
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>The scale of a prediction from a regression model.</summary>
-/// <remarks>Each response family supports some of these scales. A method that takes one says which.</remarks>
+/// <remarks>
+/// <para>
+/// For example, a binomial probability of 0.3 gives 3 expected successes in 10 trials. A Poisson
+/// rate of 3 per hour gives 6 expected events in 2 hours. In both cases the count depends on
+/// how much opportunity there was for an event.
+/// </para>
+/// <see cref="RegressionSpec.PredictMean(CoefficientVector)"/> returns the Gaussian mean, binomial
+/// probability per trial or expected Poisson count, depending on the family.
+/// </remarks>
 public enum PredictionScale
 {
     /// <summary>The mean of a Gaussian response.</summary>

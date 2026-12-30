@@ -5,25 +5,79 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>Describes transformations of named predictors before fitting them to any rows.</summary>
+/// <summary>Builds a plan for turning named data frame columns into a numeric design matrix.</summary>
+/// <example>
+/// Learn the fill value and site names from three visits. On the new visit the missing duration becomes
+/// the training mean, which centers to zero. Site C gets the indicator reserved for unseen sites.
+/// <code language="csharp">
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.MachineLearning.Modeling;
+/// using Axiotypic.Statistics;
+///
+/// ReadOnlyDataFrame train =
+/// [
+///     ReadOnlySeries.Create([0d, 2, double.NaN], "hours"),
+///     ReadOnlySeries.Create(["A", " B ", "A"], "site")
+/// ];
+/// var plan = Features.Combine(
+///     Col.Named&lt;double&gt;("hours").ImputeMean().Standardize(),
+///     Col.Named&lt;string&gt;("site").Trim().Treatment(reference: "A", unknownLevel: "Other"));
+///
+/// ReadOnlyDataFrame visit =
+/// [
+///     ReadOnlySeries.Create(["C"], "site"),
+///     ReadOnlySeries.Create([double.NaN], "hours")
+/// ];
+/// var matrix = plan.Fit(train).Transform(visit);
+/// // The row is [0, 0, 1] in the order hours, site[B], site[Other].
+/// </code>
+/// </example>
 public static class Features
 {
-    /// <summary>Fills NaN with the mean of the finite training values. Infinities are errors.</summary>
+    /// <summary>Replaces each missing value (NaN) with the mean of the observed training values.</summary>
+    /// <param name="column">A named double predictor containing measurements.</param>
+    /// <returns>A branch that produces one numeric column. Call <see cref="NumericFeature.Standardize"/>
+    /// to center and scale it after filling.</returns>
+    /// <remarks>
+    /// This rule is called mean imputation. At fit time, sum the recorded values and divide by
+    /// their count, leaving out NaN. At least one value must be present. New rows reuse this mean
+    /// even if every new value is missing. Both steps reject infinities and categorical codes.
+    /// Filling a gap this way makes it indistinguishable from a recorded value equal to the mean.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="column"/> is null.</exception>
     public static NumericFeature ImputeMean(this ColumnRef<double> column)
     {
         ArgumentNullException.ThrowIfNull(column);
         return new(column, standardize: false);
     }
 
-    /// <summary>Creates one indicator per trimmed text level except the reference.</summary>
-    /// <param name="column">The result of calling Trim on a string column reference.</param>
-    /// <param name="reference">The key whose rows have all indicators zero.</param>
-    /// <param name="levels">Keys in coefficient order, including the reference. By default use declared categories,
-    /// or learn the distinct keys in first occurrence order from training rows.</param>
-    /// <param name="unknownLevel">Optional name for a new, final indicator for unseen keys. Otherwise they fail.</param>
-    /// <remarks>Copies and trims the supplied keys. Nulls always fail, even with an unknown indicator.
-    /// At fit time the trimmed reference must be a known key. Use at least two levels including any reserved key.</remarks>
-    /// <exception cref="ArgumentException">The operation is not a string trim or a key is null.</exception>
+    /// <summary>Encodes trimmed text with one indicator for each level except the reference.</summary>
+    /// <param name="column">A string column after trimming, for example <c>Col.Named&lt;string&gt;("site").Trim()</c>.</param>
+    /// <param name="reference">The known level whose rows have zero in every indicator.</param>
+    /// <param name="levels">Optional keys in the desired order, including the reference. They must match
+    /// any declared categories and preserve their order for an ordered category.</param>
+    /// <param name="unknownLevel">A distinct key to reserve a final indicator for unseen text in new rows,
+    /// or null to reject unseen text.</param>
+    /// <returns>A branch with one column per level in order, skipping the reference. Each entry is one
+    /// if the row belongs to that level and zero otherwise.</returns>
+    /// <remarks>
+    /// Each distinct category is a level. For levels A, B and C with reference B, the columns
+    /// indicate A and C. Rows for A, B and C become <c>[1, 0]</c>, <c>[0, 0]</c> and <c>[0, 1]</c>.
+    /// With an intercept, this lets each slope describe a difference from B.
+    /// <para>
+    /// The branch copies the supplied levels and trims spaces and other surrounding whitespace
+    /// from keys and data. Without explicit levels, fitting uses declared categories, including unused
+    /// ones, or the order of first appearance in plain text. Supply levels to fix the column layout
+    /// across training sets. Keys must be distinct after trimming under the column's comparison rules.
+    /// </para>
+    /// <para>
+    /// The reference and every training value must belong to the known levels. The reserved
+    /// key must be new. It counts toward the minimum of two levels and lets new rows contain
+    /// unseen text. A null string still fails. Fitting checks these rules against the training column.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="column"/> or <paramref name="reference"/> is null.</exception>
+    /// <exception cref="ArgumentException">The expression is not a string trim or an entry in <paramref name="levels"/> is null.</exception>
     public static Feature Treatment(this ColumnExpression column, string reference, string[]? levels = null,
         string? unknownLevel = null)
     {
@@ -34,8 +88,12 @@ public static class Features
         return new TreatmentFeature(source, reference.Trim(), levels, unknownLevel?.Trim());
     }
 
-    /// <summary>Copies the branches in output order. Each must name a different predictor.</summary>
-    /// <exception cref="ArgumentException">The list is empty, a branch is null or a name repeats.</exception>
+    /// <summary>Combines predictors in the order their columns should appear in the design matrix.</summary>
+    /// <param name="features">One or more branches, each for a different column name.</param>
+    /// <returns>A reusable plan that copies the list of branches. Call <see cref="FeaturePlan.Fit"/> on training rows.</returns>
+    /// <exception cref="ArgumentNullException">The array or a branch is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The array is empty.</exception>
+    /// <exception cref="ArgumentException">A predictor name occurs more than once.</exception>
     public static FeaturePlan Combine(params Feature[] features)
     {
         ArgumentNullException.ThrowIfNull(features);

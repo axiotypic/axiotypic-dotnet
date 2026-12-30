@@ -6,7 +6,19 @@ using System.Collections.Immutable;
 namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>Every candidate column and the mapping between full cells and active design rows.</summary>
-/// <remarks>Stores recipes and row data without allocating a dense row-by-column matrix.</remarks>
+/// <remarks>
+/// <para>
+/// A row represents one active cell, even when its count is zero. To find the row for an
+/// observation in the original frame, look up its cell in <see cref="CountTable.SourceRowMap"/>
+/// and then its row in <see cref="CellToRow"/>. A value of −1 means the cell has no design row.
+/// <para>
+/// Multiplying the coded values of a term's factors gives the column value at a cell. A column
+/// can be zero everywhere or a combination of other columns on the active rows. In either case
+/// the data alone cannot identify all the coefficients separately.
+/// </para>
+/// </para>
+/// Stores recipes and row data without allocating a dense row-by-column matrix.
+/// </remarks>
 public sealed class TableDesign
 {
     private readonly int[] _cellToRow;

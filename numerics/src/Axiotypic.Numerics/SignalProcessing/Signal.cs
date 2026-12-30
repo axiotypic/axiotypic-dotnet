@@ -8,7 +8,9 @@ namespace Axiotypic.Numerics.SignalProcessing;
 /// <summary>Linear convolution and correlation of non-empty real signals.</summary>
 /// <remarks>
 /// A non-finite input makes every output NaN. Destination buffers must be disjoint from the inputs.
-/// Any extra elements at the end of a destination are left unchanged.
+/// Any extra elements at the end of a destination are left unchanged. The sums are those of the
+/// <see href="https://docs.scipy.org/doc/scipy/tutorial/signal.html">SciPy tutorial</see>. The autocorrelation is that
+/// of section 1.3.5.12 of the <see href="https://doi.org/10.18434/M32189">NIST/SEMATECH e-Handbook</see>.
 /// </remarks>
 public static partial class Signal
 {

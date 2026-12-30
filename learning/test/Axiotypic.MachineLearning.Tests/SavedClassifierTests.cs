@@ -58,6 +58,20 @@ public sealed class SavedClassifierTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData("dense")]
+    [InlineData("sparse")]
+    [InlineData("alone")]
+    [InlineData("share")]
+    public void TheStartOfAFileSaysWhatItHolds(string name)
+    {
+        var bytes = File(name);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.binary-classifier", 1, SavedTrainingData.None, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
     [Fact]
     public void ADensePipelineHasTheDocumentedText()
     {
@@ -137,6 +151,20 @@ public sealed class SavedClassifierTests
     }
 
     [Fact]
+    public void AWeightedShareSurvivesRoundingAtTheSmallestProbability()
+    {
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.PositiveShare());
+        // The two ratios straddle half the smallest double. Their log odds round to the same number.
+        foreach (var (negative, expected) in new[] { (6.0, 0.0), (Math.BitDecrement(6), double.Epsilon) })
+        {
+            var fitted = plan.FitWeighted(Dense(1, 2, 1, 2), [1, 0], [3 * double.Epsilon, negative], cancellationToken: Token);
+            Assert.Equal(expected, fitted.Model.PositiveShare);
+            var loaded = LoadDense<PositiveShareClassificationModel>(Save(fitted.Save));
+            AssertSameDense(fitted, loaded, Dense(1, 2));
+        }
+    }
+
+    [Fact]
     public void TheLogOddsOfABaselineAreReadAndNotCalculated()
     {
         // The last bit of a logarithm can differ between systems, so the file decides.
@@ -152,6 +180,10 @@ public sealed class SavedClassifierTests
             AssertSameBits([logOdds], loaded.PredictLogOdds(Dense(1, 2)));
             AssertWord("InvalidValue", () => LoadDense<PositiveShareClassificationModel>(Save(Baseline(share, -logOdds).Save)));
         }
+
+        // A full unit at the bottom of the range is too large a discrepancy to be rounding.
+        AssertWord("InvalidValue", () => LoadDense<PositiveShareClassificationModel>(Save(Baseline(double.Epsilon, -800).Save)));
+        AssertWord("InvalidValue", () => LoadDense<PositiveShareClassificationModel>(Save(Baseline(0, Math.Log(double.Epsilon)).Save)));
 
         static FittedClassificationPipeline<PositiveShareClassificationModel> Baseline(double share, double logOdds) =>
             new(new([10, 20], [2, 0.5], null, null), new(2, s_rule, share, logOdds));

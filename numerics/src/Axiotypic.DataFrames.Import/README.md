@@ -3,6 +3,7 @@
 Read application records or the current result of a database query into a `ReadOnlyDataFrame`. The package brings in no
 database driver. It uses the one that the application already has. To read files and streams with the same schema and
 reports, add the [CSV package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Csv/README.md).
+For SPSS surveys, add the [SPSS package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Spss/README.md).
 
 ```shell
 dotnet add package Axiotypic.DataFrames.Import
@@ -113,6 +114,10 @@ use `Col.Named<NaValue<DateOnly>>("visit")`. A `DateTime` source fails the type 
 To discard the time deliberately, use `visit.Import().ConvertFrom<DateTime>(DateOnly.FromDateTime)` with the
 plain column. The conversion keeps the calendar day of the supplied value without changing time zones.
 
+Drivers return different types for the same kind of column. For example, a `date` arrives as `DateOnly` from PostgreSQL,
+as `DateTime` from SQL Server and as text from SQLite. The [guide to sources][sources] lists the types and has recipes in
+C# and F# for SQLite, PostgreSQL, SQL Server and Entity Framework Core, and for Parquet, JSON Lines and Excel files.
+
 Start before the first row. The importer leaves the reader open and never calls `NextResult`. After success,
 the caller can advance to the next result. After failure, the reader's position depends on the provider.
 
@@ -174,10 +179,20 @@ The importer passes the token to asynchronous reads and checks it before request
   the query, such as `cast(fee as real)`, also gives one type, but SQLite then turns text that is not a number into 0.
 - A source null rejects a plain field unless you supply `NullAs`. Empty text and `"NA"` are present strings.
   `WithCategories` copies a read-only category set. It retains unused levels and rejects unknown present values.
+- After import, `frame.WithColumn(field.AllowMissing())` uses the field's destination name and type. For example,
+  a field that converts text to `int` produces a `NaInt<int>` column when you call `AllowMissing` before a left join.
 - To request a conversion, use a field such as `hours.Import().ConvertFrom<int>(n => (double)n)` in C# or
-  `hours.Import().ConvertFrom<int>(fun n -> float n)` in F#. Null bypasses the converter. A format or overflow
-  exception from the converter rejects the field. A selector or provider exception always stops the read.
-  This includes exceptions from implicit conversions inside a record selector.
+  `hours.Import().ConvertFrom<int>(fun n -> float n)` in F#. Null bypasses the converter.
+
+If a converter throws `FormatException`, Import reports `InvalidFormat`. If it throws `OverflowException`, Import reports
+`OutOfRange`. For a `NaInt<T>` column, Import also reports `ArgumentOutOfRangeException` as `OutOfRange`. For example, if
+`score` is a `NaInt<int>` column, `score.Import().ConvertFrom<long>(n => checked((int)n))` rejects 2,147,483,647 because
+`NaInt<int>` reserves it for missing values.
+
+Import cannot tell whether the reserved number or a bug in the converter caused the exception. A bad substring index
+in a converter for `NaInt<T>` also rejects the row. For any other column type, `ArgumentOutOfRangeException` stops the
+read. Exceptions from a selector or provider always stop the read, even if a record selector converts a number to
+`NaInt<T>` implicitly.
 
 ## Choose how to handle a rejected row
 
@@ -200,3 +215,4 @@ A schema that does not fit the reader, or a reader with too many columns, throws
 row. Input beyond the record limit throws `InvalidOperationException`.
 
 [decimals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-decimal.md#read-exact-values
+[sources]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-sources.md

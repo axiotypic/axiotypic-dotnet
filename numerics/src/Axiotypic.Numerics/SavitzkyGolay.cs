@@ -13,6 +13,9 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// One pivoted Householder QR factorization supplies the coefficients and both end fits.
 /// Odd windows center on the current sample. Even windows center half a step to its right.
+/// The method is by <see href="https://doi.org/10.1021/ac60214a047">Savitzky and Golay (1964)</see>. See sections I and
+/// III of <see href="https://doi.org/10.5281/zenodo.1078873">O'Leary and Harker (2010)</see> for its history and the
+/// fits at the ends.
 /// </remarks>
 public sealed class SavitzkyGolay
 {

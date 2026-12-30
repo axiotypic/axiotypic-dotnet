@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Exchange typed data frames with Apache Arrow record batches, files and streams.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Apache.Arrow" />
+    <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+  </ItemGroup>
+</Project>

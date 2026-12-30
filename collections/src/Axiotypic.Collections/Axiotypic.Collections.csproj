@@ -2,12 +2,24 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Value-equality collections and a pooled array builder.</Description>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackCollectionAnalyzer</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Diagnostics" />
     <Using Include="CommunityToolkit.Diagnostics" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Collections.Analyzers/Axiotypic.Collections.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <Target Name="PackCollectionAnalyzer" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <_CollectionAnalyzer Include="@(Analyzer)" Condition="'%(Filename)%(Extension)' == 'Axiotypic.Collections.Analyzers.dll'" />
+      <TfmSpecificPackageFile Include="@(_CollectionAnalyzer)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+    <Error Condition="'@(_CollectionAnalyzer)' == ''" Text="The collection analyzer is missing from the package." />
+  </Target>
 </Project>

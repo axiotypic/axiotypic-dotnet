@@ -4,6 +4,10 @@
 namespace Axiotypic.Statistics.Modeling.Formulas;
 
 /// <summary>A single effect over a named series.</summary>
+/// <remarks>
+/// For example, multiplying a numeric term by a categorical one includes both main effects
+/// and their interaction. The interaction lets the numeric slope depend on the category.
+/// </remarks>
 public sealed class SeriesEffect : SeriesTerms
 {
     internal SeriesEffect(Predictor input) : base([new FormulaTerm(input)]) => Input = input;

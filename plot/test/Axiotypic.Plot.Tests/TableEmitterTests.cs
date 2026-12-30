@@ -98,6 +98,7 @@ public class TableEmitterTests
             CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
             TheFitMatchesItsExpectedText();
             GapsAndMixedTypesMatchTheirExpectedText();
+            AssertText("uncertainty", FSharp.Tests.Gallery.uncertainty());
         }
         finally
         {

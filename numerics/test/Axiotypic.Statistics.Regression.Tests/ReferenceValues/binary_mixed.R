@@ -68,7 +68,9 @@ reference <- function(name, source, id, x, y) {
   stopifnot(model$sdr$pdHess, max(abs(model$sdr$gradient.fixed)) < 1e-7)
   coefficients <- fixef(model)$cond
   fit <- list(intercept = coefficients[1], slope = coefficients[2], variance = VarCorr(model)$cond$subject[1, 1],
-              firstMode = ranef(model)$cond$subject[1, 1], logLikelihood = as.numeric(logLik(model)))
+              firstMode = ranef(model)$cond$subject[1, 1], logLikelihood = as.numeric(logLik(model)),
+              # This comes from the second derivatives of the log likelihood.
+              covariance = unname(vcov(model)$cond))
   entry <- list(name = name, source = source, data = data, glmmTMB = fit)
   if (name == "factory") {
     entry$integratedLogLikelihood <- integrated_log_likelihood(rows, fit)

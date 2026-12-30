@@ -7,15 +7,20 @@
 
 #load "../TreeStudy.fs"
 
-open System.Globalization
+open System
+open Axiotypic.Content
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let rows = TreeStudy.column TreeStudy.inputs
 let first = (TreeStudy.fitBoosted 1).Predict(rows)
 let model = TreeStudy.fitBoosted 2
 let second = model.Predict(rows)
 
-printfn $"Starting value {model.StartingValue:R}"
-
-for i in 0 .. first.Length - 1 do
-    printfn $"Input {TreeStudy.inputs[i]} after one tree {first[i]:R}, after two trees {second[i]:R}"
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"The starting value is {model.StartingValue}."
+    page.WriteTable(
+        Seq.zip3 TreeStudy.inputs first second,
+        ContentColumn("Input", fun (input, _, _) -> input),
+        ContentColumn("After one tree", fun (_, one, _) -> one),
+        ContentColumn("After two trees", fun (_, _, two) -> two)
+    )

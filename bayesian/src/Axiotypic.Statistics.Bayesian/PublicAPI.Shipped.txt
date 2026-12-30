@@ -5,6 +5,18 @@ Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.At<T>(System.ReadOnlySp
 Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Basis.get -> Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis!
 Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Coefficients.get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Values.get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.BayesianComparison
+Axiotypic.Statistics.Bayesian.BayesianComparison.Change.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.BayesianComparison.EstimandId.get -> string!
+Axiotypic.Statistics.Bayesian.BayesianComparison.Evidence.get -> string?
+Axiotypic.Statistics.Bayesian.BayesianComparison.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.RunIssue!>!
+Axiotypic.Statistics.Bayesian.BayesianComparison.MethodId.get -> string!
+Axiotypic.Statistics.Bayesian.BayesianComparison.Original.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
+Axiotypic.Statistics.Bayesian.BayesianComparison.OriginalEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.BayesianComparison.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
+Axiotypic.Statistics.Bayesian.BayesianComparison.Replication.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
+Axiotypic.Statistics.Bayesian.BayesianComparison.ReplicationEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.BayesianComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.BayesianLogit
 Axiotypic.Statistics.Bayesian.BayesianLogitResult
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Check.get -> Axiotypic.Statistics.Bayesian.SamplingCheck?
@@ -15,6 +27,13 @@ Axiotypic.Statistics.Bayesian.Beta
 Axiotypic.Statistics.Bayesian.Beta.Beta(Axiotypic.Statistics.Bayesian.DistributionInput alpha, Axiotypic.Statistics.Bayesian.DistributionInput beta) -> void
 Axiotypic.Statistics.Bayesian.BetaBinomial
 Axiotypic.Statistics.Bayesian.BetaBinomial.BetaBinomial(Axiotypic.Statistics.Bayesian.DistributionInput alpha, Axiotypic.Statistics.Bayesian.DistributionInput beta) -> void
+Axiotypic.Statistics.Bayesian.BetaElicitation
+Axiotypic.Statistics.Bayesian.BetaElicitation.Distribution.get -> Axiotypic.Statistics.Distributions.BetaDistribution!
+Axiotypic.Statistics.Bayesian.BetaElicitation.GetLoss(Axiotypic.Statistics.Bayesian.BetaElicitationLoss loss) -> double
+Axiotypic.Statistics.Bayesian.BetaElicitation.Quantiles.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.ElicitedQuantile>!
+Axiotypic.Statistics.Bayesian.BetaElicitationLoss
+Axiotypic.Statistics.Bayesian.BetaElicitationLoss.Levels = 0 -> Axiotypic.Statistics.Bayesian.BetaElicitationLoss
+Axiotypic.Statistics.Bayesian.BetaElicitationLoss.Values = 1 -> Axiotypic.Statistics.Bayesian.BetaElicitationLoss
 Axiotypic.Statistics.Bayesian.Binomial
 Axiotypic.Statistics.Bayesian.Binomial.Binomial(Axiotypic.Statistics.Bayesian.DistributionInput probability) -> void
 Axiotypic.Statistics.Bayesian.CalibrationDirection
@@ -84,6 +103,7 @@ Axiotypic.Statistics.Bayesian.CorrelationPrior.Eta.get -> double
 Axiotypic.Statistics.Bayesian.CountDistribution
 Axiotypic.Statistics.Bayesian.CountDistribution.LogProbabilities(Axiotypic.Statistics.Modeling.PoissonResponse! counts) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.CountDistribution.LogProbabilities(System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.CountRange> counts) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.CountDrawFunction
 Axiotypic.Statistics.Bayesian.CountRange
 Axiotypic.Statistics.Bayesian.CountRange.Contains(double count) -> bool
 Axiotypic.Statistics.Bayesian.CountRange.CountRange() -> void
@@ -109,6 +129,9 @@ Axiotypic.Statistics.Bayesian.CrossValidationReport.Completed.get -> int
 Axiotypic.Statistics.Bayesian.CrossValidationReport.Elpd.get -> double?
 Axiotypic.Statistics.Bayesian.CrossValidationReport.IsComplete.get -> bool
 Axiotypic.Statistics.Bayesian.CrossValidationReport.Pointwise.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.ValidationUnit!>!
+Axiotypic.Statistics.Bayesian.CrossValidationReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Bayesian.CustomCountDistribution
+Axiotypic.Statistics.Bayesian.CustomCountDistribution.CustomCountDistribution(string! name, Axiotypic.Statistics.Bayesian.Expr![]! inputs, System.Func<Axiotypic.Statistics.Modeling.PoissonResponse!, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.Expr!>!, Axiotypic.Statistics.Bayesian.Expr!>! logProbabilities, Axiotypic.Statistics.Bayesian.CountDrawFunction? draw = null, Axiotypic.Statistics.Bayesian.Expr? mean = null) -> void
 Axiotypic.Statistics.Bayesian.CustomDistribution
 Axiotypic.Statistics.Bayesian.CustomDistribution.CustomDistribution(string! name, Axiotypic.Statistics.Bayesian.DistributionSupport! support, Axiotypic.Statistics.Bayesian.Expr![]! inputs, System.Func<Axiotypic.Statistics.Bayesian.Expr!, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.Expr!>!, Axiotypic.Statistics.Bayesian.Expr!>! logDensity, Axiotypic.Statistics.Bayesian.DrawFunction? draw = null, Axiotypic.Statistics.Bayesian.Expr? mean = null) -> void
 Axiotypic.Statistics.Bayesian.DataStatistic
@@ -188,6 +211,19 @@ Axiotypic.Statistics.Bayesian.ElementSummary.TailEffectiveSampleSize.get -> doub
 Axiotypic.Statistics.Bayesian.ElementSummary.TailEffectiveSampleSize.init -> void
 Axiotypic.Statistics.Bayesian.ElementSummary.Upper.get -> double
 Axiotypic.Statistics.Bayesian.ElementSummary.Upper.init -> void
+Axiotypic.Statistics.Bayesian.ElicitedQuantile
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.Deconstruct(out double Level, out double Value, out double FittedLevel, out double FittedValue) -> void
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.ElicitedQuantile() -> void
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.ElicitedQuantile(double Level, double Value, double FittedLevel, double FittedValue) -> void
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.Equals(Axiotypic.Statistics.Bayesian.ElicitedQuantile other) -> bool
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.FittedLevel.get -> double
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.FittedLevel.init -> void
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.FittedValue.get -> double
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.FittedValue.init -> void
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.Level.get -> double
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.Level.init -> void
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.Value.get -> double
+Axiotypic.Statistics.Bayesian.ElicitedQuantile.Value.init -> void
 Axiotypic.Statistics.Bayesian.EvidenceBatch
 Axiotypic.Statistics.Bayesian.EvidenceBatch.LogIncrement.get -> double
 Axiotypic.Statistics.Bayesian.EvidenceBatch.LogIncrementStandardError.get -> double
@@ -198,6 +234,9 @@ Axiotypic.Statistics.Bayesian.Exponential
 Axiotypic.Statistics.Bayesian.Exponential.Exponential(Axiotypic.Statistics.Bayesian.DistributionInput rate) -> void
 Axiotypic.Statistics.Bayesian.Expr
 Axiotypic.Statistics.Bayesian.Expr.Length.get -> int
+Axiotypic.Statistics.Bayesian.Expr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Expr.this[int index].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Expr.this[System.ReadOnlySpan<int> indices].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ForecastAttempt
 Axiotypic.Statistics.Bayesian.ForecastAttempt.Check.get -> Axiotypic.Statistics.Bayesian.SamplingCheck?
 Axiotypic.Statistics.Bayesian.ForecastAttempt.Elpd.get -> double?
@@ -223,6 +262,7 @@ Axiotypic.Statistics.Bayesian.ForecastValidationReport.IsComplete.get -> bool
 Axiotypic.Statistics.Bayesian.ForecastValidationReport.SeparateOrigins.get -> int
 Axiotypic.Statistics.Bayesian.ForecastValidationReport.StandardError.get -> double?
 Axiotypic.Statistics.Bayesian.ForecastValidationReport.Target.get -> Axiotypic.Statistics.Bayesian.ObservationTarget!
+Axiotypic.Statistics.Bayesian.ForecastValidationReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.Functions
 Axiotypic.Statistics.Bayesian.Gamma
 Axiotypic.Statistics.Bayesian.Gamma.Gamma(Axiotypic.Statistics.Bayesian.DistributionInput shape, Axiotypic.Statistics.Bayesian.DistributionInput rate) -> void
@@ -286,12 +326,17 @@ Axiotypic.Statistics.Bayesian.ImportedRun.HasUnknownUpdates.get -> bool
 Axiotypic.Statistics.Bayesian.ImportedRun.MoveCount.get -> int
 Axiotypic.Statistics.Bayesian.ImportedRun.Statistics(int chain) -> System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics>
 Axiotypic.Statistics.Bayesian.ImportedRun.UpdateCount.get -> uint
+Axiotypic.Statistics.Bayesian.InducedPrior
+Axiotypic.Statistics.Bayesian.InducedPrior.LogDensity(System.ReadOnlySpan<double> coefficients) -> double
+Axiotypic.Statistics.Bayesian.InducedPrior.ProbabilityPrior.get -> Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior!
+Axiotypic.Statistics.Bayesian.InducedPrior.Solve(System.ReadOnlySpan<double> probabilities) -> double[]!
 Axiotypic.Statistics.Bayesian.InfluenceReport
 Axiotypic.Statistics.Bayesian.InfluenceReport.Full.get -> Axiotypic.Statistics.Bayesian.ElementSummary!
 Axiotypic.Statistics.Bayesian.InfluenceReport.IsComplete.get -> bool
 Axiotypic.Statistics.Bayesian.InfluenceReport.Original.get -> Axiotypic.Statistics.Bayesian.PredictiveScore!
 Axiotypic.Statistics.Bayesian.InfluenceReport.Rows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.InfluenceRow!>!
 Axiotypic.Statistics.Bayesian.InfluenceReport.Target.get -> Axiotypic.Statistics.Bayesian.InfluenceTarget!
+Axiotypic.Statistics.Bayesian.InfluenceReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.InfluenceRow
 Axiotypic.Statistics.Bayesian.InfluenceRow.Attempt.get -> Axiotypic.Statistics.Bayesian.RefitAttempt!
 Axiotypic.Statistics.Bayesian.InfluenceRow.Change.get -> double?
@@ -344,6 +389,7 @@ Axiotypic.Statistics.Bayesian.Model.ApproximateGaussianProcess<T>(string! name, 
 Axiotypic.Statistics.Bayesian.Model.CheckPredictions(Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! name, ulong seed, Axiotypic.Statistics.Bayesian.PredictionGroups? groups = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PredictiveCheck!
 Axiotypic.Statistics.Bayesian.Model.CheckStatistics(Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! name, ulong seed, Axiotypic.Statistics.Bayesian.DataStatistic? statistic = null, Axiotypic.Statistics.Bayesian.PredictionGroups? groups = null, Axiotypic.Statistics.Bayesian.DataStatistic? byGroup = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ReducedPredictions!
 Axiotypic.Statistics.Bayesian.Model.CheckSuppliedStatistics(Axiotypic.Statistics.Bayesian.ParameterDraws! source, Axiotypic.Statistics.Bayesian.ObservationTarget! target, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<string!> simulationKeys, ulong seed, Axiotypic.Statistics.Bayesian.DataStatistic? statistic = null, Axiotypic.Statistics.Bayesian.PredictionGroups? groups = null, Axiotypic.Statistics.Bayesian.DataStatistic? byGroup = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ReducedPredictions!
+Axiotypic.Statistics.Bayesian.Model.Coefficients(string! name, Axiotypic.Statistics.Bayesian.InducedPrior! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.Model.Coefficients(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, Axiotypic.Statistics.Bayesian.RealDistribution! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.Model.CoefficientsByColumn(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Statistics.Modeling.DesignColumn! Column, Axiotypic.Statistics.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Statistics.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.Model.Compile() -> Axiotypic.Statistics.Bayesian.CompiledModel!
@@ -377,6 +423,7 @@ Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.GroupEffect!>? varying = null) -> void
 Axiotypic.Statistics.Bayesian.Model.OutcomeWithNewGroups(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.PredictiveGroup!> varying, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null) -> void
 Axiotypic.Statistics.Bayesian.Model.Parameter(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Model.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Model.PredictExpectedResponse(Axiotypic.Statistics.Bayesian.ParameterDraws! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
 Axiotypic.Statistics.Bayesian.Model.PredictExpectedResponseWithNewGroups(Axiotypic.Statistics.Bayesian.ParameterDraws! source, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
 Axiotypic.Statistics.Bayesian.Model.PredictGaussianProcess(string! name, Axiotypic.Statistics.Bayesian.ParameterDraws! source, System.ReadOnlySpan<double> query, Axiotypic.Statistics.Bayesian.Expr? queryMean = null, ulong? seed = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
@@ -412,6 +459,7 @@ Axiotypic.Statistics.Bayesian.ModelComparison.HasWarnings.get -> bool
 Axiotypic.Statistics.Bayesian.ModelComparison.PointwiseDifferences.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Statistics.Bayesian.ModelComparison.StandardError.get -> double
 Axiotypic.Statistics.Bayesian.ModelComparison.Target.get -> Axiotypic.Statistics.Bayesian.ObservationTarget?
+Axiotypic.Statistics.Bayesian.ModelComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.ModelEvidence
 Axiotypic.Statistics.Bayesian.ModelEvidence.Batches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.EvidenceBatch!>!
 Axiotypic.Statistics.Bayesian.ModelEvidence.LogEvidence.get -> double
@@ -452,6 +500,7 @@ Axiotypic.Statistics.Bayesian.ModelScope
 Axiotypic.Statistics.Bayesian.ModelScope.AddLogDensity(Axiotypic.Statistics.Bayesian.Expr! factor) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.ApproximateGaussianProcess(string! name, System.ReadOnlySpan<double> inputs, Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Statistics.Bayesian.Expr! lengthScale, Axiotypic.Statistics.Bayesian.Expr! variance) -> Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess!
 Axiotypic.Statistics.Bayesian.ModelScope.ApproximateGaussianProcess<T>(string! name, System.ReadOnlySpan<T> inputs, Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Statistics.Bayesian.Expr! lengthScale, Axiotypic.Statistics.Bayesian.Expr! variance) -> Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess!
+Axiotypic.Statistics.Bayesian.ModelScope.Coefficients(string! name, Axiotypic.Statistics.Bayesian.InducedPrior! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.Coefficients(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, Axiotypic.Statistics.Bayesian.RealDistribution! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.CoefficientsByColumn(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Statistics.Modeling.DesignColumn! Column, Axiotypic.Statistics.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Statistics.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.CorrelationMatrix(string! name, int order, Axiotypic.Statistics.Bayesian.CorrelationPrior! prior) -> Axiotypic.Statistics.Bayesian.CorrelationExpr!
@@ -478,6 +527,7 @@ Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statist
 Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.GroupEffect!>? varying = null) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.OutcomeWithNewGroups(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.PredictiveGroup!> varying, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Parameter(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ModelScope.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ModelScope.Scope(string! segment) -> Axiotypic.Statistics.Bayesian.ModelScope!
 Axiotypic.Statistics.Bayesian.MonteCarloPrecision
 Axiotypic.Statistics.Bayesian.MonteCarloPrecision.EffectiveSampleSize.get -> double
@@ -748,6 +798,7 @@ Axiotypic.Statistics.Bayesian.PredictiveScore.LeaveOut(int unit) -> Axiotypic.St
 Axiotypic.Statistics.Bayesian.PredictiveScore.Pointwise.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.PointwiseScore>!
 Axiotypic.Statistics.Bayesian.PredictiveScore.RefitFlagged(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.Func<Axiotypic.Statistics.Bayesian.RefitSplit!, Axiotypic.Statistics.Bayesian.RefitModel!>! rebuild, int workers = 1, Axiotypic.Statistics.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Statistics.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RefitReport!
 Axiotypic.Statistics.Bayesian.PredictiveScore.StandardError.get -> double
+Axiotypic.Statistics.Bayesian.PredictiveScore.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.PredictiveScore.WarningCount.get -> int
 Axiotypic.Statistics.Bayesian.PredictiveScore.WithExactRefits(System.Collections.Generic.IReadOnlyDictionary<int, double>! elpdByUnit) -> Axiotypic.Statistics.Bayesian.PredictiveScore!
 Axiotypic.Statistics.Bayesian.PredictiveStatistic
@@ -760,6 +811,9 @@ Axiotypic.Statistics.Bayesian.PredictiveStatistic.Groups.get -> System.Collectio
 Axiotypic.Statistics.Bayesian.PredictiveStatistic.Observed.get -> double
 Axiotypic.Statistics.Bayesian.PredictiveStatistic.Replicated.get -> Axiotypic.Statistics.Bayesian.VariableDraws!
 Axiotypic.Statistics.Bayesian.PriorDraws
+Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior
+Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior.Anchors.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
+Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior.Probabilities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Distributions.BetaDistribution!>!
 Axiotypic.Statistics.Bayesian.RankDiagnostics
 Axiotypic.Statistics.Bayesian.RankDiagnostics.BulkEffectiveSampleSize.get -> double
 Axiotypic.Statistics.Bayesian.RankDiagnostics.BulkEffectiveSampleSize.init -> void
@@ -808,6 +862,7 @@ Axiotypic.Statistics.Bayesian.RefitReport.Completed.get -> int
 Axiotypic.Statistics.Bayesian.RefitReport.IsComplete.get -> bool
 Axiotypic.Statistics.Bayesian.RefitReport.Original.get -> Axiotypic.Statistics.Bayesian.PredictiveScore!
 Axiotypic.Statistics.Bayesian.RefitReport.Score.get -> Axiotypic.Statistics.Bayesian.PredictiveScore!
+Axiotypic.Statistics.Bayesian.RefitReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.RefitSplit
 Axiotypic.Statistics.Bayesian.RefitSplit.HeldOut<T>(System.Collections.Generic.IReadOnlyList<T>! column) -> T[]!
 Axiotypic.Statistics.Bayesian.RefitSplit.HeldOutRows.get -> System.Collections.Generic.IReadOnlyList<int>!
@@ -1073,6 +1128,7 @@ Axiotypic.Statistics.Bayesian.SensitivityResult.PriorNames.get -> System.Collect
 Axiotypic.Statistics.Bayesian.SensitivityResult.Quantities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.ElementSensitivity!>!
 Axiotypic.Statistics.Bayesian.SensitivityResult.StrongerLikelihood.get -> Axiotypic.Statistics.Bayesian.UpdatedPosterior!
 Axiotypic.Statistics.Bayesian.SensitivityResult.StrongerPrior.get -> Axiotypic.Statistics.Bayesian.UpdatedPosterior!
+Axiotypic.Statistics.Bayesian.SensitivityResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.SensitivityResult.WeakerLikelihood.get -> Axiotypic.Statistics.Bayesian.UpdatedPosterior!
 Axiotypic.Statistics.Bayesian.SensitivityResult.WeakerPrior.get -> Axiotypic.Statistics.Bayesian.UpdatedPosterior!
 Axiotypic.Statistics.Bayesian.StudentT
@@ -1146,6 +1202,7 @@ Axiotypic.Statistics.Bayesian.UpdatedPosterior.UpdateDiagnostics.get -> Axiotypi
 Axiotypic.Statistics.Bayesian.UpdateModel
 Axiotypic.Statistics.Bayesian.UpdateModel.AddLogLikelihood(Axiotypic.Statistics.Bayesian.Expr! increment) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.CheckStatistics(Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! name, ulong seed, Axiotypic.Statistics.Bayesian.DataStatistic? statistic = null, Axiotypic.Statistics.Bayesian.PredictionGroups? groups = null, Axiotypic.Statistics.Bayesian.DataStatistic? byGroup = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ReducedPredictions!
+Axiotypic.Statistics.Bayesian.UpdateModel.Coefficients(string! name, Axiotypic.Statistics.Bayesian.InducedPrior! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.UpdateModel.Coefficients(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, Axiotypic.Statistics.Bayesian.RealDistribution! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.UpdateModel.CoefficientsByColumn(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Statistics.Modeling.DesignColumn! Column, Axiotypic.Statistics.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Statistics.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.UpdateModel.Deterministic(string! name, Axiotypic.Statistics.Bayesian.Expr! value, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
@@ -1170,6 +1227,7 @@ Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statis
 Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statistics.Bayesian.SuccessDistribution! distribution, System.ReadOnlySpan<int> trials) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.Parameter(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.UpdateModel.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.UpdateModel.PredictExpectedResponse(Axiotypic.Statistics.Bayesian.ParameterDraws! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
 Axiotypic.Statistics.Bayesian.UpdateModel.ResampleAndMove(Axiotypic.Statistics.Bayesian.UpdatedPosterior! updated, int moves, double? stepSize = null, int maxDepth = 8, ulong? seed = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ResampledPosterior!
 Axiotypic.Statistics.Bayesian.UpdateModel.Retain(string! name) -> Axiotypic.Statistics.Bayesian.Expr!
@@ -1254,16 +1312,23 @@ Axiotypic.Statistics.Bayesian.WeightCheck.Threshold.get -> double
 Axiotypic.Statistics.Bayesian.WeightCheck.Threshold.init -> void
 Axiotypic.Statistics.Bayesian.WeightCheck.WeightCheck(double EffectiveSampleSize, double MaximumWeight, double ParetoK, double Threshold, bool Smoothed) -> void
 const Axiotypic.Statistics.Bayesian.BayesianLogit.Kind = "nuts-logit" -> string!
+override Axiotypic.Statistics.Bayesian.BayesianComparison.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.BetaElicitation.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.CalibrationReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.CountRange.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.CredibleInterval.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.CrossValidationReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.DistributionInput.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.ElementSummary.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.ElementSummary.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.ElementSummary.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.ElicitedQuantile.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.ForecastValidationReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.InfluenceReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.JointDraw.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.LooPitValue.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.ModelComparison.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.ModelParameter.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.ModelParameter.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.ModelParameter.ToString() -> string!
@@ -1282,7 +1347,9 @@ override Axiotypic.Statistics.Bayesian.NutsOptions.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.NutsOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.NutsOptions.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.PointwiseScore.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.PredictiveScore.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.RankDiagnostics.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.RefitReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.ResamplingDiagnostics.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.ResamplingDiagnostics.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.ResamplingDiagnostics.ToString() -> string!
@@ -1305,6 +1372,7 @@ override Axiotypic.Statistics.Bayesian.Sampling.WarmupRecord.ToString() -> strin
 override Axiotypic.Statistics.Bayesian.SamplingCheck.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.SamplingFinding.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.SamplingTraceRow.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.SensitivityResult.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.SummaryTable.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.UnavailableSamplingCheck.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.UpdateDiagnostics.Equals(object? obj) -> bool
@@ -1313,10 +1381,13 @@ override Axiotypic.Statistics.Bayesian.UpdateDiagnostics.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.WeightCheck.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.WeightCheck.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.WeightCheck.ToString() -> string!
+static Axiotypic.Statistics.Bayesian.BayesianComparison.Independent(Axiotypic.Statistics.Modeling.Plans.RunRecord! original, Axiotypic.Statistics.Bayesian.Posterior? originalDraws, Axiotypic.Statistics.Modeling.Plans.RunRecord! replication, Axiotypic.Statistics.Bayesian.Posterior? replicationDraws, string! methodId, string! estimandId) -> Axiotypic.Statistics.Bayesian.BayesianComparison!
 static Axiotypic.Statistics.Bayesian.BayesianLogit.Plan(string! id, Axiotypic.Statistics.Bayesian.CoefficientPrior! prior, Axiotypic.Statistics.Bayesian.NutsRecipe! recipe, double level, params string![]! estimandIds) -> Axiotypic.Statistics.Modeling.Plans.MethodSpec!
 static Axiotypic.Statistics.Bayesian.BayesianLogit.Run(Axiotypic.Statistics.Modeling.Plans.BoundAnalysis! bound, string! methodId, int maxDegreeOfParallelism = -1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BayesianLogitResult!
 static Axiotypic.Statistics.Bayesian.Beta.FromMeanAndConcentration(Axiotypic.Statistics.Bayesian.DistributionInput mean, Axiotypic.Statistics.Bayesian.DistributionInput concentration) -> Axiotypic.Statistics.Bayesian.Beta!
 static Axiotypic.Statistics.Bayesian.BetaBinomial.FromMeanAndConcentration(Axiotypic.Statistics.Bayesian.DistributionInput mean, Axiotypic.Statistics.Bayesian.DistributionInput concentration) -> Axiotypic.Statistics.Bayesian.BetaBinomial!
+static Axiotypic.Statistics.Bayesian.BetaElicitation.FromQuantiles((double Level, double Value) first, (double Level, double Value) second) -> Axiotypic.Statistics.Bayesian.BetaElicitation!
+static Axiotypic.Statistics.Bayesian.BetaElicitation.FromQuantiles((double Level, double Value) first, (double Level, double Value) second, (double Level, double Value) third, Axiotypic.Statistics.Bayesian.BetaElicitationLoss loss) -> Axiotypic.Statistics.Bayesian.BetaElicitation!
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.BulkEffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains) -> double
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.BulkEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains) -> double
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.EffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains) -> double
@@ -1351,6 +1422,8 @@ static Axiotypic.Statistics.Bayesian.DistributionSupport.Real.get -> Axiotypic.S
 static Axiotypic.Statistics.Bayesian.DistributionSupport.Unit.get -> Axiotypic.Statistics.Bayesian.DistributionSupport!
 static Axiotypic.Statistics.Bayesian.ElementSummary.operator !=(Axiotypic.Statistics.Bayesian.ElementSummary? left, Axiotypic.Statistics.Bayesian.ElementSummary? right) -> bool
 static Axiotypic.Statistics.Bayesian.ElementSummary.operator ==(Axiotypic.Statistics.Bayesian.ElementSummary? left, Axiotypic.Statistics.Bayesian.ElementSummary? right) -> bool
+static Axiotypic.Statistics.Bayesian.ElicitedQuantile.operator !=(Axiotypic.Statistics.Bayesian.ElicitedQuantile left, Axiotypic.Statistics.Bayesian.ElicitedQuantile right) -> bool
+static Axiotypic.Statistics.Bayesian.ElicitedQuantile.operator ==(Axiotypic.Statistics.Bayesian.ElicitedQuantile left, Axiotypic.Statistics.Bayesian.ElicitedQuantile right) -> bool
 static Axiotypic.Statistics.Bayesian.Expr.Add(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.Constant(double value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.Constant(System.ReadOnlySpan<double> values) -> Axiotypic.Statistics.Bayesian.Expr!
@@ -1362,18 +1435,27 @@ static Axiotypic.Statistics.Bayesian.Expr.Multiply(Axiotypic.Statistics.Bayesian
 static Axiotypic.Statistics.Bayesian.Expr.Negate(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator *(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator *(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator *(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator *(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator *(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator +(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator +(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator +(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator +(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator +(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator -(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator /(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator /(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator /(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator /(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator /(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.Subtract(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.Zero.get -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.ByRow(Axiotypic.Statistics.Modeling.GroupIndex! groups, Axiotypic.Statistics.Bayesian.Expr! effect) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.Clip(Axiotypic.Statistics.Bayesian.Expr! value, Axiotypic.Statistics.Bayesian.Expr! lower, Axiotypic.Statistics.Bayesian.Expr! upper) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.Concat(params Axiotypic.Statistics.Bayesian.Expr![]! values) -> Axiotypic.Statistics.Bayesian.Expr!
@@ -1408,6 +1490,7 @@ static Axiotypic.Statistics.Bayesian.GaussianProcessExtensions.PredictGaussianPr
 static Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics.operator !=(Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics left, Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics right) -> bool
 static Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics.operator ==(Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics left, Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics right) -> bool
 static Axiotypic.Statistics.Bayesian.ImportedPosterior.FromNetMC(System.IO.Stream! source, string! randomStreams, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Bayesian.ImportedPosterior!
+static Axiotypic.Statistics.Bayesian.InducedPrior.Logit(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
 static Axiotypic.Statistics.Bayesian.JointDraw.operator !=(Axiotypic.Statistics.Bayesian.JointDraw left, Axiotypic.Statistics.Bayesian.JointDraw right) -> bool
 static Axiotypic.Statistics.Bayesian.JointDraw.operator ==(Axiotypic.Statistics.Bayesian.JointDraw left, Axiotypic.Statistics.Bayesian.JointDraw right) -> bool
 static Axiotypic.Statistics.Bayesian.LooPitExtensions.CheckCalibration(this System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.LooPitValue>! values, int draws, System.ReadOnlySpan<double> uniforms) -> Axiotypic.Statistics.Bayesian.CalibrationReport!
@@ -1440,6 +1523,7 @@ static Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic
 static Axiotypic.Statistics.Bayesian.PointwiseScore.operator !=(Axiotypic.Statistics.Bayesian.PointwiseScore left, Axiotypic.Statistics.Bayesian.PointwiseScore right) -> bool
 static Axiotypic.Statistics.Bayesian.PointwiseScore.operator ==(Axiotypic.Statistics.Bayesian.PointwiseScore left, Axiotypic.Statistics.Bayesian.PointwiseScore right) -> bool
 static Axiotypic.Statistics.Bayesian.PredictiveCheck.FromSimulations(Axiotypic.Statistics.Bayesian.ObservationTarget! target, System.ReadOnlySpan<double> observations, Axiotypic.Statistics.Bayesian.Predictions! simulations, System.ReadOnlySpan<string!> simulationKeys, Axiotypic.Statistics.Bayesian.PredictionGroups? groups = null) -> Axiotypic.Statistics.Bayesian.PredictiveCheck!
+static Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior.Create(Axiotypic.Statistics.Modeling.DesignMatrix! anchors, params System.ReadOnlySpan<Axiotypic.Statistics.Distributions.BetaDistribution!> probabilities) -> Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior!
 static Axiotypic.Statistics.Bayesian.RankDiagnostics.operator !=(Axiotypic.Statistics.Bayesian.RankDiagnostics left, Axiotypic.Statistics.Bayesian.RankDiagnostics right) -> bool
 static Axiotypic.Statistics.Bayesian.RankDiagnostics.operator ==(Axiotypic.Statistics.Bayesian.RankDiagnostics left, Axiotypic.Statistics.Bayesian.RankDiagnostics right) -> bool
 static Axiotypic.Statistics.Bayesian.RegressionExpressions.Evaluate(this Axiotypic.Statistics.Modeling.Contrast! contrast, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients) -> Axiotypic.Statistics.Bayesian.Expr!
@@ -1493,6 +1577,7 @@ static Axiotypic.Statistics.Bayesian.UpdateDiagnostics.operator !=(Axiotypic.Sta
 static Axiotypic.Statistics.Bayesian.UpdateDiagnostics.operator ==(Axiotypic.Statistics.Bayesian.UpdateDiagnostics? left, Axiotypic.Statistics.Bayesian.UpdateDiagnostics? right) -> bool
 static Axiotypic.Statistics.Bayesian.WeightCheck.operator !=(Axiotypic.Statistics.Bayesian.WeightCheck? left, Axiotypic.Statistics.Bayesian.WeightCheck? right) -> bool
 static Axiotypic.Statistics.Bayesian.WeightCheck.operator ==(Axiotypic.Statistics.Bayesian.WeightCheck? left, Axiotypic.Statistics.Bayesian.WeightCheck? right) -> bool
+virtual Axiotypic.Statistics.Bayesian.CountDrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
 virtual Axiotypic.Statistics.Bayesian.DataStatistic.Invoke(System.ReadOnlySpan<double> values) -> double
 virtual Axiotypic.Statistics.Bayesian.DrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> double
 ~override Axiotypic.Statistics.Bayesian.CountRange.Equals(object obj) -> bool
@@ -1501,6 +1586,8 @@ virtual Axiotypic.Statistics.Bayesian.DrawFunction.Invoke(System.ReadOnlySpan<do
 ~override Axiotypic.Statistics.Bayesian.CredibleInterval.ToString() -> string
 ~override Axiotypic.Statistics.Bayesian.DistributionInput.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Bayesian.DistributionInput.ToString() -> string
+~override Axiotypic.Statistics.Bayesian.ElicitedQuantile.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Bayesian.ElicitedQuantile.ToString() -> string
 ~override Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Bayesian.ImportedDrawDiagnostics.ToString() -> string
 ~override Axiotypic.Statistics.Bayesian.JointDraw.Equals(object obj) -> bool

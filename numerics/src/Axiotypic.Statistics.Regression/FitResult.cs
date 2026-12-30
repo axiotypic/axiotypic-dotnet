@@ -10,7 +10,9 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>A fitted model, or the reason why the data gave no estimates.</summary>
 /// <remarks>
 /// Match the cases to handle each reason, or call <see cref="GetFitOrThrow"/> when a failure is unexpected.
-/// A default value holds no case.
+/// In F#, match <c>result.Value</c> with type tests such as <c>:? RankDeficient</c>. A successful
+/// case has type <typeparamref name="TFit"/>. Include a fallback for other failures and the empty
+/// case of a default value.
 /// </remarks>
 /// <typeparam name="TFit">The type of the fitted model.</typeparam>
 /// <example>

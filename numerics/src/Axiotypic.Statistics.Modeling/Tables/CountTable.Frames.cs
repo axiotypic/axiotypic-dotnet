@@ -17,7 +17,14 @@ public sealed partial class CountTable
         int maxCells = DefaultMaxCells) => ReadFrame(frame, axes, null, support, maxCells);
 
     /// <summary>Reads one already aggregated count per key from an Int32 or Int64 column.</summary>
-    /// <remarks>Omitted combinations have count zero. Duplicate keys, including repeated zero counts, are errors.</remarks>
+    /// <remarks>
+    /// <para>
+    /// Each row supplies a total for a distinct combination of axis keys. Use <see cref="FromFrame"/>
+    /// instead when each row represents one observation. The count column must be noncategorical
+    /// and contain only present, nonnegative values.
+    /// </para>
+    /// Omitted combinations have count zero. Duplicate keys, including repeated zero counts, are errors.
+    /// </remarks>
     public static CountTable FromCells(IReadOnlyDataFrame frame, TableAxis[] axes, string countColumn,
         CellMask? support = null, int maxCells = DefaultMaxCells)
     {

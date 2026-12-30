@@ -8,6 +8,12 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Evidence against an even spread of predictive percentiles and the observations that contribute most.</summary>
 /// <remarks>
+/// <para>
+/// A predictive percentile measures where an observation falls in its prediction.
+/// For calibrated, independent continuous predictions on new data, about 10% of the
+/// observations should fall below their predicted 10th percentiles. An excess near
+/// both extremes suggests that predictive intervals may be too narrow.
+/// </para>
 /// The test is approximate. Values that move together can cause false alarms. A posterior check reuses the training
 /// data. Even a leave-one-out check can be unreliable when <see cref="ParetoWarnings"/> is nonempty.
 /// </remarks>
@@ -55,6 +61,16 @@ public sealed class CalibrationReport : IContentSource
 
     /// <summary>Gets all original LOO rows with a Pareto k warning, even if they contribute little to the test.</summary>
     public IReadOnlyList<LooPitValue> ParetoWarnings { get; }
+
+    internal static void RequireMeasurements(ReadOnlySpan<double> observations)
+    {
+        // NaN denotes a missing measurement in a multivariate response. Comparing every draw with it
+        // would give a percentile of zero, and dropping it would shift the positions in the report.
+        if (!Numerics.VectorKernels.AllFinite(observations))
+        {
+            throw new InvalidOperationException("PIT values require observations with no missing measurements.");
+        }
+    }
 
     internal static void CheckLevel(double level)
     {

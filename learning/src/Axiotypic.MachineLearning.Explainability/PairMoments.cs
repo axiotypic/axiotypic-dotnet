@@ -39,7 +39,8 @@ internal struct PairMoments
 
     internal readonly double Mean(int count) => _total.DivideBy(count);
 
-    // Divide the sum of squared deviations by count - 1 for the sample variance and by count again
-    // for the estimated variance of the mean. Restore the original units after taking the square root.
+    // The deviations are measured in units of _scale. Divide their sum of squares by count - 1
+    // for the sample variance. Averaging count independent pairs divides that variance by count.
+    // Take the square root and restore the score units. The caller requires at least two pairs.
     internal readonly double StandardError(int count) => _scale * Math.Sqrt(_squares / (count - 1) / count);
 }

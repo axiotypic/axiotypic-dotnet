@@ -1,8 +1,9 @@
 # Axiotypic.Globalization.OpenApi
 
-This adapter describes language tags, ISO country, language and currency codes, and money. It includes the converters
-these types use, so you can install it on its own. A `Money` value is an object with `amount` and `currency` strings.
-A property that uses `JsonStringMoneyConverter` is a string instead.
+This adapter describes the JSON written for language tags, ISO country, language and currency codes, and money.
+`LanguageTag` is a string with format `bcp47` and a maximum length of 35. A `Money` value is an object with `amount`
+and `currency` strings. A property that uses `JsonStringMoneyConverter` is a string instead. The schemas describe the
+output even though both money converters read both forms.
 
 In ASP.NET Core, register the schemas for each document. In C# use
 

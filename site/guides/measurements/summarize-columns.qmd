@@ -1,0 +1,69 @@
+---
+title: Summarize a column
+description: Count categories and compute means and quantiles without counting missing answers.
+---
+
+Bind an existing survey column to its definition, then count its categories or compute a mean or quantile. The
+summaries are in the package `Axiotypic.Measurements.Numerics`, which needs no recorded observations.
+
+{{< include _examples.qmd >}}
+
+## Count, average and rank
+
+The example counts two survey answers, averages scores of which one is missing, and compares two rules for a median.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../measurements/samples/Summaries/Summaries.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../measurements/samples/Summaries/Summaries.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../measurements/samples/Summaries/Summaries.txt >}}
+```
+
+The median code is 40, the lower middle category.
+
+## Bind an existing survey column
+
+`Bind` copies an array or span and validates every code. Nominal categories are unordered. Ordinal categories retain
+their declared ranks. Unused levels remain in the codebook. If display labels repeat, the complete set of labels stays
+in the definition and the series has no reversible value-label lookup. Use the stable category keys for matching.
+
+## Leave missing answers out of a mean
+
+With `Preserve`, a missing answer and a genuine zero can both appear as zero in `Values`. For a summary, use
+`PresentValues()`. It checks the `Present` bits, just as pandas `mean(skipna=True)` and R `mean(x, na.rm = TRUE)`
+skip missing entries. The mean of 10 and a missing answer is 10. The mean of 10 and a recorded zero is 5.
+
+`PresentValues()` reuses the series when every output row is present. Otherwise it copies just the present values in
+source order. Empty and all-missing columns give an empty series. Check its length before calling `Mean()`, which
+throws `EmptySequenceException` on empty input. If you already use `Omit`, you can keep calling `Values.Mean()`.
+
+## Choose a quantile
+
+`TryObservedQuantile` and its equivalent `TryQuantile` select an observed value. On complete numeric data they use the
+rank rule of `QuantileMethod.InvertedCdf` and return the projected type. With `ProjectDouble`, they rank the rounded
+values. Use `QuantileMethod.Linear` on a numeric series when you want interpolation.
+
+For ordered categories the declared order determines the rank, even when the codes run backwards. Both Try methods
+reject unordered definitions and custom domains. They return false for an empty column or **any retained missing row**.
+Project with `Omit` to get an observed quantile of just the answers.
+
+## Count categories
+
+Call `CategoryCounts()` on the projection to skip missing rows. It returns counts in declaration order, including zeros
+for unused categories. Calling it on `Values` alone also counts placeholders. The adapter rejects element types with a
+built-in NA value and category codes that are NaN.

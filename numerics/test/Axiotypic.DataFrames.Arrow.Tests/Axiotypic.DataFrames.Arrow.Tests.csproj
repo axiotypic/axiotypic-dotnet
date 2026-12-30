@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Fixtures/python.arrow" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.Arrow/Axiotypic.DataFrames.Arrow.csproj" />
+  </ItemGroup>
+</Project>

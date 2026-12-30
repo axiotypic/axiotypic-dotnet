@@ -59,6 +59,13 @@ public sealed partial class PointwiseLogLikelihood
         Units = Array.AsReadOnly(keys);
     }
 
+    // One joint term for each group, from this library's own evaluation of the rows.
+    internal static PointwiseLogLikelihood ForGroups(Posterior source, ObservedFactor observed, double[] values, int[] map, int[] keys)
+    {
+        var rows = new PointwiseLogLikelihood(source, observed, []);
+        return new PointwiseLogLikelihood(source, rows.Distribution, values, rows._target with { Groups = map }, keys);
+    }
+
     /// <summary>Copies log likelihoods computed by the caller for the draws in <paramref name="source"/>.</summary>
     /// <param name="source">The posterior whose chains and draws index the tensor. The result retains it.</param>
     /// <param name="name">The name of the response.</param>
@@ -215,7 +222,7 @@ public sealed partial class PointwiseLogLikelihood
         AsTensorSpan().CopyTo(destination);
     }
 
-    private static (int[] Map, int[] Keys) Partition(ReadOnlySpan<int> groups)
+    internal static (int[] Map, int[] Keys) Partition(ReadOnlySpan<int> groups)
     {
         var lookup = new Dictionary<int, int>(SeededEqualityComparer<int>.Instance);
         var keys = new List<int>();
@@ -239,8 +246,47 @@ public sealed partial class PointwiseLogLikelihood
     /// <remarks>
     /// Rows with the same key form one unit. For example, groups [5, 2, 5] give two units, the first combining
     /// rows zero and two. Adding the row log likelihoods multiplies their likelihoods at the same draw.
+    /// <para>
+    /// If the model has an effect for each group, this still uses the effect that was fitted to the rows of that group.
+    /// To score a group that the model has not seen, average over the effect with
+    /// <see cref="Model.LogLikelihood(Posterior, string, string, CancellationToken)"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The likelihood already has groups, or there is not one group per row.</exception>
+    /// <example>
+    /// Six visits come from three people. Holding out one visit leaves another visit from
+    /// the same person in training. Grouping by person instead holds out both visits at
+    /// once. The two scores answer different questions.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var model = new Model();
+    /// var rate = model.Parameter("rate", new Gamma(2, 1));
+    /// model.Observe("events", new Poisson(rate), Response.Poisson([1, 2, 2, 3, 1, 3]));
+    /// var fit = model.Sample(new NutsOptions(42));
+    /// var visits = model.LogLikelihood(fit, "events");
+    /// var people = visits.ByGroup([1, 1, 2, 2, 3, 3]);
+    /// var byVisit = visits.Loo(); // Six contributions
+    /// var byPerson = people.Loo(); // Three contributions
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model = Model()
+    /// let rate = model.Parameter("rate", Gamma(2., 1.))
+    /// let events = Response.Poisson(ReadOnlySpan [| 1; 2; 2; 3; 1; 3 |])
+    /// model.Observe("events", Poisson rate, events)
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let visits = model.LogLikelihood(fit, "events")
+    /// let people = visits.ByGroup(ReadOnlySpan [| 1; 1; 2; 2; 3; 3 |])
+    /// let byVisit = visits.Loo()  // Six contributions
+    /// let byPerson = people.Loo()  // Three contributions
+    /// </code>
+    /// </example>
     public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
     {
         if (IsGrouped || groups.Length != Units.Count)

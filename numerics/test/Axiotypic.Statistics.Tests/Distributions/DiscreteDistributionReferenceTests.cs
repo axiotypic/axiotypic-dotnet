@@ -32,6 +32,16 @@ public sealed class DiscreteDistributionReferenceTests
         (int.MaxValue, 1 - (1.0 / (1L << 53))), (1_687_310_042, 0.5),
     ];
 
+    private static readonly (int Population, int Successes, int Draws)[] s_hypergeometric =
+    [
+        (2, 1, 1), (13, 10, 5), (52, 13, 13), (100, 50, 50), (112, 56, 56), (1000, 3, 500), (1000, 997, 500),
+        (int.MaxValue, 2, 1_000_000_000), (150, 75, 40), (151, 75, 75), (1000, 400, 300), (10000, 100, 100),
+        (12345, 6789, 9012), (1_000_000, 500, 1000), (1_000_000, 500_000, 500_000), (100_000_000, 10_000, 30_000_000),
+        (int.MaxValue, 100_000, 100_000), (int.MaxValue - 1, (1 << 30) - 1, 1 << 30),
+        (int.MaxValue, 1_500_000_000, 1_000_000_000),
+        (int.MaxValue, int.MaxValue - 1_000_000, int.MaxValue - 1_000_000),
+    ];
+
     private static readonly int[] s_wide =
         [0, 1, 2, 10, 58, 59, 60, 1000, 1_000_000, 1_000_000_000, int.MaxValue];
 
@@ -65,34 +75,53 @@ public sealed class DiscreteDistributionReferenceTests
         (1001, Math.BitDecrement(0.5), 0.5, false), (1001, Math.BitIncrement(0.5), 0.5, true),
     ];
 
+    private static readonly (int Population, int Successes, int Draws, int Count)[] s_hypergeometricPoints =
+    [
+        (5000, 1000, 2000, 250), (5000, 1000, 2000, 560), (40000, 20000, 30000, 14000), (1_000_000, 2000, 3000, 80),
+        (1_000_000, 100_000, 100_000, 7000), (1_000_000, 100_000, 100_000, 13500), (3000, 1500, 1500, 1010),
+    ];
+
     private static readonly JsonElement s_reference = ReferenceFile.Load("discrete_distributions.json");
 
     private static readonly JsonElement[] s_distributions =
         [.. s_reference.GetProperty("distributions").EnumerateArray()];
 
     // The cases come from this file and not from the reference, so that a case missing there fails.
-    public static TheoryData<int> Cases => [.. Enumerable.Range(0, s_poisson.Length + s_binomial.Length)];
+    public static TheoryData<int> Cases =>
+        [.. Enumerable.Range(0, s_poisson.Length + s_binomial.Length + s_hypergeometric.Length)];
 
     [Fact]
     public void TheReferenceHasEveryCaseAndNoOther()
     {
-        var expectedNames = s_poisson.Select(m => ("Poisson", 0, m))
-            .Concat(s_binomial.Select(b => ("Binomial", b.Trials, b.Probability)));
-        Assert.Equal(expectedNames, s_distributions.Select(Parameters));
+        (string Name, double[] Parameters)[] expected =
+        [
+            .. s_poisson.Select(m => ("Poisson", new[] { m })),
+            .. s_binomial.Select(b => ("Binomial", new[] { b.Trials, b.Probability })),
+            .. s_hypergeometric.Select(h => ("Hypergeometric", new double[] { h.Population, h.Successes, h.Draws })),
+        ];
+        Assert.Equal(expected.Select(e => e.Name), s_distributions.Select(d => Parameters(d).Name));
+        Assert.Equal(expected.Select(e => e.Parameters), s_distributions.Select(d => Parameters(d).Values));
 
-        foreach (var distribution in s_distributions)
+        for (var i = 0; i < s_distributions.Length; i++)
         {
             // The upper quantiles of the largest mean do not fit in an Int32, apart from the one for a half.
-            var (name, trials, parameter) = Parameters(distribution);
-            var expected = name == "Poisson" && parameter == int.MaxValue
+            var distribution = s_distributions[i];
+            var (name, parameters) = expected[i];
+            var probabilities = name == "Poisson" && parameters[0] == int.MaxValue
                 ? s_probabilities.Select(p => (false, p)).Append((true, 0.5))
                 : s_probabilities.Select(p => (false, p)).Concat(s_probabilities.Select(p => (true, p)));
-            Assert.Equal(expected, Values(distribution).Select(v => (v.Upper, v.Probability)));
+            Assert.Equal(probabilities, Values(distribution).Select(v => (v.Upper, v.Probability)));
 
-            IEnumerable<int> counts = name == "Poisson"
-                ? s_wide
-                : s_wide.Where(k => k <= trials).Concat([trials - 1, trials]).Distinct().Order();
-            Assert.Equal(counts, LogProbabilities(distribution).Select(v => v.Count));
+            var (smallest, largest) = name switch
+            {
+                "Poisson" => (0, int.MaxValue),
+                "Binomial" => (0, (int)parameters[0]),
+                _ => ((HypergeometricDistribution)Create(i)).Support,
+            };
+            var counts = name == "Poisson" ? s_wide : s_wide.Concat([smallest, largest - 1, largest]);
+            Assert.Equal(
+                counts.Where(k => k >= smallest && k <= largest).Distinct().Order(),
+                LogProbabilities(distribution).Select(v => v.Count));
         }
     }
 
@@ -105,9 +134,10 @@ public sealed class DiscreteDistributionReferenceTests
         foreach (var value in Values(s_distributions[index]))
         {
             var k = value.Quantile;
-            AssertRelative(value.ProbabilityOfCount, distribution.Probability(k), $"{value}, probability");
-            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower");
-            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper");
+            var steps = distribution is HypergeometricDistribution h ? CountRoundings.Hypergeometric(h, k) : 0.0;
+            AssertRelative(value.ProbabilityOfCount, distribution.Probability(k), $"{value}, probability", steps);
+            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower", steps);
+            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper", steps);
         }
     }
 
@@ -179,6 +209,23 @@ public sealed class DiscreteDistributionReferenceTests
     }
 
     [Fact]
+    public void HypergeometricPointsFarFromTheMeanMatchTheReference()
+    {
+        var points = s_reference.GetProperty("hypergeometricPoints").EnumerateArray().ToArray();
+        Assert.Equal(s_hypergeometricPoints, points.Select(p => (
+            p.GetProperty("population").GetInt32(),
+            p.GetProperty("successes").GetInt32(),
+            p.GetProperty("draws").GetInt32(),
+            p.GetProperty("count").GetInt32())));
+
+        foreach (var (point, (population, successes, draws, k)) in points.Zip(s_hypergeometricPoints))
+        {
+            var distribution = new HypergeometricDistribution(population, successes, draws);
+            AssertPoint(point, distribution, k, CountRoundings.Hypergeometric(distribution, k));
+        }
+    }
+
+    [Fact]
     public void PoissonQuantilesThatOneRoundingCanMoveMatchTheReference()
     {
         var cutoffs = s_reference.GetProperty("poissonCutoffs").EnumerateArray().ToArray();
@@ -240,15 +287,21 @@ public sealed class DiscreteDistributionReferenceTests
             return new PoissonDistribution(s_poisson[index]);
         }
 
-        var (trials, probability) = s_binomial[index - s_poisson.Length];
-        return new BinomialDistribution(trials, probability);
+        index -= s_poisson.Length;
+        if (index < s_binomial.Length)
+        {
+            var (trials, probability) = s_binomial[index];
+            return new BinomialDistribution(trials, probability);
+        }
+
+        var (population, successes, draws) = s_hypergeometric[index - s_binomial.Length];
+        return new HypergeometricDistribution(population, successes, draws);
     }
 
-    private static (string Name, int Trials, double Parameter) Parameters(JsonElement distribution)
+    private static (string Name, double[] Values) Parameters(JsonElement distribution)
     {
         var name = distribution.GetProperty("name").GetString()!.Split(' ');
-        var trials = name.Length == 3 ? int.Parse(name[1], CultureInfo.InvariantCulture) : 0;
-        return (name[0], trials, double.Parse(name[^1], CultureInfo.InvariantCulture));
+        return (name[0], [.. name.Skip(1).Select(v => double.Parse(v, CultureInfo.InvariantCulture))]);
     }
 
     private static IEnumerable<(int Count, double Expected)> LogProbabilities(JsonElement distribution)
@@ -271,12 +324,13 @@ public sealed class DiscreteDistributionReferenceTests
 
     /// <summary>
     /// Allows the steps that <see cref="DistributionReferenceTests"/> allows a continuous distribution. The exponent of a
-    /// small probability carries its own rounding, which grows with its logarithm.
+    /// small probability carries its own rounding, which grows with its logarithm. A distribution can need more steps
+    /// where the parts of the exponent are larger than their sum.
     /// </summary>
-    private static void AssertRelative(double expected, double actual, string what)
+    private static void AssertRelative(double expected, double actual, string what, double leastSteps)
     {
         // A probability too small for a normal number has fewer digits.
-        var steps = expected == 0.0 ? 0.0 : 64.0 + (4.0 * Math.Abs(Math.Log(expected)));
+        var steps = expected == 0.0 ? 0.0 : Math.Max(leastSteps, 64.0 + (4.0 * Math.Abs(Math.Log(expected))));
         AssertClose(expected, actual, (steps * Step * expected) + (2.0 * double.Epsilon), what);
     }
 

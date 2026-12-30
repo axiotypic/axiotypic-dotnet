@@ -12,6 +12,10 @@ internal abstract class FrameSeries
 
     internal abstract bool Accepts(IReadOnlySeries source);
 
+    /// <summary>Checks that a series supplies as many values as it reports.</summary>
+    /// <exception cref="ArgumentException">It does not.</exception>
+    internal abstract void CheckLength(IReadOnlySeries source, string parameterName);
+
     internal abstract ColumnProfile Profile(IReadOnlySeries source, int index);
 
     internal abstract int[] KeyCodes(IReadOnlySeries source, bool sort);
@@ -38,6 +42,8 @@ internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : 
     internal override ColumnRef Reference(string name) => new ColumnRef<T>(name);
 
     internal override bool Accepts(IReadOnlySeries source) => source is IReadOnlySeries<T>;
+
+    internal override void CheckLength(IReadOnlySeries source, string parameterName) => _ = Values((IReadOnlySeries<T>)source, parameterName);
 
     internal override ColumnProfile Profile(IReadOnlySeries source, int index) =>
         FrameKeys.Profile((IReadOnlySeries<T>)source, index);

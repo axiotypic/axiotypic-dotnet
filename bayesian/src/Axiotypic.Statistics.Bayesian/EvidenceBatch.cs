@@ -4,6 +4,13 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>The predictive evidence for one observed batch given all earlier batches.</summary>
+/// <remarks>
+/// For successive batches A and B, the probability of both equals the probability
+/// of A times the conditional probability of B given A. The same rule applies to
+/// densities for continuous measurements. On the log scale these two
+/// contributions add. Reordering batches can change the separate contributions even
+/// when the joint evidence is unchanged.
+/// </remarks>
 public sealed class EvidenceBatch
 {
     internal EvidenceBatch(ScoringTarget target, double increment, ImportanceWeights weights, double[]? previous,

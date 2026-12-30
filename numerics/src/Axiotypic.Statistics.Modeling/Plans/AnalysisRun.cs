@@ -4,8 +4,15 @@
 namespace Axiotypic.Statistics.Modeling.Plans;
 
 /// <summary>Collects what each method did with one study, and then makes a <see cref="RunRecord"/>. Use it once.</summary>
-/// <remarks>This type is not safe for use by several threads at once. Methods can run in parallel, and one thread then
-/// records their outcomes.</remarks>
+/// <remarks>
+/// <para>
+/// Start with <see cref="BoundAnalysis.StartRun"/>. Call <see cref="Record"/> at most once
+/// per method, then <see cref="Finish()"/> once for the whole study. Recording an outcome
+/// does not run the method or verify that its estimates came from the study.
+/// </para>
+/// This type is not safe for use by several threads at once. Methods can run in parallel, and one thread then
+/// records their outcomes.
+/// </remarks>
 public sealed class AnalysisRun
 {
     private readonly BoundAnalysis _bound;

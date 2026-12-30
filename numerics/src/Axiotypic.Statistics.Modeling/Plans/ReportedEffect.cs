@@ -4,6 +4,13 @@
 namespace Axiotypic.Statistics.Modeling.Plans;
 
 /// <summary>The estimate that a method gave for one estimand, with its interval. It never changes.</summary>
+/// <remarks>
+/// Supply the estimate and both endpoints on the scale and in the direction of the planned
+/// comparison. For a log odds ratio, zero means equal odds. Exponentiating a point value
+/// and both endpoints expresses them in odds ratio units, where one means equal odds.
+/// <see cref="Create"/> records the supplied numbers without fitting a model or calculating
+/// an interval.
+/// </remarks>
 public sealed class ReportedEffect
 {
     private ReportedEffect(string estimandId, EstimateKind kind, double estimate, double level, double lower, double upper, MethodValues details)

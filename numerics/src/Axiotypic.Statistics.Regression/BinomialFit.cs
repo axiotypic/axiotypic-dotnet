@@ -12,6 +12,23 @@ namespace Axiotypic.Statistics.Regression;
 /// in m trials is m times p and the variance is m times p times (1 − p). Fitted values are probabilities.
 /// The linear predictor is the natural logarithm of the odds, p / (1 − p).
 /// </remarks>
+/// <example>
+/// In this F# example, the fitted probability rises from 0.2 to 0.6. The odds rise from
+/// 0.2 / 0.8 = 0.25 to 0.6 / 0.4 = 1.5. The slope is the log of their ratio.
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Regression
+/// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+///
+/// let treated = Series.Create([| 0.; 1. |], name = "treated")
+/// let hits = Series.Create([| 2; 6 |], name = "hits")
+/// let spec = Binomial(hits, 10).On(Intercept + Effect treated)
+/// let fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow()
+/// let difference = fit.FittedValues[1] - fit.FittedValues[0] // 0.4
+/// let oddsRatio = exp fit.Coefficients[1]                    // 6
+/// </code>
+/// </example>
 public sealed class BinomialFit : CountFit
 {
     internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }

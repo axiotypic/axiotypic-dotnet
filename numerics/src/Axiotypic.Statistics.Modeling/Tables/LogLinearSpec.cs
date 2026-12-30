@@ -6,6 +6,45 @@ using System.Collections.Immutable;
 namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>A hierarchical count model with an explicit sampling design and optional fixed offset.</summary>
+/// <remarks>
+/// A log-linear model describes the natural log of the expected count in a cell as a sum of
+/// terms and an optional offset. Adding a coefficient of log(2) doubles the expected count
+/// when everything else stays fixed. An observed zero is valid because this model never takes
+/// the logarithm of the observed count.
+/// <para>
+/// Each interaction includes all its lower-order terms. The model also includes the intercept
+/// and all terms needed for the fixed totals. <see cref="Compile"/> constructs the design.
+/// It leaves estimation of coefficients to a fitting routine.
+/// </para>
+/// </remarks>
+/// <example>
+/// With two sites and two outcomes the interaction allows different success odds at each site.
+/// Removing it leaves the intercept and both main effects, so the odds are the same at both sites.
+/// <code language="csharp">
+/// using Axiotypic.Statistics.Modeling.Tables;
+///
+/// var site = TableAxis.Create("site", new[] { "A", "B" });
+/// var result = TableAxis.Create("result", new[] { "fail", "pass" });
+/// var table = CountTable.Create([site, result], [3, 7, 2, 8]);
+/// var pair = Generator.Of(site, result);
+/// var full = LogLinearSpec.Create(table, GeneratorSet.Maximal(pair), SamplingPlan.FixedBy(site));
+/// var design = full.Compile();
+/// double[] interaction = design.GetColumn(3);  // [0, 0, 0, 1]
+/// var reduced = full.Reduce(pair);  // 3 candidate columns
+/// </code>
+/// <code language="fsharp">
+/// open Axiotypic.Statistics.Modeling.Tables
+///
+/// let site = TableAxis.Create("site", [| "A"; "B" |])
+/// let result = TableAxis.Create("result", [| "fail"; "pass" |])
+/// let table = CountTable.Create([| site; result |], [| 3L; 7L; 2L; 8L |])
+/// let pair = Generator.Of(site, result)
+/// let full = LogLinearSpec.Create(table, GeneratorSet.Maximal(pair), SamplingPlan.FixedBy(site))
+/// let design = full.Compile()
+/// let interaction = design.GetColumn(3)  // [| 0.0; 0.0; 0.0; 1.0 |]
+/// let reduced = full.Reduce(pair)  // 3 candidate columns
+/// </code>
+/// </example>
 public sealed partial class LogLinearSpec
 {
     /// <summary>Default limit on distinct terms, including the intercept and the fixed margin.</summary>
@@ -74,7 +113,13 @@ public sealed partial class LogLinearSpec
     }
 
     /// <summary>Forms the union of the requested hierarchy and every subset of the fixed margin.</summary>
-    /// <remarks>Each limit includes the intercept. No numerical design or basis is formed here.</remarks>
+    /// <remarks>
+    /// <para>
+    /// Supply one finite offset per cell in the full table, including excluded cells, or omit the
+    /// offset. Both limits apply before any check for dependent columns.
+    /// </para>
+    /// Each limit includes the intercept. No numerical design or basis is formed here.
+    /// </remarks>
     public static LogLinearSpec Create(CountTable table, GeneratorSet terms, SamplingPlan sampling,
         Offset? offset = null, int maxTerms = DefaultMaxTerms, int maxColumns = DefaultMaxColumns)
     {

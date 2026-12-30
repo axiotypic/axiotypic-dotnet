@@ -20,9 +20,11 @@ public static class ShapiroWilkTest
 {
     /// <summary>Tests a sample of at least three independent observations for normality.</summary>
     /// <remarks>
-    /// A small p-value is evidence against normality. The probability is exact for three observations and
+    /// <para>A small p-value is evidence against normality. The probability is exact for three observations and
     /// approximate for larger samples. Above 5,000 observations it can be unreliable. A constant sample, a missing
-    /// value or an infinity gives NaN for both results. Sorting uses a pooled copy in double precision.
+    /// value or an infinity gives NaN for both results. Sorting uses a pooled copy in double precision.</para>
+    /// <para>See <see href="https://doi.org/10.1093/biomet/52.3-4.591">Shapiro and Wilk (1965)</see> for the test, and
+    /// <see href="https://doi.org/10.2307/2986146">Royston (1995)</see> for the approximation, algorithm AS R94.</para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sample contains fewer than three observations.</exception>
     public static ShapiroWilkTestResult Normality<T>(ReadOnlySpan<T> sample)

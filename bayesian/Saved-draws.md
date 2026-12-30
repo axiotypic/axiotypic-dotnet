@@ -99,8 +99,11 @@ gives other predictions without an error. Keep the code that declares the model 
 
 - **The model and its data.** `Model.LogLikelihood` throws an exception that starts with `TrainingDataRequired`. To use
   LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
-- **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
-  transitions of the original run.
+- **The original draws of an update.** `OriginalFit` is null after a reload. For a fit, `Sampler` still gives the
+  settings and retained transitions of the original run.
+- **The worker limit and private sampling record.** After a reload, `MaxDegreeOfParallelism` is −1 and
+  `Posterior.Record` is null. To replay the starts and warm-up,
+  [save the sampling record separately](Sampling.md#record-starts-and-tuning).
 - **The identities of applied batches.** After loading or importing draws,
   [begin a new batch](Updates.md#predict-before-and-after-an-update) to predict from them. Add only new evidence. The same
   checks apply to updates made after loading.
@@ -116,8 +119,8 @@ out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calcul
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. It also holds the name of each response of the original fit, and the
-name of its distribution if that is a `CustomDistribution`. `Keep` does not remove these either. If the names must stay
-private, use codes in the model.
+name that you gave to its `CustomDistribution` or `CustomCountDistribution`. `Keep` does not remove these either. If the
+names must stay private, use codes in the model.
 
 ## The likelihood of a response
 
@@ -154,8 +157,8 @@ The check has limits:
 
 - It does not see a changed formula, prior or data, or other values of an offset.
 - It does not compare a response with another name, or an `Outcome` with the same name.
-- It knows a `CustomDistribution` only by its name. It cannot tell two with the same name apart. If you rename one, the
-  model no longer matches the files that you saved before.
+- It knows a `CustomDistribution` or `CustomCountDistribution` only by its name. It cannot tell two with the same name
+  apart. If you rename one, the model no longer matches the files that you saved before.
 - The record describes only the original fit. It leaves out the responses that an update added. If you reweighted the
   draws to another likelihood, declare the response as an `Outcome` or give it another name.
 - Files of versions 1 and 2, draws from the prior and imported draws have no record, so the library does not compare

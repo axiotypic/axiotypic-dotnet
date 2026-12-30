@@ -6,8 +6,13 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>An owned set of observations, in design row order.</summary>
+/// <summary>Observed outcomes in design row order, copied from the supplied data.</summary>
 /// <remarks>
+/// <para>
+/// Align the observations with the design before constructing the response. Each row represents
+/// one observation, including a grouped count with many trials. Missing values keep their positions.
+/// The separate <see cref="MultinomialResponse"/> stores several counts per observation.
+/// </para>
 /// Every response is a <see cref="GaussianResponse"/>, a <see cref="BinomialResponse"/> or a
 /// <see cref="PoissonResponse"/>. A C# <c>switch</c> over these types needs no other arm.
 /// </remarks>

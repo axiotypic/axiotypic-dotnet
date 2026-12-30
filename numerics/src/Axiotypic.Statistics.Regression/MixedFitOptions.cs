@@ -27,6 +27,12 @@ public sealed record MixedFitOptions
     /// <summary>Gets the requested number of nodes per group for adaptive quadrature, from 1 through 256.</summary>
     [JsonRequired]
     public int QuadratureOrder { get; init; } = 25;
+    /// <summary>Gets the requested formula for the covariance of the coefficients.</summary>
+    /// <remarks>
+    /// <see cref="MixedCovarianceMethod.KnownVariances"/> saves time for counts if you only compare likelihoods. A bootstrap
+    /// refit needs no covariance, so it does not use this setting. <see cref="FitRecord.Load"/> checks that a record has it.
+    /// </remarks>
+    public MixedCovarianceMethod CovarianceMethod { get; init; }
     /// <summary>Gets the initial count fit settings, or null for defaults. Leave this null for Gaussian fits.</summary>
     [JsonRequired]
     public CountFitOptions? Preliminary { get; init; }

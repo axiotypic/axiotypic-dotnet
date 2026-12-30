@@ -100,6 +100,12 @@ public sealed class DiagramTests
             reordered,
         ];
 
+        // The layout chooses the page here. One label breaks at a line break and the other at a space.
+        var sideways = adjusted.WithLayout(DagLayout.Layered(dag).WithDirection(DiagramDirection.LeftToRight))
+            .WithLabel(tutoring, "Weekly\ntutoring").WithLabel(prior, "Prior attainment").WithMaximumLabelWidth(80);
+        DiagramLayout[] chosen = [sideways.Layout(Style), sideways.Intervene(tutoring, value: 1).Layout(Style)];
+        Assert.Equal(["Prior", "attainment", "Treatment", "Weekly", "tutoring"], DrawnText.Read(chosen[0]).Take(5).Select(line => line.Text));
+
         var script = Path.Combine(AppContext.BaseDirectory, "Diagram.fsx");
         var command = new ProcessCommand("dotnet", ["fsi", "--warnaserror+", "--exec", script])
         {
@@ -107,8 +113,9 @@ public sealed class DiagramTests
         };
         var output = await new ProcessRunner().RunAsync(command, TestContext.Current.CancellationToken).ConfigureAwait(true);
         output.EnsureSuccess();
-        var expected = diagrams.Select(spec => Convert.ToBase64String(Svg(spec.Layout(Page, Style))))
-            .Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(view.Summary)));
+        var expected = diagrams.Select(spec => spec.Layout(Page, Style)).Concat(chosen).Select(Svg)
+            .Concat(new[] { view, chosen[1] }.Select(layout => Encoding.UTF8.GetBytes(layout.Summary)))
+            .Select(Convert.ToBase64String);
         Assert.Equal(expected, output.StandardOutput.ReplaceLineEndings("\n").Split('\n'));
     }
 

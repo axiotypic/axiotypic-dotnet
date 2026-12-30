@@ -1,0 +1,57 @@
+---
+title: Combine variables
+description: Pair the rows of several variables and keep the cases that have every value.
+---
+
+Check that rows belong together before you combine variables for a model. The frames are in the package
+`Axiotypic.Measurements.Numerics`.
+
+{{< include _examples.qmd >}}
+
+## Keep the complete cases
+
+In this example, both batches use the same case keys and share a unique record key for each attempt within a case. The
+second row has no predictor and the third has no response.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../measurements/samples/CompleteCases/CompleteCases.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../measurements/samples/CompleteCases/CompleteCases.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../measurements/samples/CompleteCases/CompleteCases.txt >}}
+```
+
+Check identity before projection. If your protocol distinguishes targets, include the target key too. If the keys are
+missing or ambiguous, resolve them first. If the order differs, stop or reorder by verified keys and keep a map back
+to each original batch. Equal positions alone cannot establish identity.
+
+Use the columns in the resulting frame for the model. `CreateCompleteCases` applies one selection across all inputs, so
+both outputs in the example keep source indices 0 and 3. A row previously excluded or marked missing in any input
+becomes `NotSelected` in every output. The frame uses `Reject` and has no validity columns. Keep the inputs for the
+original missing reasons.
+
+## Keep missing rows
+
+Use `MeasuredFrame.Create(x, y)` when the projections already have identical source indices and you want to keep any
+validity masks. Both factories require equal source lengths and unique output names. Keep successes and trials in
+separate count columns.
+
+## Use the frame
+
+`Data` contains each value series followed by its optional `<name>.present` series. Keep `Columns` alongside it for the
+definition, category keys, storage unit, precision, policy and index mapping. A plain data frame export does not carry
+that companion schema.

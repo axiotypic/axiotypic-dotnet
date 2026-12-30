@@ -1,0 +1,179 @@
+---
+title: Shapiro–Wilk test
+description: Test whether a sample comes from a normal distribution, from the straightness of its normal probability plot.
+apis:
+  - Axiotypic.Statistics.ShapiroWilkTest
+  - Axiotypic.Statistics.ShapiroWilkTestResult
+---
+
+## Definition
+
+This test asks whether the values of a sample could come from a normal distribution with any mean and any standard
+deviation.
+
+Sort the $n$ values, so that $x_{(1)} \le \dots \le x_{(n)}$. For a normal sample, each sorted value has a typical
+position. If you plot the sorted values against these positions, the points lie close to a straight line. The test
+measures how straight that line is.
+
+Let $\bar x$ be the mean of the sample. The statistic is [@shapiro1965, section 2.2]
+
+$$ W = \frac{\bigl( \sum_{i=1}^{n} a_i x_{(i)} \bigr)^2}{\sum_{i=1}^{n} (x_i - \bar x)^2} . $$ {#eq-wilk-statistic}
+
+The weights $a_i$ depend only on $n$. To define them, suppose that you draw many samples of $n$ values from the standard
+normal distribution. Let $m$ hold the mean of each sorted value over these samples, and $V$ the covariance matrix of the
+sorted values. Then
+
+$$ a = \frac{V^{-1} m}{\sqrt{m^\top V^{-1} V^{-1} m}} . $$ {#eq-wilk-weights}
+
+The squares of the weights add up to 1, and $a_i = -a_{n+1-i}$.
+
+With these weights, the sum in the top of @eq-wilk-statistic is a constant times the best estimate of the slope of the
+line [@shapiro1965, section 2.2]. For a normal population, that slope is its standard deviation. The bottom measures the
+spread of the sample without the line. For a normal population, the top and the bottom both estimate the variance, apart
+from constants. For other populations, they need not.
+
+$W$ does not change if you add a constant to every value, or multiply every value by a constant [@shapiro1965, lemma 1].
+It is at most 1 [@shapiro1965, lemma 2], and small values are evidence against a normal distribution [@shapiro1965,
+section 3]. The *p-value* is the probability of a value of $W$ this small or smaller, if the population is normal.
+
+## Algorithm
+
+@shapiro1965 introduced the test, with tables for samples of up to 50 values. The code follows a later method for the
+weights and the p-value, which needs no tables. Its published form is algorithm AS R94, from @royston1995. The comment in
+the source code also names @royston1992. The manual of
+[Stata](https://www.stata.com/manuals/rswilk.pdf) says that the approximation comes from that paper.
+
+::: {.callout-note}
+
+## Citation not checked
+
+Nobody has yet checked the code against @royston1992 or @royston1995 for this page, because we could not get the papers.
+We checked it against the Fortran code of AS R94, which SciPy 1.8.1 includes as `swilk.f`, and against the C translation
+in R 4.6.2. Every decimal number in the equations below is the same in both.
+:::
+
+### Three values
+
+For three values, the weights are $-\sqrt{1/2}$, 0 and $\sqrt{1/2}$ [@shapiro1965, table 5], and $W$ is at least 3/4.
+@shapiro1965 [corollary 4] give its exact distribution. The probability of a value up to $W$ is
+
+$$ P = \frac{6}{\pi} \Bigl( \arcsin \sqrt W - \arcsin \sqrt{3/4} \Bigr) . $$ {#eq-wilk-three}
+
+The code calculates both numbers from the gaps between the sorted values. Let $\rho$ be the smaller gap divided by the
+larger one. Then
+
+$$ W = \frac{3 (1 + \rho)^2}{4 (1 + \rho + \rho^2)} $$ {#eq-wilk-gap-statistic}
+
+and
+
+$$ P = \frac{6}{\pi} \arctan \frac{\sqrt 3 \, \rho}{2 + \rho} . $$ {#eq-wilk-gaps}
+
+We derived this form from the other two equations. It keeps the digits of a small p-value, which @eq-wilk-three loses
+in the subtraction.
+
+### Weights for four or more values
+
+The code does not calculate $m$ and $V$. It starts from approximate positions, where $\Phi^{-1}$ is the inverse of the
+standard normal distribution function:
+
+$$ m_i = \Phi^{-1} \biggl( \frac{i - 3/8}{n + 1/4} \biggr) . $$ {#eq-wilk-scores}
+
+Let $M = \sum_i m_i^2$ and $u = 1 / \sqrt n$.
+
+The largest weight is
+
+$$ a_n = \frac{m_n}{\sqrt M} + c_1(u) , $$ {#eq-wilk-first}
+
+where $c_1$ is a correction:
+
+$$ c_1(u) = 0.221157 u - 0.147981 u^2 - 2.07119 u^3 + 4.434685 u^4 - 2.706056 u^5 . $$
+
+For six or more values, the second largest weight has a correction too:
+
+$$ a_{n-1} = \frac{m_{n-1}}{\sqrt M} + c_2(u) , $$ {#eq-wilk-second}
+
+with
+
+$$ c_2(u) = 0.042981 u - 0.293762 u^2 - 1.752461 u^3 + 5.682633 u^4 - 3.582633 u^5 . $$
+
+The weights at the other end are the same with a minus sign. The remaining weights are $m_i$ times one factor, chosen so
+that the squares of all the weights add up to 1.
+
+### P-value for four or more values
+
+The code changes $W$ to a number $w$ that has approximately a normal distribution, with a mean $\mu$ and a standard
+deviation $\sigma$ that depend on $n$. A small $W$ gives a large $w$, so the p-value is the upper tail:
+
+$$ P = 1 - \Phi \biggl( \frac{w - \mu}{\sigma} \biggr) . $$ {#eq-wilk-pvalue}
+
+For 4 to 11 values,
+
+$$ w = -\ln \bigl( 0.459 n - 2.273 - \ln(1 - W) \bigr) , $$ {#eq-wilk-small}
+
+$$ \mu = 0.5440 - 0.39978 n + 0.025054 n^2 - 0.0006714 n^3 , $$
+
+$$ \ln \sigma = 1.3822 - 0.77857 n + 0.062767 n^2 - 0.0020322 n^3 . $$
+
+For 12 or more values, with $L = \ln n$,
+
+$$ w = \ln(1 - W) , $$ {#eq-wilk-large}
+
+$$ \mu = -1.5861 - 0.31082 L - 0.083751 L^2 + 0.0038915 L^3 , $$
+
+$$ \ln \sigma = -0.4803 - 0.082676 L + 0.0030302 L^2 . $$
+
+## Departures
+
+These are the differences from the Fortran code of AS R94.
+
+| Difference | Reason |
+| --- | --- |
+| The code calculates $W$ and subtracts it from 1. AS R94 calculates $1 - W$ directly, and its comment says that this avoids rounding errors if $W$ is very close to 1, as it can be for very large samples. | Not recorded in the source code. The effect is small. See [accuracy](#accuracy-and-limits). |
+| For three values, the code uses @eq-wilk-gaps and not @eq-wilk-three. | A small p-value keeps its digits if two values are nearly equal. |
+| The code calculates $\Phi^{-1}$ to almost the full precision of a `double`. AS R94 uses algorithm AS 111 and single precision. | Not recorded in the source code. R and SciPy have also replaced AS 111. |
+| AS R94 also accepts *censored* samples, in which the largest values are unknown. The code does not. | Not recorded in the source code. |
+| AS R94 sets a warning flag for more than 5,000 values. The code gives the result without a warning. | Not recorded in the source code. The documentation of the method states the limit. |
+| AS R94 rejects a sample with a range below $10^{-19}$. The code gives NaN if all the values are equal, and accepts any other range. | Not recorded in the source code. $W$ does not depend on the scale of the values. |
+
+: Differences from algorithm AS R94 {tbl-colwidths="[60,40]"}
+
+For 4 to 11 values, AS R94 returns $10^{-19}$ if the logarithm in @eq-wilk-small would have no value, and the code
+returns zero. No sample can reach this case. The smallest possible $W$ is $n a_n^2 / (n - 1)$ [@shapiro1965, lemma 3]. We
+checked that this also holds for the weights above, for each $n$ from 4 to 11. The logarithm then always has a value.
+
+## Accuracy and limits
+
+- **The p-value is exact for three values** and approximate for more. The manual of R 4.6.2 says that @royston1995 calls
+  the approximation adequate for p-values below 0.1.
+- **Do not trust p-values for more than 5,000 values.** AS R94 sets its warning flag for them.
+- **Observations must be independent.** The test cannot tell values that depend on each other from values that are not
+  normal.
+- **A large p-value does not show that the population is normal.** A small sample can hide large differences.
+- **The weights are approximate.** $W$ therefore differs a little from the value with the tables of 1965. For the
+  example of seven values in @shapiro1965 [section 3], the code gives 0.9535, and the paper has 0.9530.
+- **Rounding.** A rounding error of $2^{-54}$ in $W$ changes the p-value by at most $2 \times 10^{-13}$. We calculated
+  this from the equations above, for each $n$ from 4 to 5,000.
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 28 samples of 4 to 256 values, and the numbers from 0 to 4,999 | `shapiro` in SciPy 1.18.1 | $10^{-9}$ in $W$, and $10^{-7}$ relative in the p-value |
+| The 195 values of ZARR13 | [Dataplot](https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/wilkshap.htm) from NIST | Half a unit in the fifth decimal place, the last printed one |
+| Samples of three values with nearly equal neighbors | @eq-wilk-three with 60 digits | $10^{-15}$ in $W$, and $10^{-14}$ relative in the p-value |
+| Samples with a constant added to every value, multiplied by a constant, or reflected | The result for the original sample | $10^{-15}$ in $W$, and $10^{-14}$ in the p-value |
+
+: Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
+
+The results agree with SciPy more closely than the tests demand. The largest difference was $8 \times 10^{-16}$ in $W$
+and $4 \times 10^{-13}$, relative, in the p-value. SciPy, Dataplot and this library all use Royston's approximation, so
+these comparisons cannot show an error in the approximation itself.
+
+@shapiro1965 [section 4, example 1] test the weights of 11 men. They print $W = 0.79$, just below the 1% point of
+their table. The code gives $W = 0.7888$ and a p-value of 0.0067. This example is not one of the tests.
+
+See the tests against [SciPy and
+NIST](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/RegressionAndNormalityReferenceTests.cs)
+and [the other tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/ShapiroWilkTestTests.cs).
+
+## References {.unnumbered}

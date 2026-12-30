@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
@@ -16,6 +18,10 @@ namespace Axiotypic.Statistics.Regression;
 /// </remarks>
 public static class GeneralizedLinearMixedModel
 {
+    // The largest offset, in residual standard deviations, that the solver subtracts from the response on its own. Up to this
+    // limit, rounding moves the means by about 1e-10 of a standard deviation.
+    private const double LargestOffset = 1 << 20;
+
     /// <summary>Estimates population coefficients, group covariance matrices and conditional group modes.</summary>
     /// <remarks>
     /// <para>
@@ -42,6 +48,14 @@ public static class GeneralizedLinearMixedModel
     /// <see href="https://doi.org/10.18637/jss.v070.i05">Kristensen, Nielsen, Berg, Skaug and Bell (2016)</see> for the Laplace
     /// approximation and its gradient, and <see href="https://doi.org/10.48550/arXiv.2310.01589">Stringer (2024)</see> for
     /// adaptive quadrature.</para>
+    /// <para>
+    /// If an offset of a Gaussian model is more than about a million times the residual standard deviation, the solver subtracts
+    /// the offsets together with the means of the same model without groups. <see cref="MixedModelFit.FittedValues"/> and
+    /// <see cref="MixedModelFit.Residuals"/> then keep the digits that a difference from the offset alone would lose. The solver
+    /// may need a first search to find that standard deviation. The iterations of both searches count.
+    /// </para>
+    /// <para>The covariance of the coefficients of counts comes from the second derivatives of the log likelihood. Pass a
+    /// <see cref="MixedFitOptions"/> to choose <see cref="MixedCovarianceMethod.KnownVariances"/> instead.</para>
     /// </remarks>
     /// <param name="spec">The response, the population design and the varying blocks.</param>
     /// <param name="method">The criterion to optimize.</param>
@@ -101,12 +115,19 @@ public static class GeneralizedLinearMixedModel
     public static RecordedFit<MixedModelFit> Fit(RegressionSpec spec, MixedFitOptions options,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
+        return Fit(spec, options, options.CovarianceMethod, cancellationToken);
+    }
+
+    // A refit for its likelihood can leave out the second derivatives. The record keeps the options of the caller.
+    internal static RecordedFit<MixedModelFit> Fit(RegressionSpec spec, MixedFitOptions options,
+        MixedCovarianceMethod covarianceMethod, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
         cancellationToken.ThrowIfCancellationRequested();
         var record = new FitRecord(spec, mixed: options);
         return new(FitCore(spec, options.Method, options.MaxIterations, options.Tolerance, options.Factorization,
-            options.QuadratureOrder, record, new(cancellationToken)), record);
+            options.QuadratureOrder, record, new(cancellationToken), covarianceMethod), record);
     }
 
     internal static MixedModelMethod ResolveMethod(bool gaussian, MixedModelMethod method)
@@ -126,6 +147,22 @@ public static class GeneralizedLinearMixedModel
         return method;
     }
 
+    internal static MixedCovarianceMethod ResolveCovariance(bool gaussian, MixedCovarianceMethod covarianceMethod)
+    {
+        if (!Enum.IsDefined(covarianceMethod))
+        {
+            throw new ArgumentOutOfRangeException(nameof(covarianceMethod));
+        }
+
+        return (gaussian, covarianceMethod) switch
+        {
+            (true, MixedCovarianceMethod.Curvature) => throw new ArgumentException(
+                "Only counts have a covariance from the curvature. Use Automatic for Gaussian data.", nameof(covarianceMethod)),
+            (_, MixedCovarianceMethod.Automatic) => gaussian ? MixedCovarianceMethod.KnownVariances : MixedCovarianceMethod.Curvature,
+            _ => covarianceMethod,
+        };
+    }
+
     internal static int ResolveOrder(MixedModelMethod method, int quadratureOrder) => method switch
     {
         MixedModelMethod.AdaptiveQuadrature => quadratureOrder,
@@ -135,7 +172,7 @@ public static class GeneralizedLinearMixedModel
 
     internal static FitResult<MixedModelFit> FitCore(RegressionSpec spec, MixedModelMethod method, int maxIterations,
         double tolerance, MixedModelFactorization factorization, int quadratureOrder, FitRecord? record,
-        FitCancellation cancellation)
+        FitCancellation cancellation, MixedCovarianceMethod covarianceMethod = MixedCovarianceMethod.Automatic)
     {
         ArgumentNullException.ThrowIfNull(spec);
         cancellation.Check();
@@ -159,6 +196,7 @@ public static class GeneralizedLinearMixedModel
 
         var gaussian = spec.Response is GaussianResponse;
         method = ResolveMethod(gaussian, method);
+        covarianceMethod = ResolveCovariance(gaussian, covarianceMethod);
         if (record is not null)
         {
             if (gaussian && record.Mixed?.Preliminary is not null)
@@ -195,7 +233,8 @@ public static class GeneralizedLinearMixedModel
         cancellation.Check();
         record?.Preliminary?.Complete(initial);
         var result = initial.Then(population =>
-            Fit(spec, population, method, order, maxIterations, tolerance, factorization, record, cancellation));
+            Fit(spec, population, method, order, maxIterations, tolerance, factorization, covarianceMethod, record,
+                cancellation));
         cancellation.Check();
         return result;
     }
@@ -216,8 +255,8 @@ public static class GeneralizedLinearMixedModel
         MixedFitFormat.Load(source, limits ?? SavedFileLimits.Default);
 
     private static FitResult<MixedModelFit> Fit(RegressionSpec spec, RegressionFit population, MixedModelMethod method,
-        int order, int maxIterations, double tolerance, MixedModelFactorization factorization, FitRecord? record,
-        FitCancellation cancellation)
+        int order, int maxIterations, double tolerance, MixedModelFactorization factorization,
+        MixedCovarianceMethod covarianceMethod, FitRecord? record, FitCancellation cancellation)
     {
         foreach (var block in spec.Varying)
         {
@@ -237,8 +276,88 @@ public static class GeneralizedLinearMixedModel
             return new NotConverged(0);
         }
 
-        cancellation.Check();
-        var solver = new MixedModelSolver(spec, method, order, factorization, cancellation);
-        return solver.Fit(population.Coefficients, maxIterations, tolerance, record);
+        var shift = spec.Offset is { } offset ? GetLargest(offset.Values) : 0;
+        if (population is not GaussianFit gaussian || shift == 0)
+        {
+            return Solve(null).Result;
+        }
+
+        var response = (GaussianResponse)spec.Response;
+        if (IsLarge(gaussian.ResidualStandardDeviation))
+        {
+            return Solve(population.Coefficients).Result;
+        }
+
+        // The groups can explain most of the variation that a model without them leaves, so check again with what is left. A
+        // smaller offset can also need large coefficients, for a predictor that is far from zero.
+        var (usual, solver) = Solve(null);
+        if (usual.Value is not MixedModelFit fit)
+        {
+            return usual;
+        }
+
+        var resolves = solver!.ResolvesResponse(fit.Coefficients.AsReadOnlySpan(), fit.Dispersion);
+        if (resolves && !IsLarge(Math.Sqrt(fit.Dispersion)))
+        {
+            return usual;
+        }
+
+        // The other fit does not take the rounding of the offsets for noise. Keep the first one only if the residuals are the
+        // rounding of the response, or if there is no other fit and the first one has enough digits.
+        var precise = Solve(population.Coefficients, fit.Iterations).Result;
+        var (keep, iterations) = precise.Value switch
+        {
+            MixedModelFit other => (IsRounding(Math.Sqrt(other.Dispersion)), other.Iterations),
+            NotConverged stopped => (resolves || IsRounding(0), stopped.Iterations),
+            _ => (false, 0),
+        };
+        if (!keep)
+        {
+            return precise;
+        }
+
+        fit.SetIterations(iterations);
+        return usual;
+
+        static double GetLargest(ReadOnlySpan<double> values) => Math.Abs(TensorPrimitives.MaxMagnitude(values));
+
+        bool IsLarge(double noise) => shift > LargestOffset * noise && !IsRounding(noise);
+
+        // Any offset is large next to residuals that are only the rounding of the response. An ordinary one is still harmless if
+        // its rounding is small next to the finest detail of the response.
+        bool IsRounding(double noise) => noise <= 8 * DoubleConstants.MachineEpsilon * GetLargest(response.Values) &&
+            shift <= LargestOffset * GetFinestDifference(response.Values);
+
+        // Both searches count towards the limit.
+        (FitResult<MixedModelFit> Result, MixedModelSolver? Solver) Solve(CoefficientVector? start, int used = 0)
+        {
+            cancellation.Check();
+            if (used >= maxIterations)
+            {
+                return (new NotConverged(used), null);
+            }
+
+            var solver = new MixedModelSolver(spec, method, order, factorization, cancellation, start);
+            return (solver.Fit(population.Coefficients, maxIterations, tolerance, record,
+                curvature: covarianceMethod == MixedCovarianceMethod.Curvature, used), solver);
+        }
+    }
+
+    // The smallest difference that is not zero between two responses, or between a response and zero.
+    private static double GetFinestDifference(ReadOnlySpan<double> response)
+    {
+        double[] sorted = [0, .. response];
+        Array.Sort(sorted);
+        var finest = double.PositiveInfinity;
+        for (var i = 1; i < sorted.Length; i++)
+        {
+            var difference = sorted[i] - sorted[i - 1];
+            if (difference > 0)
+            {
+                finest = Math.Min(finest, difference);
+            }
+        }
+
+        return finest;
     }
 }

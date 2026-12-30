@@ -9,12 +9,20 @@ namespace Axiotypic.MachineLearning.Explainability;
 /// <summary>Explains the difference between a fitted model's prediction and its mean score on reference rows.</summary>
 /// <remarks>
 /// <para>
-/// An input is a column or a group of columns. Imagine starting with the reference rows and replacing one
-/// input at a time with its value from the row to explain (the query). Track the change in mean score at each step.
+/// Shapley additive explanations (SHAP) assign a signed contribution to each input. An input is a
+/// column or a group of columns. The reference rows define the comparison and can differ from the
+/// rows used to fit the model.
+/// Replace one input at a time in all reference rows with its value from the row to explain (the query).
+/// Track the change in mean score at each step.
 /// An input's Shapley value is its average change over all possible orders of these steps. A positive value
 /// raises the score. A negative value lowers it. See <see cref="ShapResult.Values"/> for how the values add up.
-/// Mixing rows can create combinations that never occur in the data. The contributions describe the fitted
-/// model and cannot establish cause and effect.
+/// </para>
+/// <para>
+/// The unchanged inputs stay together in each reference row. Mixing them with the query can create
+/// combinations that never occur in the data. Group columns that must change together, such as indicators
+/// for the levels of a categorical feature. Grouping changes the possible orders. With interactions,
+/// a group's contribution can differ from the sum of its members' separate contributions. The
+/// comparison describes the fitted model and cannot establish cause and effect.
 /// </para>
 /// <para>
 /// Use <see cref="Exact"/> or <see cref="ExactBinary"/> to consider every subset of inputs. For a supported
@@ -23,9 +31,13 @@ namespace Axiotypic.MachineLearning.Explainability;
 /// sampling orders.
 /// </para>
 /// <para>
-/// Supply the columns in the order and units the fitted model expects. A fitted pipeline applies its own
-/// transformations. Features must be finite, except that models accepting missing values can also take
-/// <see cref="double.NaN"/>. Keep the model, matrices and groups unchanged until the call returns.
+/// Both matrices have shape <c>[row count, model.FeatureCount]</c>. Supply only features in the order
+/// and units the fitted model expects. A fitted pipeline applies its own transformations. Features must
+/// be finite, except that models accepting missing values can also take <see cref="double.NaN"/>. An input
+/// left out of a subset keeps its reference value, which may itself be missing. Keep the model, matrices
+/// and groups unchanged until the call returns. The result owns its data.
+/// </para>
+/// <para>
 /// Predictor exceptions propagate. If the predictor throws <see cref="OverflowException"/> and its buffer
 /// contains an invalid score, a new overflow exception identifies the row and retains the original cause.
 /// </para>
@@ -42,14 +54,25 @@ public static partial class Shap
     /// <param name="cancellationToken">Checked between prediction batches and during enumeration.</param>
     /// <returns>The reference mean, each prediction and one signed contribution per input and query row.</returns>
     /// <remarks>
+    /// <para>
     /// For each subset, take the included inputs from the query and all others together from each reference
     /// row in turn. Average the predictions of these rows. To find the change when an input enters,
     /// compare the mean for the preceding inputs with the mean after adding that input.
-    /// Each extra input doubles the number of subsets. For large problems, see <see cref="Permutation"/>.
+    /// </para>
+    /// <para>
+    /// All orders have equal weight. With three inputs, A enters first in two of the six orders, after
+    /// B alone in one, after C alone in one and last in two. The four corresponding changes therefore
+    /// have weights 2/6, 1/6, 1/6 and 2/6. Reusing subset means avoids listing all the orders.
+    /// </para>
+    /// <para>
+    /// Each additional input doubles the number of subsets. The limit is 30 inputs after grouping,
+    /// and <see cref="ShapLimits.MaxEvaluations"/> can rule out smaller requests. For a large number
+    /// of inputs, see <see cref="Permutation"/>.
+    /// </para>
     /// </remarks>
     /// <example>
     /// Explain the last row of a standardized ridge regression in the original feature units.
-    /// <code>
+    /// <code language="csharp">
     /// using System.Numerics.Tensors;
     /// using Axiotypic.MachineLearning;
     /// using Axiotypic.MachineLearning.Explainability;
@@ -63,10 +86,13 @@ public static partial class Shap
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">The model or either matrix is null.</exception>
-    /// <exception cref="ArgumentException">A shape, feature, group or limit is invalid.</exception>
+    /// <exception cref="ArgumentException">A matrix has the wrong shape, a feature is invalid or
+    /// the groups do not partition the feature columns.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is not positive.</exception>
     /// <exception cref="NotSupportedException">More than 30 inputs after grouping, a buffer too large for an array,
     /// or a request beyond the work or storage limit.</exception>
-    /// <exception cref="ArithmeticException">A prediction or contribution is not finite.</exception>
+    /// <exception cref="ArithmeticException">The predictor returned a nonfinite score.</exception>
+    /// <exception cref="OverflowException">A prediction or contribution overflowed.</exception>
     /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult Exact(IRegressionModel model, Tensor<double> reference, Tensor<double> rows,
@@ -92,13 +118,40 @@ public static partial class Shap
     /// The method averages the classifier's scores on the selected scale before taking differences. For example,
     /// reference probabilities of 0.5 and 0.9 give a base probability of 0.7. On the log odds scale the base is
     /// <c>(ln(1) + ln(9)) / 2 = ln(3)</c>, which corresponds to a probability of 0.75.
-    /// The decision threshold has no effect.
+    /// The decision threshold only selects a label. It has no effect on these scores. For many inputs,
+    /// see <see cref="PermutationBinary"/>. For logistic regression on the log odds scale,
+    /// <see cref="LinearBinary"/> gives exact contributions without enumerating subsets.
     /// </remarks>
+    /// <example>
+    /// The classifier gives label 2 a probability of about 33.21%, below the 0.8 threshold, so it
+    /// chooses label 7. Each contribution still explains the probability of label 2. Multiply the
+    /// first contribution by 100 to see its increase of about 4.11 percentage points.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    ///
+    /// var reference = Tensor.Create&lt;double&gt;([0, 0, 0, 1, 1, 0, 1, 1], [4, 2]);
+    /// var rows = Tensor.Create&lt;double&gt;([1, 1], [1, 2]);
+    /// var rule = new LabelRule(positiveLabel: 2, negativeLabel: 7, threshold: 0.8);
+    /// var model = Classifiers.Logistic(1, rule).Fit(reference, [7, 7, 7, 2]);
+    /// var result = Shap.ExactBinary(model, reference, rows, ShapOutput.Probability);
+    ///
+    /// Console.WriteLine($"Probability of {result.PositiveLabel}: {result.Predictions[0]:P2}");
+    /// Console.WriteLine($"First input: {100 * result.Values[0, 0]:F2} percentage points");
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The model or either matrix is null.</exception>
-    /// <exception cref="ArgumentException">A shape, feature, group, limit or output scale is invalid.</exception>
+    /// <exception cref="ArgumentException">A matrix has the wrong shape, a feature is invalid or
+    /// the groups do not partition the feature columns.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is not positive or <paramref name="output"/>
+    /// is neither probability nor log odds.</exception>
     /// <exception cref="NotSupportedException">More than 30 inputs after grouping, a buffer too large for an array,
     /// or a request beyond the work or storage limit.</exception>
-    /// <exception cref="ArithmeticException">A score or contribution is nonfinite, or a probability is outside [0, 1].</exception>
+    /// <exception cref="ArithmeticException">The classifier returned a nonfinite score or a probability
+    /// outside [0, 1].</exception>
+    /// <exception cref="OverflowException">A score or contribution overflowed.</exception>
     /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult ExactBinary(IBinaryClassificationModel model, Tensor<double> reference,

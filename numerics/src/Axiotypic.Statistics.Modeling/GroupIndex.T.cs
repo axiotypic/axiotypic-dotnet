@@ -20,10 +20,37 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
     public override int Count => Keys.Count;
 
     /// <summary>Maps prediction rows to these fitted levels. Unseen and missing keys are errors.</summary>
+    /// <exception cref="ArgumentException">The input contains a missing or unknown key.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty.</exception>
     public GroupIndex<T> Map(ReadOnlySpan<T> values) => new(Name, Levels, Encode(Name, Levels, values));
 
     /// <summary>Maps prediction keys, extending a copy of the levels for previously unseen groups.</summary>
     /// <remarks>The fitted keys keep their positions. New keys follow in first occurrence order. Missing keys fail.</remarks>
+    /// <example>
+    /// The training keys remain in positions 0 and 1. Both occurrences of the new school C get
+    /// code 2. Use <see cref="Map"/> when every key must already be known.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var school = Series.Create(["B", "A", "B"], name: "school");
+    /// var groups = GroupIndex.Create(school, ["A", "B"]);
+    /// var next = groups.MapIncludingNew(["C", "B", "C"]);
+    /// int originalCount = groups.Count; // 2
+    /// var codes = next.Codes; // [2, 1, 2]
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let school = Series.Create([| "B"; "A"; "B" |], name = "school")
+    /// let groups = GroupIndex.Create(school, [| "A"; "B" |])
+    /// let next = groups.MapIncludingNew(ReadOnlySpan [| "C"; "B"; "C" |])
+    /// let codes = next.Codes.ToArray() // [| 2; 1; 2 |]
+    /// </code>
+    /// </example>
     public GroupIndex<T> MapIncludingNew(ReadOnlySpan<T> values)
     {
         var levels = Levels.Extend(values);
@@ -32,6 +59,14 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
 
     /// <inheritdoc/>
     public override bool SharesLevels(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
+
+    internal override Type KeyType => typeof(T);
+
+    internal override GroupIndex MapSeries(IReadOnlySeries series, string parameter)
+    {
+        var keys = series.RequireType<T>(Name, parameter).AsReadOnlySpan();
+        return keys.IsEmpty ? WithoutRows() : new GroupIndex<T>(Name, Levels, Encode(Name, Levels, keys, parameter));
+    }
 
     internal override object LevelsIdentity => Levels;
 

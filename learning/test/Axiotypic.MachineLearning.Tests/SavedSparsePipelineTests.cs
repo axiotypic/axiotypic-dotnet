@@ -60,6 +60,16 @@ public sealed class SavedSparsePipelineTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        var bytes = Wrap("none", Start + ScalerStep + RidgeStep, [Vector("scales", 2, 0.5), Vector("slopes", 0.5, -1)]);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.sparse-pipeline", 1, SavedTrainingData.None, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
+    [Fact]
     public void APipelineFileHasTheDocumentedText()
     {
         var expected = Wrap("none", Start + ScalerStep + RidgeStep, [Vector("scales", 2, 0.5), Vector("slopes", 0.5, -1)]);

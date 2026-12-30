@@ -1,1 +1,11 @@
 #nullable enable
+Axiotypic.Causal.Bayesian.LogisticEstimation
+Axiotypic.Causal.Bayesian.LogisticResult
+Axiotypic.Causal.Bayesian.LogisticResult.Comparison.get -> Axiotypic.Causal.Modeling.OutcomeComparison!
+Axiotypic.Causal.Bayesian.LogisticResult.Posterior.get -> Axiotypic.Statistics.Bayesian.Posterior?
+Axiotypic.Causal.Bayesian.LogisticResult.Report.get -> Axiotypic.Causal.Modeling.ModelCheck!
+Axiotypic.Causal.Bayesian.LogisticResult.SamplerDiagnostics.get -> Axiotypic.Statistics.Bayesian.SamplerDiagnostics?
+Axiotypic.Causal.Bayesian.LogisticResult.Summary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>!
+Axiotypic.Causal.Bayesian.LogisticResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Causal.Bayesian.LogisticResult.ToString() -> string!
+static Axiotypic.Causal.Bayesian.LogisticEstimation.SampleLogistic(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Causal.Bayesian.LogisticResult!

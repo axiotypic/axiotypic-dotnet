@@ -10,7 +10,9 @@ namespace Axiotypic.Numerics.SignalProcessing;
 /// <remarks>
 /// Forward transforms store only bins zero through floor(length / 2). The other bins are their conjugate
 /// reflections. In either direction, a non-finite input makes every output NaN. The span overloads use
-/// pooled scratch space and leave any excess destination elements untouched.
+/// pooled scratch space and leave any excess destination elements untouched. For an even length, two samples
+/// share one complex value, as in section 7 of
+/// <see href="https://doi.org/10.5281/zenodo.7898076">Gough (1997)</see>.
 /// </remarks>
 public sealed class RealFourierPlan
 {

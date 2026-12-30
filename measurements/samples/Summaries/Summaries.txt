@@ -1,0 +1,4 @@
+Counts: 1, 0, 1
+Median code: 40
+Mean of the present scores: 10
+Observed median: 1, interpolated median: 1.5

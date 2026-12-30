@@ -2,7 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Forecasting.StateSpace;
 
 namespace Axiotypic.Statistics.Forecasting;
 
@@ -49,6 +51,27 @@ public sealed class ReadmeTests
         Assert.Equal(0.15, Math.Round(chance, 2));
         Assert.Equal(0.60, Math.Round(model.Average.Gain, 2));
         Assert.Equal(0.59, Math.Round(model.GetBestSetting().Gain, 2));
+    }
+
+    [Fact]
+    public void ThePositionAndSpeedMatch()
+    {
+        var start = FilterState.Create([0, 1], new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]));
+        var move = new StateTransition(new([1, 1, 0, 1], [2, 2]), offset: [0, 0], new([0, 0, 0, 0.5], [2, 2]));
+        var sensor = new StateMeasurement(new([1, 0], [1, 2]), offset: [0], new([1], [1, 1]));
+        double[] positions = [0.5, 1, double.NaN, 4];
+        FilterPeriod[] periods = [.. positions.Select(x => new FilterPeriod(move, sensor, [x]))];
+        var last = KalmanFilter.Run(start, StartingTime.FirstPeriod, periods);
+
+        Assert.True(last.Succeeded);
+        Assert.Equal((3.86, 1.32), (Math.Round(last.Mean[0], 2), Math.Round(last.Mean[1], 2)));
+        Assert.Equal(0.91, Math.Round(last.Covariance[1, 1], 2));
+
+        // statsmodels 0.15.0 gives the same results.
+        Assert.Equal(313.0 / 81, last.Mean[0], 1e-12);
+        Assert.Equal(107.0 / 81, last.Mean[1], 1e-12);
+        Assert.Equal(74.0 / 81, last.Covariance[1, 1], 1e-12);
+        Assert.Equal(-4.757157944694956, last.LogLikelihood, 1e-12);
     }
 
     [Fact]

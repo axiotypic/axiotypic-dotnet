@@ -9,7 +9,13 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>An immutable name prefix for composing declarations on one model in call order.</summary>
-/// <remarks>All scopes share the model's name registry. Creating a child never changes its parent.</remarks>
+/// <remarks>
+/// <para>
+/// A scope lets two parts of a model use the same local name. For example, declaring
+/// <c>rate</c> inside <c>model.Scope("north")</c> registers <c>north.rate</c>. Use that
+/// full name to look up the draws. Both parts contribute to one joint fit.
+/// </para>
+/// All scopes share the model's name registry. Creating a child never changes its parent.</remarks>
 public sealed partial class ModelScope
 {
     private readonly Model _model;
@@ -34,11 +40,11 @@ public sealed partial class ModelScope
     /// <summary>Adds one scalar log factor to the shared model. A custom factor prevents prior sampling.</summary>
     public void AddLogDensity(Expr factor) => _model.AddLogDensity(factor);
 
-    /// <summary>Declares independent values in this scope with any continuous prior.</summary>
+    /// <summary>Declares values in this scope, independent given the inputs of their continuous prior.</summary>
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         _model.Parameter(Qualify(name), prior, dimension);
 
-    /// <summary>Declares one independent value per group in this scope, with any continuous prior.</summary>
+    /// <summary>Declares one value per group in this scope, independent given the prior inputs.</summary>
     /// <inheritdoc cref="Model.ParameterBy" path="/param|/returns|/remarks|/exception"/>
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _model.ParameterBy(Qualify(name), prior, groups);
@@ -46,6 +52,10 @@ public sealed partial class ModelScope
     /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
+
+    /// <summary>Declares the coefficients of a design in this scope from priors for the probabilities at a few profiles.</summary>
+    /// <inheritdoc cref="Model.Coefficients(string, InducedPrior)" path="/param|/returns|/remarks|/exception"/>
+    public CoefficientExpr Coefficients(string name, InducedPrior prior) => _model.Coefficients(Qualify(name), prior);
 
     /// <inheritdoc cref="Model.CoefficientsByColumn"/>
     public CoefficientExpr CoefficientsByColumn(string name, DesignSchema schema,

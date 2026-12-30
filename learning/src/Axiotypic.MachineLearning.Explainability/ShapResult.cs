@@ -43,7 +43,9 @@ public sealed class ShapResult : IContentSource
     }
 
     /// <summary>Mean score over the equally weighted reference rows, shared by all queries.</summary>
-    /// <remarks>Changing the reference population can change the base and contributions for the same query.</remarks>
+    /// <remarks>Each reference row counts once, so duplicating a row gives it more influence.
+    /// Changing the reference population can change the base and contributions for the same query.
+    /// For a nonlinear model, the average score can differ from the score at the average features.</remarks>
     public double BaseValue { get; }
 
     /// <summary>One score per query in the supplied row order, on the scale given by <see cref="Output"/>.</summary>
@@ -52,13 +54,16 @@ public sealed class ShapResult : IContentSource
     /// <summary>Signed Shapley values in a matrix indexed by zero-based query row and input.</summary>
     /// <remarks>
     /// Each row has <see cref="InputCount"/> entries in column order or in the supplied group order.
-    /// Positive values raise the score and negative values lower it. Even sampled values add up to the
-    /// prediction minus the base up to rounding, so the sum alone cannot tell you how accurate each estimate is.
+    /// Positive values raise the score and negative values lower it. A positive contribution can come
+    /// from a negative slope if the query value is below its reference mean.
+    /// In any input order, the changes add up to the last score minus the first because intermediate
+    /// scores cancel. Even sampled values therefore add up to the prediction minus the base up to
+    /// rounding. The sum alone cannot tell you how accurate each estimate is.
     /// The calculation can retain differences smaller than the spacing between doubles at <see cref="BaseValue"/>.
     /// </remarks>
     public ReadOnlyTensorSpan<double> Values => _values.AsReadOnlyTensorSpan([_predictions.Length, InputCount]);
 
-    /// <summary>Reads one row of <see cref="Values"/>.</summary>
+    /// <summary>Reads the signed contributions for one query without copying them.</summary>
     /// <param name="row">Zero-based index in the query matrix.</param>
     /// <returns>One signed contribution per input, in column or group order.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The row index is outside the predictions.</exception>
@@ -75,6 +80,27 @@ public sealed class ShapResult : IContentSource
     /// <summary>Identifies the original columns that changed together as one input.</summary>
     /// <param name="input">Zero-based input index in <see cref="Values"/>.</param>
     /// <returns>Zero-based column indices in the supplied order, or just the input index without grouping.</returns>
+    /// <example>
+    /// Suppose column 0 is a measurement and columns 1 and 2 indicate two categories. Changing the
+    /// indicators together avoids creating a row with both categories selected. Listing their group
+    /// first makes it input 0, even though column 0 belongs to the second input.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    ///
+    /// var reference = Tensor.Create&lt;double&gt;([1, 1, 0, 1, 0, 1, 3, 1, 0, 3, 0, 1], [4, 3]);
+    /// var rows = Tensor.Create&lt;double&gt;([3, 0, 1], [1, 3]);
+    /// var model = Regressors.Ridge(1).Fit(reference, [2, 4, 6, 8]);
+    /// var result = Shap.Exact(model, reference, rows, groups: [[1, 2], [0]]);
+    /// for (var input = 0; input &lt; result.InputCount; input++)
+    /// {
+    ///     var columns = string.Join(", ", result.GetColumns(input).ToArray());
+    ///     Console.WriteLine($"Input {input} (columns [{columns}]) contributes {result.GetValues(0)[input]:F2}");
+    /// }
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentOutOfRangeException">The index is outside the inputs.</exception>
     public ReadOnlySpan<int> GetColumns(int input)
     {
@@ -86,7 +112,9 @@ public sealed class ShapResult : IContentSource
     /// <summary>The output whose changes the contributions measure.</summary>
     public ShapOutput Output { get; }
 
-    /// <summary>The positive label for a classifier, or null for a regressor.</summary>
+    /// <summary>The label whose probability or log odds the result explains, or null for a regressor.</summary>
+    /// <remarks>A classifier uses its fitted <see cref="LabelRule.PositiveLabel"/> for every query,
+    /// including those it assigns to the negative label.</remarks>
     public double? PositiveLabel { get; }
 
     /// <summary>The method used for every row.</summary>
@@ -96,7 +124,10 @@ public sealed class ShapResult : IContentSource
     public ulong? Seed { get; }
 
     /// <summary>Number of pairs per query, or zero for an exact calculation.</summary>
-    /// <remarks>Each pair consists of one randomly chosen order and its reverse. All queries share the orders.</remarks>
+    /// <remarks>Each pair consists of one randomly chosen order and its reverse. All queries share the
+    /// orders. For example, with 32 pairs and three queries this property is 32, while a progress monitor
+    /// reports 96 total pairs. With a single input the method records the requested count even though
+    /// the reference mean and query prediction determine the only contribution.</remarks>
     public int PairCount { get; }
 
     /// <summary>Estimated standard errors of <see cref="Values"/>, in the same units and row and input order.</summary>
@@ -112,14 +143,21 @@ public sealed class ShapResult : IContentSource
     /// of k. The matrix is empty for exact methods and for a single pair. A reported zero means the sampled
     /// pairs showed no variation at the precision of the calculation.
     /// </para>
+    /// <para>
+    /// For example, three pair averages of 0.5, 0 and 0.5 give a mean of 1/3. Their sample variance
+    /// is 1/12. The standard error of their mean is the square root of (1/12) / 3, or 1/6.
+    /// For a given input, using four times as many independent pairs typically halves the standard error.
+    /// Since queries reuse orders, their errors can be correlated. Two individual standard errors alone
+    /// cannot tell you the standard error of the difference between queries.
+    /// </para>
     /// </remarks>
     public ReadOnlyTensorSpan<double> StandardErrors => _standardErrors is null
         ? default : _standardErrors.AsReadOnlyTensorSpan([_predictions.Length, InputCount]);
 
-    /// <summary>Reads one row of <see cref="StandardErrors"/>.</summary>
+    /// <summary>Reads the standard errors for one query without copying them.</summary>
     /// <param name="row">Zero-based index in the query matrix.</param>
     /// <returns>One error per input in the order of <see cref="GetValues"/>, or an empty span
-    /// for fewer than two sampled pairs.</returns>
+    /// for an exact method or a single sampled pair. Check <c>IsEmpty</c> before indexing the span.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The row index is outside the predictions.</exception>
     public ReadOnlySpan<double> GetStandardErrors(int row)
     {
@@ -139,6 +177,9 @@ public sealed class ShapResult : IContentSource
     public long NodeVisits { get; }
 
     /// <summary>Number of calls to the model's batch predictor. A direct tree traversal makes none.</summary>
+    /// <remarks>Each pass over the reference rows starts a new batch. Only the linear methods batch
+    /// complete query rows together. Reducing <see cref="ShapLimits.MaxBatchRows"/> can increase this
+    /// count without changing <see cref="EvaluationCount"/>.</remarks>
     public long BatchCount { get; }
 
     /// <summary>Ranks inputs by their mean absolute contribution across the explained rows, largest first.</summary>

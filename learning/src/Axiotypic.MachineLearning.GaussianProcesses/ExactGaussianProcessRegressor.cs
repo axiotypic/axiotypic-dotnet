@@ -13,8 +13,9 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// <para>
 /// Create a regressor with <see cref="GaussianProcessRegressors.Exact(Kernel, double)"/>. Pass <c>Fit</c> an n × p matrix
 /// of features and a vector of n responses. Each row is one observation and each column one feature.
-/// Both dimensions must be positive and all values finite. The model keeps its own copies of the rows
-/// and responses. It uses the features in the units supplied and does not estimate kernel or noise parameters.
+/// Both dimensions must be positive and all values finite. The model copies the features and stores
+/// the responses relative to the prior mean. It uses the features in the units supplied and keeps the
+/// kernel and noise parameters fixed.
 /// </para>
 /// <para>
 /// Use <c>FitSpan</c> for a view of a matrix, including a slice with gaps between rows.
@@ -33,7 +34,10 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// <para>
 /// A must be positive definite, meaning that every nonzero linear combination of the responses has
 /// positive variance. For example, two identical inputs with zero noise would give a difference with
-/// zero variance. Such a fit fails even if the responses agree. No extra noise is added automatically.
+/// zero variance. Such a fit fails even if the responses agree. A model can also run out of independent
+/// information at distinct inputs. For example, a random straight line has only an intercept and a
+/// slope, so two heights at distinct inputs already determine a third. Three noiseless readings of
+/// that line give a singular matrix. No extra noise is added automatically.
 /// </para>
 /// <para>
 /// At each step the fit chooses the row with the largest fraction of its original variance still

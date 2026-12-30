@@ -44,7 +44,7 @@ public sealed partial class Model
     /// <example>
     /// Compare the expected number of hits with a simulated count in ten future trials. Both have mean 7
     /// under this prior, but only the simulated counts are restricted to whole numbers.
-    /// <code>
+    /// <code language="csharp">
     /// using Axiotypic.Statistics.Bayesian;
     /// var model = new Model();
     /// var p = model.Parameter("p", new Beta(7, 3));
@@ -54,6 +54,19 @@ public sealed partial class Model
     /// var simulated = model.Simulate(prior, 43)["hits"];
     /// System.Console.WriteLine(expected.Summary().StandardDeviation);
     /// System.Console.WriteLine(simulated.Summary().StandardDeviation);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// let p = model.Parameter("p", Beta(7., 3.))
+    /// model.Outcome("hits", Binomial(p), ReadOnlySpan [| 10 |])
+    /// let prior = model.SamplePrior(2000, 42UL)
+    /// let expected = model.PredictExpectedResponse(prior).["hits"]
+    /// let simulated = model.Simulate(prior, 43UL).["hits"]
+    /// printfn "%g" (expected.Summary().StandardDeviation)
+    /// printfn "%g" (simulated.Summary().StandardDeviation)
     /// </code>
     /// </example>
     /// <exception cref="ArgumentException">

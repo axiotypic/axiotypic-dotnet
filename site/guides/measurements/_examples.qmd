@@ -1,0 +1,12 @@
+<!-- Other pages include this file, so it starts with a note and not a heading. -->
+<!-- markdownlint-disable-file first-line-heading -->
+
+::: {.callout-note}
+
+## Before you run the example
+
+The [family README](https://github.com/axiotypic/axiotypic-dotnet/blob/main/measurements/README.md#install) says how to
+install the packages. The example is a complete program from the
+[repository](https://github.com/axiotypic/axiotypic-dotnet/tree/main/measurements/samples). In your own project, leave
+out the lines at the top that start with `#`. They load the libraries from the repository.
+:::

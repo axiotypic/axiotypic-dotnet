@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="../ModelingReference/study.plan.json" Link="study.plan.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../ModelingReference/original.v1.run" Link="original.v1.run" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

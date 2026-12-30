@@ -1,0 +1,101 @@
+---
+title: Exchange definitions and observations
+description: Write catalogs and datasets as JSON, and read them back within limits.
+---
+
+Write definitions as a catalog, or definitions and observations together as a dataset. Both are JSON documents. Catalogs
+are in the package `Axiotypic.Measurements` and datasets in `Axiotypic.Observations`.
+
+{{< include _examples.qmd >}}
+
+## Write and read both documents
+
+The example writes a catalog and a dataset to memory and reads each one back.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../measurements/samples/Exchange/Exchange.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../measurements/samples/Exchange/Exchange.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../measurements/samples/Exchange/Exchange.txt >}}
+```
+
+## Catalog format
+
+The UTF-8 document contains `format` (currently 1) and `definitions` in registration order. Every definition contains
+`key`, `revision`, `scale`, `valueType` and `domain`. Quantities include both `quantityKind` and the case-sensitive
+`unit` code. Optional `metadata` contains `propertyKey`, `populationKey`, `label` and `description` when supplied.
+
+| Domain kind | Fields | Portable value types |
+| --- | --- | --- |
+| `numeric` | `minimum`, `maximum` | `byte`, `int32`, `uint64`, `decimal` |
+| `categorical` | `categories` array of `key`, `code` and `label` | Numeric types above plus `boolean` and `string` |
+
+Format 1 has a closed set of scalar types. In particular, `long` and `double` domains can be used in memory but have no
+format 1 tag. Custom domains stay in memory too. Decimal tokens preserve the numeric value and omit redundant fractional
+zeros. Keep display precision separately if it matters.
+
+## Dataset format
+
+Version 1 contains `format`, `definitions` and ordered `batches`. Each batch has a `definition` reference with an
+exact `key` and `revision`, and a `rows` array. Each row requires `case` and exactly one of `value` or `missing`.
+The optional fields are `record`, `source`, `target`, `procedure`, `effective`, `resultAt` and `recordedAt`.
+Effective time contains either `instant` or both `start` and `end`. Use timestamps with seconds, an explicit offset
+such as `+01:00` or `Z`, and at most seven fractional digits.
+
+Values have the same portable types as the definitions. This version covers the rows and embedded definitions and can
+evolve independently of catalog documents. The repository has a
+[catalog](https://github.com/axiotypic/axiotypic-dotnet/blob/main/measurements/test/Fixtures/catalogue-v1.json) and a
+[dataset](https://github.com/axiotypic/axiotypic-dotnet/blob/main/measurements/test/Fixtures/observations-v1.json) that
+show the format.
+
+## Exchange one batch
+
+When both sides already share a catalog, use `WriteBatch(stream, batch)` and
+`ReadBatch<decimal>(stream, catalog, new ObservationJsonLimits(65536, 12, 1000))`. A standalone batch requires `format`
+equal to 1 alongside `definition` and `rows`. Inside a dataset, the envelope declares the format once for every batch.
+Resolve the same revision and representation on both sides before importing a standalone batch.
+
+## Limits on input
+
+The readers buffer the document. The byte limit covers the encoded input, including one optional leading UTF-8 byte
+order mark. Allow additional memory for parsing and the result. The definition limit counts entries before
+deduplication. The category and row limits apply across the file. Empty batches count toward the batch limit.
+
+## What the readers and writers check
+
+The readers reject unknown or duplicate fields, nulls, trailing data, unsupported formats and types, unresolved units
+and references, values outside the domain and decimals that require rounding. The catalog reader also rejects
+observation batches.
+
+The catalog writer checks every definition before writing. `ObservationDataset.Create` checks the catalog and the
+definition of each batch, and `WriteDataset` and `WriteBatch` check the context keys. Text with an unpaired UTF-16
+surrogate fails these checks. Exports omit the byte order mark and use the default JSON escaping.
+
+The writers write large documents in parts, so a stream failure can leave a partial document. Readers and writers leave
+the stream open.
+
+## Embed definitions in another document
+
+When embedding the version 1 definitions array in another document, call `CatalogJson.CheckPortable(catalog)` before
+starting the document. Write the property name and call `CatalogJson.WriteDefinitions(writer, catalog)` to write its
+array value. The caller controls when to flush that writer.
+
+Parse the enclosing document with its own byte and depth limits. Pass the array element to
+`CatalogJson.ReadDefinitions(element, maxDefinitions, maxCategories)`. The path of an error starts with `$.definitions`,
+whatever your document calls the array. Use `catalog.TryGetDefinition(id, out var definition)` to inspect the stored
+type before choosing a typed reader.

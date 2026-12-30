@@ -9,6 +9,11 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>A factor that retains the original level keys and membership rules.</summary>
+/// <remarks>
+/// The keys are the possible values, such as red, green and blue. Their order and the coding
+/// determine the columns. Prediction reuses these keys, including any declared level that had
+/// no training rows. A new key outside this set is an error.
+/// </remarks>
 public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquatable<T>
 {
     internal CategoricalInput(string name, CategoryLookup<T> levels, Coding coding)

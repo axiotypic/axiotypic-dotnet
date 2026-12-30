@@ -143,10 +143,23 @@ windows need their own uncertainty calculation.
 
 ## General state-space models
 
-Numerics owns a single conditional. Forecasting owns the time loop and calls the same public methods. Review their shape
-again when the trend case works. Start with fixed parameters and a proper finite initial distribution. Allow
-time-varying transitions, offsets, process covariance, observation matrices and observation error covariance. Offer a
-final-state result and optional histories of predictions, updates, residuals and their log densities.
+Numerics owns a single conditional. Forecasting owns the time loop in
+[`KalmanFilter`](../numerics/src/Axiotypic.Statistics.Forecasting/README.md#track-several-quantities-at-once) and calls
+the same public methods. Review their shape again when the trend case works. Parameters are fixed and the initial
+distribution is proper and finite. Transitions, offsets, process covariance, observation matrices and observation error
+covariance can vary with time. The filter gives the final state or a history of predictions, updates, residuals and
+their log densities.
+
+- **The caller declares the starting time.** The initial state is either the prediction for the first period or the state
+  one period earlier. There is no default, because programs differ and both choices give plausible results.
+- **Each step is also public.** `FilterState.Predict` and `FilterState.Observe` return new states. The filter repeats
+  them, so a caller can choose the next measurement from the current covariance. A moving sensor needs this.
+- **Failures follow the conditional.** Inputs of the wrong shape throw when a setting is created. Failures that depend on
+  the values are a status, and the history ends at that period.
+- **Rounding.** Each entry of `Fm + a` and `FPFᵀ + Q` is an exact sum of products, rounded once. The cumulative log
+  density keeps its sum unrounded.
+
+Check it as follows.
 
 - **Static regression, Chapter 14.** Use an identity transition and zero process variance. Compare the precision
   equations, the affine Gaussian process and sequential observations. Use the

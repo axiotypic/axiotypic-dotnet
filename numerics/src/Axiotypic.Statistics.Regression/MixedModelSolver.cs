@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 using Axiotypic.Statistics.Modeling;
 
@@ -11,7 +12,7 @@ namespace Axiotypic.Statistics.Regression;
 // Penalized least squares with spherical random coordinates, following Bates et al. (2015),
 // Fitting Linear Mixed-Effects Models Using lme4, doi:10.18637/jss.v067.i01.
 // For counts integrate out only the random coordinates, by Laplace approximation or adaptive quadrature.
-internal sealed class MixedModelSolver
+internal sealed partial class MixedModelSolver
 {
     private const double ModeToleranceSquared = 1e-20;
 
@@ -35,6 +36,8 @@ internal sealed class MixedModelSolver
     private readonly int _d;
     private readonly double[] _u;
     private readonly double[] _origin;
+    private readonly CoefficientVector? _start;
+    private readonly double _length;
     private readonly double[] _response;
     private readonly double[] _weights;
     private readonly double[] _eta;
@@ -43,11 +46,16 @@ internal sealed class MixedModelSolver
     private readonly double[] _rowSolutions;
     private double[] _rotated;
     private double _dispersion = 1;
+    // The factored system of the last evaluation.
+    private MixedSystem? _system;
 
+    // Pass coefficients of a Gaussian model to fit only what their means and the offsets leave of the response. Very large offsets
+    // need this. A double does not have room for the digits of the response next to them, or for those of a coefficient.
     internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, int order,
-        MixedModelFactorization factorization, FitCancellation cancellation = default)
+        MixedModelFactorization factorization, FitCancellation cancellation = default, CoefficientVector? start = null)
     {
         _cancellation = cancellation;
+        _start = start;
         _spec = spec;
         _method = method;
         _counts = method is MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature;
@@ -79,9 +87,11 @@ internal sealed class MixedModelSolver
             _response = new double[_n];
             for (var i = 0; i < _n; i++)
             {
-                _response[i] = response.Values[i] - _spec.OffsetAt(i);
+                _response[i] = start is null ? response.Values[i] - _spec.OffsetAt(i)
+                    : LeastSquares.Difference(response.Values[i], spec.Design.RowSpan(i), start.AsReadOnlySpan(), -_spec.OffsetAt(i));
             }
 
+            _length = PinnedPrimitives.Norm<double>(_response);
             for (var j = 0; j < _p; j++)
             {
                 _origin[j] = PinnedPrimitives.Dot(_population[j], _response);
@@ -90,7 +100,9 @@ internal sealed class MixedModelSolver
         }
     }
 
-    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null)
+    // Pass the iterations of an earlier search for the same fit, so that the limit and the result include them.
+    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null,
+        bool curvature = false, int used = 0)
     {
         if (record is not null)
         {
@@ -135,7 +147,7 @@ internal sealed class MixedModelSolver
             return value;
         }
 
-        var iterations = 0;
+        var iterations = used;
         var gradient = new double[size];
         LbfgsBResult Search(ObjectiveGradient objective)
         {
@@ -195,24 +207,40 @@ internal sealed class MixedModelSolver
         }
 
         var norm = search.ProjectedGradientNorm;
-        if (search.Converged && double.IsFinite(Objective(point, gradient)))
+        if (search.Converged && double.IsFinite(Objective(point, gradient)) && _system is { } system)
         {
             try
             {
                 _cancellation.Check();
-                var root = PopulationRoot();
+                var root = PopulationRoot(system);
                 _cancellation.Check();
                 var covariance = PopulationCovariance(root);
                 PinnedPrimitives.Multiply<double>(gradient, scales, gradient);
-                if (!ResolvesCoefficients(covariance, gradient))
+                var beta = Coefficients();
+                if ((_start is not null && !ResolvesResponse(beta, _dispersion)) || !ResolvesCoefficients(covariance, gradient))
                 {
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
                 }
 
-                var effects = _design.Effects(parameters, _u, _dispersion);
-                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance, root,
-                    _dispersion, -value, effects, _design.Factorization);
-                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, _design.RestoreFactors(parameters));
+                var effects = _design.Effects(parameters, _u, _dispersion, system);
+                var factors = _design.RestoreFactors(parameters);
+                PopulationMeans? means = null;
+                if (_start is not null)
+                {
+                    means = SplitMeans(_start.AsReadOnlySpan(), beta.ToArray());
+                    PinnedPrimitives.Add<double>(beta, _start.AsReadOnlySpan(), beta);
+                }
+
+                var coefficients = _spec.Design.Schema.BindCoefficients(beta);
+                var formula = MixedCovarianceMethod.KnownVariances;
+                if (curvature && CurvatureRoot(parameters, root) is { } curved)
+                {
+                    (covariance, root, formula) = (PopulationCovariance(curved), curved, MixedCovarianceMethod.Curvature);
+                }
+
+                var estimates = new MixedEstimates(coefficients, covariance, root, _dispersion, -value, effects,
+                    _design.Factorization, formula);
+                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, factors, means);
             }
             catch (NumericsArgumentException)
             {
@@ -406,6 +434,8 @@ internal sealed class MixedModelSolver
     private double Evaluate(ReadOnlySpan<double> point, Span<double> gradient)
     {
         gradient.Clear();
+        // Let go of the last system before this evaluation makes another.
+        _system = null;
         _design.Update(point);
         try
         {
@@ -428,7 +458,7 @@ internal sealed class MixedModelSolver
     {
         var restricted = _method == MixedModelMethod.RestrictedMaximumLikelihood;
         var m = restricted ? _n - _p : _n;
-        var system = _design.Factor();
+        var system = _system = _design.Factor();
         _cancellation.Check();
         _population.Project(_design, system, response: _response);
         _cancellation.Check();
@@ -497,7 +527,7 @@ internal sealed class MixedModelSolver
             PinnedPrimitives.MultiplyAdd(_population[j], rotated[j], _eta, _eta);
         }
 
-        var system = FindMode();
+        var system = _system = FindMode();
         if (system is null)
         {
             return double.PositiveInfinity;
@@ -711,6 +741,18 @@ internal sealed class MixedModelSolver
         return sum.GetSum();
     }
 
+    // The offsets and the means that the solver subtracted cancel, so round only their sum.
+    private PopulationMeans SplitMeans(ReadOnlySpan<double> start, double[] rest)
+    {
+        var known = new double[_n];
+        for (var i = 0; i < _n; i++)
+        {
+            known[i] = -LeastSquares.Difference(-_spec.OffsetAt(i), _spec.Design.RowSpan(i), start);
+        }
+
+        return new(known, rest);
+    }
+
     private double[] Coefficients()
     {
         if (_counts)
@@ -724,13 +766,12 @@ internal sealed class MixedModelSolver
     }
 
     // A matrix B with B B' = s² (X'V^-1 X)^-1, for the residual variance s² and V at a residual variance of one.
-    private double[] PopulationRoot()
+    // The system is that of the last evaluation, whose weights are those of the final mode.
+    private double[] PopulationRoot(MixedSystem system)
     {
         // A Gaussian evaluation has already projected the columns.
         if (_counts)
         {
-            var system = _design.Factor(_weights);
-            _cancellation.Check();
             _population.Project(_design, system, _weights);
         }
 
@@ -744,6 +785,14 @@ internal sealed class MixedModelSolver
         var covariance = CoefficientFactor.GetCovariance(root, _p);
         return VectorKernels.AllFinite(covariance) ? covariance : throw new OverflowException();
     }
+
+    // The projections round in proportion to the length of the response less what the solver subtracted. That can be far more than
+    // the residuals, because the coefficients that it subtracts are rounded too. The factors of the design, and each coefficient
+    // that the solver adds, also move the means in proportion to the length of its term. The terms are longer than their sum if
+    // predictors nearly repeat each other.
+    internal bool ResolvesResponse(ReadOnlySpan<double> coefficients, double dispersion) =>
+        (_length + _population.GetTermLength(coefficients)) * RegressionFit.UnitRoundoff <=
+        RegressionFit.LargestMovement * Math.Sqrt(dispersion);
 
     // Rounding changes the standard error of a coefficient in proportion to the root of its variance
     // inflation. The rank check bounds that for the design, but not for the final weights. Large group effects

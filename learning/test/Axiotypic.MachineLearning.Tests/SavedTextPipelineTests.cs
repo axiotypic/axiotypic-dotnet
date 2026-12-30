@@ -33,6 +33,16 @@ public sealed class SavedTextPipelineTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        var bytes = Wrap("none", Start + WordsStep + ScalerStep + RidgeStep, [s_scales, s_slopes]);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.text-pipeline", 1, SavedTrainingData.None, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
+    [Fact]
     public void AFileHasTheDocumentedText()
     {
         var scaled = Pipeline(new FittedSparseScaler([2, 0.5]));

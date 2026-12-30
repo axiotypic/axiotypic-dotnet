@@ -38,7 +38,8 @@ module Figure =
     /// Replaces a layer in the named panel, even when another panel uses the same layer key.
     val replaceLayerIn: panelKey: string -> key: string -> layer: Layer -> figure: Figure -> Figure
 
-    /// Checks the figure and works out its limits and tables. Raises PlotException, which lists every problem found.
+    /// Checks the figure and calculates its limits and tables. If it raises PlotException, read Diagnostics
+    /// for the full list of problems. The message lists up to ten.
     val prepare: figure: Figure -> PreparedFigure
 
     /// Checks the figure as prepare does. The error holds every problem found.

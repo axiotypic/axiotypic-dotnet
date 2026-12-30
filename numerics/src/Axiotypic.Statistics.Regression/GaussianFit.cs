@@ -13,6 +13,24 @@ namespace Axiotypic.Statistics.Regression;
 /// See section 2.2 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see> for the estimates, their
 /// covariance and the residual variance.
 /// </remarks>
+/// <example>
+/// In F#, name the intercept explicitly. The line through these three points has intercept 2 and
+/// slope 1. Leaving the intercept out forces the fitted line through the origin, changing its slope.
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Regression
+/// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+///
+/// let x = Series.Create([| 1.; 2.; 3. |], name = "x")
+/// let y = Series.Create([| 3.; 4.; 5. |], name = "score")
+/// let fit spec = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+/// let line = Gaussian(y).On(Intercept + Effect x) |&gt; fit
+/// let throughZero = Gaussian(y).On(x) |&gt; fit
+/// let slope = line.Coefficients[1]              // 1
+/// let constrained = throughZero.Coefficients[0] // 13/7
+/// </code>
+/// </example>
 public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
@@ -32,7 +50,7 @@ public sealed partial class GaussianFit : RegressionFit
             _restored = new double[ObservationCount];
             for (var i = 0; i < ObservationCount; i++)
             {
-                _restored[i] = Restore(solution.FittedValues[i], offset, i);
+                _restored[i] = Restore(solution.FittedValues[i], spec.Design.RowSpan(i), offset, i);
             }
         }
     }
@@ -123,6 +141,10 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
+    /// <remarks>
+    /// A model with only an intercept predicts from its coefficient, which is rounded. If an offset cancels nearly all of the
+    /// coefficient, the prediction can be mostly rounding error. <see cref="FittedValues"/> does not have this error.
+    /// </remarks>
     /// <inheritdoc/>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
     {
@@ -138,15 +160,27 @@ public sealed partial class GaussianFit : RegressionFit
         {
             var row = rows.RowSpan(i);
             means[i] = row.Contains(double.NaN) ? double.NaN
-                : Restore(model.Predict(model.HasIntercept ? row[1..] : row), offset, i);
+                : Restore(model.Predict(model.HasIntercept ? row[1..] : row), row, offset, i);
         }
 
         return means;
     }
 
-    private static double Restore(double fitted, Offset? offset, int row)
+    private double Restore(double fitted, ReadOnlySpan<double> entries, Offset? offset, int row)
     {
-        var mean = offset is null ? fitted : fitted + offset.Values[row];
+        var mean = fitted;
+        if (offset is not null && State.Slopes is { Predictor: var model })
+        {
+            mean = model.AddOffset(fitted, model.HasIntercept ? entries[1..] : entries, offset.Values[row]);
+        }
+        else if (offset is not null)
+        {
+            // An intercept alone has no weights, but the solver kept what rounding took from it. That matters only if the
+            // offset cancels most of the intercept.
+            mean += offset.Values[row];
+            mean += Math.Abs(fitted) > 2 * Math.Abs(mean) ? Solution.MeanRounding : 0;
+        }
+
         if (!double.IsFinite(mean) && !(offset is not null && double.IsNaN(offset.Values[row])))
         {
             throw new OverflowException($"The fitted mean overflowed at row {row}.");

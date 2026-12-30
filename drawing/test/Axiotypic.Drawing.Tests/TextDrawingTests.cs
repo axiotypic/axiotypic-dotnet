@@ -232,7 +232,7 @@ public class TextDrawingTests
     }
 
     [Fact]
-    public void ThreadsShareTheShapesOfAFont()
+    public async Task ThreadsShareTheShapesOfAFont()
     {
         // The threads start each round together, with a font whose shapes nobody has asked for yet. One round can pass by
         // luck if the threads happen to take turns.
@@ -244,18 +244,22 @@ public class TextDrawingTests
             lines[round] = Line(Letters, LoadNoto(), 10);
         }
 
-        Picture[][] pictures = [new Picture[Rounds], new Picture[Rounds], new Picture[Rounds], new Picture[Rounds]];
-        using var start = new Barrier(pictures.Length);
-        var threads = pictures.Select(own => new Thread(() =>
-        {
-            for (var round = 0; round < Rounds; round++)
+        const int Workers = 4;
+        using var start = new Barrier(Workers);
+        var token = TestContext.Current.CancellationToken;
+        var pictures = await Task.WhenAll(Enumerable.Range(0, Workers).Select(_ => Task.Factory.StartNew(
+            () =>
             {
-                start.SignalAndWait();
-                own[round] = Build(builder => builder.DrawText(lines[round], new(0, 20), Colors.Black));
-            }
-        })).ToList();
-        threads.ForEach(thread => thread.Start());
-        threads.ForEach(thread => thread.Join());
+                var own = new Picture[Rounds];
+                for (var round = 0; round < Rounds; round++)
+                {
+                    // Bound the wait in case another worker fails.
+                    Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(30), token));
+                    own[round] = Build(builder => builder.DrawText(lines[round], new(0, 20), Colors.Black));
+                }
+
+                return own;
+            }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
 
         for (var round = 0; round < Rounds; round++)
         {
@@ -332,6 +336,34 @@ public class TextDrawingTests
     }
 
     [Fact]
+    public void AFallbackGlyphUsesItsOwnScaleBetweenTwoRunsOfTheFirstFont()
+    {
+        var style = new TextStyle(s_noto, 16) { FallbackFaces = [DejaVuSans.Regular] };
+        var line = TextLayout.SingleLine("o−o", style, TestContext.Current.CancellationToken);
+        var root = Parse(Write(Build(builder => builder.DrawText(line, new(5, 30), Colors.Black))));
+
+        // Noto Sans advances 605 of its 1000 units for o. DejaVu Sans advances 1716 of its 2048 units for −.
+        var letter = new Glyph(0, 0, 55, 546, 496, 556);
+        const double MinusX = 5 + (605 * 0.016);
+        AssertBoxes(
+            [letter.At(5, 30, 0.016), s_value[0].At(MinusX, 30, 1.0 / 128), letter.At(MinusX + (1716.0 / 128), 30, 0.016)],
+            SvgReader.Read(root));
+        Assert.Equal(2, Definitions(root).Length);
+    }
+
+    [Fact]
+    public void ASoftHyphenKeepsItsPlaceInTheTitleWithoutPaintingAGlyph()
+    {
+        var line = Line("A\u00adV", s_noto, 20);
+        var root = Parse(Write(Build(builder => builder.DrawText(line, new(5, 30), Colors.Black))));
+
+        // The hidden slot leaves the kerning of AV intact.
+        Glyph[] expected = [new(0, 0, 0, 717, 638, 717), new(599, 0, 0, 714, 600, 714)];
+        AssertBoxes(expected.Select(glyph => glyph.At(5, 30, 0.02)), SvgReader.Read(root));
+        Assert.Equal(["A\u00adV"], Titles(root));
+    }
+
+    [Fact]
     public void AnAccentIsMovedByItsOffset()
     {
         // The second accent of x with a circumflex and an acute goes 229 units up, and 535 to the right of the pen.
@@ -395,6 +427,26 @@ public class TextDrawingTests
 
         Assert.Equal(0, allocated);
         Assert.Empty(builder.Build().Commands);
+    }
+
+    [Fact]
+    public void SpacesBetweenVisibleGlyphsNeedNoStorageForPositions()
+    {
+        const int Spaces = 4096;
+        var line = Line("−" + new string(' ', Spaces) + "−", DejaVuSans.Regular, 16);
+        var builder = new PictureBuilder(s_page);
+        new PictureBuilder(s_page).DrawText(line, default, Colors.Black);
+
+        var before = AllocationCounter.Start();
+        builder.DrawText(line, new(0, 20), Colors.Black);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // One PointD per space alone would take 65,536 bytes. A space advances 651 font units.
+        Assert.InRange(allocated, 1, 15_000);
+        var second = (1716 + (Spaces * 651)) / 128.0;
+        var picture = builder.Build();
+        AssertBoxes([s_value[0].At(0, 20, 1.0 / 128), s_value[0].At(second, 20, 1.0 / 128)], PageMark.Replay(picture));
+        Assert.Equal([line.Text], Titles(Parse(Write(picture))));
     }
 
     [Fact]

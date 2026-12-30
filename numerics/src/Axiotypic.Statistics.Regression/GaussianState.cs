@@ -3,6 +3,7 @@
 
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
@@ -25,8 +26,7 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, Read
     // The same formulas as LeastSquaresResult, which needs the observations.
     public double LogResidualNorm => LogOf(ResidualNorm);
 
-    public double ResidualStandardDeviation => DegreesOfFreedom > 0
-        ? Math.ScaleB(ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), ResidualNorm.Exponent) : double.NaN;
+    public double ResidualStandardDeviation => SavedRegression.GetResidualScale(ResidualNorm, DegreesOfFreedom);
 
     public double ResidualVariance => ResidualStandardDeviation * ResidualStandardDeviation;
 

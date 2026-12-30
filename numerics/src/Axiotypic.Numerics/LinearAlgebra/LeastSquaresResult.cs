@@ -52,6 +52,10 @@ public class LeastSquaresResult
     // Whether the residuals hold what the caller removed from each response by rounding it.
     internal bool IsComplete { get; init; }
 
+    // What rounding took from the coefficient of a model that has only an intercept. SolveMean finds it after it subtracts an
+    // origin, and otherwise it is zero.
+    internal double MeanRounding { get; init; }
+
     // Only a nonzero residual outside the normal range has a separate exponent.
     internal Scaled[]? ExceptionalResiduals { get; init; }
 

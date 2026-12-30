@@ -42,6 +42,29 @@ public static class GeneralizedLinearModel
     /// result before calling <see cref="FitResult{TFit}.GetFitOrThrow"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">A coefficient varies by group or a binomial row has no trials.</exception>
+    /// <example>
+    /// In F#, pass <c>Fit</c> to <c>List.map</c> to fit several specifications. The first model estimates
+    /// one average score. The second lets the average change with x. Their ranks count the independent columns, 1 and 2.
+    /// <code language="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    /// open Axiotypic.Statistics.Regression
+    /// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+    ///
+    /// let x = Series.Create([| 0.; 1.; 2. |], name = "x")
+    /// let y = Series.Create([| 1.; 4.; 4. |], name = "score")
+    /// let models = [ Gaussian(y).On(Intercept); Gaussian(y).On(Intercept + Effect x) ]
+    /// let results = models |&gt; List.map GeneralizedLinearModel.Fit
+    ///
+    /// let describe (result: FitResult&lt;RegressionFit&gt;) =
+    ///     match result.Value with
+    ///     | :? RegressionFit as fit -&gt; $"Model rank {fit.Rank}"
+    ///     | :? MissingData as missing -&gt; $"Missing inputs: {missing.Observations.Count}"
+    ///     | _ -&gt; string result
+    ///
+    /// let reports = List.map describe results
+    /// </code>
+    /// </example>
     public static FitResult<RegressionFit> Fit(RegressionSpec spec) => FitCore(spec, correct: true);
 
     /// <inheritdoc cref="Fit(RegressionSpec)"/>
@@ -148,6 +171,33 @@ public static class GeneralizedLinearModel
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="FormatException">The file is damaged, has an unknown format or version, exceeds a limit, or
     /// holds a fit of another type.</exception>
+    /// <example>
+    /// In F#, a type argument selects the expected fit. Rewind the stream before loading and transform
+    /// the new rows with the loaded schema. The file stores the line but omits the original observations.
+    /// <code language="fsharp">
+    /// open System.IO
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    /// open Axiotypic.Statistics.Regression
+    /// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+    ///
+    /// let x = Series.Create([| 0.; 1.; 2. |], name = "x")
+    /// let y = Series.Create([| 1.; 4.; 4. |], name = "score")
+    /// let spec = Gaussian(y).On(Intercept + Effect x)
+    /// let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+    ///
+    /// let reload (original: GaussianFit) =
+    ///     use stream = new MemoryStream()
+    ///     original.Save stream
+    ///     stream.Position &lt;- 0L
+    ///     GeneralizedLinearModel.Load&lt;GaussianFit&gt; stream
+    ///
+    /// let loaded = reload fit
+    /// let next = DataFrame()
+    /// next.Add(Series.Create([| 1.5 |], name = "x"))
+    /// let prediction = loaded.PredictMean(loaded.Schema.Transform next)[0] // 3.75
+    /// </code>
+    /// </example>
     public static TFit Load<TFit>(Stream source, SavedFileLimits? limits = null) where TFit : RegressionFit =>
         FitFormat.Load<TFit>(source, limits ?? SavedFileLimits.Default);
 

@@ -252,6 +252,7 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `model.Scope(segment)` | Shorthand for `model.Root.Scope(segment)`. |
 | `scope.Scope(segment)` | Return a child over the same graph. The parent remains usable. |
 | `scope.Parameter`, `Coefficients` | Declare parameters or design coefficients with any `RealDistribution`. |
+| `scope.Coefficients(name, inducedPrior)` | Declare coefficients whose prior follows from [priors for probabilities](../bayesian/Priors.md#set-the-prior-through-probabilities). |
 | `scope.CoefficientsByColumn` | Assign a scalar prior to each design column, with an optional default for omitted columns. |
 | `scope.Deterministic` | Record an expression under a qualified name. |
 | `scope.Observe` | Add a likelihood for continuous values, multivariate normal rows, successes, category totals, exact or ranged counts, or regression rows. |

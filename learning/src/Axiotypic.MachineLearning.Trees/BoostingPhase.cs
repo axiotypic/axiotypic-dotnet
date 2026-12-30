@@ -3,7 +3,8 @@
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Identifies the last step reported by a boosted tree fit.</summary>
+/// <summary>Identifies the most recent step reported by a boosted tree fit.</summary>
+/// <remarks>A phase describes progress. The training call itself reports success, cancellation or failure.</remarks>
 public enum BoostingPhase
 {
     /// <summary>The fit has not started.</summary>
@@ -15,6 +16,7 @@ public enum BoostingPhase
     /// <summary>The starting prediction and any initial scores are ready. No tree has completed.</summary>
     InitialPrediction,
 
-    /// <summary>A tree and its prediction updates and any held-out scores are complete.</summary>
+    /// <summary>One more tree has finished updating predictions and any held-out scores.
+    /// The fit may continue or later discard this tree.</summary>
     TreeCompleted,
 }

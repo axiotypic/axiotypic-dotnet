@@ -66,8 +66,12 @@ Exactly one of `Sample` and `Failure` is present. The saved flag `run.Record.Suc
 Success means all chains finished. Check the diagnostics before you use the draws. Cancellation throws without returning
 partial draws.
 
-`SamplingRecord.Load(source).Replay(compiled)` requires the same target. It regenerates random starts so that warm-up
-continues at the same point in the stream. It copies supplied positions without drawing any random numbers for them.
+`SamplingRecord.Load(source)` checks each random start against its stream, including rejected points. Chains try their
+starts in order. Warm-up can begin only after every chain has a valid start. Loading cannot verify the target or its
+evaluations. Check the cost of the settings before replaying a record from someone else.
+
+`record.Replay(compiled)` requires the same target. It regenerates random starts so that warm-up continues at the same
+point in the stream. It copies supplied positions without drawing any random numbers for them.
 Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
 starting positions leaves the assignment unchanged.
 
@@ -146,9 +150,9 @@ value. NUTS keeps the rounding error of each Hamiltonian to handle both cases. I
 enough to hide changes in the log density itself.
 
 If a custom target sets the gradient to zero before it loops over the data, use `gradient.Fill(0)`, not
-`gradient.Clear()`. On .NET 11.0.1, `Clear` can slow every later call to `Math.Exp` or `Math.Log`. A run took five times
-as long in [two of the three builds tested](../numerics/Optimization.md#set-the-gradient-to-zero-with-fill). Models that
-you build with `Model` do not need this.
+`gradient.Clear()`. On .NET 11.0.1, `Clear` can slow every later call to `Math.Exp` or `Math.Log`. A run took about
+five times as long in [two of the three builds tested](../numerics/Optimization.md#set-the-gradient-to-zero-with-fill).
+Models that you build with `Model` do not need this.
 
 - `CreateState` copies the coordinates and evaluates the initial density and gradient once. Inverse masses must be
   finite and positive. Position, momentum and inverse mass have the target's unconstrained dimension.

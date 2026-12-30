@@ -91,6 +91,8 @@ public sealed partial class VariableDraws
         return (logit < 0 ? tail : 1) / (1 + tail);
     }
 
+    internal static double LogOdds(double probability) => Math.Log(probability) - VectorFunctions.LogOnePlus(-probability);
+
     internal VariableDraws(int chains, int draws, ModelParameter block)
         : this(chains, draws, block.Name, block.Length, block.Dimension, block.Schema, false)
     {

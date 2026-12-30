@@ -240,20 +240,29 @@ An objective often sets the gradient to zero, then loops over the rows and adds 
 `Math.Log`, start with `gradient.Fill(0)`, not `gradient.Clear()`. Call the math function directly, not through a
 delegate made from it.
 
+Code analysis rule [CA1855](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1855) suggests
+the reverse, so suppress it there.
+
+```csharp
+#pragma warning disable CA1855 // On .NET 11, Clear slows the calls to Math.Exp that follow.
+gradient.Fill(0);
+#pragma warning restore CA1855
+```
+
 On .NET 11.0.1, `Clear` leaves the processor in a state that slows these functions when the span has 9 to 128 `double`
 values. The [integration benchmarks](benchmarks/Integration-performance.md#integrands-that-call-native-code) explain the
-cause. This table gives the time of one run of the No-U-Turn sampler (NUTS) on a Poisson log density written by hand,
-with 5,000 rows, 20 parameters and 400 transitions.
+cause. This table gives the time in seconds of one run of the No-U-Turn sampler (NUTS) on a Poisson log density written
+by hand, with 5,000 rows, 20 parameters and 400 transitions. The draws are the same in every case.
 
-| Build | `Clear` | `Fill(0)` |
-| --- | ---: | ---: |
-| JIT with default settings | 0.57 s | 0.57 s |
-| JIT without profile-guided optimization | 2.87 s | 0.56 s |
-| Native AOT with `IlcInstructionSet=native` | 2.87 s | 0.56 s |
+| Build | `Fill(0)` | `Clear` | `Clear`, then a delegate made from `Math.Exp` |
+| --- | ---: | ---: | ---: |
+| JIT with default settings | 0.62 | 0.63 | 3.01 |
+| JIT without profile-guided optimization | 0.63 | 3.18 | 3.31 |
+| Native AOT with `IlcInstructionSet=native` | 0.62 | 2.98 | 3.16 |
 
-The default JIT settings do not help a call through a delegate. The figures are from 29 December 2026 on a shared
-virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the mean of two processes, which each gave the median
-of three runs. The repository does not hold the code for them. Other processors and systems can differ.
+The figures are from 29 December 2026 on a shared virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the
+median of five processes, which each gave the median of three runs. Other processors and systems can differ. To repeat
+the comparison, follow [these steps](../notes/performance/aot-jit-comparison/Reproduce.md#compare-ways-to-reset-a-gradient).
 
 ## L-BFGS-B
 

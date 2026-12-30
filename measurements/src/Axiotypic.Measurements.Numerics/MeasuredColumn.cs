@@ -8,9 +8,11 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Measurements.Numerics;
 
 /// <summary>Validates and snapshots stored values before exposing them to Numerics.</summary>
+/// <remarks>Exceptions from a custom domain or indexed source propagate to the caller.</remarks>
 public static class MeasuredColumn
 {
     /// <summary>Binds a complete array without sharing its storage.</summary>
+    /// <exception cref="ArgumentNullException">The definition, array or name is null.</exception>
     /// <exception cref="ArgumentException">The name is blank.</exception>
     /// <exception cref="ProjectionException">A value is outside the domain or is NaN.</exception>
     /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
@@ -22,7 +24,8 @@ public static class MeasuredColumn
         return Bind(definition, values.AsSpan(), name);
     }
 
-    /// <summary>Binds a complete span, preserving the declared categories, including unused levels.</summary>
+    /// <summary>Copies a complete span and keeps the declared categories, including unused levels.</summary>
+    /// <exception cref="ArgumentNullException">The definition or name is null.</exception>
     /// <exception cref="ArgumentException">The name is blank.</exception>
     /// <exception cref="ProjectionException">A value is outside the domain or is NaN.</exception>
     /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
@@ -42,6 +45,7 @@ public static class MeasuredColumn
     }
 
     /// <summary>Projects aligned buffers. Values at false positions are never read.</summary>
+    /// <exception cref="ArgumentNullException">The definition, either array or the name is null.</exception>
     /// <exception cref="ArgumentException">The name is blank or the arrays differ in length.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
@@ -53,7 +57,11 @@ public static class MeasuredColumn
         Project(FromArrays(definition, values, present), name, policy);
 
     /// <summary>Projects an indexed source such as an observation batch, retaining original row indices.</summary>
-    /// <remarks>An optional selection is applied before the missing policy. Apply the same selection to aligned sources.</remarks>
+    /// <remarks>
+    /// Only selected rows are read. With <see cref="MissingPolicy.Omit"/>, the same selection can give different
+    /// output rows in different columns. Use <see cref="MeasuredFrame.CreateCompleteCases"/> to keep rows paired.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The source or name is null.</exception>
     /// <exception cref="ArgumentException">The name is blank, the source has no definition, its count is outside the
     /// array length range, or the selection length differs from the source count.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
@@ -70,9 +78,10 @@ public static class MeasuredColumn
     }
 
     /// <summary>Explicitly converts a numeric decimal column to approximate double values after validation.</summary>
+    /// <exception cref="ArgumentNullException">The definition, either array or the name is null.</exception>
     /// <exception cref="ArgumentException">The name is blank or the arrays differ in length.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
-    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// <exception cref="ProjectionException">A selected value is outside the domain or the policy cannot accept
     /// a missing row.</exception>
     /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
     public static ColumnProjection<double> ProjectDouble(VariableDefinition<decimal> definition, decimal[] values,
@@ -81,10 +90,11 @@ public static class MeasuredColumn
 
     /// <summary>Converts selected decimal measurements to double. Retain the source for exact calculations.</summary>
     /// <remarks>The storage unit is unchanged. Rounding can collapse distinct decimals, so category codes are excluded.</remarks>
+    /// <exception cref="ArgumentNullException">The source or name is null.</exception>
     /// <exception cref="ArgumentException">The name is blank, the source has no definition, its count is outside the
     /// array length range, or the selection length differs from the source count.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
-    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// <exception cref="ProjectionException">A selected value is outside the domain or the policy cannot accept
     /// a missing row.</exception>
     /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
     public static ColumnProjection<double> ProjectDouble(IMeasuredValues<decimal> source, string name,
@@ -206,7 +216,7 @@ public static class MeasuredColumn
         }
 
         if (present is not null) Array.Resize(ref present, retained);
-        var rows = new ProjectionRows(excluded, present, policy, missing);
+        var rows = new ProjectionRows(count, excluded, present, policy, missing);
         return (values.AsMemory(0, retained), rows);
     }
 

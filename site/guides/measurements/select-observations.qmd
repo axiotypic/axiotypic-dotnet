@@ -1,0 +1,75 @@
+---
+title: Select observations
+description: Project recorded or stored values into a series that keeps its definition and source rows.
+---
+
+Project stored values into a series that keeps the variable definition, output precision, validity and source row
+indices. The projections are in the package `Axiotypic.Measurements.Numerics`. Add `Axiotypic.Observations` only when
+you use recorded batches.
+
+{{< include _examples.qmd >}}
+
+## Project a batch
+
+The example leaves out a declined response, computes the mean and finds the case behind the first value. It then
+computes the mean in seconds from the storage unit in the definition.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../measurements/samples/Durations/Durations.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../measurements/samples/Durations/Durations.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../measurements/samples/Durations/Durations.txt >}}
+```
+
+A batch exposes its stored values through `IMeasuredValues<T>`. Each output position maps back to the original
+observation through `SourceIndices`. Keep the batch to recover the original context and missing reasons. Every attempt
+retains its own source index. A gap in a case list creates no new observation. Establish the expected population and
+resolve case, target and attempt identity in the application.
+
+## Project existing arrays
+
+For existing arrays call `MeasuredColumn.Project(definition, values, present, name, policy)`. Both arrays must have
+equal length. A false validity bit means the slot is ignored. If no value is missing, you can
+[bind the column](summarize-columns.qmd#bind-an-existing-survey-column) instead.
+
+## Choose which rows to keep
+
+When you pass a batch or another `IMeasuredValues<T>` source to `Project`, you can also supply one `selection` bit per
+source row. The method skips unselected rows before applying the missing policy. The exclusion report distinguishes
+unselected rows from omitted missing results.
+
+| Policy | Result for a selected missing row |
+| --- | --- |
+| `Reject` | Throws `ProjectionException` with the original `SourceIndex`. |
+| `Omit` | Reports the exclusion and retains the order of all remaining rows. |
+| `Preserve` | Sets the separate `Present` bit to false. Fails if the default placeholder is outside the domain. |
+
+For a string column, the default placeholder is null, so `Preserve` fails at the first selected missing row. Use `Omit`
+to keep only the answers.
+
+## Keep decimals exact
+
+Decimal values stay exact by default. `ProjectDouble` accepts only numeric decimal domains. It leaves the storage
+unit unchanged and always marks the output `Approximate`. Keep the original decimals for exact calculations. Convert
+quantities to the intended reference unit before fitting or applying a transformation.
+
+## Keep F# units of measure
+
+The F# script adds `Axiotypic.Values.FSharp` and `Axiotypic.Statistics.FSharp` at the same version. `UnitBindings.inExact`
+checks the runtime unit and recovers measured seconds before `Measured.meanDecimal` computes a mean. The result is `None`
+when no recorded durations remain after omitting missing responses.

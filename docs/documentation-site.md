@@ -189,7 +189,7 @@ if it finds any.
 | Bibliography | Every site build | An entry with no DOI or URL, a duplicate DOI, or a DOI in source code or Markdown that has no entry |
 | Method coverage | Every site build | An API named in front matter that does not exist |
 | Links inside the site | Every site build | A link or image whose file does not exist. Quarto does not report a missing HTML page |
-| Crossref metadata | Weekly | A DOI whose title, authors or year differ from the entry |
+| Crossref or DataCite metadata | Weekly | A DOI that does not exist, or whose title, authors or year differ from the entry |
 | External links | Weekly | Links that no longer resolve |
 
 The bibliography check can convert the file to JSON with `quarto pandoc`, so it needs no BibTeX parser. Weekly checks

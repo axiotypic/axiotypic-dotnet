@@ -9,7 +9,7 @@ to check the C# and F# output for logistic and Poisson regression.
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `linear_models.R` | `linear_models.json` | A logistic and a Poisson regression from R's `glm`, with Wald, likelihood ratio and score tests, and the F statistics of a [Freedman-Lane permutation test](https://doi.org/10.1080/07350015.1983.10509354) from `lm`. |
-| `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), including adaptive quadrature with likelihoods from R's `integrate`, and [small-sample tests](#small-sample-tests-of-mixed-models) from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
+| `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), including the errors of group effects, adaptive quadrature with likelihoods from R's `integrate` and [standard errors from second derivatives](#standard-errors-of-counts), and [small-sample tests](#small-sample-tests-of-mixed-models) from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
 | `mixed_models.jl` | `mixed_models_julia.json` | The same [small-sample tests](#small-sample-tests-of-mixed-models) from [MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl). |
 | `robust_errors.R` | `robust_errors.json` | Standard errors for unequal variance and for groups, from [sandwich](https://zeileis.codeberg.page/sandwich/), with t, F, normal and chi-squared tests, for a Gaussian fit, one with an offset and no intercept, a logistic and a Poisson fit. |
 | `real_data.R` | `real_data.json` | Six [published datasets](#published-datasets), with logistic and Poisson regressions from `glm`. |
@@ -19,11 +19,40 @@ to check the C# and F# output for logistic and Poisson regression.
 | `gaussian_mixed.R` | `gaussian_mixed.json` | Three [NIST datasets](#gaussian-mixed-models) and fits from `nlme` and `lme4`. |
 | `gaussian_mixed.jl` | `gaussian_mixed_julia.json` | Fits to the same rows from [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/). |
 | `count_mixed.jl` and `count_mixed.R` | `count_mixed.json` | Two [Poisson mixed models](#poisson-mixed-models) from MixedModels.jl and `glmmTMB`. |
+| `weighted_models.py` | `weighted_models.json` | Seven fits with [frequencies and precisions](#weighted-models) that mpmath makes to 50 digits. |
 
 The data in `linear_models.json`, `mixed_models.json` and `robust_errors.json` are synthetic, and each script makes its
 own. `mixed_models.R` also reads two NIST datasets from `gaussian_mixed.json`. The C# tests repeat the same numbers or
 formulas, except that those of `robust_errors.json` read the data from the file. lme4, lmerTest, pbkrtest and sandwich
 use the GPL. The scripts run them, and this directory holds none of their code or data.
+
+## Weighted models
+
+`weighted_models.py` makes its own small datasets and solves the weighted score equations with Newton's method in
+[mpmath](https://mpmath.org/) to 50 digits. [WeightedReferenceTests.cs](../WeightedReferenceTests.cs) reads the data and
+the results. It allows `1e−10 + 1e−8 × |expected|`, set before the first comparison. Run the script from this directory
+with the environment of the Numerics reference values:
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked weighted_models.py
+```
+
+[GlmWorkedCheckTests.cs](../GlmWorkedCheckTests.cs) covers the part of four [worked
+checks](../../../../docs/categorical-models-checks.md) that needs weights or the common fit. Its expected values do not
+come from the solver:
+
+- **C04.** The check gives the four counts. The odds ratio, its standard error and G² follow from formulas in those
+  counts.
+- **C07.** Invented readings, compared with one row per reading and with the centered information.
+- **C14.** The synthetic grid of
+  [TableFitReferenceTests.cs](../../Axiotypic.Statistics.Categorical.Tests/TableFitReferenceTests.cs), whose deviances
+  come from a calculation on the margins.
+- **C33.** The constructed observations 1, 2, 4 and 5, with the weighted mean as the solution.
+
+These tests do not complete a comparison with the book. The [list of open
+comparisons](../../Axiotypic.Statistics.Categorical.Tests/README.md#outstanding-source-comparisons) has C04, C07 and
+C14. C33 is a constructed check, so it needs no source. Its gamma, exponential, probit and cloglog parts need links and
+variance laws that `GlmSpec` does not have yet.
 
 ## C09 synthetic injury table
 
@@ -135,7 +164,8 @@ The check allows for rounding, which differs between processors and between line
 | --- | --- |
 | `linear_models.json` | 5e-13 |
 | `robust_errors.json` | 5e-12 |
-| `mixed_models.json`, except the next row | 5e-10 |
+| `mixed_models.json`, except the next two rows | 5e-10 |
+| `curvatureCovariance` in `mixed_models.json` | 1e-8 |
 | Satterthwaite degrees of freedom in `mixed_models.json` | 5e-7 |
 | Coefficients and standard errors in `real_data.json` | 5e-13 standard errors |
 | Deviance and log likelihood in `real_data.json` | 5e-13 of the value |
@@ -155,6 +185,34 @@ Numerics tests:
 ```shell
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked check_real_data.py
 ```
+
+## Standard errors of counts
+
+Each binomial and Poisson fit in `mixed_models.json` has two covariance matrices of the coefficients.
+
+| Field | Formula |
+| --- | --- |
+| `covariance` | The one of `lme4` with `use.hessian = FALSE`, which takes the group variances as known |
+| `curvatureCovariance` | From the second derivatives of the deviance of `lme4`, for the group factors and the coefficients together |
+
+`lme4` can calculate the second itself, with `use.hessian = TRUE`. It takes differences with one step. The script uses
+`numDeriv`, which combines several steps. Second derivatives lose more digits than the rest of the file, so `--check`
+allows 1e-8. The .NET tests allow 1e-7.
+
+Two more cases have a singular fit. In `binomialCorrelationOne`, the intercept and the slope of a school have a
+correlation of 1. In `poissonNoSlopeVariance`, the slope has no variance. As for the
+[small-sample tests](#small-sample-tests-of-mixed-models), the script holds the factor at its limit of zero, and it takes
+the derivatives for the others.
+
+`glmmTMB` has only the second formula, and MixedModels.jl only the first. So `binary_mixed.json` and `count_mixed.json`
+have a `covariance` for `glmmTMB` alone. The .NET tests allow a difference of 1e-6 in the first and 2e-7 in the second.
+
+## Errors of group effects
+
+`firstGroupErrors` holds the conditional standard deviations that `ranef` gives for the first level of each group.
+`lme4` [takes the estimates as known](https://search.r-project.org/CRAN/refmans/lme4/html/ranef.html), as this library
+does. `glmmTMB` adds the uncertainty of the estimates. In a Poisson fit with 16 groups it gave 0.203 where `lme4` gave
+0.126, so it is no reference for these values.
 
 ## Published datasets
 
@@ -263,6 +321,9 @@ agreement between engines first.
 | R against its file | 1e-8 | 1e-9 |
 | Julia against its file or R | 1e-6 | 1e-9 |
 | .NET against each engine | 1e-5 | 1e-8 |
+
+R also records the [covariance of the coefficients](#standard-errors-of-counts), with a limit of 1e-8 against its file and
+1e-6 for .NET.
 
 For the four factory choices per person, the Laplace approximation **underestimates the log likelihood by 0.096341**
 at the parameters that R fitted.
@@ -425,6 +486,7 @@ comparison. The check on a repeat run uses the same limits as the comparison bet
 | --- | --- | --- | --- |
 | Fixed coefficients and group modes | 2.6e-7 | 1e-6 | 1e-5 |
 | Group variance | 5e-9 | 2e-8 | 2e-7 |
+| [Covariance of the coefficients](#standard-errors-of-counts) | Only `glmmTMB` has it | 2e-8, for a repeat run | 2e-7 |
 | Log likelihood | 1.9e-10 | 1e-9 | 1e-8 |
 
 The largest difference was in the intercept for the particle counts. Near the maximum, the log likelihood changes

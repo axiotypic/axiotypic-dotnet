@@ -4,6 +4,7 @@ description: Fit yes-or-no outcomes and counts that come in groups, with the Lap
 apis:
   - Axiotypic.Statistics.Regression.GeneralizedLinearMixedModel
   - Axiotypic.Statistics.Regression.MixedModelMethod
+  - Axiotypic.Statistics.Regression.MixedCovarianceMethod
   - Axiotypic.Statistics.Regression.MixedFitOptions
   - Axiotypic.Statistics.Regression.MixedModelFit
 ---
@@ -128,11 +129,35 @@ The second and third terms are there because the nodes move with the mode and wi
 
 ### The results
 
-The covariance matrix of $\hat\beta$ is
+The modes of $b$ are $\Lambda \hat u$ for both methods.
 
-$$ (X^\top V^{-1} X)^{-1} , \quad V = W^{-1} + Z \Lambda \Lambda^\top Z^\top , $$ {#eq-cm-covariance}
+The covariance matrix of $\hat\beta$ comes from the second derivatives of $-\log \mathcal{L}$ at the estimates, for
+$\lambda$ and $\beta$ together [@stringer2024, section 3.3; @kristensen2016, equation 5]. Let $J$ be the matrix of these
+derivatives. The covariance matrix is the block of $J^{-1}$ for $\beta$:
 
-with $W$ at the modes. It treats $\lambda$ as known. The modes of $b$ are $\Lambda \hat u$ for both methods.
+$$ \left( J_{\beta\beta} - J_{\beta\lambda} J_{\lambda\lambda}^{-1} J_{\lambda\beta} \right)^{-1} . $$ {#eq-cm-curvature}
+
+The second term makes the covariance larger, because $\lambda$ is an estimate too. The code finds $J$ from differences of
+the exact derivatives above:
+
+1. Turn the columns of $Z$ to the principal axes of each covariance matrix $\Lambda \Lambda^\top$. In these columns,
+   $\Lambda$ is diagonal. If one of its entries is negligible, the groups do not vary along that axis. Hold the entry at
+   zero.
+2. Move one of the other parameters up and down by $10^{-4}$ of a unit. For $\beta$, use directions in which the matrix
+   below is the identity, so that a unit is one standard error. For $\lambda$, a unit is about the size of the entry on
+   the diagonal.
+3. Divide the difference between the two gradients by $2 \times 10^{-4}$. This gives one row of $J$.
+4. Repeat steps 2 and 3 for each parameter. Each second derivative with respect to two parameters now has two values.
+   Use their mean.
+
+The other formula takes $\lambda$ as known. With $W$ at the modes, it is
+
+$$ (X^\top V^{-1} X)^{-1} , \quad V = W^{-1} + Z \Lambda \Lambda^\top Z^\top . $$ {#eq-cm-covariance}
+
+The code uses it if the caller asks for it, or if $J$ gives no usable covariance matrix. That is the case if a gradient
+is not finite, if $J$ is not positive definite, or if the other parameters leave less than $10^{-6}$ of the information
+about one of them. This share must also be at least 100 times the largest difference between two values of the same
+second derivative, both measured with ones on the diagonal of $J$. The fit reports which formula it used.
 
 ## Departures
 
@@ -142,7 +167,7 @@ with $W$ at the modes. It treats $\lambda$ as known. The modes of $b$ are $\Lamb
 | @bates2026 [equation 40] needs any decrease of $g$. | The code needs at least $10^{-4}$ of the decrease that the derivatives predict. | Not recorded in the source code |
 | @stringer2024 [section 3.2] starts at the modes of the last trial point. | The code starts at $u = 0$. | The result for a point then does not depend on the points before it. |
 | @stringer2024 [section 3] allows several deviations in each group. | The code has quadrature for one deviation only. | Not recorded in the source code. The number of points grows as a power of the number of deviations. |
-| @stringer2024 [section 3.3] and @kristensen2016 [equation 5] get standard errors from the second derivatives of the log likelihood for all parameters. | The code uses @eq-cm-covariance. | Not recorded in the source code. See [the effect](#standard-errors). |
+| @stringer2024 [section 3.3] and @kristensen2016 [equation 5] use the second derivatives for all parameters. | The code holds an axis without variance at zero. | The likelihood is the same for both signs of the entry, so the cross derivatives are zero. The entry's own second derivative can be too small to divide by. |
 
 : Differences from the sources {tbl-colwidths="[36,30,34]"}
 
@@ -177,32 +202,46 @@ approximation with 3 to 9 answers.
 
 ### Standard errors
 
-For yes-or-no outcomes, the standard errors are too small if each group has few observations. We simulated 200 people
-again, with an SD of 2. For half of the answers of each person, the log odds was 1 higher. The table is for the estimate
-of this difference, with 25 nodes. It compares the average standard error with the SD of the estimates. The right ratio
-is 1. The last column shows how often the usual interval of 1.96 standard errors held the true value. The right answer
-is 95%.
+A formula that takes $\lambda$ as known gives standard errors that are too small if each group has few yes-or-no
+answers. We simulated 200 people again. For half of the answers of each person, the log odds was 1 higher. The table is
+for the estimate of this difference. It compares the average standard error with the SD of the estimates. The right
+ratio is 1. The column *held* shows how often the usual interval of 1.96 standard errors held the true value. The right
+answer is 95%.
 
-| Answers | Method | Ratio | Held |
-| --: | --- | --: | --: |
-| 2 | Code | 0.86 | 90.8% |
-| 2 | Curvature | 0.99 | 96.0% |
-| 4 | Code | 0.91 | 93.1% |
-| 4 | Curvature | 0.99 | 94.5% |
-| 10 | Code | 0.95 | 95.1% |
-| 10 | Curvature | 0.99 | 96.2% |
+| Answers | SD between people | Method | Known: ratio | Known: held | Code: ratio | Code: held |
+| --: | --: | --- | --: | --: | --: | --: |
+| 2 | 2 | Laplace | 0.91 | 91.5% | 1.06 | 94.7% |
+| 2 | 2 | 25 nodes | 0.86 | 90.8% | 0.99 | 96.0% |
+| 4 | 2 | Laplace | 0.91 | 93.4% | 1.00 | 94.5% |
+| 4 | 2 | 25 nodes | 0.91 | 93.1% | 0.99 | 94.5% |
+| 2 | 1 | Laplace | 0.93 | 92.3% | 1.03 | 94.7% |
+| 2 | 1 | 25 nodes | 0.88 | 92.1% | 0.99 | 95.0% |
+| 10 | 2 | Laplace | 0.95 | 94.9% | 0.99 | 96.1% |
+| 10 | 2 | 25 nodes | 0.95 | 95.1% | 0.99 | 96.2% |
 
-: Standard errors of a coefficient {tbl-colwidths="[24,32,22,22]"}
+: Standard errors of a difference {tbl-colwidths="[11,14,15,15,15,15,15]"}
 
-The method called curvature uses the second derivatives of the log likelihood instead of @eq-cm-covariance. This
-includes the uncertainty of $\lambda$. The manual of lme4 says that it [uses this method by
-default](https://lme4.github.io/lme4/reference/vcov.merMod.html) for these models. Each line comes from 1,000 data sets.
-The standard errors of the ratios are about 0.02, and those of the shares are at most 1 percentage point. We did not see
-this problem for a Poisson distribution. With an SD of 1 and two counts from each of 200 groups, the ratio for a
-difference of 0.5 in the log mean was 1.00.
+*Known* is @eq-cm-covariance and *code* is @eq-cm-curvature. Each line comes from 1,000 data sets. The standard errors of
+the ratios are about 0.02, and those of the shares are at most 1 percentage point. The manual of lme4 says that it also
+[uses the second derivatives by default](https://lme4.github.io/lme4/reference/vcov.merMod.html) for these models.
 
-To test a coefficient, compare the likelihoods of two models, for example with the [parametric
-bootstrap](parametric-bootstrap.qmd). It does not use the standard errors.
+- **The intercept.** In the same data sets, the ratio for the intercept was 0.91 to 0.98 for the known variances, and
+  0.97 to 1.03 for the code.
+- **Counts.** The two formulas differ less for a Poisson distribution. With an SD of 1 and two or four counts from each
+  of 200 groups, the ratios for an intercept, a difference within groups and a difference between groups were 0.95 to
+  1.02 for the known variances, and 0.96 to 1.03 for the code.
+- **Several deviations.** The standard errors are still too small if each group also has its own difference and few
+  answers. With four answers from each person, an SD of 2 for the intercepts and one of 1 for the differences, the ratio
+  was 0.88 and the interval held the true value in 93.0% of the data sets. For the known variances, the figures were 0.66
+  and 83.7%.
+- **A variance of zero.** In that last simulation, 647 of the 1,000 fits had an estimated variance of zero in some
+  direction. The code takes that zero as known, although the true variances were not zero. The interval held the true
+  value in 91.8% of these fits, and in 95.2% of the others. For the known variances, the shares were 84.4% and 82.4%. The
+  standard error also makes a small jump where an estimated variance reaches zero.
+
+An interval treats the estimate as normal, which is an approximation too. To test a coefficient, compare the likelihoods
+of two models, for example with the [parametric bootstrap](parametric-bootstrap.qmd). It does not use the standard
+errors.
 
 ### Other limits
 
@@ -223,9 +262,13 @@ bootstrap](parametric-bootstrap.qmd). It does not use the standard errors.
 
 : Comparisons with other calculations {tbl-colwidths="[42,32,26]"}
 
-The tests also compare the coefficients, variances and modes. They check that one node gives the Laplace approximation,
-and that 60 nodes agree with another method of integration. For the four choices of each person, the Laplace
-approximation of the log likelihood is 0.096 below the exact value.
+The tests also compare the coefficients, variances and modes. They compare the covariance matrices from @eq-cm-curvature
+with second derivatives of the likelihood in lme4 to within $10^{-7}$, and with glmmTMB to within $10^{-6}$. The largest
+entries are between 0.0002 and 0.1. Two of the fits in lme4 have a variance of zero in one direction.
+
+The tests also check that one node gives the Laplace approximation, and that 60 nodes agree with another method of
+integration. For the four choices of each person, the Laplace approximation of the log likelihood is 0.096 below the
+exact value.
 
 Two more comparisons are not among the tests. The first is for 80 random data sets, 20 of them with a single deviation
 in each group. We calculated the approximate log likelihoods at the estimates again in NumPy, from full matrices. The
@@ -240,9 +283,11 @@ See the tests for
 for
 [quadrature](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedQuadratureTests.cs),
 for [yes-or-no
-choices](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/BinaryMixedModelTests.cs)
-and for
-[counts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CountMixedModelTests.cs).
+choices](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/BinaryMixedModelTests.cs),
+for
+[counts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CountMixedModelTests.cs)
+and for [standard
+errors](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedCovarianceTests.cs).
 The notes on the [reference
 values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md)
 name the programs and the data.

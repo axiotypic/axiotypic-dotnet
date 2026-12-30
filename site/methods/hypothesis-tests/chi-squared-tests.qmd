@@ -1,0 +1,132 @@
+---
+title: Chi-squared tests of counts
+description: Test whether counts fit a distribution, or whether the rows and columns of a table are independent.
+apis:
+  - Axiotypic.Statistics.ChiSquaredTest
+  - Axiotypic.Statistics.ChiSquaredTestResult
+---
+
+## Definition
+
+Sort observations into $k$ categories. Let $O_i$ be the number in category $i$, and let $E_i$ be the number to expect
+there if a hypothesis is true. Pearson's statistic adds up how far the counts are from the expected ones
+[@pearson1900, equation xv]:
+
+$$ X^2 = \sum_{i=1}^{k} \frac{(O_i - E_i)^2}{E_i} . $$ {#eq-chi-statistic}
+
+It is zero if every count equals its expected value, and grows with each difference. If the hypothesis is true and the
+expected counts are not too small, then $X^2$ has approximately a *chi-squared distribution*. This is the distribution of
+a sum of squares of $\nu$ independent standard normal values. The number $\nu$ is called the *degrees of freedom*.
+
+The *p-value* is the probability that a value from this distribution is at least $X^2$. A small p-value means that the
+counts would be unusual under the hypothesis.
+
+### Goodness of fit
+
+This test asks whether the observations come from a given distribution. The caller supplies each $E_i$, or lets the code
+use $E_i = n / k$ for categories that are equally likely, where $n$ is the total count. If $m$ parameters of the
+distribution were estimated from the same counts, then
+
+$$ \nu = k - 1 - m . $$ {#eq-chi-fit}
+
+The 1 is there because the expected counts must add up to $n$. @fisher1922 [pages 93--94] explains why each estimate also
+takes away a degree of freedom.
+
+### Independence
+
+This test asks whether two properties of an observation are related. Count the observations in a table, with one property
+in the $r$ rows and the other in the $c$ columns. Let $R_i$ be the total of row $i$, $C_j$ the total of column $j$, and
+$n$ the total of the table. If the properties are independent, the expected count of a cell is
+
+$$ E_{ij} = \frac{R_i C_j}{n} , \qquad \nu = (r - 1)(c - 1) . $$ {#eq-chi-independence}
+
+The sum in @eq-chi-statistic then goes over all the cells. @fisher1922 [page 88] gives these degrees of freedom. A table
+of two rows and two columns has one [@fisher1922, page 90, example 1].
+
+### Correction for continuity
+
+Counts are whole numbers, so $X^2$ can only jump from one value to the next. The chi-squared distribution is smooth. In
+a small table with one degree of freedom, the p-value is usually too small as a result. Yates reduces the error by moving
+each count half a unit closer to its expected value [@yates1934, page 222]:
+
+$$ X_c^2 = \sum_{i,j} \frac{\max( 0, \lvert O_{ij} - E_{ij} \rvert - \tfrac12 )^2}{E_{ij}} . $$ {#eq-chi-yates}
+
+For example, take 8 successes in 10 trials where 5 are expected. The probability of at least 8 is 0.0547. The
+approximation gives 0.0290 without the correction and 0.0569 with it [@yates1934, table I].
+
+## Algorithm
+
+`GoodnessOfFit` uses @eq-chi-statistic with @eq-chi-fit. `Independence` uses @eq-chi-statistic with
+@eq-chi-independence. For a table of two rows and two columns, it uses @eq-chi-yates unless the caller turns the
+correction off.
+
+@pearson1900 introduced the statistic and its distribution. The code takes the degrees of freedom from @fisher1922, and
+the correction from @yates1934.
+
+**Equal categories.** If all the expected counts are equal, @eq-chi-statistic becomes
+
+$$ X^2 = \frac{k \sum_i O_i^2 - n^2}{n} . $$ {#eq-chi-equal}
+
+For whole counts, the code calculates the top of this fraction in exact integers. It rounds only in the division.
+
+**Tables.** The distance of a count from its expected value is $(O_{ij} n - R_i C_j) / n$. The two products can be large
+and nearly equal, so the code keeps what the rounding of the products leaves out. If the totals are too large for a
+`double` to hold exactly, it calculates in integers of any size.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @pearson1900 [section 5] argues that estimates from the same sample change little, and takes no degrees of freedom away for them. The code follows @fisher1922. | Not recorded in the source code. Fisher shows that each estimate takes away a degree of freedom. |
+| If a category has an expected count of zero and an observed count of zero, the statistic is NaN. @pearson1900 [section 6, illustration I] counts such a category as zero, and includes it in $k$. | Not recorded in the source code. The term is zero over zero. A category that cannot occur tells nothing about the fit, so leave it out. |
+| The correction in @eq-chi-yates never moves a count past its expected value. @yates1934 [page 222] does not discuss deviations below a half. | Not recorded in the source code. Without this limit, the correction could make the statistic larger. R 4.6.2 and SciPy 1.18.1 use the same limit. |
+| The code corrects every table of two rows and two columns. @yates1934 [page 230] says that the correction is not needed if the smallest expected count is at least 500. | Not recorded in the source code. For such counts the correction changes little. |
+| @yates1934 [page 230] also has tables of exact limits for small counts, and an exact test. The code has neither. | Not recorded in the source code. |
+| The totals of the observed and the expected counts can differ by $1.5 \times 10^{-8}$, relative. | SciPy allows the same difference. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The p-value is approximate.** Yates says that the usual rule is to trust it if no expected count is below five
+  [@yates1934, page 217]. The NIST handbook, [section
+  1.3.5.15](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm), has the same rule. `SmallestExpectedCount`
+  is there for this check. If it is too small, consider joining categories.
+- **The test needs counts.** Percentages and means give a wrong statistic. Each observation must be independent, and
+  counted once.
+- **Estimated parameters must come from the counts.** The NIST handbook says that the test assumes estimates of maximum
+  likelihood from the counts in the categories, and not from the single observations. @fisher1922 [page 94] says that
+  the degrees of freedom still give a close approximation if the estimates come from a finer grouping.
+- **Larger tables get no correction.** @yates1934 [page 233] says that the jumps matter less with more degrees of freedom.
+- **A row or column of zeros gives NaN.** Its expected counts are all zero. Leave it out.
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Seven goodness-of-fit tests, one of them of counts from Mendel's peas | SciPy 1.18.1 | $10^{-12}$, relative above 1, and $10^{-11}$ relative in a p-value |
+| Eight tables, with and without the correction | SciPy 1.18.1 | The same, but $10^{-8}$ for a table with large counts and $10^{-7}$ in its p-value, because SciPy rounds the expected counts |
+| Random counts in 5 or 30 equal categories, and in tables of 2 × 2 and 3 × 4 cells | Exact fractions | $64 \times 2^{-53}$, or about $7 \times 10^{-15}$. It is relative, or absolute for a corrected statistic below 1 |
+| Counts too large for a `double`, and fractional counts | Calculations by hand | $5 \times 10^{-15}$, relative |
+
+: Comparisons with other calculations {tbl-colwidths="[45,25,30]"}
+
+We also ran three published examples. They are not part of the tests.
+
+- **Goodness of fit.** @pearson1900 [section 6, illustration I] tests 26,306 throws of twelve dice. He prints 43.87241.
+  The code gives 43.87550 for the twelve categories that can be tested. Two of the terms in his table are slightly wrong.
+  For example, it has 0.07346 for 1/13. He gives $P = 0.000016$ for 13 categories. The chi-squared distribution of the
+  library gives the same for 12 degrees of freedom.
+- **Tables of two rows and two columns.** For the rows (4, 16) and (1, 21), @yates1934 [page 231] prints 2.386, and 1.140
+  with the correction. The code gives 2.3858 and 1.1398. For the rows (4, 16) and (4, 68), @yates1934 [page 232] prints
+  4.113 and 2.495. The code gives 4.1132 and 2.4951.
+
+@pearson1900 [section 6, illustration II] prints 17.7757 for the same throws and other expected counts. The code gives
+17.0182. His table has mistakes that explain the difference. It has 0.6667 for 1/15, for example.
+
+See the tests against [SciPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/HypothesisTestReferenceTests.cs),
+[exact fractions](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/HypothesisTestExactTests.cs)
+and [calculations by
+hand](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/ChiSquaredCountTests.cs).
+
+## References {.unnumbered}

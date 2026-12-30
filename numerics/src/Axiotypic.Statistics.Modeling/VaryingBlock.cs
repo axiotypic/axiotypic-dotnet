@@ -5,7 +5,12 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>A local design and group membership. Identity is specific to a bound specification.</summary>
+/// <summary>Design columns whose coefficients vary by group, together with the group for each observation.</summary>
+/// <remarks>
+/// Each population design column has one coefficient shared by all observations. A varying block adds
+/// a group-specific deviation for each of its columns. For a random intercept the local design
+/// has one column of ones. The group code selects which deviation to add.
+/// </remarks>
 public sealed class VaryingBlock
 {
     internal VaryingBlock(GroupIndex groups, DesignMatrix design, Covariance covariance)

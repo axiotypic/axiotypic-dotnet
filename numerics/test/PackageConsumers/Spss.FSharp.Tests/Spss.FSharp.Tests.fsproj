@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <EmbeddedResource Include="../../../samples/SpssSurvey/survey.sav" LogicalName="survey.sav" />
+    <EmbeddedResource Include="../../Axiotypic.DataFrames.Spss.Tests/Fixtures/codes.sav" LogicalName="codes.sav" />
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Axiotypic.DataFrames.Spss" />
+  </ItemGroup>
+</Project>

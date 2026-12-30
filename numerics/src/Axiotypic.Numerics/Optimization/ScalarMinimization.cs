@@ -19,6 +19,10 @@ public static class ScalarMinimization
     /// <c>AbsoluteTolerance + RelativeTolerance * abs(X)</c> or contains no other representable interior
     /// point. Function roundoff can limit the accuracy of the minimum's location even when the final
     /// interval is small. Exceptions from the function propagate.
+    /// <para>
+    /// The search follows the procedure <c>localmin</c> in
+    /// <see href="https://maths-people.anu.edu.au/~brent/pub/pub011.html">Brent (1973), chapter 5</see>.
+    /// </para>
     /// </remarks>
     /// <returns>
     /// The best sampled point on convergence or budget exhaustion. If a call returns a non-finite value,

@@ -15,7 +15,7 @@ public static class IsoLanguageCodes
     /// Gets the set of officially assigned ISO 639-1 alpha-2 language codes as <see cref="AsciiChar2"/> values.
     /// </summary>
     public static readonly FrozenSet<AsciiChar2> OfficiallyAssignedAlpha2Ascii
-        = LetterCodeIndex.ParseAlpha2(Iso639.OfficiallyAssignedAlpha2).ToFrozenSet(AsciiChar2Comparer.IgnoreCase);
+        = LetterCodeIndex.Parse<AsciiChar2>(Iso639.OfficiallyAssignedAlpha2).ToFrozenSet(AsciiChar2Comparer.IgnoreCase);
 
     /// <summary>
     /// Gets the set of officially assigned ISO 639-1 alpha-2 language codes as <see cref="LanguageCode2"/> values.

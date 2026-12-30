@@ -10,8 +10,12 @@ packages target .NET 11 and, like every Axiotypic package, share [one version](.
 | Analyze an existing survey column or array | [Axiotypic.Measurements.Numerics](src/Axiotypic.Measurements.Numerics/README.md) |
 | Project recorded observations into series and frames | `Axiotypic.Observations` and `Axiotypic.Measurements.Numerics` |
 
-Both recording and analysis bring in the definitions package. Recording works without DataFrames.
-Analyzing existing columns works without the recording package. The same .NET APIs serve C# and F#.
+Recording and analysis both bring in the definitions package. Recording works without DataFrames. Analyzing existing
+columns works without the recording package. The same .NET APIs serve C# and F#.
+
+Before combining observations, check the case and attempt keys in the original batches.
+[`CreateCompleteCases`](samples/CompleteCases/README.md) matches rows by source position. Keep the original batches
+to recover context and missing reasons from the source indices.
 
 ## Install
 
@@ -41,6 +45,18 @@ Before each release, the [package checks](eng/README.md) compare the public APIs
 release and read its version 1 exchange fixtures. Existing catalogs, batches and datasets need no migration. Package
 versions and variable revisions are independent. Keep the same definition ID when upgrading the library alone.
 
-The [catalog](test/Fixtures/catalogue-v1.json) and [dataset](test/Fixtures/observations-v1.json)
-show the exchange format. For an end-to-end example, see the [F# consumer](test/PackageConsumers/Analysis.FSharp.Tests/Program.fs)
+## Guides
+
+The documentation site has guides with examples in C# and F#. The examples are programs in [samples](samples).
+
+| Guide | Example |
+| --- | --- |
+| [Define variables](https://axiotypic.github.io/axiotypic-dotnet/guides/measurements/define-variables.html) | [Survey](samples/Survey/README.md) |
+| [Record observations](https://axiotypic.github.io/axiotypic-dotnet/guides/measurements/record-observations.html) | [Recording](samples/Recording/README.md) |
+| [Select observations](https://axiotypic.github.io/axiotypic-dotnet/guides/measurements/select-observations.html) | [Durations](samples/Durations/README.md) |
+| [Summarize a column](https://axiotypic.github.io/axiotypic-dotnet/guides/measurements/summarize-columns.html) | [Summaries](samples/Summaries/README.md) |
+| [Combine variables](https://axiotypic.github.io/axiotypic-dotnet/guides/measurements/combine-variables.html) | [CompleteCases](samples/CompleteCases/README.md) |
+| [Exchange definitions and observations](https://axiotypic.github.io/axiotypic-dotnet/guides/measurements/exchange-data.html) | [Exchange](samples/Exchange/README.md) |
+
+For a program that uses the packages, see the [F# consumer](test/PackageConsumers/Analysis.FSharp.Tests/Program.fs)
 that records seconds, stores minutes and computes the mean of the observed durations in seconds.

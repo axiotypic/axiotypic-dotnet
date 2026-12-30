@@ -1,0 +1,16 @@
+figure
+panel panel-1
+  x: linear from -0.15 to 3.15
+  y: linear from 0 to 2.1, ticks at whole numbers
+  layer layer-1: rectangles
+    source: groups
+    rows 0 to 2
+    lower (Int32): 0, 1, 2
+    upper (Int32): 1, 2, 3
+    baseline (Int32): 0, 0, 0
+    count (Int32): 1, 2, 1
+    table
+      lower (Int32): 0, 1, 2
+      upper (Int32): 1, 2, 3
+      count (Int32): 1, 2, 1
+      density (exact): 0.25, 0.5, 0.25

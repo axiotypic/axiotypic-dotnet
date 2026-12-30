@@ -80,4 +80,10 @@ public enum ModelCode
 
     /// <summary>An additional predictor has sources outside the checked specification.</summary>
     UnverifiedInput,
+
+    /// <summary>An input is likely to make the treatment coefficient less precise in a linear model.</summary>
+    PrecisionCost,
+
+    /// <summary>An observed variable outside the model is likely to make the treatment coefficient more precise if added.</summary>
+    PrecisionGain,
 }

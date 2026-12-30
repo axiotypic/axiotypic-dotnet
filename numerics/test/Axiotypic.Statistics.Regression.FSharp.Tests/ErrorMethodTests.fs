@@ -6,6 +6,8 @@ module Axiotypic.Statistics.Regression.FSharp.Tests.ErrorMethodTests
 
 open System
 open Axiotypic.Content
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.Regression
@@ -59,3 +61,49 @@ let ``A fit and its other errors print as tables`` () =
 
     let slope: string = (table.Rows[1]).[1].Runs[0].Text
     Assert.Equal(line.Coefficients[1], Double.Parse(slope, Globalization.CultureInfo.InvariantCulture))
+
+[<Fact>]
+let ``Nearby periods need one row for each month`` () =
+    let dates = Array.init 10 (fun month -> DateTime(2024, 1, 1).AddMonths month)
+    let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+    let drift = line.WithErrors(ErrorMethod.NearbyPeriods months).GetCoefficientTest 1
+    Assert.Equal("Equal-weighted cosine", drift.Method)
+    Assert.Equal(Nullable 1, drift.DegreesOfFreedom)
+
+    dates[3] <- dates[4]
+
+    Assert.Throws<ArgumentException>(fun () ->
+        PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly) |> ignore)
+    |> ignore
+
+[<Fact>]
+let ``Blocks of months give intervals for a coefficient and for a mean`` () =
+    let dates = Array.init 10 (fun month -> DateTime(2024, 1, 1).AddMonths month)
+    let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+
+    let blocks =
+        BlockBootstrap.ConfidenceIntervals(
+            line,
+            months,
+            blockLength = 3,
+            replicates = 99,
+            seed = 236UL,
+            cancellationToken = TestContext.Current.CancellationToken
+        )
+
+    Assert.Equal(Nullable 3, blocks.Intervals[1].BlockLength)
+    Assert.Equal(line.Coefficients[1], blocks.Intervals[1].Estimate)
+
+    let monthly = Array.init 10 float
+
+    let interval =
+        Bootstrap.BlockConfidenceInterval(
+            ReadOnlySpan monthly,
+            (fun values -> Stats.Mean<float> values),
+            months,
+            3,
+            99,
+            Philox 236UL
+        )
+
+    Assert.Equal(4.5, interval.Estimate)

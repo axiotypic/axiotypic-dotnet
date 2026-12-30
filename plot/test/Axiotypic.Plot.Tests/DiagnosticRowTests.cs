@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Statistics;
 
 namespace Axiotypic.Plot.Tests;
@@ -10,6 +11,29 @@ public class DiagnosticRowTests
 {
     // Next to this, small numbers all round to one end of the axis.
     private const double Huge = 1e30;
+
+    [Fact]
+    public void AGridPositionIsNotASourceRowDuringPreparation()
+    {
+        var curve = Plots.Function(x => -x, new(0, 1), 2).WithX(Axis.Log10()).WithY(Axis.SquareRoot());
+        Assert.False(Figure.Single(curve).TryPrepare(out _, out var problems));
+        Assert.Equal(["x", "y"], problems.Select(problem => problem.Channel));
+        Assert.All(problems, problem =>
+        {
+            Assert.Equal(PlotDiagnosticCode.InvalidData, problem.Code);
+            Assert.Null(problem.Row);
+        });
+    }
+
+    [Fact]
+    public void AnUnusedCategoryHasNoSourceRowForItsZeroCount()
+    {
+        var sample = new Series<int>([10]).WithCategories(CategorySet.CreateOrdered(10, 20));
+        var counts = Plots.Counts(sample).WithY(Axis.Log10());
+        Assert.False(Figure.Single(counts).TryPrepare(out _, out var problems));
+        Assert.NotEmpty(problems);
+        Assert.All(problems, problem => Assert.Null(problem.Row));
+    }
 
     [Fact]
     public void AnEcdfNamesTheFirstRowWithTheValue()

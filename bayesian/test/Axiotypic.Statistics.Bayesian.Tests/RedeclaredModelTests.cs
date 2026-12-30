@@ -478,6 +478,30 @@ public class RedeclaredModelTests
     }
 
     [Fact]
+    public void ReorderedResponsesStillMatchByNameAfterAnOmission()
+    {
+        var original = new Model();
+        var rate = original.Parameter("rate", new Gamma(2, 1));
+        original.Observe("first", new Normal(rate, 1), [0.0]);
+        original.Observe("omitted", new Normal(rate, 1), [1.0]);
+        original.Observe("last", new Poisson(rate), Response.Poisson([2]));
+        var loaded = Reload(Fit(original));
+
+        var model = new Model();
+        rate = model.Parameter("rate", new Gamma(2, 1));
+        model.Observe("last", new Poisson(rate), Response.Poisson([2]));
+        model.Observe("first", new Normal(rate, 1), [0.0]);
+        Assert.Equal(loaded["rate"].Draws(), model.PredictExpectedResponse(loaded, Token)["last"].Draws());
+
+        var changed = new Model();
+        rate = changed.Parameter("rate", new Gamma(2, 1));
+        changed.Observe("last", new Normal(rate, 1), [2.0]);
+        changed.Observe("first", new Normal(rate, 1), [0.0]);
+        AssertMismatch("The response 'last' has the distribution 'Normal' in the model and the distribution 'Poisson' in the file.",
+            () => changed.PredictExpectedResponse(loaded, Token));
+    }
+
+    [Fact]
     public void AModelWithAnotherOffsetFails()
     {
         var offsets = new (string Text, Offset? Value)[]
@@ -543,6 +567,39 @@ public class RedeclaredModelTests
 
         static void ByRow(Model model, Expr share) =>
             model.ObserveLogLikelihoods("y", Functions.Log(share), LikelihoodKind.Probability, [1], [1]);
+    }
+
+    // The caller chooses the name, and the file holds nothing else about the distribution.
+    [Fact]
+    public void ARenamedCustomDistributionFails()
+    {
+        foreach (var declare in (Func<string, Model>[])[Waits, Visits])
+        {
+            var fit = Fit(declare("first"));
+            var loaded = Reload(fit);
+            var expected = declare("first").PredictExpectedResponse(loaded, Token)["y"].Draws();
+            Assert.Equal(fit["rate"].Draws(), expected);
+            AssertMismatch("The response 'y' has the distribution 'second' in the model and the distribution 'first' in the file.",
+                () => declare("second").PredictExpectedResponse(loaded, Token));
+        }
+
+        static Model Waits(string name)
+        {
+            var model = new Model();
+            var rate = model.Parameter("rate", new Gamma(2, 1));
+            model.Observe("y", new CustomDistribution(name, DistributionSupport.Positive, [rate],
+                (wait, p) => -Functions.Log(p[0]) - wait / p[0], mean: rate), [0.4]);
+            return model;
+        }
+
+        static Model Visits(string name)
+        {
+            var model = new Model();
+            var rate = model.Parameter("rate", new Gamma(2, 1));
+            model.Observe("y", new CustomCountDistribution(name, [rate],
+                (counts, p) => new Poisson(p[0]).LogProbabilities(counts), mean: rate), Response.Poisson([3]));
+            return model;
+        }
     }
 
     // The fitted model gives the expected values from the draws in memory, where no check applies.

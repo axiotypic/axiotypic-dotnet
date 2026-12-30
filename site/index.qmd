@@ -5,7 +5,7 @@ methods in them, and names the source of each one.
 
 This is a prototype. It covers part of the optimization and linear algebra methods in `Axiotypic.Numerics`, some of the
 regression methods in `Axiotypic.Statistics.Regression`, and the sampler and the comparison of models in
-`Axiotypic.Statistics.Bayesian`.
+`Axiotypic.Statistics.Bayesian`. It also covers three hypothesis tests in `Axiotypic.Statistics`.
 
 | Library | Contents | Package |
 | --- | --- | --- |
@@ -19,6 +19,10 @@ regression methods in `Axiotypic.Statistics.Regression`, and the sampler and the
 
 The [API reference](api/index.html) describes every public type in these libraries. To install a package, follow
 [use the feed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#use-the-feed).
+
+The guides show how to do a task in C# and F#. The first ones [define variables](guides/measurements/define-variables.qmd)
+and record, analyze and exchange observations with the Measurements family. The API reference does not cover that family
+yet.
 
 For a worked example, see how a regression relates [bicycle trip times](examples/trip-times.qmd) to distance in C# and F#.
 

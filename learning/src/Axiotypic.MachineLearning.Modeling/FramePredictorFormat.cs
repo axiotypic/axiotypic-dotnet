@@ -7,20 +7,32 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>One preparation step per schema input, then a ridge step over the encoded columns.</summary>
-internal static class FrameRidgeFormat
+/// <summary>One preparation step per schema input, then a ridge or logistic model on the encoded columns.</summary>
+internal static class FramePredictorFormat
 {
     private const string Numeric = "imputeMean";
     private const string Treatment = "trimTreatment";
     private const int BranchVersion = 1;
     private const int PipelineVersion = 2;
-    private static readonly SavedFormat s_format = new("axiotypic.frame-ridge", 1,
+    private static readonly SavedFormat s_ridge = new("axiotypic.frame-ridge", 1,
         SavedElementType.Float64, SavedElementType.Int64, SavedElementType.Int32, SavedElementType.UInt8);
+    private static readonly SavedFormat s_logistic = new("axiotypic.frame-logistic", 1, SavedElementType.Float64);
 
-    public static void Save(Stream destination, FittedFrameRidge fitted, SavedFileLimits limits)
+    public static void Save(Stream destination, FittedFrameRidge fitted, SavedFileLimits limits) =>
+        Save(destination, limits, s_ridge, fitted.Encoder, fitted.TrainingData, null, writer =>
+        {
+            writer.Json.WriteString("kind", PipelineFormat.RidgeKind);
+            RidgeFormat.Write(writer, fitted.Model);
+        });
+
+    public static void Save(Stream destination, FittedFrameLogistic fitted, SavedFileLimits limits) =>
+        Save(destination, limits, s_logistic, fitted.Encoder, fitted.TrainingData, fitted.LabelRule,
+            writer => BinaryClassifierFormat.Write(writer, fitted.Model));
+
+    private static void Save(Stream destination, SavedFileLimits limits, SavedFormat format, FittedFeaturePlan encoder,
+        SavedTrainingData trainingData, LabelRule? rule, Action<StepWriter> writeModel)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        var encoder = fitted.Encoder;
         var schema = new ModelSchema(encoder.Schema);
         SchemaFormat.Check(schema, limits);
         if (HasRepeatedNames(encoder.Schema))
@@ -35,16 +47,16 @@ internal static class FrameRidgeFormat
             steps[i] = writer => WriteFeature(writer, feature, prefix);
         }
 
-        steps[^1] = writer =>
-        {
-            writer.Json.WriteString("kind", PipelineFormat.RidgeKind);
-            RidgeFormat.Write(writer, fitted.Model);
-        };
-        PipelineFormat.WriteFile(destination, s_format, fitted.TrainingData, limits, fitted.Model.FeatureCount, json =>
+        steps[^1] = writeModel;
+        PipelineFormat.WriteFile(destination, format, trainingData, limits, encoder.Schema.ColumnCount, json =>
         {
             json.WriteNumber("pipelineVersion", PipelineVersion);
             json.WritePropertyName("schema");
             SchemaFormat.Write(json, schema);
+            if (rule is not null)
+            {
+                BinaryClassifierFormat.Write(json, rule);
+            }
         }, steps);
     }
 
@@ -75,11 +87,32 @@ internal static class FrameRidgeFormat
         }
     }
 
-    public static FittedFrameRidge Load(Stream source, SavedFileLimits limits)
+    public static FittedFrameRidge LoadRidge(Stream source, SavedFileLimits limits)
     {
-        var file = SavedFile.Read(source, s_format, limits);
+        var file = SavedFile.Read(source, s_ridge, limits);
+        var (encoder, step) = ReadEncoder(file, limits, PipelineFormat.RidgeKind);
+        var model = RidgeFormat.Read(file, step, encoder.Schema.ColumnCount, PipelineVersion);
+        PipelineFormat.CheckTrainingData(file, PipelineFormat.TrainingDataOf(model));
+        return new FittedFrameRidge(encoder, model);
+    }
+
+    public static FittedFrameLogistic LoadLogistic(Stream source, SavedFileLimits limits)
+    {
+        var file = SavedFile.Read(source, s_logistic, limits);
+        PipelineFormat.CheckTrainingData(file, SavedTrainingData.None);
+        var (encoder, step) = ReadEncoder(file, limits, BinaryClassifierFormat.LogisticKind);
+        var rule = BinaryClassifierFormat.ReadLabelRule(file.Content.Required("labelRule"));
+        var model = BinaryClassifierFormat.ReadLogistic(file, step, encoder.Schema.ColumnCount, rule);
+        return new FittedFrameLogistic(encoder, model);
+    }
+
+    private static (FittedFeaturePlan Encoder, SavedField Model) ReadEncoder(SavedFile file, SavedFileLimits limits,
+        string modelKind)
+    {
         CheckVersion(file.Content.Required("pipelineVersion"), PipelineVersion);
-        var (width, steps) = PipelineFormat.ReadStart(file.Content, "pipelineVersion", "schema");
+        var (width, steps) = modelKind == BinaryClassifierFormat.LogisticKind
+            ? PipelineFormat.ReadStart(file.Content, "pipelineVersion", "schema", "labelRule")
+            : PipelineFormat.ReadStart(file.Content, "pipelineVersion", "schema");
         if (width > limits.MaxColumns)
         {
             throw SavedFileError.Load(SavedFileError.LimitExceeded, "The predictor has too many columns.");
@@ -130,11 +163,9 @@ internal static class FrameRidgeFormat
         }
 
         items.MoveNext();
-        var ridge = steps.At(items.Current, features.Length);
-        RequireKind(ridge, PipelineFormat.RidgeKind);
-        var model = RidgeFormat.Read(file, ridge, width, PipelineVersion);
-        PipelineFormat.CheckTrainingData(file, PipelineFormat.TrainingDataOf(model));
-        return new FittedFrameRidge(new FittedFeaturePlan(design, features), model);
+        var model = steps.At(items.Current, features.Length);
+        RequireKind(model, modelKind);
+        return (new FittedFeaturePlan(design, features), model);
     }
 
     private static FittedFeature ReadFeature(SavedFile file, SavedField step, DesignInput input)

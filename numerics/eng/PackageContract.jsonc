@@ -1,15 +1,17 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.25.0",
+  "baseline": "v0.26.0",
 
   // Each package uses only those before it, so Numerics does not bring in the frames, and the frames do not bring in
   // Statistics. The libraries in development have no contract yet.
   "releaseOrder": [
     "Axiotypic.Numerics",
     "Axiotypic.DataFrames",
+    "Axiotypic.DataFrames.Arrow",
     "Axiotypic.DataFrames.FSharp",
     "Axiotypic.DataFrames.Import",
     "Axiotypic.DataFrames.Csv",
+    "Axiotypic.DataFrames.Spss",
     "Axiotypic.Statistics",
     "Axiotypic.Statistics.FSharp",
     "Axiotypic.Statistics.GaussianProcesses",
@@ -22,9 +24,11 @@
   "packages": {
     "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames": ["Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Core", "Axiotypic.Numerics", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames.Arrow": ["Apache.Arrow", "Apache.Arrow.Scalars", "Axiotypic.DataFrames", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.FSharp": ["Axiotypic.DataFrames", "FSharp.Core", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.Import": ["Axiotypic.DataFrames", "Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.Csv": ["Axiotypic.DataFrames.Import", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames.Spss": ["Axiotypic.DataFrames.Import", "System.Numerics.Tensors"],
     "Axiotypic.Statistics": [
       "Axiotypic.Collections",
       "Axiotypic.Content",
@@ -66,6 +70,7 @@
   "commonGraph": ["Axiotypic.Numerics", "Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
   "consumers": {
     "DataFrames.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
+    "Arrow.Tests": ["Apache.Arrow", "Apache.Arrow.Scalars", "Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Arrow"],
     "GroupSummaries.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
     "GroupSummaries.FSharp.Tests": [
       "Axiotypic.Content",
@@ -88,6 +93,14 @@
       "Axiotypic.DataFrames",
       "Axiotypic.DataFrames.Csv",
       "Axiotypic.DataFrames.Import",
+      "FSharp.Core"
+    ],
+    "Spss.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Import", "Axiotypic.DataFrames.Spss"],
+    "Spss.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.Import",
+      "Axiotypic.DataFrames.Spss",
       "FSharp.Core"
     ],
     "GaussianProcesses.Tests": ["Axiotypic.Statistics.GaussianProcesses"],
@@ -120,8 +133,20 @@
   },
 
   // The date and na_date tags must survive source-generated JSON without reflection.
-  // The importers bind each column type at compile time. These must give the same results trimmed and with Native AOT.
-  "trimmedConsumers": ["DataFrames.Tests", "Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
+  // The importers bind each column type at compile time, and a small service can load a saved predictor.
+  // These must give the same results trimmed and with Native AOT.
+  "trimmedConsumers": [
+    "DataFrames.Tests",
+    "Arrow.Tests",
+    "Import.Tests",
+    "Import.FSharp.Tests",
+    "Csv.Tests",
+    "Csv.FSharp.Tests",
+    "Spss.Tests",
+    "Spss.FSharp.Tests",
+    "Modeling.Tests",
+    "Modeling.FSharp.Tests"
+  ],
 
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
@@ -132,6 +157,8 @@
     "Import.FSharp.Tests",
     "Csv.Tests",
     "Csv.FSharp.Tests",
+    "Spss.Tests",
+    "Spss.FSharp.Tests",
     "GaussianProcesses.Tests",
     "GaussianProcesses.FSharp.Tests",
     "Modeling.Tests",

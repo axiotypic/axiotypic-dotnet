@@ -6,6 +6,11 @@ using System.Collections.Immutable;
 namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>One member of a hierarchical model, identified by positions in its table.</summary>
+/// <remarks>
+/// Each axis with k levels contributes k − 1 contrasts. Multiply these counts across the
+/// axes in the term. For example, a two-level factor and a three-level factor produce two
+/// interaction columns. The intercept has one column, whose entries are all one.
+/// </remarks>
 public sealed class TableTerm
 {
     internal TableTerm(CountTable table, int[] positions, int width, HashSet<int> fixedAxes)

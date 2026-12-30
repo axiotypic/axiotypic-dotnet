@@ -5,7 +5,12 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>A response column awaiting its predictors.</summary>
+/// <summary>A named response for a real-valued outcome.</summary>
+/// <remarks>
+/// Use <c>On</c> to choose predictors and any offset. The resulting <see cref="RegressionFormula"/>
+/// reads the named columns when you call <see cref="RegressionFormula.Bind"/>. The model uses
+/// the identity link.
+/// </remarks>
 public sealed class GaussianColumn
 {
     private readonly Func<IReadOnlyDataFrame, GaussianResponse> _read;

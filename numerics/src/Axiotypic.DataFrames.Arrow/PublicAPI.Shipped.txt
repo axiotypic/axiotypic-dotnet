@@ -1,0 +1,8 @@
+#nullable enable
+Axiotypic.DataFrames.Arrow.ArrowFrame
+static Axiotypic.DataFrames.Arrow.ArrowFrame.FromRecordBatch(Apache.Arrow.RecordBatch! batch) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.Arrow.ArrowFrame.ReadFile(System.IO.Stream! source) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.Arrow.ArrowFrame.ReadStream(System.IO.Stream! source) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.Arrow.ArrowFrame.ToRecordBatch(Axiotypic.DataFrames.ReadOnlyDataFrame! frame) -> Apache.Arrow.RecordBatch!
+static Axiotypic.DataFrames.Arrow.ArrowFrame.WriteFile(Axiotypic.DataFrames.ReadOnlyDataFrame! frame, System.IO.Stream! destination) -> void
+static Axiotypic.DataFrames.Arrow.ArrowFrame.WriteStream(Axiotypic.DataFrames.ReadOnlyDataFrame! frame, System.IO.Stream! destination) -> void

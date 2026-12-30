@@ -10,7 +10,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// Define a likelihood for positive waiting times. At rate b the density for a time t is b exp(−b t),
 /// so its natural logarithm is ln(b) − b t. The formula uses the rate supplied through the input list.
 /// This example supplies only what fitting requires. <see cref="Exponential"/> also supports simulation.
-/// <code>
+/// <code language="csharp">
 /// using Axiotypic.Statistics.Bayesian;
 /// var model = new Model();
 /// var rate = model.Parameter("rate", new Gamma(2, 1));
@@ -18,10 +18,22 @@ namespace Axiotypic.Statistics.Bayesian;
 ///     (t, inputs) =&gt; Functions.Log(inputs[0]) - inputs[0] * t);
 /// model.Observe("times", wait, [0.1, 0.4, 0.2]);
 /// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Bayesian
+///
+/// let model = Model()
+/// let rate = model.Parameter("rate", Gamma(2., 1.))
+/// let wait =
+///     CustomDistribution(
+///         "waitingTime", DistributionSupport.Positive, [| rate |],
+///         fun t inputs -&gt; Functions.Log(inputs[0]) - inputs[0] * t)
+/// model.Observe("times", wait, ReadOnlySpan [| 0.1; 0.4; 0.2 |])
+/// </code>
 /// </example>
 /// <remarks>
 /// Use this distribution wherever a <see cref="RealDistribution"/> is accepted. The model applies the formula
-/// separately to each element. Each observed element is one unit for <see cref="Model.LogLikelihood"/>.
+/// separately to each element. Each observed element is one unit for <see cref="Model.LogLikelihood(Posterior, string, CancellationToken)"/>.
 /// <para>
 /// Fitting and scoring need only the density. A prior needs a draw function for prior sampling and for new
 /// parameters in an update. An observed or future outcome needs a draw function for simulation and a mean for
@@ -86,7 +98,8 @@ public sealed class CustomDistribution : RealDistribution
                 node.Operation is not (Operation.Parameter or Operation.Constant or Operation.Add or Operation.Subtract
                     or Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log
                     or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp
-                    or Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp))
+                    or Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp
+                    or Operation.Phi or Operation.LogPhi))
             {
                 throw new ArgumentException($"Use only scalar constants and elementwise operations on the value and " +
                     $"inputs in the log density of '{name}'.", nameof(logDensity));

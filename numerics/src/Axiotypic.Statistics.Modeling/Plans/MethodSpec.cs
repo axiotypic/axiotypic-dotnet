@@ -6,7 +6,7 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Modeling.Plans;
 
-/// <summary>A method of a plan as data: what kind it is, its settings, and the estimands that it reports. It never changes.</summary>
+/// <summary>The kind, version, settings and planned comparisons for one analysis method.</summary>
 /// <remarks>
 /// Modeling runs no method. A library that does reads <see cref="Kind"/>, <see cref="Version"/> and <see cref="Settings"/>,
 /// and refuses a kind or a version that it does not know.

@@ -1,5 +1,6 @@
 #nullable enable
 Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Exponential = 3 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Matern32 = 1 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Matern52 = 2 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.SquaredExponential = 0 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
@@ -15,6 +16,9 @@ Axiotypic.Statistics.GaussianProcesses.Kernel
 Axiotypic.Statistics.GaussianProcesses.Kernel.Add(Axiotypic.Statistics.GaussianProcesses.Kernel! other) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 Axiotypic.Statistics.GaussianProcesses.Kernel.Cross(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> x, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> y, System.Span<double> destination) -> void
 Axiotypic.Statistics.GaussianProcesses.Kernel.Diagonal(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Statistics.GaussianProcesses.Kernel.Multiply(Axiotypic.Statistics.GaussianProcesses.Kernel! other) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+Axiotypic.Statistics.GaussianProcesses.Kernel.OnColumns(System.ReadOnlySpan<int> columns) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+Axiotypic.Statistics.GaussianProcesses.Kernel.OnColumns(System.ReadOnlySpan<string!> columns, System.ReadOnlySpan<string!> featureNames) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 Axiotypic.Statistics.GaussianProcesses.Kernel.Symmetric(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
 Axiotypic.Statistics.GaussianProcesses.Kernels
 Axiotypic.Statistics.GaussianProcesses.StationaryCovariance
@@ -27,8 +31,12 @@ Axiotypic.Statistics.GaussianProcesses.StationaryCovariance.LengthScale.get -> d
 Axiotypic.Statistics.GaussianProcesses.StationaryCovariance.StationaryCovariance(double lengthScale, double variance, Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.SquaredExponential) -> void
 Axiotypic.Statistics.GaussianProcesses.StationaryCovariance.Variance.get -> double
 static Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.SpectralDensity(double angularFrequency, double lengthScale, double variance) -> double
+static Axiotypic.Statistics.GaussianProcesses.Kernel.operator *(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernel.operator +(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Constant(double variance) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+static Axiotypic.Statistics.GaussianProcesses.Kernels.Exponential(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Linear(double variance) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+static Axiotypic.Statistics.GaussianProcesses.Kernels.Product(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.SquaredExponential(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Sum(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+virtual Axiotypic.Statistics.GaussianProcesses.Kernel.FeatureNames.get -> System.Collections.Generic.IReadOnlyList<string!>!

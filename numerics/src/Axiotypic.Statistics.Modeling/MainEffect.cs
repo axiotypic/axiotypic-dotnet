@@ -4,6 +4,10 @@
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>A single named main effect, eligible for a two-way crossing.</summary>
+/// <remarks>
+/// A main effect is the contribution of one predictor to the linear predictor. A numeric
+/// main effect has one slope. A categorical one can use several coefficients.
+/// </remarks>
 public sealed class MainEffect : TermSet
 {
     internal MainEffect(Predictor input) : base([new FormulaTerm(input)]) => Input = input;

@@ -3,6 +3,7 @@
 
 using Axiotypic.DataFrames;
 using Axiotypic.Observations;
+using Axiotypic.Testing;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements.Numerics.Tests;
@@ -123,6 +124,59 @@ public class ObservationProjectionTests
         Assert.Equal<int>([0, 2, 3, 4, 5], x.SourceIndices);
         Assert.False(x.Present![2]);
         Assert.Equal<int>([0, 2, 4, 5], x.PresentValues());
+    }
+
+    [Fact]
+    public void CompleteCasesShareOneRowMapAndKeepTheirOwnColumnArray()
+    {
+        var x = MeasuredColumn.Project(Answers("x", 0, null, 2, 3), "x", MissingPolicy.Omit);
+        var y = MeasuredColumn.Project(Answers("y", 4, 5, null, 7), "y", MissingPolicy.Preserve);
+        ColumnProjection<int>[] inputs = [x, y];
+
+        var frame = MeasuredFrame.CreateCompleteCases(inputs);
+        Assert.Same(x, inputs[0]);
+        Assert.Same(y, inputs[1]);
+        inputs[0] = y;
+
+        var first = frame.Columns[0];
+        var second = frame.Columns[1];
+        Assert.Same(x.SourceDefinition, first.SourceDefinition);
+        Assert.Same(y.SourceDefinition, second.SourceDefinition);
+        Assert.Equal<int>([0, 3], first.SourceIndices);
+        Assert.Equal<int>([1, 2], first.Exclusions.Select(row => row.SourceIndex));
+        Assert.Same(first.SourceIndices, second.SourceIndices);
+        Assert.Same(first.Exclusions, second.Exclusions);
+        Assert.Equal<int>([0, 2, 3], x.SourceIndices);
+        Assert.Equal<int>([0, 1, 2, 3], y.SourceIndices);
+    }
+
+    [Fact]
+    public void CompleteInputsReuseTheirSeriesWithoutAllocatingASelectionMask()
+    {
+        const int RowCount = 16_384;
+        var values = new int[RowCount];
+        var present = new bool[RowCount];
+        Array.Fill(present, true);
+        var x = MeasuredColumn.Bind(Count("x"), values, "x");
+        var y = MeasuredColumn.Project(Count("y"), values, present, "y", MissingPolicy.Preserve);
+        ColumnProjection[] inputs = [x, y];
+
+        var frame = MeasuredFrame.CreateCompleteCases(inputs);
+        Assert.Equal(RowCount, frame.Data.RowCount);
+        Assert.Equal(2, frame.Data.Count);
+        Assert.Same(x.Output, frame.Data[0]);
+        Assert.Same(y.Output, frame.Data[1]);
+        Assert.All(frame.Columns, column =>
+        {
+            Assert.Null(column.Present);
+            Assert.Equal(MissingPolicy.Reject, column.MissingPolicy);
+            Assert.Empty(column.Exclusions);
+            Assert.Equal(RowCount - 1, column.SourceIndices[^1]);
+        });
+
+        // Allow fixed frame overhead but no extra bool per source row.
+        var allocated = AllocationCounter.Allocated(() => MeasuredFrame.CreateCompleteCases(inputs));
+        Assert.InRange(allocated, 0, RowCount - 1);
     }
 
     [Fact]

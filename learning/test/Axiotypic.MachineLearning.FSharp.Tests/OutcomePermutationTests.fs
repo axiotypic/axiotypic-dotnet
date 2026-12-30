@@ -96,3 +96,33 @@ let ``a failed permutation keeps its place`` () =
     Assert.Equal(nan, test.PValue)
     Assert.Equal(4. / 6., test.LowerBound)
     Assert.Equal(1., test.UpperBound)
+
+[<Fact>]
+let ``canceling the last search stops the test even if the procedure returns NaN`` () =
+    use source = new CancellationTokenSource()
+    let mutable calls = 0
+
+    let search (outcomes: double[]) _ (token: CancellationToken) =
+        calls <- calls + 1
+        Assert.Equal(source.Token, token)
+
+        if outcomes[0] = 2. then
+            source.Cancel()
+            nan
+        else
+            outcomes[0]
+
+    let error =
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Validation.TestPermutedOutcomes(
+                ValidationScore.RSquared,
+                [| 1.; 2.; 1.; 2. |],
+                OutcomeExchange.BetweenGroups [ "a"; "b"; "a"; "b" ],
+                search,
+                permutations = 2,
+                cancellationToken = source.Token
+            )
+            |> ignore)
+
+    Assert.Equal(2, calls)
+    Assert.Equal(source.Token, error.CancellationToken)

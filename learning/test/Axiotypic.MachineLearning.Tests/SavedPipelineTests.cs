@@ -59,6 +59,24 @@ public sealed class SavedPipelineTests
     }
 
     [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        SavedArray[] arrays = [Vector<double>("means", 4), Vector<double>("scales", 2)];
+        Check(1, SavedTrainingData.None, Wrap("none", VersionOne(Start + MeanStep), arrays));
+        Check(2, SavedTrainingData.None, Wrap("none", Start + MeanStep, arrays));
+        Check(2, SavedTrainingData.Derived, Save(Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(1))
+            .Fit(Matrix(1, 2, 6), [2, 3], cancellationToken: Token)));
+
+        static void Check(int version, SavedTrainingData trainingData, byte[] bytes)
+        {
+            using var stream = new MemoryStream(bytes);
+            var info = SavedFileInfo.Read(stream);
+            Assert.Equal(("axiotypic.pipeline", version, trainingData, bytes.Length),
+                (info.Format, info.Version, info.TrainingData, info.Length));
+        }
+    }
+
+    [Fact]
     public void ASolvedRidgeFileHasTheDocumentedText()
     {
         // Intercept 3/1, slope 2/3 and one denominator for each.
@@ -483,16 +501,19 @@ public sealed class SavedPipelineTests
         var (penalty, x, y, queries) = s_ridge["opposing slopes"];
         var expected = Regressors.Ridge(penalty).Fit(x, y, cancellationToken: Token).Predict(queries);
         var states = new HashSet<(bool, bool)>();
+        var limit = TimeSpan.FromSeconds(30);
         for (var round = 0; round < 200; round++)
         {
             var model = WithoutScaling(Regressors.Ridge(penalty).Fit(x, y, cancellationToken: Token));
             using var barrier = new Barrier(3);
-            var saves = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+
+            // Three threads must meet. Do not take the other two from the pool, because other tests can keep it busy.
+            var saves = Enumerable.Range(0, 2).Select(_ => Task.Factory.StartNew(() =>
             {
-                barrier.SignalAndWait(Token);
+                Assert.True(barrier.SignalAndWait(limit, Token));
                 return Save(model);
-            }, Token)).ToArray();
-            barrier.SignalAndWait(Token);
+            }, Token, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            Assert.True(barrier.SignalAndWait(limit, Token));
             Assert.Equal(expected, model.Predict(queries));
             foreach (var bytes in await Task.WhenAll(saves))
             {

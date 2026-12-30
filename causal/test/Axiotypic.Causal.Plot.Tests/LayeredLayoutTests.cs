@@ -68,7 +68,6 @@ public sealed class LayeredLayoutTests
         Assert.Equal(2 * small.Nodes[0].Bounds.Height, large.Nodes[0].Bounds.Height, 10);
         Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(100, 300), Style));
         Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(500, 10), Style));
-        Assert.Throws<TypographyException>(() => diagram.WithLabel(first, "Two\nlines").Layout(Page, Style));
     }
 
     [Fact]

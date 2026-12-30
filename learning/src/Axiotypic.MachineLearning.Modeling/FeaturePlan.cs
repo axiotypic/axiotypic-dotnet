@@ -6,7 +6,13 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>A reusable description of predictors. Fit it separately on each training split.</summary>
+/// <summary>Specifies how to prepare predictors. Fit a separate encoder on each training split.</summary>
+/// <remarks>
+/// Start with <see cref="Features.Combine"/>. Call <see cref="Fit"/> to learn an encoder for a numeric
+/// design matrix. Use <see cref="Then(RidgeRegressor)"/> to predict a numeric response or
+/// <see cref="Then(LogisticClassifier)"/> to classify rows into two groups. The same plan can learn
+/// different means and even different column layouts from different training sets.
+/// </remarks>
 public sealed class FeaturePlan
 {
     private readonly Feature[] _features;
@@ -17,24 +23,60 @@ public sealed class FeaturePlan
         Inputs = FrameSchema.Create([.. _features.Select(feature => feature.Source)]);
     }
 
-    /// <summary>Gets the required predictors in branch order.</summary>
+    /// <summary>Gets the required predictor names and types in branch order. One input can produce several columns.</summary>
     public FrameSchema Inputs { get; }
 
-    /// <summary>Returns a plan that learns the features and fits ridge on the same training rows.</summary>
-    /// <remarks>Ridge supplies the intercept. The plan leaves the encoded columns in branch order.</remarks>
+    /// <summary>Pairs this feature plan with a ridge regressor.</summary>
+    /// <param name="regressor">The estimator that supplies the intercept and controls the penalty on coefficients.</param>
+    /// <returns>A plan that learns the encoding and fits the regression on the same training rows.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="regressor"/> is null.</exception>
     public FrameRidgePlan Then(RidgeRegressor regressor)
     {
         ArgumentNullException.ThrowIfNull(regressor);
         return new(this, regressor);
     }
 
-    /// <summary>Learns the preparation steps and the design schema from these training rows only.</summary>
-    /// <param name="train">A nonempty frame. Extra columns are allowed.</param>
-    /// <param name="target">Optional finite response to check and exclude from the predictors.</param>
-    /// <param name="splitKey">Optional column reserved for splitting. It must differ from the target and predictors.</param>
-    /// <remarks>The plan neither splits the rows nor fits an estimator. Only the predictors are needed at transform time.</remarks>
-    /// <exception cref="ArgumentException">A column is missing, ambiguous or of the wrong type, two roles share a name,
-    /// or training values or levels do not meet a branch's requirements.</exception>
+    /// <summary>Pairs this feature plan with a binary logistic classifier.</summary>
+    /// <param name="classifier">The classifier that supplies the penalty and the label rule.</param>
+    /// <returns>A plan that learns the encoding and fits the classifier on the same training rows.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="classifier"/> is null.</exception>
+    public FrameLogisticPlan Then(LogisticClassifier classifier)
+    {
+        ArgumentNullException.ThrowIfNull(classifier);
+        return new(this, classifier);
+    }
+
+    /// <summary>Learns the preparation rules and column layout from all the supplied training rows.</summary>
+    /// <param name="train">A nonempty frame with each required column present once, in any order. Extra columns are allowed.</param>
+    /// <param name="target">Optional response column to check for finite values and exclude from the predictors.</param>
+    /// <param name="splitKey">Optional column to reserve for splitting. It must differ from the response and predictors.</param>
+    /// <returns>An encoder that keeps the learned rules and layout without retaining the training rows.</returns>
+    /// <remarks>
+    /// Split the rows before fitting. A mean learned from all rows would let the test set influence
+    /// how the training data are prepared. The optional columns only check the names, types and target
+    /// values. To fit a model too, first pair the plan with a regressor or classifier.
+    /// </remarks>
+    /// <example>
+    /// Train on two measurements and use their mean to fill a gap. Even a new measurement
+    /// of 100 in the same batch leaves the fill value at 2.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.MachineLearning.Modeling;
+    /// using Axiotypic.Statistics;
+    ///
+    /// var plan = Features.Combine(Col.Named&lt;double&gt;("hours").ImputeMean());
+    /// ReadOnlyDataFrame train = [ReadOnlySeries.Create([1d, 3], "hours")];
+    /// var encoder = plan.Fit(train);
+    ///
+    /// ReadOnlyDataFrame visits = [ReadOnlySeries.Create([double.NaN, 100d], "hours")];
+    /// var matrix = encoder.Transform(visits);
+    /// double filled = matrix[0, 0]; // 2
+    /// double recorded = matrix[1, 0]; // 100
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="train"/> is null.</exception>
+    /// <exception cref="ArgumentException">The frame is empty, a required column is missing, ambiguous or of the wrong
+    /// type, two roles share a name, a response is nonfinite, or a branch rejects the training values or levels.</exception>
     /// <exception cref="OverflowException">The requested scaling cannot be represented.</exception>
     public FittedFeaturePlan Fit(IReadOnlyDataFrame train, ColumnRef<double>? target = null, ColumnRef? splitKey = null)
     {
@@ -91,7 +133,18 @@ public sealed class FeaturePlan
         return index;
     }
 
-    internal FittedFeature[] FitBranches(FrameColumnIndex index, DesignMatrixBuilder builder, int[]? sourceRows,
+    internal FittedFeaturePlan FitAndTransform(FrameColumnIndex index, int[]? sourceRows,
+        CancellationToken cancellationToken, out DesignMatrix training)
+    {
+        // Encode the prepared columns once. The estimator supplies its own intercept.
+        var builder = new DesignMatrixBuilder(index.RowCount);
+        var branches = FitBranches(index, builder, sourceRows, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        training = builder.Build();
+        return new(training.Schema, branches);
+    }
+
+    private FittedFeature[] FitBranches(FrameColumnIndex index, DesignMatrixBuilder builder, int[]? sourceRows,
         CancellationToken cancellationToken) =>
         Array.ConvertAll(_features, feature =>
         {

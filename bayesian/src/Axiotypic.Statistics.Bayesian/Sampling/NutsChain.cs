@@ -6,6 +6,12 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Retained unconstrained positions, transition diagnostics and final tuning for a chain.</summary>
+/// <remarks>
+/// The second index of <see cref="Positions"/> selects a sampler coordinate. For example,
+/// a positive parameter with a log transform appears here as its logarithm. When the
+/// target is a compiled model, use <see cref="NutsSample.ToPosterior"/> on the sample
+/// to recover named values on their declared scales.
+/// </remarks>
 public sealed class NutsChain
 {
     private readonly double[] _values;

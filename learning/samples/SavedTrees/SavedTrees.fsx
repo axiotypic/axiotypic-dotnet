@@ -7,11 +7,10 @@
 
 #load "../TreeStudy.fs"
 
-open System.Globalization
+open System
 open System.IO
+open Axiotypic.Content
 open Axiotypic.MachineLearning.Trees
-
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let model =
     match fsi.CommandLineArgs[1..] with
@@ -32,7 +31,13 @@ let model =
 
 let inputs = [| 1.5; 2.5; 3.5 |]
 let predictions = model.Predict(TreeStudy.column inputs)
-printfn $"Trees {model.TreeCount}"
 
-for i in 0 .. inputs.Length - 1 do
-    printfn $"Input {inputs[i]} predicts {predictions[i]:R}"
+do
+    // Show every digit, so that a prediction from the file can be compared exactly with one from the original fit.
+    use page = new ConsoleContentWriter(Console.Out, ContentOptions(MaxDigits = Nullable()))
+    page.WriteLineFormat $"The model has {model.TreeCount} trees."
+    page.WriteTable(
+        Seq.zip inputs predictions,
+        ContentColumn("Input", fun (input, _) -> input),
+        ContentColumn("Prediction", fun (_, prediction) -> prediction)
+    )

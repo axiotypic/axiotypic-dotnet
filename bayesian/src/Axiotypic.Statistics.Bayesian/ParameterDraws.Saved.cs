@@ -56,7 +56,13 @@ public closed partial class ParameterDraws
     /// </typeparam>
     /// <param name="source">The stream, which must end where the file ends.</param>
     /// <param name="limits">The limits that the file must meet, or null for <see cref="SavedFileLimits.Default"/>.</param>
-    /// <remarks>Summaries and updates give the same results as before the draws were saved.</remarks>
+    /// <remarks>
+    /// <para>
+    /// Loading restores the saved draws. To simulate new outcomes, also keep the code
+    /// that declares the model, including names, order, transformations and any data
+    /// needed for prediction.
+    /// </para>
+    /// Summaries and updates give the same results as before the draws were saved.</remarks>
     /// <exception cref="FormatException">
     /// The file is damaged, unknown or larger than a limit, or it holds another type of draws.
     /// </exception>

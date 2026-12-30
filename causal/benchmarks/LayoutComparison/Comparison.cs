@@ -26,9 +26,8 @@ internal static class Comparison
         int theirs = 0;
         foreach (var (title, graph) in Read(examples, order))
         {
-            var diagram = CausalPlot.Diagram(graph);
-            var page = SmallestPage(diagram);
-            var view = diagram.Layout(page, s_style);
+            var view = CausalPlot.Diagram(graph).Layout(s_style);
+            var page = view.Picture.Size;
             int found = Count([.. view.Arrows.Select(arrow => (arrow.From.Id, arrow.To.Id, arrow.Points.ToArray()))]);
             string drawing = await CaptureAsync("dot", ["-Tplain"], Describe(view)).ConfigureAwait(false);
             int other = Count(ReadRoutes(drawing));
@@ -60,34 +59,6 @@ internal static class Comparison
             }
 
             yield return (lines[0][0], builder.Build());
-        }
-    }
-
-    // Finds the smallest whole height for a wide page, then the smallest whole width at that height.
-    private static SizeD SmallestPage(DagDiagram diagram)
-    {
-        const int Large = 20_000;
-        int height = Smallest(size => new(Large, size));
-        return new(Smallest(size => new(size, height)), height);
-
-        int Smallest(Func<int, SizeD> page)
-        {
-            int low = 0, high = Large;
-            while (high - low > 1)
-            {
-                int middle = (low + high) / 2;
-                try
-                {
-                    diagram.Layout(page(middle), s_style);
-                    high = middle;
-                }
-                catch (InvalidOperationException)
-                {
-                    low = middle;
-                }
-            }
-
-            return high;
         }
     }
 

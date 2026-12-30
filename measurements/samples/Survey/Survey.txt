@@ -1,0 +1,3 @@
+Code 10 has rank 1.
+Code 30: OutOfDomain in survey.frequency.
+90 seconds are 1.5 minutes.

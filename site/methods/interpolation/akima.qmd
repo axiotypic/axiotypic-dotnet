@@ -1,0 +1,92 @@
+---
+title: Akima curves
+description: Join samples by cubics that bend little beside an unusual sample.
+apis:
+  - Axiotypic.Numerics.Interpolation.Akima(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double})
+---
+
+## Definition
+
+An Akima curve is a [cubic Hermite curve](pchip.qmd#definition) with slopes that come from the nearest samples. Let
+$d_i = (y_{i+1} - y_i) / (x_{i+1} - x_i)$ be the slope of the line across interval $i$. The slope at knot $i$ is a
+weighted mean of the slopes on its two sides:
+
+$$ s_i = \frac{w_1 d_{i-1} + w_2 d_i}{w_1 + w_2} . $$ {#eq-akima-slope}
+
+The weights are $w_1 = \lvert d_{i+1} - d_i \rvert$ and $w_2 = \lvert d_{i-1} - d_{i-2} \rvert$. The weight on the left
+slope is the change between the two slopes on the right, and the other way around. If the samples on one side lie on a
+line, that side gets all the weight. The curve then follows that line up to the knot.
+
+The SciPy reference [@scipy2026, `Akima1DInterpolator`] gives this formula. It names @akima1970 for the method, as our
+source code does.
+
+## Algorithm
+
+At each end, the formula needs two slopes that lie beyond the samples. The code continues the last change:
+$d_{-1} = 2 d_0 - d_1$ and $d_{-2} = 2 d_{-1} - d_0$. The other end is the mirror image. SciPy does the same.
+
+If both weights are zero, @eq-akima-slope has no value, because each side is a line. The code then takes the plain mean
+of $d_{i-1}$ and $d_i$. It treats the weights as zero if
+
+$$ w_1 + w_2 \le 10^{-9} \sum_{j=i-2}^{i+1} \lvert d_j \rvert . $$ {#eq-akima-limit}
+
+Otherwise the code starts from the slope with the larger weight. It adds the difference to the other slope, multiplied
+by the other slope's share of the weight. This is equal to @eq-akima-slope.
+
+Two samples give a straight line.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names @akima1970 as its source, and its comment says that Akima chose the plain mean for two lines. We
+could not get that paper, so nobody has yet compared the code or the comment with it for this page. The comparison here
+is with the SciPy reference and the source of `Akima1DInterpolator`.
+:::
+
+## Departures
+
+The differences are from SciPy 1.18.1.
+
+| Difference | Reason |
+| --- | --- |
+| The limit in @eq-akima-limit depends on the four slopes beside the knot. SciPy compares with $10^{-9}$ times the largest $w_1 + w_2$ on the whole curve. | One steep part would otherwise change how the code treats a distant knot. |
+| Below the limit, the code takes the mean of $d_{i-1}$ and $d_i$. SciPy takes the mean of $d_{i-2}$ and $d_{i+1}$. | Not recorded in the source code. If each side is exactly a line, the two means are equal. |
+| The code starts from the slope with the larger weight. SciPy always starts from $d_{i-1}$. | If $d_{i-1}$ is far larger than $d_i$, adding it and taking it away again would lose the digits of $d_i$. |
+| An axis with very large or very small numbers is scaled by a power of two, like the [splines](cubic-splines.qmd#departures). | Differences and slopes could overflow or lose digits. |
+
+: Differences from SciPy {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The curve can overshoot.** It can pass above a peak or below a trough. Use [PCHIP](pchip.qmd) if it must not.
+- **Changes stay local.** The slope at an inner knot depends on five samples: the one there and two on each side. A
+  change to one sample affects at most three intervals on each side of it.
+- **A corner between two lines is sensitive.** At such a corner both weights are zero. A tiny change to a sample can
+  give either side all the weight, and the slope there jumps. A limit moves this jump but cannot remove it, as a comment
+  in the source of SciPy also says.
+- **The second derivative** can jump at every knot.
+
+We have not read a proof of how fast the error falls for a smooth function, so this page gives no rate.
+
+## Validation
+
+The reference values come from SciPy 1.18.1 with NumPy 2.6.0. In the table, $v$ is a reference value.
+
+| Curves | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Values of 13 curves with 2 to 31 knots, inside and beyond the samples | `Akima1DInterpolator` | $3 \times 10^{-13} \max(1, \lvert v \rvert)$ |
+| Points where these curves reach four levels | `Akima1DInterpolator.solve` | The same |
+| The slope at a corner between two lines, in four units of $x$ | The mean of the two slopes | $10^{-14}$ |
+| Values three or more intervals from a changed sample | The curve before the change | None |
+
+: Comparisons with other calculations {tbl-colwidths="[45,25,30]"}
+
+See the
+[reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/InterpolationReferenceTests.cs),
+the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/interpolation.py)
+and the
+[other tests of Akima curves](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/InterpolationMethodTests.cs).
+
+## References {.unnumbered}

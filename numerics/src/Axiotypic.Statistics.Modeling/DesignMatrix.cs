@@ -6,7 +6,12 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>Owned, immutable design values in observation by coefficient order.</summary>
+/// <summary>An immutable matrix of encoded predictors, with observations in rows and coefficients in columns.</summary>
+/// <remarks>
+/// In a linear model, multiply each entry in a row by its column's coefficient and sum the products.
+/// Adding any offset gives that observation's linear predictor. A categorical input can contribute
+/// several entries to the row. <see cref="Schema"/> explains how the input values became columns.
+/// </remarks>
 public sealed class DesignMatrix
 {
     private readonly double[] _values;
@@ -26,11 +31,15 @@ public sealed class DesignMatrix
     /// <summary>Gets the number of coefficients.</summary>
     public int ColumnCount => Schema.ColumnCount;
     /// <summary>Gets the missing source coordinates in the untransformed input.</summary>
+    /// <remarks>
+    /// One missing predictor can affect several encoded columns, including any products that use it.
+    /// The list identifies the original input and zero-based row so you can locate the source value.
+    /// </remarks>
     public IReadOnlyList<MissingObservation> Missing { get; }
     /// <summary>Gets an encoded observation at a coefficient position.</summary>
     public double this[int row, int column] => RowSpan(row)[column];
 
-    /// <summary>Borrows the encoded values of a single observation.</summary>
+    /// <summary>Returns a read-only view of one encoded row in coefficient order.</summary>
     public ReadOnlySpan<double> RowSpan(int row)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
@@ -54,6 +63,6 @@ public sealed class DesignMatrix
         return new DesignMatrix(Schema, indices.Length, matrix, []);
     }
 
-    /// <summary>Borrows a rank-two view over the encoded rows.</summary>
+    /// <summary>Returns a read-only view with shape [row count, column count] without copying the values.</summary>
     public ReadOnlyTensorSpan<double> AsTensorSpan() => new(_values, [RowCount, ColumnCount]);
 }

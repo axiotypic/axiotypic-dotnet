@@ -110,6 +110,30 @@ In `samples.csv`, check the order for one case at a time. Each round moves the f
 the `fresh` and `warm` stages both alternate between JIT first and AOT first, starting with JIT. During `warmup`,
 modes drop out as they reach 1.5 seconds of active work.
 
+## Compare ways to reset a gradient
+
+[ClearGradient.cs](ClearGradient.cs) times NUTS on a Poisson regression written by hand. It gives the figures in the
+[optimization guide](../../../numerics/Optimization.md#set-the-gradient-to-zero-with-fill), which come from Linux x64.
+
+```shell
+dotnet publish ClearGradient.cs -c Release -p:PublishAot=false -o artifacts/gradient-jit
+dotnet publish ClearGradient.cs -c Release -p:OptimizationPreference=Speed -p:IlcInstructionSet=native -o artifacts/gradient-native
+./artifacts/gradient-jit/ClearGradient fill
+./artifacts/gradient-native/ClearGradient fill
+```
+
+Run both programs with each case below. For the JIT without profile-guided optimization, set `DOTNET_TieredPGO=0` and
+run the first program again. Run one process at a time.
+
+| Case | How the density sets the gradient to zero and calls `Math.Exp` |
+| --- | --- |
+| `fill` | `Fill(0)`, then direct calls |
+| `clear` | `Clear`, then direct calls |
+| `delegate` | `Clear`, then calls through a delegate made from `Math.Exp` |
+
+Each process prints the median time of three runs, after two that it does not time. It also prints the number of
+evaluations in a run and the last coordinate of the last draw. Both should be the same for every case.
+
 ## Check the runtime and command-line overhead
 
 On Windows, [Probe.cs](Probe.cs) lists the CoreCLR and JIT modules if present. The release run also prints the JIT

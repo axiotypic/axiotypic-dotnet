@@ -1,0 +1,77 @@
+name: PostgreSQL
+
+# Runs the tests that import data from a PostgreSQL server. Every other build skips them.
+
+on:
+  # A change to the import, its tests, the version of a driver or this workflow.
+  pull_request:
+    paths:
+      - 'Directory.Packages.props'
+      - 'numerics/src/Axiotypic.DataFrames.Import/**'
+      - 'numerics/test/Axiotypic.DataFrames.Import.Providers.Tests/**'
+      - '.github/workflows/postgresql.yml'
+  workflow_dispatch:
+  # The full checks run it every night and before a release.
+  workflow_call:
+
+permissions:
+  contents: read
+
+# As in packages.yml, the name of the calling workflow keeps a release and a pull request apart.
+concurrency:
+  group: postgresql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Test the import
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    env:
+      PROJECT: numerics/test/Axiotypic.DataFrames.Import.Providers.Tests
+      # 16.16-trixie
+      IMAGE: postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The analyzers run in the whole build.
+      - name: Build
+        run: dotnet build "$PROJECT" --configuration Release -p:RunAnalyzers=false
+
+      # The password is new for each run and the port is open to this machine only. The image starts a temporary server
+      # while it sets up the database. That one does not listen on TCP, so pg_isready asks over TCP.
+      - name: Start PostgreSQL
+        id: server
+        run: |
+          POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          export POSTGRES_PASSWORD
+          server='Host=127.0.0.1;Username=postgres;Database=postgres'
+          echo "AXIOTYPIC_POSTGRESQL_TESTS_CONNECTION=$server;Password=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          docker run --detach --name postgresql --publish 127.0.0.1:5432:5432 --env POSTGRES_PASSWORD "$IMAGE"
+          for _ in {1..60}; do
+            if docker exec postgresql pg_isready --host 127.0.0.1 --username postgres; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs postgresql
+          exit 1
+
+      # A skipped test fails here, because this run has the server that these tests need.
+      - name: Test
+        run: >-
+          dotnet test --project "$PROJECT" --no-build --configuration Release --fail-skips on
+          --filter-class '*.PostgreSqlTests'
+
+      - name: Show the end of the server's log
+        if: failure() && steps.server.outcome == 'success'
+        run: docker logs --tail 100 postgresql

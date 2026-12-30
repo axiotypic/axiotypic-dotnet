@@ -1,0 +1,40 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Statistics.Categorical;
+
+/// <summary>Controls for a fit from margins.</summary>
+public sealed record IpfOptions
+{
+    /// <summary>The default limit on complete sweeps.</summary>
+    public const int DefaultMaxSweeps = 10_000;
+
+    /// <summary>The default for the largest scaled margin error.</summary>
+    public const double DefaultTolerance = 1e-12;
+
+    /// <summary>Gets the number of sweeps after which the fit gives up. A sweep uses every margin once.</summary>
+    public int MaxSweeps { get; init; } = DefaultMaxSweeps;
+
+    /// <summary>Gets the largest acceptable difference between a fitted and a given total, divided by the larger of one and the
+    /// given total.</summary>
+    /// <remarks>
+    /// Each sweep removes a share of the error that is left. If that share is small, the fitted counts can be much less accurate
+    /// than the margins. The default is small for that reason.
+    /// </remarks>
+    public double Tolerance { get; init; } = DefaultTolerance;
+
+    /// <summary>Gets the budget in bytes for the numerical buffers.</summary>
+    /// <remarks>
+    /// A table with impossible cells also needs a design matrix to count its parameters. A complete table does not. The error
+    /// history is not in the estimate. It takes about eight bytes for each completed sweep.
+    /// </remarks>
+    public long MaxWorkspaceBytes { get; init; } = LogLinearOptions.DefaultMaxWorkspaceBytes;
+
+    internal void Validate()
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxSweeps);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
+        if (Tolerance is not (> 0 and < 1))
+            throw new ArgumentOutOfRangeException(nameof(Tolerance), Tolerance, "Expected a tolerance between 0 and 1.");
+    }
+}

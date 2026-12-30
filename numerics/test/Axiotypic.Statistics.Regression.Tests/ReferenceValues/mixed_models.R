@@ -1,5 +1,6 @@
 # Write mixed_models.json from lme4, lmerTest and pbkrtest. README.md says how to run this. With --check, compare the
 # file with new results instead, and write nothing.
+# cspell:words condsd grpvar
 source("../../Axiotypic.Numerics.Tests/ReferenceValues/reference_file.R")
 use_locked_packages()
 suppressPackageStartupMessages(library(lme4))
@@ -28,6 +29,12 @@ polished <- function(fn, par, lower, upper, control) {
 linear <- lmerControl(optimizer = polished, optCtrl = list(rhoend = 1e-10))
 counts <- glmerControl(optimizer = polished, tolPwrss = 1e-13, calc.derivs = FALSE, optCtrl = list(rhoend = 1e-10))
 
+# The standard deviations of the effects of one level, given the responses. lme4 takes the estimates as known.
+errors_of <- function(fit, group, level) {
+  effects <- as.data.frame(ranef(fit, condVar = TRUE))
+  effects$condsd[effects$grpvar == group & effects$grp == level]
+}
+
 fit_case <- function(name, fit) {
   list(
     name = name,
@@ -38,18 +45,33 @@ fit_case <- function(name, fit) {
     # The off-diagonal terms are zero for uncorrelated effects. lme4 then has one block for each effect.
     groupCovariance = as.matrix(Matrix::bdiag(VarCorr(fit))),
     firstGroupEffects = I(unlist(ranef(fit)$school[1, ])),
+    firstGroupErrors = I(errors_of(fit, "school", 1)),
     firstFittedValue = fitted(fit)[1]
   )
+}
+
+# lme4 also has a covariance from the second derivatives of the deviance, for the group factors and the coefficients
+# together. It takes them with one fixed step, so take them here with extrapolation instead. A factor at its limit of
+# zero stays there.
+count_case <- function(name, fit) {
+  factors <- getME(fit, "theta")
+  free <- factors > getME(fit, "lower")
+  known <- seq_len(sum(free))
+  par <- c(factors, fixef(fit))
+  free <- c(free, rep(TRUE, length(fixef(fit))))
+  deviance <- update(fit, devFunOnly = TRUE)
+  hessian <- numDeriv::hessian(function(value) deviance(replace(par, free, value)), par[free])
+  c(fit_case(name, fit), list(curvatureCovariance = 2 * solve(hessian)[-known, -known]))
 }
 
 fits <- list(
   fit_case("correlatedReml", lmer(y ~ x + offset(shift) + (1 + x | school), control = linear)),
   fit_case("uncorrelatedMl", lmer(y ~ x + offset(shift) + (1 + x || school), REML = FALSE, control = linear)),
   fit_case("correlatedMl", lmer(y ~ x + offset(shift) + (1 + x | school), REML = FALSE, control = linear)),
-  fit_case("binomial", glmer(cbind(hits, 20 - hits) ~ x + offset(shift) + (1 + x | school),
-                             family = binomial(), nAGQ = 1, control = counts)),
-  fit_case("poisson", glmer(events ~ x + offset(shift) + (1 + x | school),
-                            family = poisson(), nAGQ = 1, control = counts))
+  count_case("binomial", glmer(cbind(hits, 20 - hits) ~ x + offset(shift) + (1 + x | school),
+                               family = binomial(), nAGQ = 1, control = counts)),
+  count_case("poisson", glmer(events ~ x + offset(shift) + (1 + x | school),
+                              family = poisson(), nAGQ = 1, control = counts))
 )
 
 # Adaptive quadrature for one random effect. Few nodes give a result that depends on the method, so it tests the method.
@@ -72,7 +94,7 @@ quadrature_case <- function(name, response, loading, family, nodes) {
     }
     log(integrate(Vectorize(density), -Inf, Inf, rel.tol = 1e-12, abs.tol = 0, subdivisions = 1000)$value)
   }
-  c(fit_case(name, fit), integratedLogLikelihood = sum(vapply(levels(school), log_integral, 0)))
+  c(count_case(name, fit), integratedLogLikelihood = sum(vapply(levels(school), log_integral, 0)))
 }
 
 fits <- c(fits, list(
@@ -138,7 +160,8 @@ crossed_case <- function(name, fit) {
     name = name,
     covariance = as.matrix(vcovAdj(fit)),
     partial = kenward_roger_joint(fit, pair, truth),
-    full = kenward_roger_joint(fit, diag(3), truth)
+    full = kenward_roger_joint(fit, diag(3), truth),
+    firstGroupErrors = c(errors_of(fit, "school", 1), errors_of(fit, "reader", 0))
   )
 }
 # KRmodcomp takes a value for each coefficient, and contestMD one for each restriction.
@@ -191,6 +214,18 @@ no_slope_variance <- lmer(shifted ~ x + offset(shift) + (1 + x || school), subse
 tied_score <- tied + 0.6 * z
 crossed_limit <- lmer(tied_score ~ x + z + offset(shift) + (1 + x | school) + (1 | reader), control = limit)
 
+count_limit <- glmerControl(optimizer = bounded, tolPwrss = 1e-13, calc.derivs = FALSE, optCtrl = list(rhoend = 1e-10),
+                            check.conv.singular = "ignore")
+tied_hits <- round(20 * plogis(tied - 3.3))
+tied_binomial <- glmer(cbind(tied_hits, 20 - tied_hits) ~ x + offset(shift) + (1 + x | school),
+                       family = binomial(), nAGQ = 1, control = count_limit)
+shifted_poisson <- glmer(round(exp(shifted - 1.8)) ~ x + offset(shift) + (1 + x || school),
+                         family = poisson(), nAGQ = 1, control = count_limit)
+limits <- list(
+  count_case("binomialCorrelationOne", tied_binomial),
+  count_case("poissonNoSlopeVariance", shifted_poisson)
+)
+
 inference <- list(
   satterthwaite_case("satterthwaiteCorrelatedReml", unbalanced),
   satterthwaite_case("satterthwaiteUncorrelatedMl", unbalanced_ml),
@@ -206,10 +241,10 @@ inference <- list(
   crossed_case("kenwardRogerCrossedLimit", crossed_limit)
 )
 
-# Rounding moves the Satterthwaite degrees of freedom most. Every tolerance in the .NET tests is at least ten
-# times larger.
-save_or_check("mixed_models.json", c(fits, inference), packages = c("lme4", "lmerTest", "pbkrtest"),
+# Rounding moves the Satterthwaite degrees of freedom most, and then the covariances from second derivatives. Every
+# tolerance in the .NET tests is at least ten times larger.
+save_or_check("mixed_models.json", c(fits, limits, inference), packages = c("lme4", "lmerTest", "pbkrtest"),
               tolerance = function(path) {
                 freedom <- grepl("^cases[.]satterthwaite.*degreesOfFreedom$", path, ignore.case = TRUE)
-                if (freedom) 5e-7 else 5e-10
+                if (freedom) 5e-7 else if (grepl("curvatureCovariance", path)) 1e-8 else 5e-10
               })

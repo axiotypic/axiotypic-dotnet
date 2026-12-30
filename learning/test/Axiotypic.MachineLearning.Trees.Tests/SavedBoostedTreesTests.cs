@@ -64,6 +64,16 @@ public sealed class SavedBoostedTreesTests
     internal static BoostedTreesRegressionModel LoadVersionOne() => Load("derived", Content, Arrays);
 
     [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        var bytes = Wrap("derived", Content, Arrays);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.boosted-trees", 1, SavedTrainingData.Derived, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
+    [Fact]
     public void AFileOfVersionOneKeepsItsMeaning()
     {
         var model = LoadVersionOne();

@@ -254,7 +254,8 @@ Detect overlap of two chains with four under one seed. Inject a failure in the m
 the counts and slot identities, including after reload in phase 5.
 
 Promote only the parts needed by both the batch and tutoring examples. In phase 5 evaluate the experiment on a known
-coverage or power calculation under a prespecified rule. Decide then whether to expose a runner. A standalone package,
+coverage or power calculation under a prespecified rule. Decide then whether to expose a runner. The
+[plan for power and sample size](power-analysis-plan.md#2-simulated-studies-m) proposes one. A standalone package,
 distributed scheduler and automatic model search are outside this plan.
 
 ## Compare the same population quantity

@@ -1,0 +1,114 @@
+---
+title: Savitzky-Golay smoothing
+description: Smooth a signal, or estimate its derivatives, by fitting a polynomial around each sample.
+apis:
+  - Axiotypic.Numerics.SavitzkyGolay
+  - Axiotypic.Numerics.SavitzkyGolayMode
+---
+
+## Definition
+
+The samples $x_0, \dots, x_{n-1}$ are a distance $\Delta$ apart. For each sample, take a window of $w$ neighbors and fit
+a polynomial of degree $p < w$ to them by least squares. The result is the value of the polynomial at the center of the
+window, or its derivative of order $d$ there.
+
+The fit is linear in the samples, so each result is a weighted sum of the samples in its window. For window places
+$j = 0, \dots, w-1$, let $B$ be the matrix whose row $j$ holds the values at $j$ of $p + 1$ polynomials that span all
+polynomials up to degree $p$. Let $f$ hold the derivatives of order $d$ of these polynomials at the center. The weights
+are
+
+$$ a = \Delta^{-d} \, B \, (B^\top B)^{-1} f . $$ {#eq-savitzky-golay-weights}
+
+The weights are the same for every full window. @oleary2010 [section I] say that @savitzky1964 introduced this way of
+smoothing and taking derivatives. For $d = 0$, @oleary2010 [section III] write the whole filter as a matrix. Its rows
+for the inner samples are the weights at the center.
+
+If $w$ is even, the center lies between two samples. Result $i$ then belongs to the place $i + \tfrac{1}{2}$. SciPy uses
+the same center. Its reference [@scipy2026, `savgol_coeffs`] names @luo2005, a paper about even windows.
+
+## Algorithm
+
+1. Move and scale the window so that it lies between $-1$ and $1$. Fill $B$ with Chebyshev polynomials $T_0, \dots, T_p$
+   on this scale.
+2. Factor $B P = Q R$ by a [QR factorization](../linear-algebra/qr.qmd) with exchanged columns. $P$ records the
+   exchanges. Then @eq-savitzky-golay-weights becomes $a = \Delta^{-d} Q R^{-\top} P^\top f$.
+3. Average each weight with its mirror image, so that weights for even $d$ are exactly symmetric. For odd $d$ the mirror
+   image has the opposite sign, and a weight at the middle sample is exactly zero.
+4. Subtract the middle sample from the window, apply the weights to the differences, and add the sample again if
+   $d = 0$. For odd $d$, the code subtracts mirror images from each other instead. A constant signal then has a
+   derivative of exactly zero.
+
+Some cases do not need all steps:
+
+- If $d > p$, every result is zero.
+- If $p = 0$, the result is a [moving average](moving-averages.qmd).
+- If $p = w - 1$, $d = 0$ and $w$ is odd, the polynomial passes through every sample, so the code copies the signal.
+
+### The ends of the signal
+
+`SavitzkyGolayMode` says what happens where a window would reach past an end.
+
+- `Interpolate`, the default, fits one polynomial to the first $w$ samples and evaluates it at the first
+  $\lfloor w/2 \rfloor$ of them. The last samples have a similar fit. Even windows use the places of the samples here,
+  not the places halfway between. If $d = p$, the derivative is the same across a window, so the code repeats the
+  nearest result from a full window. The first and last rows of the matrix in @oleary2010 [section III] do the same for
+  $d = 0$.
+- `Mirror`, `Nearest`, `Wrap` and `Constant` extend the signal and use the weights at the center everywhere. The names
+  and rules are those of SciPy.
+
+::: {.callout-note}
+
+## Citation not checked
+
+We could not get @savitzky1964 or @luo2005, so nobody has yet compared the code with them for this page. The comparison
+here is with @oleary2010 and the source of SciPy. @oleary2010 [section I] also say that Madden (1978) corrected errors
+in the first paper.
+:::
+
+## Departures
+
+The differences are from SciPy 1.18.1. In exact arithmetic the weights are the same.
+
+| Difference | Reason |
+| --- | --- |
+| The columns of $B$ are Chebyshev polynomials on a scale from $-1$ to $1$. SciPy uses powers of the distance from the center, in samples. | Powers of high degree are almost dependent, so the fit loses digits. @oleary2010 [section I] put the limit for powers at a degree of about 10. |
+| If the columns are dependent to within rounding, `Create` throws `InvalidOperationException`. | The weights would not be reliable. |
+| The code makes the weights exactly symmetric, and subtracts the middle sample or the mirror image. | A constant signal should have no slope, even if its level is very high. |
+| If the largest sample in a window is more than $2^{26}$ times the smallest one that is not zero, the code does not subtract the middle sample. It uses a sum that tracks its rounding errors, or an exact sum. | Subtracting could remove more than half the digits of the small samples. |
+| Windows with very large or very small samples are scaled by a power of two or summed with a separate exponent. | The products could overflow or lose digits. |
+
+: Differences from SciPy {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- The samples must be equally spaced and finite. If one is not finite, the filter throws.
+- `Interpolate` needs at least $w$ samples. The other modes accept shorter signals.
+- A polynomial of degree $p$ or less passes through the filter unchanged, up to rounding, in the inner part and with
+  `Interpolate` also at the ends. The other modes can bend it at the ends.
+- A higher degree follows peaks more closely and removes less noise. A wider window does the opposite. The code does not
+  choose either for you.
+- `Create(100, 98)` throws, because its columns are dependent to within rounding.
+
+## Validation
+
+| Comparison | Largest difference allowed |
+| --- | --- |
+| Weights from SciPy 1.18.1 `savgol_coeffs`, 23 settings with windows of 1 to 31, degrees 0 to 5 and derivatives 0 to 4 | $2 \times 10^{-12} \max(1, \lvert v \rvert)$, and $10^{-10}$ in place of $2 \times 10^{-12}$ for the window of 31 |
+| Whole signals from SciPy `savgol_filter`, the same settings, all five modes where they apply | $2 \times 10^{-12} \max(1, \lvert v \rvert)$ |
+| Weights in exact arithmetic, windows of 100 and 101, degrees 20 and 30 | $10^{-14}$ of the largest weight |
+| The five weights $(-3, 12, 17, 12, -3)/35$ for $w = 5$ and $p = 2$ | $10^{-15}$ |
+| A cubic polynomial and its derivatives, windows of 7, 8 and 301 | $5 \times 10^{-12}$ for the values, up to $2 \times 10^{-9}$ for the third derivative |
+
+: Tests of the weights and the filter. $v$ is a SciPy value. {tbl-colwidths="[60,40]"}
+
+The script that writes the reference values also fits each window with NumPy 2.6.0 alone. It stops if SciPy differs from
+these fits by more than about $10^{-10}$ for a weight or $2 \times 10^{-11}$ for a result.
+
+See the
+[reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/SavitzkyGolayReferenceTests.cs),
+the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/savitzky_golay.py)
+and the
+[other tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/SavitzkyGolayTests.cs).
+
+## References {.unnumbered}

@@ -148,11 +148,12 @@ Conversions to `T` and `AsciiString`, `AsAsciiString()`, formatting (including U
 `InvalidOperationException` for an uninitialized instance. They use a private check even if you supply your own
 `TryGetValue`.
 
-The shared JSON converters use these checked members when writing a value or a property name. `Equals`, `GetHashCode`,
-`CompareTo` and the equality and comparison operators still read the field directly. The guard adds no field, so the
-struct's size and layout do not change. Calling a member you write yourself bypasses the guard. Generated formatting
-overloads check the guard before calling a custom formatter, unless you set `TryFormatDefault`. A matching
-`TryGetValue(out T)` that you declare in a partial struct takes precedence over the generated method.
+The shared JSON converters check the guard before they write a value or a property name, even if the type has a custom
+formatter. `Equals`, `GetHashCode`, `CompareTo` and the equality and comparison operators still read the field directly.
+The guard adds no field, so the struct's size and layout do not change. Calling a member you write yourself bypasses the
+guard. Generated formatting overloads check the guard before calling a custom formatter, unless you set
+`TryFormatDefault`. A matching `TryGetValue(out T)` that you declare in a partial struct takes precedence over the
+generated method.
 
 #### Write text for the default
 
@@ -194,13 +195,10 @@ let ok, written = Unchecked.defaultof<DiagnosticId>.TryFormat(buffer.AsSpan()) /
 
 This applies to `TryFormat(Span<char>, out int)` and the three `TryFormatInvariant` overloads. Your method receives the
 format and provider as usual, and can implement `ISpanFormattable.TryFormat` explicitly. Generated `ToString` methods,
-UTF-8 formatting and conversions to `T` still throw. The setting has no effect if `RejectDefault` is `false` or the
-generator writes `TryFormat`.
+UTF-8 formatting, conversions to `T` and the shared JSON converters still throw. The setting has no effect if
+`RejectDefault` is `false` or the generator writes `TryFormat`.
 
-Some callers use your four-argument method directly, whatever this setting is. An interpolated string in C# does. So
-does the JSON converter for `ValueJson.String` if the type has no UTF-8 support, so it writes the text for the default
-to JSON. To avoid that, implement `IUtf8SpanSerializable<TSelf>` and let the generator write the UTF-8 `TryFormat`. The
-converter then uses that guarded method instead.
+Some callers use your four-argument method directly, whatever this setting is. An interpolated string in C# is one.
 
 ### Compatibility of generated operators
 

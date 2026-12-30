@@ -55,17 +55,18 @@ public class PenAndColorTests
         Assert.Equal(LineCap.Square, pen.Cap);
         Assert.Equal(1, pen.MiterLimit);
         Assert.Equal([4, 0, 1], pen.Dashes);
+        Assert.Equal(10, pen.DashCycle);
         Assert.Equal(-2, pen.DashPhase);
     }
 
     [Fact]
-    public void APenCopiesItsDashes()
+    public void APenKeepsItsImmutableDashPattern()
     {
-        double[] lengths = [4, 2];
-        var pen = new Pen(Colors.Black, 1) { Dashes = [.. lengths] };
-        lengths[0] = 99;
+        ImmutableArray<double> lengths = [4, 2];
+        var pen = new Pen(Colors.Black, 1) { Dashes = lengths };
 
-        Assert.Equal([4, 2], pen.Dashes);
+        Assert.True(lengths == pen.Dashes);
+        Assert.Equal(6, pen.DashCycle);
     }
 
     [Fact]
@@ -75,6 +76,7 @@ public class PenAndColorTests
 
         Assert.False(pen.Dashes.IsDefault);
         Assert.Empty(pen.Dashes);
+        Assert.Equal(0, pen.DashCycle);
     }
 
     [Theory]

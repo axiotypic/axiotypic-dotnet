@@ -159,7 +159,7 @@ public sealed class ProcessTests
         var text = await output;
         Assert.StartsWith("A very", text, StringComparison.Ordinal);
         Assert.InRange(text.IndexOf('\r', StringComparison.Ordinal), 1, 21);
-        Assert.EndsWith("\r\u001B[2K", text, StringComparison.Ordinal);
+        Assert.EndsWith(ProgressLinesTests.Erase, text, StringComparison.Ordinal);
     }
 
     // The value is 449 columns wide. In lines of at most 39 columns it takes 13, and the heading and the dashes come first.

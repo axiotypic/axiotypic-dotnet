@@ -4,7 +4,14 @@
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>A term and its zero-based column assignment within one schema.</summary>
-/// <remarks>Only a <see cref="DesignSchema"/> creates terms, so each one identifies the schema that it came from.</remarks>
+/// <remarks>
+/// <para>
+/// A main effect represents one predictor. An interaction represents products of the encoded columns
+/// of two predictors. A term can therefore account for several coefficients. Use
+/// <see cref="Contrast.ForTerm"/> to select them together.
+/// </para>
+/// Only a <see cref="DesignSchema"/> creates terms, so each one identifies the schema that it came from.
+/// </remarks>
 public sealed class Term
 {
     internal Term(DesignSchema owner, int id, TermKind kind, IReadOnlyList<DesignInput> inputs,

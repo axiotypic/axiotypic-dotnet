@@ -1,8 +1,11 @@
 # Statistical modeling in F#
 
-**Design goal.** F# is a first-class language for expressing probabilistic models over Axiotypic's
-computational graph and inference engine. The [shared API design](statistical-modelling.md#design-goals)
-covers the builder, formulas and a Bayesian computation expression. The [runnable consumer](design-graph.fsx)
+For regression in F#, reference [Axiotypic.Statistics.Regression](../numerics/src/Axiotypic.Statistics.Regression/README.md).
+F# and C# use the same assembly and return the same fitted models. Follow the examples in order from
+[Start with series](#start-with-series) to fit a line for each group, estimate probabilities and compare slopes.
+The later [Bayesian examples](#use-either-inference-package) use additional packages.
+
+The [runnable consumer](design-graph.fsx)
 checks the builder, formulas, contrasts, graph, custom log density, NUTS, named posterior draws,
 prediction and model comparison. The [Gaussian regression sample](../numerics/samples/GaussianRegression/)
 fits a formula with offsets and computes nested tests and prediction intervals. The
@@ -11,9 +14,9 @@ It compares slopes and predicts probabilities. The [Poisson sample](../numerics/
 accounts for unequal observation times. Each folder has a C# app, an F# script and instructions for both.
 The [Bayesian computation expression](bayesian-fsharp-api.md) is in the F# companion package.
 
-Use the builder or a formula for a regression specification. Call the graph API directly or use
-`bayes { ... }` to compose a probabilistic model. Both routes produce an ordinary `Model` that can be
-passed between F# and C# without conversion.
+The builder and formulas produce a `RegressionSpec`. It pairs a response with the columns used to predict it.
+You can fit the specification directly or use it in a Bayesian model. The [shared API design](statistical-modelling.md#design-goals)
+explains how these pieces fit together.
 
 | When | Start with |
 | --- | --- |
@@ -40,9 +43,9 @@ the core package, even if an F# caller created the model with `bayes`.
 
 ## Start with series
 
-These synthetic series use the existing DataFrames API. The group keys are unordered. The
-[default coding](statistical-modelling.md#coding-categorical-inputs) chooses A as the reference.
-Use age in years throughout this example.
+Each row describes ten attempts at one age in one group. The three groups each have observations at ages 8,
+10 and 12 years. The group keys are unordered, so the [default coding](statistical-modelling.md#coding-categorical-inputs)
+uses A as the reference group. Its intercept and slope are the starting point for comparisons with B and C.
 
 ```fsharp
 open Axiotypic.DataFrames
@@ -60,30 +63,35 @@ let trials = Series.Create(Array.create 9 10, name = "trials")
 
 ## Bind a Gaussian response
 
-The [runnable example](design-graph.fsx) uses the same formula API from F# and verifies its compiled graph against the
-builder. Given the named age and group series above, a complete Gaussian specification looks like this.
-
-```fsharp
-open Axiotypic.Statistics.Modeling
-open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
-
-let score = Series.Create([| 2.; 3.; 4.; 3.; 5.; 7.; 4.; 6.; 8. |], name = "score")
-let spec = Gaussian(score).On(Intercept + Cross(age, group), Link.Identity)
-let centered = Continuous(age, center = Center.Mean)
-let adjusted = Gaussian(score).On(Intercept + centered * Effect(group), Link.Identity)
-```
-
-## Compose a formula
-
-Use the named `Cross` function for two raw series. It includes each main effect and their interaction.
-The series supply the input names, types and level set. The local function closes over the response
-and link, leaving a single argument for the pipeline.
+First imagine measuring a score on a continuous scale at each age. A Gaussian regression fits the mean score.
+`Intercept` includes a constant term. `Cross(age, group)` allows both the intercept and the slope to differ by group.
+The slope tells you how much the fitted score changes for one more year of age.
 
 ```fsharp
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Regression
 open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
+let score = Series.Create([| 2.; 3.; 4.; 3.; 5.; 7.; 4.; 6.; 8. |], name = "score")
+let gaussian = Gaussian(score).On(Intercept + Cross(age, group))
+let centered = Continuous(age, center = Center.Mean)
+let adjusted = Gaussian(score).On(Intercept + centered * Effect group)
+let line = GeneralizedLinearModel.FitGaussian(adjusted).GetFitOrThrow()
+let atTen = line.Coefficients[0] // Group A averages 3 at age 10.
+let perYear = line.Coefficients[1] // Its score increases by 0.5 per year.
+```
+
+Centering age subtracts the mean age, 10, from each value. It moves the intercept from age 0 to age 10
+and leaves the fitted scores unchanged. These illustrative scores fall exactly on the three lines.
+For an example with variation around the line, see [prediction intervals](../numerics/src/Axiotypic.Statistics.Regression/README.md#predict-on-new-rows).
+
+## Compose a formula
+
+Now use the number of successes out of ten trials in each row. Logistic regression models the log odds
+of success, `log(p / (1 − p))`, where p is the probability of success on a single attempt.
+`specFor` fixes the counts and link so you can pipe different sets of predictors into it.
+
+```fsharp
 let specFor predictors =
     Binomial(successes, trials).On(predictors, Link.Logit)
 
@@ -95,8 +103,9 @@ let fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow()
 that gives the reason. To handle a failure yourself,
 [match the result's `Value`](../numerics/src/Axiotypic.Statistics.Regression/README.md#handle-a-failed-fit).
 
-For algebraic composition, `Effect` wraps one series in a descriptor and infers its role using the
-same metadata rules. Keep these ordinary operators on the descriptor types.
+To build a formula with operators, wrap each series in `Effect`. The category set tells the formula to treat
+`group` as categorical. Addition gives each group its own intercept and a shared slope. Multiplication also
+includes the interaction, which gives each group its own slope on the log odds scale.
 
 ```fsharp
 let a = Effect age
@@ -107,25 +116,54 @@ let crossed = Intercept + a * g
 let equivalent = crossed |> specFor
 ```
 
-The crossed design has six columns. In order these are the intercept, age, B, C, age × B and age × C.
-The additive design has four. To compare nested fits, remove the interaction from the bound full
-specification using `Without`. That preserves its training transformations and observation set.
+The six columns of the crossed design are the intercept, age, B, C, age × B and age × C, in that order.
+The additive design has four. To compare them, remove the interaction from the full specification
+with `Without`. This preserves its training transformations and observations.
+
+```fsharp
+let interaction = fit.Schema.Interaction("age", "group")
+let reduced = GeneralizedLinearModel.Fit(spec.Without interaction).GetFitOrThrow()
+let test = LikelihoodRatioTest.Compare(reduced, fit)
+let df = test.DegreesOfFreedom // 6 - 4 = 2
+```
+
+The null hypothesis says all three groups share one slope. The two interaction coefficients measure
+how the slopes of B and C differ from A's. Setting both to zero gives the smaller model. The likelihood
+ratio test asks whether the improvement from allowing two extra coefficients is surprising under that
+hypothesis. Its p-value uses a large-sample approximation.
+
+### Compare probabilities and odds
+
+Row indices start at zero. At age 12, group B is row 5 and group A is row 2.
+
+```fsharp
+let probabilityB = fit.FittedValues[5] // 0.7
+let probabilityA = fit.FittedValues[2] // About 0.403
+let difference = probabilityB - probabilityA
+let contrast = Contrast.Difference(spec.Design, 5, 2)
+let estimate = fit.Estimate(contrast)[0]
+let oddsRatio = exp estimate.Estimate // About 3.45
+```
+
+The probability of success is about 29.7 percentage points higher for B. The fitted odds of success are
+about 3.45 times as high. `Contrast.Difference` subtracts the rows on the linear predictor scale, so the
+estimate is a difference of log odds. Exponentiating converts it to a ratio of odds.
 
 ### Which operators work across languages?
 
 [`open type`](https://learn.microsoft.com/en-us/dotnet/fsharp/language-reference/import-declarations-the-open-keyword)
-brings the static factories into scope. In an F# 11 consumer of a C# 14 prototype, raw `age * group` failed with FS0001
-even with the extension operators in scope. Multiplying two `Effect` values worked, as did calling `Cross(age, group)`.
-Keep the C# extension syntax optional. Publish ordinary static functions and ordinary term operators together so F#
-users can choose either form without redefining arithmetic or referencing a separate package.
+brings the static factories into scope. Use `Cross(age, group)` for raw series or `Effect age * Effect group`
+for formula terms. Both forms include the two main effects and their interaction.
 
 ### Varying terms
 
-For a categorical grouping series, `additive` above includes fixed differences between groups.
-The `Varying` function expresses partial pooling. Use `let line = Intercept + Effect age` and pass
-`line + Varying(line, group)` to `specFor`. This allows a correlation between intercept and slope
-deviations. Use `Varying(line, group, Covariance.Diagonal)` for the independent Gaussian case.
-A mixed model needs a [suitable inference method](hierarchical-formulas.md#consume-the-same-specification).
+The additive model estimates a separate intercept for each group. With `Varying`, groups share information
+through a common distribution of deviations. For example, the [school model](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model)
+estimates how much schools vary and pulls each school's estimate toward the overall mean.
+
+To vary intercepts and slopes together, pass `trend + Varying(trend, group)` to `specFor`, where
+`let trend = Intercept + Effect age`. Use `Varying(trend, group, Covariance.Diagonal)` for independent deviations.
+Fit either specification with `GeneralizedLinearMixedModel.Fit`.
 
 ## Choose terms at runtime
 
@@ -150,7 +188,7 @@ let built = buildSpec true
 
 The series overload of `Interaction` refers to two previously registered series. It uses the registered terms and their
 transformations. If an input has several bindings, identify the intended terms by their model names instead. The builder
-and formulas must also accept `ReadOnlySeries<T>` through `IReadOnlySeries<T>`.
+and formulas also accept `ReadOnlySeries<T>` through `IReadOnlySeries<T>`.
 
 ## Reuse a formula with different frames
 
@@ -179,6 +217,22 @@ Each call to `Bind` learns a schema from its training frame. To predict from a p
 new rows with its training schema. In cross-validation, bind once per training fold and transform the
 held-out rows using that fold's schema.
 
+For example, predict the probability of success for group B at age 11. The frame supplies just the
+predictors. Reusing the training schema preserves the group coding and column order.
+
+```fsharp
+let next = DataFrame()
+next.Add(Series.Create([| 11. |], name = "age"))
+next.Add(Series.Create([| "B" |], name = "group", categories = levels))
+let rows = frameFit.Schema.Transform next
+let probability = frameFit.PredictMean(rows)[0] // About 0.604
+let expected = 10. * probability // About 6.04 successes in ten attempts
+```
+
+The fitted probabilities for B at ages 10 and 12 are 0.5 and 0.7. At age 11 the fitted log odds are halfway
+between the log odds at those ages. The expected count can be fractional because it describes an average
+over repeated sets of trials.
+
 ## Use either inference package
 
 The same `spec` that produced the frequentist fit can supply the likelihood and coefficient order in a
@@ -199,41 +253,20 @@ let posterior = sample spec
 
 ## Computation expressions
 
-The F# companion provides `bayes` for probabilistic modeling. A dedicated `glm` expression is deferred.
-The two examples below explain the distinction.
-
 ### Frequentist model
 
-The following `glm` block is a comparison only.
-
-A [computation expression](https://learn.microsoft.com/en-us/dotnet/fsharp/language-reference/computation-expressions)
-can offer named clauses. Here `glm` constructs a `RegressionSpec`. Fitting remains an explicit operation.
-
-```fsharp
-let declared =
-    glm {
-        response (Binomial(successes, trials))
-        predictors (Intercept + Cross(age, group))
-        link Link.Logit
-    }
-
-let declaredFit = GeneralizedLinearModel.Fit(declared).GetFitOrThrow()
-```
-
-The three lines read like a model description. They also repeat much of what
-`Binomial(successes, trials).On(Intercept + Cross(age, group), Link.Logit)` already expresses.
-The formula is especially convenient when varying the predictors.
+Use an ordinary F# function to choose terms and then fit the specification. The regression package provides
+`On` and `Fit` directly. There is no `glm` computation expression.
 
 ```fsharp
 let makeSpec includeInteraction =
     (if includeInteraction then crossed else additive) |> specFor
+
+let results = [ makeSpec false; makeSpec true ] |> List.map GeneralizedLinearModel.Fit
 ```
 
-An F# builder can implement each clause as a custom operation. The prototype required `response`,
-`predictors` and `link` in order. Each operation accepted the previous step's result, and `Run` required
-a complete specification. Omitting `link` failed at compile time, but the error described an incompatible
-tuple. Supporting arbitrary clause order would complicate the builder. Ordinary function arguments already
-require all three inputs and allow the same shared validation for counts, lengths and links.
+Each list element holds a fit or a reason for failure. To compare nested models, use the
+[reduction of a single specification](#compose-a-formula) above so the fits share the same response object.
 
 ### Bayesian model
 

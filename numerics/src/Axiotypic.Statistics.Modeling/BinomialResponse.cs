@@ -5,7 +5,13 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>Owned counts. One row is one observation regardless of its denominator.</summary>
+/// <summary>Success and trial counts, with one binomial observation per row.</summary>
+/// <remarks>
+/// A row with k successes in n trials has observed proportion k / n when n is positive.
+/// For success probability p the expected count is n × p. A common trial count must be positive.
+/// With separate trial counts a row can have zero trials and zero successes. It then has no
+/// observed proportion. Omit such rows before fitting with <c>GeneralizedLinearModel.FitBinomial</c>.
+/// </remarks>
 public sealed class BinomialResponse : Response
 {
     private readonly Counts _successes;
@@ -33,11 +39,14 @@ public sealed class BinomialResponse : Response
         _trials = trials.Values;
         _missingTrials = trials.Missing;
         TrialsName = trials.Name;
+        TrialsType = trials.ItemType;
         Validate(nameof(successes));
     }
 
     /// <summary>Gets the trial input name, or null for a common denominator.</summary>
     public string? TrialsName { get; }
+    /// <summary>Gets the element type of the trial input, or null for a common denominator.</summary>
+    internal Type? TrialsType { get; }
     /// <summary>Gets success counts. Check MissingSuccesses before using an entry.</summary>
     public ReadOnlySpan<int> Successes => _successes.Values;
     /// <summary>Gets denominators, which can be zero. Check MissingTrials before using an entry.</summary>

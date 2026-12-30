@@ -84,10 +84,12 @@ public sealed class ReportDiagramTests
         Assert.Equal(DiagramTests.Svg(adjustment), DiagramTests.Svg(_diagram.Highlight(check).AdjustmentView().Layout(Page, Style)));
     }
 
-    [Fact]
-    public void TheAdjustmentViewAndTheInterventionHideDifferentArrowsWithoutMovingAnything()
+    [Theory]
+    [InlineData(DiagramDirection.TopToBottom, 160, 40)]
+    [InlineData(DiagramDirection.LeftToRight, 40, 160)]
+    public void TheAdjustmentViewAndTheInterventionHideDifferentArrowsWithoutMovingAnything(DiagramDirection direction, double x, double y)
     {
-        var plain = _diagram.WithLayout(DagLayout.Layered(_graph).Pin(_prior, x: 160, y: 40));
+        var plain = _diagram.WithLayout(DagLayout.Layered(_graph).WithDirection(direction).Pin(_prior, x, y));
         var original = plain.Layout(Page, Style);
         var report = plain.Highlight(_question.CheckAdjustment(_prior));
         var highlighted = report.Layout(Page, Style);

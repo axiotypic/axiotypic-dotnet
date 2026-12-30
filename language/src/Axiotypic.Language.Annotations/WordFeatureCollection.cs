@@ -18,6 +18,7 @@ namespace Axiotypic.Language.Annotations;
 [CollectionBuilder(typeof(WordFeatureCollection), nameof(Create))]
 public sealed class WordFeatureCollection
     : IList<WordFeature>,
+      IKeyedCollectionFactory<WordFeatureCollection, WordFeature>,
       ISpanParsable<WordFeatureCollection>,
       ISpanFormattable
 {
@@ -42,6 +43,8 @@ public sealed class WordFeatureCollection
         _features = [.. features];
         CheckFeatures(nameof(features));
     }
+
+    WordFeatureCollection IKeyedCollectionFactory<WordFeatureCollection, WordFeature>.FromItems(IEnumerable<WordFeature> items) => new(items);
 
     /// <summary>
     /// Copies the items into a new collection.
@@ -241,7 +244,13 @@ public sealed class WordFeatureCollection
 
     private WordFeature? FindRepeatedFeature(string paramName)
     {
-        var keys = new HashSet<WordFeatureKey>();
+        if (_features.Count == 1)
+        {
+            ArgumentNullException.ThrowIfNull(_features[0], paramName);
+            return null;
+        }
+
+        var keys = new HashSet<WordFeatureKey>(_features.Count);
         foreach (var feature in _features)
         {
             ArgumentNullException.ThrowIfNull(feature, paramName);

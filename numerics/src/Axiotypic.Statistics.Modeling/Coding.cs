@@ -7,9 +7,27 @@ namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>Chooses the encoding for a categorical predictor.</summary>
 /// <remarks>
+/// <para>
+/// A categorical predictor, or factor, has a finite set of possible values called levels. Coding
+/// turns each level into a row of numbers. In a Gaussian model with only an intercept and
+/// one factor, treatment coding compares each level mean with a reference mean. Sum coding compares
+/// each with the unweighted average of the level means.
+/// </para>
 /// A category with no chosen coding uses its first level as the reference. A design with no intercept needs a chosen
 /// coding for each category, unless one category uses <see cref="Indicators"/>.
 /// </remarks>
+/// <example>
+/// With B as the reference, the two indicator columns represent A and C. The intercept is the
+/// only nonzero entry for a row in B.
+/// <code language="csharp">
+/// using Axiotypic.Statistics.Modeling;
+///
+/// var design = new DesignMatrixBuilder().Intercept()
+///     .Categorical&lt;string&gt;("team", ["A", "B", "C"], ["A", "B", "C"], Coding.Treatment("B"))
+///     .Build();
+/// var reference = design.RowSpan(1); // [1, 0, 0]
+/// </code>
+/// </example>
 public sealed class Coding
 {
     private Coding(CodingKind kind, object? reference = null) => (Kind, Reference) = (kind, reference);
@@ -19,13 +37,27 @@ public sealed class Coding
     internal bool IsDefault => ReferenceEquals(this, Default);
 
     /// <summary>Use a specified level as the reference.</summary>
+    /// <remarks>
+    /// The reference has zeros in all the factor's columns. Each other level has a one in its
+    /// own column. With a logit link and no interactions, exponentiating one of these coefficients
+    /// gives the odds ratio for that level relative to the reference, holding other inputs and offsets fixed.
+    /// </remarks>
     public static Coding Treatment<T>(T reference) where T : notnull =>
         new(CodingKind.Treatment, reference ?? throw new ArgumentNullException(nameof(reference)));
 
     /// <summary>Constrain the level effects to sum to zero.</summary>
+    /// <remarks>
+    /// For three levels A, B and C, the codes are (1, 0), (0, 1) and (−1, −1). If the first two
+    /// effects are 2 and 3, the last is −5. The constraint applies to the level effects on the
+    /// linear predictor scale, regardless of how many observations each level has.
+    /// </remarks>
     public static Coding Sum() => new(CodingKind.Sum);
 
     /// <summary>Include every level as an indicator.</summary>
+    /// <remarks>
+    /// Each row has a one for its level and zeros elsewhere. These columns sum to the intercept.
+    /// Use this coding for at most one factor, without an intercept or interactions involving that factor.
+    /// </remarks>
     public static Coding Indicators() => new(CodingKind.Indicators);
 
     // The builder and the formulas share this rule. Without an intercept, the default coding would hold the first level

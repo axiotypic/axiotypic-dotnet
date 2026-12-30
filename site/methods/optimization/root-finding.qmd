@@ -1,0 +1,140 @@
+---
+title: Root finding
+description: Find where a function of one variable is zero, by bisection or by the Brent–Dekker method.
+apis:
+  - Axiotypic.Numerics.Optimization.RootFinding
+  - Axiotypic.Numerics.Optimization.ScalarSolverOptions
+  - Axiotypic.Numerics.Optimization.ScalarSolverResult
+---
+
+## Definition
+
+Let $f$ be a continuous function of one real variable on an interval $[l, u]$. A *root*, or *zero*, is a point $x$ where
+$f(x) = 0$. If $f(l)$ and $f(u)$ have opposite signs, there is at least one root between them. Such an interval is a
+*bracket*.
+
+Both methods on this page keep a bracket and make it shorter until
+
+$$ u - l \le \tau , \qquad \tau = t_a + t_r \lvert b \rvert . $$ {#eq-root-tolerance}
+
+Here $b$ is the end of the bracket with the smaller $\lvert f \rvert$, and it is the result. The options
+`AbsoluteTolerance` and `RelativeTolerance` give $t_a$ and $t_r$. Both are $10^{-12}$ by default.
+
+## Algorithm
+
+Both methods first calculate $f(l)$ and then $f(u)$. They stop at once if either is zero. If both have the same sign,
+the status is `InvalidBracket`. After that, each iteration calculates $f$ at one new point inside the bracket. The new
+point replaces the end where $f$ has the same sign. If $f$ is exactly zero there, the search ends.
+
+### Bisection
+
+`Bisection` always takes the middle of the bracket, so each iteration halves its length. Suppose that $\tau$ is
+constant, and that the length of the first bracket is more than $2^{k-1}$ and at most $2^k$ times $\tau / 2$, for some
+$k \ge 1$. Then bisection calls $f$ exactly $k + 1$ times, unless it meets a zero [@brent1973, section 4.3]. This count
+includes the two ends.
+
+### Brent–Dekker
+
+`Brent` also tries to guess the root from a curve through points that it already has. For a smooth function, the guesses
+soon become much better than the middle. When a guess is unsafe, the method uses the middle.
+
+@brent1971 introduced this method as a change to an earlier one. He names several authors for the earlier method, and
+calls it Dekker's algorithm. The code follows the paper. @brent1973 [chapter 4] describes the same method in more
+detail. We did not read Dekker's work.
+
+Let $a$ be the other end of the bracket, and $c$ the value of $b$ before the last iteration. Write $f_a$, $f_b$ and
+$f_c$ for the values there.
+
+1. **Guess.** If $f_c$ equals $f_a$ or $f_b$, take the zero of the straight line through the two ends. Its distance from
+   $b$ is
+
+   $$ s = (b - a) \frac{f_b}{f_a - f_b} . $$ {#eq-root-line}
+
+   Otherwise fit $x$ as a quadratic function of $f$ through all three points, and read it at $f = 0$ [@brent1971,
+   section 4]:
+
+   $$ s = \frac{(a - b) f_b f_c}{(f_a - f_b)(f_a - f_c)} + \frac{(c - b) f_a f_b}{(f_c - f_a)(f_c - f_b)} . $$ {#eq-root-quadratic}
+
+   This is *inverse quadratic interpolation*.
+2. **Check the guess.** Let $e$ be an earlier step. At first, it is the length of the interval. After a bisection, it is
+   the change in $b$ in the last iteration. After an interpolation, it is the change in the iteration before that one.
+   Accept $s$ if it stays inside the bracket and
+
+   $$ e > \tau , \qquad \lvert s \rvert < \tfrac12 e , \qquad \lvert s \rvert < \tfrac34 (u - l) . $$ {#eq-root-accept}
+
+   Otherwise use the middle of the bracket. The rule on $e$ is what Brent added to Dekker's algorithm [@brent1971,
+   section 3]. Steps must keep getting shorter by half, or the method bisects. The last rule comes from the shape of the
+   curve [@brent1971, section 4].
+3. **Do not step too little.** If $\lvert s \rvert < \tau / 2$, move $b$ by $\tau / 2$ toward $a$ instead. This often
+   puts the root between the last two points, so the search can end. The paper calls it a step of $\delta$, where
+   $\delta = \tau / 2$ [@brent1971, section 3].
+
+## Departures
+
+The last three rows also apply to `Bisection`, compared with the process in @brent1973 [section 4.3].
+
+| Difference | Reason |
+| --- | --- |
+| The paper bisects if $\lvert f \rvert$ at the newest point is not below its value at the point before. The code has no such rule. | Not recorded in the source code. |
+| If $b$ stays the same after a bisection, the code bisects again. If $b$ stays the same after an interpolation, the code bisects one iteration later at the latest. The paper can go on with a straight line. | Follows from how the code measures $e$. |
+| The paper measures $e$ by the length of the guess. The code measures the change in $b$, which includes the shortest step of $\tau / 2$. It bisects if $e \le \tau$, and the paper if $e < \tau / 2$. | Not recorded in the source code. |
+| The paper subtracts $\tau / 4$ from the limit of three quarters. The code does not. | Not recorded in the source code. |
+| If the result moves to the other end of the bracket, the paper uses a straight line next. The code can use the quadratic. | Not recorded in the source code. |
+| The paper avoids a division until the guess is known to be safe. The code divides, and scales the values first. A guess that is not finite is not accepted. | Large values of opposite sign would overflow, and the ratio of a small value to a large one can underflow. |
+| The paper always adds $4 \epsilon \lvert b \rvert$ to the tolerance, where $\epsilon$ is the relative precision of the machine. The code adds nothing. It stops if no `double` lies between the ends, and bisects if a guess rounds to an end. | The caller can ask for the smallest bracket that exists. |
+| The paper assumes that the signs differ and that every value is finite. The code checks both. | A result from an invalid bracket would have no meaning. |
+| If $u - l$ is too large for a `double`, the code bisects and compares half the length with half the tolerance. | The length would otherwise be infinite. |
+
+: Differences from Brent's paper {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Error.** The root is inside the last bracket, so the error is at most $\tau$. With `Brent` it is often below
+  $\tau / 2$, if $f$ is nearly a straight line there [@brent1971, section 3].
+- **Rounding in $f$.** The methods find where the *calculated* $f$ changes sign. That can be far from the root of the
+  exact function [@brent1971, section 7].
+- **A small bracket does not mean a small $f$.** If $f$ jumps past zero, the search ends at the jump. Check `Value`.
+- **Number of calls.** Let $k$ be as above. Brent's own procedure needs at most $(k + 1)^2 - 2$ calls [@brent1973,
+  section 4.3, equation 3.4]. We have not proved this for the code, because of the differences above.
+- **Speed.** If $f$ is smooth and crosses zero with a slope, the number of correct digits grows by a factor of about 1.6
+  in each step near the root [@brent1971, section 5].
+- **Flat functions.** Brent–Dekker can need more calls than bisection. For $(x - 3)^3$ on $[0, 5]$ with the default
+  options, it makes 87 calls and bisection makes 43.
+- **Roots without a change of sign.** The methods cannot find the root of $x^2$, unless it is an end of the interval.
+- **Several roots.** The search returns one of them and does not report the others.
+
+The default limits are 200 iterations and 500 calls. Always check `Converged` or `Status` before using the result.
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 23 functions, with `RelativeTolerance` set to $10^{-14}$ | `brentq` for `Brent` and `bisect` for `Bisection`, from SciPy 1.18.1 | $2 \tau$ |
+| The 12 of these that are polynomials | `roots` from NumPy 2.6.0, which finds eigenvalues of a matrix | $3 \tau$ |
+| 199 published problems, with $t_a = 10^{-20}$ and $t_r = 10^{-14}$ | The listed root $x$, which mpmath 1.4.1 confirms with 60 digits | $10^{-20} + 3 \times 10^{-14} \lvert x \rvert$ |
+
+: Comparisons with other calculations {tbl-colwidths="[40,35,25]"}
+
+If the root is zero, the third test also accepts any point where the calculated $f$ is exactly zero.
+
+SciPy's [test utilities](https://github.com/scipy/scipy/blob/v1.18.1/scipy/optimize/_tstutils.py) list the 199 problems.
+They say that 154 come from @alefeld1995 and 45 from @chandrupatla1997. Ten of the 154 use a function that is also in
+@brent1973 [equation 6.2 of chapter 5]. For these ten, the listed roots agree with all seven decimals in Table 6.1 of
+that chapter.
+
+::: {.callout-note}
+
+## Citation not checked
+
+We could not open the papers by @alefeld1995 and @chandrupatla1997. Nobody has compared SciPy's list with them for this
+page.
+:::
+
+See the [tests against SciPy and
+NumPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Optimization/RootFindingReferenceTests.cs),
+the [tests with published
+problems](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Optimization/RootFindingProblemTests.cs)
+and the [scripts that write the reference
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md#published-root-finding-problems).
+
+## References {.unnumbered}

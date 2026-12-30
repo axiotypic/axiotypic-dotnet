@@ -99,7 +99,7 @@ layer, channel, source map and table as plain text.
 | [Regression and least squares](../numerics/Least-squares.md) and [simple fits](../numerics/src/Axiotypic.Statistics/README.md#simple-linear-regression) | Predictions, residuals and coefficient intervals | Reference lines, diagnostic panels and labeled intervals |
 | [Resampler](../numerics/src/Axiotypic.DataFrames/README.md#resampling), `DateTime64` | Explicit calendar aggregation | Date scales, zone-aware ticks and a choice of gaps for absent periods |
 | [Clustering](../numerics/src/Axiotypic.Statistics/README.md#pairwise-distances-and-hierarchical-clustering) | `Dendrogram.Merges` and `Leaves` | Lay out branches and permute the matching heat-map dimension once |
-| [Measured projections](../measurements/src/Axiotypic.Measurements.Numerics/README.md) | Units, precision, masks, category keys, exclusions and source indices | Optional binding and unit-aware axis validation |
+| [Measured projections](../site/guides/measurements/select-observations.qmd) | Units, precision, masks, category keys, exclusions and source indices | Optional binding and unit-aware axis validation |
 
 Plot owns mappings from numerical results to marks and guides. General-purpose histogram or empirical distribution
 kernels belong in Statistics when they have independent callers and tests. Start with a small reviewed implementation
@@ -251,6 +251,19 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
+**Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
+on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
+rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the
+axis, so it brings back decimal steps. Limits that are less than 2 apart can contain one whole number or none. Draw
+those ticks and no others. On a square-root axis use whole roots, then whole numbers if fewer than two roots remain.
+Keep decimal steps for densities, shares and ordinary integer columns. Honor explicit tick positions on all these axes.
+
+**Histogram bins.** Fill all bins in one operation, from edge to edge. Then draw a line one unit wide in the background
+color at each edge between two bins, from the baseline to the top of the taller one. Leave it out when either bin is
+less than five units wide on the page, where the lines would cover more than a fifth of that bin. Also leave it out
+where a limit hides one of the two bins, so that the fill reaches both outer edges. The line has the opacity of its
+layer.
+
 **UTC scales.** Keep UTC ticks as integers through domain selection and clipping. A margin can put a limit between two
 ticks, so keep that limit as an exact fraction, and clip it to the supported dates. Scale by elapsed time,
 so successive calendar months can have different widths. Try Gregorian year and month boundaries for long
@@ -290,7 +303,9 @@ alpha to each stroke and fill, including point outlines and patterns. Record the
 and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
-titles, labels and guides. Try sparser ticks until the labels fit. When space runs out,
+titles, labels and guides. Try sparser automatic ticks until the labels fit. For [explicit numeric ticks](plotting-api.md#numeric-ticks),
+project the positions within the final limits using the scale of the marks. Keep this single choice through every
+layout attempt, including the pass that aligns shared axes. Localize generated numbers only. When space runs out,
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
 

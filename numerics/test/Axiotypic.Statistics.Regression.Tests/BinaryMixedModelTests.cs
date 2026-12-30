@@ -58,6 +58,16 @@ public sealed class BinaryMixedModelTests
         Compare("firstMode", effects.Modes[0, 0]);
         Compare("logLikelihood", fit.LogLikelihood);
 
+        // glmmTMB takes second derivatives. MixedModels.jl takes the variance as known.
+        Assert.Equal(MixedCovarianceMethod.Curvature, fit.CovarianceMethod);
+        for (var i = 0; i < 2; i++)
+        {
+            for (var j = 0; j < 2; j++)
+            {
+                Assert.Equal(r.GetProperty("covariance")[i][j].GetDouble(), fit.Covariance[i, j], 1e-6);
+            }
+        }
+
         void Compare(string field, double value)
         {
             Check(field, "glmmTMB", r, "Regression", value, 10);

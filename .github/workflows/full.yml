@@ -53,6 +53,10 @@ jobs:
     name: SQL Server
     uses: ./.github/workflows/sql-server.yml
 
+  postgresql:
+    name: PostgreSQL
+    uses: ./.github/workflows/postgresql.yml
+
   packages:
     if: github.event_name != 'pull_request'
     name: Packages

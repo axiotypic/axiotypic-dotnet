@@ -34,4 +34,5 @@ public interface IVariableDefinition
 internal interface ICatalogEntry : IVariableDefinition
 {
     bool CodesEqual(object left, object right);
+    bool HasCategory(CategoryDescription category);
 }

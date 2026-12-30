@@ -3,8 +3,20 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <ProjectReference Include="../../src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
+    <!-- Checks this project's own JSON contexts, and is referenced by the tests that drive it. -->
+    <ProjectReference Include="../../src/Axiotypic.Collections.Analyzers/Axiotypic.Collections.Analyzers.csproj"
+                      OutputItemType="Analyzer" />
     <Using Include="System.Globalization" />
   </ItemGroup>
+  <!-- The analyzer reads what the JSON source generator wrote, so its tests run the generator that the compiler uses. -->
+  <Target Name="CopyJsonSourceGenerator" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <_JsonSourceGenerator Include="@(Analyzer)" Condition="'%(Filename)' == 'System.Text.Json.SourceGeneration'" />
+      <ReferenceCopyLocalPaths Include="@(_JsonSourceGenerator)" />
+    </ItemGroup>
+    <Error Condition="'@(_JsonSourceGenerator)' == ''" Text="The .NET targeting pack has no JSON source generator." />
+  </Target>
 </Project>

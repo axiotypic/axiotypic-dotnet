@@ -1,0 +1,69 @@
+---
+title: Record observations
+description: Record values, quantities and missing responses with the case and context of each one.
+---
+
+Record one present or explicitly missing result against a resolved [definition](define-variables.qmd). The definition
+supplies the meaning, storage type, domain and optional unit. The observation supplies the case, context and result.
+Recording is in the package `Axiotypic.Observations`.
+
+{{< include _examples.qmd >}}
+
+## Record results in batches
+
+The example records a duration and the answer to a survey question. Each batch also has a row for a case with no result.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../measurements/samples/Recording/Recording.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../measurements/samples/Recording/Recording.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../measurements/samples/Recording/Recording.txt >}}
+```
+
+## Record a quantity
+
+`RecordQuantity` converts exactly before checking the domain. A 300-second input therefore fits a 240-minute
+maximum. One second requires rounding in decimal minutes. If the protocol permits an approximation, call
+`UnitConverter.ConvertRounded` explicitly and keep the input, policy and source revision in the import log. Use
+`RecordStored` for a value already in its declared representation, including category codes and unitless scores.
+
+`TryRecordQuantity` and `TryRecordStored` return false, a null observation and a `ValidationIssue` on data errors.
+Inspect the issue's code, path and definition ID. A failed conversion also carries the original `ConversionError`.
+Null inputs throw. Exceptions from a custom domain's membership test reach the caller.
+
+## Record missing responses
+
+Zero, false and the first category are ordinary answers. Missing reasons are `Unknown`, `Declined`, `NotApplicable` and
+`NotCollected`. Accessing `Value` on a missing row throws. An absent row carries no information about the reason.
+
+## Preserve context and attempts
+
+The case key is required. Omit unknown optional keys and timestamps. Use `EffectiveTime.At` for an instant, or `During`
+for a half-open interval that includes its start and excludes its end. `ResultAt` records when the result became
+available. `RecordedAt` records when it was entered. These times are independent. Comparisons use absolute instants.
+JSON preserves the original offsets and ticks.
+
+Batches copy the sequence of observation references. They preserve order, duplicates and missing rows. Every row needs
+the same definition ID and a compatible representation. An `ObservationBatchException` gives the zero-based index of the
+first invalid row. Empty batches retain their definition. Supply immutable custom values or copy them before recording.
+
+A source and record key can identify a correction. The importer decides whether to replace, retain or reject it. Two
+attempts can share a case, target, timestamp and result. Aggregating their values requires a rule from the recording
+protocol.
+
+Next, [select observations for analysis](select-observations.qmd) or [save them as JSON](exchange-data.qmd).

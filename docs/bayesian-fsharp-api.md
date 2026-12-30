@@ -396,6 +396,7 @@ observeGaussianProcess    : string -> float array -> float array -> Expr -> Expr
 approximateGaussianProcess: string -> float array -> HilbertSpaceBasis -> Expr -> Expr -> Step<ApproximateGaussianProcess>
 
 coefficients              : string -> DesignSchema -> RealDistribution -> Step<CoefficientExpr>
+coefficientsFromProbabilities : string -> InducedPrior -> Step<CoefficientExpr>
 coefficientsByColumn      : string -> DesignSchema -> (DesignColumn * RealDistribution) array
                             -> RealDistribution option -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
@@ -459,6 +460,8 @@ observeWith               : string -> RegressionSpec -> CoefficientExpr -> Obser
   This supports fitting and scoring. Simulation and expected responses require a distribution.
 - `coefficients` takes any `RealDistribution`. Use `coefficientsByColumn` to assign different scalar priors to
   design columns. Pass `None` if every column has a prior or `Some prior` to cover omitted columns.
+  Use `coefficientsFromProbabilities` to [set the prior through
+  probabilities](../bayesian/Priors.md#set-the-prior-through-probabilities).
   The core `CoefficientExpr` carries
   `Schema` and symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
   holds fixed values. The core rejects a vector from another schema, even if its width matches.

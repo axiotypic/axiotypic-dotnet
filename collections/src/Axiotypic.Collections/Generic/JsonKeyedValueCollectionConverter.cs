@@ -15,7 +15,7 @@ namespace Axiotypic.Collections.Generic;
 /// The parameterless constructor must create an empty collection. Each item gets its key from that collection.
 /// A repeated key throws <see cref="ArgumentException"/>.
 /// </remarks>
-public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue> : JsonConverter<TCollection>
+public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue> : JsonConverter<TCollection>, ICollectionJsonConverter
     where TCollection : ReadOnlyKeyedValueCollection<TKey, TValue>, new()
     where TKey : notnull
 {
@@ -34,5 +34,10 @@ public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>
     public override void Write(Utf8JsonWriter writer, TCollection value, JsonSerializerOptions options)
     {
         JsonSerializer.Serialize(writer, value, s_info.Get(options));
+    }
+
+    JsonTypeInfo ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
+    {
+        return s_info.Create(options);
     }
 }

@@ -47,6 +47,85 @@ draws, the tests allow 0.06 for the mean noise SD, 0.07 for mean bias and 0.12 f
 standard deviation tolerances are 0.05 for bias and 0.10 for a new reading. The leave-one-out approximation may
 differ by 0.30 per reading and 0.80 in total. Omitting the normalizing constant alone shifts each score by about 0.92.
 
+## Diffusion
+
+[`DiffusionModelTests`](../DiffusionModelTests.cs) checks the C# density and simulation of the
+[Diffusion sample](../../../samples/Diffusion/README.md), and [`DiffusionTests`](../DiffusionTests.cs) checks what both
+programs print. All the data are simulated.
+
+### Density
+
+Write v for the drift, a for the boundary distance, t for the decision time and u = t / a². The density of a trial is
+`exp(±v a / 2 − v² t / 2) f(u) / a²`, with a plus for the upper boundary. For a start midway, f has two series ([Navarro
+and Fuss, 2009](https://doi.org/10.1016/j.jmp.2009.02.003)). Both add terms for k = 0, 1, 2 and so on.
+
+```text
+f(u) = (2π u³)^(-1/2) Σ (−1)^k (k + 1/2) exp(−(2k + 1)² / (8u))
+f(u) = π Σ (−1)^k (2k + 1) exp(−(2k + 1)² π² u / 2)
+```
+
+[`diffusion.py`](diffusion.py) writes `diffusion.json` with mpmath 1.4.1. It has the log density and its slopes for the
+drift, the boundary distance and the delay at 20 points, with u from 0.002 to 2,000 and two points at exactly 0.5. Run
+it with uv in this directory:
+
+```shell
+uv run --locked diffusion.py
+```
+
+The script takes each input as the exact value of its `double`, and stops if any of these checks fails:
+
+- The two series agree to 80 digits at every point. It uses up to about 4,500 digits, because at u = 2,000 the terms of
+  the first series cancel down to exp(−9,870).
+- The slopes agree with finite differences to 20 digits.
+- At five values of u from 0.02 to 12, log f(u) agrees to 20 digits with an inverse Laplace transform. The transform of
+  f is `1 / (2 cosh(sqrt(s / 2)))`. This check uses neither series.
+
+The tests allow an error of 1e−12 (1 + |x|) for a reference x. We set this limit before the first comparison. The
+largest error on Linux x64 was 4e−16 (1 + |x|). With only the series for short times, the tests require an error above
+1e−3 (1 + |x|) from u = 4 with 11 terms, and from u = 8 with 31 or 200 terms.
+
+### Chance, mean and variance
+
+The Laplace transform of the decision time is `cosh(v a / 2) / cosh(a sqrt(v² + 2s) / 2)`. The derivatives of its
+logarithm at s = 0 give the mean and the variance. With h = a / 2, they are
+
+```text
+chance of the upper boundary = 1 / (1 + exp(−v a))
+mean     = h tanh(h v) / v
+variance = h tanh(h v) / v³ − h² / (v cosh(h v))²
+```
+
+Without drift they are 1/2, h² and 2 h⁴ / 3. The integrals of the density must agree within 1e−10. For 100,000 simulated
+trials, allow four standard errors for the chance, for the mean, and for the share of trials with each choice up to five
+different times.
+
+### Posterior
+
+At a given boundary distance and delay, the posterior of the drift is normal. Its precision is the sum of the decision
+times plus 1/4 from the prior. Its mean is a / 2 times the number of upper choices minus the number of lower choices,
+divided by the precision. So the tests need a grid for the boundary distance and the delay only. They calculate f as the
+product of (1 − exp(−n / u))³ over n = 1, 2 and so on, times the first term of the series for short times. The sample's
+log density does not use this product.
+
+| Parameter | Mean | SD |
+| --- | ---: | ---: |
+| `drift` | 1.0106187 | 0.1173833 |
+| `boundary` | 1.3268447 | 0.0497425 |
+| `delay` | 0.3063282 | 0.0085682 |
+
+Halving both steps of the grid changes none of these digits. Allow a quarter of the SD for each printed mean and SD, and
+0.0005 for rounding. That is five standard errors of a mean from 400 effective draws, the fewest that pass the sampling
+check. For the mean of a single chain, allow half of the SD, for 100 effective draws.
+
+These weak priors hardly move the estimates, so this check would miss a small change to them.
+
+### Chains
+
+A fit with both series must pass `CheckSampling` for four datasets, with two chains started at a boundary distance of
+0.03 and two at 1. We repeated these fits with 60 other sampler seeds each. All 240 passed, with a largest R-hat of
+1.005 and a smallest effective sample size of 1,618. A failure therefore points to a change in the code and not to bad
+luck.
+
 ## Rethinking
 
 [`RethinkingSampleTests`](../RethinkingSampleTests.cs) compares the [sample](../../../samples/Rethinking/README.md) with
@@ -147,6 +226,46 @@ the chance of a tie.
 The exact shares show that both richer models often produce the observed spread, and that only separate rates
 routinely produce the original gap. The samples also keep a failed depth-one pilot out of both comparisons and the list
 of candidates for averaging.
+
+## Calibration
+
+[`CalibrationTests`](../CalibrationTests.cs) checks the [sample](../../../samples/Calibration/README.md) against answers
+that use neither its code nor the libraries. All the data are invented.
+
+| Quantity | Reference in the test | Limit |
+| --- | --- | --- |
+| Supplier probabilities | Exact fractions in whole numbers | √(p(1 − p)) / 8 |
+| Faulty rate, mean and SD | Beta(8, 22) and Beta(12, 28) | Exact SD / 8 |
+| Mean noise for each prior | Midpoint sum over the log of the noise, 20,000 cells from −5 to 3 | Exact SD / 8 |
+| Average error in 200 datasets | 0.8 × 3 − 3 = −0.6 and 0.8 × 5.5 − 3 = 1.4 | 5 × 0.8 / √200 = 0.283 |
+| Coverage in 200 datasets | 0.8571108327 and 0.5352939706 | 5 × √(p(1 − p) / 200), 0.124 and 0.176 |
+| Error of the sampler alone | The exact posteriors of the same 200 datasets | 5 × 0.8944 / √(400 × 200) = 0.0158 |
+| Average interval width | 2 × 1.6449 × 0.8944 = 2.9424 | 3 × 0.0158 = 0.0474 |
+| Rank counts in 500 datasets | Binomial with probability 1/5 | 65 to 139 |
+
+- **One fit.** One eighth of the SD is five standard errors at an effective sample size of 1,600. The tests require that
+  size in the second and third tables. The conditional probabilities of a supplier vary less than a yes or no answer
+  would, so √(p(1 − p)) is an upper bound for their SD.
+- **Many fits.** The sampling check asks for an effective sample size of 400, so use that for each of the 200 fits. A 5%
+  or 95% quantile of a normal posterior has about 2.1 times the error of its mean. The difference between two of them has
+  about 3 times.
+- **Closed form.** With four readings, sum of squares q and the change of variables, the mean variance is q / (√q + 1),
+  a ratio of modified Bessel functions. For q = 4 it is 4/3. The midpoint sum agrees to 1e−10 for q = 1, 4 and 9.
+- **Coverage.** In SciPy 1.18.1, use `norm.cdf` for the chance that a normal posterior mean with SD 0.8 falls within
+  1.4712 of the truth.
+- **Ranks.** The limits are `binom(500, 0.2).ppf` at 0.001 / 60 and one minus that, for two tails, five ranks, two
+  quantities and three priors. A separate integration over the truth and the data puts the chances of ranks 0 to 4 at
+  0.344, 0.238, 0.179, 0.138 and 0.102 without the term. The check then finds the error with probability 0.999 or more.
+- **No posterior.** The chance of four zero readings is (2Φ(1) − 1)⁴ = 0.2172. Every such dataset must fail its check.
+
+These limits, seeds and numbers of datasets were set before the first run. Two choices followed it.
+
+1. With the default target acceptance of 0.9, between 107 and 148 of the 500 calibration fits for each prior had a
+   warning, nearly always for divergences. A study with 300 other datasets and other seeds compared targets. At 0.99 the
+   fits with a divergence fell from 69 to 1 for the prior on the standard deviation, and from 88 to 6 for the prior on
+   the variance without the term. The noise models use 0.99. Every row of ranks gave the same verdict with both targets.
+2. The study left 2% to 4% of fits with a warning, mostly an R-hat just above 1.01. The tests allow warnings in 5% of the
+   fits with the normal model, in 10% of the calibration fits and in three of the rounded datasets that have a posterior.
 
 ## QuickStart
 
