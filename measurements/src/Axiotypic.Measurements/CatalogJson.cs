@@ -79,14 +79,14 @@ public static partial class CatalogJson
     public static void CheckPortable(IVariableDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        if (definition.DomainKind == DomainKind.Custom)
-        {
-            throw new NotSupportedException("UnsupportedDomain. Custom domains cannot be exported.");
-        }
-
         if (definition is not ICatalogEntry)
         {
             throw new NotSupportedException("UnsupportedDefinition. Only a definition created by Variable can be exported.");
+        }
+
+        if (definition.DomainKind == DomainKind.Custom)
+        {
+            throw new NotSupportedException("UnsupportedDomain. Custom domains cannot be exported.");
         }
 
         _ = TypeTag(definition.ValueType);

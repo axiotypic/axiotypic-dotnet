@@ -8,19 +8,29 @@ using Axiotypic.Measurements;
 namespace Axiotypic.Observations;
 
 /// <summary>An immutable sequence of observations with one compatible representation.</summary>
+/// <remarks>The batch retains the observation references. Keep any stored reference values immutable.</remarks>
 public sealed class ObservationBatch<T> : IReadOnlyList<Observation<T>>, IObservationBatch, IMeasuredValues<T>
     where T : notnull
 {
     private readonly List<Observation<T>> items;
 
-    internal ObservationBatch(VariableDefinition<T> definition, IEnumerable<Observation<T>> rows, int? capacity = null)
+    private ObservationBatch(VariableDefinition<T> definition, List<Observation<T>> decoded)
+    {
+        Definition = definition;
+        items = decoded;
+    }
+
+    // The JSON reader transfers ownership of a list it validated against this exact definition.
+    internal static ObservationBatch<T> FromDecodedRows(VariableDefinition<T> definition, List<Observation<T>> rows) =>
+        new(definition, rows);
+
+    internal ObservationBatch(VariableDefinition<T> definition, IEnumerable<Observation<T>> rows)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(rows);
         Definition = definition;
-        // An iterator can report a huge count even when its first row is invalid. Reserve space only for
-        // materialized rows or the count checked by the JSON reader.
-        items = new List<Observation<T>>(capacity ?? rows switch
+        // Reserve space only for materialized rows. A lazy sequence can report a huge count and fail on its first row.
+        items = new List<Observation<T>>(rows switch
         {
             Observation<T>[] array => array.Length,
             List<Observation<T>> list => list.Count,

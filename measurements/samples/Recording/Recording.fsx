@@ -6,9 +6,12 @@
 #load "../References.fsx"
 
 open System
+open System.Globalization
 open Axiotypic.Measurements
 open Axiotypic.Observations
 open Axiotypic.Values.Units
+
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 // Record 90 seconds of practice, and a case with no result. The definition stores minutes.
 let practice =

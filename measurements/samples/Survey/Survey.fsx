@@ -5,9 +5,12 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System.Globalization
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Measurements
 open Axiotypic.Values.Units
+
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 // The answers of a survey question, from the least to the most frequent.
 let frequency =
