@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.NegativeBinomialDistribution(double mean, double precision) -> void
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Precision.get -> double
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Variance.get -> double

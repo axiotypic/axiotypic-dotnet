@@ -81,6 +81,31 @@ public sealed class DiscreteDistributionReferenceTests
         (1_000_000, 100_000, 100_000, 7000), (1_000_000, 100_000, 100_000, 13500), (3000, 1500, 1500, 1010),
     ];
 
+    private static readonly (double Mean, double Precision)[] s_negativeBinomial =
+    [
+        (6, 3), (1, 1), (2.5, 1), (6, 2.5), (100, 12.5), (745.2, 30.25), (1000, 1e4), (12345.678, 300), (1e6, 1e5),
+        (3.7, 0.5), (3.7, 0.4999), (0.01, 0.7), (100, 0.3), (12345.678, 0.05), (50, 1e-6), (1e-10, 1e-5), (0.02, 1e-300),
+        (3e-300, 2), (5e-324, 0.3), (3e-300, 1e12), (30.25, 1e8), (0.3, 1e12), (1e4, 1e20), (745.2, 4e34),
+        (745.2, 1e300), (1e6, 2.5), (1.5e9 + (1.0 / 3.0), 0.75), (int.MaxValue, 0.001), (int.MaxValue, 40),
+        (1e8 + 0.5, 3e7),
+    ];
+
+    private static readonly (double Mean, double Precision, int Count)[] s_negativeBinomialPoints =
+    [
+        (45556905.021378025, 201.5197463271787, 74557887), (97887.88704722348, 364.2745546160074, 167353),
+        (202481179.6209485, 257.4102477356372, 331232815), (2440.3801094639143, 136.8910592741241, 4275),
+        (85321.8150656891, 466.12713179657686, 139537), (934.9432979531845, 169.29239543159377, 2104),
+        (124.85924890370516, 841.4385559535436, 638), (109.16331207943585, 61292058185.429726, 70),
+    ];
+
+    private static readonly (double Mean, double Precision, double Probability, bool Upper)[] s_negativeBinomialCutoffs =
+    [
+        (1, 1, 0.5, false), (1, 1, 0.5, true), (1, 1, 0.75, false), (1, 1, 0.25, true), (1, 1, 1.0 / (1 << 20), true),
+        (3, 1, 0.4375, false), (3, 1, 0.5625, true), (6, 2, 0.15625, false), (6, 2, 0.84375, true),
+        (2, 2, 0.5, false), (3, 3, 0.5, true), (10, 10, 0.5, false), (61, 61, 0.5, true), (501, 501, 0.5, false),
+        (501, 501, 0.5, true),
+    ];
+
     private static readonly JsonElement s_reference = ReferenceFile.Load("discrete_distributions.json");
 
     private static readonly JsonElement[] s_distributions =
@@ -88,7 +113,10 @@ public sealed class DiscreteDistributionReferenceTests
 
     // The cases come from this file and not from the reference, so that a case missing there fails.
     public static TheoryData<int> Cases =>
-        [.. Enumerable.Range(0, s_poisson.Length + s_binomial.Length + s_hypergeometric.Length)];
+    [
+        .. Enumerable.Range(
+            0, s_poisson.Length + s_binomial.Length + s_hypergeometric.Length + s_negativeBinomial.Length),
+    ];
 
     [Fact]
     public void TheReferenceHasEveryCaseAndNoOther()
@@ -98,9 +126,13 @@ public sealed class DiscreteDistributionReferenceTests
             .. s_poisson.Select(m => ("Poisson", new[] { m })),
             .. s_binomial.Select(b => ("Binomial", new[] { b.Trials, b.Probability })),
             .. s_hypergeometric.Select(h => ("Hypergeometric", new double[] { h.Population, h.Successes, h.Draws })),
+            .. s_negativeBinomial.Select(n => ("NegativeBinomial", new[] { n.Mean, n.Precision })),
         ];
         Assert.Equal(expected.Select(e => e.Name), s_distributions.Select(d => Parameters(d).Name));
         Assert.Equal(expected.Select(e => e.Parameters), s_distributions.Select(d => Parameters(d).Values));
+
+        // A negative binomial count can be over the largest int with an ordinary mean.
+        var omitted = 0;
 
         for (var i = 0; i < s_distributions.Length; i++)
         {
@@ -110,19 +142,35 @@ public sealed class DiscreteDistributionReferenceTests
             var probabilities = name == "Poisson" && parameters[0] == int.MaxValue
                 ? s_probabilities.Select(p => (false, p)).Append((true, 0.5))
                 : s_probabilities.Select(p => (false, p)).Concat(s_probabilities.Select(p => (true, p)));
-            Assert.Equal(probabilities, Values(distribution).Select(v => (v.Upper, v.Probability)));
+            var values = Values(distribution).Select(v => (v.Upper, v.Probability)).ToArray();
+
+            if (name == "NegativeBinomial")
+            {
+                foreach (var (isUpper, p) in probabilities.Except(values))
+                {
+                    var count = Create(i);
+                    Assert.Throws<OverflowException>(() => isUpper ? count.UpperQuantile(p) : count.Quantile(p));
+                    omitted++;
+                }
+
+                probabilities = probabilities.Intersect(values);
+            }
+
+            Assert.Equal(probabilities, values);
 
             var (smallest, largest) = name switch
             {
-                "Poisson" => (0, int.MaxValue),
+                "Poisson" or "NegativeBinomial" => (0, int.MaxValue),
                 "Binomial" => (0, (int)parameters[0]),
                 _ => ((HypergeometricDistribution)Create(i)).Support,
             };
-            var counts = name == "Poisson" ? s_wide : s_wide.Concat([smallest, largest - 1, largest]);
+            var counts = name is "Poisson" or "NegativeBinomial" ? s_wide : s_wide.Concat([smallest, largest - 1, largest]);
             Assert.Equal(
                 counts.Where(k => k >= smallest && k <= largest).Distinct().Order(),
                 LogProbabilities(distribution).Select(v => v.Count));
         }
+
+        Assert.Equal(23, omitted);
     }
 
     [Theory]
@@ -134,7 +182,12 @@ public sealed class DiscreteDistributionReferenceTests
         foreach (var value in Values(s_distributions[index]))
         {
             var k = value.Quantile;
-            var steps = distribution is HypergeometricDistribution h ? CountRoundings.Hypergeometric(h, k) : 0.0;
+            var steps = distribution switch
+            {
+                HypergeometricDistribution h => CountRoundings.Hypergeometric(h, k),
+                NegativeBinomialDistribution n => CountRoundings.NegativeBinomial(n, k),
+                _ => 0.0,
+            };
             AssertRelative(value.ProbabilityOfCount, distribution.Probability(k), $"{value}, probability", steps);
             AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower", steps);
             AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper", steps);
@@ -226,6 +279,20 @@ public sealed class DiscreteDistributionReferenceTests
     }
 
     [Fact]
+    public void NegativeBinomialPointsWhereTheExponentLosesDigitsMatchTheReference()
+    {
+        var points = s_reference.GetProperty("negativeBinomialPoints").EnumerateArray().ToArray();
+        Assert.Equal(s_negativeBinomialPoints, points.Select(p => (
+            p.GetProperty("mean").GetDouble(), p.GetProperty("precision").GetDouble(), p.GetProperty("count").GetInt32())));
+
+        foreach (var (point, (mean, precision, k)) in points.Zip(s_negativeBinomialPoints))
+        {
+            var distribution = new NegativeBinomialDistribution(mean, precision);
+            AssertPoint(point, distribution, k, CountRoundings.NegativeBinomial(distribution, k));
+        }
+    }
+
+    [Fact]
     public void PoissonQuantilesThatOneRoundingCanMoveMatchTheReference()
     {
         var cutoffs = s_reference.GetProperty("poissonCutoffs").EnumerateArray().ToArray();
@@ -264,6 +331,25 @@ public sealed class DiscreteDistributionReferenceTests
         }
     }
 
+    [Fact]
+    public void NegativeBinomialQuantilesThatOneRoundingCanMoveMatchTheReference()
+    {
+        var cutoffs = s_reference.GetProperty("negativeBinomialCutoffs").EnumerateArray().ToArray();
+        Assert.Equal(s_negativeBinomialCutoffs, cutoffs.Select(c => (
+            c.GetProperty("mean").GetDouble(),
+            c.GetProperty("precision").GetDouble(),
+            c.GetProperty("probability").GetDouble(),
+            c.GetProperty("upper").GetBoolean())));
+
+        foreach (var (cutoff, (mean, precision, probability, isUpper)) in cutoffs.Zip(s_negativeBinomialCutoffs))
+        {
+            var distribution = new NegativeBinomialDistribution(mean, precision);
+            var expected = cutoff.GetProperty("quantile").GetInt32();
+            var actual = isUpper ? distribution.UpperQuantile(probability) : distribution.Quantile(probability);
+            Assert.True(expected == actual, $"{cutoff}: got {actual}.");
+        }
+    }
+
     private static void AssertPoint(JsonElement point, DiscreteDistribution distribution, int k, double steps)
     {
         AssertPart("probability", distribution.Probability(k));
@@ -294,8 +380,15 @@ public sealed class DiscreteDistributionReferenceTests
             return new BinomialDistribution(trials, probability);
         }
 
-        var (population, successes, draws) = s_hypergeometric[index - s_binomial.Length];
-        return new HypergeometricDistribution(population, successes, draws);
+        index -= s_binomial.Length;
+        if (index < s_hypergeometric.Length)
+        {
+            var (population, successes, draws) = s_hypergeometric[index];
+            return new HypergeometricDistribution(population, successes, draws);
+        }
+
+        var (mean, precision) = s_negativeBinomial[index - s_hypergeometric.Length];
+        return new NegativeBinomialDistribution(mean, precision);
     }
 
     private static (string Name, double[] Values) Parameters(JsonElement distribution)

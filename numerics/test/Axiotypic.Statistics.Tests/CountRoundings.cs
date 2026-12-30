@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics;
@@ -12,6 +13,8 @@ namespace Axiotypic.Statistics;
 /// </summary>
 internal static class CountRoundings
 {
+    private const double LeastSteps = 64.0;
+
     /// <summary>
     /// Gets the steps to allow a hypergeometric count, where the four cells share two pairs of totals.
     /// </summary>
@@ -29,10 +32,37 @@ internal static class CountRoundings
     public static double FairTrials(int trials, int k) =>
         Steps([(k, 0.5 * trials), (trials - k, 0.5 * trials)]);
 
+    /// <summary>
+    /// Gets the steps to allow a negative binomial count. The two cells are the count and the precision, and the mean and
+    /// the precision give the ratio in which to expect them. The two parts of a cell cancel only if it is further than half
+    /// of itself from what to expect, because a series gives their difference when it is closer.
+    /// </summary>
+    /// <remarks>
+    /// The series multiplies the relative rounding of its argument by up to 2.6. Five roundings give that argument here, and
+    /// one gives it for a Poisson count, which the reference tests allow four steps for each unit of the exponent. So allow
+    /// eight here. If all the roundings had the same sign, about 20 would be possible.
+    /// </remarks>
+    public static double NegativeBinomial(NegativeBinomialDistribution distribution, int k)
+    {
+        // The probability of zero is a power of the probability of a success, and has no cells.
+        return k == 0
+            ? LeastSteps
+            : LeastSteps + StepsOfCell(k, distribution.Mean) + StepsOfCell(distribution.Precision, distribution.Precision);
+
+        double StepsOfCell(double count, double share)
+        {
+            var total = distribution.Mean + distribution.Precision;
+            var ratio = share / count * ((k + distribution.Precision) / total);
+            return Math.Abs(ratio - 1.0) > 0.5
+                ? 2.0 * count * (Math.Abs(ratio - 1.0) + Math.Abs(Math.Log(ratio)))
+                : 8.0 * count * GammaFunctions.Deviance(ratio - 1.0, ratio);
+        }
+    }
+
     /// <summary>Gets the error to allow in a probability, given the steps.</summary>
     public static double Allowed(double probability, double steps) => steps * (1.0 / (1L << 53)) * probability;
 
     private static double Steps(IEnumerable<(double Count, double Expected)> cells) =>
-        64.0 + (2.0 * cells.Sum(cell => Math.Abs(cell.Expected - cell.Count)
+        LeastSteps + (2.0 * cells.Sum(cell => Math.Abs(cell.Expected - cell.Count)
             + (cell.Count > 0.0 ? cell.Count * Math.Abs(Math.Log(cell.Expected / cell.Count)) : 0.0)));
 }
