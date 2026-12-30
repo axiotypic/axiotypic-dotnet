@@ -98,7 +98,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [intervals and rates from counts](#proportion-intervals-and-count-mixtures), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
 
 ## Tensor spans
@@ -1453,17 +1453,20 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
 ## Proportion intervals and count mixtures
 
 In `Axiotypic.Statistics`, `ProportionInterval` takes a count of successes, a positive trial count and a
-central confidence level between 0 and 1 (default 0.95). All three methods use the normal approximation without a
-continuity correction.
+central confidence level between 0 and 1 (default 0.95). `ClopperPearson` uses binomial probabilities. The other three
+methods use the normal approximation without a continuity correction.
 
 | Method | At zero or all successes | With both outcomes observed |
 | --- | --- | --- |
+| `ClopperPearson` | One limit is exactly 0 or 1 | Inverts two one-sided binomial tests and stays within [0, 1] |
 | `Wilson` | One limit is exactly 0 or 1 | Inverts the score test and stays within [0, 1] |
 | `Wald` | Both limits equal the observed proportion | Can extend outside [0, 1] |
 | `Logit` | Throws `ArgumentOutOfRangeException` because the log odds are undefined | Computes limits on the log odds and transforms them back |
 
 ```csharp
 var (lower, upper) = ProportionInterval.Wilson(0, 10); // 0 to about 0.278
+var exact = ProportionInterval.ClopperPearson(0, 10);  // 0 to about 0.308
+var cases = RateInterval.Exact(3, exposure: 2);        // 0.31 to 4.4 per 1,000, from 3 cases in 2,000 births
 var (mean, variance) = CountMoments.MixedPoisson(rateMean: 2, rateVariance: 2); // 2 and 4
 var (index, test) = CountMoments.PoissonDispersion([10, 20, 30]); // 5, chi-squared 10 on 2 df
 ```
@@ -1473,9 +1476,28 @@ open System
 open Axiotypic.Statistics
 
 let struct (lower, upper) = ProportionInterval.Wilson(0, 10)
+let struct (_, exactUpper) = ProportionInterval.ClopperPearson(0, 10)
+let struct (fewest, most) = RateInterval.Exact(3, exposure = 2.)
 let struct (mean, variance) = CountMoments.MixedPoisson(rateMean = 2., rateVariance = 2.)
 let struct (index, test) = CountMoments.PoissonDispersion(ReadOnlySpan [| 10; 20; 30 |])
 ```
+
+`ClopperPearson` and `RateInterval.Exact` are exact: whatever the true value is, they contain it at least as often as the
+level says. The price is an interval that is often wider than necessary. We worked out how often each 95% interval
+contains the true probability, for probabilities spread evenly from 0 to 1.
+
+| Trials | `Wilson`, on average | `Wilson`, at worst | `ClopperPearson`, on average | `ClopperPearson`, at worst |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 95.4% | 83% | 98.4% | 96.1% |
+| 50 | 95.2% | 84% | 96.9% | 95.1% |
+
+Use `Wilson` for most estimates. It is usually narrower, and on average it is right about as often as it says. Its worst
+cases are probabilities near 0 or 1. Use `ClopperPearson` when it must never fall short, such as for an upper limit on a
+rare harm.
+
+Use `RateInterval` when there is no fixed number of trials, only a count of events and the time, people or births in which
+they could happen. It assumes that the events are independent and that the rate is constant. Cases that come in clusters
+vary more than that, and the interval is then too narrow.
 
 Supply the moments of the random rate or probability to `CountMoments`. A Poisson count with random rate has
 variance equal to the rate mean plus the rate variance. Two conditionally independent counts sharing that rate

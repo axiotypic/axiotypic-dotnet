@@ -26,3 +26,13 @@ let ``moments and the upper tail of the dispersion test are available together``
     Assert.Equal(5., index, 1e-12)
     Assert.Equal(2, test.DegreesOfFreedom)
     Assert.Equal(exp (-5.), test.PValue, 1e-12)
+
+[<Fact>]
+let ``exact intervals for a proportion and a rate follow from their counts`` () =
+    let struct (_, exactUpper) = ProportionInterval.ClopperPearson(0, 10)
+    Assert.Equal(0.3085, exactUpper, 1e-4)
+    let struct (fewest, most) = RateInterval.Exact(3, exposure = 2.)
+    Assert.Equal(0.31, fewest, 0.005)
+    Assert.Equal(4.4, most, 0.05)
+
+    Assert.Throws<ArgumentOutOfRangeException>(fun () -> RateInterval.Exact(3, exposure = 0.) |> ignore) |> ignore
