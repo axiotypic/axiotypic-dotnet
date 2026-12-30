@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Processes.ProcessCommand.GracePeriod.get -> System.TimeSpan
+Axiotypic.Processes.ProcessCommand.GracePeriod.init -> void

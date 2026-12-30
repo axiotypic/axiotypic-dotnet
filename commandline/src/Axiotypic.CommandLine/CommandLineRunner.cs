@@ -58,6 +58,7 @@ public sealed class CommandLineRunner
     /// default expects none.
     /// </summary>
     /// <remarks>
+    /// A <see cref="ConfirmationRequiredException"/> is always expected, so this does not get one.
     /// After a cancellation this gets the <see cref="OperationCanceledException"/> too. If it is expected, its message is
     /// shown in place of "Canceled." If this function throws, its exception reaches the caller of <see cref="RunAsync(IReadOnlyList{string})"/>.
     /// </remarks>
@@ -158,7 +159,7 @@ public sealed class CommandLineRunner
         var run = new RunConfiguration
         {
             Output = ReferenceEquals(output, error) ? errors : output,
-            Error = errors,
+            RawError = errors,
             EnableDefaultExceptionHandler = false,
             // It then handles signals. The time limit is the one below, so that System.CommandLine never gives a code of its own.
             ProcessTerminationTimeout = Timeout.InfiniteTimeSpan,
@@ -176,7 +177,7 @@ public sealed class CommandLineRunner
                 configuration.ResponseFileTokenReplacer = null;
             }
 
-            var result = _root.Parse(args, configuration);
+            var result = CommandTree.Parse(_root, args, configuration);
             if (result.Errors.Count > 0)
             {
                 await WriteErrorAsync(errors, string.Join(Environment.NewLine, result.Errors.Select(problem => problem.Message))).ConfigureAwait(false);
@@ -219,7 +220,7 @@ public sealed class CommandLineRunner
 #pragma warning restore CA1031
         {
             run.StopProgress(finished: true);
-            var message = IsExpected(exception) ? exception.Message
+            var message = exception is ConfirmationRequiredException || IsExpected(exception) ? exception.Message
                 : $"{_root.HelpName ?? _root.Name} failed: {(parsed is { } && ShowsStackTrace(parsed) ? exception : $"{exception.GetType().Name}: {exception.Message}")}";
             await WriteErrorAsync(errors, message).ConfigureAwait(false);
             return FailureExitCode;
