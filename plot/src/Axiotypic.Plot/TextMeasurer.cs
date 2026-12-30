@@ -25,6 +25,10 @@ internal abstract class TextMeasurer
     /// <summary>Returns the length of a line of text.</summary>
     public abstract double Measure(string text);
 
+    /// <summary>Returns the length of a line of text, or infinity if the line cannot be drawn.</summary>
+    /// <remarks>A part of a text can fail when the whole does not. A font feature can apply only beside certain letters, for example.</remarks>
+    public virtual double MeasureDrawable(string text) => Measure(text);
+
     public virtual string Format(string number) => number;
 
     public virtual CultureInfo Culture => CultureInfo.InvariantCulture;
@@ -94,6 +98,8 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
             ? Math.Max(line.Advance, line.InkBounds?.Right ?? 0) + measurement.Offset
             : 0;
     }
+
+    public override double MeasureDrawable(string text) => Get(text).Line is null ? double.PositiveInfinity : Measure(text);
 
     public override bool Check(string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
     {

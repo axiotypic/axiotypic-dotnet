@@ -12,6 +12,12 @@ namespace Axiotypic.Processes;
 /// but not ask it to end. And for each process that it kills, it looks through all processes on the system and all of their
 /// threads. With a hundred to kill, that can take tens of seconds on a busy machine. This looks through the processes
 /// about twice in all.
+/// <para>
+/// A process that is stopped while it starts another finishes that first. If a disk holds it up, that can be after the last
+/// look. So this also signals the process groups in the tree. The system passes such a signal on to a process whose start is
+/// under way, which then stops before it runs, and cannot leave the group. But the system drops a signal that the starter has
+/// waiting already, and then does not pass it on either. So a group always gets a signal before the processes in it do.
+/// </para>
 /// </remarks>
 internal static class LinuxProcessTree
 {
@@ -43,16 +49,22 @@ internal static class LinuxProcessTree
     public static List<(int Id, SafeFileHandle Handle)>? Ask(Process program, UnixSession? session, bool isAsked, out bool wasRunning)
     {
         List<(int Id, SafeFileHandle Handle)> stopped = [];
+        Dictionary<int, int> groups = [];
         var isInReach = false;
         wasRunning = false;
         try
         {
             // Without a handle, a number can go to another process before the kill.
-            isInReach = StopAll(program, [], stopped, LinuxProcess.GetStopProgress, s_askLimit) && stopped.TrueForAll(process => !process.Handle.IsInvalid);
+            isInReach = StopAll(program, [], stopped, groups, LinuxProcess.GetStopProgress, s_askLimit) && stopped.TrueForAll(process => !process.Handle.IsInvalid);
             // Nothing can end by itself now, so this is certain.
             wasRunning = isInReach && !program.HasExited && UnixSession.IsRunning(program.Id, isLinux: true);
             if (isInReach && !isAsked)
             {
+                foreach (var group in groups.Values)
+                {
+                    _ = UnixSignal.Send(-group, UnixSignal.Terminate);
+                }
+
                 // A process can be both in the session and in the tree. It still gets the signal once, because the system does not
                 // add one that is waiting already. A second one could end a program that is cleaning up.
                 _ = session?.Ask(program.HasExited, isLinux: true);
@@ -71,6 +83,7 @@ internal static class LinuxProcessTree
             // would then send it SIGHUP too, which ends most programs before they can clean up.
             for (var i = stopped.Count - 1; i >= 0; i--)
             {
+                SignalGroup(stopped[i].Id, groups, ContinueSignal);
                 _ = Signal(stopped[i].Id, stopped[i].Handle, ContinueSignal);
             }
         }
@@ -116,10 +129,11 @@ internal static class LinuxProcessTree
         Process program, IReadOnlyList<(int Id, SafeFileHandle Handle)> others, Func<int, StopProgress> getProgress, TimeSpan limit)
     {
         List<(int Id, SafeFileHandle Handle)> stopped = [];
+        Dictionary<int, int> groups = [];
         var isInReach = true;
         try
         {
-            isInReach = StopAll(program, others, stopped, getProgress, limit);
+            isInReach = StopAll(program, others, stopped, groups, getProgress, limit);
         }
         finally
         {
@@ -131,6 +145,7 @@ internal static class LinuxProcessTree
                 var (id, handle) = stopped[i];
                 using (handle)
                 {
+                    SignalGroup(id, groups, UnixSignal.Kill);
                     isInReach &= id == program.Id || Signal(id, handle, UnixSignal.Kill) || !UnixSignal.IsRefused;
                 }
             }
@@ -146,6 +161,10 @@ internal static class LinuxProcessTree
     /// <param name="program">The program.</param>
     /// <param name="others">The other processes.</param>
     /// <param name="stopped">Gets each process that was stopped, in that order, so each comes after its parent.</param>
+    /// <param name="groups">
+    /// Gets each process group that was stopped, by the number of the first process in it that was. That process comes last
+    /// when the others are signaled, and keeps the number of the group in use until then.
+    /// </param>
     /// <param name="getProgress">As in <see cref="Kill(Process, IReadOnlyList{ValueTuple{int, SafeFileHandle}}, Func{int, StopProgress}, TimeSpan)"/>.</param>
     /// <param name="limit">As there.</param>
     /// <returns>Whether all of them were found and stopped.</returns>
@@ -153,11 +172,13 @@ internal static class LinuxProcessTree
         Process program,
         IReadOnlyList<(int Id, SafeFileHandle Handle)> others,
         List<(int Id, SafeFileHandle Handle)> stopped,
+        Dictionary<int, int> groups,
         Func<int, StopProgress> getProgress,
         TimeSpan limit)
     {
         var isInReach = true;
         HashSet<int> seen = [program.Id];
+        HashSet<int> seenGroups = [];
         // Those that were not at rest yet when this last looked at them.
         List<int> moving = [];
         var patience = s_patience;
@@ -165,15 +186,9 @@ internal static class LinuxProcessTree
         Stop(program.Id, () => !program.HasExited);
         foreach (var (id, handle) in others)
         {
-            if (LinuxProcess.Signal(handle, StopSignal))
+            if (StopWithGroup(id, handle))
             {
                 _ = seen.Add(id);
-                stopped.Add((id, handle));
-                moving.Add(id);
-            }
-            else if (UnixSignal.IsRefused)
-            {
-                isInReach = false;
             }
         }
 
@@ -269,21 +284,59 @@ internal static class LinuxProcessTree
                     return;
                 }
 
-                if (Signal(id, handle, StopSignal))
+                if (StopWithGroup(id, handle))
                 {
-                    stopped.Add((id, handle));
                     handle = null;
-                    moving.Add(id);
-                }
-                else if (UnixSignal.IsRefused)
-                {
-                    isInReach = false;
                 }
             }
             finally
             {
                 handle?.Dispose();
             }
+        }
+
+        bool StopWithGroup(int id, SafeFileHandle handle)
+        {
+            // In the terminal, the group can be this program's own. But the run started all that is in another session.
+            var group = UnixSession.GetGroup(id);
+            var isApart = group > 1 && UnixSession.GetSession(id) != UnixSession.GetSession(0);
+            // The numbers are of this process only if it is still there.
+            var isNewGroup = isApart && Signal(id, handle, UnixSignal.None) && seenGroups.Add(group);
+            if (isNewGroup)
+            {
+                _ = UnixSignal.Send(-group, StopSignal);
+            }
+
+            if (Signal(id, handle, StopSignal))
+            {
+                stopped.Add((id, handle));
+                moving.Add(id);
+                if (isNewGroup)
+                {
+                    groups.Add(id, group);
+                }
+
+                return true;
+            }
+
+            isInReach &= !UnixSignal.IsRefused;
+            if (isNewGroup)
+            {
+                // Nothing keeps the number of the group in use now, so let go of it.
+                _ = UnixSignal.Send(-group, ContinueSignal);
+                _ = seenGroups.Remove(group);
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Sends a signal to the whole group that a process was the first of to be stopped, if there is one.</summary>
+    private static void SignalGroup(int id, Dictionary<int, int> groups, int signal)
+    {
+        if (groups.TryGetValue(id, out var group))
+        {
+            _ = UnixSignal.Send(-group, signal);
         }
     }
 

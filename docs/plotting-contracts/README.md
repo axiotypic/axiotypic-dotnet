@@ -39,7 +39,7 @@ later change to the types that leave it.
 | Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans`, `NotoSansMath` |
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
-| Drawing.Raster | Applications, in C# and F# | `Rasterizer`, `RasterBitmap` and `PngWriter` |
+| Drawing.Raster | Applications, in C# and F# | `Rasterizer`, `RasterBitmap`, `PngWriter` and `MixedSvgWriter` |
 | Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException` and the factories that the examples call |
 | Plot.Raster | Applications, in C# and F# | `WritePng` and `ToBitmap` on `Figure` and `PlotLayout` |
 

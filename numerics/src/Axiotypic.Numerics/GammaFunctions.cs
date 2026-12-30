@@ -407,7 +407,7 @@ internal static class GammaFunctions
     /// Evaluates <c>1 / (x + 1 - a - 1 (1 - a) / (x + 3 - a - 2 (2 - a) / (x + 5 - a - …)))</c> from the front,
     /// by Lentz's method.
     /// </summary>
-    private static double Fraction(double a, double x)
+    internal static double Fraction(double a, double x)
     {
         var b = x - a + 1.0;
         var c = double.PositiveInfinity;
