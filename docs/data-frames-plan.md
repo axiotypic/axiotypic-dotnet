@@ -290,6 +290,11 @@ a present integer reserved for NA, including in metadata. Test participant and v
 comparers, overlapping names and duplicate pairs. Require an explicit resolution for each name collision.
 Verify an append preserves the selected order and a long-to-wide-to-long round trip preserves unique observations.
 
+For a join by time, use minutes from one instant. Visits are `[(A,4), (B,5), (A,6), (A,9), (A,10), (C,6), (A,13)]` and
+readings are `[(A,1), (B,4), (A,6), (A,6), (A,12)]`. With exact matches and a maximum age of 3 minutes, expect right
+positions `[0, 1, 3, 3, -1, -1, 4]`. Compare random inputs with a loop over every reading. Check a reading one tick too
+old, times with different offsets, times that go back on each side, and a matched row whose measurement is missing.
+
 **11. Stream batches.** Bind once per enumeration and yield owned frames through
 `IAsyncEnumerable<ReadOnlyDataFrame>`. Stop at the first error. Keep limits and source positions relative to
 the entire input. Test cancellation before reading, within a batch and between batches. Stop early, retain

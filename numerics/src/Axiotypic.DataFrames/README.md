@@ -833,6 +833,92 @@ must agree on type, categories and labels. The result includes missing observati
 Gaps in a wide frame or a join need a type that accepts NA or NaN, such as `NaValue<decimal>`, `NaInt<int>` or
 `double`. Keep a separate presence indicator if you need to distinguish an absent observation from a recorded NA.
 
+### Join each visit to the latest earlier reading
+
+`JoinAsOf` matches each visit to the most recent reading that existed at the time of the visit. Other libraries call
+this an as-of join. A reading from the future or from another participant never enters the result.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+
+var participant = Col.Named<string>("participant");
+var visited = Col.Named<DateTimeOffset>("visited");
+var measured = Col.Named<DateTimeOffset>("measured");
+DateTimeOffset At(int minute) => new(2024, 2, 29, 9, minute, 0, TimeSpan.Zero);
+
+ReadOnlyDataFrame clinic =
+[
+    ReadOnlySeries.Create(["A", "B", "A", "C"], "participant"),
+    ReadOnlySeries.Create([At(4), At(5), At(6), At(6)], "visited")
+];
+ReadOnlyDataFrame readings =
+[
+    ReadOnlySeries.Create(["A", "B", "A", "A"], "participant"),
+    ReadOnlySeries.Create([At(1), At(4), At(6), At(6)], "measured"),
+    ReadOnlySeries.Create([98.0, 85, 97, 96], "pressure")
+];
+
+var latest = clinic.JoinAsOf(readings.WithColumn(measured.AllowMissing()),
+    (visited, Col.Named<NaValue<DateTimeOffset>>("measured")), [(participant, participant)],
+    ExactTimes.Include, maxAge: TimeSpan.FromMinutes(3), maxRows: 4);
+var pressure = latest.Frame.Column<double>("pressure"); // 98, 85, 96, NaN
+var rows = latest.RightRows;                            // 0, 1, 3, -1
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<string>("participant")
+let visited = Col.Named<DateTimeOffset>("visited")
+let measured = Col.Named<DateTimeOffset>("measured")
+let at minute = DateTimeOffset(2024, 2, 29, 9, minute, 0, TimeSpan.Zero)
+
+let clinic =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "C" |], "participant"),
+        ReadOnlySeries.Create([| at 4; at 5; at 6; at 6 |], "visited")
+    )
+let readings =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "A" |], "participant"),
+        ReadOnlySeries.Create([| at 1; at 4; at 6; at 6 |], "measured"),
+        ReadOnlySeries.Create([| 98.; 85.; 97.; 96. |], "pressure")
+    )
+    |> Frame.withColumn (measured.AllowMissing())
+
+let latest =
+    clinic.JoinAsOf(
+        readings,
+        (visited, Col.Named<NaValue<DateTimeOffset>>("measured")),
+        [| participant, participant |],
+        ExactTimes.Include,
+        TimeSpan.FromMinutes 3.,
+        4
+    )
+let pressure = latest.Frame.Column<float>("pressure") // 98, 85, 96, nan
+```
+
+- **Every visit stays once,** in its original order. A visit with no reading has right position -1. Several visits can
+  use the same reading.
+- **The age limit.** A reading of exactly `maxAge` still matches. `TimeSpan.MaxValue` sets no limit.
+- **The same instant.** `ExactTimes.Include` accepts a reading taken at the time of the visit. `ExactTimes.Exclude`
+  looks for an earlier one. Times compare as instants, so the offsets can differ.
+- **Ties.** If several readings share the latest instant, the last one in input order matches, as for A at minute 6
+  above. To find such readings first, use `readings.GroupByColumns(participant, measured).DuplicateRows()`.
+- **Order.** Sort each participant's rows by time on both sides. Participants can alternate. If times go back, the join
+  throws `ArgumentException` and names the side and both rows.
+- **Groups.** Give one pair of columns for each part of the key. An empty array puts all rows on one timeline. A row
+  with a missing time or key part never matches.
+- **Gaps.** If any visit has no reading, every column from the readings must be able to store a gap, including the time.
+  Call `AllowMissing()` first, as above.
+- **Missing measurements.** The latest reading matches even if its measurement is missing. Its position tells it apart
+  from a visit with no reading. To use an earlier reading instead, drop those rows before joining.
+- **The row limit.** The result has one row for each visit, so `maxRows` must be at least the number of visits.
+
 ## Categories
 
 A series with a nonempty category set is categorical. Each element is one of the categories or is missing. A missing

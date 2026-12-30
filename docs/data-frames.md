@@ -358,6 +358,7 @@ to get the same selections in an F# pipeline.
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
 | `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
 | `Join`, `JoinWithPositions` | Choose an inner, left, full or right join, typed key pairs, the relationship and a row limit. Missing keys never match. Right joins follow right order, then left order within a match. Other joins follow left order, then right order. Full joins add unmatched right rows last. |
+| `JoinAsOf` | Match each left row to the latest right row at or before its time, within the same group and an age limit. Keep every left row once. The last right row in input order wins a tie. Reject times that go back within a group. |
 | `AppendRows` | Match columns by name, type, labels and category rules. Copy the first frame's rows followed by the second frame's rows. |
 | `PivotLonger`, `PivotWider` | Stack like columns or spread a text column into headings. Specify a width limit when widening. Repeated cells require a combining function. |
 

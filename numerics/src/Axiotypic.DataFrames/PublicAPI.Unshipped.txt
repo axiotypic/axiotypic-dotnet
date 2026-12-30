@@ -1,1 +1,5 @@
 #nullable enable
+Axiotypic.DataFrames.ExactTimes
+Axiotypic.DataFrames.ExactTimes.Exclude = 1 -> Axiotypic.DataFrames.ExactTimes
+Axiotypic.DataFrames.ExactTimes.Include = 0 -> Axiotypic.DataFrames.ExactTimes
+static Axiotypic.DataFrames.DataFrameExtensions.JoinAsOf(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right) times, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.ExactTimes exactTimes, System.TimeSpan maxAge, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
