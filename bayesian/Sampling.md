@@ -1,8 +1,8 @@
 # Control the sampler
 
-Start with the default settings. The first four sections change the target acceptance, keep a record of a run, follow its
-progress and refit a failed model to simulated data. The next four use the parts of the No-U-Turn Sampler (NUTS)
-directly. The last says which random numbers each operation uses.
+Start with the default settings. The first five sections change the target acceptance, explain chains that disagree, keep
+a record of a run, follow its progress and refit a failed model to simulated data. The next four use the parts of the
+No-U-Turn Sampler (NUTS) directly. The last says which random numbers each operation uses.
 
 ## Choose a target acceptance
 
@@ -34,6 +34,90 @@ form helped more than raising the target. Even a fit with zero divergences can m
 
 Set the target yourself in an analysis that you will repeat. Changing it can change the draws for the same seed. Saved
 fits keep their recorded target.
+
+## Find out why chains disagree
+
+A high R-hat says that the chains of a fit disagree. It does not say why, and each reason needs a different repair. Run
+longer first. If R-hat stays high, call `CompareChains` on the model. It reads the draws of the fit and does not sample
+again.
+
+Here the data settle only the product of `a` and `b`. Both can change sign together without any effect on the fit. Some
+chains find two positive values and others find two negative ones.
+
+```csharp
+var model = new Model();
+var a = model.Parameter("a", new Normal(0, 2));
+var b = model.Parameter("b", new Normal(0, 2));
+model.Observe("y", new Normal(a * b, 1), [3.8, 4.4, 4.1, 3.6, 4.2, 4.0, 3.9, 4.3]);
+var fit = model.Sample(new NutsOptions(2));
+var comparison = model.CompareChains(fit);
+Console.WriteLine(comparison.Disagreement); // RowsAgree
+Console.WriteLine(comparison);              // The measures, their limits and the advice
+```
+
+```fsharp
+let model = Model()
+let a = model.Parameter("a", Normal(0., 2.))
+let b = model.Parameter("b", Normal(0., 2.))
+let product = a * b
+model.Observe("y", Normal(product, 1.), ReadOnlySpan [| 3.8; 4.4; 4.1; 3.6; 4.2; 4.0; 3.9; 4.3 |])
+let fit = model.Sample(NutsOptions 2UL)
+let comparison = model.CompareChains fit
+printfn "%O" comparison.Disagreement // RowsAgree
+printfn "%O" comparison              // The measures, their limits and the advice
+```
+
+| `Disagreement` | What the measures show | What to do |
+| --- | --- | --- |
+| `None` | The largest R-hat is at most 1.1 | Read the warnings from `CheckSampling`, whose limit is stricter |
+| `RowsAgree` | The chains stayed apart, and they fit every observed row equally well | Run longer first, then see below |
+| `Stuck` | At least one chain stayed in a region that is far less probable than another | Start from better points, or use a prior that rules the region out |
+| `RowsDiffer` | The chains stayed apart, and their regions explain the rows differently | Report each answer, or add what the model leaves out |
+| `Unknown` | The measures do not show why, or they conflict | Check for slow movement first. Run longer, or write the model in another form |
+
+**When the rows agree, run longer first.** Chains that move slowly can stay apart for a while. The method checks this.
+It compares the two halves of each chain, and gives no reason if more than a quarter of the chains are still moving. The
+check can miss slow movement in a short run.
+
+**If they still stay apart, do not assume that the regions mean the same.** Put parts in order or fix a sign only if you
+know that this does not change what the model means. `ExpectedRHat` can rule it out. It compares the mean that each
+chain expects for each row.
+
+- At 1.05 or above, the chains expect different new data. A fixed sign would discard an answer.
+- Below 1.05, they expect the same means. They can still disagree about other features of new data, such as how two
+  measurements vary together.
+- If it is null, the model gives only log likelihoods, or a row has no finite mean.
+
+**The result holds the numbers behind the name**, so that you can judge a value near a limit.
+
+| Property | Meaning | Limit |
+| --- | --- | --- |
+| `RHat` | The largest R-hat over all quantities. `Quantity` says which one | 1.1 |
+| `LogProbabilities` | The estimated log probability of the region of each chain, relative to the most probable one | -9.2, which is 1/10,000 |
+| `RowRHat` | The largest R-hat over the log likelihoods of the observed rows | 1.05 |
+| `ExpectedRHat` | The largest R-hat over the expected values of those rows | 1.05 |
+
+**A probability needs a height and a width.** A narrow region can have a high density and hold little probability. So
+the method takes the mean log density of a chain, which is the height, and adds how widely its draws spread in all
+directions, which is the width. It treats each region as a normal distribution, so the estimate is rough for other
+shapes. It also needs at least twice as many draws in each chain as the model has parameters. With fewer, the list is
+empty and the result is `Unknown`.
+
+`SeparatedQuantity` is a quantity that keeps the chains apart. Without one the result is `Unknown`. `Rows` gives both
+R-hats for each named observation. A model that has only `AddLogDensity` has no rows, so the only reason it can get is
+`Stuck`. With 4,000 draws, the call took about a second for each 1,000 rows on one computer.
+
+Five cautions apply:
+
+- **Chains that agree can all be wrong.** They can all have missed another answer. No comparison between chains can show
+  this.
+- **The number of chains in a region does not measure its probability.** It depends on where the chains started. Use
+  `LogProbabilities` as a rough guide, and do not add the values of chains in the same region.
+- **The name is a hint, not proof.** It has not passed our [tests on other models][chain-test]. It can be wrong when
+  chains are slow or a region is far from normal.
+- **Look at a chain that was left out.** Its value in `LogProbabilities` is NaN, because its two halves disagree. It can
+  be the only chain that found the most probable region.
+- **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
 
 ## Record starts and tuning
 
@@ -441,6 +525,7 @@ same tuple replays the words from the start. Reject unknown operations and indic
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
+[chain-test]: ../docs/bayesian-diagnosis/README.md#a-test-on-models-from-other-people
 [refit-test]: ../docs/bayesian-diagnosis/refit-test/README.md
 [leapfrog]: src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogIntegrator.cs
 [log-density]: src/Axiotypic.Statistics.Bayesian/Sampling/ILogDensity.cs

@@ -1,0 +1,291 @@
+case,fit,parameters,passed,rhat,right,detail,name,gap,gapLimit,rowRhat,expectedRhat,separate,settled,divergences
+orbit,1,4,False,2.853,RowsDiffer,homes 6 2 3 4 of 7; log10 share -2.8; best chain -0.0; mean off by 2.13 sd,RowsDiffer,6.851,10,1.967,2.026,True,True,0
+orbit-groups,1,65,False,2.411,Stuck,homes 4 2 1 2 of 6; log10 share -13.8; best chain -0.0; mean off by 60.59 sd,Stuck,34.36,31.47,1.447,1.504,True,True,0
+change,1,3,False,1.081,None,homes 0 0 0 -1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.37 sd,None,1.373,13.43,1.082,1.083,False,False,0
+change-groups,1,64,False,1.734,RowsDiffer,homes 1 0 0 1 of 2; log10 share -1.7; best chain -0.0; mean off by 3.27 sd,RowsDiffer,4.038,29.85,1.619,1.622,True,True,0
+two-spreads,1,43,False,1.064,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,3.463,80.81,1.046,1.052,False,False,0
+signed-scale,1,83,False,1.071,None,R-hat after alignment 1.071,None,19.8,167.7,1.048,1.028,False,False,15
+classes,1,21,True,1.004,None,R-hat after alignment 1.004,None,0.1913,16.67,1.005,,False,True,0
+network,1,8,False,1.536,RowsAgree,R-hat after alignment 1.008,RowsAgree,0.3135,11.57,1.003,1.003,True,True,0
+year,1,3,False,1.796,Unknown,one region,Unknown,0.3319,10,1.025,1.005,False,False,0
+radon,1,90,False,1.031,None,one region,None,8.058,109.9,1.029,1.022,False,False,0
+volatility,1,103,False,1.581,Unknown,one region,Unknown,66.74,193.2,1.095,1,False,False,0
+orbit,2,4,False,1.161,Unknown,homes 2 2 2 -1 of 3; log10 share -0.0; best chain -0.0; mean off by 0.16 sd,Unknown,0.9235,10.57,1.129,1.156,False,False,0
+orbit-groups,2,65,False,1.528,Stuck,homes 3 3 3 1 of 4; log10 share -6.2; best chain 0.0; mean off by -24.03 sd,Unknown,18.33,35.35,1.338,1.356,True,True,0
+change,2,3,False,1.016,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.0; mean off by -0.13 sd,None,0.5409,12.12,1.015,1.013,False,False,0
+change-groups,2,64,False,1.736,RowsDiffer,homes 1 0 1 0 of 2; log10 share -0.0; best chain -0.3; mean off by 0.01 sd,RowsDiffer,0.7153,29.54,1.426,1.47,True,True,0
+two-spreads,2,43,False,1.067,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.07 sd,None,6.747,92.7,1.048,1.051,False,False,9
+signed-scale,2,83,False,1.019,None,R-hat after alignment 1.019,None,8.367,106.4,1.011,1.007,False,False,9
+classes,2,21,True,1.003,None,R-hat after alignment 1.003,None,0.2027,17.16,1.004,,False,True,0
+network,2,8,False,2.415,RowsAgree,R-hat after alignment 1.007,RowsAgree,0.08687,11.11,1.003,1.003,True,True,0
+year,2,3,False,1.886,Unknown,one region,Unknown,0.6352,10,1.022,1.014,False,False,0
+radon,2,90,False,1.595,Unknown,one region,Unknown,125.8,231.7,1.283,1.269,False,False,1
+volatility,2,103,False,1.258,Unknown,one region,Unknown,40.12,194.3,1.033,1,False,False,0
+orbit,3,4,False,1.096,None,homes 0 0 0 0 of 1; log10 share -0.1; best chain 0.0; mean off by 0.30 sd,None,0.3613,10,1.009,1.031,False,False,0
+orbit-groups,3,65,False,1.102,Unknown,homes 2 2 2 2 of 3; log10 share -0.0; best chain -0.0; mean off by 0.13 sd,Unknown,19.46,195.1,1.023,1.023,False,False,0
+change,3,3,False,1.53,Stuck,homes 1 1 0 1 of 2; log10 share -11.9; best chain 0.0; mean off by -13.32 sd,Stuck,28.84,10,1.532,1.531,True,True,0
+change-groups,3,64,False,1.528,Stuck,homes 1 1 0 1 of 2; log10 share -36.0; best chain 0.0; mean off by -14.85 sd,Stuck,84.28,29.71,1.526,1.528,True,True,0
+two-spreads,3,43,True,1.004,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain 0.0; mean off by 0.00 sd,None,1,33.05,1.005,1.004,False,True,0
+signed-scale,3,83,False,1.543,RowsAgree,R-hat after alignment 1.018,RowsAgree,7.074,116.9,1.01,1.009,True,False,10
+classes,3,21,False,1.735,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.3709,17.79,1.005,,True,True,0
+network,3,8,False,2.102,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.2273,12.02,1.005,1.005,True,True,0
+year,3,3,False,3.222,Unknown,one region,RowsAgree,0.4403,10,1.012,1.012,True,True,0
+radon,3,90,False,1.183,Unknown,one region,Unknown,29.32,127.3,1.04,1.037,False,True,0
+volatility,3,103,False,1.667,Unknown,one region,Unknown,87.68,322.2,1.082,1,False,False,10
+orbit,4,4,False,1.753,Stuck,homes -1 3 3 9 of 11; log10 share -15.5; best chain 0.0; mean off by 85.88 sd,Stuck,37.09,16.48,1.749,1.756,True,False,0
+orbit-groups,4,65,False,2.412,Stuck,homes 4 4 0 5 of 7; log10 share -35.6; best chain 0.0; mean off by -63.01 sd,Stuck,83.94,28.82,1.803,1.803,True,True,0
+change,4,3,False,1.49,Stuck or RowsDiffer,homes 1 0 1 1 of 2; log10 share -4.1; best chain 0.0; mean off by -6.64 sd,Unknown,10.26,15.54,1.488,1.487,False,False,0
+change-groups,4,64,False,1.005,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by -0.14 sd,None,0.4691,49.59,1.006,1.006,False,True,0
+two-spreads,4,43,False,1.098,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.04 sd,None,5.823,67.32,1.083,1.089,False,False,4
+signed-scale,4,83,False,1.758,RowsAgree,R-hat after alignment 1.029,RowsAgree,9.25,121.7,1.019,1.009,True,False,62
+classes,4,21,False,1.53,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.1641,17.19,1.006,,True,True,0
+network,4,8,False,2.101,RowsAgree,R-hat after alignment 1.005,RowsAgree,0.1661,11.53,1.003,1.003,True,True,0
+year,4,3,False,2.779,Unknown,one region,RowsAgree,0.1483,10,1.01,1.008,True,True,0
+radon,4,90,False,1.156,Unknown,one region,Unknown,15.25,142.7,1.038,1.042,False,False,0
+volatility,4,103,False,2.107,Unknown,one region,Unknown,135.4,384.4,1.351,1,False,False,0
+orbit,5,4,False,2.412,RowsDiffer,homes 2 0 2 5 of 8; log10 share -1.6; best chain -0.2; mean off by -1.53 sd,RowsDiffer,5.457,10,1.415,1.826,True,True,0
+orbit-groups,5,65,False,1.527,Stuck,homes 0 3 3 3 of 5; log10 share -11.1; best chain 0.0; mean off by -40.48 sd,Unknown,30.73,31.8,1.435,1.435,True,True,0
+change,5,3,True,1.004,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,0.2047,10,1.008,1.008,False,False,0
+change-groups,5,64,True,1.006,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.00 sd,None,0.5062,28.76,1.007,1.008,False,False,0
+two-spreads,5,43,False,1.559,Stuck or RowsDiffer,homes 1 1 0 1 of 2; log10 share -3.4; best chain -0.7; mean off by 6.26 sd,Unknown,56.57,62.46,1.523,1.548,False,False,466
+signed-scale,5,83,False,1.741,RowsAgree,R-hat after alignment 1.005,RowsAgree,2.735,52.81,1.003,1.002,True,True,3
+classes,5,21,True,1.002,None,R-hat after alignment 1.002,None,0.5867,16.91,1.005,,False,True,0
+network,5,8,False,2.845,RowsAgree,R-hat after alignment 1.005,RowsAgree,0.28,12.29,1.002,1.003,True,True,0
+year,5,3,False,2.595,Unknown,one region,RowsAgree,0.9088,10,1.034,1.014,True,False,0
+radon,5,90,False,1.056,None,one region,None,8.192,129.7,1.024,1.025,False,False,0
+volatility,5,103,False,1.576,Unknown,one region,Unknown,105.1,327.3,1.117,1,False,False,22
+orbit,6,4,False,1.551,Unknown,homes -1 3 3 3 of 5; log10 share -0.5; best chain -0.2; mean off by -0.27 sd,Unknown,3.941,10,1.175,1.293,True,False,0
+orbit-groups,6,65,True,1.005,None,homes 2 2 2 2 of 3; log10 share -0.0; best chain 0.0; mean off by 0.02 sd,None,1.635,39.54,1.005,1.005,False,True,0
+change,6,3,False,1.531,Stuck,homes 0 1 1 1 of 2; log10 share -7.4; best chain -0.0; mean off by 27.65 sd,Stuck,18.56,10,1.529,1.529,True,True,0
+change-groups,6,64,False,1.548,Stuck,homes 0 1 1 1 of 2; log10 share -20.9; best chain -0.0; mean off by 28.48 sd,Stuck,49.09,28.55,1.524,1.524,True,True,0
+two-spreads,6,43,True,1.006,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain 0.0; mean off by 0.01 sd,None,0.6202,32.9,1.004,1.006,False,True,0
+signed-scale,6,83,False,1.53,RowsAgree,R-hat after alignment 1.003,RowsAgree,2.462,56.63,1.003,1.002,True,True,1
+classes,6,21,False,1.536,RowsAgree,R-hat after alignment 1.005,RowsAgree,0.3588,17.18,1.004,,True,True,0
+network,6,8,False,2.413,RowsAgree,R-hat after alignment 1.005,RowsAgree,0.3972,12.08,1.003,1.004,True,True,0
+year,6,3,False,2.319,Unknown,one region,Unknown,0.6297,10,1.023,1.019,False,False,0
+radon,6,90,False,1.116,Unknown,one region,Unknown,11.71,126.1,1.038,1.029,False,False,0
+volatility,6,103,False,1.521,Unknown,one region,Unknown,36.69,198.4,1.208,1,False,False,0
+orbit,7,4,False,1.069,None,homes -1 -1 -1 -1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,0.5141,10,1.024,1.036,False,False,0
+orbit-groups,7,65,False,1.53,RowsDiffer,homes 3 1 1 1 of 6; log10 share -1.6; best chain -0.0; mean off by 1.02 sd,Unknown,12.16,75.66,1.34,1.347,True,True,0
+change,7,3,False,1.738,RowsDiffer,homes 0 1 1 0 of 2; log10 share -0.6; best chain -0.1; mean off by -0.75 sd,RowsDiffer,1.153,10,1.73,1.73,True,True,0
+change-groups,7,64,False,1.534,RowsDiffer,homes 0 0 1 0 of 2; log10 share -0.5; best chain -0.1; mean off by 0.00 sd,RowsDiffer,1.733,30.87,1.486,1.49,True,True,0
+two-spreads,7,43,False,1.139,Unknown,homes 1 -1 1 1 of 2; log10 share -0.5; best chain 0.0; mean off by 1.25 sd,Unknown,8.984,77.34,1.105,1.13,False,False,22
+signed-scale,7,83,False,1.54,RowsAgree,R-hat after alignment 1.008,RowsAgree,3.641,78.17,1.005,1.004,True,True,5
+classes,7,21,False,1.533,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.2409,17.39,1.003,,True,True,0
+network,7,8,False,1.534,RowsAgree,R-hat after alignment 1.006,RowsAgree,0.05868,11.1,1.003,1.003,True,True,0
+year,7,3,False,2.022,Unknown,one region,RowsAgree,0.3673,10,1.029,1.029,True,True,0
+radon,7,90,False,1.179,Unknown,one region,Unknown,21.79,133.5,1.05,1.052,False,False,0
+volatility,7,103,False,1.44,Unknown,one region,Unknown,51.64,302.9,1.077,1,False,False,0
+orbit,8,4,False,2.104,Stuck,homes 7 7 4 1 of 9; log10 share -9.9; best chain 0.0; mean off by 21.65 sd,Stuck,24.07,10,1.792,2.098,True,True,0
+orbit-groups,8,65,False,1.529,Stuck,homes 2 2 2 1 of 8; log10 share -23.0; best chain 0.0; mean off by -8.25 sd,Stuck,55.82,30.25,1.504,1.504,True,True,0
+change,8,3,False,1.022,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.20 sd,None,1.119,17.05,1.023,1.022,False,False,0
+change-groups,8,64,False,1.533,RowsDiffer,homes 1 1 1 0 of 2; log10 share -2.7; best chain 0.0; mean off by -4.04 sd,RowsDiffer,5.921,29.93,1.484,1.484,True,True,0
+two-spreads,8,43,False,1.143,Unknown,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.07 sd,Unknown,2.308,66.39,1.123,1.131,False,False,8
+signed-scale,8,83,False,1.012,None,R-hat after alignment 1.012,None,4.469,83.67,1.009,1.004,False,True,14
+classes,8,21,False,1.533,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.2155,16.16,1.005,,True,True,0
+network,8,8,False,2.412,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.04562,10.61,1.003,1.004,True,True,0
+year,8,3,False,1.95,Unknown,one region,Unknown,0.1941,10,1.015,1.013,False,False,0
+radon,8,90,False,1.1,Unknown,one region,Unknown,18.82,145.1,1.035,1.042,False,False,0
+volatility,8,103,False,1.368,Unknown,one region,Unknown,39.52,294.5,1.16,1,False,False,1
+orbit,9,4,False,1.462,Unknown,homes -1 -1 -1 3 of 4; log10 share -0.6; best chain -0.0; mean off by 0.80 sd,Unknown,1.518,12.01,1.052,1.062,False,False,0
+orbit-groups,9,65,False,1.518,Unknown,homes 3 3 3 -1 of 6; log10 share -0.3; best chain 0.0; mean off by 14.06 sd,Unknown,30.22,35.82,1.435,1.448,False,False,0
+change,9,3,False,1.531,Stuck,homes 1 1 0 1 of 2; log10 share -25.4; best chain 0.0; mean off by -12.55 sd,Stuck,59.14,10,1.531,1.531,True,True,0
+change-groups,9,64,False,1.563,Stuck,homes 1 1 0 1 of 2; log10 share -67.2; best chain 0.0; mean off by -21.74 sd,Stuck,156.3,30.01,1.53,1.529,True,True,0
+two-spreads,9,43,False,1.491,Unknown,homes 0 0 -1 0 of 2; log10 share -0.8; best chain 0.0; mean off by 0.86 sd,Unknown,42.88,98.77,1.168,1.18,False,False,217
+signed-scale,9,83,False,1.753,RowsAgree,R-hat after alignment 1.032,Unknown,12.64,132.8,1.021,1.012,True,False,25
+classes,9,21,False,1.532,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.5331,17.3,1.003,,True,True,0
+network,9,8,False,2.102,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.2933,11.66,1.003,1.003,True,True,0
+year,9,3,False,3.692,Unknown,one region,RowsAgree,0.8125,10,1.021,1.018,True,False,0
+radon,9,90,False,1.273,Unknown,one region,Unknown,33.76,108.9,1.065,1.066,False,False,0
+volatility,9,103,False,1.084,None,one region,None,9.081,152.3,1.023,1,False,False,0
+orbit,10,4,False,1.049,None,homes 0 0 0 0 of 1; log10 share -0.1; best chain 0.0; mean off by 0.10 sd,None,0.4762,10,1.011,1.013,False,False,0
+orbit-groups,10,65,False,1.009,None,homes 1 1 1 1 of 4; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,4.207,68.73,1.008,1.008,False,True,0
+change,10,3,True,1.003,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.00 sd,None,0.1103,10,1.004,1.003,False,True,0
+change-groups,10,64,False,1.528,Stuck,homes 1 0 0 0 of 2; log10 share -11.7; best chain 0.0; mean off by 5.15 sd,Unknown,27.39,29.2,1.461,1.472,True,True,0
+two-spreads,10,43,False,1.089,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 0.24 sd,None,6.547,90.98,1.071,1.063,False,False,181
+signed-scale,10,83,False,1.014,None,R-hat after alignment 1.014,None,3.796,76,1.008,1.005,False,True,13
+classes,10,21,False,1.53,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.283,17.81,1.003,,True,True,0
+network,10,8,False,2.411,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.2163,11.88,1.003,1.003,True,True,0
+year,10,3,False,1.755,Unknown,one region,Unknown,0.2648,10,1.029,1.003,False,False,0
+radon,10,90,False,1.025,None,one region,None,3.627,101.4,1.025,1.025,False,False,0
+volatility,10,103,False,1.279,Unknown,one region,Unknown,68.9,333.4,1.055,1,False,False,1
+orbit,11,4,False,1.433,Unknown,homes -1 -1 -1 -1 of 2; log10 share -0.1; best chain 0.0; mean off by 0.45 sd,Unknown,0.8648,10,1.063,1.086,False,False,0
+orbit-groups,11,65,True,1.004,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.10 sd,None,1.749,49.52,1.004,1.004,False,True,0
+change,11,3,False,1.013,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 0.18 sd,None,0.5375,13.61,1.013,1.013,False,False,0
+change-groups,11,64,True,1.005,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,0.557,29.64,1.004,1.004,False,True,0
+two-spreads,11,43,False,1.068,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.24 sd,None,7.325,96.46,1.053,1.058,False,False,20
+signed-scale,11,83,False,1.547,RowsAgree,R-hat after alignment 1.018,RowsAgree,3.982,102,1.012,1.008,True,False,8
+classes,11,21,False,1.532,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.3334,17.06,1.004,,True,True,0
+network,11,8,False,1.738,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.5302,12.08,1.003,1.003,True,True,0
+year,11,3,False,1.961,Unknown,one region,Unknown,0.8601,10,1.018,1.006,False,True,0
+radon,11,90,False,1.084,None,one region,None,17.41,138.4,1.04,1.038,False,False,0
+volatility,11,103,False,1.172,Unknown,one region,Unknown,44.86,188.7,1.033,1,False,True,0
+orbit,12,4,False,1.764,Stuck,homes 3 4 3 4 of 8; log10 share -11.3; best chain 0.0; mean off by -17.36 sd,Stuck,26.8,10.74,1.74,1.74,True,True,0
+orbit-groups,12,65,False,2.71,Stuck,homes 2 -1 1 4 of 7; log10 share -28.6; best chain 0.0; mean off by 100.33 sd,Stuck,67.2,29.88,1.552,1.608,True,True,0
+change,12,3,False,1.531,Stuck or RowsDiffer,homes 1 1 0 1 of 2; log10 share -4.9; best chain 0.0; mean off by -7.95 sd,Stuck,11.76,10,1.531,1.531,True,True,0
+change-groups,12,64,False,1.533,Stuck,homes 1 1 0 1 of 2; log10 share -10.1; best chain 0.0; mean off by 38.92 sd,Unknown,23.16,30.31,1.527,1.529,True,True,0
+two-spreads,12,43,True,1.005,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain -3.8; mean off by 8.89 sd,None,0.6286,35.73,1.005,1.005,False,True,0
+signed-scale,12,83,False,1.132,Unknown,R-hat after alignment 1.132,Unknown,18.09,129.1,1.116,1.095,False,False,131
+classes,12,21,False,1.532,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.3327,16.94,1.005,,True,True,0
+network,12,8,False,1.535,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.305,12.44,1.004,1.003,True,True,0
+year,12,3,False,2.248,Unknown,one region,Unknown,0.2805,10,1.018,1.022,False,True,0
+radon,12,90,False,1.195,Unknown,one region,Unknown,45.16,220.2,1.059,1.058,False,True,1
+volatility,12,103,False,1.728,Unknown,one region,Unknown,95.39,204.2,1.3,1,False,False,2
+orbit,13,4,False,2.559,RowsDiffer or Unknown,homes 5 -1 5 6 of 8; log10 share -2.8; best chain -0.0; mean off by -0.96 sd,Unknown,8.191,10,1.503,1.88,True,False,0
+orbit-groups,13,65,False,1.253,Unknown,homes 2 2 -1 2 of 3; log10 share -0.0; best chain 0.0; mean off by -20.71 sd,Unknown,17.5,106.1,1.187,1.186,False,False,0
+change,13,3,False,1.736,RowsDiffer,homes 1 0 0 1 of 2; log10 share -1.3; best chain -0.0; mean off by -1.87 sd,RowsDiffer,2.599,10,1.736,1.736,True,True,0
+change-groups,13,64,False,1.53,Stuck,homes 1 0 1 1 of 2; log10 share -8.8; best chain 0.0; mean off by -8.02 sd,Unknown,21.2,28.81,1.44,1.461,True,True,0
+two-spreads,13,43,False,1.846,Stuck or RowsDiffer,homes 1 0 0 -1 of 2; log10 share -3.1; best chain 0.0; mean off by 3.08 sd,Unknown,75.25,122.7,1.63,1.705,False,False,278
+signed-scale,13,83,False,1.533,RowsAgree,R-hat after alignment 1.005,RowsAgree,2.476,62.71,1.004,1.003,True,True,0
+classes,13,21,False,1.531,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.1367,16.87,1.003,,True,True,0
+network,13,8,False,2.099,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.1024,10.8,1.003,1.002,True,True,0
+year,13,3,False,2.092,Unknown,one region,Unknown,0.6506,10,1.057,1.02,False,False,0
+radon,13,90,False,1.178,Unknown,one region,Unknown,22.39,109.8,1.047,1.053,False,False,0
+volatility,13,103,False,1.23,Unknown,one region,Unknown,21.89,252.4,1.1,1,False,False,2
+orbit,14,4,False,1.169,Unknown,homes 0 0 0 0 of 1; log10 share -0.1; best chain 0.0; mean off by 0.06 sd,Unknown,0.8337,10,1.045,1.065,False,False,0
+orbit-groups,14,65,False,1.766,Stuck or RowsDiffer,homes 3 3 2 2 of 5; log10 share -3.5; best chain 0.0; mean off by 19.87 sd,Unknown,11.1,39.6,1.427,1.442,True,True,0
+change,14,3,True,1.002,None,homes 1 1 1 1 of 3; log10 share -0.0; best chain -0.0; mean off by 0.10 sd,None,0.05999,10,1.002,1.002,False,True,0
+change-groups,14,64,True,1.006,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,0.95,29.46,1.006,1.006,False,True,0
+two-spreads,14,43,False,1.163,Unknown,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,Unknown,8.712,85.73,1.147,1.151,False,False,13
+signed-scale,14,83,False,1.542,RowsAgree,R-hat after alignment 1.008,RowsAgree,1.849,72.74,1.005,1.003,True,True,1
+classes,14,21,False,1.533,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.3829,16.93,1.004,,True,True,0
+network,14,8,False,2.842,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.1167,10.83,1.002,1.003,True,True,0
+year,14,3,False,2.815,Unknown,one region,Unknown,0.8536,10,1.047,1.043,False,True,0
+radon,14,90,False,1.068,None,one region,None,17.78,141.7,1.032,1.031,False,True,0
+volatility,14,103,False,1.126,Unknown,one region,Unknown,14.23,222.4,1.044,1,False,False,0
+orbit,15,4,False,1.031,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain -0.0; mean off by -0.07 sd,None,0.1444,10,1.006,1.006,False,True,0
+orbit-groups,15,65,False,1.014,None,homes 0 0 0 0 of 3; log10 share -0.0; best chain -0.0; mean off by -0.24 sd,None,3.113,73.76,1.006,1.006,False,True,0
+change,15,3,True,1.003,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,0.2053,10,1.004,1.004,False,True,0
+change-groups,15,64,False,1.03,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,0.5052,28.6,1.004,1.004,False,True,0
+two-spreads,15,43,True,1.005,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain 0.0; mean off by -0.03 sd,None,1.427,35.04,1.005,1.005,False,True,0
+signed-scale,15,83,False,1.737,RowsAgree,R-hat after alignment 1.004,RowsAgree,1.501,48.39,1.003,1.002,True,True,1
+classes,15,21,True,1.003,None,R-hat after alignment 1.003,None,0.2555,17.55,1.005,,False,True,0
+network,15,8,False,2.848,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.182,11.42,1.003,1.004,True,True,0
+year,15,3,False,2.279,Unknown,one region,Unknown,0.6145,10,1.024,1.017,False,False,0
+radon,15,90,False,1.155,Unknown,one region,Unknown,23.9,137.7,1.046,1.042,False,True,0
+volatility,15,103,False,1.456,Unknown,one region,Unknown,40.32,168.2,1.099,1,False,False,0
+orbit,16,4,False,3.053,Stuck or RowsDiffer,homes 7 9 8 -1 of 14; log10 share -3.9; best chain -3.4; mean off by 2.09 sd,Stuck,12.66,11.88,1.811,1.934,True,False,0
+orbit-groups,16,65,True,1.006,None,homes 2 2 2 2 of 5; log10 share 0.0; best chain 0.0; mean off by 0.01 sd,None,0.2793,29.95,1.006,1.006,False,True,0
+change,16,3,False,1.736,RowsDiffer,homes 1 0 0 1 of 2; log10 share -1.4; best chain -0.0; mean off by 2.15 sd,RowsDiffer,3.341,10,1.736,1.736,True,True,0
+change-groups,16,64,False,1.542,Stuck,homes 1 1 0 1 of 2; log10 share -8.5; best chain -0.0; mean off by 21.49 sd,Unknown,20.56,28.8,1.462,1.477,True,True,0
+two-spreads,16,43,False,1.083,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,2.133,72.75,1.071,1.074,False,False,4
+signed-scale,16,83,False,1.558,RowsAgree,R-hat after alignment 1.017,RowsAgree,6.158,75.27,1.009,1.006,True,True,14
+classes,16,21,False,1.739,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.3239,16.8,1.005,,True,True,0
+network,16,8,False,2.846,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.2061,11.2,1.003,1.003,True,True,0
+year,16,3,False,2.378,Unknown,one region,Unknown,0.5755,10,1.018,1.017,False,True,0
+radon,16,90,False,1.136,Unknown,one region,Unknown,15.08,117.8,1.03,1.032,False,False,0
+volatility,16,103,False,1.726,Unknown,one region,Unknown,94.23,250.3,1.087,1,False,False,0
+orbit,17,4,False,2.024,Unknown,homes 2 -1 2 -1 of 3; log10 share -1.2; best chain -0.0; mean off by 0.69 sd,Unknown,1.053,18.07,1.281,1.527,False,False,0
+orbit-groups,17,65,True,1.007,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,0.8957,30.57,1.007,1.007,False,True,0
+change,17,3,True,1.002,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.0; mean off by -0.21 sd,None,0.197,10,1.003,1.003,False,True,0
+change-groups,17,64,False,1.734,RowsDiffer,homes 0 0 1 1 of 2; log10 share -0.5; best chain -0.1; mean off by 0.62 sd,RowsDiffer,1.727,29.21,1.384,1.401,True,True,0
+two-spreads,17,43,False,1.168,Unknown,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.14 sd,Unknown,15.2,103.6,1.125,1.128,False,False,243
+signed-scale,17,83,False,1.533,RowsAgree,R-hat after alignment 1.008,RowsAgree,2.743,72.28,1.006,1.003,True,True,17
+classes,17,21,False,1.735,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.39,16.74,1.004,,True,True,0
+network,17,8,False,1.534,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.2672,11.5,1.003,1.002,True,True,0
+year,17,3,False,2.537,Unknown,one region,Unknown,0.3536,10,1.008,1.007,False,True,0
+radon,17,90,False,1.22,Unknown,one region,Unknown,8.862,145.8,1.065,1.064,False,False,0
+volatility,17,103,False,1.458,Unknown,one region,Unknown,61.71,206.7,1.095,1,False,False,0
+orbit,18,4,False,2.439,RowsDiffer or Unknown,homes 5 6 5 -1 of 7; log10 share -1.2; best chain -0.1; mean off by -0.52 sd,Unknown,3.788,10,1.333,1.556,True,False,0
+orbit-groups,18,65,False,2.648,Stuck or RowsDiffer,homes 1 2 1 0 of 3; log10 share -3.6; best chain 0.0; mean off by 9.58 sd,Unknown,11.59,39.59,1.507,1.558,False,False,0
+change,18,3,False,1.531,Stuck,homes 1 1 1 0 of 2; log10 share -10.0; best chain 0.0; mean off by -8.07 sd,Stuck,23.59,10,1.531,1.531,True,True,0
+change-groups,18,64,False,1.566,RowsDiffer,homes 1 1 1 0 of 2; log10 share -1.7; best chain -0.0; mean off by 5.20 sd,RowsDiffer,4.048,29.45,1.527,1.527,True,True,0
+two-spreads,18,43,False,1.536,Stuck,homes 0 1 1 1 of 2; log10 share -6.0; best chain 0.0; mean off by -7.33 sd,Unknown,40.29,77.77,1.531,1.536,True,False,0
+signed-scale,18,83,False,1.546,RowsAgree,R-hat after alignment 1.016,RowsAgree,6.029,89.38,1.01,1.008,True,True,26
+classes,18,21,False,1.735,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.2342,16.9,1.004,,True,True,0
+network,18,8,False,1.736,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.1303,12.1,1.002,1.002,True,True,0
+year,18,3,False,2.496,Unknown,one region,RowsAgree,0.5205,10,1.029,1.005,True,False,0
+radon,18,90,False,1.193,Unknown,one region,Unknown,25.38,142.7,1.06,1.058,False,False,0
+volatility,18,103,False,1.921,Unknown,one region,Unknown,69.78,418.7,1.337,1,False,False,2
+orbit,19,4,False,1.156,Unknown,homes -1 -1 -1 -1 of 2; log10 share -0.0; best chain 0.0; mean off by -0.12 sd,Unknown,0.6964,10,1.035,1.041,False,False,0
+orbit-groups,19,65,False,1.507,RowsDiffer or Unknown,homes -1 1 2 2 of 4; log10 share -1.7; best chain 0.0; mean off by -0.79 sd,Unknown,22.61,110.9,1.517,1.517,False,False,0
+change,19,3,False,1.532,Stuck,homes 0 0 0 1 of 2; log10 share -5.2; best chain 0.0; mean off by -13.49 sd,Stuck,12.17,10,1.535,1.532,True,True,0
+change-groups,19,64,True,1.006,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,0.4881,29.6,1.005,1.005,False,True,0
+two-spreads,19,43,True,1.006,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain 0.0; mean off by 0.06 sd,None,0.3993,33.21,1.005,1.006,False,True,0
+signed-scale,19,83,False,1.003,None,R-hat after alignment 1.003,None,1.637,55.78,1.004,1.002,False,True,3
+classes,19,21,False,1.735,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.5705,17.36,1.004,,True,True,0
+network,19,8,False,2.411,RowsAgree,R-hat after alignment 1.006,RowsAgree,0.1269,11.42,1.003,1.003,True,True,0
+year,19,3,False,1.912,Unknown,one region,Unknown,0.4299,10,1.026,1.013,False,False,0
+radon,19,90,False,1.061,None,one region,None,15.37,129.7,1.035,1.032,False,False,0
+volatility,19,103,False,1.395,Unknown,one region,Unknown,32.09,277.2,1.061,1,False,False,1
+orbit,20,4,False,2.105,Stuck,homes 1 2 3 3 of 7; log10 share -14.9; best chain 0.0; mean off by -37.14 sd,Stuck,35.34,10,2.086,2.063,True,True,0
+orbit-groups,20,65,False,1.514,Unknown,homes 3 3 -1 3 of 8; log10 share -0.7; best chain 0.0; mean off by -12.22 sd,Unknown,44.86,172.4,1.504,1.504,False,False,197
+change,20,3,True,1.004,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.00 sd,None,0.141,10,1.005,1.004,False,True,0
+change-groups,20,64,True,1.003,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.02 sd,None,1.035,30.33,1.005,1.005,False,True,0
+two-spreads,20,43,False,1.074,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.06 sd,None,2.866,70.9,1.06,1.063,False,False,7
+signed-scale,20,83,False,1.748,RowsAgree,R-hat after alignment 1.008,RowsAgree,1.316,51.99,1.005,1.003,True,True,4
+classes,20,21,False,1.735,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.1991,16.98,1.003,,True,True,0
+network,20,8,False,1.737,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.2112,11.66,1.003,1.003,True,True,0
+year,20,3,False,2.191,Unknown,one region,Unknown,0.7777,10,1.03,1.015,False,True,0
+radon,20,90,False,1.185,Unknown,one region,Unknown,21.82,137.7,1.053,1.05,False,False,0
+volatility,20,103,False,1.223,Unknown,one region,Unknown,28.61,194.7,1.043,1,False,True,0
+orbit,21,4,False,2.648,RowsDiffer or Unknown,homes 3 1 -1 -1 of 4; log10 share -0.5; best chain -0.2; mean off by 0.13 sd,Unknown,2.158,11.06,1.214,1.421,False,False,0
+orbit-groups,21,65,False,1.218,Unknown,homes 0 0 -1 0 of 4; log10 share -0.0; best chain 0.0; mean off by 4.85 sd,Unknown,10.17,83.2,1.2,1.243,False,False,0
+change,21,3,False,1.062,None,homes -1 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 1.28 sd,None,5.159,48.88,1.06,1.057,False,False,0
+change-groups,21,64,False,1.523,Stuck,homes -1 0 1 0 of 2; log10 share -23.5; best chain 0.0; mean off by 14.51 sd,Unknown,56.02,137.4,1.51,1.509,False,False,0
+two-spreads,21,43,False,1.533,RowsDiffer,homes 0 1 1 1 of 2; log10 share -1.2; best chain -0.0; mean off by -0.88 sd,Unknown,60.18,68.53,1.527,1.531,True,False,3
+orbit,22,4,False,1.531,RowsDiffer,homes 1 1 1 3 of 6; log10 share -1.5; best chain -0.0; mean off by 0.85 sd,RowsDiffer,3.133,10,1.417,1.461,True,True,0
+orbit-groups,22,65,False,2.061,Unknown,homes -1 -1 -1 -1 of 4; log10 share -2.6; best chain -0.0; mean off by -12.29 sd,Unknown,6.383,37.69,1.13,1.145,False,False,0
+change,22,3,False,1.531,Stuck or RowsDiffer,homes 0 0 0 1 of 2; log10 share -3.2; best chain -0.0; mean off by -18.61 sd,RowsDiffer,8.208,10,1.53,1.53,True,True,0
+change-groups,22,64,False,1.009,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -2.6; mean off by -11.64 sd,None,0.582,28.41,1.003,1.004,False,True,0
+two-spreads,22,43,True,1.005,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain -0.0; mean off by 0.21 sd,None,0.9233,33.09,1.005,1.005,False,True,0
+orbit,23,4,False,1.053,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.11 sd,None,0.2217,10,1.01,1.013,False,True,0
+orbit-groups,23,65,False,1.508,Unknown,homes -1 2 1 1 of 4; log10 share -0.7; best chain -0.1; mean off by 0.04 sd,Unknown,10.41,85.8,1.532,1.535,False,False,0
+change,23,3,True,1.001,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,0.07971,10,1.002,1.002,False,True,0
+change-groups,23,64,True,1.004,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,0.7323,30.25,1.005,1.006,False,True,0
+two-spreads,23,43,False,1.077,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.07 sd,None,2.316,111.5,1.062,1.069,False,False,22
+orbit,24,4,False,1.531,Stuck,homes 7 4 7 7 of 11; log10 share -19.5; best chain 0.0; mean off by -24.57 sd,Stuck,46.12,10,1.53,1.53,True,True,0
+orbit-groups,24,65,False,2.142,Stuck,homes 4 2 7 -1 of 8; log10 share -33.3; best chain 0.0; mean off by 154.10 sd,Stuck,79.62,29.37,1.662,1.708,True,True,0
+change,24,3,False,1.53,Stuck,homes 1 0 1 1 of 2; log10 share -20.7; best chain 0.0; mean off by -12.71 sd,Stuck,48.86,10,1.53,1.53,True,True,0
+change-groups,24,64,False,1.008,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,0.4868,27.96,1.005,1.005,False,True,0
+two-spreads,24,43,False,1.537,RowsDiffer,homes 1 1 1 0 of 2; log10 share -1.3; best chain 0.0; mean off by -0.90 sd,Unknown,42.07,66.05,1.526,1.532,True,False,0
+orbit,25,4,False,2.411,Stuck or RowsDiffer,homes 3 7 3 0 of 8; log10 share -4.2; best chain -0.1; mean off by 2.08 sd,RowsDiffer,9.693,10,1.74,2.029,True,True,0
+orbit-groups,25,65,False,1.539,Stuck,homes 3 3 3 -1 of 6; log10 share -14.1; best chain -0.0; mean off by -19.16 sd,Stuck,35.35,30.88,1.384,1.47,True,True,0
+change,25,3,True,1.003,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.0; mean off by -0.11 sd,None,0.183,10,1.003,1.003,False,True,0
+change-groups,25,64,True,1.005,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 0.03 sd,None,0.7975,29.46,1.004,1.004,False,True,0
+two-spreads,25,43,True,1.004,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain -3.5; mean off by 8.00 sd,None,1.29,35.25,1.005,1.004,False,True,0
+orbit,26,4,False,1.857,Unknown,homes -1 3 -1 -1 of 4; log10 share -0.3; best chain -0.2; mean off by -0.12 sd,Unknown,0.4871,10,1.219,1.229,False,False,0
+orbit-groups,26,65,False,1.353,Unknown,homes 2 2 2 2 of 5; log10 share 0.0; best chain 0.0; mean off by -1.23 sd,Unknown,5.559,36.96,1.365,1.402,False,False,0
+change,26,3,False,1.029,None,homes 0 0 0 -1 of 2; log10 share -0.0; best chain -0.0; mean off by -0.03 sd,None,0.7426,12.53,1.026,1.029,False,False,0
+change-groups,26,64,False,1.394,Unknown,homes -1 1 1 -1 of 2; log10 share -0.1; best chain -0.0; mean off by -1.39 sd,Unknown,2.603,30.99,1.233,1.239,False,False,0
+two-spreads,26,43,False,1.184,Unknown,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.06 sd,Unknown,4.18,83.58,1.147,1.159,False,False,11
+orbit,27,4,True,1.004,None,homes 2 2 2 2 of 7; log10 share -0.0; best chain -0.2; mean off by 0.19 sd,None,0.1679,10,1.003,1.003,False,True,0
+orbit-groups,27,65,False,1.534,RowsDiffer,homes 1 1 0 1 of 2; log10 share -1.7; best chain 0.0; mean off by -1.86 sd,RowsDiffer,9.138,110.9,1.294,1.297,True,True,0
+change,27,3,False,1.735,RowsDiffer,homes 1 1 0 0 of 2; log10 share -1.8; best chain -0.0; mean off by 3.90 sd,RowsDiffer,4.362,10,1.736,1.736,True,True,0
+change-groups,27,64,False,1.735,Stuck,homes 1 1 0 0 of 2; log10 share -17.9; best chain 0.0; mean off by -17.54 sd,Stuck,42.43,28.87,1.728,1.73,True,True,0
+two-spreads,27,43,True,1.003,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain 0.0; mean off by 0.02 sd,None,1.237,34.11,1.003,1.003,False,True,0
+orbit,28,4,False,2.196,RowsDiffer,homes 6 4 2 2 of 11; log10 share -2.9; best chain -6.8; mean off by -151.58 sd,RowsDiffer,7.79,10,1.77,2.19,True,True,0
+orbit-groups,28,65,False,1.53,Stuck,homes 3 0 0 0 of 6; log10 share -31.7; best chain 0.0; mean off by -165.78 sd,Stuck,76.89,30.34,1.513,1.523,True,True,0
+change,28,3,True,1.001,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by -0.00 sd,None,0.1211,10,1.002,1.001,False,True,0
+change-groups,28,64,True,1.004,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,0.8328,29.62,1.004,1.005,False,True,0
+two-spreads,28,43,False,1.127,Unknown,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.00 sd,Unknown,5.368,71.09,1.105,1.112,False,False,2
+orbit,29,4,False,1.714,RowsDiffer or Unknown,homes 6 -1 2 -1 of 8; log10 share -2.4; best chain -0.0; mean off by -10.49 sd,Unknown,6.265,10,1.574,1.574,True,False,0
+orbit-groups,29,65,False,2.318,Stuck,homes 4 3 -1 -1 of 6; log10 share -23.3; best chain 0.0; mean off by -20.36 sd,Stuck,58.94,53.96,1.729,1.874,True,False,33
+change,29,3,True,1.002,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.05 sd,None,0.1089,10,1.002,1.002,False,True,0
+change-groups,29,64,False,1.589,Stuck,homes 1 0 -1 0 of 2; log10 share -8.3; best chain -0.0; mean off by -17.37 sd,Unknown,20.55,48.3,1.477,1.511,False,False,0
+two-spreads,29,43,False,1.092,None,homes 0 0 0 0 of 1; log10 share 0.0; best chain 0.0; mean off by -0.02 sd,None,1.568,75.14,1.081,1.082,False,False,1
+orbit,30,4,False,1.06,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.25 sd,None,0.225,10,1.011,1.015,False,True,0
+orbit-groups,30,65,False,1.006,None,homes 1 1 1 1 of 5; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,2.836,60.36,1.004,1.005,False,True,0
+change,30,3,False,1.53,Stuck,homes 0 1 0 0 of 2; log10 share -16.1; best chain 0.0; mean off by 8.12 sd,Stuck,37.91,10,1.53,1.529,True,True,0
+change-groups,30,64,False,1.416,Stuck,homes 0 1 0 0 of 2; log10 share -39.1; best chain 0.0; mean off by 10.16 sd,Unknown,83.67,141.7,1.415,1.408,False,False,0
+two-spreads,30,43,False,1.548,Stuck or RowsDiffer,homes 1 1 0 1 of 2; log10 share -4.1; best chain 0.0; mean off by -8.04 sd,Unknown,72.83,89.27,1.532,1.548,True,False,446
+change,31,3,True,1.003,None,homes 1 1 1 1 of 3; log10 share -0.0; best chain 0.0; mean off by -0.00 sd,None,0.1299,10,1.002,1.002,False,True,0
+change-groups,31,64,False,1.01,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 0.04 sd,None,0.4908,29.54,1.003,1.005,False,True,0
+change,32,3,True,1.003,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.0; mean off by -0.11 sd,None,0.3644,10,1.003,1.002,False,True,0
+change-groups,32,64,False,1.012,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.1; mean off by -0.50 sd,None,0.9006,30.53,1.004,1.006,False,True,0
+change,33,3,True,1.005,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -7.9; mean off by -53.34 sd,None,0.06045,10,1.005,1.005,False,True,0
+change-groups,33,64,False,1.012,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -25.7; mean off by -61.24 sd,None,1.253,28.74,1.006,1.006,False,True,0
+change,34,3,True,1.002,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.03 sd,None,0.153,10,1.003,1.001,False,True,0
+change-groups,34,64,False,1.532,Stuck,homes 0 0 0 1 of 2; log10 share -15.8; best chain -0.0; mean off by -30.61 sd,Stuck,36.52,28.79,1.51,1.517,True,True,0
+change,35,3,True,1.004,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.04 sd,None,0.2434,10,1.004,1.005,False,True,0
+change-groups,35,64,True,1.005,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,0.6481,29.73,1.005,1.005,False,True,0
+change,36,3,False,1.735,Stuck or RowsDiffer,homes 0 0 1 1 of 2; log10 share -3.6; best chain 0.0; mean off by 6.83 sd,RowsDiffer,7.417,10,1.734,1.733,True,True,0
+change-groups,36,64,False,1.735,Stuck or RowsDiffer,homes 0 0 1 1 of 2; log10 share -3.2; best chain 0.0; mean off by 13.93 sd,RowsDiffer,8.031,28.86,1.722,1.724,True,True,0
+change,37,3,True,1.008,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.04 sd,None,0.09616,10,1.007,1.006,False,True,0
+change-groups,37,64,False,1.532,RowsDiffer,homes 0 0 0 1 of 2; log10 share -0.7; best chain -0.1; mean off by -1.62 sd,RowsDiffer,2.927,29.02,1.391,1.4,True,True,0
+change,38,3,False,1.689,Unknown,homes 0 1 -1 0 of 2; log10 share -2.4; best chain 0.0; mean off by 4.22 sd,Unknown,6.889,16.86,1.69,1.689,False,False,0
+change-groups,38,64,False,1.305,Unknown,homes 2 2 -1 -1 of 3; log10 share -0.1; best chain -0.0; mean off by -5.91 sd,Unknown,11.78,44.53,1.216,1.255,False,False,0
+change,39,3,True,1.001,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,0.04057,10,1.001,1.001,False,True,0
+change-groups,39,64,False,1.014,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,0.4623,28.59,1.003,1.004,False,True,0
+change,40,3,True,1.002,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.04 sd,None,0.1414,10,1.003,1.002,False,True,0
+change-groups,40,64,False,1.031,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by -0.00 sd,None,0.3343,29.84,1.004,1.006,False,True,0
