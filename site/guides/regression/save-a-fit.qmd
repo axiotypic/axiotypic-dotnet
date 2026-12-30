@@ -9,8 +9,8 @@ Save a Gaussian, logistic or Poisson fit to predict and to test coefficients in 
 
 ## Save two fits
 
-The example saves a line, loads it, and predicts and tests with the copy. It also saves a fit of visits and reduces that
-file to what predictions need.
+The example saves a line, loads it, and predicts and tests with the copy. It also saves a fit of visits, reduces
+that file to a small one for predictions, and predicts from the small file.
 
 ::: {.panel-tabset}
 

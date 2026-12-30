@@ -208,7 +208,7 @@ Marschner describes `glm` as it was in 2011.
   many millions of times its spread. Remove the common part of offsets above about 1,000.
 - **The code stops after 50 steps by default.** The result is then `NotConverged`, which holds the number of steps.
 
-[The guide](../../guides/regression/fit-logistic-regression.qmd) has examples in C#.
+[The guide](../../guides/regression/fit-logistic-regression.qmd) has examples in C# and F#.
 
 ## Validation
 

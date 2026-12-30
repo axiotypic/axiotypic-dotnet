@@ -19,7 +19,7 @@ var time = Offset.LogExposure([1d, 2, 1, 1, 1, 2, 2, 1]);
 var spec = Poisson(events).On(Intercept + x + g, offset: time);
 var fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow();
 page.Write(fit);
-page.WriteLine($"Rate in group 1 for each event in group 0: {Math.Exp(fit.Coefficients[2]):F3}");
+page.WriteLine($"Rate in group 1 divided by the rate in group 0, at the same x: {Math.Exp(fit.Coefficients[2]):F3}");
 
 // Three tests of the same question: do the two groups have the same rate?
 var group = spec.Design.Schema.Term("g");

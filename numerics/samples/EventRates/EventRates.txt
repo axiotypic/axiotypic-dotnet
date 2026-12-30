@@ -12,7 +12,7 @@ Tests use a normal distribution, which has no degrees of freedom.
 Standard errors: usual, which assume independent rows and the variance of the model.
 Some numbers are rounded to 6 significant digits or to a whole number.
 
-Rate in group 1 for each event in group 0: 2.070
+Rate in group 1 divided by the rate in group 0, at the same x: 2.070
 
 Test              Statistic    p-value
 ----------------  ---------  ---------

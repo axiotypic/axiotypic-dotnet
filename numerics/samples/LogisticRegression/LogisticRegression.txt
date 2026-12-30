@@ -32,3 +32,4 @@ Groups A and B at age 12
 ========================
 
 Group B has a fitted probability of 0.700. Its log odds are 1.239 above those of group A.
+Group A has 0.403, a difference of 0.297. The odds ratio is 3.452.

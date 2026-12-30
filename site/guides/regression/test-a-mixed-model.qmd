@@ -3,7 +3,7 @@ title: Test a mixed-effects model
 description: Test the population coefficients when there are few groups.
 ---
 
-Twelve pupils in four schools are not twelve independent observations. These tests count the evidence by group.
+Eighteen pupils in six schools are not eighteen independent observations. These tests count the evidence by group.
 
 {{< include _examples.qmd >}}
 
@@ -32,6 +32,9 @@ Both print this output.
 ```text
 {{< include ../../../numerics/samples/SmallSampleTests/SmallSampleTests.txt >}}
 ```
+
+All three tests of the lesson give p near 0.06, and the interval contains zero. Six schools do not settle whether the
+lesson helps.
 
 ## Satterthwaite tests
 

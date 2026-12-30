@@ -38,7 +38,7 @@ The cast to `GroupIndex<int>` uses the type of the school keys in training. Each
 `Transform` takes a row count. For a design with predictors, pass a frame containing those predictors instead.
 
 Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
-did not see is an error, as before. For a new group, use `PredictPopulationMean`. On the same kind of processor, the
+did not see is an error. For a new group, use `PredictPopulationMean`. On the same kind of processor, the
 results have the same bits as those of the original.
 
 ## What works after a reload

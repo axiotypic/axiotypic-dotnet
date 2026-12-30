@@ -45,6 +45,7 @@ do
     page.WriteLine(explain (Gaussian(score).On(Intercept + Effect x + Effect twice)))
     page.WriteLine(explain (Bernoulli(passed).On(Intercept + Effect x)))
 
-    // Above, everyone below x = 0.5 failed and everyone above it passed. Here one person above it failed.
+    // Above, everyone below x = 0.5 failed and everyone above it passed. Here one person below it passed and one above it
+    // failed.
     let mixed = Series.Create([| 0; 1; 0; 1 |], name = "passed")
     page.WriteLine(describe (GeneralizedLinearModel.Fit(Bernoulli(mixed).On(Intercept + Effect x)).GetFitOrThrow()))

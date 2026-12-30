@@ -6,6 +6,8 @@ description: Look for rows that the model describes badly, compare counts with p
 A fit always gives numbers, even if the model describes the data badly. These checks compare the model with the rows,
 and with models that have fewer terms.
 
+**These checks need a version later than 0.27.0.**
+
 {{< include _examples.qmd >}}
 
 ## Check the rows and the predictions

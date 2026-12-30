@@ -21,7 +21,8 @@ page.WriteLine($"{Explain(Gaussian(unknown).On(Intercept + x))}");
 page.WriteLine($"{Explain(Gaussian(score).On(Intercept + x + twice))}");
 page.WriteLine($"{Explain(Bernoulli(passed).On(Intercept + x))}");
 
-// Above, everyone below x = 0.5 failed and everyone above it passed. Here one person above it failed.
+// Above, everyone below x = 0.5 failed and everyone above it passed. Here one person below it passed and one above it
+// failed.
 var mixed = Series.Create([0, 1, 0, 1], name: "passed");
 page.WriteLine($"{Describe(GeneralizedLinearModel.Fit(Bernoulli(mixed).On(Intercept + x)).GetFitOrThrow())}");
 

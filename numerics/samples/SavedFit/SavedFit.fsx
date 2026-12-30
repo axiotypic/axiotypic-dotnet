@@ -27,6 +27,15 @@ let reduce path =
     let fit = GeneralizedLinearModel.Load<PoissonFit> file
     fit.ToPredictor(PredictorOptions(OffsetColumn = Col.Named<int>("hours"), IncludeCovariance = false))
 
+let savePredictor (predictor: RegressionPredictor) path =
+    use file = File.Create path
+    predictor.Save file
+
+// A service loads the small file. It needs only Axiotypic.Statistics.Modeling.
+let loadPredictor path =
+    use file = File.OpenRead path
+    RegressionPredictor.Load file
+
 let x = Series.Create([| -1.; 0.; 1. |], name = "x")
 let y = Series.Create([| 2.; 3.; 6. |], name = "score")
 let spec = Gaussian(y).On(Intercept + Effect x, offset = Offset.Fixed([| 1.; -1.; 2. |]))
@@ -61,7 +70,9 @@ try
 
     let visitsPath = Path.Combine(folder.FullName, "visits.fit")
     save visitsFit visitsPath
-    let perHour = (reduce visitsPath).Predict(records, PredictionScale.Rate)
+    let smallPath = Path.Combine(folder.FullName, "visits.predictor")
+    savePredictor (reduce visitsPath) smallPath
+    let perHour = (loadPredictor smallPath).Predict(records, PredictionScale.Rate)
     page.WriteLineFormat $"Visits per hour: {perHour[0]:F2} at site a, {perHour[1]:F2} at site b"
 finally
     folder.Delete(recursive = true)

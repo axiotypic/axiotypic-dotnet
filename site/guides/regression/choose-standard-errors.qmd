@@ -134,6 +134,9 @@ Both print this output.
 {{< include ../../../numerics/samples/NearbyPeriods/NearbyPeriods.txt >}}
 ```
 
+**Do not trust the short interval from the blocks.** Ten months hold only about three blocks of three, too few to show
+how much the slope varies.
+
 - **Order.** The method depends on the order of the rows. With the months of the simulation in a random order, the
   interval held the slope in only 67% of cases. `PeriodSequence.Create` therefore throws `ArgumentException` if a row is
   out of order, or skips or repeats a period, and names the row. A fit needs complete rows and never drops one itself,

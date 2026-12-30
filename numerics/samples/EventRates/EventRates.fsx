@@ -38,7 +38,7 @@ let tests =
 do
     use page = new ConsoleContentWriter(Console.Out)
     page.Write fit
-    page.WriteLineFormat $"Rate in group 1 for each event in group 0: {rateRatio:F3}"
+    page.WriteLineFormat $"Rate in group 1 divided by the rate in group 0, at the same x: {rateRatio:F3}"
     page.WriteTable(
         tests,
         ContentColumn("Test", (fun (name, _, _) -> name)),

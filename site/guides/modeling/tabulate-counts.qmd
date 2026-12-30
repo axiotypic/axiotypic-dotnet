@@ -66,6 +66,8 @@ observations can outnumber cells. Grouped counts allow at most one row per cell.
 
 ## Join class counts to predictors
 
+**This needs a version later than 0.27.0.**
+
 Suppose that each person chooses the bus, the car or walking. The *classes* are the three choices. A *profile* is one
 combination of predictor values, with a fixed number of people. A `CategoricalResponseSpec` holds the class labels, one
 row of counts per profile and one design row per profile. Every class uses the same design columns. The specification

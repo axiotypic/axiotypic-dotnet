@@ -290,7 +290,7 @@ than another `lme4` fixture. Choose the data by the rules in [Where real data co
 
 Cover nested and crossed groups, unbalanced data, a variance of zero and binary responses with few rows per group.
 For the last case also record an accurate integral, to show the size of the Laplace error that the
-[Regression README](../site/guides/regression/limits-of-mixed-models.qmd#estimation) warns about.
+[guide to mixed models](../site/guides/regression/limits-of-mixed-models.qmd#estimation) warns about.
 
 **Done when** the six regression fits agree with `glm`, and each mixed-model response family has at least two real
 datasets whose fits agree with two engines.

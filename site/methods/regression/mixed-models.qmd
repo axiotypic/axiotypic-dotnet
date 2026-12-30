@@ -163,7 +163,7 @@ one fails, it searches again, from a better point or in other units.
   this derivative, and then makes the result triangular again.
 
 The guide has the [limits for each
-check](../../guides/regression/limits-of-mixed-models.qmd#estimation).
+check](../../guides/regression/limits-of-mixed-models.qmd#restarts-of-the-search).
 
 ## Departures
 
@@ -194,7 +194,7 @@ check](../../guides/regression/limits-of-mixed-models.qmd#estimation).
 - **Groups that cross.** If most groups of one kind share rows with most groups of another kind, the factor has few
   zeros. The time and the memory then grow as they do for a full matrix.
 - **Rounding.** The code gives no fit if rounding could dominate a standard error. The guide says [when this
-  happens](../../guides/regression/limits-of-mixed-models.qmd#sparse-factorization).
+  happens](../../guides/regression/limits-of-mixed-models.qmd#numerical-limits).
 
 ## Validation
 

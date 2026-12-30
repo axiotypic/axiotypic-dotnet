@@ -7,6 +7,8 @@ Use `GeneralizedLeastSquares.Fit` when you have a covariance matrix for Gaussian
 the covariance their own row identifiers in order. They must match exactly. The matrix must be symmetric and positive
 definite. You can reuse it for another model on the same observations.
 
+**This needs a version later than 0.27.0.**
+
 {{< include _examples.qmd >}}
 
 ## Fit three rows of which two share an error

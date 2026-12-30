@@ -55,7 +55,15 @@ try
         OffsetColumn = Col.Named<int>("hours"),
         IncludeCovariance = false,
     });
-    var perHour = predictor.Predict(records, PredictionScale.Rate);
+    var smallPath = Path.Combine(folder.FullName, "visits.predictor");
+    using (var file = File.Create(smallPath))
+    {
+        predictor.Save(file);
+    }
+
+    // A service loads the small file. It needs only Axiotypic.Statistics.Modeling.
+    using var small = File.OpenRead(smallPath);
+    var perHour = RegressionPredictor.Load(small).Predict(records, PredictionScale.Rate);
     page.WriteLine($"Visits per hour: {perHour[0]:F2} at site a, {perHour[1]:F2} at site b");
 }
 finally
