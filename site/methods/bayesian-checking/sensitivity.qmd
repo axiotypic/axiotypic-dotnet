@@ -35,7 +35,8 @@ distance between them is [@kallioinen2024, equations 6 and 7]
 $$ d(P, Q) = \sqrt{ \frac{\int P \log_2 \frac{2P}{P + Q} + Q \log_2 \frac{2Q}{P + Q} \; dx}{\int P + Q \; dx} } . $$ {#eq-sensitivity-distance}
 
 It is 0 if the two are equal, and at most 1. The other terms of equation 6 cancel in the sum. Changing the sign of the
-quantity changes $d$, so the code takes the larger of the two values.
+quantity changes $d$, so the code takes the larger of the two values. A quantity with the same value in every draw has a
+sensitivity of 0.
 
 **Sensitivity.** The code divides each distance by the change in $\log_2 \alpha$, and averages:
 

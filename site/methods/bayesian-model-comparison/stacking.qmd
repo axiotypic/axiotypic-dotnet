@@ -35,11 +35,11 @@ here.
 with the best, which gives a difference $\Delta$ and its standard error.
 
 **Clearly worse.** `IsClearlyWorse` is true if the model is behind by more than 4 and by more than two standard errors.
-Below a difference of 4, the models make similar predictions, and the standard error is unreliable
-[@sivula2025, section 6, scenario 1]. @mclatchie2024 [section 5, scenario 1] give the same limit. We read
-[version 6](https://arxiv.org/abs/2008.10296v6) of the first paper and [version 3](https://arxiv.org/abs/2309.03742v3)
-of the second on arXiv. The limit of two standard errors is a common rule of thumb, for which the source code names no
-source.
+With one unit there is no standard error, and it is false. Below a difference of 4, the models make similar predictions,
+and the standard error is unreliable [@sivula2025, section 6, scenario 1]. @mclatchie2024 [section 5, scenario 1] give
+the same limit. We read [version 6](https://arxiv.org/abs/2008.10296v6) of the first paper and [version
+3](https://arxiv.org/abs/2309.03742v3) of the second on arXiv. The limit of two standard errors is a common rule of
+thumb, for which the source code names no source.
 
 **Weights.** The function in @eq-stacking has a single highest value. The code finds it with a *primal-dual
 interior-point method*. This keeps every weight above zero and moves toward the solution by Newton steps. The code
@@ -52,6 +52,7 @@ otherwise. This follows from the shape of the logarithm, so it needs no source.
 **Mixed predictions.** `MixPredictions` takes draws from each model in proportion to its weight
 [@yao2018, equation 2.3]. A weight times the number of draws is rarely a whole number. One random number between 0 and 1
 decides for all the models whether to round up or down. Each draw comes whole from one model, and none is used twice.
+The mix has as many draws as the model with the fewest.
 
 ::: {.callout-note}
 

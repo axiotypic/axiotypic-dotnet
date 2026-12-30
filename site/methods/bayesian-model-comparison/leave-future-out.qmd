@@ -37,8 +37,8 @@ draws of the parameters.
 
    Smooth the weights as for [leave-one-out cross-validation](psis-loo.qmd#algorithm), and use them in the average
    [@burkner2020, equations 9 and 10].
-4. If the shape $k$ of the weights is at or above the limit, fit the model again at this origin. This origin is then the
-   new $i^*$.
+4. If the shape $k$ of the weights is at or above the limit, fit the model again at this origin. If that fit passes the
+   sampling checks, this origin is the new $i^*$.
 
 The weights at each origin start from the last full fit and not from the weights before, as in the paper.
 
@@ -48,19 +48,22 @@ The weights at each origin start from the last full fit and not from the weights
 | --- | --- |
 | The limit for $k$ is $\min(0.7,\ 1 - 1 / \log_{10} S)$. @burkner2020 [section 3.1] use a fixed limit, and find 0.7 low enough. | It is the limit for leave-one-out scores. The two agree from about 2,200 draws. |
 | The code calculates @eq-lfo-ratio from both complete densities. @burkner2020 [equation 10] multiply the densities of the new observations only. | A model can change a transformation at each origin, such as the mean that it subtracts. The earlier terms then change too. Otherwise the two agree. |
-| A fit is also repeated if the effective number of draws is below a limit that the caller can set, or if the sampling checks fail. | The first is off by default. A failed check means that the draws are not reliable. |
+| The model is also fitted again if the effective number of draws is below a limit that the caller can set. | It is off by default. |
+| A full fit must pass the sampling checks. If it does not, the origin has no score, and the next origin starts from the last fit that passed. | A failed check means that the draws are not reliable. |
+| If all the weights in the tail are equal to the largest one, $k$ cannot be estimated, and the code uses the weights. | No single draw then dominates the result. |
 | The caller can ask for a full fit at every origin. | It avoids the approximation. |
 
 : Differences from the source {tbl-colwidths="[60,40]"}
 
 ## Accuracy and limits
 
-- **There is no standard error.** The histories overlap, and with $M > 1$ so can the windows. The scores therefore depend
-  on each other. `SeparateOrigins` counts the windows that share no observation.
+- **There is no standard error.** One origin gives only one score. With more, the histories overlap, and with $M > 1$ so
+  can the windows. The scores therefore depend on each other. `SeparateOrigins` counts the windows that share no observation.
 - **The first origin needs enough data.** @burkner2020 [section 2] leave the choice to the user.
 - **Use only what was known.** Calculate every transformation from the rows before the origin. The code cannot check a
   function that you supply.
-- **A model that changes its parameters** from one origin to the next gets a full fit each time.
+- **A model that changes its parameters** from one origin to the next gets a full fit each time. So does an origin where
+  a density ratio is not a finite number.
 - **The total needs every origin.** If one fails, `Elpd` has no value.
 
 ## Validation

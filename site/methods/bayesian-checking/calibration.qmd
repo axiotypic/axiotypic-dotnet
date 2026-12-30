@@ -41,10 +41,11 @@ from all the other observations instead [@tesso2026, equation 7]. We read
 ### Values
 
 - **`PredictiveCheck.Pit`** takes the share of the simulated values at or below $y_i$. For a count it uses
-  @eq-pit-count with the shares below and equal to $y_i$.
+  @eq-pit-count with the shares below and equal to $y_i$. If the simulated values have weights, so do the shares.
 - **`PointwiseLogLikelihood.LooPit`** does the same with weights. They are the smoothed weights of
   [leave-one-out cross-validation](../bayesian-model-comparison/psis-loo.qmd#algorithm), so that the draws stand for the
-  posterior without $y_i$ [@tesso2026, sections 2.4 and 4.4].
+  posterior without $y_i$ [@tesso2026, sections 2.4 and 4.4]. If only a range is known for a count, all values in the
+  range count as equal to $y_i$.
 
 ### Correction for the number of draws
 
@@ -53,8 +54,9 @@ values. `CheckCalibration` therefore replaces $p$ by
 
 $$ u = \frac{S p + v}{S + 1} , \qquad v \text{ uniform on } (0, 1) . $$ {#eq-pit-correct}
 
-If the draws are independent and continuous, the observation is equally likely to have each of the $S + 1$ places among
-them. The result then has exactly an even spread. The source code names no source for this rule.
+For a count, this is the same $v$ as in @eq-pit-count. If the draws are independent, have equal weights and come from the
+right distribution, the observation is equally likely to have each of the $S + 1$ places among them. The result then has
+exactly an even spread. Otherwise the correction is approximate. The source code names no source for this rule.
 
 ### Test of an even spread
 
@@ -78,10 +80,13 @@ joins some of the others, which is called a Shapley value [@tesso2026, appendix 
 
 $$ \phi_i = \frac{1}{n} \Bigl[ t_i + (H_n - 1) \Bigl( t_i - \frac{1}{n - 1} \sum_{j \ne i} t_j \Bigr) \Bigr] . $$ {#eq-pit-contribution}
 
+A single value has the contribution $T$.
+
 ### Direction
 
 If the test rejects, `Direction` compares the number of values below 0.25 and above 0.75 with a binomial distribution.
-Too many in both suggest that the predictions are too narrow, and too few that they are too wide. Too many on one side and
+Each number must be so far out that its tail has at most a quarter of the level. Otherwise the direction is unclear. Too
+many in both suggest that the predictions are too narrow, and too few that they are too wide. Too many on one side and
 too few on the other suggest a shift. This rule is our own and needs no source. It is a description and not a second test.
 
 ## Departures
@@ -106,12 +111,13 @@ too few on the other suggest a shift. This rule is our own and needs no source. 
 - **An ordinary posterior check uses the data twice.** The report says so. Prefer `LooPit`.
 - **Look at the Pareto $k$ values.** `ParetoWarnings` lists the observations whose weights are unreliable.
 - **A large p-value does not show that the model is right.**
+- **A missing value** makes every result of `UniformityTest` NaN. The other methods throw if an observation is missing.
 
 ## Validation
 
 | Check | Limit |
 | --- | --- |
-| Statistic, p-value and contributions, from the definitions in the paper with mpmath | $10^{-10}$, relative |
+| Statistic, p-value and contributions, from the definitions in the paper with mpmath | $10^{-10}$, relative. For the contributions, relative to the largest |
 | P-value from ArviZ Stats 1.4.0 | $10^{-12}$ |
 | Rejection of 10,000 samples with an even spread, for 20, 100 and 1,000 values | 2.5% to 7.5% |
 | Rejection of 100 values from predictions with half or twice the true spread | Every sample |
