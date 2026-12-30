@@ -22,6 +22,7 @@ public sealed class Uniform : RealDistribution
     /// <exception cref="ArgumentOutOfRangeException">A bound is not finite or the upper bound is not greater.</exception>
     public Uniform(double lower, double upper) => _interval = Interval.Create(lower, upper);
 
+    internal Interval Bounds => _interval;
     internal override string Name => "Uniform";
     internal override Support Support => _interval.Support;
     internal override string Range => $"between {_interval.Lower} and {_interval.Upper}, inclusive";

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
@@ -117,6 +119,83 @@ public sealed class FitRecordTests
         Assert.Equal(options, RoundTrip(run.Record).Mixed);
         var usual = example == "reml" || method == MixedCovarianceMethod.KnownVariances;
         Assert.Equal(usual ? MixedCovarianceMethod.KnownVariances : MixedCovarianceMethod.Curvature, run.GetFitOrThrow().CovarianceMethod);
+    }
+
+    [Fact]
+    public void ARecordDoesNotStoreTheChoiceOfSeveralStarts()
+    {
+        var spec = MixedFitExamples.All["binomial"]().Specification;
+        var usual = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions(), Token).Record;
+        var several = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions { UseSeveralStarts = true }, Token).Record;
+        Assert.True(several.Mixed!.UseSeveralStarts);
+        Assert.False(RoundTrip(several).Mixed!.UseSeveralStarts);
+        using var first = new MemoryStream();
+        using var second = new MemoryStream();
+        usual.Save(first);
+        several.Save(second);
+        Assert.Equal(first.ToArray(), second.ToArray());
+    }
+
+    [Theory]
+    [InlineData("version 1")]
+    [InlineData("mixed")]
+    [InlineData("count")]
+    public void ARecordThatNamesAPropertyThatIsNotSavedIsRejected(string example)
+    {
+        var content = SavedFitFile.ContentText(example switch
+        {
+            "version 1" => File.ReadAllBytes(Path.Combine("SavedFits", "mixed-record.v1.fit")),
+            "mixed" => Save(GeneralizedLinearMixedModel.Fit(MixedFitExamples.All["binomial"]().Specification, new MixedFitOptions(), Token).Record),
+            _ => Save(GeneralizedLinearModel.FitPoisson(FitExamples.All["poisson"]().Specification, new CountFitOptions(), Token).Record),
+        });
+        Assert.NotNull(Load(content));
+
+        // Add each name to every object of the record that could have it.
+        var tested = new List<string>();
+        foreach (var (type, path) in new (Type, string[])[] { (typeof(FitRecord), []), (typeof(FitRecord), ["Preliminary"]),
+            (typeof(CountFitOptions), ["Count"]), (typeof(CountFitOptions), ["Preliminary", "Count"]), (typeof(MixedFitOptions), ["Mixed"]) })
+        {
+            foreach (var property in type.GetProperties().Where(item => item.IsDefined(typeof(JsonIgnoreAttribute), inherit: false)))
+            {
+                foreach (var value in new[] { "null", "false", "true", "1", "{}" })
+                {
+                    var root = JsonNode.Parse(content)!;
+                    if (path.Aggregate(root["fit"], (node, name) => node?[name]) is JsonObject target)
+                    {
+                        target.Add(property.Name, JsonNode.Parse(value));
+                        var error = Record.Exception(() => Load(root.ToJsonString()));
+                        Assert.True(error is FormatException, $"{string.Join('.', [.. path, property.Name])} with the value {value} gives {error?.GetType().Name ?? "no error"}.");
+                        tested.Add(string.Join('.', [.. path, property.Name]));
+                    }
+                }
+            }
+        }
+
+        string[] names = ["StoppingCriterion", "EffectiveQuadratureOrder"];
+        string[] expected = example == "count" ? names : [.. names, .. names.Select(name => "Preliminary." + name), "Mixed.UseSeveralStarts"];
+        Assert.Superset(expected.ToHashSet(), tested.ToHashSet());
+
+        static byte[] Save(FitRecord record)
+        {
+            using var stream = new MemoryStream();
+            record.Save(stream);
+            return stream.ToArray();
+        }
+
+        static FitRecord Load(string text)
+        {
+            using var source = new MemoryStream(SavedFitFile.Wrap(text, [], "none"));
+            return FitRecord.Load(source);
+        }
+    }
+
+    [Fact]
+    public void ABootstrapRefitInheritsTheChoiceOfSeveralStarts()
+    {
+        var spec = MixedFitExamples.All["binomial"]().Specification;
+        var fit = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions { UseSeveralStarts = true }, Token).GetFitOrThrow();
+        Assert.True(BootstrapRefits.Resolve(fit, RefitPolicy.InheritObserved, options: null, replicates: 1).Mixed!.UseSeveralStarts);
+        Assert.NotEqual(true, BootstrapRefits.Resolve(fit, RefitPolicy.LibraryDefaults, options: null, replicates: 1).Mixed?.UseSeveralStarts);
     }
 
     [Fact]

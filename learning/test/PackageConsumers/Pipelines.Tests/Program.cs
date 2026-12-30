@@ -85,8 +85,8 @@ using (var file = new MemoryStream())
     }
 }
 
-// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
-// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+// A classifier, on dense features, after column scales, on documents and alone. The rows mirror each other, so a slope
+// of ln 3 gives the probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
 var rule = new LabelRule(positiveLabel: 7, negativeLabel: 2, threshold: 0.7);
 var logistic = Classifiers.Logistic(0.5 / Math.Log(3), rule, tolerance: 1e-13);
 var ages = Matrix([-1d, 1], 1);
@@ -104,6 +104,18 @@ CheckClassifier("sparse classifier with scaling", sparseClassifier.PredictProbab
     var loaded = SparsePipeline.LoadClassifier<ISparseBinaryClassificationModel>(file);
     return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
 });
+
+// One document has no word and the other has a word twice. The counts 0 and 2 mirror each other around their mean, as
+// the ages do, so the probabilities are 1/4 and 3/4 again.
+string[] notes = ["", newDocuments[0]];
+var textClassifier = TextPipeline.Start(Transforms.CountWords()).Then(logistic).Fit(notes, [2, 7]);
+CheckClassifier("text classifier", textClassifier.PredictProbabilities(notes), textClassifier.PredictLabels(notes),
+    textClassifier.Save, file =>
+{
+    var loaded = TextPipeline.LoadClassifier<ISparseBinaryClassificationModel>(file);
+    return (loaded.PredictProbabilities(notes), loaded.PredictLabels(notes));
+});
+
 var classifierAlone = logistic.Fit(sparseAges, [2, 7]);
 CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparseAges),
     classifierAlone.PredictLabels(sparseAges), classifierAlone.Save, file =>
@@ -111,6 +123,76 @@ CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparse
     var loaded = LogisticClassificationModel.Load(file);
     return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
 });
+
+// A classifier for documents. Three customers sent the same four messages, which hold one word 2, 0, 1 and 1 times. The
+// last two have both labels, so their probability is 1/2. After training on one customer the slope is ln 3, which gives
+// the first two 3/4 and 1/4. After two customers, the first probability p solves 4(1 - p) = ln(p / (1 - p)) / (2 ln 3).
+string[] fromEach = ["Late, late!", "", "late", "LATE"];
+double[] answers = [7, 2, 2, 7];
+string[] messages = [.. fromEach, .. fromEach, .. fromEach];
+double[] urgent = [.. answers, .. answers, .. answers];
+int[] customers = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2];
+var strict = new LabelRule(positiveLabel: 7, negativeLabel: 2, threshold: 0.9);
+var words = TextPipeline.Start(Transforms.CountWords());
+var plans = Array.ConvertAll([0.5 / Math.Log(3), 1], penalty =>
+    words.Then(Classifiers.Logistic(penalty, strict, tolerance: 1e-13)));
+var unseen = Validation.CrossValidate(plans[0], new ValidationScores(ValidationScore.LogLoss), messages, urgent,
+    Splits.FromAssignments([-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0]));
+Near("held-out message, known word twice", 0.75, unseen.Predictions[4]);
+Near("held-out message, empty", 0.25, unseen.Predictions[5]);
+Near("held-out message, known word once", 0.5, unseen.Predictions[6]);
+
+// A false alarm costs 4 and a miss costs 1, so it is best to flag only the first message of each customer and miss the
+// last one. Both penalties cost the same, so the first one wins.
+var cost = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(7, 2), falsePositiveCost: 4, falseNegativeCost: 1));
+var byCustomer = Splits.GroupKFold(3, customers, shuffle: false);
+var nested = Validation.EvaluateThreshold(plans, messages, urgent, byCustomer,
+    rows => Splits.GroupKFold(2, [.. rows.Select(row => customers[row])], shuffle: false), cost);
+Near("threshold chosen without the first customer", 0.75, nested.Selections[0].LabelRule!.Threshold);
+Near("cost on held-out customers", 3, nested.Outer.PooledScore);
+var chosen = Validation.SelectThreshold(plans, messages, urgent, byCustomer, cost);
+var cutoff = chosen.LabelRule.Threshold;
+Near("chosen threshold", 1 - (Math.Log(cutoff / (1 - cutoff)) / (8 * Math.Log(3))), cutoff);
+
+// The saved selection holds the chosen rule. The plan's own threshold of 0.9 would flag nothing.
+string[] nextMessages = ["late LATE", "unknown words", ""];
+double[] flags = [7, 2, 2];
+var chances = chosen.ProbabilityModel.PredictProbabilities(nextMessages);
+using (var file = new MemoryStream())
+{
+    chosen.Save(file);
+    file.Position = 0;
+    var loaded = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
+    if (chosen.BestIndex != 0 || loaded.LabelRule != chosen.LabelRule ||
+        !loaded.PredictProbabilities(nextMessages).AsSpan().SequenceEqual(chances) ||
+        !loaded.PredictLabels(nextMessages).AsSpan().SequenceEqual(flags) ||
+        !chosen.PredictLabels(nextMessages).AsSpan().SequenceEqual(flags) ||
+        !chosen.ProbabilityModel.PredictLabels(nextMessages).AsSpan().SequenceEqual([2, 2, 2]))
+    {
+        throw new InvalidOperationException("text classifier: the loaded selection differs from the saved one.");
+    }
+
+    Console.WriteLine("text classifier: the saved selection keeps its decisions");
+}
+
+// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
+var classes = new ClassLabels("A", "B", "C");
+string[] observed = ["A", "A", "B", "C"];
+var classRows = Matrix([1d, 2, 3, 4], 1);
+var shares = Classifiers.ClassShares(classes);
+var fittedShares = shares.Fit(classRows, observed);
+var classChances = fittedShares.PredictProbabilities(classRows);
+Near("class share", 0.25, classChances[3, 2]);
+Near("class log loss", 1.5 * Math.Log(2), Metrics.MulticlassLogLoss(observed, classChances, classes));
+var decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels(classRows), classes);
+Near("class accuracy", 0.5, decisions.Accuracy);
+Near("B predicted as A", 1, decisions.GetCount("B", "A"));
+
+// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
+var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), shares, Matrix([1d, 2, 3, 4, 5], 1),
+    ["A", "B", "A", "C", "B"], Splits.FromAssignments([0, 1, -1, -1, -1]));
+Near("held-out class share", 0.25, folds.Probabilities[1, 1]);
+Near("held-out class log loss", 2 * Math.Log(2), folds.PooledScore);
 
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);

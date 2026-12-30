@@ -50,6 +50,72 @@ public class PictureTests
     }
 
     [Fact]
+    public void APartRecordsTheSameStepsAsDrawingItsMarksHere()
+    {
+        var marks = new PictureBuilder(new(1, 1));
+        marks.FillRectangle(new(10, 10, 5, 5), Colors.Blue);
+        marks.DrawSymbols(Disc(2), [new(1, 1)], Colors.Red);
+        var direct = new PictureBuilder(s_page);
+        var named = new PictureBuilder(s_page);
+        foreach (var builder in new[] { direct, named })
+        {
+            builder.DrawSymbols(Disc(3), [new(50, 50)], Colors.Red);
+        }
+
+        var part = marks.Build();
+        direct.FillRectangle(new(10, 10, 5, 5), Colors.Blue);
+        direct.DrawSymbols(((PictureCommand.Symbols)part.Commands[1]).Symbol, [new(1, 1)], Colors.Red);
+        named.DrawPart(part, "marks");
+
+        var (expected, actual) = (direct.Build(), named.Build());
+        Assert.Equal(expected.InkBounds, actual.InkBounds);
+        Assert.Equal(expected.Size, actual.Size);
+        Assert.Equal(part.Commands, actual.Commands[1..]);
+        Assert.Equal(Svg(expected), Svg(actual));
+
+        static string Svg(Picture picture)
+        {
+            using var stream = new MemoryStream();
+            SvgWriter.Write(picture, stream);
+            return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        }
+    }
+
+    [Fact]
+    public void PartsKeepTheNamesInsideThem()
+    {
+        var inner = new PictureBuilder(s_page);
+        inner.FillRectangle(new(0, 0, 10, 10), Colors.Red);
+        inner.DrawPart(inner.Build(), "square");
+        inner.DrawPart(new PictureBuilder(s_page).Build(), "nothing");
+        var outer = new PictureBuilder(s_page);
+        outer.FillRectangle(new(50, 50, 10, 10), Colors.Blue);
+        outer.DrawPart(inner.Build(), "all");
+
+        var ink = new RectD(0, 0, 10, 10);
+        Assert.Equal(
+            [new("all", 1, 2, ink), new("square", 2, 1, ink), new("nothing", 3, 0, null)],
+            outer.Build().Parts);
+    }
+
+    [Fact]
+    public void ARejectedPartLeavesTheBuilderAsItWas()
+    {
+        var far = new PictureBuilder(s_page);
+        far.FillRectangle(new(1e308, 0, 1e307, 1), Colors.Red);
+        var builder = new PictureBuilder(s_page);
+        builder.FillRectangle(new(-1e308, 0, 1e307, 1), Colors.Red);
+
+        Assert.Throws<OverflowException>(() => builder.DrawPart(far.Build(), "far"));
+        Assert.Throws<ArgumentNullException>(() => builder.DrawPart(null!, "none"));
+        Assert.Throws<ArgumentNullException>(() => builder.DrawPart(far.Build(), null!));
+        Assert.Throws<ArgumentException>(() => builder.DrawPart(far.Build(), " "));
+
+        Assert.Single(builder.Build().Commands);
+        Assert.Empty(builder.Build().Parts);
+    }
+
+    [Fact]
     public void AnEmptyPictureHasASizeAndNoInk()
     {
         var picture = new PictureBuilder(new(30, 20)).Build();

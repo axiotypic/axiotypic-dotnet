@@ -4,12 +4,15 @@ Run `uv run --locked probability_priors.py` in this directory. README.md describ
 digits. It stops if SciPy finds other shapes or a smaller loss, or if a finer integration gives another answer.
 """
 
+import hashlib
 import json
 from importlib.metadata import version
 from pathlib import Path
 
+import numpy as np
 from mpmath import mp, mpf
 from scipy.optimize import least_squares
+from scipy.special import expit, logit, ndtr, ndtri, roots_legendre
 from scipy.stats import beta as scipy_beta
 
 # Pairs of a level and a value. All of them are invented.
@@ -217,6 +220,97 @@ def moments(design, degree):
     return [totals[0] * constant] + [t / totals[0] for t in totals[1:]]
 
 
+def cloglog_case(x):
+    """mpmath evaluates the two tails separately and differentiates the log probability numerically."""
+    with mp.workdps(500):
+        def probability(t):
+            return -mp.expm1(-mp.exp(t))
+
+        def logarithm(t):
+            return mp.log1p(-mp.exp(-mp.exp(t))) if t > 0 else mp.log(probability(t))
+
+        t = mpf(x)
+        return {"x": x, "probability": float(probability(t)), "density": float(mp.diff(probability, t)),
+                "logarithm": float(logarithm(t)), "slope": float(mp.diff(logarithm, t)), "failure": float(-mp.exp(t))}
+
+
+def flights():
+    """Draper (1993), doi:10.24432/C5PW2T. Keep launch order as the last key for tied rows."""
+    path = Path(__file__).with_name("o-ring-erosion-or-blowby.data")
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() != "7f38e97b501414fe1c08dfef29432065f0114ed997f5099ce28036086ef1c236":
+        raise ValueError("Unexpected flight data")
+    return sorted((t, count > 0, order) for _, count, t, _, order in np.loadtxt(path, dtype=int))
+
+
+def flight_posterior(link, degree):
+    """Gauss-Legendre quadrature over two independent uniforms, before the change of variables to predictors."""
+    nodes, weights = roots_legendre(degree)
+    uniform = (1 + nodes) / 2
+    tail = uniform ** (1 / 0.577)
+    if link == "logit":
+        low, high, target = -logit(tail), logit(tail), logit(0.25)
+        inverse = expit
+    elif link == "probit":
+        low, high, target = -ndtri(tail), ndtri(tail), ndtri(0.25)
+        inverse = ndtr
+    else:
+        low, high = np.log(-np.log(tail)), np.log(-np.log1p(-tail))
+        target = np.log(-np.log(0.75))
+
+        def inverse(x):
+            return -np.expm1(-np.exp(x))
+
+    slope = (high - low[:, None]) / 20
+    midpoint = (high + low[:, None]) / 2
+    probability = inverse(midpoint)
+    with np.errstate(divide="ignore"):
+        ld25 = 65 + (target - midpoint) / slope
+
+    def log_likelihood(t, event):
+        x = midpoint + (t - 65) * slope
+        if link == "cloglog" and not event:
+            return -np.exp(x)
+        return np.log(inverse(x if event else -x))
+
+    rows = flights()
+    log_mass = np.log(np.outer(weights, weights) / 4)
+    for t, event, _ in rows:
+        log_mass += log_likelihood(t, event)
+
+    def average(y, w):
+        return float(np.sum(y * w) / w.sum())
+
+    def quantiles(y, w):
+        order = y.ravel().argsort()
+        cumulative = w.ravel()[order].cumsum()
+        return np.interp([0.05, 0.5, 0.95], cumulative / cumulative[-1], y.ravel()[order]).tolist()
+
+    slopes = []
+    summaries = []
+    for case in range(len(rows) + 1):
+        w = np.exp(log_mass if case == 0 else log_mass - log_likelihood(*rows[case - 1][:2]))
+        slopes.append(average(slope, w))
+        if case in (0, 18):
+            summaries.append({"case": case, "probability": average(probability, w), "slope": quantiles(slope, w),
+                              "ld25": quantiles(ld25, w)})
+    return {"name": link, "means": slopes, "summaries": summaries}
+
+
+def binary_links():
+    points = [-1000, -745, -710, -40, -37, -3, -0.5, 0, 0.5, 2, 3.6, 4, 6, 6.6, 6.62, 7, 10]
+    result = {"versions": {name: version(name) for name in ("mpmath", "numpy", "scipy")},
+              "cloglog": [cloglog_case(x) for x in points], "fits": []}
+    for link in ("logit", "probit", "cloglog"):
+        coarse, fine = (flight_posterior(link, n) for n in (800, 1200))
+        np.testing.assert_allclose(coarse["means"], fine["means"], atol=1e-6, rtol=0, equal_nan=False)
+        for a, b in zip(coarse["summaries"], fine["summaries"], strict=True):
+            for key, tolerance in (("probability", 1e-6), ("slope", 0.0005), ("ld25", 0.02)):
+                np.testing.assert_allclose(a[key], b[key], atol=tolerance, rtol=0, equal_nan=False)
+        result["fits"].append(fine)
+    write(result, "binary_links.json")
+
+
 def main():
     mp.dps = 50
     versions = {name: version(name) for name in ("mpmath", "scipy")}
@@ -246,19 +340,20 @@ def main():
     names = ("evidence", "intercept", "slope", "probability65")
     result["designs"][0]["moments"] = dict(zip(names, numbers(fine), strict=True))
     write(result)
+    binary_links()
 
 
 def numbers(values):
     return [float(x) for x in values]
 
 
-def write(result):
+def write(result, filename="probability_priors.json"):
     """Keep each case on one line to make changes visible for each."""
     lines = [f'  "versions": {json.dumps(result.pop("versions"))}']
     for key, cases in result.items():
         text = ",\n    ".join(json.dumps(case, allow_nan=False) for case in cases)
         lines.append(f'  "{key}": [\n    {text}\n  ]')
-    path = Path(__file__).with_suffix(".json")
+    path = Path(__file__).with_name(filename)
     path.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8", newline="\n")
 
 

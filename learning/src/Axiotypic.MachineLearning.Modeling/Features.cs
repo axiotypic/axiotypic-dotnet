@@ -36,8 +36,8 @@ public static class Features
 {
     /// <summary>Replaces each missing value (NaN) with the mean of the observed training values.</summary>
     /// <param name="column">A named double predictor containing measurements.</param>
-    /// <returns>A branch that produces one numeric column. Call <see cref="NumericFeature.Standardize"/>
-    /// to center and scale it after filling.</returns>
+    /// <returns>A branch that produces one numeric column. Call one of the scaling methods, such as
+    /// <see cref="NumericFeature.Standardize"/>, to center and scale it after filling.</returns>
     /// <remarks>
     /// This rule is called mean imputation. At fit time, sum the recorded values and divide by
     /// their count, leaving out NaN. At least one value must be present. New rows reuse this mean
@@ -48,7 +48,49 @@ public static class Features
     public static NumericFeature ImputeMean(this ColumnRef<double> column)
     {
         ArgumentNullException.ThrowIfNull(column);
-        return new(column, standardize: false);
+        return new(column, fillsWithMedian: false);
+    }
+
+    /// <summary>Replaces each missing value (NaN) with the median of the observed training values.</summary>
+    /// <param name="column">A named double predictor containing measurements.</param>
+    /// <returns>A branch that produces one numeric column. Call one of the scaling methods, such as
+    /// <see cref="NumericFeature.ScaleByInterquartileRange"/>, to center and scale it after filling.</returns>
+    /// <remarks>
+    /// The median is the middle recorded value in sorted order, or the mean of the middle two when their count is
+    /// even. Fitting leaves out NaN. For 1, 3, 5, 7 and 9 it is 5. Replacing 9 with 900 leaves the median at 5 but raises
+    /// the mean from 5 to 183.2.
+    /// <para>
+    /// The median suits a column where a few values are far larger than the rest and the missing values are
+    /// probably ordinary ones. If each value is equally likely to be missing, the mean can predict
+    /// better, because some of the gaps then stand for the large values.
+    /// </para>
+    /// <para>
+    /// The same checks apply as for <see cref="ImputeMean"/>. At least one training value must be present, new rows reuse
+    /// the fitted median, and both steps reject infinities and categorical codes.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// One visit lasted 90 hours. The median and quartiles describe the other visits, and the new
+    /// 90-hour visit keeps its distance from them.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.MachineLearning.Modeling;
+    /// using Axiotypic.Statistics;
+    ///
+    /// ReadOnlyDataFrame train = [ReadOnlySeries.Create([1d, 3, 5, 7, 90], "hours")];
+    /// var plan = Features.Combine(Col.Named&lt;double&gt;("hours").ImputeMedian().ScaleByInterquartileRange());
+    /// var encoder = plan.Fit(train); // The median is 5 and the quartiles are 3 and 7.
+    ///
+    /// ReadOnlyDataFrame visits = [ReadOnlySeries.Create([double.NaN, 9d, 90], "hours")];
+    /// var matrix = encoder.Transform(visits);
+    /// // The column is 0, 1 and 21.25.
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="column"/> is null.</exception>
+    public static NumericFeature ImputeMedian(this ColumnRef<double> column)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        return new(column, fillsWithMedian: true);
     }
 
     /// <summary>Encodes trimmed text with one indicator for each level except the reference.</summary>

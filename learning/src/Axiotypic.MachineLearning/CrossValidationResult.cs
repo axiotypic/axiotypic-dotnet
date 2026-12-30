@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
@@ -60,6 +61,9 @@ public class CrossValidationResult : IContentSource
     /// </summary>
     /// <remarks>For a classifier, each one is the probability of the positive label.</remarks>
     public IReadOnlyList<double> Predictions { get; }
+
+    // The same values without a copy. With several classes, they are the rows of a matrix with one column per class.
+    internal ReadOnlySpan<double> PredictionValues => ((ImmutableArray<double>)Predictions).AsSpan();
 
     /// <summary>Gets the score on each held-out partition in fold order.</summary>
     public IReadOnlyList<double> FoldScores { get; }

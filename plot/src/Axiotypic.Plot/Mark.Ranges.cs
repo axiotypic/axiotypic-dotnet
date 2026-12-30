@@ -123,7 +123,7 @@ internal sealed record RangeData<TPosition, T>(
     where TPosition : notnull
     where T : notnull
 {
-    public override bool SupportsLineWidth => Kind != MarkKind.Band;
+    public override bool SupportsStroke => Kind != MarkKind.Band;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Ranges(layer, this);
 }
