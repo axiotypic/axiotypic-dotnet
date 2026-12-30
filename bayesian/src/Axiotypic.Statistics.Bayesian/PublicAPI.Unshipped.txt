@@ -50,5 +50,7 @@ Axiotypic.Statistics.Bayesian.ValueFunction
 override Axiotypic.Statistics.Bayesian.DerivativeCheck.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.DerivativeComparison.ToString() -> string!
 static Axiotypic.Statistics.Bayesian.Functions.Custom(string! name, Axiotypic.Statistics.Bayesian.Expr![]! inputs, int length, Axiotypic.Statistics.Bayesian.ValueFunction! values, Axiotypic.Statistics.Bayesian.DerivativeFunction! derivatives, int workspaceLength = 0) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Functions.InverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Functions.LogInverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 virtual Axiotypic.Statistics.Bayesian.DerivativeFunction.Invoke(Axiotypic.Statistics.Bayesian.FunctionInputs inputs, System.ReadOnlySpan<double> result, System.ReadOnlySpan<double> resultDerivatives, Axiotypic.Statistics.Bayesian.InputDerivatives inputDerivatives, System.Span<double> workspace) -> void
 virtual Axiotypic.Statistics.Bayesian.ValueFunction.Invoke(Axiotypic.Statistics.Bayesian.FunctionInputs inputs, System.Span<double> result, System.Span<double> workspace) -> void
