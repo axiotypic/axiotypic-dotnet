@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
@@ -63,7 +64,13 @@ public sealed class FrameLogisticPlan
             throw new ArgumentException($"Target '{target.Name}' must contain both labels.", nameof(train));
         }
 
-        var encoder = Features.FitAndTransform(index, null, cancellationToken, out var training);
+        return Fit(index, labels, run, null, cancellationToken, out _);
+    }
+
+    internal FittedFrameLogistic Fit(FrameColumnIndex index, ReadOnlySpan<double> labels, FitOptions run,
+        int[]? sourceRows, CancellationToken cancellationToken, out DesignMatrix training)
+    {
+        var encoder = Features.FitAndTransform(index, sourceRows, cancellationToken, out training);
         var model = Classifier.FitSpan(training.AsTensorSpan(), labels, run, cancellationToken);
         return new(encoder, model);
     }
