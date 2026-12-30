@@ -225,6 +225,12 @@ if (!sparseClasses.PredictLabels(sparseRows).AsSpan().SequenceEqual(["B", "C"]))
     throw new InvalidOperationException("three classes, sparse: wrong labels.");
 }
 
+// Each fold trains on the same three rows, so every held-out row has the probability 1/2 again.
+var sparseReport = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss),
+    Classifiers.MultinomialLogistic(declared, 3 / (4 * Math.Log(2)), tolerance: 1e-13), SparseMatrix.FromDense<double>(twice),
+    [.. rowClasses, .. rowClasses], Splits.KFold(2, shuffle: false), new FitOptions { MaxDegreeOfParallelism = 2 });
+Near("three classes, sparse, held-out log loss", Math.Log(2), sparseReport.PooledScore);
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);

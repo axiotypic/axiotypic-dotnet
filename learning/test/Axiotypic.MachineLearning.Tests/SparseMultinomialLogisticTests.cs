@@ -328,6 +328,41 @@ public sealed class SparseMultinomialLogisticTests
         }));
     }
 
+    [Theory]
+    [MemberData(nameof(Problems))]
+    public void HeldOutProbabilitiesMatchExactFits(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var problem = Read(name);
+        var report = Validation.CrossValidate(new(ValidationScore.LogLoss),
+            Classifiers.MultinomialLogistic(problem.Classes, problem.Penalty, 1e-11),
+            SparseMatrix.FromDense(problem.Features.AsReadOnlyTensorSpan()), problem.Targets,
+            Splits.KFold(problem.Json.GetProperty("folds").GetInt32(), shuffle: false), cancellationToken: Token);
+        AssertClose(problem.Doubles("held_out"), Values(report.Probabilities), 1e-8);
+        Assert.Equal(problem.Json.GetProperty("held_out_log_loss").GetDouble(), report.PooledScore, 1e-7);
+    }
+
+    [Fact]
+    public void ValidationNeedsNoDenseMatrixAndDoesNotDependOnTheWorkers()
+    {
+        // A dense matrix would need 1.6 GB.
+        const int Rows = 2_000, Columns = 100_000, Folds = 4;
+        var (features, targets) = Documents(Rows, Columns, 50);
+        var plan = Classifiers.MultinomialLogistic(s_classes, 100);
+        double[]? expected = null;
+        foreach (var workers in (int[])[1, 2, 4])
+        {
+            // With one worker, this thread makes every allocation.
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var report = Validation.CrossValidate(new(ValidationScore.LogLoss), plan, features, targets,
+                Splits.StratifiedKFold(Folds, targets), new() { Seed = 1, MaxDegreeOfParallelism = workers }, Token);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, Folds * 200_000_000L);
+            Assert.InRange(report.PooledScore, 0.1, Math.Log(3));
+            expected ??= Values(report.Probabilities);
+            Assert.True(expected.AsSpan().SequenceEqual(Values(report.Probabilities)));
+        }
+    }
+
     [Fact]
     public void ASavedModelPredictsTheSameBits()
     {
