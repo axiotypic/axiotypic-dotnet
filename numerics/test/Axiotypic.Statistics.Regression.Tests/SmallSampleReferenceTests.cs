@@ -31,8 +31,9 @@ public sealed class SmallSampleReferenceTests
         Compare(name, "R and .NET", r, actual, 10);
         Compare(name, "Julia and .NET", julia, actual.Where(item => julia.ContainsKey(item.Key)), 10);
         Assert.Empty(julia.Keys.Except(actual.Keys));
-        // MixedModelTests checks this one.
-        Assert.Empty(r.Keys.Except(actual.Keys).Except(["slopeDegreesOfFreedom"]));
+        // MixedModelTests checks these.
+        Assert.Empty(r.Keys.Except(actual.Keys).Except(
+            ["slopeDegreesOfFreedom", "firstGroupErrors.0", "firstGroupErrors.1", "firstGroupErrors.2"]));
     }
 
     private static Dictionary<string, double> Results(string name)

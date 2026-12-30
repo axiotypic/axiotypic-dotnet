@@ -11,31 +11,23 @@ internal abstract class SavCells
 {
     private readonly string _name;
     private readonly string? _reasonName;
-    private readonly NaValue<string>[] _reasons;
+    private readonly NaValue<string>[]? _reasons;
 
     private SavCells(string name, string? reasonName, int rows)
     {
         _name = name;
         _reasonName = reasonName;
-        _reasons = reasonName is null ? [] : new NaValue<string>[rows];
+        _reasons = reasonName is null ? null : new NaValue<string>[rows];
     }
 
     internal abstract void Set(int row, ReadOnlySpan<byte> bytes);
 
     // The column, and the column of reasons if there is one.
-    internal IEnumerable<ReadOnlySeries> ToSeries() => _reasonName is null
+    internal IEnumerable<ReadOnlySeries> ToSeries() => _reasons is null
         ? [ToSeries(_name)]
         : [ToSeries(_name), ReadOnlySeries.Create(_reasons, _reasonName)];
 
     private protected abstract ReadOnlySeries ToSeries(string name);
-
-    private protected void SetReason(int row, string reason)
-    {
-        if (_reasonName is not null)
-        {
-            _reasons[row] = reason;
-        }
-    }
 
     internal static SavCells Create(SavColumn column, int index, int rows, SavBytes input, SavDictionary dictionary,
         SpssOptions options)
@@ -99,7 +91,8 @@ internal abstract class SavCells
             else if (codes is not null && codes.IsMissing(value))
             {
                 _values[row] = missing;
-                SetReason(row, codes.Reason(value));
+                // OmitReasons skips formatting and caching the numbers in a missing range.
+                _reasons?[row] = codes.Reason(value);
             }
             else
             {
@@ -128,7 +121,7 @@ internal abstract class SavCells
             if (codes?.Reason(trimmed) is { } reason)
             {
                 // The array holds missing values from the start.
-                SetReason(row, reason);
+                _reasons?[row] = reason;
                 return;
             }
 

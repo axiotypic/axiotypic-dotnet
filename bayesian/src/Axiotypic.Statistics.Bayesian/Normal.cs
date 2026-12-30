@@ -36,6 +36,7 @@ public sealed class Normal : RealDistribution
     internal override Support Support => Support.Real;
     internal override string Range => "finite";
     internal override Expr Mean => _mean;
+    internal Expr StandardDeviation => _standardDeviation;
     internal override string InputName => "scale";
 
     internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)

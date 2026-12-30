@@ -3,6 +3,9 @@
 
 namespace Axiotypic.Statistics.Bayesian.Samples;
 
+// Each program fits four chains and scores the draws in parallel. Run it apart from other CPU-intensive samples.
+[Collection(nameof(ItemResponseTests))]
+[CollectionDefinition(nameof(ItemResponseTests), DisableParallelization = true)]
 [Trait("Tier", "Functional")]
 public sealed class ItemResponseTests
 {

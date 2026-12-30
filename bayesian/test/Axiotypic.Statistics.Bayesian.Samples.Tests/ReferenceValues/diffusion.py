@@ -1,4 +1,4 @@
-"""Writes the log densities and slopes that DiffusionTests compares with.
+"""Writes the reference log densities and slopes for DiffusionModelTests.
 
 Run `uv run --locked diffusion.py` in this directory. It takes every input as the exact value of its double. It adds up
 the series for short times and the series for long times with enough digits for either to work at any time, and stops if

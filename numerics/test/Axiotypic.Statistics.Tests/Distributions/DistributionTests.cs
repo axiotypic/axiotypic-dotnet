@@ -8,6 +8,8 @@ public sealed class DistributionTests
 {
     private static readonly double[] s_degrees = [0.01, 0.3, 1, 2, 3.7, 24, 119.9, 120, 5_000, 1e8, 1e12, 1e15];
 
+    private static readonly double[] s_noncentralities = [-25, 0.6];
+
     private static readonly double[] s_shapes = [0.005, 0.5, 1, 2.6, 59.9, 60, 5e7, 5e14];
 
     private static readonly double[] s_probabilities =
@@ -24,6 +26,9 @@ public sealed class DistributionTests
             d => s_degrees.Select(e => ($"F({d}, {e})", (ContinuousDistribution)new FDistribution(d, e)))),
         ("StudentT(3, 100, 15)", new StudentTDistribution(3, 100, 15)),
         ("StudentT(0.3, -2, 0.001)", new StudentTDistribution(0.3, -2, 0.001)),
+        .. s_degrees.SelectMany(
+            d => s_noncentralities.Select(
+                n => ($"NoncentralStudentT({d}, {n})", (ContinuousDistribution)new NoncentralStudentTDistribution(d, n)))),
         ("HalfNormal(1)", new HalfNormalDistribution(1)),
         ("HalfNormal(1e-5)", new HalfNormalDistribution(1e-5)),
         .. s_degrees.Select(d => ($"HalfStudentT({d}, 2.5)", (ContinuousDistribution)new HalfStudentTDistribution(d, 2.5))),
@@ -566,7 +571,8 @@ public sealed class DistributionTests
         {
             var (lowest, highest) = distribution switch
             {
-                NormalDistribution or StudentTDistribution => (double.NegativeInfinity, double.PositiveInfinity),
+                NormalDistribution or StudentTDistribution or NoncentralStudentTDistribution =>
+                    (double.NegativeInfinity, double.PositiveInfinity),
                 BetaDistribution => (0.0, 1.0),
                 TriangularDistribution triangular => (triangular.Low, triangular.High),
                 _ => (0.0, double.PositiveInfinity),

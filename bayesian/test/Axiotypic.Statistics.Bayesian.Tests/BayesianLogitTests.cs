@@ -259,10 +259,12 @@ public sealed class BayesianLogitTests
         var bound = Bind(Method());
         Check(BayesianLogit.Run(bound, Nuts, cancellationToken: new CancellationToken(canceled: true)), bound);
 
-        // This warm-up would take hours, so only the token can end it. One worker leaves threads for the timer.
+        // This warm-up would take hours, so only the token can end it. The timer needs a thread from the pool, so run
+        // the only worker on a thread outside the pool.
         var slow = Bind(Method(warmup: int.MaxValue, draws: 1));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var run = Task.Run(() => BayesianLogit.Run(slow, Nuts, 1, stop.Token), TestContext.Current.CancellationToken);
+        var run = Task.Factory.StartNew(() => BayesianLogit.Run(slow, Nuts, 1, stop.Token),
+            TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         stop.CancelAfter(TimeSpan.FromMilliseconds(200));
         Check(await run.ConfigureAwait(true), slow);
 

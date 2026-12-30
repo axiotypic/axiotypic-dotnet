@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
-using System.Diagnostics;
 using Axiotypic.DataFrames.Import;
 using Axiotypic.Testing;
 
@@ -123,12 +122,26 @@ public class DamagedFileTests
     [Fact]
     public void TheTimeToReadAListOfNamesDoesNotDependOnTheSpacesAfterIt()
     {
-        // Looking through the spaces again for each name takes about a minute.
-        string names = string.Join('\t', Enumerable.Range(0, 20_000).Select(i => $"V{i}=a{i}"));
-        var file = new SavBuilder { Rows = 0 }.Variable("V7").Extension(13, names.PadRight(4_000_000)).EndOfDictionary();
-        var watch = Stopwatch.StartNew();
-        Assert.Equal("a7", Assert.Single(file.Read().Variables).Name);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        const int Spaces = 2_000_000;
+        string names = string.Join('\t', Enumerable.Range(0, 2_000).Select(i => $"V{i}=a{i}"));
+        byte[] manyNamesAndSpaces = Create(names.PadRight(Spaces));
+        byte[] manySpaces = Create("V7=a7".PadRight(Spaces));
+        byte[] manyNames = Create(names);
+
+        // Looking through the spaces again for each name takes hundreds of times as long.
+        TimeRatio.AssertAtMost(4,
+            () => AssertReads(manyNamesAndSpaces),
+            () =>
+            {
+                AssertReads(manySpaces);
+                AssertReads(manyNames);
+            },
+            referenceRuns: 20);
+
+        static byte[] Create(string list) =>
+            new SavBuilder { Rows = 0 }.Variable("V7").Extension(13, list).EndOfDictionary().ToArray();
+
+        static void AssertReads(byte[] file) => Assert.Equal("a7", Assert.Single(Sav.Read(file).Variables).Name);
     }
 
     private static readonly Dictionary<string, Func<SavBuilder, SavBuilder>> Descriptions = new()
@@ -143,6 +156,9 @@ public class DamagedFileTests
         ["a number of missing codes that is not valid"] = file => file.Int32(2, 0, 0, -1, 0, 0).Text("N", 8).Double(0).EndOfDictionary(),
         ["an unknown record"] = file => file.Variable("N").Int32(5).EndOfDictionary(),
         ["labels for no variable"] = file => file.Variable("N").Int32(3, 0).EndOfDictionary(),
+        ["a negative number of labels"] = file => file.Variable("N").Int32(3, -1, 4, 1, 1).EndOfDictionary(),
+        ["a negative number of long text labels"] = file => file.Variable("T", 9)
+            .Extension(21, record => record.Int32(1).Text("T", 1).Int32(9, -1)).EndOfDictionary(),
         ["a variable list with no labels"] = file => file.Variable("N").Int32(4, 1, 1).EndOfDictionary(),
         ["labels for a variable that is not there"] = file => file.Variable("N").Labels([2], (1, "a")).EndOfDictionary(),
         ["labels for variable 0"] = file => file.Variable("N").Labels([0], (1, "a")).EndOfDictionary(),
@@ -165,6 +181,7 @@ public class DamagedFileTests
         ["four codes for a number"] = file => file.WithMissing("N", 4).Double(1, 2, 3, 4).EndOfDictionary(),
         ["a range for a text"] = file => file.WithMissing("T", -2, width: 3).Text("a", 8).Text("b", 8).EndOfDictionary(),
         ["a range with an end that is not a number"] = file => file.WithMissing("N", -2).Double(1, double.NaN).EndOfDictionary(),
+        ["a range with the ends reversed"] = file => file.WithMissing("N", -2).Double(999, 900).EndOfDictionary(),
         ["a negative length"] = file => file.Variable("N").Int32(7, 13, 1, -1).EndOfDictionary(),
         ["two lists of names"] = file => file.Variable("N").Extension(13, "N=a").Extension(13, "N=b").EndOfDictionary(),
         ["a list of names that is not valid"] = file => file.Variable("N").Extension(13, "N").EndOfDictionary(),

@@ -15,7 +15,7 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// </para>
 /// <para>
 /// Choose the result you need. For example, if <see cref="PredictLogOdds"/> gives <c>ln(3)</c>,
-/// the odds are 3 to 1. Then <see cref="PredictProbabilities"/> gives <c>3 / (3 + 1) = 0.75</c>.
+/// the odds are 3 to 1. Then <see cref="PredictProbabilities(IReadOnlyDataFrame)"/> gives <c>3 / (3 + 1) = 0.75</c>.
 /// With the default rule <see cref="PredictLabels"/> gives 1. A threshold of 0.8 would give 0
 /// for the same probability. A call through <see cref="IFramePredictor"/> always returns the
 /// positive label's probability (<see cref="PredictionScale.Probability"/>).
@@ -150,9 +150,13 @@ public sealed class FittedFrameLogistic : IFramePredictor
         Predict(frame, output, destination).CopyTo(destination);
     }
 
-    private double[] Predict(FrameColumnIndex frame, Output output, ReadOnlySpan<double> destination)
+    internal double[] PredictProbabilities(IReadOnlyDataFrame data, int[] sourceRows) =>
+        Predict(new FrameColumnIndex(data), Output.Probabilities, default, sourceRows);
+
+    private double[] Predict(FrameColumnIndex frame, Output output, ReadOnlySpan<double> destination,
+        int[]? sourceRows = null)
     {
-        var (matrix, predictions) = Encoder.Encode(frame, null, destination);
+        var (matrix, predictions) = Encoder.Encode(frame, sourceRows, destination);
         var features = matrix.AsTensorSpan();
         switch (output)
         {

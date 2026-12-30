@@ -5,7 +5,7 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>Tests how well a ridge plan predicts rows left out of training.</summary>
+/// <summary>Tests how well a ridge or binary logistic plan predicts rows left out of training.</summary>
 /// <remarks>
 /// <para>
 /// Each fold uses one set of rows for training and another for scoring. Some splits omit rows.
@@ -14,18 +14,20 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// only in the test set, declare it in advance or reserve an indicator for unseen values.
 /// </para>
 /// <para>
-/// Use <see cref="CrossValidate"/> for one prediction per tested row. Use
-/// <see cref="CrossValidateWithModels"/> to inspect the encoder and coefficients behind
-/// each prediction. Use <see cref="CrossValidateRepeated"/> for several predictions of
-/// the same row, a series of tests over time or a custom list of training and test sets.
+/// Use <c>CrossValidate</c> for one prediction per tested row. To inspect the encoder
+/// and coefficients behind each prediction, use <see cref="CrossValidateWithModels"/>
+/// for ridge or set <see cref="ValidationScores.KeepModels"/> for a classifier.
+/// Use <c>CrossValidateRepeated</c> for several predictions of the same row, a series
+/// of tests over time or a custom list of training and test sets.
 /// </para>
 /// <para>Use <see cref="Splits.GroupKFold{T}"/> with group labels to keep related observations together.
 /// Keep columns and comparers stable throughout the call. With multiple workers, metrics and comparers
 /// must allow concurrent calls. Custom metric exceptions propagate. A failed fold stops the run.
 /// Fold and source row numbers start at zero.</para>
 /// </remarks>
-public static class FrameValidation
+public static partial class FrameValidation
 {
+#pragma warning disable RS0026 // The required first arguments distinguish ridge and classifier calls.
     /// <summary>Scores each fold and all held-out rows together.</summary>
     /// <param name="plan">The feature rules and ridge regressor to fit separately on each training set.</param>
     /// <param name="data">The nonempty frame in the row order used by the split.</param>
@@ -81,7 +83,7 @@ public static class FrameValidation
         ColumnRef? splitKey = null, CancellationToken cancellationToken = default) =>
         Validate(plan, data, target, split, metric, options, splitKey, keepModels: false, cancellationToken);
 
-    /// <summary>Scores held-out rows as in <see cref="CrossValidate"/> and keeps each fitted encoder and regression.</summary>
+    /// <summary>Scores held-out rows and keeps each fitted encoder and regression.</summary>
     /// <param name="plan">The feature rules and ridge regressor to fit separately on each training set.</param>
     /// <param name="data">The nonempty frame in the row order used by the split.</param>
     /// <param name="target">A double response with a finite value in every row, including any omitted rows.</param>
@@ -191,6 +193,8 @@ public static class FrameValidation
         var (targets, fit) = Prepare(plan, data, target, splitKey, cancellationToken);
         return Validation.RunUnweightedRegression(targets, split, scores, options, fit, cancellationToken);
     }
+
+#pragma warning restore RS0026
 
     private static CrossValidationResult Validate(FrameRidgePlan plan, IReadOnlyDataFrame data,
         ColumnRef<double> target, ValidationSplit split, RegressionMetric metric, FitOptions? options,

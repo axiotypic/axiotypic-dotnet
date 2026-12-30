@@ -19,6 +19,8 @@ public sealed class SparseScaler
 
     /// <summary>Learns the column scales from the training rows.</summary>
     /// <remarks>A column with the same value in every row, including one with no entries, gets scale one.</remarks>
+    /// <param name="features">A nonempty sparse matrix with one row per observation and one column per feature.</param>
+    /// <returns>The column scales to reuse on new rows.</returns>
     /// <exception cref="ArgumentException">There are no rows or no columns, or a value is not finite.</exception>
     /// <exception cref="OverflowException">A column varies, but its scale is below the smallest normal double.</exception>
     public FittedSparseScaler Fit(SparseMatrix<double> features)

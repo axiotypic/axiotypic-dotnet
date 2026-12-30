@@ -179,6 +179,8 @@ The importer passes the token to asynchronous reads and checks it before request
   the query, such as `cast(fee as real)`, also gives one type, but SQLite then turns text that is not a number into 0.
 - A source null rejects a plain field unless you supply `NullAs`. Empty text and `"NA"` are present strings.
   `WithCategories` copies a read-only category set. It retains unused levels and rejects unknown present values.
+- After import, `frame.WithColumn(field.AllowMissing())` uses the field's destination name and type. For example,
+  a field that converts text to `int` produces a `NaInt<int>` column when you call `AllowMissing` before a left join.
 - To request a conversion, use a field such as `hours.Import().ConvertFrom<int>(n => (double)n)` in C# or
   `hours.Import().ConvertFrom<int>(fun n -> float n)` in F#. Null bypasses the converter.
 

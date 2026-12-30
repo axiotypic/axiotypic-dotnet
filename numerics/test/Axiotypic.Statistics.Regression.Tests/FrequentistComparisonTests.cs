@@ -136,6 +136,12 @@ public sealed class FrequentistComparisonTests
         var note = Assert.Single(comparison.Issues);
         Assert.Equal((RunIssueCode.PlanChanged, false), (note.Code, note.IsBlocking));
         Assert.Contains("method 'extra': added", note.Message, StringComparison.Ordinal);
+        // A read-only wrapper can expose the list retained by the comparison.
+        if (comparison.PlanDifferences is System.Collections.ICollection collection)
+        {
+            Assert.Throws<NotSupportedException>(() => ((System.Collections.IList)collection.SyncRoot).Clear());
+        }
+
         Assert.Equal([PlanPart.Estimand, PlanPart.Method], comparison.PlanDifferences.Select(difference => difference.Part));
         Assert.True(second.Notes.Single().IsBlocking);
     }

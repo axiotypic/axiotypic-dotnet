@@ -11,16 +11,8 @@ public sealed class ProportionDifference
     internal ProportionDifference(int a, int b, int c, int d, bool pooled, double level)
     {
         var critical = NormalDistribution.Standard.GetInterval(level).Upper;
-        var first = (double)a + b;
-        var second = (double)c + d;
-        var total = first + second;
-        Difference = (((long)a * d) - ((long)b * c)) / (first * second);
-        var unpooled = Math.Sqrt(((a / first) * (b / first) / first) + ((c / second) * (d / second) / second));
-        StandardError = pooled
-            ? Math.Sqrt(((double)a + c) * ((double)b + d) / (total * first * second))
-            : unpooled;
-        Z = StandardError > 0 ? Difference / StandardError : double.NaN;
-        PValue = double.IsNaN(Z) ? double.NaN : 2 * NormalDistribution.Standard.UpperProbability(Math.Abs(Z));
+        (Difference, StandardError, Z, PValue) = Compare(a, b, c, d, pooled);
+        var unpooled = pooled ? Compare(a, b, c, d, pooled: false).StandardError : StandardError;
         var halfWidth = unpooled > 0 ? critical * unpooled : double.NaN;
         Interval = (Difference - halfWidth, Difference + halfWidth);
     }
@@ -39,4 +31,20 @@ public sealed class ProportionDifference
 
     /// <summary>Gets the unpooled interval, without clipping. Both limits are NaN for missing or zero variance.</summary>
     public (double Lower, double Upper) Interval { get; }
+
+    /// <summary>Tests one table. A planned test uses this too, so that both agree about a p-value at the level.</summary>
+    internal static (double Difference, double StandardError, double Z, double PValue) Compare(
+        int a, int b, int c, int d, bool pooled)
+    {
+        var first = (double)a + b;
+        var second = (double)c + d;
+        var total = first + second;
+        var difference = (((long)a * d) - ((long)b * c)) / (first * second);
+        var error = pooled
+            ? Math.Sqrt(((double)a + c) * ((double)b + d) / (total * first * second))
+            : Math.Sqrt(((a / first) * (b / first) / first) + ((c / second) * (d / second) / second));
+        var z = error > 0 ? difference / error : double.NaN;
+        var pValue = double.IsNaN(z) ? double.NaN : 2 * NormalDistribution.Standard.UpperProbability(Math.Abs(z));
+        return (difference, error, z, pValue);
+    }
 }

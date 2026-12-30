@@ -15,7 +15,7 @@ guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-p
 
 Both examples print the question for each column, the mean satisfaction in each clinic, and how many people gave each
 reason for no answer. They use the
-[survey of the sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/SpssSurvey).
+[sample survey](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/SpssSurvey).
 
 ### C#
 
@@ -120,15 +120,19 @@ an answer, and for a gap that has no reason.
 If a variable already has the name of a column of reasons, the reader throws an `ArgumentException`. Set `ReasonSuffix`
 to use another name.
 
-`SpssVariable.Codes` lists each code that has a label or is declared as missing. `MissingRange` holds a range of such
-codes, such as 900 to 999. An end that the file leaves open is infinity.
+`SpssVariable.Codes` lists labeled codes and individual missing codes. `MissingRange` holds a range of missing codes,
+such as 900 to 999. Only labeled members of the range appear in `Codes` unless the file also lists them individually.
+An end that the file leaves open is infinity.
 
-The column in the frame has the labels too, in `ValueLabels`. There are two exceptions:
+The column in the frame has the labels too, in `ValueLabels`, with these limits.
 
 - **Two codes with one label.** A frame allows a label only once, so the column has no labels. `HasDuplicateLabels` is
   then true, and `Codes` has all the labels.
-- **A code that is not a date.** In a column of dates, a code such as 99 is a number and not a date. The column of
-  reasons and `Codes` have its label. With `Keep`, the reader refuses a file with such a value.
+- **A code that does not fit.** For example, 99 represents 99 seconds past midnight and cannot be a `DateOnly`.
+  Its label stays in `Codes` and, by default, in the column of reasons. With `Keep`, reading that value requires
+  `DropTimeFromDates`.
+- **Two codes that convert to one value.** For example, two timestamps can round to the same .NET tick.
+  The column keeps the first label.
 
 ## Errors and limits
 

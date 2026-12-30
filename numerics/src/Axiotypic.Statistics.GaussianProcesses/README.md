@@ -227,12 +227,12 @@ let related =
 // related[2] is 2 exp(-1) exp(-1), about 0.271: another place three days later.
 ```
 
-- **Positions work too.** `OnColumns([0, 1])` uses the first two columns. Positions count from zero.
-- **Mistakes throw.** An unknown name, a repeated column, a negative position and a matrix without the columns each throw
-  an `ArgumentException`, or an `ArgumentOutOfRangeException` for the negative position. So does a sum or a product of
-  kernels that name different columns or another order.
-- **The matrix has no names.** The library can check only how many columns it has. `FeatureNames` gives the order that
-  you must use.
+- **Positions.** `OnColumns([0, 1])` uses the first two columns. A position below zero or equal to `int.MaxValue`
+  throws `ArgumentOutOfRangeException`.
+- **Names.** The kernel copies the names. Supply matrix columns in the order given by `FeatureNames`. The library can
+  check the column count alone because the matrix carries no names.
+- **Compatibility.** An unknown name, a repeated column or a missing column throws `ArgumentException`. So does a sum
+  or product if the kernels require different names, a different order or incompatible column counts.
 - **Variances multiply.** Set the variance of every kernel but one to 1. The other then sets the variance of the product.
 
 ## Fill a matrix from single inputs
