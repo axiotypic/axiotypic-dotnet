@@ -7,6 +7,7 @@
     <Compile Remove="ReferenceValues/CheckHunters.cs" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
+    <Compile Include="../../../eng/test/TimeRatio.cs" Link="TimeRatio.cs" />
     <Compile Include="../../benchmarks/NutsComparison/*.cs" Exclude="../../benchmarks/NutsComparison/Run.cs"
              LinkBase="NutsComparison" />
     <Compile Include="../../benchmarks/NutsComparison/Calibration/*.cs"

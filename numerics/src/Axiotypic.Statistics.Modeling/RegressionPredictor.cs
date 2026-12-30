@@ -208,12 +208,7 @@ public sealed class RegressionPredictor : IFramePredictor
         for (var i = 0; i < results.Length; i++)
         {
             _population.WriteRow(i, inputs, row, null);
-            var predictor = Evaluate(row);
-            if (offsets is not null)
-            {
-                predictor += offsets[i];
-            }
-
+            var predictor = Evaluate(row, offsets?[i]);
             foreach (var block in blocks)
             {
                 predictor = block.Add(i, predictor);
@@ -277,15 +272,23 @@ public sealed class RegressionPredictor : IFramePredictor
     }
 
     // Each kind of fit adds its products in its own way, and the last bit can depend on it. See PredictMean of the fits.
-    private double Evaluate(ReadOnlySpan<double> row)
+    private double Evaluate(ReadOnlySpan<double> row, double? offset)
     {
         if (_state.Solver is { } solver)
         {
-            return row.Contains(double.NaN) ? double.NaN : solver.Predict(solver.HasIntercept ? row[1..] : row);
+            if (row.Contains(double.NaN))
+            {
+                return double.NaN;
+            }
+
+            var predictors = solver.HasIntercept ? row[1..] : row;
+            var prediction = solver.Predict(predictors);
+            return offset is { } number ? solver.AddOffset(prediction, predictors, number) : prediction;
         }
 
-        return _state.Effects.Count == 0 ? NumericInput.Dot(row, _state.Coefficients.Span)
+        var sum = _state.Effects.Count == 0 ? NumericInput.Dot(row, _state.Coefficients.Span)
             : PinnedPrimitives.Dot(row, _state.Coefficients.Span);
+        return offset is { } added ? sum + added : sum;
     }
 
     private double Restore(double predictor, PredictionScale scale, Counts? trials, int row)

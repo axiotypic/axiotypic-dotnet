@@ -172,6 +172,8 @@ public sealed class CosineErrorTests
         Assert.Throws<ArgumentException>("method", () => fit.WithErrors(ErrorMethod.NearbyPeriods(all)));
         Assert.Throws<ArgumentException>("method",
             () => fit.WithErrors(ErrorMethod.Groups(Series.Create([1, 1, 1, 1, 2, 2, 2, 2]))));
+        Assert.Throws<ArgumentException>("periods",
+            () => BlockBootstrap.ConfidenceIntervals(fit, all, 2, 9, 1, cancellationToken: token));
     }
 
     [Fact]

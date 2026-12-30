@@ -241,7 +241,8 @@ internal static class ElementDependencies
                 Operation.Binomial or Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.Poisson or
                 Operation.PoissonRange or Operation.LogAddExp or Operation.Max or Operation.Min or Operation.Sqrt or
                 Operation.Expm1 or Operation.Log1mExp or Operation.StudentTMean or Operation.HalfStudentTMean or
-                Operation.NegativeBinomial or Operation.NegativeBinomialLog:
+                Operation.NegativeBinomial or Operation.NegativeBinomialLog or Operation.Phi or Operation.LogPhi or
+                Operation.BinomialOfProbit:
                 yield return Row(node.Left!);
                 if (node.Right is { } right)
                 {

@@ -5,8 +5,8 @@ namespace Axiotypic.Plot.Tests;
 
 /// <summary>Figures whose SVG bytes are known from the version before automatic limits had a margin.</summary>
 /// <remarks>
-/// The figures use only calls that the older version has, so it can draw them too. They have no points and no rules, because the
-/// style of those can change for other reasons.
+/// The figures use only calls that the older version has, so it can draw them too. They have no points, no rules and no two bins
+/// side by side, because the style of those can change for other reasons.
 /// </remarks>
 internal static class UnchangedFigures
 {
@@ -27,7 +27,7 @@ internal static class UnchangedFigures
         yield return Single("bars of both signs", Plots.Bars(["A", "B"], [-3, 5]).WithY(linear));
         yield return Single(
             "histogram",
-            Panel.Create(Mark.Histogram<double>([0.5, 1.5, 1.6, 3.2], Bins.Edges<double>([0, 1, 2, 4]), HistogramScale.Density))
+            Panel.Create(Mark.Histogram<double>([0.5, 1.5, 1.6, 3.2], Bins.Edges<double>([0, 4]), HistogramScale.Density))
                 .WithX(linear).WithY(linear));
         yield return Single("area", Plots.Area([0, 1, 2], [3, 8, 5], 2).WithX(linear).WithY(linear));
         yield return Single(

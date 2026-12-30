@@ -152,6 +152,32 @@ public sealed class GroupAverageTests
             - (n * mean * mean / (2 * total));
     }
 
+    // A person answers yes where a normal value with standard deviation 1 falls below the row's input. Person 0 has one
+    // row. The two rows of person 1 have input 0 plus the effect, so their normal values have correlation tau² / (1 + tau²).
+    [Fact]
+    public void ANormalProbabilityMatchesTheClosedForm()
+    {
+        var people = People([0, 1, 1], 2);
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var tau = model.Parameter("tau", new HalfNormal(1));
+        var effect = model.ParameterBy("effect", new Normal(0, tau), people);
+        double[] x = [1, 0, 0];
+        model.Observe("y", new Binomial(Functions.Phi((x * mean) + effect[people])), Response.Bernoulli([1, 1, 0]));
+        var fit = model.Sample(new NutsOptions(1524) { Chains = 2, Warmup = 300, Draws = 200, TargetAcceptance = 0.95 },
+            cancellationToken: Token);
+        var values = Values(model.LogLikelihood(fit, "y", averageOver: "effect", Token));
+        var (means, taus) = (fit["mean"].Draws(), fit["tau"].Draws());
+        for (var draw = 0; draw < means.Length; draw++)
+        {
+            var variance = taus[draw] * taus[draw];
+            var one = NormalDistribution.Standard.CumulativeProbability(means[draw] / Math.Sqrt(1 + variance));
+            var yesThenNo = 0.25 - (Math.Asin(variance / (1 + variance)) / (2 * Math.PI));
+            Assert.Equal(Math.Log(one), values[draw * 2], 1e-6);
+            Assert.Equal(Math.Log(yesThenNo), values[(draw * 2) + 1], 1e-6);
+        }
+    }
+
     [Fact]
     public void TheScoreHasTheSameGroupsAsByGroup()
     {
