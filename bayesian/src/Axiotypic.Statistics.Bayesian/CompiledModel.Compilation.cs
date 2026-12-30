@@ -203,7 +203,7 @@ public sealed partial class CompiledModel
 
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
-                node.Weights?.WorkspaceLength ?? 0));
+                node.Weights?.WorkspaceLength ?? node.Function?.WorkspaceLength ?? 0));
             steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
                 zeros.Contains(node)));
             positions.Add(node, size);

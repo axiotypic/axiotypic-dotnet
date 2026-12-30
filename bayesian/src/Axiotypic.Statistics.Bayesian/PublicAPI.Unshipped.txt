@@ -37,15 +37,41 @@ Axiotypic.Statistics.Bayesian.BestFitResult.BestFitResult(Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.BestFitResult.Equals(Axiotypic.Statistics.Bayesian.BestFitResult other) -> bool
 Axiotypic.Statistics.Bayesian.BestFitResult.GetFitOrThrow() -> Axiotypic.Statistics.Bayesian.BestFit!
 Axiotypic.Statistics.Bayesian.BestFitResult.Value.get -> object?
+Axiotypic.Statistics.Bayesian.CompiledModel.CheckDerivatives(int positions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.DerivativeCheck!
 Axiotypic.Statistics.Bayesian.CompiledModel.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.CompiledModel.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
+Axiotypic.Statistics.Bayesian.DerivativeCheck
+Axiotypic.Statistics.Bayesian.DerivativeCheck.Comparisons.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.DerivativeComparison!>!
+Axiotypic.Statistics.Bayesian.DerivativeCheck.Passed.get -> bool
+Axiotypic.Statistics.Bayesian.DerivativeCheck.Positions.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Difference.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Estimated.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Function.get -> string!
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Input.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.InputElement.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.InputValue.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Passed.get -> bool
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Positions.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.ResultElement.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Supplied.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeFunction
 Axiotypic.Statistics.Bayesian.FlatLikelihood
 Axiotypic.Statistics.Bayesian.FlatLikelihood.<Clone>$() -> Axiotypic.Statistics.Bayesian.FlatLikelihood!
 Axiotypic.Statistics.Bayesian.FlatLikelihood.Equals(Axiotypic.Statistics.Bayesian.FlatLikelihood? other) -> bool
 Axiotypic.Statistics.Bayesian.FlatLikelihood.FlatLikelihood() -> void
+Axiotypic.Statistics.Bayesian.FunctionInputs
+Axiotypic.Statistics.Bayesian.FunctionInputs.Count.get -> int
+Axiotypic.Statistics.Bayesian.FunctionInputs.FunctionInputs() -> void
+Axiotypic.Statistics.Bayesian.FunctionInputs.this[int index].get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Bayesian.GroupCoordinates
 Axiotypic.Statistics.Bayesian.GroupCoordinates.GroupMeans = 1 -> Axiotypic.Statistics.Bayesian.GroupCoordinates
 Axiotypic.Statistics.Bayesian.GroupCoordinates.StandardNormal = 0 -> Axiotypic.Statistics.Bayesian.GroupCoordinates
+Axiotypic.Statistics.Bayesian.InputDerivatives
+Axiotypic.Statistics.Bayesian.InputDerivatives.Count.get -> int
+Axiotypic.Statistics.Bayesian.InputDerivatives.InputDerivatives() -> void
+Axiotypic.Statistics.Bayesian.InputDerivatives.this[int index].get -> System.Span<double>
+Axiotypic.Statistics.Bayesian.Model.CheckDerivatives(int positions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.DerivativeCheck!
 Axiotypic.Statistics.Bayesian.Model.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.Model.GroupEffects(string! name, Axiotypic.Statistics.Modeling.VaryingBlock! block, Axiotypic.Statistics.Bayesian.GaussianGroupPrior! prior, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.GroupCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.GroupEffect!
 Axiotypic.Statistics.Bayesian.Model.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
@@ -62,6 +88,7 @@ Axiotypic.Statistics.Bayesian.SeveralBestFits
 Axiotypic.Statistics.Bayesian.SeveralBestFits.<Clone>$() -> Axiotypic.Statistics.Bayesian.SeveralBestFits!
 Axiotypic.Statistics.Bayesian.SeveralBestFits.Equals(Axiotypic.Statistics.Bayesian.SeveralBestFits? other) -> bool
 Axiotypic.Statistics.Bayesian.SeveralBestFits.Fits.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.BestFit!>!
+Axiotypic.Statistics.Bayesian.ValueFunction
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.BestFitEstimate.ToString() -> string!
@@ -70,6 +97,8 @@ override Axiotypic.Statistics.Bayesian.BestFitOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.BestFitOptions.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.BestFitResult.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.BestFitResult.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.DerivativeCheck.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.DerivativeComparison.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.FlatLikelihood.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Bayesian.FlatLikelihood.GetHashCode() -> int
 override Axiotypic.Statistics.Bayesian.FlatLikelihood.ToString() -> string!
@@ -87,9 +116,12 @@ static Axiotypic.Statistics.Bayesian.BestFitResult.operator !=(Axiotypic.Statist
 static Axiotypic.Statistics.Bayesian.BestFitResult.operator ==(Axiotypic.Statistics.Bayesian.BestFitResult left, Axiotypic.Statistics.Bayesian.BestFitResult right) -> bool
 static Axiotypic.Statistics.Bayesian.FlatLikelihood.operator !=(Axiotypic.Statistics.Bayesian.FlatLikelihood? left, Axiotypic.Statistics.Bayesian.FlatLikelihood? right) -> bool
 static Axiotypic.Statistics.Bayesian.FlatLikelihood.operator ==(Axiotypic.Statistics.Bayesian.FlatLikelihood? left, Axiotypic.Statistics.Bayesian.FlatLikelihood? right) -> bool
+static Axiotypic.Statistics.Bayesian.Functions.Custom(string! name, Axiotypic.Statistics.Bayesian.Expr![]! inputs, int length, Axiotypic.Statistics.Bayesian.ValueFunction! values, Axiotypic.Statistics.Bayesian.DerivativeFunction! derivatives, int workspaceLength = 0) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.LogPhi(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.Phi(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.SearchStopped.operator !=(Axiotypic.Statistics.Bayesian.SearchStopped? left, Axiotypic.Statistics.Bayesian.SearchStopped? right) -> bool
 static Axiotypic.Statistics.Bayesian.SearchStopped.operator ==(Axiotypic.Statistics.Bayesian.SearchStopped? left, Axiotypic.Statistics.Bayesian.SearchStopped? right) -> bool
 static Axiotypic.Statistics.Bayesian.SeveralBestFits.operator !=(Axiotypic.Statistics.Bayesian.SeveralBestFits? left, Axiotypic.Statistics.Bayesian.SeveralBestFits? right) -> bool
 static Axiotypic.Statistics.Bayesian.SeveralBestFits.operator ==(Axiotypic.Statistics.Bayesian.SeveralBestFits? left, Axiotypic.Statistics.Bayesian.SeveralBestFits? right) -> bool
+virtual Axiotypic.Statistics.Bayesian.DerivativeFunction.Invoke(Axiotypic.Statistics.Bayesian.FunctionInputs inputs, System.ReadOnlySpan<double> result, System.ReadOnlySpan<double> resultDerivatives, Axiotypic.Statistics.Bayesian.InputDerivatives inputDerivatives, System.Span<double> workspace) -> void
+virtual Axiotypic.Statistics.Bayesian.ValueFunction.Invoke(Axiotypic.Statistics.Bayesian.FunctionInputs inputs, System.Span<double> result, System.Span<double> workspace) -> void

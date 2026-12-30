@@ -69,6 +69,8 @@ the model with the file. A mismatch in any of the following causes an `ArgumentE
 - the interval or the number of functions of an approximate curve
 - the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
   draw except those permanently excluded by a log weight of minus infinity
+- the values of a calculation that uses [a function of yours](Custom-models.md#call-a-function-that-supplies-its-own-derivative),
+  which the model also calculates again, if the file and the model have a calculation with that name and length
 
 These methods do not compare the element names of a calculation, because the model calculates its values again. If a
 calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
@@ -81,7 +83,7 @@ means that the priors, the likelihood or the training data are not the same. Thi
 `Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
 processes share all their parameters, the check cannot show that their names were swapped.
 
-Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
+The calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
 covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
 a process in a model with thousands of other rows, because the allowance follows the total log density.
 These methods throw `ArithmeticException` if rounding makes the covariance impossible to factor, or if it can explain a
@@ -92,8 +94,9 @@ again with a larger `jitter`.
 to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
 change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
 
-The other methods do not compare priors, data or formulas, except those of the curves above. Any other changed formula
-gives other predictions without an error. Keep the code that declares the model with the file.
+The other methods do not compare priors, data or formulas, except those of the curves and functions above. Any other
+changed formula gives other predictions without an error. A file cannot show that the model had a function of yours, so
+record its result with `Deterministic` and keep it in the file. Keep the code that declares the model with the file.
 
 **What a file does not hold:**
 

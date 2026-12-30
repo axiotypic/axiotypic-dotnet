@@ -36,6 +36,10 @@ public sealed partial class CompiledModel
                 case Operation.SpectralWeights:
                     Node.Weights!.Forward(x, output);
                     return;
+                case Operation.Custom:
+                    var function = Node.Function!;
+                    function.Forward(x, values[(Start - function.WorkspaceLength)..Start], output);
+                    return;
                 case Operation.Concat:
                     x.CopyTo(output);
                     y.CopyTo(output[x.Length..]);
@@ -279,7 +283,8 @@ public sealed partial class CompiledModel
             }
         }
 
-        internal void Reverse(ReadOnlySpan<double> values, Span<double> derivatives, Span<double> gradient)
+        // Only a function from the caller writes to the values, and only to its own scratch.
+        internal void Reverse(Span<double> values, Span<double> derivatives, Span<double> gradient)
         {
             var width = Node.Left?.Length ?? 0;
             ReadOnlySpan<double> upstream = derivatives.Slice(Start, Node.Length);
@@ -303,8 +308,8 @@ public sealed partial class CompiledModel
 
             var dx = derivatives.Slice(Left, width);
             var dy = RightActive ? derivatives.Slice(Right, Node.Right!.Length) : default;
-            var x = values.Slice(Left, width);
-            var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
+            ReadOnlySpan<double> x = values.Slice(Left, width);
+            ReadOnlySpan<double> y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
             switch (Node.Operation)
             {
                 case Operation.GaussianProcess:
@@ -320,6 +325,11 @@ public sealed partial class CompiledModel
                 case Operation.SpectralWeights:
                     var weights = Node.Weights!;
                     weights.Reverse(x, upstream, derivatives[(Start - weights.WorkspaceLength)..Start], dx);
+                    return;
+                case Operation.Custom:
+                    var function = Node.Function!;
+                    var space = (Start - function.WorkspaceLength)..Start;
+                    function.Reverse(x, values[space], values.Slice(Start, Node.Length), upstream, derivatives[space], dx);
                     return;
                 case Operation.Concat:
                     if (LeftActive)
