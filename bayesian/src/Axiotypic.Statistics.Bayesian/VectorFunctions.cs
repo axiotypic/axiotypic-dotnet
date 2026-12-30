@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -106,8 +107,7 @@ internal static class VectorFunctions
             PinnedPrimitives.Add(tail, 1.0, denominator);
             PinnedPrimitives.Multiply(denominator, denominator, denominator);
             PinnedPrimitives.Divide(tail, denominator, tail);
-            PinnedPrimitives.MultiplyAdd(upstream.Slice(start, length), tail, target.Slice(start, length),
-                target.Slice(start, length));
+            AccumulateExponentialSlopes(target.Slice(start, length), upstream.Slice(start, length), x.Slice(start, length), tail);
         }
     }
 
@@ -130,8 +130,25 @@ internal static class VectorFunctions
             }
 
             PinnedPrimitives.Divide(probability, denominator, probability);
-            PinnedPrimitives.MultiplyAdd(upstream.Slice(start, length), probability, target.Slice(start, length),
-                target.Slice(start, length));
+            AccumulateExponentialSlopes(target.Slice(start, length), upstream.Slice(start, length), logits, probability);
+        }
+    }
+
+    // For exp(x), σ(x), ln σ(x) and the shares of a log-sum, a subnormal or zero slope is exp(−|x|)
+    // to working precision. A large weight can bring the product back into range even if the slope rounded to zero.
+    internal static void AccumulateExponentialSlopes(Span<double> target, ReadOnlySpan<double> upstream,
+        ReadOnlySpan<double> x, ReadOnlySpan<double> slopes)
+    {
+        if (slopes.Length >= VectorKernels.MinimumLength && TensorPrimitives.Min(slopes) >= DoubleConstants.SmallestNormal)
+        {
+            VectorKernels.AccumulateProduct(target, upstream, slopes);
+            return;
+        }
+
+        for (var i = 0; i < slopes.Length; i++)
+        {
+            target[target.Length == 1 ? 0 : i] += slopes[i] < DoubleConstants.SmallestNormal
+                ? GammaFunctions.ScaledExp(-Math.Abs(x[i]), upstream[i], 1) : upstream[i] * slopes[i];
         }
     }
 
