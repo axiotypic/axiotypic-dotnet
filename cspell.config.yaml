@@ -363,6 +363,7 @@ words:
   - interventional
   - intraclass
   - invertlaplace
+  - invgamma
   - irank
   - irfft
   - IRLS
@@ -535,6 +536,7 @@ words:
   - Neyman
   - nfev
   - nfkc
+  - ngram
   - nlme
   - nocedal
   - nologo

@@ -7,7 +7,7 @@ can also [predict how likely a yes-or-no outcome is](#predict-a-yes-or-no-outcom
 
 The Trees API is in development. For these examples, reference
 [`Axiotypic.MachineLearning.Trees.csproj`](Axiotypic.MachineLearning.Trees.csproj) from a .NET 11 C# or F# project.
-Each example starts afresh except the final TreeSHAP example, which continues the two-tree regression example.
+Each example starts afresh except the first TreeSHAP example, which continues the two-tree regression example.
 In a feature matrix of shape `[N, P]`, each of the `N` rows is an observation and each of the `P` columns is an
 input called a feature. The target is the value to predict. Supply one target per training row.
 
@@ -688,3 +688,81 @@ In this example there are six evaluations and 64 node visits.
 data. The byte limit covers results, sums, source choices and the traversal stack. It excludes array headers,
 the borrowed matrices and the fitted model. A request that exceeds a limit throws `NotSupportedException`.
 A cancellation token can stop the work within a long walk. Neither case returns a partial explanation.
+
+## See how pairs of inputs act together
+
+A SHAP value gives one number for each input. It cannot show whether the effect of one input depends on another.
+`TreeShap.Interactions` divides the same values among pairs of inputs.
+
+Suppose a model returns 1 if inputs 0 and 1 are both 1, and otherwise 0. Compare a row where both are 1 with a
+reference row where both are 0. Each input has a SHAP value of 0.5, but neither changes the prediction alone.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.Trees;
+
+var x = Tensor.Create<double>([0, 0, 0, 1, 1, 0, 1, 1], [4, 2]);
+var model = TreeRegressors.RegressionTree().Fit(x, [0, 0, 0, 1]);
+var reference = Tensor.Create<double>([0, 0], [1, 2]);
+var rows = Tensor.Create<double>([1, 1], [1, 2]);
+
+var result = TreeShap.Interactions(model, reference, rows);
+var alone = result.GetValues(0, 0)[0];       // 0
+var together = result.GetValues(0, 0)[1];    // 0.5
+var largest = result.RankPairs()[0];         // inputs 0 and 1, with a mean absolute interaction of 1
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.Trees
+
+let matrix rows columns (values: double[]) =
+    Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint rows; nativeint columns |]))
+
+let x = matrix 4 2 [| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |]
+let model = TreeRegressors.RegressionTree().Fit(x, [| 0.; 0.; 0.; 1. |])
+let reference = matrix 1 2 [| 0.; 0. |]
+let rows = matrix 1 2 [| 1.; 1. |]
+
+let result = TreeShap.Interactions(model, reference, rows)
+let alone = result.GetValues(0, 0)[0]       // 0
+let together = result.GetValues(0, 0)[1]    // 0.5
+let largest = result.RankPairs()[0]         // inputs 0 and 1, with a mean absolute interaction of 1
+```
+
+`GetValues(row, input)` reads one row of the table for an explained row. The whole table for this one is:
+
+| | Input 0 | Input 1 | SHAP value |
+| --- | ---: | ---: | ---: |
+| Input 0 | 0 | 0.5 | 0.5 |
+| Input 1 | 0.5 | 0 | 0.5 |
+
+- **Pairs.** The two cells for a pair are equal, and each holds half of the interaction. Add them for the whole.
+- **Rows.** Each row adds up to the value that `TreeShap.Exact` gives for that input.
+- **Diagonal.** This is what remains of the SHAP value after the pairs. When three or more inputs act together, it can
+  differ from the change that the input makes alone.
+- **Total.** The whole table adds up to the prediction minus `BaseValue`.
+
+`RankPairs` lists the pairs by the mean absolute size of their interaction over the explained rows, largest first.
+Print the result to see the same ranking as a table. Use it to find pairs worth a closer look, then read the signs in
+`Values`. A large interaction describes how the model combines two inputs. It does not show that either one causes the
+outcome.
+
+### Choose the inputs
+
+The table grows with the square of the number of inputs. Pass `inputs: [3, 7]` in C# or `inputs = [| 3; 7 |]` in F# to
+include only those columns, in that order. The cells for a pair stay the same whichever other inputs you choose.
+Interactions with an input you leave out stay on the diagonal, so include an input to see its pairs.
+`OtherContributions` holds the total of the SHAP values you left out. Add it to the table to recover the difference.
+
+The same `TreeShapLimits` apply. The call checks the size of the tables before it allocates them. It reads the same
+nodes as `TreeShap.Exact`. It also adds to one sum for each chosen input above a split where the two rows disagree.
+`MaxNodeVisits` does not count these additions.
+
+### Compare with Python
+
+`TreeShap.Interactions` uses the definition behind `shap_interaction_values` in Python's `shap.TreeExplainer`. The
+reference can differ. Without background data, `TreeExplainer` uses the fraction of training rows that took each
+branch. This method always uses the rows you pass as the reference. In `shap` 0.54.1, `shap.explainers.Exact` with
+`interactions=True` divides the difference by another rule, the Shapley-Taylor index, so its cells differ too.
