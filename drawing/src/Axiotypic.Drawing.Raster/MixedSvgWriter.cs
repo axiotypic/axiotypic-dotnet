@@ -17,9 +17,9 @@ public static class MixedSvgWriter
     /// <see cref="PictureBuilder.DrawPart"/>. Without any names, the file is the same as from <see cref="SvgWriter"/>.
     /// </para>
     /// <para>
-    /// Each image covers the visible marks of its part and one more pixel on every side. Clips around it still apply.
-    /// Parts with nothing between them share an image. The limits of <see cref="Rasterizer"/> apply to each image. All images are ready before
-    /// writing starts, so exceeding a limit writes nothing.
+    /// Each image covers the visible marks of its part and a small margin. Clips around it still apply. Parts with nothing
+    /// between them share an image. The limits of <see cref="Rasterizer"/> apply to each image. All images are ready
+    /// before writing starts, so exceeding a limit writes nothing.
     /// </para>
     /// <para>
     /// The description of the file still holds the text of labels that become pixels.
@@ -27,7 +27,12 @@ public static class MixedSvgWriter
     /// <para>
     /// The edges of an image lie between pixels of the page, so showing the page at this scale keeps the image sharp. A
     /// nested picture loses this if it is slanted, turned by anything but quarter turns or drawn in several places. Then
-    /// a viewer blends neighboring pixels. Copies of a picture share one image, and the largest copy sets its size.
+    /// a viewer blends neighboring pixels. A scale of 1, 2 or 4 also suits
+    /// a page that is shown at its own size.
+    /// </para>
+    /// <para>
+    /// Copies of a picture share one image, and the largest copy that shows sets its size. With more than 4,096 different
+    /// copies, the image can be larger than any of them needs.
     /// </para>
     /// </remarks>
     /// <param name="picture">The recorded picture.</param>

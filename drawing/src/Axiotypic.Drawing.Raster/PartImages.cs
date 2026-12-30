@@ -11,9 +11,10 @@ namespace Axiotypic.Drawing.Raster;
 /// </remarks>
 internal sealed class PartImages
 {
-    // A picture with more places than this gets one image that is good enough for all of them. Without a limit, pictures
-    // that repeat each other could have a number of places that doubles at every level.
-    private const int MaximumPlaces = 64;
+    // A picture with more different places than this gets one image that is good enough for all of them. Without a limit,
+    // pictures that repeat each other could have a number of places that doubles at every level.
+    internal const int MaximumPlaces = 4096;
+
 
     private readonly Picture _root;
     private readonly double _scale;
@@ -23,7 +24,10 @@ internal sealed class PartImages
     private readonly Dictionary<Picture, int> _heights = [];
     private readonly List<Picture> _order = [];
     private readonly Dictionary<Picture, bool[]> _selected = [];
-    private readonly Dictionary<Picture, List<Place>> _places = [];
+    private readonly Dictionary<Picture, RectD> _reach = [];
+    private readonly Dictionary<Picture, Places> _places = [];
+
+    private int _steps;
 
     internal PartImages(Picture root, IReadOnlySet<string> names, double scale, CancellationToken cancellationToken)
     {
@@ -35,6 +39,7 @@ internal sealed class PartImages
         // A picture that was reached by a short way first can also be at the end of a longer one.
         CheckDepth(_heights[root]);
         Select(names);
+        MeasureReach();
     }
 
     internal Picture Replace()
@@ -44,18 +49,7 @@ internal sealed class PartImages
             return _root;
         }
 
-        // Every picture comes after all the pictures inside it. Going backward finds where a picture shows before looking
-        // at those.
-        if (Visible(new(0, 0, _root.Size.Width, _root.Size.Height), null, _root) is { } window)
-        {
-            _places.Add(_root, [new(window, Affine2D.Identity, 1, 1, IsExact: true)]);
-        }
-
-        for (var i = _order.Count - 1; i >= 0; i--)
-        {
-            PlaceChildren(_order[i]);
-        }
-
+        FindPlaces();
         var copies = new Dictionary<Picture, Picture>();
         foreach (var picture in _order)
         {
@@ -63,6 +57,22 @@ internal sealed class PartImages
         }
 
         return copies[_root];
+    }
+
+    /// <summary>Finds where each picture with names shows.</summary>
+    internal void FindPlaces()
+    {
+        // Every picture comes after all the pictures inside it. Going backward finds where a picture shows before looking
+        // at those.
+        if (Visible(new(0, 0, _root.Size.Width, _root.Size.Height), null, _root) is { } window)
+        {
+            AddPlace(_root, new(window, Affine2D.Identity, 1, 1, IsExact: true));
+        }
+
+        for (var i = _order.Count - 1; i >= 0; i--)
+        {
+            PlaceChildren(_order[i]);
+        }
     }
 
     private static void CheckDepth(int depth)
@@ -153,6 +163,40 @@ internal sealed class PartImages
         }
     }
 
+    /// <summary>Finds a rectangle around the selected marks in each picture and the pictures inside it.</summary>
+    private void MeasureReach()
+    {
+        foreach (var picture in _order)
+        {
+            RectD? reach = null;
+            var selected = _selected.GetValueOrDefault(picture);
+            if (selected is not null)
+            {
+                foreach (var part in picture.Parts)
+                {
+                    if (part.Count > 0 && !selected.AsSpan(part.Start, part.Count).Contains(false))
+                    {
+                        reach = Ink.Union(reach, part.Ink);
+                    }
+                }
+            }
+
+            foreach (var nested in Children(picture))
+            {
+                if (_reach.TryGetValue(nested.Picture, out var inside)
+                    && (nested.Clip is { } clip ? Ink.Intersect(inside, clip) : inside) is { } shown)
+                {
+                    reach = Ink.Union(reach, Ink.Transform(shown, nested.Transform));
+                }
+            }
+
+            if (reach is { } area)
+            {
+                _reach.Add(picture, area);
+            }
+        }
+    }
+
     private void PlaceChildren(Picture picture)
     {
         if (!_places.TryGetValue(picture, out var places))
@@ -163,16 +207,22 @@ internal sealed class PartImages
         var selected = _selected.GetValueOrDefault(picture);
         for (var i = 0; i < picture.Commands.Length; i++)
         {
-            if (picture.Commands[i] is not PictureCommand.Nested { Picture.HasNames: true } nested || selected?[i] == true)
+            if (picture.Commands[i] is not PictureCommand.Nested nested || !_reach.ContainsKey(nested.Picture)
+                || selected?[i] == true)
             {
                 continue;
             }
 
             // The builder accepts only transforms that have an inverse.
             _ = nested.Transform.TryInvert(out var inverse);
-            foreach (var place in places)
+            foreach (var place in places.All)
             {
-                // A copy that does not show needs no pixels, however large it is.
+                if ((_steps++ & 1023) == 0)
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                // A copy that shows no selected mark needs no pixels, however large it is.
                 if (Visible(Ink.Transform(place.Window, inverse), nested.Clip, nested.Picture) is { } window)
                 {
                     AddPlace(nested.Picture, place.Then(nested.Transform, window));
@@ -181,11 +231,11 @@ internal sealed class PartImages
         }
     }
 
-    /// <summary>Finds the part of a picture's ink that a window and a clip let show, or no value for none.</summary>
-    private static RectD? Visible(RectD window, RectD? clip, Picture picture)
+    /// <summary>Finds the part of a window and a clip that can hold selected marks, or no value for none.</summary>
+    private RectD? Visible(RectD window, RectD? clip, Picture picture)
     {
-        return picture.InkBounds is { } ink
-            && Ink.Intersect(window, ink) is { } area
+        return _reach.TryGetValue(picture, out var reach)
+            && Ink.Intersect(window, reach) is { } area
             ? clip is { } edges ? Ink.Intersect(area, edges) : area
             : null;
     }
@@ -194,37 +244,17 @@ internal sealed class PartImages
     {
         if (!_places.TryGetValue(picture, out var places))
         {
-            places = [];
+            places = new();
             _places.Add(picture, places);
         }
 
-        if (places.Contains(place))
-        {
-            return;
-        }
-
         places.Add(place);
-        if (places.Count > MaximumPlaces)
-        {
-            var all = places.Aggregate((a, b) => new(
-                Ink.Union(a.Window, b.Window)!.Value,
-                b.Across * b.Down > a.Across * a.Down ? b.Transform : a.Transform,
-                Math.Max(a.Across, b.Across),
-                Math.Max(a.Down, b.Down),
-                IsExact: false));
-            places.Clear();
-            places.Add(all);
-        }
     }
 
     private Picture Copy(Picture picture, Dictionary<Picture, Picture> copies)
     {
-        // A picture without a place shows nothing, or is only inside selected parts.
-        if (!_places.TryGetValue(picture, out var places))
-        {
-            return picture;
-        }
-
+        // A picture without a place shows none of its selected marks. They leave no image and no vectors behind.
+        var places = _places.GetValueOrDefault(picture)?.All ?? [];
         var selected = _selected.GetValueOrDefault(picture);
         var commands = new List<PictureCommand>(picture.Commands.Length);
         var isChanged = false;
@@ -262,7 +292,7 @@ internal sealed class PartImages
     }
 
     /// <summary>Draws a run of steps as an image, or returns nothing if none of it shows.</summary>
-    private PictureCommand.Image? Draw(Picture picture, List<Place> places, int start, int end, double scale)
+    private PictureCommand.Image? Draw(Picture picture, IReadOnlyCollection<Place> places, int start, int end, double scale)
     {
         RectD? marks = null;
         foreach (var part in picture.Parts)
@@ -302,13 +332,19 @@ internal sealed class PartImages
 
         // Put the edges of the image between pixels of the page. Otherwise a viewer that shows the page at this scale
         // would blend neighboring pixels. Add a pixel on every side. An image that ended on the edge of a clip would be
-        // smoothed there twice, once by its own edge and once by the clip, which leaves a pale line.
+        // smoothed there twice, once by its own edge and once by the clip, which leaves a pale line. Leave out the margin
+        // if only the wider image is too large.
         var (scaleX, scaleY) = (scale * across, scale * down);
         var (shiftX, shiftY) = Shift(largest.Transform, scale);
-        var left = Math.Floor((area.X * scaleX) + shiftX) - 1;
-        var top = Math.Floor((area.Y * scaleY) + shiftY) - 1;
-        var width = Math.Ceiling((area.Right * scaleX) + shiftX) + 1 - left;
-        var height = Math.Ceiling((area.Bottom * scaleY) + shiftY) + 1 - top;
+        var unit = Step(scale);
+        var (left, width) = Extent((area.X * scaleX) + shiftX, (area.Right * scaleX) + shiftX, 1, unit);
+        var (top, height) = Extent((area.Y * scaleY) + shiftY, (area.Bottom * scaleY) + shiftY, 1, unit);
+        if (!ImageSize.IsAllowed(width, height))
+        {
+            (left, width) = Extent((area.X * scaleX) + shiftX, (area.Right * scaleX) + shiftX, 0, 1);
+            (top, height) = Extent((area.Y * scaleY) + shiftY, (area.Bottom * scaleY) + shiftY, 0, 1);
+        }
+
         if (!ImageSize.IsAllowed(width, height))
         {
             var reason = places.Count > 1 || !largest.IsExact ? " Copies of a picture share it, and the largest sets its size." : "";
@@ -331,6 +367,24 @@ internal sealed class PartImages
             new((left - shiftX) / scaleX, (top - shiftY) / scaleY, width / scaleX, height / scaleY));
     }
 
+    /// <summary>Finds a number of pixels such that edges at its multiples stay sharp at the usual sizes of a page.</summary>
+    /// <remarks>
+    /// Four units are a whole number of screen pixels when a page is shown at 100, 125, 150, 175 or 200 percent. This helps
+    /// only if they are a whole number of image pixels too.
+    /// </remarks>
+    private static double Step(double scale)
+    {
+        // With more pixels per unit the margin would become large, and a shift by part of a pixel hardly shows.
+        return scale <= 16 && double.IsInteger(scale * 4) ? scale * 4 : 1;
+    }
+
+    /// <summary>Finds the first pixel and the number of pixels that hold a range with a margin, in steps of a unit.</summary>
+    private static (double Start, double Length) Extent(double from, double to, double margin, double unit)
+    {
+        var start = Math.Floor((Math.Floor(from) - margin) / unit) * unit;
+        return (start, (Math.Ceiling((Math.Ceiling(to) + margin) / unit) * unit) - start);
+    }
+
     /// <summary>Finds how far the origin of a picture lies from a corner of a page pixel, along each axis of the picture.</summary>
     /// <remarks>Only a picture whose edges stay level or upright on the page can line up with the pixels.</remarks>
     private static (double X, double Y) Shift(Affine2D transform, double scale)
@@ -345,8 +399,41 @@ internal sealed class PartImages
         return (x * scale, y * scale);
     }
 
+    /// <summary>The different places of one picture, or one that stands for all of them if there are too many.</summary>
+    private sealed class Places
+    {
+        // A set keeps the order in which places were added as long as none is removed.
+        private readonly HashSet<Place> _all = [];
+        private Place? _combined;
+
+        internal IReadOnlyCollection<Place> All => _combined is { } place ? [place] : _all;
+
+        internal void Add(Place place)
+        {
+            if (_combined is { } combined)
+            {
+                _combined = Combine(combined, place);
+            }
+            else if (_all.Add(place) && _all.Count > MaximumPlaces)
+            {
+                _combined = _all.Aggregate(Combine);
+                _all.Clear();
+            }
+        }
+
+        private static Place Combine(Place a, Place b)
+        {
+            return new(
+                Ink.Union(a.Window, b.Window)!.Value,
+                b.Across * b.Down > a.Across * a.Down ? b.Transform : a.Transform,
+                Math.Max(a.Across, b.Across),
+                Math.Max(a.Down, b.Down),
+                IsExact: false);
+        }
+    }
+
     /// <summary>A place where a picture shows.</summary>
-    /// <param name="Window">The part of its ink that shows there, in its own coordinates.</param>
+    /// <param name="Window">The part that shows there and can hold selected marks, in its own coordinates.</param>
     /// <param name="Transform">The transform to the page.</param>
     /// <param name="Across">How much the transform lengthens a line across the picture.</param>
     /// <param name="Down">How much it lengthens a line down the picture.</param>
