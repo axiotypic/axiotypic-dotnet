@@ -6,6 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Statistics;
 using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
@@ -105,6 +106,46 @@ public sealed class PreparedFigure
         return string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many ?? one + "s")}");
     }
 
+    private static string DescribeViolins(ViolinSource source)
+    {
+        var density = source.Options.Density;
+        var text = $"violin plot, {(source.Options.Scale == ViolinScale.EqualArea ? "equal areas" : "equal widths")}";
+        var bandwidths = source.Outlines.OfType<ViolinOutline>().Select(outline => outline.Curve.Bandwidth).ToArray();
+        if (bandwidths.Length > 0)
+        {
+            var rule = density.Bandwidth is not null ? ""
+                : density.Rule switch
+                {
+                    BandwidthRule.NormalReference => "normal reference ",
+                    BandwidthRule.SheatherJones => "Sheather-Jones ",
+                    _ => "Silverman ",
+                };
+            var (smallest, largest) = (Round(bandwidths.Min()), Round(bandwidths.Max()));
+            text += $", {rule}bandwidth {(smallest == largest ? smallest : $"{smallest} to {largest}")}";
+        }
+
+        text += (double.IsFinite(density.Lower), double.IsFinite(density.Upper)) switch
+        {
+            (true, true) => $", limits {Write(density.Lower)} to {Write(density.Upper)}",
+            (true, false) => $", lower limit {Write(density.Lower)}",
+            (false, true) => $", upper limit {Write(density.Upper)}",
+            _ => "",
+        };
+        return text + ", linear quartiles";
+
+        static string Round(double value) => value.ToString("G4", CultureInfo.InvariantCulture);
+
+        static string Write(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    private static string CountViolins(ViolinSource source, PreparedTable table)
+    {
+        var points = source.Outlines.Count(outline => outline is null);
+        var categories = Count(points, "category", "categories");
+        return $"{Count(source.Outlines.Length - points, "shape")}, {categories} as points, "
+            + $"{Count(table.SourceRows.Sum(rows => rows.Length), "observation")}, {Count(table.OmittedRows.Length, "omitted", "omitted")}";
+    }
+
     private static string DescribePanel(PreparedPanel panel)
     {
         var layers = panel.Layers.Select(layer =>
@@ -179,6 +220,11 @@ public sealed class PreparedFigure
                 var outliers = table.OutlierRows.Sum(rows => rows.Length);
                 return string.Create(CultureInfo.InvariantCulture,
                     $"{name} (box plot, linear quartiles), {Count(boxes, "box", "boxes")}, {Count(observations, "observation")}, {Count(outliers, "outlier")}, {table.OmittedRows.Length} omitted.");
+            }
+
+            if (layer.Source is ViolinSource violins)
+            {
+                return $"{name} ({DescribeViolins(violins)}), {CountViolins(violins, layer.Table!)}.";
             }
 
             if (layer.IsRange || layer.Kind == MarkKind.Band)

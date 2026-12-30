@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Axiotypic.Content;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.Plot;
 
@@ -103,7 +104,8 @@ internal static class FigureContent
     private static TableBlock Table(ContentOptions options, string name, PreparedTable table, SourceMap source)
     {
         // A cell with every outlier of a box could be as long as the data, so it gives their number. Their own table follows.
-        var columns = table.Columns.Select(column => column.Name == PreparedTable.Outliers
+        // A curve has hundreds of points, so only a caller of the table can read it.
+        var columns = table.Columns.Where(column => column is not PreparedColumn<DensityCurve>).Select(column => column.Name == PreparedTable.Outliers
             ? new ContentColumn<int>(column.Name, row => table.OutlierRows[row].Length)
             : new ContentColumn<int>(column.Name, column.Display)
             {
