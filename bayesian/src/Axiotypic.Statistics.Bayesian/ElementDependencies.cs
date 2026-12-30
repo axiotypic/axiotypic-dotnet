@@ -529,6 +529,14 @@ internal static class ElementDependencies
                 yield return (node.Right!, Reading.Lookup, node.Length);
                 yield return (node.Right!, Reading.Lookup, 2 * node.Length);
                 yield break;
+            case Operation.Categorical:
+                // The left operand joins predictors of different lengths. Each one supplies a scalar or a row.
+                foreach (var predictor in node.Categorical!.Inputs)
+                {
+                    yield return Row(predictor.Unnamed);
+                }
+
+                yield break;
             case Operation.Concat:
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);

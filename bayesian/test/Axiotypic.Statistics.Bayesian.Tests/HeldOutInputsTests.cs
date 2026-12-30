@@ -722,6 +722,7 @@ public sealed class HeldOutInputsTests
     [InlineData("custom counts")]
     [InlineData("successes")]
     [InlineData("ordered answers")]
+    [InlineData("unordered answers")]
     public void ATrainingModelPredictsItsOwnRows(string likelihood)
     {
         double[] x = [-1, 0, 1, 2, 3];
@@ -734,8 +735,8 @@ public sealed class HeldOutInputsTests
             refit.Split.Training(questions)).Compile();
         var other = expected.Sample(Short, cancellationToken: Token);
         Same(4, expected.Simulate(other, 5, Token), refit.Training.Simulate(fit, 5, Token));
-        // An expected ordered answer is one probability for each of the three answers.
-        Same(likelihood == "ordered answers" ? 12 : 4, expected.PredictExpectedResponse(other, Token),
+        // Each of the four rows has one probability per possible answer.
+        Same(likelihood is "ordered answers" or "unordered answers" ? 12 : 4, expected.PredictExpectedResponse(other, Token),
             refit.Training.PredictExpectedResponse(fit, Token));
 
         void Same(int length, Predictions a, Predictions b)
@@ -762,6 +763,10 @@ public sealed class HeldOutInputsTests
                 case "ordered answers":
                     model.Observe("y", Answers(model, line, Questions(questions), rows),
                         Labeled(Array.ConvertAll(trials, n => n % 3)));
+                    break;
+                case "unordered answers":
+                    model.Observe("y", new Categorical(line, 0),
+                        new UnorderedAnswers(s_answers, Array.ConvertAll(trials, n => s_answers[n % 3])));
                     break;
                 case "successes":
                     model.Observe("y", new Binomial(Functions.Logistic(line)),

@@ -534,6 +534,7 @@ public sealed class GroupAverageTests
             int[] indices = operation is Operation.Multinomial or Operation.MultinomialOfLog ? [1] : [0, 0, 0];
             var node = operation is Operation.Parameter or Operation.Fitted or Operation.Constant or Operation.PredictiveNormal
                 ? new Expr(operation, 1, offset: 5)
+                : operation == Operation.Categorical ? new Categorical(parameter).LogTerms([0])
                 : new Expr(operation, length, parameter, right, data: [1], indices: indices);
             var sources = ElementDependencies.Sources(CompiledModel.Order([node]), 0);
             Assert.Equal(node.Left is not null, sources.TryGetValue(node, out var elements));
