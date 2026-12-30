@@ -1,0 +1,95 @@
+---
+title: The Bogacki–Shampine method
+description: Solve a differential equation to a modest accuracy with steps that adapt.
+apis:
+  - Axiotypic.Numerics.DifferentialEquations.OdeMethod
+---
+
+## Definition
+
+`OdeMethod.RK23` solves
+
+$$ \frac{dy}{dt} = f(t, y) , \qquad y(t_0) = y_0 , $$ {#eq-bogacki-ode}
+
+with an *embedded pair* of Runge–Kutta methods. The two methods use the same slopes with different weights, so the
+second costs almost nothing extra [@stepanov2022, section 1]. One has order 3 and the other order 2. The difference
+between them estimates the error of the step, and the solver uses it to [choose the next step](step-size.qmd).
+
+[The page on fixed steps](fixed-steps.qmd#definition) explains slopes and order.
+
+## Algorithm
+
+The source code names @bogacki1989 as the source of the method.
+
+::: {.callout-note}
+
+## Citation not checked
+
+We could not open the paper by @bogacki1989, so nobody has yet compared the code with it for this page. The comparison
+here is with the class [`RK23`](https://github.com/scipy/scipy/blob/v1.18.1/scipy/integrate/_ivp/rk.py) in SciPy 1.18.1,
+which cites the same paper. We also checked the order of both formulas with exact fractions, against the conditions in
+@stepanov2022 [Table 1]. We read version 2 of that paper on arXiv.
+:::
+
+### One step
+
+A step of size $h$ from $(t, y)$ calculates
+
+$$ k_1 = f(t, y) , \qquad k_2 = f(t + \tfrac12 h,\; y + \tfrac12 h k_1) , $$ {#eq-bogacki-slopes}
+
+$$ k_3 = f(t + \tfrac34 h,\; y + \tfrac34 h k_2) , $$ {#eq-bogacki-slope3}
+
+$$ y_{\text{new}} = y + h \left( \tfrac29 k_1 + \tfrac13 k_2 + \tfrac49 k_3 \right) . $$ {#eq-bogacki-step}
+
+This result has order 3. The code also calculates the slope there, $k_4 = f(t + h, y_{\text{new}})$. The difference from
+the formula of order 2 is
+
+$$ e = h \left( - \tfrac5{72} k_1 + \tfrac1{12} k_2 + \tfrac19 k_3 - \tfrac18 k_4 \right) . $$ {#eq-bogacki-error}
+
+The solver keeps the result of order 3 and uses $e$ as its error estimate. The slope $k_4$ is also $k_1$ of the next
+step. So each step after the first needs three new slopes.
+
+### Values between the steps
+
+Inside a step, the code uses the cubic that has the right value and the right slope at both ends. It has order 3. This
+polynomial, a cubic Hermite interpolant, follows from those four conditions.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code writes each average of slopes as $k_1$ plus weighted differences from $k_1$. | If $f$ is constant, the differences are zero. The result is then a straight line and the error estimate is exactly 0. |
+| The code scales the slopes if they are very large or very small. | A sum can overflow, or lose digits near zero, although the new state is a valid `double`. |
+
+: Differences from SciPy {tbl-colwidths="[60,40]"}
+
+[The page on the step size](step-size.qmd#departures) lists the differences in choosing steps.
+
+## Accuracy and limits
+
+- **The error estimate is for one step.** It says nothing directly about the error at the final time, which can grow or
+  shrink on the way. Solve again with tighter tolerances to check a result.
+- **The estimate is for the formula of order 2.** The solver keeps the result of order 3, which is usually more
+  accurate.
+- **Tight tolerances.** Halving the step divides the error by only about 8, so the method then needs many steps. For the
+  [Dormand–Prince method](dormand-prince.qmd), the factor is about 32.
+- **Stiff problems.** The solver takes very small steps on a [stiff problem](fixed-steps.qmd#accuracy-and-limits), and
+  can reach its limit of steps.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 12 systems at 33 times each, with a relative tolerance of $10^{-10}$ | SciPy's `DOP853`, a method of order 8, at tighter tolerances | $3 \times 10^{-9} \max(1, \lvert y \rvert)$, or $2 \times 10^{-8} \max(1, \lvert y \rvert)$ for the Lorenz system |
+| One step of each system, at five times inside or at the end of the step | SciPy's `RK23`, including the number of calls | $3 \times 10^{-14} \max(1, \lvert y \rvert)$, with equal calls |
+| $y' = y$ with 32 and 64 steps | The order 3, from the exact solution | 0.12 |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/OdeReferenceTests.cs),
+the [tests of the order and the error](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/AdaptiveStepTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/ode.py).
+
+## References {.unnumbered}
