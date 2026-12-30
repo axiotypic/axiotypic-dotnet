@@ -279,7 +279,7 @@ var bayesian = StudySimulation.Run(
     },
     analyze: (difference, study, cancellationToken) =>
     {
-        var gain = Fit(difference, study.Size, study.FitSeed, cancellationToken)["gain"];
+        var gain = Fit(difference, study.Size, study.AnalysisSeed, cancellationToken)["gain"];
         return gain.Probability(value => value > 0);
     });
 
