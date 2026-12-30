@@ -32,13 +32,7 @@ public static partial class ColumnStatistics
                 return new NumericMatrix<double>(result, count, count);
             }
 
-            // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size
-            // of the table. That of the values is independent from one to the next, so it grows with the square root of
-            // the number of columns that add up. In random tables of up to 100,000 rows, or with up to 30 columns that
-            // add up, no more than 1.4 times the size in brackets was left. The factor leaves room for tables that do
-            // worse.
-            var error = RoundingFactor
-                * ((Epsilon * Math.Max(table.Length, count)) + (table.Roundings[i] * Math.Sqrt(count)));
+            var error = GetError(table, i);
 
             // Rounding could account for all of the differences between the values.
             if (length == 0.0 || error >= 1.0)
@@ -74,6 +68,19 @@ public static partial class ColumnStatistics
     private const double Epsilon = 1.0 / (1L << 52);
 
     private const double RoundingFactor = 4.0;
+
+    /// <summary>
+    /// Gets the most that rounding can leave of a column that the others determine, as a fraction of its length.
+    /// </summary>
+    private static double GetError(in CenteredColumns table, int column)
+    {
+        // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size of
+        // the table. That of the values is independent from one to the next, so it grows with the square root of the
+        // number of columns that add up. In random tables of up to 100,000 rows, or with up to 30 columns that add up,
+        // no more than 1.4 times the size in brackets was left. The factor leaves room for tables that do worse.
+        return RoundingFactor * ((Epsilon * Math.Max(table.Length, table.Count))
+            + (table.Roundings[column] * Math.Sqrt(table.Count)));
+    }
 
     /// <summary>
     /// The columns that the factorization chose first, which are independent, and the others in terms of them. Each
