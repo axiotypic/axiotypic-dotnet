@@ -11,7 +11,7 @@ namespace Axiotypic.Statistics.Bayesian.Comparison;
 // One simulated dataset. The arrays hold one value per row. An array that a model does not use is empty.
 internal sealed record Dataset(int[] Group, int Groups, double[] X, int[] Item, int Items, int[] Count, double[] Y);
 
-// A model with its data. The main parameters are the ones that no group owns. Each starts at a coordinate of its own.
+// A model with its data. The main parameters are the single values that no group owns. Each starts at a coordinate of its own.
 // The typical position lies near the values that generated the data.
 internal sealed record Problem(string Name, string Form, Dataset Data, CompiledModel Target, string[] Main,
     double[] Typical)
@@ -19,9 +19,82 @@ internal sealed record Problem(string Name, string Form, Dataset Data, CompiledM
     internal static readonly string[] Names = ["growth", "linear", "items"];
     internal static readonly int[] Sizes = [1_000, 5_000, 15_000];
 
+    // Each wave of the curve basis in the whole-curve form, with the level and the slope of the straight line that fits it best
+    // over the rows.
+    private readonly (double Frequency, double Level, double Slope)[] _waves = Form == "whole curve" ? Waves(Data.X) : [];
+
     internal int Coordinate(string name) => Target.Parameters.Single(parameter => parameter.Name == name).Offset;
 
-    internal static Problem Create(string name, int size, string form = "standard") => name switch
+    // Every coordinate that all groups share: the main parameters and each weight of the curve. The checks apply to all of them.
+    internal (string Name, int Coordinate)[] Shared =>
+    [
+        .. Main.Select(name => (name, Coordinate(name))),
+        .. Target.Parameters.Where(parameter => parameter.Name == "curve.z")
+            .SelectMany(z => Enumerable.Range(0, z.Length).Select(i => ($"{z.Name}[{i}]", z.Offset + i))),
+    ];
+
+    // The whole-curve form samples other quantities under the names a and b than the standard form does.
+    internal bool Shifts(string name) => _waves.Length > 0 && name is "a" or "b";
+
+    // The value that a coordinate has in the standard form, so that the checks judge every form on the same quantities.
+    internal double Original(string name, int coordinate, Func<int, double> position)
+    {
+        if (!Shifts(name))
+        {
+            return position(coordinate);
+        }
+
+        var length = Math.Exp(position(Coordinate("ell")));
+        var scale = Math.Exp(position(Coordinate("amp"))) * Math.Sqrt(Math.Sqrt(2 * Math.PI) * length);
+        var first = Coordinate("curve.z");
+        var shift = _waves.Select((wave, i) => position(first + i) * (name == "a" ? wave.Level : wave.Slope)
+            * scale * Math.Exp(-0.25 * wave.Frequency * wave.Frequency * length * length)).Sum();
+        return position(coordinate) - shift;
+    }
+
+    // The two forms differ by a shift of a and b, so the standard form must give the same density at the converted position.
+    internal void CheckOriginal(Func<int, double> position)
+    {
+        var standard = Create(Name, Size);
+        var sampled = new double[Target.CoordinateCount];
+        var converted = new double[sampled.Length];
+        foreach (var parameter in Target.Parameters)
+        {
+            for (var i = 0; i < parameter.Length; i++)
+            {
+                sampled[parameter.Offset + i] = position(parameter.Offset + i);
+                converted[standard.Coordinate(parameter.Name) + i] = Original(parameter.Name, parameter.Offset + i, position);
+            }
+        }
+
+        var gradient = new double[sampled.Length];
+        var (expected, actual) = (Target.Evaluate(sampled, gradient), standard.Target.Evaluate(converted, gradient));
+        if (!(Math.Abs(actual - expected) <= 1e-10 * Math.Abs(expected)))
+        {
+            throw new InvalidOperationException($"The two forms give the densities {expected} and {actual}.");
+        }
+    }
+
+    // The basis is sin(w (x + 4)) / 2 for w = π/8, 2π/8, ..., 24π/8.
+    private static (double Frequency, double Level, double Slope)[] Waves(double[] x)
+    {
+        var center = x.Average();
+        var spread = x.Sum(value => (value - center) * (value - center));
+        return [.. Enumerable.Range(1, 24).Select(j =>
+        {
+            var frequency = j * Math.PI / 8;
+            double[] wave = [.. x.Select(value => Math.Sin(frequency * (value + 4)) / 2)];
+            var slope = x.Zip(wave, (value, height) => (value - center) * height).Sum() / spread;
+            return (frequency, wave.Average() - (center * slope), slope);
+        })];
+    }
+
+    internal int Size { get; private init; }
+
+    internal static Problem Create(string name, int size, string form = "standard") =>
+        Build(name, size, form) with { Size = size };
+
+    private static Problem Build(string name, int size, string form) => name switch
     {
         "growth" => Growth(size, form),
         "linear" => Linear(size, form),

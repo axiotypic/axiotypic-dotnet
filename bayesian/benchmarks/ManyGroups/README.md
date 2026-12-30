@@ -4,6 +4,11 @@
 134–160 seconds to sample with this library and 10–14 seconds with nutpie, whose fits did not pass the checks. This
 study times three models with about 1,000, 5,000 and 15,000 parameters, and says what to change.
 
+**The `growth` results below are out of date.** We found two faults in how they were made and are running those fits
+again. The checks left out the 24 weights of the curve and compared different quantities between the two forms. The
+low-rank trial of this library dropped its correction before it kept any draws. The results for `linear`, `items` and
+the gradient times do not change.
+
 ## Answers
 
 1. **Which operations take the time in one gradient?** In `growth` the beta-binomial likelihood takes about 90% at every
@@ -188,7 +193,7 @@ forms below give the same density for the same parameters, once the change of va
 
 - **Group means make `growth` much worse.** This is the form of
   [issue 1545](https://github.com/axiotypic/axiotypic-dotnet/issues/1545). The posterior of `a` is wide because of the
-  curve. If each group carries its own level, all 483 levels must then move together with `a`. A mixture, with a mean
+  curve. If each group carries its own level, all 469 levels must then move together with `a`. A mixture, with a mean
   for the level and a standard normal value for the slope, fails in the same way. With about three rows per group, the
   [guide](../../Groups.md#choose-what-the-sampler-moves) already advises against group means.
 - **Group means make `items` much better,** if they are used for the 57 items and not for the pupils. Each item has
@@ -298,11 +303,15 @@ apply to them alone.
   transitions from draws spread over all chains, with the same starts and random numbers for every step.
 - **Longer final windows.** From a fresh search, the library's own rule updates the step 400 times with the mass fixed.
   We record the smoothed step after 50, 100, 200 and 400 updates. A default warm-up makes 50.
-- **Checks.** A fit passes if its main parameters meet the default limits of `CheckSampling`: no divergence, no
-  trajectory at the depth limit, R-hat at most 1.01, bulk and tail effective sample size (ESS) at least 400, and E-BFMI
-  at least 0.3. The draws of both libraries go through the same code.
-- **ESS per 1,000 gradients** uses the smallest bulk ESS of the main parameters. The two columns divide by the gradients
-  of the retained draws alone, and by all gradients including warm-up.
+- **Checks.** A fit passes if every parameter that all groups share meets the default limits of `CheckSampling`: no
+  divergence, no trajectory at the depth limit, R-hat at most 1.01, bulk and tail effective sample size (ESS) at least
+  400, and E-BFMI at least 0.3. The draws of both libraries go through the same code. In `growth` the shared parameters
+  are the eight single ones and the 24 weights of the curve.
+- **The same quantities in every form.** The whole-curve form samples another level and slope than `a` and `b`. For the
+  checks and the ESS we turn each draw back into the original `a` and `b`. The standard form gives the same density at
+  the converted draw, to a relative error of 10⁻¹⁰.
+- **ESS per 1,000 gradients** uses the smallest bulk ESS of the shared parameters. The two columns divide by the
+  gradients of the retained draws alone, and by all gradients including warm-up.
 - **Spread given all others.** This is 1 / √(−d), where d is the second derivative of the log density for that parameter
   at the position used for the gradient times. The posterior standard deviation comes from the fit with seed 1.
 
@@ -338,10 +347,11 @@ dotnet run --file Study.cs -c Release -- spread <results>/gradients.jsonl
 uv run fit.py gradient <results>/data <results>/gradients.jsonl
 dotnet run --file Study.cs -c Release -- fit <results>/fits.jsonl growth 1000 standard Position 1-3 1000 1000 again
 uv run fit.py fit <results>/data <results>/nutpie growth 1000 standard diag 1000 1000 1 2 3
-dotnet run --file Study.cs -c Release -- score <results>/fits.jsonl <results>/nutpie growth-1000-1.json
+dotnet run --file Study.cs -c Release -- score <results>/fits.jsonl <results>/nutpie growth-1000-standard-diag-1000-1000-1.json
 dotnet run --file Study.cs -c Release -- warmup <results>/fits.jsonl linear 5000 1-2 500 500
 dotnet run --file Study.cs -c Release -- report results/gradients.jsonl results/fits.jsonl
 ```
 
-`fit` takes the model, the size, the form, the kind of mass, the seeds, the warm-up and the draws. The last command
-rebuilds every table in [Results.md](Results.md) from the recorded results.
+`fit` takes the model, the size, the form, the kind of mass, the seeds, the warm-up and the draws. It needs at least 150
+warm-up iterations and 100 draws. The last command rebuilds every table in [Results.md](Results.md) from the recorded
+results.

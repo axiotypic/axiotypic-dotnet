@@ -79,6 +79,12 @@ internal static class Fits
         var coordinates = problem.Target.CoordinateCount;
         double[][] Values(int j) => Series(draws, (chain, draw) => sample.Chains[chain].Position(draw)[j]);
         var warmupSteps = run.Record.Chains.Sum(chain => chain.Warmup!.LeapfrogSteps);
+        if (mode == MassAdaptationMode.LowRankFisher)
+        {
+            // The library drops the correction when its last window has more than 200 draws.
+            chains = [.. chains.Zip(sample.Chains, (row, chain) => row with { Rank = chain.Correction?.Rank ?? 0 })];
+        }
+
         var row = Row("Axiotypic", problem, mode.ToString(), seed, warmup, draws, seconds, warmupSteps, chains,
             coordinates, Values);
         Append(output, row);
@@ -145,14 +151,38 @@ internal static class Fits
     {
         var ranks = new RankDiagnostics[coordinates];
         Parallel.For(0, coordinates, j => ranks[j] = ChainDiagnostics.EvaluateRanks(values(j)));
-        var main = problem.Main.ToDictionary(name => name, name =>
+        double[][][]? every = null;
+        if (problem.Shared.Any(entry => problem.Shifts(entry.Name)))
         {
-            var all = values(problem.Coordinate(name)).SelectMany(chain => chain).ToArray();
-            var rank = ranks[problem.Coordinate(name)];
-            return new MainRow(rank.RankNormalizedRHat, rank.BulkEffectiveSampleSize, rank.TailEffectiveSampleSize,
+            // Only shared coordinates enter the conversion. Check it on the last draw.
+            double[] last = [.. Enumerable.Range(0, coordinates).Select(j => values(j)[^1][^1])];
+            problem.CheckOriginal(j => last[j]);
+            every = new double[coordinates][][];
+            foreach (var (_, j) in problem.Shared)
+            {
+                every[j] = values(j);
+            }
+        }
+
+        var main = new Dictionary<string, MainRow>();
+        Dictionary<string, double>? sampled = null;
+        foreach (var (name, coordinate) in problem.Shared)
+        {
+            var series = values(coordinate);
+            var rank = ranks[coordinate];
+            if (problem.Shifts(name))
+            {
+                (sampled ??= [])[name] = Deviation([.. series.SelectMany(chain => chain)]);
+                series = Series(draws, (chain, draw) => problem.Original(name, coordinate, j => every![j][chain][draw]));
+                rank = ChainDiagnostics.EvaluateRanks(series);
+            }
+
+            double[] all = [.. series.SelectMany(chain => chain)];
+            main[name] = new(rank.RankNormalizedRHat, rank.BulkEffectiveSampleSize, rank.TailEffectiveSampleSize,
                 all.Average(), Deviation(all));
-        });
-        // The limits of CheckSampling, applied to the main parameters. The row also holds the extremes over all coordinates.
+        }
+
+        // The limits of CheckSampling, applied to every shared quantity. The row also holds the extremes over all coordinates.
         var failures = new List<string>();
         Check(chains.Sum(chain => chain.Divergences) > 0, "divergences");
         Check(chains.Sum(chain => chain.DepthHits) > 0, "depth");
@@ -167,7 +197,7 @@ internal static class Fits
             + (failures.Count == 0 ? "passed" : "failed: " + string.Join(", ", failures)));
         return new("fit", engine, problem.Name, problem.Form, coordinates, mode, seed, warmup, draws, seconds, warmupSteps, steps,
             failures, main, ranks.Max(r => r.RankNormalizedRHat), ranks.Min(r => r.BulkEffectiveSampleSize),
-            ranks.Min(r => r.TailEffectiveSampleSize), chains);
+            ranks.Min(r => r.TailEffectiveSampleSize), chains, sampled);
 
         void Check(bool fails, string name)
         {
@@ -214,10 +244,13 @@ internal static class Fits
 
 internal sealed record MainRow(double RHat, double Bulk, double Tail, double Mean, double Deviation);
 
-// The window columns describe the last updates of the warm-up: their mean acceptance and the spread of the log step.
+// The window columns describe the last updates of the warm-up: their mean acceptance and the spread of the log step. Rank counts
+// the directions of the low-rank correction that the draws used.
 internal sealed record ChainRow(double Step, double Acceptance, double StepsPerDraw, double? WindowAcceptance,
-    double? WindowStepDeviation, int Divergences, int DepthHits, double Bfmi);
+    double? WindowStepDeviation, int Divergences, int DepthHits, double Bfmi, int? Rank = null);
 
+// Main holds the shared quantities as the standard form defines them. Sampled holds the standard deviations of the coordinates
+// that another form samples in place of a and b.
 internal sealed record FitRow(string Kind, string Engine, string Model, string Form, int Coordinates, string Mode, ulong Seed,
     int Warmup, int Draws, double Seconds, long WarmupSteps, long Steps, List<string> Failures, Dictionary<string, MainRow> Main,
-    double LargestRHat, double SmallestBulk, double SmallestTail, ChainRow[] Chains);
+    double LargestRHat, double SmallestBulk, double SmallestTail, ChainRow[] Chains, Dictionary<string, double>? Sampled = null);

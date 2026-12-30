@@ -47,7 +47,7 @@ internal static class Report
         var all = Read<FitRow>(fits, "fit");
         Start("Fits",
             "Model", ">Parameters", "Sampler", "Form", ">Warm-up", ">Draws", ">Seed", ">Time (s)", ">Steps per warm-up iteration",
-            ">Steps per draw", ">R-hat", ">Bulk ESS", ">Tail ESS", ">Divergences",
+            ">Steps per draw", ">R-hat", ">Bulk ESS", "Smallest for", ">Tail ESS", ">Divergences",
             ">ESS per 1,000 retained gradients", ">ESS per 1,000 gradients", "Result");
         // The unit-mass arm of the warm-up trial repeats fits that the table already holds. Other work ran during that trial, so
         // its times mean nothing.
@@ -58,7 +58,7 @@ internal static class Report
             var warmup = fit.Warmup == 0 ? "" : $"{(double)fit.WarmupSteps / fit.Warmup / fit.Chains.Length:F0}";
             Console.WriteLine($"| `{fit.Model}` | {fit.Coordinates:N0} | {Sampler(fit)} | {fit.Form} | {fit.Warmup:N0} | {fit.Draws:N0} | {fit.Seed} | {time} | "
                 + $"{warmup} | {(double)fit.Steps / fit.Draws / fit.Chains.Length:F0} | {fit.Main.Values.Max(m => m.RHat):F3} | "
-                + $"{bulk:F0} | {fit.Main.Values.Min(m => m.Tail):F0} | {fit.Chains.Sum(c => c.Divergences)} | "
+                + $"{bulk:F0} | `{fit.Main.MinBy(pair => pair.Value.Bulk).Key}` | {fit.Main.Values.Min(m => m.Tail):F0} | {fit.Chains.Sum(c => c.Divergences)} | "
                 + $"{1000 * bulk / fit.Steps:F2} | {1000 * bulk / (fit.WarmupSteps + fit.Steps):F2} | "
                 + $"{(fit.Failures.Count == 0 ? "Passed" : "Failed: " + string.Join(", ", fit.Failures))} |");
         }
@@ -75,7 +75,7 @@ internal static class Report
         Start("Steps by group of fits",
             "Model", ">Parameters", "Form", "Mass", ">Warm-up", ">Draws", ">Chains", "Acceptance, range",
             ">Step that meets the target / final step, geometric mean", "Range",
-            ">Steps per draw at the final step", ">At the target");
+            ">Steps per draw at the final step", ">At the target", ">Trial transitions", ">Divergences at the final step", ">Divergences at the target");
         foreach (var group in curves.GroupBy(row => (row.Curve.Model, row.Curve.Coordinates, row.Curve.Form, row.Curve.Mode, row.Own.Fit.Warmup, row.Own.Fit.Draws)))
         {
             double[] ratios = [.. group.Select(row => row.Curve.TargetStep / row.Curve.Step)];
@@ -84,7 +84,16 @@ internal static class Report
                 + $"{group.Min(row => row.Own.Chain.Acceptance):F3}–{group.Max(row => row.Own.Chain.Acceptance):F3} | "
                 + $"{Math.Exp(ratios.Average(Math.Log)):F2} | {ratios.Min():F2}–{ratios.Max():F2} | "
                 + $"{group.Average(row => row.Curve.Points.Single(p => p.Step == row.Curve.Step).StepsPerDraw):F0} | "
-                + $"{group.Average(row => row.Curve.AtTarget.StepsPerDraw):F0} |");
+                + $"{group.Average(row => row.Curve.AtTarget.StepsPerDraw):F0} | {ratios.Length * StepCurve.Transitions} | "
+                + $"{group.Sum(row => row.Curve.Points.Single(p => p.Step == row.Curve.Step).Divergences)} | "
+                + $"{group.Sum(row => row.Curve.AtTarget.Divergences)} |");
+        }
+
+        Start("Low-rank corrections", "Model", ">Parameters", ">Warm-up", ">Draws", ">Seed", "Rank in each chain while it kept draws");
+        foreach (var fit in all.Where(fit => fit.Chains[0].Rank is not null))
+        {
+            Console.WriteLine($"| `{fit.Model}` | {fit.Coordinates:N0} | {fit.Warmup:N0} | {fit.Draws:N0} | {fit.Seed} | "
+                + $"{string.Join(", ", fit.Chains.Select(chain => chain.Rank))} |");
         }
 
         Start("Longer final windows",
@@ -152,9 +161,11 @@ internal static class Report
                 continue;
             }
 
-            var (name, main) = own[0].Main.MaxBy(pair => pair.Value.Deviation / row.Given[pair.Key]);
-            Console.WriteLine($"| `{row.Model}` | {row.Coordinates:N0} | {row.Form} | `{name}` | {main.Deviation:G2} | {row.Given[name]:G2} | "
-                + $"{main.Deviation / row.Given[name]:F1} | {own.Average(fit => (double)fit.Steps / fit.Draws / fit.Chains.Length):F0} |");
+            // The curvature belongs to the coordinates that the form samples, so the spread must too.
+            var (name, spread) = own[0].Main.Select(pair => (pair.Key, Spread: own[0].Sampled?.GetValueOrDefault(pair.Key, pair.Value.Deviation) ?? pair.Value.Deviation))
+                .MaxBy(pair => pair.Spread / row.Given[pair.Key]);
+            Console.WriteLine($"| `{row.Model}` | {row.Coordinates:N0} | {row.Form} | `{name}` | {spread:G2} | {row.Given[name]:G2} | "
+                + $"{spread / row.Given[name]:F1} | {own.Average(fit => (double)fit.Steps / fit.Draws / fit.Chains.Length):F0} |");
         }
     }
 

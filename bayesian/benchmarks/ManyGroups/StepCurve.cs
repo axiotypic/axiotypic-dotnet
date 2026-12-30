@@ -15,7 +15,7 @@ internal sealed record CurveRow(string Kind, string Model, string Form, int Coor
 
 internal static class StepCurve
 {
-    private const int Transitions = 100;
+    internal const int Transitions = 100;
     private const double Ratio = 1.2;
     private static readonly int[] s_windows = [50, 100, 200, 400];
 

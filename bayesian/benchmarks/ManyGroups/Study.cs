@@ -39,6 +39,13 @@ switch (args)
         ProfileAll(output);
         return 0;
     case ["fit", var output, var name, var size, var form, var mode, var seeds, var warmup, var draws, .. var rest] when rest is [] or ["again"]:
+        // A shorter warm-up has a shorter final window, and the trial steps start from 100 draws of their own.
+        if (Whole(warmup) < 150 || Whole(draws) < 100)
+        {
+            Console.Error.WriteLine("A fit needs at least 150 warm-up iterations and 100 draws.");
+            return 2;
+        }
+
         // A discarded short run lets the JIT compile the sampler before the first clock starts.
         _ = NutsSampler.Sample(Problem.Create(name, 1_000, form).Target, new NutsOptions(0) { Chains = 4, Warmup = 60, Draws = 20 });
         foreach (var seed in Seeds(seeds))
@@ -94,7 +101,7 @@ static IEnumerable<ulong> Seeds(string range)
     }
 }
 
-// Gives the standard deviation of each main parameter if every other parameter were known, from the second derivative at the
+// Gives the standard deviation of each shared coordinate if every other coordinate were known, from the second derivative at the
 // typical position. The report compares it with the posterior standard deviation.
 static void SpreadAll(string output)
 {
@@ -111,7 +118,7 @@ static void SpreadAll(string output)
                     Model = name,
                     Form = form,
                     Coordinates = problem.Target.CoordinateCount,
-                    Given = problem.Main.ToDictionary(main => main, main => Given(problem, problem.Coordinate(main))),
+                    Given = problem.Shared.ToDictionary(entry => entry.Name, entry => Given(problem, entry.Coordinate)),
                 });
             }
         }

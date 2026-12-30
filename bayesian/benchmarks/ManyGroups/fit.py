@@ -83,7 +83,7 @@ def fit(folder, output, name, size, form, mass, warmup, draws, seeds):
             adaptation=mass, progress_bar=False, save_warmup=True, store_unconstrained=True)
         seconds = time.perf_counter() - start
         stats = result.sample_stats
-        stem = f"{name}-{size}-{seed}"
+        stem = f"{name}-{size}-{form.replace(' ', '-')}-{mass}-{warmup}-{draws}-{seed}"
         np.ascontiguousarray(stats["unconstrained_draw"].values, dtype="<f8").tofile(target / f"{stem}.f8")
         chains = [{
             "step": float(stats["step_size"].values[c, -1]),
