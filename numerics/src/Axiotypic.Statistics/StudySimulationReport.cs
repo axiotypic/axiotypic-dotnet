@@ -8,8 +8,15 @@ namespace Axiotypic.Statistics;
 
 /// <summary>The simulated studies of one size.</summary>
 /// <remarks>
+/// <para>
 /// Ask <see cref="GetRate(Func{TResult, bool}, double)"/> how often the studies met a goal. You can ask about any number of
 /// goals without running the studies again.
+/// </para>
+/// <para>
+/// The other methods compare the results with the true effect. They show whether an analysis is right on average
+/// (<see cref="GetBias"/>), whether its intervals hold the true effect as often as they claim (<see cref="GetCoverage"/>), and
+/// how far a significant result can mislead (<see cref="GetWrongSignRate"/> and <see cref="GetExaggeration"/>).
+/// </para>
 /// </remarks>
 /// <typeparam name="TResult">The type that the analysis returns.</typeparam>
 public sealed class StudySimulationReport<TResult>
@@ -85,6 +92,148 @@ public sealed class StudySimulationReport<TResult>
     }
 #pragma warning restore RS0026
 
+    /// <summary>Calculates the bias of an estimate, which is the average of the estimate minus the true effect.</summary>
+    /// <remarks>
+    /// Single estimates are too high or too low by chance. Without bias, these errors average to zero. A bias that is small next
+    /// to its <see cref="SimulatedMean.StandardError"/> could be chance too.
+    /// </remarks>
+    /// <param name="estimate">Gets the estimate of the effect from a result.</param>
+    /// <param name="level">The confidence level of the interval for the bias.</param>
+    /// <returns>The bias, in the units of the estimate. It is NaN if any study has no result.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public SimulatedMean GetBias(Func<TResult, double> estimate, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(estimate);
+        return new(Select((result, truth) => estimate(result) - truth), Scheduled - Completed, level);
+    }
+
+    /// <summary>Calculates how often an interval contains the true effect.</summary>
+    /// <remarks>
+    /// About 95% of 95% confidence intervals should. A lower rate means that the analysis claims to know more than it does.
+    /// </remarks>
+    /// <param name="interval">Gets the interval from a result. It contains its ends. If an end is NaN, it contains nothing.</param>
+    /// <param name="level">The confidence level of the interval for the rate, and not that of the intervals of the studies.</param>
+    /// <returns><inheritdoc cref="GetRate(Func{TResult, bool}, double)" path="/returns"/></returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public SimulatedRate GetCoverage(Func<TResult, (double Lower, double Upper)> interval, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(interval);
+        return GetRate((result, truth) =>
+        {
+            var (lower, upper) = interval(result);
+            return lower <= truth && truth <= upper;
+        }, level);
+    }
+
+    /// <summary>Calculates the average width of an interval.</summary>
+    /// <param name="interval">Gets the interval from a result.</param>
+    /// <param name="level">The confidence level of the interval for the average, and not that of the intervals of the studies.</param>
+    /// <returns>The average width, in the units of the interval. It is NaN if any study has no result.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public SimulatedMean GetMeanWidth(Func<TResult, (double Lower, double Upper)> interval, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(interval);
+        return new(Select((result, _) =>
+        {
+            var (lower, upper) = interval(result);
+            return upper - lower;
+        }), Scheduled - Completed, level);
+    }
+
+    /// <summary>Calculates how often the estimate has the wrong sign in a study that claims an effect.</summary>
+    /// <remarks>
+    /// <para>
+    /// Only studies that claim an effect count, so <see cref="SimulatedRate.Studies"/> is their number and that of the missing
+    /// studies. An estimate of zero or NaN has no sign. A claim with such an estimate counts as wrong.
+    /// </para>
+    /// <para>
+    /// If the true effect of a study is zero, no sign is right. Such a study does not count here, even if it failed. Its claim
+    /// is a false positive, which <see cref="GetRate(Func{TResult, double, bool}, double)"/> can count. Gelman and Carlin (2014)
+    /// call the wrong-sign rate the type S error rate.
+    /// </para>
+    /// </remarks>
+    /// <param name="estimate">Gets the estimate of the effect from a result.</param>
+    /// <param name="claim">Says whether a study claims an effect, for example because its p-value is at most 0.05.</param>
+    /// <param name="level">The confidence level of the interval for the rate.</param>
+    /// <returns>
+    /// The rate. It is NaN if no study claims an effect. It is NaN, with bounds, if any study failed or the run was canceled.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public SimulatedRate GetWrongSignRate(Func<TResult, double> estimate, Func<TResult, bool> claim, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(estimate);
+        ArgumentNullException.ThrowIfNull(claim);
+        var (wrong, claims, missing) = (0, 0, 0);
+        foreach (var outcome in Outcomes)
+        {
+            if (outcome.Truth is 0.0)
+            {
+                continue;
+            }
+
+            if (!outcome.TryGetResult(out var result))
+            {
+                missing++;
+            }
+            else if (claim(result))
+            {
+                claims++;
+                var value = estimate(result);
+                wrong += (outcome.Truth > 0.0 ? value > 0.0 : value < 0.0) ? 0 : 1;
+            }
+        }
+
+        return new(wrong, missing, claims + missing, level);
+    }
+
+    /// <summary>
+    /// Calculates how much the estimate exaggerates the effect, on average, in a study that claims one.
+    /// </summary>
+    /// <remarks>
+    /// This is the average size of the estimate, whatever its sign, as a multiple of the true effect. In a small study, only
+    /// estimates far from zero are significant, so the studies that claim an effect are mostly those that overestimate it. Gelman
+    /// and Carlin (2014) call this the exaggeration ratio, or type M error.
+    /// </remarks>
+    /// <param name="estimate"><inheritdoc cref="GetWrongSignRate" path="/param[@name='estimate']"/></param>
+    /// <param name="claim"><inheritdoc cref="GetWrongSignRate" path="/param[@name='claim']"/></param>
+    /// <param name="level">The confidence level of the interval for the average.</param>
+    /// <returns>
+    /// The average ratio, where 1 means no exaggeration. It is NaN if the true effect is zero, if no study claims an effect, or if
+    /// any study has no result.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The studies have different true effects. The ratio would then depend mostly on the studies with an effect near zero.
+    /// </exception>
+    public SimulatedMean GetExaggeration(Func<TResult, double> estimate, Func<TResult, bool> claim, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(estimate);
+        ArgumentNullException.ThrowIfNull(claim);
+        double? effect = null;
+        var ratios = new List<double>();
+        foreach (var outcome in Outcomes)
+        {
+            if (outcome.Truth is not { } truth)
+            {
+                continue;
+            }
+
+            effect ??= truth;
+            if (!truth.Equals(effect.Value))
+            {
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"The exaggeration needs one true effect, but these studies have different ones, such as {effect} and {truth}."));
+            }
+
+            if (truth != 0.0 && outcome.TryGetResult(out var result) && claim(result))
+            {
+                ratios.Add(Math.Abs(estimate(result) / truth));
+            }
+        }
+
+        return new(CollectionsMarshal.AsSpan(ratios), Scheduled - Completed, level);
+    }
+
     /// <summary>Gives the size, the counts and the first failure, if there is one.</summary>
     public override string ToString()
     {
@@ -95,6 +244,10 @@ public sealed class StudySimulationReport<TResult>
                 $"{text}. Study {first.Study.Index} failed first: {first.Failure!.GetType().Name}: {first.Failure.Message}")
             : text;
     }
+
+    private double[] Select(Func<TResult, double, double> value) =>
+        [.. Outcomes.Where(outcome => outcome.Status == StudyStatus.Completed)
+            .Select(outcome => value(outcome.Result, outcome.Truth.GetValueOrDefault()))];
 
     private SimulatedRate Count(Func<StudyOutcome<TResult>, bool> goal, double level) =>
         new(Outcomes.Count(outcome => outcome.Status == StudyStatus.Completed && goal(outcome)), Scheduled - Completed,

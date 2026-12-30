@@ -53,3 +53,26 @@ let ``a goal can read the truth, and a failed study leaves bounds`` () =
     Assert.Equal(0.39, rate.LowestRate, 1e-12)
     Assert.Equal(0.40, rate.HighestRate, 1e-12)
     Assert.Contains("The fit did not converge.", report.ToString())
+
+[<Fact>]
+let ``a report compares the results with the truth`` () =
+    // The estimates are 1, 2, 3, -4 and 5, and the true effect is 2. Estimates of at least 3 in size are claims.
+    let estimates = [| 1.; 2.; 3.; -4.; 5. |]
+
+    let report =
+        StudySimulation.Run(
+            [| 1 |],
+            estimates.Length,
+            0UL,
+            (fun _ _ -> SimulatedStudy(estimates, 2.)),
+            fun data study _ -> data[study.Index]
+        )
+        |> Seq.exactlyOne
+
+    let isClaim estimate = abs estimate >= 3.
+    Assert.Equal(-0.6, report.GetBias(id).Value, 1e-12)
+    Assert.Equal(0.4, report.GetCoverage(fun estimate -> struct (estimate - 0.5, estimate + 1.)).Rate, 1e-12)
+    Assert.Equal(1.5, report.GetMeanWidth(fun estimate -> struct (estimate - 0.5, estimate + 1.)).Value, 1e-12)
+    let wrong = report.GetWrongSignRate(id, isClaim)
+    Assert.Equal((1, 3), (wrong.Met, wrong.Studies))
+    Assert.Equal(2., report.GetExaggeration(id, isClaim).Value, 1e-12)
