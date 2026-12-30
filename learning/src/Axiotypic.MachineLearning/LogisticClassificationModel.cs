@@ -49,7 +49,8 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     public double Intercept { get; }
 
     /// <summary>Slopes in input column order, on the transformed scale when fitted after a transform.</summary>
-    /// <remarks>A slope is the change in the log odds of the positive label when its feature increases by one.</remarks>
+    /// <remarks>Holding other features fixed, increasing a feature by one adds its slope to the log odds. For example,
+    /// a slope of ln(2) doubles the odds. Odds of 1 to 1 become 2 to 1, so probability rises from 1/2 to 2/3.</remarks>
     public ReadOnlySpan<double> Slopes => _slopes;
 
     /// <summary>Multiplier used for half the sum of squared slopes.</summary>

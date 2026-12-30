@@ -34,6 +34,11 @@ public abstract class BinaryClassifier<TModel> : IWeightedBinaryClassifier<TMode
     }
 
     /// <summary>Fits from a borrowed, possibly strided matrix and a span of labels.</summary>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One original label per row. Both labels must occur.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted classifier that uses the original label rule.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, a feature is not valid, a target is not one of
     /// the two labels, or all the targets have the same label.</exception>
     public TModel FitSpan(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
@@ -60,6 +65,13 @@ public abstract class BinaryClassifier<TModel> : IWeightedBinaryClassifier<TMode
 
     /// <summary>Fits from a borrowed, possibly strided matrix and spans of labels and weights.</summary>
     /// <remarks>Every row must be valid. Only rows with positive weight count toward the two required labels.</remarks>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One original label per row. Both labels must occur among rows with positive
+    /// weight.</param>
+    /// <param name="weights">One finite, nonnegative weight per row, with at least one positive weight.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted classifier that uses the original label rule.</returns>
     /// <exception cref="ArgumentException">The shape, a feature, a label or a weight is invalid, or a label has no
     /// weight.</exception>
     /// <exception cref="NotSupportedException"><see cref="AcceptsWeights"/> is false.</exception>
@@ -99,6 +111,13 @@ public abstract class BinaryClassifier<TModel> : IWeightedBinaryClassifier<TMode
     }
 
     /// <summary>Copies numeric inputs to double precision with checked conversion. Values can round.</summary>
+    /// <typeparam name="TFeature">Numeric type of the feature values.</typeparam>
+    /// <typeparam name="TTarget">Numeric type of the observed outcomes.</typeparam>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One original label per row. Both labels must occur.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted classifier that uses the original label rule.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, a feature or target cannot be converted
     /// to a finite double, a missing feature is not supported, a target is outside the two labels, or only one
     /// label occurs.</exception>
@@ -126,6 +145,12 @@ public abstract class BinaryClassifier<TModel> : IWeightedBinaryClassifier<TMode
     /// <summary>Fits checked features and labels encoded as 1 and 0, both present, with strictly positive weights.
     /// If all remaining weights are 1, <see cref="FitCore"/> is called instead. Copy any state needed after this call
     /// returns.</summary>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One encoded label per row, 1 for positive and 0 for negative.</param>
+    /// <param name="weights">One strictly positive training weight per remaining row.</param>
+    /// <param name="options">Settings resolved for this fit.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted classifier that uses the original label rule.</returns>
     protected virtual TModel FitWeightedCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
         ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
         => throw RowWeights.ClassifierNotSupported(this);

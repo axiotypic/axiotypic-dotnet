@@ -12,10 +12,21 @@ public static partial class Validation
 #pragma warning disable RS0026 // The plan and feature types distinguish the overloads, as for SelectBest.
     /// <summary>Chooses a cutoff from held-out probabilities, then refits on all rows.</summary>
     /// <remarks>The search supplies the tie rule.
+    /// An individual fold can have an undefined score if the pooled score is defined.
     /// Use <c>EvaluateThreshold</c> to test the choice on separate rows.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The refitted classifier and selected rule. Call <c>PredictLabels</c> on the selection to apply that
+    /// rule.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
-    /// the plan, and the fold if one failed.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a plan has no cutoff with a defined
+    /// pooled score.</exception>
     public static ThresholdSelection<TModel> SelectThreshold<TModel>(IBinaryClassifier<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -25,10 +36,22 @@ public static partial class Validation
 
     /// <summary>Chooses a classifier and a cutoff from held-out probabilities, then refits on all rows.</summary>
     /// <remarks>The first plan with the best pooled score wins. The search supplies the tie rule.
+    /// An individual fold can have an undefined score if the pooled score is defined.
     /// Use <c>EvaluateThreshold</c> to test the choice on separate rows.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The refitted classifier and selected rule. Call <c>PredictLabels</c> on the selection to apply that
+    /// rule.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
-    /// the plan, and the fold if one failed.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a plan has no cutoff with a defined
+    /// pooled score.</exception>
     public static ThresholdSelection<TModel> SelectThreshold<TModel>(IReadOnlyList<IBinaryClassifier<TModel>> plans,
         Tensor<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -40,9 +63,20 @@ public static partial class Validation
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to
     /// those rows. Each outer score uses the decisions made by that fold's rule. The pooled score uses all such
     /// decisions together. Run <c>SelectThreshold</c> separately for a final model.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
-    /// failed search names the outer fold.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or an inner search found
+    /// no defined pooled score for a plan. A failed search names the outer fold.</exception>
     public static NestedValidationResult EvaluateThreshold<TModel>(IBinaryClassifier<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit outerSplit,
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,
@@ -55,9 +89,21 @@ public static partial class Validation
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to
     /// those rows. Each outer score uses the decisions made by that fold's rule. The pooled score uses all such
     /// decisions together. Run <c>SelectThreshold</c> separately for a final model.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
-    /// failed search names the outer fold.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or an inner search found
+    /// no defined pooled score for a plan. A failed search names the outer fold.</exception>
     public static NestedValidationResult EvaluateThreshold<TModel>(IReadOnlyList<IBinaryClassifier<TModel>> plans,
         Tensor<double> features, double[] targets, ValidationSplit outerSplit,
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,
@@ -68,10 +114,21 @@ public static partial class Validation
 
     /// <summary>Chooses a cutoff from held-out probabilities, then refits on all rows.</summary>
     /// <remarks>The search supplies the tie rule.
+    /// An individual fold can have an undefined score if the pooled score is defined.
     /// Use <c>EvaluateThreshold</c> to test the choice on separate rows.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The refitted classifier and selected rule. Call <c>PredictLabels</c> on the selection to apply that
+    /// rule.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
-    /// the plan, and the fold if one failed.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a plan has no cutoff with a defined
+    /// pooled score.</exception>
     public static ThresholdSelection<TModel> SelectThreshold<TModel>(ISparseBinaryClassifier<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -81,10 +138,22 @@ public static partial class Validation
 
     /// <summary>Chooses a classifier and a cutoff from held-out probabilities, then refits on all rows.</summary>
     /// <remarks>The first plan with the best pooled score wins. The search supplies the tie rule.
+    /// An individual fold can have an undefined score if the pooled score is defined.
     /// Use <c>EvaluateThreshold</c> to test the choice on separate rows.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The refitted classifier and selected rule. Call <c>PredictLabels</c> on the selection to apply that
+    /// rule.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
-    /// the plan, and the fold if one failed.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a plan has no cutoff with a defined
+    /// pooled score.</exception>
     public static ThresholdSelection<TModel> SelectThreshold<TModel>(IReadOnlyList<ISparseBinaryClassifier<TModel>> plans,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -96,9 +165,20 @@ public static partial class Validation
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to
     /// those rows. Each outer score uses the decisions made by that fold's rule. The pooled score uses all such
     /// decisions together. Run <c>SelectThreshold</c> separately for a final model.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
-    /// failed search names the outer fold.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or an inner search found
+    /// no defined pooled score for a plan. A failed search names the outer fold.</exception>
     public static NestedValidationResult EvaluateThreshold<TModel>(ISparseBinaryClassifier<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit outerSplit,
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,
@@ -111,9 +191,21 @@ public static partial class Validation
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to
     /// those rows. Each outer score uses the decisions made by that fold's rule. The pooled score uses all such
     /// decisions together. Run <c>SelectThreshold</c> separately for a final model.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="search">Decision score and optional weights. The score must use the classifier's labels.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
-    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
-    /// failed search names the outer fold.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or an inner search found
+    /// no defined pooled score for a plan. A failed search names the outer fold.</exception>
     public static NestedValidationResult EvaluateThreshold<TModel>(IReadOnlyList<ISparseBinaryClassifier<TModel>> plans,
         SparseMatrix<double> features, double[] targets, ValidationSplit outerSplit,
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,

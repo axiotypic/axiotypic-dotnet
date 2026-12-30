@@ -24,6 +24,8 @@ public sealed class OrdinaryLeastSquaresRegressionModel : RegressionModel
     public double Intercept => _predictor.Intercept;
 
     /// <summary>Slopes in input column order, on the transformed scale when fitted after a transform.</summary>
+    /// <remarks>Holding other features fixed, increasing a feature by one adds its slope to the prediction. After
+    /// scaling, one unit here corresponds to one training scale in the original column.</remarks>
     public ReadOnlySpan<double> Slopes => _predictor.Slopes;
 
     internal bool HasNonzeroSlope(int column) => _predictor.ExactSlope(column).Sign != 0;

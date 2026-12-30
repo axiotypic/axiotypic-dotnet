@@ -35,6 +35,8 @@ public sealed class RidgeRegressionModel : RegressionModel
     public double Intercept { get; }
 
     /// <summary>Slopes in input column order, on the transformed scale when fitted after a transform.</summary>
+    /// <remarks>Holding other features fixed, increasing a feature by one adds its slope to the prediction. After
+    /// scaling, one unit here corresponds to one training scale in the original column.</remarks>
     public ReadOnlySpan<double> Slopes =>
         _coefficients is not null ? _coefficients.Slopes : _expandedSlopes;
 

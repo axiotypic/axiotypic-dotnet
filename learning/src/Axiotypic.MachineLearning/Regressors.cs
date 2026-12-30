@@ -3,13 +3,33 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Configures regression estimators.</summary>
+/// <summary>Creates plans for predicting a number from one row of features.</summary>
+/// <remarks>Call <c>Fit</c> on a plan to learn a model from training rows, then <c>Predict</c> on the model to score
+/// new rows. A linear model starts with an intercept and adds each feature times its slope. The residual is the
+/// observed target minus this prediction.</remarks>
+/// <example>
+/// Fit the line y = 1 + 2x. Each shape gives the number of rows first and the number of features second. The model
+/// supplies the intercept.
+/// <code>
+/// using Axiotypic.MachineLearning;
+/// using System.Numerics.Tensors;
+///
+/// var x = Tensor.Create(new double[] { 0, 1, 2 }, [3, 1]);
+/// var line = Regressors.OrdinaryLeastSquares().Fit(x, [1, 3, 5]);
+/// var next = Tensor.Create(new double[] { 3 }, [1, 1]);
+/// double prediction = line.Predict(next)[0]; // About 7
+/// </code>
+/// </example>
 public static class Regressors
 {
     /// <summary>Fits an intercept and slopes by minimizing the sum of squared residuals plus a penalty.</summary>
     /// <param name="penalty">Positive finite multiplier for the sum of squared penalized coefficients.</param>
     /// <param name="penalizeIntercept">Whether to penalize the intercept as well as the slopes.</param>
-    /// <remarks>For a fit without a penalty, use <see cref="OrdinaryLeastSquares"/>.</remarks>
+    /// <remarks>
+    /// A larger penalty makes large slopes more expensive relative to prediction error. A change of units changes the
+    /// slope and therefore its penalty. Use <see cref="Transforms.Standardize"/> in a pipeline to compare features on a
+    /// common scale. For a fit without a penalty, use <see cref="OrdinaryLeastSquares"/>.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The penalty is nonpositive or nonfinite.</exception>
     public static RidgeRegressor Ridge(double penalty, bool penalizeIntercept = false)
         => new(penalty, penalizeIntercept);
@@ -24,7 +44,9 @@ public static class Regressors
     public static SparseRidgeRegressor SparseRidge(double penalty, double tolerance = 1e-8, int maxIterations = 10_000)
         => new(penalty, tolerance, maxIterations);
 
-    /// <summary>Fits an intercept and slopes by minimizing the sum of squared residuals.</summary>
+    /// <summary>Creates an ordinary least squares plan that minimizes the sum of squared residuals.</summary>
+    /// <remarks>The columns, including the intercept, must be linearly independent. For example, a constant feature
+    /// duplicates the effect of the intercept. Drop redundant columns or consider <see cref="Ridge"/>.</remarks>
     public static OrdinaryLeastSquaresRegressor OrdinaryLeastSquares() => new();
 
     /// <summary>Predicts the arithmetic mean of the training targets for every observation.</summary>

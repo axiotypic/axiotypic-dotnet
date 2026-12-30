@@ -1,15 +1,22 @@
 # Axiotypic.MachineLearning
 
-Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
-from any model. The package uses `System.Numerics.Tensors`, Axiotypic Numerics, DataFrames and Statistics, and
-`Meziantou.Framework.Unicode` for the rules of characters. Each feature matrix has shape `[observations, features]` and
-each observation has one target. The built-in regressors require finite values. Leave the intercept to the regressor.
-Most models take dense tensors. [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for
-features such as the words in a document. [A word counter](#turn-documents-into-word-counts) makes that matrix from
-text. For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels). They take dense or sparse
-features.
+Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). You can also
+[score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
+programs and with Native AOT.
 
-It works in trimmed programs and with Native AOT.
+Each row describes one observation. The **features** are what you know when making a prediction, such as hours of
+practice. The **target** is what you want to predict, such as a test mark. A feature matrix has shape
+`[observations, features]`. Supply one target per row. The built-in models require finite values and handle the
+intercept themselves.
+
+| If you want to | Start with |
+| --- | --- |
+| Predict a number from a table | [Fit a regression model](#fit-and-predict-in-c) |
+| Work with mostly zero entries | [Fit a sparse model](#fit-features-that-are-mostly-zero) |
+| Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
+| Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
+| Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
+| Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -17,6 +24,13 @@ It works in trimmed programs and with Native AOT.
 shows how.
 
 ## Fit and predict in C#
+
+A **plan** says which steps to fit. Calling `Fit` learns their settings from the training rows and returns a **model**.
+Call `Predict` on that model with new rows in the same units and column order. In this example, the plan first puts the
+feature on a standard scale, then fits a straight line with ridge regression.
+
+The C# and F# examples show the same steps. Later examples reuse the imports and data from earlier ones, including the
+F# helper `column` below. Run each new example in a separate scope when it reuses a name.
 
 Run [RidgeRegression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/RidgeRegression)
 to compare ridge with ordinary least squares.
@@ -54,13 +68,23 @@ let model = plan.Fit(x, y)
 let prediction = model.Predict(column [| 2. |])[0] // 4.5
 ```
 
-The pipeline learns a mean and a population standard deviation (divisor n) for each column. A constant column gets
-scale one and its exact value as the center, so every training value becomes zero. `model.Standardizer.Means` and
-`model.Standardizer.Scales` report the rounded values. The transform keeps the digits that this rounding drops, so it
-can still separate values that lie very close together. A varying column whose scale rounds to zero raises
-`OverflowException`. The means do not drift as the number of rows grows, and neither does the mean regressor. The
-intercept and slopes in `model.Model` apply to the standardized features. Use `Transforms.Standardize().Fit(x)` for a
-standalone transform.
+**Why 4.5?** The feature values −1, 0 and 1 have mean 0. The targets 1, 4 and 4 have mean 3. The least squares line
+fitted to these data has slope 1.5. The standardized feature has a sum of squares of 3. With one feature, ridge multiplies
+the least squares slope by that sum divided by the sum plus the penalty. Here the factor is 3 / (3 + 3) = 1/2. Back in
+the original units the slope is 0.75, so the prediction at 2 is 3 + 0.75 × 2 = 4.5.
+
+**What the pipeline learns.** For each column the pipeline subtracts the training mean and divides by the population
+standard deviation. Compute that scale by averaging the squared distances from the mean and taking the square root. A
+constant column gets scale one and its exact value as the center, so every training value becomes zero.
+`model.Standardizer.Means` and `model.Standardizer.Scales` report the rounded values. The transform keeps the digits
+that this rounding drops, so it can still separate values that lie very close together. A varying column whose scale
+rounds to zero raises `OverflowException`. The intercept and slopes in `model.Model` apply to the standardized
+features. Use `Transforms.Standardize().Fit(x)` for a standalone transform.
+
+**How to choose a plan.** A linear prediction adds an intercept to the sum of each feature times its slope. The
+residual is the observed target minus that prediction. Least squares makes large errors particularly costly by
+squaring the residuals. Ridge also charges for large slopes, so it can trade a closer training fit for better
+predictions on new rows. Choose the penalty using [held-out predictions](#compare-plans-and-keep-the-best).
 
 | Estimator | Fit |
 | --- | --- |
@@ -89,9 +113,11 @@ A fit can need the same work if there are more columns than rows and the penalty
 200 columns, a fit took 0.2 seconds with a penalty of 10⁻¹⁰ and 17 seconds with 10⁻¹³. Pass a cancellation token if you
 try such penalties.
 
-The linear solvers reject numerical rank deficiency. Check memory for wide problems. Use `Predict` or `PredictInto`
-to score new rows. Recomputing a prediction from the displayed intercept and slopes can lose precision
-or overflow at extreme scales.
+Ordinary least squares needs linearly independent columns, including the intercept. If you supply the same feature
+twice, only the sum of its two slopes is determined. Ridge can handle such a pair because the penalty favors splitting
+the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
+rank deficient. Use `Predict` or `PredictInto` to score new rows. Recomputing a prediction from the displayed intercept
+and slopes can lose precision or overflow at extreme scales.
 
 ## Fit features that are mostly zero
 
@@ -188,10 +214,10 @@ values of 1.7 and the next larger double. After scaling, all five are equal, so 
 differ by little more than the gap between neighboring doubles, use `Transforms.Standardize()` with `Regressors.Ridge`
 on a dense tensor.
 
-**Scaling does not always help.** It makes rare words large. A word that appears once in one of 10,000 documents gets
-the value 100 there, so the penalty hardly limits its slope. Try the plan with and without scaling, and give each its
-own penalties, because the same number means something else after scaling. In a test on made-up counts of 100,000 words
-in 10,000 documents, the smallest error was 5.6 without scaling and 6.5 with it.
+**Scaling does not always help.** It makes rare words large. A word appearing just once in 10,000 documents gets a
+value close to 100 there, so the penalty hardly limits its slope. Try the plan with and without scaling, and give each
+its own penalties, because the same number means something else after scaling. In a test on made-up counts of 100,000
+words in 10,000 documents, the smallest error was 5.6 without scaling and 6.5 with it.
 
 **New rows.** `scaledModel.Predict` applies the training scales. A column with the same value in every training row,
 including an empty one, has scale one. `Transforms.ScaleSparse().Fit(counts)` gives the scales on their own, and its
@@ -352,9 +378,12 @@ let labels = baseline.PredictLabels ages // 0 for each child
 
 | Method | Result for each row |
 | --- | --- |
-| `PredictLogOdds` | The raw score of the model. It is the natural logarithm of p / (1 − p), where p is the probability below. Here that is ln(1/3). Zero means that both labels are equally likely. |
+| `PredictLogOdds` | The natural logarithm of the odds p / (1 − p) for positive probability p. Here p = 1/4, so the log odds are ln(1/3). Zero means both labels are equally likely. |
 | `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
 | `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
+
+A very large or small log odds value can give a probability that rounds to 1 or 0. Use `PredictLogOdds` directly
+to distinguish those scores.
 
 Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. Both classifiers also fit a
 `SparseMatrix<double>`, and their models predict from either kind of features. Training needs rows with both labels, so
@@ -451,13 +480,14 @@ let slope = fitted.Model.Slopes[0] // 1.131
 let held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore // 0.421
 ```
 
-**Read a slope.** A slope is the change in the log odds when its feature goes up by one. After standardization, one is
-one standard deviation, which is 2.29 years here. That multiplies the odds of passing by exp(1.131), or about 3.1.
+**Read a slope.** Holding the other features fixed, increasing a feature by one adds its slope to the log odds. After
+standardization, one unit is one training standard deviation, about 2.29 years here. That multiplies the odds of passing
+by exp(1.131), about 3.1. Starting from even odds (probability 0.5), the new odds would be about 3.1 to 1, giving a
+probability of 3.1 / (3.1 + 1), about 0.76.
 
 **What the fit minimizes.** It is the summed log loss plus `penalty / 2` times the sum of the squared slopes. The log
 loss of a row is −ln(p), where p is the probability that the model gives to the label of that row. The intercept has no
-penalty. In scikit-learn 1.10 this penalty is called `alpha`. Its older parameter `C` is 1 divided by it. To
-choose the penalty, [compare several](#compare-plans-and-keep-the-best).
+penalty. To choose the penalty, [compare several](#compare-plans-and-keep-the-best).
 
 **Separate labels.** Suppose that everyone above some age passed and nobody below it did. Without a penalty, a steeper
 slope would then always fit better, and no fit would be the best. With a penalty the slopes stay finite.
@@ -535,6 +565,11 @@ would need 8 GB.
 
 ## Validate a plan
 
+A training error tells you how well the model fits rows it has seen. To estimate error on new rows, set aside a
+**test fold**, fit on the remaining rows and predict the rows in that fold. In K-fold cross-validation each fold takes
+a turn as the test fold. Here the three observations from the first regression example give three fits, each trained
+on two observations.
+
 ```csharp
 var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
 var report = Validation.CrossValidate(plan, x, y, Splits.KFold(3),
@@ -566,8 +601,20 @@ A failed fold aborts the run with its own exception, or that of the first such f
 precedence over a cancellation: if the run is canceled as well, the exception comes from the first fold, in fold order,
 that failed before the run stopped.
 
-Other metrics include `MeanAbsoluteError`, `MedianAbsoluteError` and `RSquared`. A few very large errors do not change
-the median, whatever their size. R² is undefined (`NaN`) for constant targets.
+**Why the two summaries differ.** Here each test fold has just one row. The absolute errors are 3, 1.5 and 0.3.
+Each fold's root mean squared error (RMSE) is its one absolute error, so the mean is (3 + 1.5 + 0.3) / 3 = 1.6.
+Pooling the predictions gives √((3² + 1.5² + 0.3²) / 3), about 1.944. Squaring before averaging gives the largest
+error more influence.
+
+| Measure | How to read it |
+| --- | --- |
+| `MeanAbsoluteError` | Average distance from the target, in the target's units. Here it is 1.6. |
+| `MedianAbsoluteError` | Middle distance after sorting, or the average of the middle two. Here it is 1.5. |
+| `RootMeanSquaredError` | Also in the target's units. A large miss costs more than in the mean absolute error. |
+| `RSquared` | Compare squared errors with always predicting the mean of the targets being scored. A perfect prediction scores 1, the mean scores 0 and a worse prediction scores below 0. |
+
+R² is undefined (`NaN`) for constant targets, including each one-row fold here. The pooled R² can still be defined
+because the targets vary across the three rows.
 
 ### Print validation scores
 
@@ -771,9 +818,9 @@ the negative label, whatever the two labels are. Without a metric, the score is 
 A constant probability of 0.5 scores 0.5, and a perfect classifier scores 0. The square of this score is known as the
 Brier score.
 
-**Every fold needs both labels.** If the training rows of a fold have one label only, the call throws `ArgumentException`
-before it fits anything, and the message gives the number of the fold. This can happen if one label is rare. Use
-`Splits.StratifiedKFold(folds, outcomes)` to spread the rows of each label over the folds.
+**Every training set needs both labels.** If the training rows of a fold have one label only, the call throws
+`ArgumentException` before it fits anything, and the message gives the number of the fold. This can happen if one
+label is rare. Use `Splits.StratifiedKFold(folds, outcomes)` to spread the rows of each label over the folds.
 
 **Name the cancellation token** if you pass it without options: `cancellationToken: token` in C# and
 `cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
@@ -828,10 +875,10 @@ let bestError = selection.Scores[selection.BestIndex].PooledScore // 2.532
 let fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict unseen) // 3.425
 ```
 
-**The best score is a little too good.** The plan was chosen because it did well on these rows, and part of that is
-luck. For a fair estimate, keep some rows out of the call and score `selection.Model` on them, as above. Use them once.
-If you go back and change the plans to improve that score, it is no longer fair. With as few rows as here, either error
-can be the larger one by chance. If several rows belong to one person, keep all of them on the same side.
+**Selection can make a score look too good.** The winner may have been lucky on these particular folds. For a fair
+estimate, keep some rows out of the call and score `selection.Model` on them, as above. Use them once. If you go back
+and change the plans to improve that score, it is no longer fair. With as few rows as here, either error can be the
+larger one by chance. If several rows belong to one person, keep all of them on the same side.
 `SparseMatrix<double>.SelectRows` picks the rows of a sparse matrix.
 
 **Say which score is best.** An error is best when it is smallest, and R² when it is largest. With a `RegressionMetric`,
@@ -1018,6 +1065,8 @@ double p = test.PValue; // (46 + 1) / (999 + 1) = 0.047
 ```
 
 ```fsharp
+open System.Threading
+
 let child = [| 0; 1; 2; 3; 4; 5; 6; 7; 0; 1; 2; 3; 4; 5; 6; 7 |]
 let diagnosis = [| 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0. |]
 let visits = column [| 7.; 2.; 5.; 4.; 8.; 1.; 6.; 3.; 6.; 3.; 4.; 5.; 9.; 2.; 7.; 1. |]
@@ -1064,7 +1113,9 @@ same token. Check it during long calculations and pass it to calls such as `Sele
 to finish, then throws `OperationCanceledException` with your token. It neither returns a partial result nor records
 cancellation as a failed search.
 
-**The p-value is not an error rate.** It says how surprising the score would be if the features did not matter. With many
+**Interpret the p-value.** Under the assumed exchange of outcomes, how often would the whole search score at least
+as well as it did on the observed data? Here 46 of the 999 draws did so. The estimate with the observed result included
+is 47 / 1,000 = 0.047. This measures how unusual the result is under that assumption. With many
 rows, a model that predicts badly can have a tiny p-value. With few rows, a useful one can have a large p-value. To
 estimate the error on new children, [test the selection procedure](#test-the-selection-procedure).
 
@@ -1134,7 +1185,7 @@ uses the summary specified by `m.Score.Compared`. The two ranking measures use t
 
 **Check undefined scores.** A fold with just one class has no positive and negative pair to compare. Its ROC area is
 `NaN`, and `m.FoldScores[i].UndefinedReason` explains why. The mean stays undefined, even when the pooled area exists.
-A search stops if any primary test score is undefined. An undefined secondary or training score leaves the choice
+`SelectBest` stops if a primary test score is undefined. An undefined secondary or training score leaves the choice
 alone. A fit or metric that throws stops the whole run. If a metric throws on the training or test rows of an outer
 fold, the error names that fold and the chosen plan.
 
@@ -1256,9 +1307,15 @@ rows that are positive. **Recall** is the share of all positive rows that are se
 
 The first four need only an order, so any finite scores will do. The last two need probabilities.
 
+**Check the arithmetic.** In descending score order the labels are 1, 0, 1, 0. Of four positive-negative pairs,
+the positive row scores higher in three, so the area under the receiver operating characteristic (ROC) curve is 3/4.
+A tied pair would count as half. The positive rows are in positions 1 and 3. Precision at those cutoffs is 1/1 and
+2/3, so average precision is (1 + 2/3) / 2 = 5/6. With tied scores, include every row at the cutoff together.
+
 **Rare outcomes.** The area under the ROC curve can look good when the first rows are mostly wrong. Suppose 10 of 10,000
-rows are positive, and 100 negative rows score higher than all of them. The area is 0.99, but the average precision is
-0.05. For random scores, the area is about 0.5 and the average precision is about the share of positive rows.
+rows are positive. If those 10 occupy positions 101 through 110 with no ties, the area is about 0.99, but average
+precision is only about 0.05. As a baseline, assign the same score to every row. The area is then 0.5 and average
+precision is the positive fraction, 10 / 10,000 = 0.001.
 
 **Equal scores.** Rows with the same score share one threshold, so their order in the input changes nothing. The end of
 the first `K` rows can fall among rows with the same score. Each place that they fill then counts as the positive share
@@ -1365,7 +1422,10 @@ either method. Each weight must be finite and at least zero, and at least one mu
 include every row. The calculations use the weight in each cell, such as `FalsePositiveWeight`, and N becomes
 `TotalWeight`. A row with weight zero contributes nothing to rates or costs.
 
-To let the data choose the threshold and then test that choice, see [Choose and test a decision threshold][threshold].
+To learn the cutoff from data, use `Validation.SelectThreshold`. It compares rules on pooled held-out probabilities.
+For example, a fold with no predicted positives has undefined precision, but precision across all folds can still be
+defined. Call `PredictLabels` on the returned selection to use the chosen rule. Its `ProbabilityModel` still uses the
+original rule. To estimate performance on separate rows, see [Choose and test a decision threshold][threshold].
 
 **Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
 Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
@@ -1397,8 +1457,12 @@ plan compares pooled predictions. Lower costs and higher rates win.
 
 ## Weight the rows
 
-Give each row a weight to make it count for more or less than one. A row with weight 3 has the same effect as three
-copies of that row, and a row with weight 0 has no effect. A weight does not have to be a whole number.
+Weights set how much each row contributes. In a weighted mean, a weight of 3 counts like three copies of a value.
+Weights can be fractional or zero. K-fold validation still assigns each row to one test fold. Decision tables count
+even zero-weight rows, and rankings omit them.
+
+The examples reuse `plan`, `x` and `y` from the first regression example and `labels` and `probabilities` from
+[scoring yes-or-no predictions](#score-yes-or-no-predictions).
 
 ```csharp
 double[] weights = [1, 2, 1];
@@ -1440,8 +1504,8 @@ let ages = column [| 5.; 6.; 7.; 8. |]
 let classifier = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1.))
 let fitted = classifier.FitWeighted(ages, labels, labelWeights)
 let split = Splits.StratifiedKFold(2, labels)
-let brier = WeightedRegressionMetric(fun y p w -> Metrics.BrierScore(y, p, w))
-let report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, brier)
+let weightedBrier = WeightedRegressionMetric(fun y p w -> Metrics.BrierScore(y, p, w))
+let report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, weightedBrier)
 ```
 
 Each weight must be finite and 0 or more, and at least one must be above 0. A bad weight raises `ArgumentException`,

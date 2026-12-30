@@ -11,12 +11,27 @@ public static partial class Validation
 {
     // Match the overloads and priorities of CrossValidate so callers can change just the method name.
     /// <summary>Keeps each model and scores its fold with root mean squared error.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split)
         where TModel : IRegressionModel
         => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, null, default);
 
     /// <summary>Keeps each model and scores its fold with root mean squared error and options.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(1)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, FitOptions? options)
@@ -24,6 +39,14 @@ public static partial class Validation
         => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, options, default);
 
     /// <summary>Keeps each model and scores its fold with root mean squared error, unless canceled.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, CancellationToken cancellationToken)
         where TModel : IRegressionModel
@@ -33,6 +56,15 @@ public static partial class Validation
     /// <summary>
     /// Keeps each model and scores its fold with root mean squared error and options, unless canceled.
     /// </summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(2)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, FitOptions? options,
@@ -42,12 +74,29 @@ public static partial class Validation
             options, cancellationToken);
 
     /// <summary>Keeps each model and scores its fold with the specified metric.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, RegressionMetric metric)
         where TModel : IRegressionModel
         => CrossValidateWithModels(plan, features, targets, split, metric, null, default);
 
     /// <summary>Keeps each model and scores its fold with the specified metric and options.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(1)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options)
@@ -55,6 +104,15 @@ public static partial class Validation
         => CrossValidateWithModels(plan, features, targets, split, metric, options, default);
 
     /// <summary>Keeps each model and scores its fold with the specified metric, unless canceled.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
         CancellationToken cancellationToken)
@@ -62,6 +120,13 @@ public static partial class Validation
         => CrossValidateWithModels(plan, features, targets, split, metric, null, cancellationToken);
 
     /// <summary>Keeps each sparse model and scores its fold with root mean squared error.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(-3)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split)
@@ -69,6 +134,14 @@ public static partial class Validation
         => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, null, default);
 
     /// <summary>Keeps each sparse model and scores its fold with root mean squared error and options.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(-2)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options)
@@ -76,6 +149,14 @@ public static partial class Validation
         => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, options, default);
 
     /// <summary>Keeps each sparse model and scores its fold with root mean squared error, unless canceled.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(-3)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, CancellationToken cancellationToken)
@@ -86,6 +167,15 @@ public static partial class Validation
     /// <summary>
     /// Keeps each sparse model and scores its fold with root mean squared error and options, unless canceled.
     /// </summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(-1)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options,
@@ -95,6 +185,14 @@ public static partial class Validation
             options, cancellationToken);
 
     /// <summary>Keeps each sparse model and scores its fold with the specified metric.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(-3)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric)
@@ -102,6 +200,15 @@ public static partial class Validation
         => CrossValidateWithModels(plan, features, targets, split, metric, null, default);
 
     /// <summary>Keeps each sparse model and scores its fold with the specified metric and options.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(-2)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
@@ -110,6 +217,15 @@ public static partial class Validation
         => CrossValidateWithModels(plan, features, targets, split, metric, options, default);
 
     /// <summary>Keeps each sparse model and scores its fold with the specified metric, unless canceled.</summary>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores observed and predicted values in matching order.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score, plus each fold's fitted
+    /// model.</returns>
     [OverloadResolutionPriority(-3)]
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,

@@ -9,17 +9,19 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Ridge regression with an optional penalty on the intercept.</summary>
 /// <remarks>
-/// The loss uses the sum of squared residuals. An unpenalized intercept absorbs constant features.
-/// A penalized intercept shares their effect according to the coefficient penalties.
-/// Exactly proportional varying features receive slopes in proportion to their signed
-/// scales. Column-pivoted QR checks the reduced design's rank and normally fits one
-/// slope per group, with one extra row per fitted penalty. A numerically rank-deficient
-/// reduced design raises <see cref="InvalidOperationException"/>.
-/// <para>
-/// A fit with weights uses the weighted sum of squared residuals, Σw(y − b − xᵀβ)². This is a sum and not a mean, so the
-/// size of the weights matters. Doubling every weight has the same effect as halving the penalty. If the weights should
-/// only be relative, divide them by their mean first.
-/// </para>
+/// <para>For each row, predict the intercept plus the sum of each feature times its slope. A residual is the target
+/// minus this prediction. The fit minimizes the sum of squared residuals plus <see cref="Penalty"/> times the sum of
+/// squared slopes. If <see cref="PenalizeIntercept"/> is true, the penalty also applies to the squared
+/// intercept.</para>
+/// <para>An unpenalized intercept absorbs constant features. A penalized intercept shares their effect with their
+/// slopes. Exactly proportional varying columns receive slopes in proportion to their signed scales. For
+/// example, if the columns are x and 2x, the second slope is twice the first.</para>
+/// <para>The solver normally fits one slope per group of proportional features. It uses column-pivoted QR, a way of
+/// solving least squares by reordering columns and reducing the equations to a triangular system. It adds one row per
+/// fitted penalty. If this reduced system lacks numerical rank, the fit throws
+/// <see cref="InvalidOperationException"/>.</para>
+/// <para>Weights multiply the squared residuals before summing. Doubling every weight has the same effect as halving
+/// the penalty. If the weights should only be relative, divide them by their mean first.</para>
 /// </remarks>
 public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
 {

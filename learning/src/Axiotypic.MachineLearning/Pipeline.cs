@@ -5,7 +5,22 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Starts a pipeline with a transformation fitted on each training partition.</summary>
+/// <summary>Builds a plan that standardizes dense features before fitting a regressor or classifier.</summary>
+/// <remarks>Pass the whole plan to validation. Each fold learns its own means and scales from its training rows. At
+/// prediction time supply the original feature units to the fitted pipeline. It applies the learned transformation
+/// before calling the model.</remarks>
+/// <example>
+/// <code>
+/// using Axiotypic.MachineLearning;
+/// using System.Numerics.Tensors;
+///
+/// var plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty: 3));
+/// var x = Tensor.Create(new double[] { -1, 0, 1 }, [3, 1]);
+/// var fitted = plan.Fit(x, [1, 4, 4]);
+/// var next = Tensor.Create(new double[] { 2 }, [1, 1]);
+/// double prediction = fitted.Predict(next)[0]; // 4.5
+/// </code>
+/// </example>
 public sealed class Pipeline
 {
     private Pipeline(Standardizer standardizer) => Standardizer = standardizer;
@@ -13,6 +28,7 @@ public sealed class Pipeline
     internal Standardizer Standardizer { get; }
 
     /// <summary>Configures the standardization step.</summary>
+    /// <param name="transform">The standardizer that learns training means and scales.</param>
     public static Pipeline Start(Standardizer transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
@@ -20,6 +36,8 @@ public sealed class Pipeline
     }
 
     /// <summary>Uses the transformed features to fit the final estimator.</summary>
+    /// <typeparam name="TModel">Type of fitted regression model.</typeparam>
+    /// <param name="regressor">The regressor to fit on the transformed training rows.</param>
     public RegressionPipeline<TModel> Then<TModel>(IRegressor<TModel> regressor) where TModel : IRegressionModel
     {
         ArgumentNullException.ThrowIfNull(regressor);

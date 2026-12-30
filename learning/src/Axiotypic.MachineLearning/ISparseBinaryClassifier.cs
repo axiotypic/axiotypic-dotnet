@@ -19,6 +19,11 @@ public interface ISparseBinaryClassifier<out TModel> where TModel : ISparseBinar
     LabelRule LabelRule { get; }
 
     /// <summary>Fits a fresh model from rows of features and one label per row. Inputs are borrowed.</summary>
+    /// <param name="features">A nonempty sparse matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One original label per row. Both labels must occur.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted classifier that uses the original label rule.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, a feature is not valid, a target is not one of
     /// the two labels, or all the targets have the same label.</exception>
     TModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets, FitOptions? options = null,

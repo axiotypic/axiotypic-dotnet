@@ -47,6 +47,8 @@ public class SplitSequence
 
     /// <summary>Gets the seed used both to divide rows and to fit each model in a zero-based repetition.</summary>
     /// <remarks>The first repetition uses the original seed. Later ones use separate jobs of the split stream.</remarks>
+    /// <param name="seed">Seed of the whole run. Reuse it to reproduce the draw.</param>
+    /// <param name="repetition">Zero-based index of the draw within the sequence.</param>
     public ulong SeedFor(ulong seed, int repetition)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(repetition);
@@ -57,6 +59,9 @@ public class SplitSequence
 
     /// <summary>Returns the splits for one repetition without fitting, using the seed of the whole run.</summary>
     /// <remarks>Existing rules keep source order. Explicit splits keep the supplied order on each side.</remarks>
+    /// <param name="rowCount">Number of observations in the original data.</param>
+    /// <param name="seed">Seed of the whole run. Reuse it to reproduce the draw.</param>
+    /// <param name="repetition">Zero-based index of the draw within the sequence.</param>
     /// <exception cref="ArgumentException">The rule does not suit the row count or the repetition is out of range.</exception>
     public IReadOnlyList<RowSplit> Draw(int rowCount, ulong seed, int repetition = 0) =>
         DrawForSeed(rowCount, SeedFor(seed, repetition), nameof(rowCount));

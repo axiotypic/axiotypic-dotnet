@@ -27,6 +27,11 @@ public sealed class SparseClassificationPipeline<TModel> : ISparseBinaryClassifi
     public LabelRule LabelRule { get; }
 
     /// <summary>Learns the scales, then fits the classifier to the scaled rows. Inputs are borrowed.</summary>
+    /// <param name="features">A nonempty sparse matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One original label per row. Both labels must occur.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted classifier that uses the original label rule.</returns>
     /// <exception cref="ArgumentException">There are no rows or no columns, the number of targets differs from the number
     /// of rows, a feature is not finite, a target is not one of the two labels, or all the targets have the same
     /// label.</exception>

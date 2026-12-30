@@ -3,19 +3,40 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Configures feature transformations to fit on the training rows.</summary>
+/// <summary>Creates plans for learning column scales or a vocabulary from training rows.</summary>
+/// <remarks>Fit the transform on training rows and apply that same fitted transform to new rows. To keep test data out
+/// of this step during validation, put the transform in a <see cref="Pipeline"/>, <see cref="SparsePipeline"/> or
+/// <see cref="TextPipeline"/>.</remarks>
 public static class Transforms
 {
-    /// <summary>Centers each column and divides by its training population standard deviation.</summary>
+    /// <summary>Subtracts each column's training mean and divides by its training population standard
+    /// deviation.</summary>
+    /// <remarks>The scale is the square root of the average squared distance from the mean. A constant column gets
+    /// scale 1. For example, training values 2 and 6 have mean 4 and scale 2, so they become −1 and 1. A new value of 8
+    /// becomes 2.</remarks>
     public static Standardizer Standardize() => new();
 
     /// <summary>Divides each column of a sparse matrix by its training population standard deviation, without centering
     /// it.</summary>
+    /// <remarks>Unstored entries count as zeros when learning the scale. Dividing without subtracting a mean keeps
+    /// those zeros at zero. Constant columns have scale 1.</remarks>
     public static SparseScaler ScaleSparse() => new();
 
     /// <summary>Gives each word of the training documents a column, and counts the words of each document.</summary>
     /// <param name="minDocuments">Smallest number of training documents that must contain a word to keep it. The default
     /// keeps every word.</param>
     /// <exception cref="ArgumentOutOfRangeException">The number is not positive.</exception>
+    /// <example>
+    /// A repeated word in one document counts only once toward the minimum. Each occurrence still counts when
+    /// transforming new documents.
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    ///
+    /// var counter = Transforms.CountWords(minDocuments: 2).Fit(["red red pear", "green pear"]);
+    /// var counts = counter.Transform(["red pear pear", "apple"]);
+    /// double pears = counts[0, 0]; // 2. Only "pear" is in the vocabulary.
+    /// double unknown = counts[1, 0]; // 0
+    /// </code>
+    /// </example>
     public static WordCounter CountWords(int minDocuments = 1) => new(minDocuments);
 }

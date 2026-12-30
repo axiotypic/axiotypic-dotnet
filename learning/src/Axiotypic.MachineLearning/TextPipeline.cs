@@ -19,6 +19,7 @@ public sealed class TextPipeline
     }
 
     /// <summary>Configures the step that turns documents into word counts.</summary>
+    /// <param name="transform">The word counter that learns the vocabulary from training documents.</param>
     public static TextPipeline Start(WordCounter transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
@@ -26,6 +27,7 @@ public sealed class TextPipeline
     }
 
     /// <summary>Scales the columns of the counts.</summary>
+    /// <param name="transform">The scaler that divides sparse columns by their training standard deviations.</param>
     /// <exception cref="InvalidOperationException">The pipeline already scales the counts.</exception>
     public TextPipeline Then(SparseScaler transform)
     {
@@ -36,6 +38,8 @@ public sealed class TextPipeline
     }
 
     /// <summary>Uses the counts, or the scaled counts, to fit the final estimator.</summary>
+    /// <typeparam name="TModel">Type of fitted regression model.</typeparam>
+    /// <param name="regressor">The regressor to fit on the word counts after any scaling.</param>
     public TextRegressionPipeline<TModel> Then<TModel>(ISparseRegressor<TModel> regressor)
         where TModel : ISparseRegressionModel
     {
