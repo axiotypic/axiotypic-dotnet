@@ -85,12 +85,89 @@ public sealed class Layer
             throw new ArgumentOutOfRangeException(nameof(width), width, "Use a width greater than 0 and at most 8.");
         }
 
-        if (!Data.SupportsLineWidth)
+        if (!Data.SupportsStroke)
         {
             throw new InvalidOperationException("This layer has no configurable stroke width.");
         }
 
         return WithStyle(Style with { LineWidth = width });
+    }
+
+    /// <summary>Sets the dashes of a line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule.</summary>
+    /// <param name="dashes">
+    /// The dashes, or <see cref="LineDashes.Solid"/> for none. By default the place of the series chooses them, and a rule without a
+    /// title is solid. The caps of a range and the crossbars of a box plot are always solid.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dashes"/> is unknown.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>
+    public Layer WithDashes(LineDashes dashes)
+    {
+        if (!Enum.IsDefined(dashes))
+        {
+            throw new ArgumentOutOfRangeException(nameof(dashes), dashes, "Choose known dashes.");
+        }
+
+        if (!Data.SupportsStroke)
+        {
+            throw new InvalidOperationException("This layer has no stroke to dash.");
+        }
+
+        return WithStyle(Style with { Dashes = dashes });
+    }
+
+    /// <summary>Sets the shape of points, residuals, the points of a Q–Q plot or the outliers of a box plot.</summary>
+    /// <param name="shape">The shape. By default the place of the series chooses it.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="shape"/> is unknown.</exception>
+    /// <exception cref="InvalidOperationException">The layer draws no points.</exception>
+    public Layer WithMarker(MarkerShape shape)
+    {
+        if (!Enum.IsDefined(shape))
+        {
+            throw new ArgumentOutOfRangeException(nameof(shape), shape, "Choose a known marker shape.");
+        }
+
+        CheckMarker();
+        return WithStyle(Style with { Marker = shape });
+    }
+
+    /// <summary>Sets the size of points, residuals, the points of a Q–Q plot or the outliers of a box plot.</summary>
+    /// <param name="diameter">
+    /// The diameter in logical units of the disc with the same area as the marker, greater than 0 and at most 16. The default is 6.
+    /// It leaves out the outline of a titled point, which is always 1.5 units wide.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="diameter"/> is outside this range or not finite.</exception>
+    /// <exception cref="InvalidOperationException">The layer draws no points.</exception>
+    public Layer WithMarkerSize(double diameter)
+    {
+        // The widest marker of this size fits inside a legend sample with its outline.
+        if (diameter is not (> 0 and <= 16))
+        {
+            throw new ArgumentOutOfRangeException(nameof(diameter), diameter, "Use a diameter greater than 0 and at most 16.");
+        }
+
+        CheckMarker();
+        return WithStyle(Style with { MarkerSize = diameter });
+    }
+
+    /// <summary>Sets the pattern over bars, counts, the bins of a histogram or rectangles.</summary>
+    /// <param name="pattern">
+    /// The pattern, or <see cref="FillPattern.Plain"/> for none. By default the place of the series chooses it.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pattern"/> is unknown.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no fill, or it is a band or an area, which is always plain.</exception>
+    public Layer WithFillPattern(FillPattern pattern)
+    {
+        if (!Enum.IsDefined(pattern))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pattern), pattern, "Choose a known fill pattern.");
+        }
+
+        if (!Data.SupportsPattern)
+        {
+            throw new InvalidOperationException("This layer has no configurable fill pattern.");
+        }
+
+        return WithStyle(Style with { Pattern = pattern });
     }
 
     /// <summary>Returns a layer with this key and the same data.</summary>
@@ -138,10 +215,31 @@ public sealed class Layer
     }
 
     private Layer WithStyle(LayerStyle style) => new(Data, Title, Key, _hasDefaultKey, style);
+
+    private void CheckMarker()
+    {
+        if (!Data.SupportsMarker)
+        {
+            throw new InvalidOperationException("This layer draws no points.");
+        }
+    }
 }
 
-/// <summary>The caller's choices for a layer. A null color leaves the choice to the theme.</summary>
+/// <summary>The caller's choices for a layer. A null color leaves the choice to the theme. Any other null leaves it to the series.</summary>
 internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Color, double Opacity, double LineWidth)
 {
     public static LayerStyle Default => new(null, 1, 2);
+
+    public MarkerShape? Marker { get; init; }
+
+    /// <summary>Gets the diameter of the disc with the area of the marker, or null for the default.</summary>
+    public double? MarkerSize { get; init; }
+
+    public LineDashes? Dashes { get; init; }
+
+    public FillPattern? Pattern { get; init; }
+
+    /// <summary>Returns the choices that must agree in every layer of a legend entry, whatever its mark can use.</summary>
+    /// <remarks>This is not a property, because the text of a record includes each of its properties and would never end.</remarks>
+    public LayerStyle TakeCommon() => new(Color, Opacity, LineWidth);
 }

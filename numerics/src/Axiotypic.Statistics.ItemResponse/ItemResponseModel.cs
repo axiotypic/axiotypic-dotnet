@@ -46,6 +46,10 @@ public static class ItemResponseModel
     /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
     /// <param name="cancellationToken">Stops the fit.</param>
     /// <returns>The fit, or the reason why there is none.</returns>
+    /// <exception cref="ArgumentException">
+    /// More items are left after the first check than the fit can hold: 46,339 for a Rasch fit and 23,170 for a two-parameter
+    /// fit. The limit is a little lower with several groups.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The model is not known, or the number of threads is neither positive nor −1.
     /// </exception>
@@ -117,6 +121,7 @@ public static class ItemResponseModel
         ItemValues? start = null;
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (kept.Length < GetFewestItems(model))
             {
                 return Fail(ItemFitError.TooFewItems);
@@ -125,6 +130,26 @@ public static class ItemResponseModel
             if (kept.Length < data.ItemCount)
             {
                 data = Arrange(kept);
+            }
+
+            if (model == ItemModel.TwoParameter && FindItemsInSmallSets(data) is { Count: > 0 } small)
+            {
+                foreach (var item in small)
+                {
+                    SetAside(kept[item], UnresolvedReason.FlatLikelihood);
+                    start = start?.Without(item);
+                }
+
+                kept = GetPlaces(unresolved);
+                continue;
+            }
+
+            var most = GetMostItems(model, data.GroupCounts.Length - 1);
+            if (kept.Length > most)
+            {
+                throw new ArgumentException(
+                    $"The fit would have {kept.Length} items. This model can be fitted to at most {most}.",
+                    nameof(responses));
             }
 
             // Setting an item aside can remove the last link of a group.
@@ -144,16 +169,17 @@ public static class ItemResponseModel
             {
                 return new ItemFitResult.Fitted(new ItemFit(model, DescribeItems(fitter), DescribeGroups(fitter), GetUnresolved(),
                     fitter.Curves.CreatePrior(data), HasErrors(fitter), fitter.LogLikelihood, data.PersonCount, fitter.NodeCount,
-                    data.CountLinkedSets()));
+                    data.LinkItems().Count));
             }
 
             // The other items have moved towards their values, so start the next fit from there.
             SetAside(kept[fitter.ItemToSetAside], fitter.Reason);
-            kept = [.. kept[..fitter.ItemToSetAside], .. kept[(fitter.ItemToSetAside + 1)..]];
+            kept = GetPlaces(unresolved);
             start = fitter.Values.Without(fitter.ItemToSetAside);
         }
 
-        FitData Arrange(int[] items) => FitData.Create(responses, items, groupOfPerson, Math.Max(1, groupNames.Length));
+        FitData Arrange(int[] items) => FitData.Create(responses, items, groupOfPerson, Math.Max(1, groupNames.Length),
+            cancellationToken);
 
         void SetAside(int item, UnresolvedReason reason) => unresolved[item] =
             new UnresolvedItem(responses.Items[item], reason, answerCounts[item], yesCounts[item]);
@@ -194,6 +220,54 @@ public static class ItemResponseModel
     /// fit to two items has. A two-parameter fit has six values for three items, and eight patterns to settle them.
     /// </remarks>
     internal static int GetFewestItems(ItemModel model) => model == ItemModel.Rasch ? 2 : 3;
+
+    /// <summary>Gets the most items that a model can be fitted to.</summary>
+    /// <remarks>
+    /// The second derivatives are in one array, which holds a square matrix. It has a row for each value: one for each item and
+    /// one for the shared discrimination in a Rasch fit, and two for each item in a two-parameter fit. Each free curve of
+    /// ability has two rows.
+    /// </remarks>
+    internal static int GetMostItems(ItemModel model, int freeCurves = 0)
+    {
+        var rows = (int)Math.Sqrt(Array.MaxLength) - 2 * freeCurves;
+        return model == ItemModel.Rasch ? rows - 1 : rows / 2;
+    }
+
+    /// <summary>Finds the items that no person links to at least two others, directly or through a chain.</summary>
+    /// <remarks>
+    /// One item has two patterns of answers and two items have four. Their chances settle one value and three values, but a
+    /// two-parameter fit has two values for each item. So the fit cannot settle these items, whatever the answers are. If
+    /// people of several groups answered the items, there are more chances and the fit might settle them.
+    /// </remarks>
+    /// <returns>The items, with the last one first.</returns>
+    private static List<int> FindItemsInSmallSets(FitData data)
+    {
+        var sets = data.LinkItems();
+        var sizes = new int[data.ItemCount];
+        for (var item = 0; item < sizes.Length; item++)
+        {
+            sizes[sets.Find(item)]++;
+        }
+
+        // The group that answered each set, or −1 if several did.
+        var groups = new int?[data.ItemCount];
+        for (var person = 0; person < data.PersonCount; person++)
+        {
+            var set = sets.Find(data.PersonItems[data.PersonStarts[person]]);
+            groups[set] = groups[set] is { } group && group != data.Groups[person] ? -1 : data.Groups[person];
+        }
+
+        var small = new List<int>();
+        for (var item = sizes.Length - 1; item >= 0; item--)
+        {
+            if (sizes[sets.Find(item)] < GetFewestItems(ItemModel.TwoParameter) && groups[sets.Find(item)] >= 0)
+            {
+                small.Add(item);
+            }
+        }
+
+        return small;
+    }
 
     /// <summary>Gets the group of each person as a place in a list of names, in the order in which they first appear.</summary>
     private static int[] ReadGroups(ItemResponses responses, IReadOnlyDictionary<string, string> groups, out string[] names)

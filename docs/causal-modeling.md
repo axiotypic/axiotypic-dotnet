@@ -80,7 +80,7 @@ path through resources.
 
 ### Check an existing formula
 
-Import `Axiotypic.Statistics.Modeling` for the [formula API](../numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula)
+Import `Axiotypic.Statistics.Modeling` for the [formula API](../site/guides/modeling/write-a-formula.qmd)
 and `Axiotypic.Causal.Modeling` for the two checks.
 The frame `students` has one row per student. Both predictors are integers coded 0 or 1. The product includes their
 main effects and their interaction, so the difference can vary with prior attainment.

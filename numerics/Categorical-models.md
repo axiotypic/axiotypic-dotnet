@@ -2,7 +2,7 @@
 
 This design proposal for [S13-A0](https://github.com/axiotypic/axiotypic-dotnet/issues/1037) reviews the
 [original design and worked checks](https://github.com/axiotypic/axiotypic-dotnet/pull/1087). For the current APIs and
-examples, see [count tables](src/Axiotypic.Statistics.Modeling/README.md#labeled-count-tables),
+examples, see [count tables](../site/guides/modeling/tabulate-counts.qmd),
 [log-linear models](src/Axiotypic.Statistics.Categorical/README.md) and
 [weighted regression](src/Axiotypic.Statistics.Regression/README.md#give-the-rows-weights).
 

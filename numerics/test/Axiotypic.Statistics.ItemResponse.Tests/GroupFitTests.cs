@@ -111,7 +111,7 @@ public sealed class GroupFitTests
     public void TurningTheScaleAroundKeepsTheLikelihood()
     {
         int[] groups = [.. Enumerable.Range(0, 800).Select(person => person / 400)];
-        var data = FitData.Create(s_two.Responses, [.. Enumerable.Range(0, Items)], groups, groupCount: 2);
+        var data = FitData.Create(s_two.Responses, [.. Enumerable.Range(0, Items)], groups, groupCount: 2, Token);
         var curves = new NormalCurves([-0.6, 0.8], [0.7, 0.9], fixedCurve: 0);
         double[] intercepts = [.. Enumerable.Range(0, Items).Select(item => 1.5 - 0.3 * item)];
 
@@ -120,6 +120,56 @@ public sealed class GroupFitTests
         var reversed = likelihood.Evaluate(new ItemValues([.. Enumerable.Repeat(-1.2, Items)], intercepts), curves.Reverse(), Token);
 
         Assert.Equal(value, reversed, 1e-9);
+    }
+
+    [Fact]
+    public void ItemsThatNobodyLinksAreSetAsideIfOneGroupAnsweredThem()
+    {
+        // Each of the ten items has 60 people of its own, who are all in one group.
+        var rows = new AnswerRows().Add(s_two.Responses);
+        var groups = new Dictionary<string, string>(s_two.Groups);
+        for (var person = 0; person < 600; person++)
+        {
+            rows.Add($"new {person}", $"alone {person % 10}", person / 10 % 2);
+            groups.Add($"new {person}", person % 2 == 0 ? "younger" : "older");
+        }
+
+        var without = Fit(s_two, ItemModel.TwoParameter);
+        var fit = Fit(rows.ToResponses(), ItemModel.TwoParameter, groups);
+
+        Assert.Equal(10, fit.Unresolved.Count);
+        Assert.All(fit.Unresolved, item => Assert.Equal(UnresolvedReason.FlatLikelihood, item.Reason));
+        Assert.Equal(without.LogLikelihood, fit.LogLikelihood, 1e-7);
+        Assert.Equal(without.Items.Select(item => item.Difficulty), fit.Items.Select(item => item.Difficulty), new ToleranceComparer(1e-6));
+    }
+
+    [Fact]
+    public void TwoGroupsSettleAnItemThatNobodyLinks()
+    {
+        // The other items place both groups. So the share of yes answers in each group settles the two values of this item,
+        // and the item fits both shares exactly.
+        const int People = 100;
+        (string Group, int Yes)[] shares = [("younger", 30), ("older", 70)];
+        var rows = new AnswerRows().Add(s_two.Responses);
+        var groups = new Dictionary<string, string>(s_two.Groups);
+        foreach (var (group, yes) in shares)
+        {
+            for (var person = 0; person < People; person++)
+            {
+                rows.Add($"new {group} {person}", "alone", person < yes ? 1 : 0);
+                groups.Add($"new {group} {person}", group);
+            }
+        }
+
+        var without = Fit(s_two, ItemModel.TwoParameter);
+        var fit = Fit(rows.ToResponses(), ItemModel.TwoParameter, groups);
+
+        Assert.Empty(fit.Unresolved);
+        Assert.Equal(2, fit.LinkedSetCount);
+        Assert.Equal("alone", fit.Items[^1].Name);
+        var gain = shares.Sum(share => share.Yes * Math.Log(share.Yes / (double)People) + (People - share.Yes) * Math.Log(1 - share.Yes / (double)People));
+        Assert.Equal(without.LogLikelihood + gain, fit.LogLikelihood, 1e-7);
+        Assert.Equal(without.Items.Select(item => item.Difficulty), fit.Items.Take(Items).Select(item => item.Difficulty), new ToleranceComparer(1e-6));
     }
 
     [Theory]

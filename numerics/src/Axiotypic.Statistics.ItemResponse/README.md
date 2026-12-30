@@ -262,7 +262,7 @@ again. `Unresolved` lists these items, and the bank leaves them out.
 | --- | --- | --- |
 | `TooFewAnswers` | Fewer than five people said yes, or fewer than five said no | Ask more people |
 | `UnlimitedDiscrimination` | Only the ablest people said yes, or only the least able said no. The fit then gets better without end as the discrimination grows. In a short test of weak items this can happen by chance | Ask more people near that ability, or use the Rasch model |
-| `FlatLikelihood` | Different values fit equally well. The people who answered the item may have answered nothing else | Ask people who also answer other items |
+| `FlatLikelihood` | Different values fit equally well. In a two-parameter fit this happens if the people who answered the item answered nothing else, or only one other item | Ask people who also answer other items |
 | `NoPositiveDiscrimination` | A yes was not more likely from people with more ability | Check whether the answers were coded the wrong way round |
 
 If too few items are left, or the answers show no shared ability, the result is a `Failure` with the reason. The same
@@ -360,7 +360,8 @@ A fit to 7,633 people and 680 items took 2.9 seconds on four threads of a cloud 
 1.4 seconds for the Rasch model. A
 [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemFit/README.md) gives the
 details. A fit works with a square table that has two rows for each item, so its memory grows with the square of the
-number of items. Pass a `CancellationToken` to stop a long fit.
+number of items. A two-parameter fit can hold 23,170 items and a Rasch fit 46,339. Pass a `CancellationToken` to stop a
+long fit.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.
