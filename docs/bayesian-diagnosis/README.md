@@ -386,8 +386,9 @@ We conclude the following.
 [disagreement.csv](disagreement.csv) holds every fit with the first rule, from commit `04ea85be`.
 [disagreement-revised.csv](disagreement-revised.csv) holds the same fits with the new rule, and [peaks.csv](peaks.csv)
 the second look. In the first file, `suggestsOrder` marks advice to set an order or a sign without a condition. In the
-second it marks any mention of it. The program now runs the third rule. It needs four files from [posteriordb][posteriordb], which this folder does
-not copy: `radon_mn.json`, `low_dim_gauss_mix.json`, `rats_data.json` and `eight_schools.json`.
+second it marks any mention of it. The program now runs the third rule. It needs four files from
+[posteriordb][posteriordb], which this folder does not copy: `radon_mn.json`, `low_dim_gauss_mix.json`, `rats_data.json`
+and `eight_schools.json`.
 
 ```shell
 dotnet run --file docs/bayesian-diagnosis/Disagreement.cs -c Release -- folder-with-the-data
@@ -428,9 +429,10 @@ of the region. It also gives a reason only if the chains look settled. It can le
 - In the 5 fits that lack a name, no quantity kept the chains apart, so the result was *unknown*.
 
 [second-test.csv](second-test.csv) and [third-test.csv](third-test.csv) hold every fit. The SHA-256 in each plan is that
-of its program as we ran it, which is in commit `EXACT`. Since then only the columns that [SecondTest.cs](SecondTest.cs)
-writes have changed. The programs need five files from [posteriordb][posteriordb]: `kilpisjarvi_mod.json` and
-`radon_mn.json` for the second test, and `kidiq.json`, `seeds_data.json` and `pilots.json` for the third.
+of its program as we ran it, which is in commit [`f70bd77a`][test-programs]. Since then only the columns that
+[SecondTest.cs](SecondTest.cs) writes have changed. The programs need five files from [posteriordb][posteriordb]:
+`kilpisjarvi_mod.json` and `radon_mn.json` for the second test, and `kidiq.json`, `seeds_data.json` and `pilots.json`
+for the third.
 
 ```shell
 dotnet run --file docs/bayesian-diagnosis/SecondTest.cs -c Release -- test folder-with-the-data 1 40
@@ -602,5 +604,6 @@ tries, the better the winner looks and the worse it is.
 [chain-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8221536128
 [second-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8224751835
 [third-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8227334171
+[test-programs]: https://github.com/axiotypic/axiotypic-dotnet/commit/f70bd77a64d5292fc6c5c084a7359ada3b8b145e2245147095d45e5a34f387cb
 [golf]: https://mc-stan.org/learn-stan/case-studies/golf.html
 [posteriordb]: https://github.com/stan-dev/posteriordb

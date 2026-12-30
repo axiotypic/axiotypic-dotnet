@@ -42,14 +42,14 @@ Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, jobs.Length), Enumerable
     if (mode == "test")
     {
         var found = compiled.CompareChains(fit);
-        lines[index] += $",{found.Disagreement},{found.LogDensityGap:G4},{found.LogDensityGapLimit:G4},{found.RowRHat:G4},{found.ExpectedRHat:G4},"
+        lines[index] += $",{found.Disagreement},{string.Join(' ', found.LogProbabilities.Select(v => $"{v:F1}"))},{found.RowRHat:G4},{found.ExpectedRHat:G4},"
             + $"{found.SeparatedQuantity is not null},{found.ChainsSettled},{fit.Divergences}";
     }
 
     Console.Error.WriteLine(lines[index] + (mode == "check" ? $",{clock.Elapsed.TotalSeconds:F0}s" : ""));
 });
 var output = Console.Out;
-output.WriteLine("case,fit,parameters,passed,rhat,right,detail" + (mode == "test" ? ",name,gap,gapLimit,rowRhat,expectedRhat,separate,settled,divergences" : ""));
+output.WriteLine("case,fit,parameters,passed,rhat,right,detail" + (mode == "test" ? ",name,logProbabilities,rowRhat,expectedRhat,separate,settled,divergences" : ""));
 Array.ForEach(lines, output.WriteLine);
 
 /// <summary>The right name for a fit, and what it rests on.</summary>

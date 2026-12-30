@@ -115,8 +115,8 @@ Five cautions apply:
   `LogProbabilities` as a rough guide, and do not add the values of chains in the same region.
 - **The name is a hint, not proof.** It has not passed our [tests on other models][chain-test]. It can be wrong when
   chains are slow or a region is far from normal.
-- **Look at a chain that was left out.** Its value in `LogProbabilities` is NaN, because its two halves disagree. It can be
-  the only chain that found the most probable region.
+- **Look at a chain that was left out.** Its value in `LogProbabilities` is NaN, because its two halves disagree. It can
+  be the only chain that found the most probable region.
 - **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
 
 ## Record starts and tuning
