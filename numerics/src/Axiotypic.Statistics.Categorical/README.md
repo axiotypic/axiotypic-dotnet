@@ -1,8 +1,7 @@
 # Log-linear models
 
-`Axiotypic.Statistics.Categorical` is an unpublished project. Use a
-[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
-plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
+`Axiotypic.Statistics.Categorical` is an unpublished project. Use a [table specification][table] to fix the
+sampling plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
 [reference tests](../../test/Axiotypic.Statistics.Categorical.Tests/LogLinearTests.cs). Severity varies fastest.
 
 ## C#
@@ -65,6 +64,74 @@ match LogLinear.Fit(spec, options, CancellationToken.None) with
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Fit an association with known scores
+
+Suppose that the rows and columns are ordered. Does a step down the rows have the same effect on the odds at every
+pair of adjacent columns? Give the rows and columns equally spaced scores. Keep a separate main effect for every row
+and column, then add the product of the two scores. Its coefficient is the log of the common odds ratio.
+
+Here the counts are invented. The model has eight parameters including the intercept. The fitted odds ratio is 2.
+
+```csharp
+var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
+var column = TableAxis.Create<int>("column", [1, 2, 3, 4]);
+var counts = CountTable.Create([row, column], [35, 10, 11, 4, 13, 22, 15, 14, 8, 16, 28, 68, 4, 16, 66, 254]);
+var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+var model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal);
+double[] scores = [1, 2, 3, 4];
+var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
+var slopes = ScoreTerms.SlopesByLevel(column, scores, row);
+if (LogLinear.FitScored(model, [product]) is TableFitResult.Regular common &&
+    LogLinear.FitScored(model, [slopes]) is TableFitResult.Regular separate)
+{
+    var odds = common.Fit.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+    var estimate = SamplingInference.From(common.Fit).Estimate(odds)[0];
+    var test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio);
+    Console.WriteLine($"{Math.Exp(estimate.Estimate):F2} {test.Statistic:F3} {test.DegreesOfFreedom}"); // 2.00 0.238 2
+}
+```
+
+```fsharp
+let row = TableAxis.Create("row", [| 1; 2; 3; 4 |])
+let column = TableAxis.Create("column", [| 1; 2; 3; 4 |])
+let values = [| 35L; 10L; 11L; 4L; 13L; 22L; 15L; 14L; 8L; 16L; 28L; 68L; 4L; 16L; 66L; 254L |]
+let counts = CountTable.Create([| row; column |], values)
+let main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column))
+let model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal)
+let scores = [| 1.; 2.; 3.; 4. |]
+let product = ScoreTerms.LinearByLinear(row, scores, column, scores)
+let slopes = ScoreTerms.SlopesByLevel(column, scores, row)
+
+let fit effect = LogLinear.FitScored(model, ReadOnlySpan [| effect |])
+
+match fit product, fit slopes with
+| (:? TableFitResult.Regular as common), (:? TableFitResult.Regular as separate) ->
+    let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
+    let odds = common.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
+    let estimate = SamplingInference.From(common.Fit).Estimate(odds)[0]
+    let test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio)
+    printfn $"%.2f{exp estimate.Estimate} %.3f{test.Statistic} %d{test.DegreesOfFreedom}" // 2.00 0.238 2
+| _ -> failwith "Expected two regular fits"
+```
+
+The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
+more parameters. Exchange the axes to fit a different slope on the row scores in each column.
+
+- **Scores.** Give one number per level in key order. The fit subtracts the first score on each axis. Reversing one
+  scale reverses the sign of the product coefficient. Multiplying the scores by two halves it. In both cases the fitted
+  counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
+  subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
+- **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
+  The categorical main effects absorb the common slope. If the model has no such main effect, add
+  `ScoreTerms.Polynomial` for the common trend. Its columns are successive powers starting at one. For a trend in the
+  odds of each outcome, use `SlopesByLevel` with the outcome as the last axis argument and specify the degree.
+- **Layers.** For separate associations by site, include each axis paired with site in the hierarchy. Use
+  `ScoreTerms.Layered(product, site)` for one product coefficient per site. Compare with the common product on the
+  same table. To tie only some effects use `LogLinear.FitRestricted`. This retains each fixed total and its residuals.
+- **Columns.** The specification describes the categorical part alone. `Basis.Scores` lists the additional terms.
+  `Basis.GetColumn` includes both parts in candidate order, even if the column repeats another one on the active cells.
+  The limits on terms, columns and workspace include the scores.
 
 ## Read the model graph
 
@@ -219,9 +286,9 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 ```
 
 - Give the weights or derivatives of several functions one after another. The result then has their joint covariance.
-- `Estimate` takes a [contrast](../Axiotypic.Statistics.Modeling/README.md) of coefficients on
-  `Basis.ColumnRank.Schema`. A coefficient depends on the coding. If the table cannot determine one, `Estimate` refuses
-  it. `Contrast` asks about cells instead, so its answer does not depend on the coding.
+- `Estimate` takes a [contrast][contrast] of coefficients on `Basis.ColumnRank.Schema`. A coefficient depends on the
+  coding. If the table cannot determine one, `Estimate` refuses it. `Contrast` asks about cells instead, so its answer
+  does not depend on the coding.
 - The logs in `Contrast` include any offset. The values from `Estimate` do not.
 - `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
   zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
@@ -953,8 +1020,8 @@ means of cells 0, 3, 5 and 6 therefore equals that of cells 1, 2, 4 and 7. That 
 `IpfOptions.Boundary` does the same for a fit from margins. The result is `MarginFitResult.Extended`. Its counts equal
 those of `LogLinear` for any table with these margins. Margins alone do not show which counts were zero, so this always
 starts a search. The search can also prove that three or more margins contradict each other. That gives
-`ContradictoryMargins` instead of `NotConverged`. `MatrixIpf.Fit` refuses the policy, because the search works only on
-margins.
+`ContradictoryMargins` instead of `NotConverged`. `MatrixIpf.Fit` refuses the policy, and so does `LogLinear.FitScored`
+if there are scores. The search works only on margins, and scores can force more zeros.
 
 ## Split categories
 
@@ -1139,3 +1206,6 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+[contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
+[table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model

@@ -18,7 +18,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <para>
 /// A declaration builds a calculation. For example, <see cref="Parameter(string, RealDistribution, Dimension?)"/>
 /// returns an <see cref="Expr"/> that stands for the unknown value. Read its draws by name from the resulting
-/// <see cref="Posterior"/>. Use <see cref="Deterministic"/> to save a calculation on the same draws.
+/// <see cref="Posterior"/>. Use <see cref="Deterministic"/> to save a calculation on the same draws, or
+/// <see cref="Calculate"/> to add one after the fit.
 /// </para>
 /// </remarks>
 /// <example>
@@ -504,32 +505,10 @@ public sealed partial class Model
     /// </exception>
     public Expr Deterministic(string name, Expr value, Dimension? dimension = null)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        if (value.Owner is not null && value.Owner != _owner)
-        {
-            throw new ArgumentException("Use an expression from this model.", nameof(value));
-        }
-
-        if (dimension is not null && dimension.Length != value.Length)
-        {
-            throw new ArgumentException("The output must have as many elements as its dimension.", nameof(dimension));
-        }
-
-        if (dimension?.Groups is { } groups && (value.GroupDimension is null || !groups.SharesLevels(value.GroupDimension.Groups!)))
-        {
-            throw new ArgumentException("The output belongs to a different group dimension.", nameof(dimension));
-        }
-
-        if (dimension?.ElementNames is not null && new ElementOrders(value).Reorders(dimension))
-        {
-            throw new ArgumentException("A parameter or a calculation in the expression has the same element names in another order. " +
-                "Use the same order, or change the order of the values with Functions.Gather.", nameof(dimension));
-        }
-
+        var record = CheckCalculation(_owner, value, dimension);
         var names = dimension?.ElementNames is null ? null : dimension;
-        dimension = Dimension.ForRecord(dimension ?? value.GroupDimension, value.Dimension);
         Reserve(name);
-        _outputs.Add(new NamedOutput(name, value, dimension));
+        _outputs.Add(new NamedOutput(name, value, record));
         return names is null ? value : value.WithNames(names);
     }
 
@@ -584,6 +563,7 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
             DeclaredPriors = [.. _priors],
+            Owner = _owner,
         };
     }
 

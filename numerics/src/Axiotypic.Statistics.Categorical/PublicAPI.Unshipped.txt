@@ -267,6 +267,8 @@ Axiotypic.Statistics.Categorical.SamplingInference.Estimate(Axiotypic.Statistics
 Axiotypic.Statistics.Categorical.SamplingInference.ExpectedCovariance(System.ReadOnlySpan<int> cells, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<double>
 Axiotypic.Statistics.Categorical.SamplingInference.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.SamplingInference.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.WaldTestResult
+Axiotypic.Statistics.Categorical.ScoreTerms
+Axiotypic.Statistics.Categorical.ScoreTerms.ColumnCount.get -> int
 Axiotypic.Statistics.Categorical.SplitCategories
 Axiotypic.Statistics.Categorical.SufficientStatistics
 Axiotypic.Statistics.Categorical.SufficientStatistics.Design.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
@@ -322,7 +324,9 @@ Axiotypic.Statistics.Categorical.TableBasis.CandidateToBasis.get -> System.ReadO
 Axiotypic.Statistics.Categorical.TableBasis.ColumnRank.get -> Axiotypic.Statistics.Regression.DesignRank!
 Axiotypic.Statistics.Categorical.TableBasis.Contrast(System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Modeling.Contrast!
 Axiotypic.Statistics.Categorical.TableBasis.Design.get -> Axiotypic.Statistics.Modeling.Tables.TableDesign!
+Axiotypic.Statistics.Categorical.TableBasis.GetColumn(int candidate) -> double[]!
 Axiotypic.Statistics.Categorical.TableBasis.Matrix.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
+Axiotypic.Statistics.Categorical.TableBasis.Scores.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.ScoreTerms!>!
 Axiotypic.Statistics.Categorical.TableComparison
 Axiotypic.Statistics.Categorical.TableEstimate
 Axiotypic.Statistics.Categorical.TableEstimate.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
@@ -439,6 +443,7 @@ static Axiotypic.Statistics.Categorical.IpfOptions.operator ==(Axiotypic.Statist
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinear.FitRestricted(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
+static Axiotypic.Statistics.Categorical.LogLinear.FitScored(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, System.ReadOnlySpan<Axiotypic.Statistics.Categorical.ScoreTerms!> scores, Axiotypic.Statistics.Categorical.LogLinearOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator !=(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator ==(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.MapOptions.operator !=(Axiotypic.Statistics.Categorical.MapOptions? left, Axiotypic.Statistics.Categorical.MapOptions? right) -> bool
@@ -451,6 +456,10 @@ static Axiotypic.Statistics.Categorical.ModelCriteria.From(Axiotypic.Statistics.
 static Axiotypic.Statistics.Categorical.ModelGraph.Analyze(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, int maxSearchNodes = 10000) -> Axiotypic.Statistics.Categorical.ModelGraph!
 static Axiotypic.Statistics.Categorical.ResidualMap.Fit(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Categorical.MapOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.ResidualMap!
 static Axiotypic.Statistics.Categorical.SamplingInference.From(Axiotypic.Statistics.Categorical.TableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SamplingInference!
+static Axiotypic.Statistics.Categorical.ScoreTerms.Layered(Axiotypic.Statistics.Categorical.ScoreTerms! terms, Axiotypic.Statistics.Modeling.Tables.TableAxis! layer) -> Axiotypic.Statistics.Categorical.ScoreTerms!
+static Axiotypic.Statistics.Categorical.ScoreTerms.LinearByLinear(Axiotypic.Statistics.Modeling.Tables.TableAxis! row, System.ReadOnlySpan<double> rowScores, Axiotypic.Statistics.Modeling.Tables.TableAxis! column, System.ReadOnlySpan<double> columnScores) -> Axiotypic.Statistics.Categorical.ScoreTerms!
+static Axiotypic.Statistics.Categorical.ScoreTerms.Polynomial(Axiotypic.Statistics.Modeling.Tables.TableAxis! axis, System.ReadOnlySpan<double> scores, int degree) -> Axiotypic.Statistics.Categorical.ScoreTerms!
+static Axiotypic.Statistics.Categorical.ScoreTerms.SlopesByLevel(Axiotypic.Statistics.Modeling.Tables.TableAxis! axis, System.ReadOnlySpan<double> scores, Axiotypic.Statistics.Modeling.Tables.TableAxis! by, int degree = 1) -> Axiotypic.Statistics.Categorical.ScoreTerms!
 static Axiotypic.Statistics.Categorical.SplitCategories.Partition(Axiotypic.Statistics.Categorical.ExtendedTableFit! fit, Axiotypic.Statistics.Modeling.Tables.TableAxis! child) -> (double Pooled, double Within)
 static Axiotypic.Statistics.Categorical.SplitCategories.Partition(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Modeling.Tables.TableAxis! child) -> (double Pooled, double Within)
 static Axiotypic.Statistics.Categorical.SplitCategories.Recode(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Modeling.Tables.TableAxis! category, Axiotypic.Statistics.Modeling.Tables.TableAxis! parent, Axiotypic.Statistics.Modeling.Tables.TableAxis! child, System.ReadOnlySpan<(int Parent, int Child)> levels, int maxCells = 1048576) -> Axiotypic.Statistics.Modeling.Tables.CountTable!

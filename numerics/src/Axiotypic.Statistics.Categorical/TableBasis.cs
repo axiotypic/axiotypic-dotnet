@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
@@ -16,11 +17,22 @@ public sealed class TableBasis
 
     private readonly int[] _basisToCandidate;
     private readonly int[] _candidateToBasis;
+    private readonly Func<int, double>[] _scoreColumns;
 
-    internal TableBasis(TableDesign design, double tolerance, CancellationToken cancellationToken)
+    internal TableBasis(TableDesign design, double tolerance, CancellationToken cancellationToken,
+        ReadOnlySpan<ScoreTerms> scores = default)
     {
         Design = design;
-        var full = Build(design, null, cancellationToken);
+        Scores = ImmutableArray.Create(scores);
+        _scoreColumns = new Func<int, double>[Scores.Sum(term => term.ColumnCount)];
+        var next = 0;
+        foreach (var term in Scores)
+        {
+            term.Bind(design, _scoreColumns.AsSpan(next, term.ColumnCount), nameof(scores));
+            next += term.ColumnCount;
+        }
+
+        var full = Build(null, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         ColumnRank = DesignRank.Find(full, tolerance);
         cancellationToken.ThrowIfCancellationRequested();
@@ -35,11 +47,29 @@ public sealed class TableBasis
             _candidateToBasis[candidate] = j;
         }
 
-        Matrix = ColumnRank.Rank == full.ColumnCount ? full : Build(design, _basisToCandidate, cancellationToken);
+        Matrix = ColumnRank.Rank == full.ColumnCount ? full : Build(_basisToCandidate, cancellationToken);
     }
 
-    /// <summary>Gets all the candidate recipes, coding, counts and cell maps, before selecting columns.</summary>
+    /// <summary>Gets the categorical recipes, coding, counts and cell maps, before selecting columns.</summary>
     public TableDesign Design { get; }
+
+    /// <summary>Gets the fixed score terms after the columns of <see cref="Design"/>, in the order supplied.</summary>
+    public IReadOnlyList<ScoreTerms> Scores { get; }
+
+    /// <summary>Returns a copy of one categorical or score column in active row order, before rank selection.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The zero-based candidate index is outside the design.</exception>
+    public double[] GetColumn(int candidate)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(candidate);
+        if (candidate < Design.Columns.Count)
+            return Design.GetColumn(candidate);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(candidate, Design.Columns.Count + _scoreColumns.Length);
+        var evaluate = _scoreColumns[candidate - Design.Columns.Count];
+        var values = new double[Design.RowToCell.Length];
+        for (var row = 0; row < values.Length; row++)
+            values[row] = evaluate(Design.RowToCell[row]);
+        return values;
+    }
 
     /// <summary>Gets the rank, effective tolerance and alias decisions. Test estimability on this original schema.</summary>
     public DesignRank ColumnRank { get; }
@@ -87,11 +117,11 @@ public sealed class TableBasis
         }
 
         var rows = new Contrast[weights.Length / cells.Length];
-        var sums = new double[Design.Columns.Count];
+        var sums = new double[_candidateToBasis.Length];
         for (var i = 0; i < rows.Length; i++)
         {
             var row = weights.Slice(i * cells.Length, cells.Length);
-            for (var column = 0; column < sums.Length; column++)
+            for (var column = 0; column < Design.Columns.Count; column++)
             {
                 double sum = 0, size = 0;
                 for (var j = 0; j < row.Length; j++)
@@ -102,6 +132,17 @@ public sealed class TableBasis
                 }
 
                 sums[column] = Math.Abs(sum) <= Rounding * size ? 0 : sum;
+            }
+
+            // A small difference between quantitative scores can be the entire contrast. Keep the
+            // low parts of the products and sums instead of applying the categorical cutoff.
+            for (var column = 0; column < _scoreColumns.Length; column++)
+            {
+                var evaluate = _scoreColumns[column];
+                DoubleDouble sum = 0;
+                for (var j = 0; j < row.Length; j++)
+                    sum += (DoubleDouble)row[j] * evaluate(cells[j]);
+                sums[Design.Columns.Count + column] = sum.High;
             }
 
             rows[i] = LinearFunction.Linear(ColumnRank.Schema, sums, $"Sum {i}");
@@ -116,16 +157,16 @@ public sealed class TableBasis
     internal double[] Project(Contrast contrast, string parameter) =>
         ColumnSpace.Project(ColumnRank, contrast, parameter, "Basis.ColumnRank", "table");
 
-    private static DesignMatrix Build(TableDesign design, int[]? selected, CancellationToken cancellationToken)
+    private DesignMatrix Build(int[]? selected, CancellationToken cancellationToken)
     {
-        var builder = new DesignMatrixBuilder(design.RowToCell.Length).Intercept();
+        var builder = new DesignMatrixBuilder(Design.RowToCell.Length).Intercept();
         // The intercept is always first and independent on nonempty support. Use a generated
         // index rather than a display label, which can repeat or contain separators.
-        for (var j = 1; j < (selected?.Length ?? design.Columns.Count); j++)
+        for (var j = 1; j < (selected?.Length ?? Design.Columns.Count + _scoreColumns.Length); j++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var candidate = selected?[j] ?? j;
-            builder.Continuous<double>($"column{candidate}", design.GetColumn(candidate));
+            builder.Continuous<double>($"column{candidate}", GetColumn(candidate));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
