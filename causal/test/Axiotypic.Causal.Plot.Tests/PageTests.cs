@@ -261,6 +261,50 @@ public sealed partial class PageTests
     }
 
     [Fact]
+    public void ACaptionReportsWhenThePageCannotGrowAtTheChosenScale()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var graph = builder.Arrow(a, b).Build();
+        var layout = DagLayout.Layered(graph).Pin(a, 50, 25).Pin(b, 50, 1e18);
+        var diagram = CausalPlot.Diagram(graph).WithLayout(layout).Intervene(a, value: 1);
+        var error = Assert.Throws<InvalidOperationException>(() => diagram.Layout(Style));
+        Assert.Contains("caption", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void AWideLayerKeepsItsPinAndFitsBeforeTheCrossingSearch()
+    {
+        var builder = new DagBuilder();
+        var pin = builder.Observed("x");
+        var first = builder.Observed("a");
+        var second = builder.Observed("b");
+        for (int i = 0; i < 5_000; i++)
+        {
+            builder.Observed($"v{i}");
+        }
+
+        var left = builder.Observed("left");
+        var right = builder.Observed("right");
+        var graph = builder.Arrow(first, right).Arrow(second, left).Build();
+        var layout = DagLayout.Layered(graph).Pin(pin, 3_000, 40);
+        var view = CausalPlot.Diagram(graph).WithLayout(layout).Layout(Style);
+        Assert.Equal(new PointD(3_000, 40), view.Positions[pin.Id]);
+        Assert.Equal(graph.Variables.Count, view.Nodes.Length);
+        Assert.Equal(2, view.Arrows.Length);
+
+        // The first order fits. Reducing crossings would swap one of these pairs.
+        Assert.True(view.Positions[first.Id].X < view.Positions[second.Id].X);
+        Assert.True(view.Positions[left.Id].X < view.Positions[right.Id].X);
+        var top = view.Nodes.Where(node => node.Center.Y == 40).OrderBy(node => node.Center.X).ToArray();
+        Assert.Equal(5_003, top.Length);
+        Assert.All(top.Zip(top.Skip(1)), pair => Assert.True(pair.First.Bounds.Right < pair.Second.Bounds.X));
+        CheckInside(view);
+    }
+
+    [Fact]
     public void AnEmptyGraphHasAPageAndAnUndefinedDirectionIsRefused()
     {
         var graph = new DagBuilder().Build();

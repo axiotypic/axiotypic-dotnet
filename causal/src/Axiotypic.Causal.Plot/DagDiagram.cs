@@ -216,8 +216,8 @@ public sealed class DagDiagram
     /// <exception cref="ArgumentNullException">The text style is null.</exception>
     /// <exception cref="TypographyException">A label cannot be set in this style.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The pins overlap or conflict with the layers on a page of any size, or this font leaves too little room in an outline
-    /// for the treatment or outcome label.
+    /// The pins overlap or conflict with the layers, the page cannot grow enough to fit the caption at this scale,
+    /// or this font leaves too little room in an outline for the treatment or outcome label.
     /// </exception>
     public DiagramLayout Layout(TextStyle textStyle)
     {
@@ -230,7 +230,7 @@ public sealed class DagDiagram
     /// <exception cref="TypographyException">A label cannot be set in this style.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page is too small, the pins overlap or conflict with the layers, or this font leaves too little room in an outline
-    /// for the treatment or outcome label. If a larger page would help, the message gives a width and height that work.
+    /// for the treatment or outcome label. If the layout finds a larger page that works, the message gives its size.
     /// </exception>
     public DiagramLayout Layout(SizeD size, TextStyle textStyle)
     {

@@ -141,7 +141,14 @@ internal sealed class LayeredLayout
         while (missing > 0)
         {
             double before = page.Height;
-            page = new(page.Width, Math.Ceiling(before + step));
+            // At large pin coordinates a caption can be smaller than the distance between representable heights.
+            double height = Math.Ceiling(before + Math.Max(1, step));
+            if (height <= before || !double.IsFinite(height))
+            {
+                throw new InvalidOperationException("The page is too tall to place the caption at this scale.");
+            }
+
+            page = new(page.Width, height);
             double left = Missing();
             double rate = (missing - left) / (page.Height - before);
             step = rate > 0 ? Math.Min(left / rate, page.Height) : 2 * (page.Height - before);

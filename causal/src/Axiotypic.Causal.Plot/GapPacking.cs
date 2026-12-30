@@ -14,9 +14,6 @@ internal sealed class GapPacking
     private readonly double[] _room;
     private readonly int[] _gaps;
     private readonly double _em;
-    private int[] _best = [];
-    private double _least = double.PositiveInfinity;
-    private int _steps;
 
     private GapPacking(IEnumerable<LayerItem> items, Gap[] gaps, double em)
     {
@@ -31,50 +28,89 @@ internal sealed class GapPacking
     /// <summary>Gives the items for each gap. The last gap takes what fits in no other, whatever its own width.</summary>
     internal static List<LayerItem>[] Pack(IEnumerable<LayerItem> items, Gap[] gaps, double em)
     {
+        if (gaps.Length == 1)
+        {
+            return [[.. items]];
+        }
+
         var packing = new GapPacking(items, gaps, em);
-        packing.Search(0, 0, packing._items.Sum(item => item.Width + em));
+        int[] best = packing.Search();
         List<LayerItem>[] groups = [.. gaps.Select(_ => new List<LayerItem>())];
         for (int i = 0; i < packing._items.Length; i++)
         {
-            groups[packing._best[i]].Add(packing._items[i]);
+            groups[best[i]].Add(packing._items[i]);
         }
 
         return groups;
     }
 
     // Tries each gap for the next item. The first answer puts every item in the first gap that has room for it.
-    private void Search(int next, double left, double remaining)
+    private int[] Search()
     {
-        // Even if the other items filled the gaps completely, this much would be left for the last gap.
-        double bound = left + Math.Max(0, remaining - _room.Sum(room => Math.Max(0, room)));
-        if (bound >= _least - LayeredLayout.FitTolerance(_em) || (_steps++ >= MaximumSteps && _best.Length > 0))
+        int[] best = [];
+        double least = double.PositiveInfinity;
+        int steps = 0;
+        // A layer can have many more items than the call stack can hold. Save a choice only if another gap is possible.
+        var choices = new Stack<(int Next, int Gap, double Left, double Remaining)>();
+        choices.Push((0, -1, 0, _items.Sum(item => item.Width + _em)));
+        while (choices.TryPop(out var state))
         {
-            return;
-        }
+            var (next, gap, left, remaining) = state;
+            if (gap < 0)
+            {
+                // Always finish the first packing, even when the layer has more items than the search limit.
+                if (best.Length > 0)
+                {
+                    if (steps >= MaximumSteps)
+                    {
+                        break;
+                    }
 
-        if (next == _items.Length)
-        {
-            _least = left;
-            _best = [.. _gaps];
-            return;
-        }
+                    // Even if the other items filled the gaps completely, this much would be left for the last gap.
+                    double bound = left + Math.Max(0, remaining - _room.Sum(room => Math.Max(0, room)));
+                    if (bound >= least - LayeredLayout.FitTolerance(_em))
+                    {
+                        continue;
+                    }
+                }
 
-        double size = _items[next].Width + _em;
-        // Equal items can change places, so give them gaps in order.
-        int first = next > 0 && _items[next - 1].Width == _items[next].Width ? _gaps[next - 1] : 0;
-        for (int gap = first; gap <= _room.Length; gap++)
-        {
+                steps++;
+                if (next == _items.Length)
+                {
+                    least = left;
+                    best = [.. _gaps];
+                    continue;
+                }
+
+                // Equal items can change places, so give them gaps in order.
+                gap = next > 0 && _items[next - 1].Width == _items[next].Width ? _gaps[next - 1] : 0;
+            }
+            else
+            {
+                // Undo the previous choice before trying the next gap.
+                _room[gap++] += _items[next].Width + _em;
+            }
+
+            double size = _items[next].Width + _em;
+            while (gap < _room.Length && _room[gap] < size)
+            {
+                gap++;
+            }
+
             _gaps[next] = gap;
-            if (gap == _room.Length)
+            if (gap < _room.Length)
             {
-                Search(next + 1, left + size, remaining - size);
-            }
-            else if (_room[gap] >= size)
-            {
+                choices.Push((next, gap, left, remaining));
                 _room[gap] -= size;
-                Search(next + 1, left, remaining - size);
-                _room[gap] += size;
             }
+            else
+            {
+                left += size;
+            }
+
+            choices.Push((next + 1, -1, left, remaining - size));
         }
+
+        return best;
     }
 }
