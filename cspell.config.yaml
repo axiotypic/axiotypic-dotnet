@@ -60,6 +60,7 @@ words:
   - ADATE
   - addoption
   - Adrain
+  - ageadjust
   - Aitkin
   - Akima
   - alef
@@ -90,6 +91,7 @@ words:
   - Balakrishnan
   - barycenters
   - Bateman
+  - Bateson
   - baydin
   - bcaboot
   - bdiag
@@ -157,6 +159,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - CRAN
   - Crombie
   - Cronbach
   - crossref
@@ -219,6 +222,7 @@ words:
   - enso
   - entrywise
   - EOBERT
+  - epitools
   - epsabs
   - epsrel
   - equipartition
@@ -325,6 +329,7 @@ words:
   - hmean
   - Hoenig
   - Hotelling
+  - Hoyert
   - hybr
   - hypergeom
   - hypergeometric
@@ -473,6 +478,7 @@ words:
   - McNemar
   - mcse
   - Menten
+  - metafor
   - meziantou
   - mgcv
   - Michaelis
@@ -740,6 +746,7 @@ words:
   - Shrier
   - significands
   - Silverman
+  - Simonian
   - skia
   - slnf
   - slnx
@@ -759,6 +766,7 @@ words:
   - statespace
   - stationarity
   - statsforecast
+  - stdpop
   - strang
   - strd
   - subinterval
