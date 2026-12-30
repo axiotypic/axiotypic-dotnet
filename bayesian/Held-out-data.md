@@ -293,7 +293,8 @@ let replay = model.ValidateForecastsAt("passes", 2, System.ReadOnlySpan cutoffs,
 
 Supply strictly increasing positive cutoffs. Every window must fit in the series. A gap skips forecast
 origins only. All earlier observations still enter the next training fit. The report keeps the target
-through the last forecast window, here batch 10. To compare two reports, every cutoff must agree.
+through the last forecast window, here batch 10. To compare two reports, every cutoff must agree. A change in
+reporting ranges or entry limits after that window has no effect on the comparison.
 
 ## Check calibration with LOO
 
