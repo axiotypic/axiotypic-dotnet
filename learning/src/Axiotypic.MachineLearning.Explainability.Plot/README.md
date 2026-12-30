@@ -7,6 +7,16 @@ Use `Axiotypic.MachineLearning.Explainability.Plot` to draw two views of the sam
 how the contributions add up for one prediction. A **distribution plot** compares each input's contributions across
 all the rows you asked to explain (the queries). Both charts use a completed result and make no further model calls.
 
+Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
+
+```shell
+dotnet add package Axiotypic.MachineLearning.Explainability.Plot
+```
+
+It brings in Axiotypic.Plot and its fonts, but not the Bayesian packages. Code that only calculates contributions can
+keep its existing references, and then restores nothing that draws. Give every Axiotypic package in a program the same
+version. For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser].
+
 Start with the result that describes the predictions you want to plot.
 
 | Result | Method | Input names |
@@ -73,9 +83,9 @@ probability standard errors by 100 to compare them with the plotted changes.
 
 ## Draw both figures in C# and F#
 
-[Run the ShapPlots sample][sample] from a checkout or reference the draft [plotting project][project] in a .NET 11
-console application. Each example below fits the model once and writes two SVG files to the working directory.
-It replaces any existing files with the same names.
+[Run the ShapPlots sample][sample] from a checkout or install the package in a .NET 11 console application. Each example
+below fits the model once and writes two SVG files to the working directory. It replaces any existing files with the
+same names.
 
 Each training row records the number of successes (`hits`) in ten trials. The binomial regression estimates the
 probability of success in one trial. The `age * group` term includes both inputs and their interaction, allowing
@@ -83,7 +93,7 @@ a different age slope on the log odds scale in each group. The explanation uses 
 When either changes, the formula updates the interaction too. The interaction has no separate bar.
 
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/README.md
-[project]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Explainability.Plot/Axiotypic.MachineLearning.Explainability.Plot.csproj
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 
 ```csharp
 using System;

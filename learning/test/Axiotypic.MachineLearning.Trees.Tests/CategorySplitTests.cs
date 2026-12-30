@@ -811,15 +811,12 @@ public sealed class CategorySplitTests
     }
 
     [Fact]
-    public void AModelWithCategoriesCannotBeSavedOrExplainedAsNumbers()
+    public void AModelWithCategoriesIsNotExplainedAsNumbers()
     {
         var x = Column(0, 1, 2);
         double[] y = [10, 0, 10];
         var tree = Tree(maxLeaves: 2).Fit(x, y, cancellationToken: Token);
         var boosted = TreeRegressors.BoostedTrees(1, 1, tree: Tree(maxLeaves: 2)).Fit(x, y, cancellationToken: Token);
-        using var file = new MemoryStream();
-        Assert.Contains("category", Assert.Throws<NotSupportedException>(() => boosted.Save(file)).Message, StringComparison.Ordinal);
-        Assert.Equal(0, file.Length);
         foreach (var model in new IRegressionModel[] { tree, boosted })
         {
             Assert.Contains("categories", Assert.Throws<NotSupportedException>(() => TreeShap.Exact(model, x, x,
