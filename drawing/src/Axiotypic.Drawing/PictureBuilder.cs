@@ -19,6 +19,7 @@ public sealed class PictureBuilder
 {
     private readonly SizeD _size;
     private readonly List<PictureCommand> _commands = [];
+    private readonly List<PicturePart> _parts = [];
     private RectD? _inkBounds;
 
     /// <summary>Creates an empty builder.</summary>
@@ -217,11 +218,43 @@ public sealed class PictureBuilder
         AddPicture(picture, transform, clip);
     }
 
+    /// <summary>Draws the marks of another picture here and gives them a name.</summary>
+    /// <remarks>
+    /// <para>
+    /// The result looks the same as if each mark had been drawn on this builder. <see cref="SvgWriter"/> writes the same
+    /// file, without the name. A writer that treats some marks differently can find them by it.
+    /// </para>
+    /// <para>
+    /// Several parts can have the same name. Names inside <paramref name="picture"/> still work. The size of its page has
+    /// no effect.
+    /// </para>
+    /// </remarks>
+    /// <param name="picture">The marks, in the coordinates of this page.</param>
+    /// <param name="name">The name. Names that differ only in case are different.</param>
+    /// <exception cref="ArgumentNullException">The picture or name is null.</exception>
+    /// <exception cref="ArgumentException">The name is empty or only white space.</exception>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    public void DrawPart(Picture picture, string name)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        // Find the bounds first, so that a failure adds nothing.
+        _inkBounds = Ink.Union(_inkBounds, picture.InkBounds);
+        var start = _commands.Count;
+        _commands.AddRange(picture.Commands);
+        _parts.Add(new(name, start, picture.Commands.Length, picture.InkBounds));
+        foreach (var part in picture.Parts)
+        {
+            _parts.Add(part with { Start = start + part.Start });
+        }
+    }
+
     /// <summary>Makes a picture from everything recorded so far.</summary>
     /// <remarks>The builder can carry on. Later marks do not affect the pictures that it has made.</remarks>
     public Picture Build()
     {
-        return new(_size, _inkBounds, [.. _commands]);
+        return new(_size, _inkBounds, [.. _commands], [.. _parts]);
     }
 
     /// <summary>Places the outlines of a text, and records the text beside them.</summary>

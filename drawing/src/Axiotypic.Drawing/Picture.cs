@@ -9,11 +9,13 @@ namespace Axiotypic.Drawing;
 /// <remarks>A picture can be a small symbol or a whole page. Threads can share one.</remarks>
 public sealed class Picture
 {
-    internal Picture(SizeD size, RectD? inkBounds, ImmutableArray<PictureCommand> commands)
+    internal Picture(
+        SizeD size, RectD? inkBounds, ImmutableArray<PictureCommand> commands, ImmutableArray<PicturePart> parts)
     {
         Size = size;
         InkBounds = inkBounds;
         Commands = commands;
+        Parts = parts;
     }
 
     /// <summary>Gets the size of the page. The page starts at the origin.</summary>
@@ -33,4 +35,7 @@ public sealed class Picture
 
     /// <summary>Gets the steps in paint order.</summary>
     internal ImmutableArray<PictureCommand> Commands { get; }
+
+    /// <summary>Gets the named parts in the order that they were drawn. Pictures inside this one keep their own.</summary>
+    internal ImmutableArray<PicturePart> Parts { get; }
 }
