@@ -281,6 +281,9 @@ contain. For the three documents above, that keeps `cat`, `sat` and `the`.
 **New documents.** `Transform` ignores a word that is not in the list. An empty document, or one with only unknown words,
 gives a row of zeros. `Fit` accepts an empty document too, but throws `ArgumentException` if no word is left.
 
+**Order of the words.** The counts do not show which word came first. To keep some of the order,
+[count pairs of adjacent words](#count-pairs-of-adjacent-words) too.
+
 ### Fit a model to documents
 
 A `TextPipeline` learns the vocabulary and counts words in one pass over the training documents. It fits a sparse
@@ -367,6 +370,60 @@ To keep each author's documents together, create `grouped` with `Splits.GroupKFo
 `Validation.CrossValidateRepeated` with `Splits.Repeat(grouped, 3)` as the split to draw three sets of folds. Each
 prediction records the repetition, split and original row. Use `WeightUse.ScoreOnly` to weight the scores. The word
 counter counts each training document once and rejects fitting weights.
+
+### Count pairs of adjacent words
+
+`cheap, not quiet` and `quiet, not cheap` contain the same words, so a model of word counts gives both the same
+probability. `Transforms.CountWordsAndPairs` also gives a column to each pair of words that follow each other.
+
+```csharp
+string[] rooms = ["cheap, not quiet", "quiet, not cheap", "Cheap! Not quiet.", "Quiet! Not cheap."];
+double[] isCheap = [1, 0, 1, 0];
+
+var pairCounter = Transforms.CountWordsAndPairs(minDocuments: 2);
+Console.WriteLine(string.Join(", ", pairCounter.Fit(rooms).Words));
+// cheap, cheap not, not, not cheap, not quiet, quiet, quiet not
+
+string[] newRooms = ["cheap not quiet", "quiet not cheap"];
+var fromWords = TextPipeline.Start(Transforms.CountWords(minDocuments: 2)).Then(Classifiers.Logistic(1));
+var fromPairs = TextPipeline.Start(pairCounter).Then(Classifiers.Logistic(1));
+double[] wordChances = fromWords.Fit(rooms, isCheap).PredictProbabilities(newRooms);
+double[] pairChances = fromPairs.Fit(rooms, isCheap).PredictProbabilities(newRooms);
+Console.WriteLine($"{wordChances[0]:F2} {wordChances[1]:F2}"); // 0.50 0.50
+Console.WriteLine($"{pairChances[0]:F2} {pairChances[1]:F2}"); // 0.74 0.26
+```
+
+```fsharp
+open System
+
+let rooms = [ "cheap, not quiet"; "quiet, not cheap"; "Cheap! Not quiet."; "Quiet! Not cheap." ]
+let isCheap = [| 1.; 0.; 1.; 0. |]
+
+let pairCounter = Transforms.CountWordsAndPairs(minDocuments = 2)
+printfn "%s" (String.concat ", " (pairCounter.Fit rooms).Words)
+
+let chances (counter: WordCounter) =
+    let plan = TextPipeline.Start(counter).Then(Classifiers.Logistic 1.)
+    plan.Fit(rooms, ReadOnlySpan isCheap).PredictProbabilities [ "cheap not quiet"; "quiet not cheap" ]
+
+let wordChances = chances (Transforms.CountWords(minDocuments = 2))
+let pairChances = chances pairCounter
+printfn $"{wordChances[0]:F2} {wordChances[1]:F2}" // 0.50 0.50
+printfn $"{pairChances[0]:F2} {pairChances[1]:F2}" // 0.74 0.26
+```
+
+**What makes a pair.** The words follow the rule above. A pair is two words in a row, even with punctuation or a line
+break between them, so `red. Blue` contains `red blue`. No pair joins two documents. In a new document, an unknown word
+still separates its neighbors. `red green blue` does not contain `red blue`.
+
+**Rare pairs.** `minDocuments` applies to words and to pairs. Most pairs are rare, so a minimum of 1 can give many times
+more columns than there are words. Start with 2.
+
+**Pairs do not always help.** Compare both plans on the same folds. Trained on 7,989 movie reviews, pairs lowered the log
+loss on 19,827 other reviews from 0.326 to 0.308. The fit took three to four times as long, and the peak memory of the
+program rose from 261 to 401 MiB. On 1,989 newsgroup messages, the log loss was 0.097 without pairs and 0.103 with them.
+
+**Saving.** A pipeline that counts pairs cannot be saved yet. `Save` throws `NotSupportedException` and writes nothing.
 
 ## Fit and predict with other number types
 

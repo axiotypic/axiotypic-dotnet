@@ -118,6 +118,10 @@ optionally scales the columns before fitting a sparse regressor. A separate clas
 * **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
 * **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
   few of them with invariant globalization. The counter uses `Meziantou.Framework.Unicode`, which has its own data.
+* **Pairs of words.** `Transforms.CountWordsAndPairs(minDocuments)` also counts
+  [adjacent pairs](../learning/src/Axiotypic.MachineLearning/README.md#count-pairs-of-adjacent-words). It has no default
+  minimum, because keeping every pair costs much more memory. During a fit, a pair is the numbers of its two words. Only
+  the pairs that the fit keeps get a text. A saved file has no form for pairs yet.
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
@@ -1050,7 +1054,7 @@ Each addition needs something that ridge does not.
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
-| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words, and any adjacent pairs, from the training documents of each fold. Next, add factors from the document frequency in each fold. A fixed number of hashed columns waits for a caller whose pairs need too much memory. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496), hashing used as much memory to fit as pairs did, with a higher log loss. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
 
