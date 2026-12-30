@@ -24,5 +24,6 @@ let paired = RegressionPermutationTest.Compare(control, binary, permutations = 9
 
 do
     use page = new ConsoleContentWriter(Console.Out)
-    page.Write test
+    page.WriteLineFormat $"Any order: exact {test.IsExact}, statistic {test.Statistic:F3}"
+    page.WriteLineFormat $"At least as extreme: {test.Extreme} of {test.Permutations}, p = {test.PValue:F3}"
     page.WriteLineFormat $"Within pairs: exact {paired.IsExact}, p = {paired.PValue:F3}"

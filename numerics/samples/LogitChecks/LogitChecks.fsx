@@ -29,7 +29,7 @@ let predictions = check.Predict(counts.Design, ReadOnlySpan(Array.create 9 5))
 // Compare observed and expected successes in five intervals of the predicted probability.
 let calibration = Calibration.FixedBins(fit, 5)
 
-// Leave out the first row, by one scoring step and by a new fit.
+// Leave out the first row, by one scoring step and by a new fit. Without a success, there are no changes to read.
 let deletions = [ CaseDeletion.OneStep(fit, 0); CaseDeletion.Refit(fit, 0) ]
 
 do
@@ -54,5 +54,8 @@ do
 
     for deletion in deletions do
         let method = if deletion.IsOneStep then "One step" else "Refit"
-        page.WriteLineFormat
-            $"{method}: {deletion.Status}, the coefficient of age changes by {deletion.CoefficientChanges[1]:F5}"
+
+        if deletion.Status = FitStatus.Success then
+            page.WriteLineFormat $"{method}: the coefficient of age changes by {deletion.CoefficientChanges[1]:F5}"
+        else
+            page.WriteLineFormat $"{method}: {deletion.Status}"

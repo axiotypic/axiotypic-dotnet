@@ -87,6 +87,9 @@ Both print this output.
 {{< include ../../../numerics/samples/RankedSubsets/RankedSubsets.txt >}}
 ```
 
+**The three scores do not show which subset is best.** The subsets add 0, 2 and 4 columns to the forced model, and
+`Score` compares only additions of the same size. So 6.550 does not favor the interaction over the group alone.
+
 | Method | Ranking | What the method fits |
 | --- | --- | --- |
 | `Exact` | Smallest AIC | Each subset by maximum likelihood |

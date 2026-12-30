@@ -3,11 +3,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 using var page = new ConsoleContentWriter(Console.Out);
 
@@ -37,9 +40,16 @@ page.WriteTable(calibration.Bins.Where(bin => bin.Trials > 0),
     new("Midpoint", bin => $"{bin.Midpoint:F2}"));
 page.WriteLine($"Discrepancy: fitted {calibration.FittedDiscrepancy:F3}, midpoint {calibration.MidpointDiscrepancy:F3}");
 
-// Leave out the first row, by one scoring step and by a new fit.
+// Leave out the first row, by one scoring step and by a new fit. Without a success, there are no changes to read.
 foreach (var deletion in new[] { CaseDeletion.OneStep(fit, 0), CaseDeletion.Refit(fit, 0) })
 {
     var method = deletion.IsOneStep ? "One step" : "Refit";
-    page.WriteLine($"{method}: {deletion.Status}, the coefficient of age changes by {deletion.CoefficientChanges[1]:F5}");
+    if (deletion.Status == FitStatus.Success)
+    {
+        page.WriteLine($"{method}: the coefficient of age changes by {deletion.CoefficientChanges[1]:F5}");
+    }
+    else
+    {
+        page.WriteLine($"{method}: {deletion.Status}");
+    }
 }

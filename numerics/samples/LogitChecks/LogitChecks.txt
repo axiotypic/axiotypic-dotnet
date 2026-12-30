@@ -9,5 +9,5 @@ From   To  Trials  Observed  Fitted  Midpoint
  0.6  0.8      30        21  21.06   21.00
 
 Discrepancy: fitted 0.001, midpoint 0.100
-One step: Success, the coefficient of age changes by -0.02270
-Refit: Success, the coefficient of age changes by -0.02260
+One step: the coefficient of age changes by -0.02270
+Refit: the coefficient of age changes by -0.02260

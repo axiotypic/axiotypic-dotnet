@@ -3,11 +3,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 using var page = new ConsoleContentWriter(Console.Out);
 var x = Series.Create([-1d, 0, 1, 2], name: "x");

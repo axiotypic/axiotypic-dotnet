@@ -1,7 +1,3 @@
-Permutation test. ExchangeableResponses. Tried every order.
-
-Statistic: 6. At least as extreme: 72 of 720.
-
-Exact p-value: 0.1.
-
+Any order: exact True, statistic 6.000
+At least as extreme: 72 of 720, p = 0.100
 Within pairs: exact True, p = 0.250
