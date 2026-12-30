@@ -23,7 +23,7 @@ open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 [<Literal>]
 let private FolderVariable = "AXIOTYPIC_POSTERIOR_EXCHANGE"
 
-let private sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
+let internal sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
 
 let private inTemporaryFolder test =
     let folder = Directory.CreateTempSubdirectory "axiotypic-posterior-"
@@ -33,7 +33,7 @@ let private inTemporaryFolder test =
     finally
         folder.Delete true
 
-let private inFolder test =
+let internal inFolder test =
     match sharedFolder () with
     | Some folder -> test folder
     | None -> inTemporaryFolder test
@@ -361,8 +361,8 @@ let ``a reloaded fit refuses a model with another likelihood`` () =
     Assert.Equal<byte>(expected, bits ((declare (observe "y" logistic)).PredictExpectedResponse loaded))
     Assert.Equal<byte>(expected, bits ((declare byHand).PredictExpectedResponse loaded))
 
-/// Runs one test above, or its C# twin, in a new process.
-let private run (project: string) (test: string) (folder: string) =
+/// Runs one test of this project or of its C# twin in a new process, such as PosteriorExchangeTests.Save.
+let internal run (project: string) (test: string) (folder: string) =
     task {
         // Both projects have the same layout below their own folders.
         let assembly =
@@ -386,7 +386,7 @@ let private run (project: string) (test: string) (folder: string) =
         start.Environment[FolderVariable] <- folder
         start.ArgumentList.Add assembly
         start.ArgumentList.Add "--filter-method"
-        start.ArgumentList.Add $"*.PosteriorExchangeTests.{test}"
+        start.ArgumentList.Add $"*.{test}"
         use child = nonNull (Process.Start start)
         let errors = child.StandardError.ReadToEndAsync()
         let! output = child.StandardOutput.ReadToEndAsync()
@@ -408,8 +408,8 @@ let ``draws saved in one language give the same results in a new process of the 
         let folder = Directory.CreateTempSubdirectory "axiotypic-posterior-"
 
         try
-            do! run writer "Save" folder.FullName
-            do! run reader "Load" folder.FullName
+            do! run writer "PosteriorExchangeTests.Save" folder.FullName
+            do! run reader "PosteriorExchangeTests.Load" folder.FullName
         finally
             folder.Delete true
     }

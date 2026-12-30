@@ -762,6 +762,87 @@ says how to run it.
 Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and likelihood ratio p-values are
 0.82390 and 0.82585.
 
+## Check a logistic regression
+
+Use the grouped `counts` specification from [the example above](#fit-logistic-regression). Each row contains ten
+trials. The association measures compare individual outcomes, so a success and a failure from the same row tie.
+The area under the ROC curve gives such a pair half credit. Leverage and residuals describe a whole row.
+
+```csharp
+var logistic = GeneralizedLinearModel.FitBinomial(counts).GetFitOrThrow();
+var check = new LogitDiagnostics(logistic);
+double area = check.Association.Auc;
+double? residual = check.Rows[0].StandardizedPearson;
+var predictions = check.Predict(counts.Design, [5, 5, 5, 5, 5, 5, 5, 5, 5]);
+double expected = predictions[0].Expected;
+var calibration = Calibration.FixedBins(logistic);
+var step = CaseDeletion.OneStep(logistic, 0);
+var refit = CaseDeletion.Refit(logistic, 0);
+```
+
+```fsharp
+let check = LogitDiagnostics full
+let area = check.Association.Auc
+let residual = check.Rows[0].StandardizedPearson
+let predictions = check.Predict(counts.Design, ReadOnlySpan (Array.create 9 5))
+let expected = predictions[0].Expected
+let calibration = Calibration.FixedBins full
+let step = CaseDeletion.OneStep(full, 0)
+let refit = CaseDeletion.Refit(full, 0)
+```
+
+For one trial, omit the trial counts in `Predict`. For new observations, use the fitted schema to encode the rows.
+`Extrapolated` flags a value outside the training range of an encoded column. New combinations of values can still
+be far from every observation. A missing predictor gives a missing prediction.
+
+`FixedBins` uses tenths by default. A boundary belongs to the interval on its right, with 1 in the last interval.
+Every interval has an observed success count and two expected counts. `Fitted` adds the predicted probabilities over
+trials. `Midpoint` assigns each trial the midpoint of its interval. Each discrepancy adds the squared difference in
+counts divided by the expected count, for successes alone. Empty intervals contribute zero. With few trials per
+profile, especially one, a chi-squared test on the row deviances or Pearson residuals can be misleading.
+
+Both deletions omit the entire first row and keep the fitted schema. `CoefficientChanges` and `ProbabilityChanges`
+subtract the original values from the values after deletion. The probabilities include the prediction for the omitted
+row. Check `Status` first. An exact refit can report separation even when one scoring step gives finite coefficients.
+At unit leverage the standardized residuals are null and there is no one-step estimate.
+
+### Rank subsets
+
+Force age into every subset and retain the two best. The intercept stays in every model that started with one.
+All columns of a categorical term enter together, and an interaction requires both main effects.
+
+```csharp
+Term[] forced = [logistic.Schema.Term("age")];
+var exact = SubsetSearch.Exact(counts, forced, keep: 2);
+var scores = SubsetSearch.Score(counts, forced);
+var working = SubsetSearch.WorkingResponse(logistic, forced, keep: 2);
+var best = exact.Ranked[0];
+```
+
+```fsharp
+let forced = [| full.Schema.Term "age" |]
+let exact = SubsetSearch.Exact(counts, forced, keep = 2)
+let scores = SubsetSearch.Score(counts, forced)
+let working = SubsetSearch.WorkingResponse(full, forced, keep = 2)
+let best = exact.Ranked[0]
+```
+
+| Method | Ranking | What the method fits |
+| --- | --- | --- |
+| `Exact` | Smallest AIC | Each subset by maximum likelihood |
+| `Score` | Largest efficient score statistic | Only the forced model. Compare additions of the same size. |
+| `WorkingResponse` | Smallest Mallows’s Cₚ | Each subset by weighted least squares at the full fit |
+
+`Ranked` lists successes and `Failures` lists the terms and reason for each unsuccessful evaluation. A score needs
+no candidate estimates. The working coefficients are a single scoring step and can differ from a refit. Cₚ uses
+the binomial dispersion of one unless you supply a common scale. Its sample size counts rows. Keep the grouping
+fixed when comparing criteria.
+
+With a limit on the number of results, the working search can skip branches. Removing columns cannot decrease the
+weighted residual sum of squares when the weights and response stay fixed. Adding the smallest remaining penalty
+therefore gives a lower bound on Cₚ. Pass `useBounds: false` in C# or `useBounds = false` in F# to enumerate every
+subset. Searches allow up to 20 optional terms and can grow exponentially.
+
 ## Run logistic regression from an analysis plan
 
 An [analysis plan](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/plan-an-analysis.html)
@@ -1656,7 +1737,8 @@ let again = predict "model.fit" frame // [| 6.0 |]
 ```
 
 `Load<RegressionFit>` accepts any of the three types. The loaded fit has a new schema, so build its rows and contrasts
-from `loaded.Schema`. On the same kind of processor, its results have the same bits as those of the original.
+from `loaded.Schema`. It calculates its results from exactly the same numbers as the original. The last digits can still
+depend on the processor, the operating system and the version of .NET, as they do without a file.
 
 The file holds no training rows. An operation that needs them throws `InvalidOperationException` with a message that
 starts with `TrainingDataRequired`. Fit the model again to use one. Code that accepts both kinds of fit can check first:
