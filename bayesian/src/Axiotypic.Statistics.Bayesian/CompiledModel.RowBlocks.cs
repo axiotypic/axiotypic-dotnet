@@ -373,7 +373,7 @@ public sealed partial class CompiledModel
             Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
-                or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
+                or Operation.BetaProbit or Operation.BetaCloglog or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
                 or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
                 or Operation.NegativeBinomialLog or Operation.PoissonRange or Operation.Phi or Operation.LogPhi
                 or Operation.BinomialOfProbit or Operation.OrderedLogistic => 64,

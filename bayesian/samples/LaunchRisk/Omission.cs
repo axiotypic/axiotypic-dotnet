@@ -27,6 +27,15 @@ public sealed record Omission(double AllToRest, double RestToAll, double Predict
     /// <summary>Gets a standard error for each number, or null for an integral. The error comes from the limited draws.</summary>
     public Omission? StandardErrors { get; private init; }
 
+    /// <summary>Gets the standard error of the change in a mean, or null if the refit failed and there is no change.</summary>
+    public static double? ErrorOfChange(InfluenceReport report, InfluenceRow row)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(row);
+        return row.Omitted is { } omitted
+            ? double.Hypot(report.Full.MonteCarloStandardError, omitted.MonteCarloStandardError) : null;
+    }
+
     /// <summary>Compares the integrals from <see cref="FlightIntegral.All"/> and <see cref="FlightIntegral.Without"/>.</summary>
     public static Omission FromIntegrals(FlightPosterior all, FlightPosterior rest, int omitted)
     {

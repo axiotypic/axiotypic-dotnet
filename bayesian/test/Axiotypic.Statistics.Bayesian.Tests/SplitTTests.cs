@@ -279,8 +279,45 @@ public sealed class SplitTTests
 
         var error = Assert.Throws<InvalidOperationException>(() =>
             WeightedDraws.ToPrecision(model, proposal, 0.0001, seed: 7, pilotDraws: 1000));
-        Assert.StartsWith("A relative error of 0.01% needs about ", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The main run for a relative error of 0.01% takes ", error.Message, StringComparison.Ordinal);
         Assert.EndsWith("and the limit is 200000.", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EqualWeightsHaveAlmostNoErrorAndMeetAnyTarget()
+    {
+        // The proposal is the target itself, so rounding is the only difference between the weights.
+        var model = new Model();
+        model.Parameter("x", new StudentT(6, 0, 1));
+        var compiled = model.Compile();
+        var peak = Peak.Find(compiled, [0]);
+        var proposal = SplitT.Even(peak, 6, 1 / Math.Abs(peak.Axes[0][0]));
+        foreach (var seed in Enumerable.Range(1, 20))
+        {
+            var draws = WeightedDraws.Sample(compiled, proposal, 2000, seed);
+            Assert.True(draws.IsStable);
+            Assert.InRange(draws.RelativeError, 0, 1e-12);
+            Assert.InRange(draws.EffectiveSize, 2000 * (1 - 1e-12), 2000);
+            Assert.Equal(0, draws.LogIntegral, 1e-9);
+        }
+
+        Assert.Equal(2000, WeightedDraws.ToPrecision(compiled, proposal, 0.005, seed: 1).Count);
+        Assert.Equal(0, WeightedDraws.DrawsNeeded(500, 0, 0.01));
+        Assert.Throws<ArgumentOutOfRangeException>("pilotError", () => WeightedDraws.DrawsNeeded(500, -1, 0.01));
+    }
+
+    [Theory]
+    [InlineData(0.1, 1000)]
+    [InlineData(1e-6, 200_000)]
+    [InlineData(1e-200, 200_000)]
+    public void TheMainRunNeverTakesMoreDrawsThanTheLimit(double target, int limit)
+    {
+        // The pilot of 2000 draws is the least that the main run can take. A tiny target needs more than an int can count.
+        var model = LaunchModel.Build(LinkCurve.Logit, Flights).Compile();
+        var proposal = SplitT.Fit(model, Peak.Find(model, [0, 0]));
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            WeightedDraws.ToPrecision(model, proposal, target, seed: 1, maximumDraws: limit));
+        Assert.EndsWith($"and the limit is {limit}.", error.Message, StringComparison.Ordinal);
     }
 
     // Without row −1 means every launch.

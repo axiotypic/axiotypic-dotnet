@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Bayesian.Samples.Launches;
 using Axiotypic.Statistics.Distributions;
@@ -161,6 +163,20 @@ public sealed class OmissionTests
         Assert.Equal(RefitStatus.Failed, row.Attempt.Status);
         Assert.Contains("No records", row.Attempt.Failure!.Message, StringComparison.Ordinal);
         Assert.Null(row.Change);
+
+        // The table of the program shows both launches. The failed one has no change and no error.
+        using var text = new StringWriter();
+        using (var page = new ConsoleContentWriter(text))
+        {
+            page.WriteTable(report.Rows, new("Launch", item => item.RowKey), new("Refit", item => item.Attempt.Status),
+                new("Change", item => item.Change) { Format = "F3" },
+                new("Its error", item => Omission.ErrorOfChange(report, item)) { Format = "F3" });
+        }
+
+        string[] lines = [.. text.ToString().Split('\n').Select(line => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim())];
+        row = report.Rows.Single(item => item.RowKey == "14");
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"14 Succeeded {row.Change:F3} {Omission.ErrorOfChange(report, row):F3}"), lines);
+        Assert.Contains("21 Failed", lines);
     }
 
     [Fact]

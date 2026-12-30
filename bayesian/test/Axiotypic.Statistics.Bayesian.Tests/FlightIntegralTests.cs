@@ -87,4 +87,40 @@ public sealed class FlightIntegralTests
         (trouble[13], trouble[17]) = (1, 0);
         Assert.NotEqual(grid.All.LogEvidence, grid.LogEvidence(trouble));
     }
+
+    [Fact]
+    public void ResultsWithTheSameTotalsTieForTheLogitOnly()
+    {
+        // With the logit link the chance of a set of results depends on them only through the number of launches with trouble
+        // and the sum of the temperatures of those launches. Counting launches at each temperature, 37 sets have the same two
+        // totals as the real one.
+        var logit = FlightIntegral.Create(LinkCurve.Logit, Flights);
+        var levels = Flights.GroupBy(flight => flight.Temperature).Select(group => (Degrees: group.Key, Size: group.Count())).ToArray();
+        var events = Flights.Sum(flight => flight.Trouble);
+        var degrees = Flights.Sum(flight => flight.Trouble * flight.Temperature);
+        var ties = Sets(0, events, degrees).ToArray();
+        Assert.Equal(37, ties.Length);
+        Assert.All(ties, set => Assert.Equal(logit.All.LogEvidence, logit.LogEvidence(set)));
+
+        // Another curve has no such rule. Trouble at 53, 57, 63, 67, 67, 67 and 72 °F has the same totals, 7 and 446.
+        double[] other = [.. ties.Single(set => Temperatures(set).SequenceEqual([53, 57, 63, 67, 67, 67, 72]))];
+        var probit = FlightIntegral.Create(LinkCurve.Probit, Flights);
+        Assert.NotEqual(probit.All.LogEvidence, probit.LogEvidence(other), 1e-3);
+
+        IEnumerable<int> Temperatures(double[] set) => Flights.Where((_, i) => set[i] == 1).Select(flight => flight.Temperature);
+
+        // Lists each way to share the events and degrees that are left between the temperatures from this one on.
+        IEnumerable<double[]> Sets(int level, int eventsLeft, int degreesLeft)
+        {
+            if (level == levels.Length)
+            {
+                return eventsLeft == 0 && degreesLeft == 0 ? [[]] : [];
+            }
+
+            var (temperature, size) = levels[level];
+            return Enumerable.Range(0, Math.Min(size, eventsLeft) + 1).Where(n => n * temperature <= degreesLeft)
+                .SelectMany(n => Sets(level + 1, eventsLeft - n, degreesLeft - (n * temperature))
+                    .Select(rest => (double[])[.. Enumerable.Range(0, size).Select(i => i < n ? 1.0 : 0), .. rest]));
+        }
+    }
 }

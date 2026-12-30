@@ -30,7 +30,12 @@ public sealed class WeightedDraws
         var sum = ratios.Sum();
         _weights = [.. ratios.Select(ratio => ratio / sum)];
         LogIntegral = peak + Math.Log(sum / ratios.Length);
-        EffectiveSize = 1 / _weights.Sum(weight => weight * weight);
+
+        // Add up squared differences from an equal share. For almost equal weights, subtracting afterward would leave only
+        // rounding, which can be negative.
+        var spread = _weights.Sum(weight => Math.Pow(weight - (1.0 / Count), 2));
+        EffectiveSize = Count / (1 + (Count * spread));
+        RelativeError = Math.Sqrt(spread * Count / (Count - 1));
         LargestShare = _weights.Max();
     }
 
@@ -40,7 +45,7 @@ public sealed class WeightedDraws
     public double LogIntegral { get; }
 
     /// <summary>Gets the standard error of the average weight, as a share of that average.</summary>
-    public double RelativeError => Math.Sqrt(((Count / EffectiveSize) - 1) / (Count - 1));
+    public double RelativeError { get; }
 
     /// <summary>Gets how many equal weights would be as spread out as these.</summary>
     public double EffectiveSize { get; }
@@ -86,16 +91,17 @@ public sealed class WeightedDraws
 
     /// <summary>Finds how many draws reach a standard error, from the error of a smaller run.</summary>
     /// <remarks>
-    /// The standard error falls with the square root of the number of draws. To halve it, take four times as many.
+    /// The standard error falls with the square root of the number of draws. To halve it, take four times as many. A small
+    /// target can need more draws than an <see cref="int"/> can count.
     /// </remarks>
-    public static int DrawsNeeded(int pilotDraws, double pilotError, double targetError)
+    public static double DrawsNeeded(int pilotDraws, double pilotError, double targetError)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pilotDraws);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pilotError);
+        ArgumentOutOfRangeException.ThrowIfNegative(pilotError);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(targetError);
 
         // Take off a trace of rounding first, so that a whole number stays the same.
-        return checked((int)Math.Ceiling((pilotDraws * Math.Pow(pilotError / targetError, 2)) - 1e-9));
+        return Math.Max(0, Math.Ceiling((pilotDraws * Math.Pow(pilotError / targetError, 2)) - 1e-9));
     }
 
     /// <summary>Runs a pilot, chooses the size of the main run from it, and checks the main run.</summary>
@@ -108,15 +114,15 @@ public sealed class WeightedDraws
         var pilot = Sample(model, proposal, pilotDraws, seed);
         Check(pilot);
 
-        // The error of a pilot is itself an estimate, so take a tenth more than it asks for.
-        var needed = (long)(1.1 * DrawsNeeded(pilotDraws, pilot.RelativeError, relativeError));
-        if (needed > maximumDraws)
+        // The error of a pilot is itself an estimate, so take a tenth more than it asks for, and never fewer than the pilot.
+        var count = Math.Max(pilotDraws, Math.Floor(1.1 * DrawsNeeded(pilotDraws, pilot.RelativeError, relativeError)));
+        if (count > maximumDraws)
         {
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                $"A relative error of {100 * relativeError:G3}% needs about {needed} draws, and the limit is {maximumDraws}."));
+                $"The main run for a relative error of {100 * relativeError:G3}% takes {count:G6} draws, and the limit is {maximumDraws}."));
         }
 
-        var draws = Sample(model, proposal, Math.Max(pilotDraws, (int)needed), checked(seed + 1));
+        var draws = Sample(model, proposal, (int)count, checked(seed + 1));
         Check(draws);
         return draws.RelativeError <= relativeError ? draws
             : throw new InvalidOperationException("The main run missed the target. Its error was larger than the pilot suggested.");

@@ -123,8 +123,9 @@ The program leaves out each launch in turn and fits the model again. These are t
 
 - **Chance from the rest** is the chance of what happened on that launch, given the other 22. Launch 21 had trouble at
   75 °F, and the others gave that a chance of 0.072.
-- **Change in slope** comes from the sampler. Launches 2 and 11 have the same temperature and result, so their exact
-  changes are equal. The two numbers differ only because each fit has its own random draws.
+- **Change in slope** comes from the sampler. The program also prints whether each refit succeeded. If one fails, its
+  change and error stay blank, and the rest of the table is still there. Launches 2 and 11 have the same temperature and
+  result, so their exact changes are equal. The two numbers differ only because each fit has its own random draws.
 - **All to rest** and **rest to all** compare the posterior with and without the launch. Each is a Kullback-Leibler
   divergence, the average log ratio of the two densities. It is zero if nothing changes. The two directions average over
   different posteriors, so they differ. For scale, two normal distributions with the same spread and means 0.8 standard
@@ -163,7 +164,9 @@ change by 0.260.
 ## Would the prior expect data like these?
 
 If the real launches would have surprised the prior, one of the two is suspect. The program draws 2,000 sets of 23
-launches from the prior and counts how many are no likelier than the real set. [Box (1980)][box] proposed this check.
+launches from the prior and counts how many are no likelier than the real set. [Box (1980)][box] proposed this check. A
+tie counts. With the logit link, two sets tie if they have the same number of launches with trouble and the same sum of
+their temperatures.
 
 | Simulated launches | Share | Exact |
 | --- | ---: | ---: |

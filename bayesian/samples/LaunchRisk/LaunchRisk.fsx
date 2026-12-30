@@ -212,14 +212,9 @@ do
         ContentColumn("°F", _.Flight.Temperature),
         ContentColumn("Trouble", (fun row -> if row.Flight.Trouble = 1 then "yes" else "no")),
         ContentColumn("Chance from the rest", _.ChanceFromRest, Format = "F3"),
+        ContentColumn("Refit", _.Row.Attempt.Status),
         ContentColumn("Change in slope", _.Row.Change, Format = "F3"),
-        ContentColumn(
-            "Its error",
-            (fun row ->
-                let omitted = nonNull row.Row.Omitted
-                Double.Hypot(influence.Full.MonteCarloStandardError, omitted.MonteCarloStandardError)),
-            Format = "F3"
-        ),
+        ContentColumn("Its error", (fun row -> Omission.ErrorOfChange(influence, row.Row)), Format = "F3"),
         ContentColumn("All to rest", _.Moved.AllToRest, Format = "F3"),
         ContentColumn("Rest to all", _.Moved.RestToAll, Format = "F3"),
         ContentColumn("Predictions", _.Moved.PredictedAllToRest, Format = "F3")

@@ -144,6 +144,9 @@ internal static class CloglogKernels
     // Below −37 the correction to ln(r) is about −r/2, smaller than a rounding error even before r underflows.
     internal static double LogSuccess(double x, double rate) => x < -37 ? x : BinomialKernels.LogOneMinusExp(-rate);
 
+    /// <summary>Gets the slope of the log probability of success.</summary>
+    internal static double LogSlope(double x, double rate) => LogSlope(x, rate, 1, 1);
+
     // r / (exp(r) − 1). For large r the denominator can overflow while the weighted slope still fits.
     private static double LogSlope(double x, double rate, double weight, double count)
     {

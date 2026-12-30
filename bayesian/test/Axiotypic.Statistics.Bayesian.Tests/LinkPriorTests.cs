@@ -145,6 +145,73 @@ public sealed class LinkPriorTests
         Assert.Equal(1, cloglog[1], 1e-14);
     }
 
+    [Theory]
+    [InlineData("cloglog", 6.4, 0.25)]
+    [InlineData("cloglog", 6.6, 0.25)]
+    [InlineData("cloglog", 6.6, 3)]
+    [InlineData("cloglog", 100, 0.25)]
+    [InlineData("cloglog", 710, 0.25)]
+    [InlineData("cloglog", 715, 0.005)]
+    [InlineData("probit", 30, 0.25)]
+    [InlineData("probit", 36.9, 3)]
+    [InlineData("probit", 37.1, 3)]
+    [InlineData("probit", 1e5, 0.25)]
+    [InlineData("probit", 2e154, 0.25)]
+    public void ADensityFarInATailStaysFiniteAsLongAsItFits(string link, double x, double shape)
+    {
+        // A Beta(1, b) density is b (1 - p)^(b - 1), so ln(1 - p) and ln(dp/dx) give the density of the predictor. The first
+        // of these can overflow when b times it does not. With the cloglog link they are -exp(x) and x - exp(x).
+        double value, slope;
+        if (link == "cloglog")
+        {
+            var rate = Math.Exp(x + Math.Log(shape));
+            (value, slope) = (Math.Log(shape) + x - rate, 1 - rate);
+        }
+        else
+        {
+            // The probability above x is exp(-x² / 2) / (x √(2π)) times this series, for a large x.
+            var y = 1 / x / x;
+            var series = 1 - (y * (1 - (3 * y * (1 - (5 * y * (1 - (7 * y)))))));
+            value = Math.Log(shape) - (0.5 * shape * x * x) - (shape * Math.Log(Math.Sqrt(2 * Math.PI)))
+                + ((shape - 1) * (Math.Log(series) - Math.Log(x)));
+            slope = -(shape * x) - ((shape - 1) * x * ((1 / series) - 1));
+        }
+
+        Check(Prior(link, One(), (1, shape)), x, slope);
+        if (link == "probit")
+        {
+            // The normal curve is symmetric, so the other tail and the other shape give the same density.
+            Check(Prior(link, One(), (shape, 1)), -x, -slope);
+        }
+
+        void Check(InducedPrior prior, double at, double expectedSlope)
+        {
+            AssertClose(value, prior.LogDensity([at]));
+            var model = new Model();
+            model.Coefficients("beta", prior);
+            var gradient = new double[1];
+            AssertClose(value, model.Compile().Evaluate([at], gradient));
+            AssertClose(expectedSlope, gradient[0]);
+        }
+    }
+
+    [Theory]
+    [InlineData("cloglog", 800)]
+    [InlineData("probit", 4e154)]
+    [InlineData("probit", -4e154)]
+    public void ALogDensityBelowTheRangeOfADoubleIsMinusInfinity(string link, double x)
+    {
+        var prior = Prior(link, One(), (0.25, 0.25));
+        Assert.Equal(double.NegativeInfinity, prior.LogDensity([x]));
+        var model = new Model();
+        model.Coefficients("beta", prior);
+        Assert.Equal(double.NegativeInfinity, model.Compile().Evaluate([x], new double[1]));
+
+        // Here the coefficient is finite and the predictor is not.
+        var wide = new DesignMatrixBuilder().Continuous<double>("constant", [100]).Build();
+        Assert.Equal(double.NegativeInfinity, Prior(link, wide, (0.25, 0.25)).LogDensity([double.CopySign(1e307, x)]));
+    }
+
     [Fact]
     public void ADensityOfZeroAndAMissingPriorAreReported()
     {
@@ -175,6 +242,8 @@ public sealed class LinkPriorTests
         "probit" => Functions.Phi(predictor),
         _ => Functions.InverseCloglog(predictor),
     };
+
+    private static DesignMatrix One() => new DesignMatrixBuilder().Continuous<double>("constant", [1]).Build();
 
     private static DesignMatrix Groups() =>
         new DesignMatrixBuilder().Intercept().Categorical<string>("group", ["A", "B"], ["A", "B"]).Build();

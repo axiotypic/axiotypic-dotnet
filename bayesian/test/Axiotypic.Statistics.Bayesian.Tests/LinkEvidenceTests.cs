@@ -124,7 +124,8 @@ public sealed class LinkEvidenceTests
         var compiled = model.Compile();
         Refuse(compiled);
 
-        // Weighted draws cannot see the missing constants. Each is 1 / 0.577, and the total is too small by 0.577².
+        // Weighted draws cannot see the missing constants. Each is 1 / B(a, b), which is 0.577 here. Without them the total is
+        // too large by a factor of 1 / 0.577².
         var draws = WeightedDraws.Sample(compiled, SplitT.Fit(compiled, Peak.Find(compiled, [0, 0])), 10_000, seed: 6);
         AssertWithin(Math.Log(Reference("logit", -1) / (0.577 * 0.577)), draws.LogIntegral, draws.RelativeError, "without constants");
 

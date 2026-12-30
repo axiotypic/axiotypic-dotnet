@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -57,15 +56,16 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </example>
 public sealed class InducedPrior
 {
-    private readonly Scale _scale;
+    // The operation that gives the log density of a predictor: BetaLogit, BetaProbit or BetaCloglog.
+    private readonly Operation _density;
     private readonly double[] _alpha;
     private readonly double[] _beta;
 
-    private InducedPrior(ProfileProbabilityPrior prior, Scale scale)
+    private InducedPrior(ProfileProbabilityPrior prior, Operation density)
     {
         ArgumentNullException.ThrowIfNull(prior);
         ProbabilityPrior = prior;
-        _scale = scale;
+        _density = density;
         _alpha = [.. prior.Probabilities.Select(probability => probability.Alpha)];
         _beta = [.. prior.Probabilities.Select(probability => probability.Beta)];
     }
@@ -82,7 +82,7 @@ public sealed class InducedPrior
     /// has another change of variables, so this shortcut is exact for log odds only.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The prior is null.</exception>
-    public static InducedPrior Logit(ProfileProbabilityPrior prior) => new(prior, Scale.LogOdds);
+    public static InducedPrior Logit(ProfileProbabilityPrior prior) => new(prior, Operation.BetaLogit);
 
     /// <summary>Uses the standard normal quantile of each probability as its linear predictor.</summary>
     /// <remarks>
@@ -130,7 +130,7 @@ public sealed class InducedPrior
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">The prior is null.</exception>
-    public static InducedPrior Probit(ProfileProbabilityPrior prior) => new(prior, Scale.Probit);
+    public static InducedPrior Probit(ProfileProbabilityPrior prior) => new(prior, Operation.BetaProbit);
 
     /// <summary>Uses the complementary log-log of each probability, ln(−ln(1 − p)), as its linear predictor.</summary>
     /// <remarks>
@@ -179,7 +179,7 @@ public sealed class InducedPrior
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">The prior is null.</exception>
-    public static InducedPrior Cloglog(ProfileProbabilityPrior prior) => new(prior, Scale.Cloglog);
+    public static InducedPrior Cloglog(ProfileProbabilityPrior prior) => new(prior, Operation.BetaCloglog);
 
     /// <summary>Finds the coefficients that give a probability at each profile.</summary>
     /// <param name="probabilities">One probability per profile, in row order.</param>
@@ -228,31 +228,30 @@ public sealed class InducedPrior
             }
         }
 
-        // The density of the log odds, times the slope of the log odds as a function of the predictor.
-        var total = ProbabilityPrior.LogDeterminant;
-        for (var i = 0; i < predictors.Length; i++)
+        // Finite coefficients can still give a predictor outside the range of a double, where no density is left.
+        if (!Numerics.VectorKernels.AllFinite(predictors))
         {
-            (predictors[i], var logSlope) = LogOdds(predictors[i]);
-            if (double.IsInfinity(predictors[i]))
-            {
-                return double.NegativeInfinity;
-            }
-
-            total += logSlope;
+            return double.NegativeInfinity;
         }
 
-        BetaKernels.LogDensity(predictors, _alpha, _beta, predictors);
-        return predictors.Sum() + total;
+        if (_density == Operation.BetaLogit)
+        {
+            BetaKernels.LogDensity(predictors, _alpha, _beta, predictors);
+        }
+        else
+        {
+            BetaPredictorKernels.LogDensity(_density, predictors, _alpha, _beta, predictors);
+        }
+
+        return predictors.Sum() + ProbabilityPrior.LogDeterminant;
     }
 
     /// <summary>Gets the same log density as a calculation.</summary>
     internal Expr LogDensity(Expr coefficients)
     {
         var predictors = Functions.Dot(ProbabilityPrior.Anchors.AsTensorSpan(), coefficients);
-        var (logOdds, logSlope) = LogOdds(predictors);
-        var terms = Beta.LogOddsTerms(logOdds, Expr.Constant(_alpha), Expr.Constant(_beta));
-        var total = Functions.Sum(logSlope is null ? terms : terms + logSlope);
-        return total + ProbabilityPrior.LogDeterminant;
+        var shapes = new Expr(Operation.Concat, checked(2 * predictors.Length), Expr.Constant(_alpha), Expr.Constant(_beta));
+        return Functions.Sum(new Expr(_density, predictors.Length, predictors, shapes)) + ProbabilityPrior.LogDeterminant;
     }
 
     internal void Draw(Span<double> coefficients, IRandomSource rng)
@@ -267,51 +266,12 @@ public sealed class InducedPrior
     }
 
     // Start from the log odds, which describe a probability near 0 as well as one near 1.
-    private double Predictor(double logOdds) => _scale switch
+    private double Predictor(double logOdds) => _density switch
     {
-        Scale.Probit => NormalKernels.QuantileAtLogOdds(logOdds),
-        Scale.Cloglog => CloglogKernels.PredictorAtLogOdds(logOdds),
+        Operation.BetaProbit => NormalKernels.QuantileAtLogOdds(logOdds),
+        Operation.BetaCloglog => CloglogKernels.PredictorAtLogOdds(logOdds),
         _ => logOdds,
     };
-
-    /// <summary>
-    /// Gets the log odds of the probability at a predictor, and the log of their derivative with respect to the predictor.
-    /// </summary>
-    /// <remarks>
-    /// The derivative is (dp / dη) / (p (1 − p)). For the complementary log-log link that is exp(η) / p. Far out in a tail
-    /// each part of these sums keeps its digits.
-    /// </remarks>
-    private (double Value, double LogSlope) LogOdds(double predictor)
-    {
-        switch (_scale)
-        {
-            case Scale.Probit:
-                var (below, above) = (NormalKernels.LogProbability(predictor), NormalKernels.LogProbability(-predictor));
-                return (below - above, -(0.5 * predictor * predictor) - NormalFunctions.LogSqrtTwoPi - below - above);
-            case Scale.Cloglog:
-                var rate = Math.Exp(predictor);
-                var success = CloglogKernels.LogSuccess(predictor, rate);
-                return (success + rate, predictor - success);
-            default:
-                return (predictor, 0);
-        }
-    }
-
-    // The same as above. The log odds themselves have a slope of one, whose logarithm needs no term.
-    private (Expr Value, Expr? LogSlope) LogOdds(Expr predictors)
-    {
-        switch (_scale)
-        {
-            case Scale.Probit:
-                var (below, above) = (Functions.LogPhi(predictors), Functions.LogPhi(-predictors));
-                return (below - above, (-0.5 * predictors * predictors) - NormalFunctions.LogSqrtTwoPi - below - above);
-            case Scale.Cloglog:
-                var success = Functions.LogInverseCloglog(predictors);
-                return (success + Functions.Exp(predictors), predictors - success);
-            default:
-                return (predictors, null);
-        }
-    }
 
     private void CheckLength(ReadOnlySpan<double> values, string name)
     {
@@ -319,12 +279,5 @@ public sealed class InducedPrior
         {
             throw new ArgumentException($"Supply {_alpha.Length} values, not {values.Length}.", name);
         }
-    }
-
-    private enum Scale
-    {
-        LogOdds,
-        Probit,
-        Cloglog,
     }
 }

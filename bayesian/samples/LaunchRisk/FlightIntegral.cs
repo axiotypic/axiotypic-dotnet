@@ -16,6 +16,9 @@ public sealed class FlightIntegral
 {
     private const double Limit = 70;
 
+    // Two log chances this close are equal, apart from the rounding of the sums.
+    private const double Tie = 1e-9;
+
     private readonly Flight[] _flights;
     private readonly int[] _temperatureOf;
 
@@ -83,10 +86,14 @@ public sealed class FlightIntegral
     public FlightPosterior Without(int omitted) => Average(omitted);
 
     /// <summary>Gets the log chance of exactly these results for the flights, before seeing any.</summary>
+    /// <remarks>
+    /// Different results can have the same chance. With the logit link it depends only on the number of flights with trouble
+    /// and on the sum of their temperatures. A comparison with the real results must count such a tie, so this gives exactly
+    /// the chance of the real results to any others within 1e-9 of it.
+    /// </remarks>
     /// <param name="trouble">One 0 or 1 for each flight.</param>
     public double LogEvidence(ReadOnlySpan<double> trouble)
     {
-        // Results that only swap flights at one temperature then give exactly the same sum.
         var counts = new (double No, double Yes)[_terms.Length];
         for (var i = 0; i < _flights.Length; i++)
         {
@@ -94,7 +101,8 @@ public sealed class FlightIntegral
             count = (count.No + 1 - trouble[i], count.Yes + trouble[i]);
         }
 
-        return Weights(counts).LogSum;
+        var logChance = Weights(counts).LogSum;
+        return Math.Abs(logChance - All.LogEvidence) <= Tie ? All.LogEvidence : logChance;
     }
 
     private FlightPosterior Average(int? omitted)

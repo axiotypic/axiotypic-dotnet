@@ -120,6 +120,9 @@ internal static class NormalKernels
         return x;
     }
 
+    /// <summary>Gets the slope of the log probability.</summary>
+    internal static double LogSlope(double x) => WeightedLogSlope(x, 1);
+
     // Below zero, take exp(-x² / 2) out of the tail before the logarithm. The tail alone rounds to zero near -38.5.
     // Halve x before multiplying, because its square can overflow when half of it does not.
     internal static double LogProbability(double x) => x < 0
