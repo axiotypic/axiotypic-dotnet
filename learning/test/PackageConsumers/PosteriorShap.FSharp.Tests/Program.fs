@@ -202,9 +202,22 @@ Array.iter2 exactly [| -1.; 1.; 1.; -1.; -1.; 1. |] (flat small.Values)
 same (2. / 3.) (small.SummarizeContribution(1, 0).ProbabilityPositive)
 Console.WriteLine "a contribution of 1 between predictions of 2^53: kept"
 
-// The products 1/5, 2/5 and -3/5 leave a rounding error far above the fourth value, so it must be recovered.
-let mean = (intercepts [| 1.; 2.; -3.; 5e-40; 0. |] (Array.create 5 1.)).SummarizePrediction(0).Mean
-require (abs (mean - 1e-40) <= 1e-55) ("The small mean is " + text mean + ".")
+let rec orders items =
+    match items with
+    | [] -> [ [] ]
+    | _ ->
+        items |> List.collect (fun item -> orders (List.except [ item ] items) |> List.map (fun rest -> item :: rest))
+
+let checkOrders (values: float array) (weights: float array) expected =
+    for order in orders [ 0..4 ] do
+        let pick (source: float array) = order |> List.map (fun i -> source[i]) |> List.toArray
+        let mean = (intercepts (pick values) (pick weights)).SummarizePrediction(0).Mean
+        let draws = pick values |> Array.map text |> String.concat ", "
+        require (abs (mean - expected) <= 1e-55) ("The mean of " + draws + " is " + text mean + ".")
+
+// The large draws cancel, and the small one must remain in all 120 orders. The weights of the second set sum to eight.
+checkOrders [| 1.; 2.; -3.; 5e-40; 0. |] (Array.create 5 1.) 1e-40
+checkOrders [| 2e16; 1.; -1e16; -1.; 4e-40 |] [| 1.; 1.; 2.; 1.; 3. |] 1.5e-40
 exactly 1. ((intercepts [| 1e16; -9_999_999_999_999_998. |] [| 1.; 1. |]).SummarizePrediction(0).Mean)
 Console.WriteLine "a small mean between large draws: kept"
 

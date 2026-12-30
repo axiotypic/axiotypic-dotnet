@@ -153,11 +153,24 @@ void CheckSmallContributions()
     Same(2.0 / 3, result.SummarizeContribution(1, 0).ProbabilityPositive);
     Console.WriteLine("a contribution of 1 between predictions of 2^53: kept");
 
-    // The products 1/5, 2/5 and -3/5 leave a rounding error far above the fourth value, so it must be recovered.
-    var mean = Intercepts([1, 2, -3, 5e-40, 0]).SummarizePrediction(0).Mean;
-    Require(Math.Abs(mean - 1e-40) <= 1e-55, $"The small mean is {mean:R}.");
+    // The large draws cancel, and the small one must remain in all 120 orders. The weights of the second set sum to eight.
+    CheckOrders([1, 2, -3, 5e-40, 0], [1, 1, 1, 1, 1], 1e-40);
+    CheckOrders([2e16, 1, -1e16, -1, 4e-40], [1, 1, 2, 1, 3], 1.5e-40);
     Exactly(1, Intercepts([1e16, -9_999_999_999_999_998]).SummarizePrediction(0).Mean);
     Console.WriteLine("a small mean between large draws: kept");
+}
+
+static void CheckOrders(double[] values, double[] weights, double expected)
+{
+    foreach (var order in Orders([0, 1, 2, 3, 4]))
+    {
+        double[] draws = [.. order.Select(i => values[i])];
+        var mean = Intercepts(draws, [.. order.Select(i => weights[i])]).SummarizePrediction(0).Mean;
+        Require(Math.Abs(mean - expected) <= 1e-55, $"The mean of {string.Join(", ", draws)} is {mean:R}.");
+    }
+
+    static IEnumerable<int[]> Orders(int[] items) => items.Length == 0 ? [[]]
+        : items.SelectMany(item => Orders([.. items.Where(other => other != item)]), (item, rest) => (int[])[item, .. rest]);
 }
 
 void CheckWeightedSummaries()
