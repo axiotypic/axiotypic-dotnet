@@ -50,8 +50,8 @@ public static class KolmogorovSmirnovTest
     /// <para>
     /// The exact p-value keeps all the observations and supposes that every way to share them out between two samples of
     /// these sizes is equally likely. It is the proportion of those ways with a gap at least as large. This allows for
-    /// ties, so the observations can be rounded or discrete. The time grows at most with the product of the sample sizes, and
-    /// is shorter for a small gap.
+    /// ties, so the observations can be rounded or discrete. The time grows at most with the product of the sample sizes. A
+    /// two-sided test is much faster for a small gap.
     /// </para>
     /// <para>
     /// The approximation is Smirnov's, for large samples from a continuous distribution. With <c>z²</c> equal to
