@@ -377,6 +377,48 @@ public sealed class MannWhitneyTestTests
     }
 
     [Fact]
+    public void ATensorLongerThanASpan_Overflows()
+    {
+        double[] sample = [1, 2];
+        var length = nint.CreateChecked(int.MaxValue + 1L);
+        foreach (var method in s_methods)
+        {
+            // One stored value stands for all of them.
+            Assert.Throws<OverflowException>(() => MannWhitneyTest.TwoSample(
+                new ReadOnlyTensorSpan<double>(sample, [length], [0]),
+                new ReadOnlyTensorSpan<double>(sample), AlternativeHypothesis.TwoSided, method));
+            Assert.Throws<OverflowException>(() => MannWhitneyTest.TwoSample(
+                new ReadOnlyTensorSpan<double>(sample),
+                new ReadOnlyTensorSpan<double>(sample, [length], [0]),
+                AlternativeHypothesis.TwoSided, method));
+        }
+    }
+
+    [Fact]
+    public void ATwoSidedPValue_DoublesTheSmallerTailOfAnAsymmetricDistribution()
+    {
+        // One assignment gives a U of 3 and three give 1. The mean is 1.5, so only one of the four is as far from it as 3.
+        int[] x = [1];
+        int[] y = [0, 0, 0];
+        var test = MannWhitneyTest.TwoSample(x, y);
+        Assert.Equal((3.0, 0.5), (test.Statistic, test.PValue));
+        Assert.Equal(0.25, MannWhitneyTest.TwoSample(x, y, AlternativeHypothesis.Greater).PValue);
+    }
+
+    [Fact]
+    public void NearlyAllEqualValues_MakeTheApproximationPoor()
+    {
+        // The README warns about this example. U is this far from its mean only if all four ones are in the same sample.
+        int[] x = [.. Enumerable.Repeat(1, 4), .. Enumerable.Repeat(0, 996)];
+        var y = new int[1000];
+        Assert.Equal(0.0454, MannWhitneyTest.TwoSample(x, y).PValue, 5e-5);
+
+        // With two different values, a table of the counts gives the exact p-value.
+        var exact = FisherExact.Test(TwoWayTable.Analyze([4, 996, 0, 1000], 2, 2), ExactTail.Doubled).PValue;
+        Assert.Equal(0.1246, exact, 5e-5);
+    }
+
+    [Fact]
     public void EqualMedians_CanGiveASmallPValue()
     {
         // Both medians are 20, but the first sample has the larger value in 161 pairs and one pair ties. The README gives

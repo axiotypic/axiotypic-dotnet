@@ -13,15 +13,20 @@ public readonly record struct MannWhitneyTestResult
     /// </summary>
     /// <remarks>
     /// U is from 0 to the product of the two sample sizes. Divide it by that product to estimate the probability that a
-    /// value from the first population is larger than one from the second, with half the probability that they are equal.
+    /// value from the first population is larger than one from the second, plus half the probability that they are equal.
     /// The U of the second sample is the product less this one.
     /// </remarks>
     public required double Statistic { get; init; }
 
     /// <summary>
-    /// Gets the probability of a U at least as extreme as this one, in the direction of <see cref="Alternative"/>, if both
-    /// samples come from the same distribution. <see cref="Method"/> says whether it is exact or an approximation.
+    /// Gets the p-value. For a one-sided test, it is the probability of a U at least as far in the direction of
+    /// <see cref="Alternative"/> as this one, if both samples come from the same distribution. For a two-sided test, it is
+    /// twice the smaller of the two one-sided p-values, up to 1.
     /// </summary>
+    /// <remarks>
+    /// <see cref="Method"/> says whether the p-value is exact or an approximation. If values tie, the distribution of U can
+    /// be asymmetric. Doubling can then differ from the probability of a U at least as far from its mean as this one.
+    /// </remarks>
     public required double PValue { get; init; }
 
     /// <summary>

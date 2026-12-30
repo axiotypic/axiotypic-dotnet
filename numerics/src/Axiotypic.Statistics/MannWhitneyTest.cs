@@ -53,7 +53,8 @@ public static partial class MannWhitneyTest
     /// The exact calculation takes samples whose sizes have a product of at most 10,000, such as 100 against 100. Beyond
     /// that, <see cref="RankTestMethod.Automatic"/> uses a normal approximation, and a request for
     /// <see cref="RankTestMethod.Exact"/> throws. The approximation is poor if either sample has only a few values, however
-    /// many the other has. It is also poor for very small p-values.
+    /// many the other has. It can also be poor for two large samples if nearly all the values are equal, and it is poor for
+    /// very small p-values.
     /// </para>
     /// <para>
     /// A two-sided test doubles the smaller one-sided p-value, up to 1. If all the values are equal, only one U is
@@ -135,6 +136,9 @@ public static partial class MannWhitneyTest
 
     /// <summary>Tests whether two independent rank-one samples come from the same distribution.</summary>
     /// <inheritdoc cref="TwoSample{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, AlternativeHypothesis, RankTestMethod)"/>
+    /// <exception cref="OverflowException">
+    /// A tensor has more than <see cref="int.MaxValue"/> values, whatever the method.
+    /// </exception>
     [OverloadResolutionPriority(-1)]
     public static MannWhitneyTestResult TwoSample<T>(
         ReadOnlyTensorSpan<T> x,
