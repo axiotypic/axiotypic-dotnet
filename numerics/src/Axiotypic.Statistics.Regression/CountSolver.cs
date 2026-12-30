@@ -51,10 +51,19 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return 1e-13 * scores;
     }
 
-    // The score and the row log likelihood, less a constant. For Poisson counts the constant differs from that of
-    // LogKernel. Use this only to compare values of eta. It costs much less than Evaluate.
+    // The score and the row log likelihood, less a constant. Only compare values of eta for the same row.
     internal static (double Score, double LogLikelihood) Compare(Response response, int index, double eta)
     {
+        // Near the mean, a Poisson log kernel can be as large as y log(y). Above 1,024 counts or trials, compare
+        // deviances to keep the small differences between quadrature nodes. Below that limit, the cheaper kernels
+        // at the mean have magnitude below 10,000, so rounding there costs at most about 1e-12 per term.
+        var size = response is PoissonResponse pCount ? pCount.Counts[index] : ((BinomialResponse)response).Trials[index];
+        if (size > 1024)
+        {
+            var row = Evaluate(response, index, eta);
+            return (row.Score, -0.5 * row.Deviance);
+        }
+
         if (response is PoissonResponse poisson)
         {
             var count = poisson.Counts[index];

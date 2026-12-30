@@ -51,10 +51,55 @@ public sealed class MixedQuadratureTests
         var fit = Fit(Schools(family), 1);
         Assert.Equal((MixedModelMethod.Laplace, 1), (laplace.Method, laplace.QuadratureOrder));
         Assert.Equal((MixedModelMethod.AdaptiveQuadrature, 1), (fit.Method, fit.QuadratureOrder));
-        Assert.Equal(laplace.LogLikelihood, fit.LogLikelihood, 1e-12);
-        Assert.Equal(laplace.Coefficients[0], fit.Coefficients[0], 1e-9);
-        Assert.Equal(laplace.Coefficients[1], fit.Coefficients[1], 1e-9);
-        Assert.Equal(laplace.Varying[0].Covariance[0, 0], fit.Varying[0].Covariance[0, 0], 1e-9);
+        Assert.Equal(laplace.Iterations, fit.Iterations);
+        Assert.Equal(laplace.ProjectedGradientNorm, fit.ProjectedGradientNorm);
+        Assert.Equal(laplace.LogLikelihood, fit.LogLikelihood);
+        Assert.Equal(laplace.Coefficients.AsReadOnlySpan(), fit.Coefficients.AsReadOnlySpan());
+        Assert.Equal(laplace.Varying[0].Covariance[0, 0], fit.Varying[0].Covariance[0, 0]);
+        Assert.Equal(laplace.CovarianceMemory.Span, fit.CovarianceMemory.Span);
+    }
+
+    [Theory]
+    [InlineData(Family.Binomial)]
+    [InlineData(Family.Poisson)]
+    public void LargeCountsKeepTheCorrectionToLaplace(Family family)
+    {
+        // One row per group, at its own mean. At the two nodes ±h, h = 1 / sqrt(1 + weight), the quadratic
+        // part cancels. For Poisson, the next terms of the loss are ±n h³/6 and n h⁴/24. Averaging the
+        // exponentials gives a correction of n h⁴/24 - n² h⁶/72. For binomial the loss includes n log cosh(h/2),
+        // with fourth term -n h⁴/192. In both cases the omitted terms are of order 1/n².
+        const int N = 100_000_000;
+        var poisson = family == Family.Poisson;
+        Response response = poisson ? Response.Poisson([N, N]) : Response.Binomial([N / 2, N / 2], N);
+        var design = new DesignMatrixBuilder(2).Intercept().Build();
+        var spec = new RegressionSpec(design, response, poisson ? Link.Log : Link.Logit).WithVarying(Groups([1, 2]), design);
+        var mixed = new MixedDesign(spec);
+        mixed.Update([1]);
+        var quadrature = new GroupQuadrature(response, mixed, 2);
+        var center = poisson ? Math.Log(N) : 0;
+        var weight = poisson ? N : N / 4;
+        var correction = quadrature.Correct([center, center], [0, 0], [weight, weight]);
+        var expected = (poisson ? 1.0 / 36 : -1.0 / 12) / N;
+        Assert.Equal(expected, correction / 2, 5e-11);
+    }
+
+    [Theory]
+    [InlineData(1024)]
+    [InlineData(1025)]
+    public void QuadratureKeepsTheSameLikelihoodDifferencesInTheTail(int count)
+    {
+        // Check both sides of the switch to deviances. At -1000 the mean rounds to zero, but the log
+        // probability stays finite. At zero the Poisson mean is one and the binomial probability is a half.
+        Check(Response.Poisson([count]), 1 - 1000.0 * count);
+        Check(Response.Binomial([count], count), count * (Math.Log(2) - 1000));
+
+        void Check(Response response, double difference)
+        {
+            var center = CountRow.Compare(response, 0, 0);
+            var tail = CountRow.Compare(response, 0, -1000);
+            Assert.Equal(count, tail.Score);
+            Assert.Equal(difference, tail.LogLikelihood - center.LogLikelihood, 5e-10);
+        }
     }
 
     [Theory]
