@@ -15,10 +15,13 @@ let ``four studies that differ give an average and a spread`` () =
             standardErrors = ReadOnlySpan [| 1.; 1.; 1.; 1. |]
         )
 
-    let struct (lower, upper) = pooled.GetConfidenceInterval()
+    let struct (lower, upper) = pooled.GetHartungKnappInterval()
+    let struct (normalLower, normalUpper) = pooled.GetConfidenceInterval()
     Assert.Equal(4., pooled.Estimate, 1e-12)
-    Assert.Equal(1.88, lower, 0.005)
-    Assert.Equal(6.12, upper, 0.005)
+    Assert.Equal(0.56, lower, 0.005)
+    Assert.Equal(7.44, upper, 0.005)
+    Assert.Equal(1.88, normalLower, 0.005)
+    Assert.Equal(6.12, normalUpper, 0.005)
     Assert.Equal(14., pooled.Q, 1e-12)
     Assert.Equal(0.79, pooled.ISquared, 0.005)
     Assert.Equal(1.91, pooled.BetweenStudyStandardDeviation, 0.005)

@@ -1643,7 +1643,8 @@ using Axiotypic.Statistics;
 var pooled = PooledEstimate.DerSimonianLaird(
     estimates: [2.0, 3.0, 7.0, 4.0], standardErrors: [1.0, 1.0, 1.0, 1.0]);
 double average = pooled.Estimate;                      // 4
-var (lower, upper) = pooled.GetConfidenceInterval();   // 1.88 to 6.12
+var (lower, upper) = pooled.GetHartungKnappInterval(); // 0.56 to 7.44
+var normal = pooled.GetConfidenceInterval();           // 1.88 to 6.12
 double q = pooled.Q;                                   // 14, where 3 is typical of studies that agree
 double share = pooled.ISquared;                        // 0.79
 double spread = pooled.BetweenStudyStandardDeviation;  // 1.91
@@ -1659,7 +1660,8 @@ let pooled =
         standardErrors = ReadOnlySpan [| 1.; 1.; 1.; 1. |]
     )
 let average = pooled.Estimate
-let struct (lower, upper) = pooled.GetConfidenceInterval()
+let struct (lower, upper) = pooled.GetHartungKnappInterval()
+let struct (normalLower, normalUpper) = pooled.GetConfidenceInterval()
 let spread = pooled.BetweenStudyStandardDeviation
 ```
 
@@ -1669,9 +1671,20 @@ unlikely explanation for the differences. The method allows the true effect to d
 variation that chance does not explain. It says nothing about the size of the differences, because larger studies would
 raise it.
 
-**With few studies, the interval is too narrow.** It treats the estimated spread between the studies as the true one. In
-[simulations with five trials that differed](https://doi.org/10.1186/1471-2288-14-25), the 95% interval missed the true
-average 6% to 15% of the time instead of 5%. With two trials, it could miss more than 30% of the time.
+There are two intervals for the average. A 95% interval should miss the true average 5% of the time. The table shows how
+often each one missed it in [published simulations](https://doi.org/10.1186/1471-2288-14-25) with five trials that
+differed.
+
+| Method | Uses | Missed |
+| --- | --- | --- |
+| `GetConfidenceInterval` | A normal distribution, as if the estimated spread between the studies were the true one | 6% to 15% |
+| `GetHartungKnappInterval` | A t distribution, and how far the estimates lie from their average | 5% to 10% |
+
+- **With few studies that differ, use `GetHartungKnappInterval`.** It misses most often when one study is much more
+  precise than the rest. With only two or three studies, it can be too wide to be of use.
+- **Compare the two.** If the estimates happen to lie close together, the Hartung–Knapp interval can be the
+  [narrower one](https://doi.org/10.1186/s12874-015-0091-1), and it has no width if they are all equal. That does not make
+  the average more certain, so do not rely on the narrower of the two.
 
 Fit a [Bayesian hierarchical model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
 instead in any of these cases:

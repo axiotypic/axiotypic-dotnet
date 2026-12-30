@@ -38,7 +38,7 @@ public static class PooledEstimate
     ///     estimates: [2.0, 3.0, 7.0, 4.0], standardErrors: [1.0, 1.0, 1.0, 1.0]);
     /// var average = pooled.Estimate; // 4
     /// var spread = pooled.BetweenStudyStandardDeviation; // About 1.91
-    /// var (lower, upper) = pooled.GetConfidenceInterval(); // About 1.88 to 6.12
+    /// var (lower, upper) = pooled.GetHartungKnappInterval(); // About 0.56 to 7.44
     /// </code>
     /// </example>
     public static PooledEstimateResult DerSimonianLaird(
@@ -70,10 +70,30 @@ public static class PooledEstimate
         for (var i = 0; i < estimates.Length; i++)
             shift += Square(smallest / double.Hypot(standardErrors[i], deviation)) / total * (estimates[i] - origin);
 
+        // The method of Hartung and Knapp measures the scatter with the same weights. Dividing by the largest term keeps the
+        // squares within range.
+        var terms = new double[estimates.Length];
+        var largest = 0.0;
+        for (var i = 0; i < estimates.Length; i++)
+        {
+            terms[i] = smallest / double.Hypot(standardErrors[i], deviation) * (estimates[i] - origin - shift);
+            largest = Math.Max(largest, Math.Abs(terms[i]));
+        }
+
+        var scatter = 0.0;
+        if (largest > 0)
+        {
+            foreach (var term in terms)
+                scatter += Square(term / largest);
+        }
+
+        var degreesOfFreedom = estimates.Length - 1;
         return new PooledEstimateResult
         {
             Estimate = origin + shift,
             StandardError = smallest / Math.Sqrt(total),
+            HartungKnappStandardError = largest * Math.Sqrt(scatter / degreesOfFreedom / total),
+            DegreesOfFreedom = degreesOfFreedom,
             Q = q,
             ISquared = inconsistency,
             BetweenStudyStandardDeviation = deviation,

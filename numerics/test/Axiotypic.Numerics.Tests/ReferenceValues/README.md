@@ -94,7 +94,7 @@ estimates](../../../src/Axiotypic.Statistics/README.md#proportion-intervals-and-
 | `exact_intervals.R` | `exact_intervals.json` | Exact intervals for a proportion from `binom.test` and for a rate from `poisson.test`. It stops if a limit does not leave the right probability in its tail. |
 | `standardized_rates.R` | `standardized_rates.json` | Standardized rates and gamma intervals from `ageadjust.direct` in [epitools](https://cran.r-project.org/package=epitools). It stops if the interval for 2018, weighted by its own births, differs from `poisson.test`. |
 | `holm.R` | `holm.json` | Adjusted p-values from `p.adjust`. The p-values come from `poisson.test`, which compares the death rates of nine groups of mothers in 2018 and 2022. |
-| `pooled_estimates.R` | `pooled_estimates.json` | Pooled estimates by the method of DerSimonian and Laird from [metafor](https://www.metafor-project.org/). |
+| `pooled_estimates.R` | `pooled_estimates.json` | Pooled estimates by the method of DerSimonian and Laird from [metafor](https://www.metafor-project.org/), with its intervals from a normal distribution and by the method of Hartung and Knapp. |
 
 The [Regression guide](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how
 to install R and the locked packages. Its commands work in this directory too. To check the files, run:

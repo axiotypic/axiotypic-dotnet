@@ -31,6 +31,54 @@ public sealed class PooledEstimateTests
             result.BetweenStudyStandardDeviation, 1e-11);
     }
 
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void HartungKnappMatchesR(string name)
+    {
+        var entry = ReferenceFile.Find(s_reference, name);
+        var estimates = ReferenceFile.Doubles(entry.GetProperty("estimates"));
+        var result = PooledEstimate.DerSimonianLaird(
+            estimates, ReferenceFile.Doubles(entry.GetProperty("standardErrors")));
+        var (lower, upper) = result.GetHartungKnappInterval(entry.GetProperty("level").GetDouble());
+        Assert.Equal(estimates.Length - 1, result.DegreesOfFreedom);
+        Assert.Equal(
+            entry.GetProperty("hartungKnappStandardError").GetDouble(), result.HartungKnappStandardError, 1e-11);
+        Assert.Equal(entry.GetProperty("hartungKnappLower").GetDouble(), lower, 1e-11);
+        Assert.Equal(entry.GetProperty("hartungKnappUpper").GetDouble(), upper, 1e-11);
+    }
+
+    // The weights are then equal, so only the scatter of the estimates matters.
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(0.8)]
+    [InlineData(300)]
+    public void HartungKnappIsTheIntervalOfATTestForEqualStandardErrors(double error)
+    {
+        double[] estimates = [2, 3, 7, 4, -1.5];
+        var result = PooledEstimate.DerSimonianLaird(estimates, [error, error, error, error, error]);
+        foreach (var level in new[] { 0.5, 0.95, 0.999 })
+        {
+            var expected = TTest.OneSample(estimates, 0).GetConfidenceInterval(level);
+            var actual = result.GetHartungKnappInterval(level);
+            Assert.Equal(expected.Lower, actual.Lower, 1e-12);
+            Assert.Equal(expected.Upper, actual.Upper, 1e-12);
+        }
+    }
+
+    [Fact]
+    public void HartungKnappCanBeWiderOrNarrowerThanTheNormalInterval()
+    {
+        Assert.True(Width(PooledEstimate.DerSimonianLaird([2, 3, 7, 4], [1, 1, 1, 1])) > 1);
+        Assert.True(Width(PooledEstimate.DerSimonianLaird([2, 2.1, 2.2, 2.1], [1, 1, 1, 1])) < 1);
+
+        static double Width(PooledEstimateResult result)
+        {
+            var normal = result.GetConfidenceInterval();
+            var other = result.GetHartungKnappInterval();
+            return (other.Upper - other.Lower) / (normal.Upper - normal.Lower);
+        }
+    }
+
     [Fact]
     public void EqualStandardErrorsGiveThePlainMean()
     {
@@ -59,6 +107,8 @@ public sealed class PooledEstimateTests
         Assert.Equal(0, result.BetweenStudyStandardDeviation);
         var expected = 1 / Math.Sqrt((1 / 0.09) + (1 / 0.49) + (1 / 0.0121));
         Assert.Equal(expected, result.StandardError, 1e-15);
+        Assert.Equal(0, result.HartungKnappStandardError);
+        Assert.Equal((value, value), result.GetHartungKnappInterval());
     }
 
     [Fact]
@@ -73,6 +123,7 @@ public sealed class PooledEstimateTests
                 [.. estimates[shift..], .. estimates[..shift]], [.. errors[shift..], .. errors[..shift]]);
             Assert.Equal(expected.Estimate, actual.Estimate, 1e-14);
             Assert.Equal(expected.StandardError, actual.StandardError, 1e-14);
+            Assert.Equal(expected.HartungKnappStandardError, actual.HartungKnappStandardError, 1e-14);
             Assert.Equal(expected.BetweenStudyStandardDeviation, actual.BetweenStudyStandardDeviation, 1e-14);
         }
     }
@@ -107,12 +158,22 @@ public sealed class PooledEstimateTests
 
         var variance = ExactFraction.Max(ExactFraction.Zero, (q - 2.0) / (sum - (squares / sum)));
         var share = ExactFraction.Max(ExactFraction.Zero, (q - 2.0) / q);
-        var (pooled, total) = Average([.. errors.Select(e => 1.0 / (Square(e) + variance))]);
+
+        // One rounding here keeps the fractions small. It is about a thousand times smaller than the errors that the test allows.
+        var deviation = ExactFraction.Sqrt(variance).ToDouble();
+        ExactFraction[] pooledWeights = [.. errors.Select(e => 1.0 / (Square(e) + Square(deviation)))];
+        var (pooled, total) = Average(pooledWeights);
+
+        // The weighted squares around the average, times the total weight. Pairs of studies give smaller fractions.
+        var scatter = (pooledWeights[0] * pooledWeights[1] * Square(ExactFraction.Zero + a - b))
+            + (pooledWeights[0] * pooledWeights[2] * Square(ExactFraction.Zero + a - c))
+            + (pooledWeights[1] * pooledWeights[2] * Square(ExactFraction.Zero + b - c));
 
         AssertClose(q, result.Q);
         AssertClose(share, result.ISquared);
-        AssertClose(ExactFraction.Sqrt(variance), result.BetweenStudyStandardDeviation);
+        AssertClose(ExactFraction.Zero + deviation, result.BetweenStudyStandardDeviation);
         AssertClose(ExactFraction.Sqrt(1.0 / total), result.StandardError);
+        AssertClose(ExactFraction.Sqrt(scatter / (Square(total) * 2.0)), result.HartungKnappStandardError);
 
         // The average can cancel, so compare it on the scale of the estimates.
         var scale = estimates.Max(Math.Abs);
@@ -157,6 +218,9 @@ public sealed class PooledEstimateTests
 
         var result = PooledEstimate.DerSimonianLaird([1, 2], [1, 1]);
         foreach (var level in new[] { 0, 1, double.NaN })
+        {
             Assert.Throws<ArgumentOutOfRangeException>("level", () => result.GetConfidenceInterval(level));
+            Assert.Throws<ArgumentOutOfRangeException>("level", () => result.GetHartungKnappInterval(level));
+        }
     }
 }

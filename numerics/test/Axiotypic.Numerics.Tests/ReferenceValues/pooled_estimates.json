@@ -12,7 +12,10 @@
       "upper": 0.3910994512414784,
       "q": 158.54774643343364,
       "iSquared": 0.9747710069049806,
-      "betweenStudyStandardDeviation": 0.1832669250886156
+      "betweenStudyStandardDeviation": 0.1832669250886156,
+      "hartungKnappStandardError": 0.08013724145653538,
+      "hartungKnappLower": 0.005222734484363806,
+      "hartungKnappUpper": 0.4502160380564665
     },
     {
       "name": "survival",
@@ -25,7 +28,10 @@
       "upper": 0.2239129384343167,
       "q": 7.673362549973248,
       "iSquared": 0.3483951830195445,
-      "betweenStudyStandardDeviation": 0.04379457077820227
+      "betweenStudyStandardDeviation": 0.04379457077820227,
+      "hartungKnappStandardError": 0.033153267258993764,
+      "hartungKnappLower": 0.10348571400454572,
+      "hartungKnappUpper": 0.2370965885263665
     },
     {
       "name": "alike",
@@ -38,7 +44,10 @@
       "upper": 1.3745435733031885,
       "q": 0.14247706422018352,
       "iSquared": 0,
-      "betweenStudyStandardDeviation": 0
+      "betweenStudyStandardDeviation": 0,
+      "hartungKnappStandardError": 0.041747319746988434,
+      "hartungKnappLower": 0.8662239653230386,
+      "hartungKnappUpper": 1.1319411722916404
     },
     {
       "name": "twoStudies",
@@ -51,7 +60,10 @@
       "upper": 8.643738078646372,
       "q": 12.800000000000004,
       "iSquared": 0.921875,
-      "betweenStudyStandardDeviation": 5.431390245600106
+      "betweenStudyStandardDeviation": 5.431390245600106,
+      "hartungKnappStandardError": 3.9956030521061523,
+      "hartungKnappLower": -49.95645042454525,
+      "hartungKnappUpper": 51.58145042454525
     }
   ]
 }

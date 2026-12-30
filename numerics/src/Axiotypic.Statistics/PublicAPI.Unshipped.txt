@@ -4,10 +4,15 @@ Axiotypic.Statistics.PooledEstimate
 Axiotypic.Statistics.PooledEstimateResult
 Axiotypic.Statistics.PooledEstimateResult.BetweenStudyStandardDeviation.get -> double
 Axiotypic.Statistics.PooledEstimateResult.BetweenStudyStandardDeviation.init -> void
+Axiotypic.Statistics.PooledEstimateResult.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.PooledEstimateResult.DegreesOfFreedom.init -> void
 Axiotypic.Statistics.PooledEstimateResult.Equals(Axiotypic.Statistics.PooledEstimateResult other) -> bool
 Axiotypic.Statistics.PooledEstimateResult.Estimate.get -> double
 Axiotypic.Statistics.PooledEstimateResult.Estimate.init -> void
 Axiotypic.Statistics.PooledEstimateResult.GetConfidenceInterval(double level = 0.95) -> (double Lower, double Upper)
+Axiotypic.Statistics.PooledEstimateResult.GetHartungKnappInterval(double level = 0.95) -> (double Lower, double Upper)
+Axiotypic.Statistics.PooledEstimateResult.HartungKnappStandardError.get -> double
+Axiotypic.Statistics.PooledEstimateResult.HartungKnappStandardError.init -> void
 Axiotypic.Statistics.PooledEstimateResult.ISquared.get -> double
 Axiotypic.Statistics.PooledEstimateResult.ISquared.init -> void
 Axiotypic.Statistics.PooledEstimateResult.PooledEstimateResult() -> void

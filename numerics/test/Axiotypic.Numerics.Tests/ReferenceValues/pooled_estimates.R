@@ -5,10 +5,13 @@ use_locked_packages()
 
 pooled_case <- function(name, estimates, standard_errors, level = 0.95) {
   fit <- metafor::rma(yi = estimates, sei = standard_errors, method = "DL", level = level)
+  hartung_knapp <- update(fit, test = "knha")
   # metafor gives this as a percentage.
   list(name = name, estimates = I(estimates), standardErrors = I(standard_errors), level = level,
        estimate = as.vector(fit$beta), standardError = fit$se, lower = fit$ci.lb, upper = fit$ci.ub, q = fit$QE,
-       iSquared = fit$I2 / 100, betweenStudyStandardDeviation = sqrt(fit$tau2))
+       iSquared = fit$I2 / 100, betweenStudyStandardDeviation = sqrt(fit$tau2),
+       hartungKnappStandardError = hartung_knapp$se, hartungKnappLower = hartung_knapp$ci.lb,
+       hartungKnappUpper = hartung_knapp$ci.ub)
 }
 
 # The correlations of inoculation against typhoid fever with escaping the disease and with surviving it, from Pearson
