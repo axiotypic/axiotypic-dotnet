@@ -167,6 +167,7 @@ def main():
         ("trend_season_months", 1.0, 12, (0.6, 0.02, 0.1, 2.0), [100, 0.8, *months], gaps, 60),
         ("damped_season_months", 0.9, 12, (0.6, 0.02, 0.1, 2.0), [100, 0.8, *months], gaps, 60),
         ("fixed_season_months", 1.0, 12, (0.6, 0.02, 0.0, 2.0), [100, 0.8, *months], gaps, 60),
+        ("small_season", 1.0, 3, (0.5, 0.1, 0.2, 1.0), [4, 0.5, 1, -2], [0, 2, 6], 10),
     ]
     data = {
         "versions": {package: version(package) for package in ("mpmath", "numpy", "statsmodels")},

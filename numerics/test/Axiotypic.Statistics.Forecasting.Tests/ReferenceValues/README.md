@@ -30,9 +30,10 @@ license.
 
 ## Trend and season
 
-`structural.json` holds six simulated series with a level, and with a trend, a damped trend or a season of 4 or 12. One
-season never changes. Every series has missing months. Some start with a gap, and one never shows a tenth month until
-the third year. `TrendAndSeasonTests` compares the state-space filter with them.
+`structural.json` holds seven simulated series with a level, and with a trend, a damped trend or a season of 3, 4 or 12.
+One season never changes. Every series has missing months. Some start with a gap, and one never shows a tenth month
+until the third year. `StructuralForecastTests` compares `Forecasters.Structural` with them. `TrendAndSeasonTests`
+compares the state-space filter alone, from the state after the last diffuse reading.
 
 | Value | Source |
 | --- | --- |
@@ -42,8 +43,8 @@ the third year. `TrendAndSeasonTests` compares the state-space filter with them.
 
 The state holds the level, the slope and the latest seasonal effects. The slope moves the level before it is damped, and
 the newest seasonal effect is minus the sum of the others plus a change. The script stops if the two calculations differ
-by more than 1e-9, or a relative 1e-9 for values above one. The .NET tests allow the same error. Both limits were set
-before the comparison. `KFAS` has not checked these values.
+by more than 1e-9, or a relative 1e-9 for values above one. The .NET tests allow the same error, and 1e-12 for the
+series `small_season`. All three limits were set before the comparison. `KFAS` has not checked these values.
 
 With a damped slope, each row before the first reading adds minus the log of the damping to the log likelihood. The
 damped series starts with a gap for this reason, and a filter that starts at the first reading differs by that amount.

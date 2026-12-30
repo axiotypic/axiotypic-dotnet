@@ -24,6 +24,7 @@ public sealed class TrendAndSeasonTests
         "trend_season_months",
         "damped_season_months",
         "fixed_season_months",
+        "small_season",
     ];
 
     private static readonly JsonElement s_file = ReferenceFile.Load("structural.json");

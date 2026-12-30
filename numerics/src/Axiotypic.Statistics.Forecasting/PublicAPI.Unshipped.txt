@@ -124,6 +124,10 @@ Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.Offset.get -> System
 Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.ProcessCovariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.StateLength.get -> int
 Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.StateTransition(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> matrix, System.ReadOnlySpan<double> offset, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> processCovariance) -> void
+Axiotypic.Statistics.Forecasting.Trend
+Axiotypic.Statistics.Forecasting.Trend.Damped = 2 -> Axiotypic.Statistics.Forecasting.Trend
+Axiotypic.Statistics.Forecasting.Trend.Linear = 1 -> Axiotypic.Statistics.Forecasting.Trend
+Axiotypic.Statistics.Forecasting.Trend.None = 0 -> Axiotypic.Statistics.Forecasting.Trend
 override Axiotypic.Statistics.Forecasting.BacktestPrediction.GetHashCode() -> int
 override Axiotypic.Statistics.Forecasting.BacktestReport.ToString() -> string!
 override Axiotypic.Statistics.Forecasting.Forecast.ToString() -> string!
@@ -135,6 +139,7 @@ static Axiotypic.Statistics.Forecasting.Forecasters.LastValue() -> Axiotypic.Sta
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel() -> Axiotypic.Statistics.Forecasting.AveragedLevelForecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance, double initialLevel, double initialVariance) -> Axiotypic.Statistics.Forecasting.Forecaster!
+static Axiotypic.Statistics.Forecasting.Forecasters.Structural(Axiotypic.Statistics.Forecasting.Trend trend, int season, double levelVariance, double measurementVariance, double trendVariance = 0, double seasonVariance = 0, double damping = 1) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.ForecastValue.FromPoint(double point) -> Axiotypic.Statistics.Forecasting.ForecastValue!
 static Axiotypic.Statistics.Forecasting.ForecastValue.FromStudentT(double point, double standardError, double degreesOfFreedom) -> Axiotypic.Statistics.Forecasting.ForecastValue!
 static Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Create(System.ReadOnlySpan<double> mean, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance) -> Axiotypic.Statistics.Forecasting.StateSpace.FilterState!
