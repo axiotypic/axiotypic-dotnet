@@ -63,7 +63,7 @@ use `ToRectD` to move each line's ink bounds to its baseline, then compare the r
 | `Rgba32`, `Colors`, `Pen` | `Rgba32` holds three sRGB bytes and a separate alpha byte. `Colors` gives named CSS colors. A pen holds color, width, join, cap, miter limit, an immutable array of dash lengths and a phase. An empty array gives a solid stroke. |
 | `PathBuilder` → `Path2D` | Start each contour with a move, then add lines, quadratic or cubic curves and an optional close. The builder's fill rule applies to all contours. `AddEllipse` uses eight cubic curves. For a circle of radius 300, the largest error is about 0.0013 units. |
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
-| `FillRectangles(rectangles, color)` | Fill many rectangles as one path. A browser smooths the edges of each shape separately, so a faint line can show between two shapes that meet partway across a pixel. |
+| `FillRectangles(rectangles, color)` | Fill many rectangles as one path to avoid seams. Overlaps receive the color once. Rectangles whose opposite edges round together contribute no ink or bounds. |
 | `DrawPicture(picture, transform, clip)` | Place a picture inside another. The transform must pass `TryInvert`. The clip uses the child's coordinates and moves with the child. Without a clip, the child can show beyond its own page. |
 | `DrawPart(picture, name)` | Draw the marks of another picture as if each had been drawn here, and remember their name. SVG output is the same as without the name. `MixedSvgWriter` finds the marks by it. |
 | `DrawSymbols(symbol, positions, fill, outline)` | Share one immutable `Path2D` across a batch. The builder copies the positions. Each copy gets its fill and optional outline before the next copy starts. A transparent fill leaves only the outline. |
@@ -162,8 +162,8 @@ text. Once recorded, it needs no font stream or parser. The SVG writer emits out
 
 ### SVG
 
-Use `XmlWriter` with escaped content, stable identifiers, a view box, clips, title and description.
-Reuse symbol definitions and keep output free of scripts and external resources.
+`SvgWriter.Write` requires a writable stream and leaves it open. It uses `XmlWriter` to escape text and writes a
+standalone UTF-8 document with no scripts or external resources. Discard partial output after a write failure.
 
 Define each symbol shape, clip and repeated picture once. Two shapes or pictures share a definition if they are the
 same object. Clips share a definition if their path data match. A picture doubled sixty times makes a small file,
@@ -188,10 +188,12 @@ Write numbers in the invariant culture with `TryFormat`, by these rules.
 * Give a transform more decimals when it applies to points more than 10,000 units away, or when more than 20 transforms
   apply to one point.
 * Give a stroke more decimals when neighboring points are less than 0.1 units apart. A pen turns with every segment,
-  however short, and rounding would turn a short one. Join points that are within 0.0001 units of each other.
+  however short. Snap a point to its predecessor or the start of its contour if they are less than 0.0001 units
+  apart. Reduce this distance in proportion to any enlargement.
 * Keep extra digits when rounding a transform could collapse a picture to a line or reverse its orientation.
-* Use nine decimals for dash lengths and phase. For page dimensions, stroke widths, dash lengths and phases below
-  0.001 in magnitude, keep at least three significant digits so a nonzero value stays nonzero.
+* Start with nine decimals for dash lengths and phase and add more for enlarged pictures. For page dimensions,
+  stroke widths, dash lengths and phases below 0.001 in magnitude, keep at least three significant digits so a
+  nonzero value stays nonzero.
 * Round a miter limit up, so that a corner that just meets it keeps its point. Write no limit above 10,000, because
   some viewers then leave out the whole line.
 * Never put a minus sign on zero. .NET writes a tiny negative number as `-0.000`.
@@ -206,9 +208,9 @@ Correct numbers are not enough, because viewers have limits.
 
 * **Distant pictures.** Browsers hold numbers in single precision. A mark recorded at 1,790,000,000 units, which is a
   date in seconds, would move by up to 64 units. When the part of a nested picture that shows is more than 10,000 units
-  from its own origin, measure the picture from a point near that part and correct its transform. Copies of one picture
-  share that point. A browser can therefore still misplace one of two copies that show distant parts of the same
-  picture.
+  from its own origin after scaling, the writer shifts the origin and adjusts the transform. It chooses the origin on
+  each axis separately, so one copy can determine x and another y. Copies still share one origin. A viewer can
+  misplace a copy if two copies show distant parts of the same picture on the same axis.
 * **Open clips.** A huge number is the way to leave one side of a clip open, but viewers lose a clip with such an edge.
   Move an edge closer when it is more than 10,000 units from the ink and also more than 10 times the size of the ink.
 * **Deep nesting.** The writer uses explicit stacks to plan and write nested pictures. Some viewers reject files with
@@ -218,17 +220,12 @@ Correct numbers are not enough, because viewers have limits.
   nested picture was drawn at between 1/4000 and 500 times its size, and lay within 100,000 units of the page. Beyond
   that, at least one of them lost or misplaced marks.
 
-The writer carries labels as outlines. Text elements can come later.
+The writer draws labels as outlines. It defines each glyph once per font face and glyph ID in font units, then
+scales the group for each size. The viewer needs no font and cannot select the outlines as text.
 
-* **Outlines** are the default. They use the recorded paths and placements, with one definition for each distinct glyph.
-  A glyph stays in font units, and its group is scaled, so one definition serves every size. Put the original string
-  in a title on each label's group, and in the description of the document. The description lists each different string
-  once, in paint order, after the caller's own. Write U+FFFD for a character that XML does not allow. The viewer
-  needs no font and cannot select the outlines as text. Different viewers can still draw the edges differently.
-* **Text elements**, later, can be an option. They use [SVG text](https://www.w3.org/TR/SVG2/text.html)
-  with the original string and direction. The label stays selectable, but the viewer picks the
-  font and shapes it again, so widths and line ends can differ from the layout. Name a font family
-  the caller supplies. Reject the option when the picture needs exact appearance.
+Each label's title retains the original string, including spaces and hidden characters. The writer replaces
+characters that XML forbids with U+FFFD. It appends each distinct resulting string to the document description once,
+in paint order, after the caller's description.
 
 ### SVG with bitmaps for dense parts
 
