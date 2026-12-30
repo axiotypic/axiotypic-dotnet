@@ -113,17 +113,23 @@ public sealed class IpfTests
     public void C15TheFifteenModelsMatchTheRegularFitAndSixtyDigitArithmetic(string model, int df, double deviance)
     {
         ArgumentNullException.ThrowIfNull(model);
+        var table = Opinion();
+        Assert.Equal(2259, table.Total);
+        var margins = model.Split(' ').Prepend("RSA")
+            .Select(term => table.Axes.Where(axis => term.Contains(axis.Name, StringComparison.Ordinal)).ToArray()).ToArray();
+        var fit = CheckAgainstCells(table, margins, df, deviance);
+        ResponseFitTests.CheckOpinion(table, model, df, deviance, fit.FittedCounts);
+    }
+
+    internal static CountTable Opinion()
+    {
         TableAxis[] axes = [Axis("R", 2), Axis("S", 2), Axis("O", 3), Axis("A", 6)];
-        var table = CountTable.Create(axes,
+        return CountTable.Create(axes,
         [
             8, 18, 32, 27, 4, 39, 34, 22, 16, 47, 53, 58, 10, 54, 23, 36, 32, 32, 22, 37, 18, 36, 7, 46,
             44, 40, 57, 37, 58, 25, 18, 25, 13, 33, 40, 31, 21, 48, 7, 5, 15, 52, 5, 23, 41, 20, 17, 50,
             32, 37, 6, 31, 57, 53, 53, 16, 44, 8, 58, 40, 28, 51, 27, 32, 40, 55, 27, 42, 9, 45, 15, 17
         ]);
-        Assert.Equal(2259, table.Total);
-        var margins = model.Split(' ').Prepend("RSA")
-            .Select(term => axes.Where(axis => term.Contains(axis.Name, StringComparison.Ordinal)).ToArray()).ToArray();
-        CheckAgainstCells(table, margins, df, deviance);
     }
 
     [Fact]
@@ -328,7 +334,7 @@ public sealed class IpfTests
         AllNear([2, 2, 2, 7, 7, 7], fit.FittedCounts);
     }
 
-    private static void CheckAgainstCells(CountTable table, TableAxis[][] margins, int df, double? deviance)
+    private static MarginFit CheckAgainstCells(CountTable table, TableAxis[][] margins, int df, double? deviance)
     {
         var axes = table.Axes.ToArray();
         var problem = MarginProblem.Create(axes, [.. margins.Select(margin => table.Project(margin))], table.Support);
@@ -346,6 +352,7 @@ public sealed class IpfTests
         var regular = LogLinearTests.Regular(LogLinear.Fit(LogLinearSpec.Create(table, generators, SamplingPlan.Poisson)));
         Assert.Equal(regular.Rank, fit.Rank);
         AllNear(regular.FittedCounts, fit.FittedCounts);
+        return fit;
     }
 
     internal static TableAxis Axis(string name, int levels) => TableAxis.Create<int>(name, [.. Enumerable.Range(0, levels)]);

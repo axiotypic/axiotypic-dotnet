@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="BoundaryFitTests.fs" />
     <Compile Include="CategoricalResponseSpecTests.fs" />
+    <Compile Include="ResponseFitTests.fs" />
     <Compile Include="CategoricalWlsTests.fs" />
     <Compile Include="CorrespondenceAnalysisTests.fs" />
     <Compile Include="CountTableTests.fs" />

@@ -43,8 +43,8 @@ internal static class BinaryClassifierFormat
 
     /// <summary>Writes a pipeline for documents. The scaler is null if the classifier takes the counts as they are.</summary>
     public static void Save(Stream destination, FittedWordCounter words, FittedSparseScaler? scaler,
-        ISparseBinaryClassificationModel model, SavedFileLimits limits) =>
-        Save(destination, Supported(model), limits, null, scaler?.FeatureCount ?? words.FeatureCount,
+        ISparseBinaryClassificationModel model, SavedFileLimits limits, LabelRule? rule = null) =>
+        Save(destination, Supported(model), limits, rule, scaler?.FeatureCount ?? words.FeatureCount,
             scaler is null ? null : writer => SparsePipelineFormat.Write(writer, scaler), words);
 
     /// <summary>Writes a model alone.</summary>
