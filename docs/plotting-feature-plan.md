@@ -43,15 +43,15 @@ residual. Keep the zero line that `Plots.Residuals` already supplies.
 | Draw grid lines | The horizontal lines at −10 and 10 pass through their ticks. The zero rule remains a reference layer above the grid. It keeps its opacity and has no legend entry. |
 | Change the page | Repeat at 640 × 480 and 480 × 640. The label stays above the point, also with a reversed y-axis. A PNG at twice the scale doubles the pixel offset without changing the layout. |
 
-Use [P34][p34] for the first two checks, alongside its gallery of at least ten labels. Add numeric ticks and
-grid lines next. Use the last check for all three changes.
+Use [P34][p34] for the first two checks, alongside its gallery of at least ten labels. The next two checks
+cover numeric ticks and grid lines. Use the last check for all three changes.
 
 ## Annotations
 
 ### Label points under P34
 
 Split the existing task at the boundary between preparation and layout. Add the public calls with their checks
-in the last change. The following split and the method names throughout this page are proposals.
+in the last change. The split and the names of new methods are proposals.
 
 1. **Prepare the rows.** Use the same position types as `Mark.Points`. Copy the label column and select complete
    triples before either axis sees a value. Include only anchor positions in automatic limits. Preserve the typed
@@ -61,20 +61,29 @@ in the last change. The following split and the method names throughout this pag
    position, called its anchor, using the same scales as the points. Apply the offset in page units after
    projection. Use the axis color by default and honor layer color and opacity. Paint in layer order.
    Exclude text from the series count and both local and shared legends.
-3. **Check the edges and overlaps.** Keep both overlapping labels in place and report one warning naming both
-   rows for a pair. Include layer keys when the rows belong to different layers. Use the existing unsupported
-   text policy. Test a missing glyph, a replacement, coincident anchors, an empty layer and cancellation.
+3. **Check the edges and overlaps.** Keep overlapping labels in place and limit warnings as described below.
+   Use the existing unsupported text policy. Test a missing glyph, a replacement and an empty layer.
    Expose `Mark.Text` and the corresponding F# functions. Verify the paired samples and a shared grid with reversed axes.
 
-P34 allows a label to cross the plot boundary and requires `NotEnoughSpace` with the source row if it leaves the
-page. The [grid renderer][grid-source] clips each panel to its cell. **Decision for P34 review.** Treat a cell
-as the available page for a panel in a grid. A label may enter its own margin. Report the same error before
-the renderer cuts off any text at the cell edge. Check both sides of a shared boundary. Skip an anchor outside
-fixed data limits as for points, but keep its row in the table.
+**Sparse category labels.** For points at A, B and C with only B labeled, declare the same levels A, B and C
+in that order on both position columns. The [category scale][categories] then puts B in the middle. The text
+table keeps source row 1 and lists 0 and 2 as omitted. Without declared levels the complete text rows supply
+only B. Expect `AxisTypeMismatch` when the point layer supplies A, B and C.
 
-Use the [text measurer][measurer] and [layout][layout] to check the boxes before recording the picture.
-Keep the original row and layer with each box. The current [diagnostic][diagnostic] has one row field. Agree how to
-identify the other row without asking a caller to parse the message. Keep the order of warnings stable across runs.
+**Panel edges.** Skip an anchor outside fixed data limits as for points, but keep its row in the table. A label
+may enter the margin. The [grid renderer][grid-source] clips each panel to its cell, so treat that cell as the
+panel's page. If any text would cross a page or cell edge, report `NotEnoughSpace` with the panel, layer and
+source row before drawing. Check both sides of a shared boundary. A label that overlaps a tick label but stays
+inside the cell should draw with a warning identifying the layer, row and tick.
+
+**Overlap warnings.** Use the [text measurer][measurer] and [layout][layout] to check the boxes before drawing.
+Visit text labels in layer order, then source row order. For each label, check earlier labels in the same order,
+then ticks in axis order (x before y) and increasing value order. Report the first ten overlaps per panel.
+On the eleventh, issue one warning that further overlaps were omitted and stop looking for pairs in that panel.
+Continue checking edges and cancellation. Test 10,000 labels at one anchor, including cancellation during layout.
+
+For two overlapping text labels, give one warning naming both source rows and their layer keys. The current
+[diagnostic][diagnostic] has one row field. Agree how to identify the other row without parsing the message.
 
 ### Add a line or arrow from a label to its point
 
@@ -99,8 +108,12 @@ its labels. Use the final bar positions, including group offsets. Share the calc
    a reversed value axis and a missing bar in a group.
 2. **Label the change.** Center the signed change on a segment. The bar from 2 to 6 reads "4". In the
    [stacked example][stacks], South's Tuesday segment runs from −2 to −6. Its change is −4. Read the
-   [prepared starts and ends][stack-source] and keep the original source groups. Skip a center outside the plot.
-   Test both signs, labels wider than a segment and the overlap warning.
+   [prepared starts and ends][stack-source] and keep the original source groups. Test both signs, labels wider
+   than a segment and the overlap warning.
+
+For a segment label, project both ends before clipping and average their page positions. Skip the label if that
+center lies outside the plot. On a square-root axis a bar from 0 to 4 reads "4" at the position of 1, halfway
+along the bar in either axis direction. With limits of 2 and 4, the end is visible but the center is outside.
 
 Use the distinction between [endpoint and segment labels][mpl-bars] to make the choice explicit. Leave custom
 per-row wording to the text mark where the author supplies the positions.
@@ -109,14 +122,15 @@ per-row wording to the text mark where the author supplies the positions.
 
 ### Choose major ticks
 
-A major tick is a short mark beside an axis, usually with a label. Start with two pull requests. Coordinate
-with P32 on the automatic path and P33 on measuring labels. Neither the text mark nor equal scales are prerequisites.
+A major tick is a short mark beside an axis, usually with a label. P37 covers two kinds of positions.
+P32 governs automatic count spacing and P33 governs label layout. Neither text marks nor equal scales are prerequisites.
 
-1. **Numeric positions.** Propose `Axis.WithTicks(values)` and `Axis.withTicks values` for linear, log and
-   square-root axes. Accept positions in the original units. Keep the values exact until projection. Add a
-   paired overload for literal labels. Preserve the F# unit checks when adding tick positions to a measured panel.
-2. **UTC positions.** Accept the instant types supported by `Axis.Utc`. Compare instants in UTC before checking
-   their order. Preserve elapsed time and use the existing calendar labels unless the caller supplies text.
+1. **Numeric positions.** Use [`Axis.WithTicks(values)` and `Axis.withTicks values`][numeric] for linear, log
+   and square-root axes. Accept positions in the original units. Keep the values exact until projection. Allow
+   literal labels and preserve the F# unit checks when adding tick positions to a measured panel.
+2. **UTC positions.** Use [`Axis.WithUtcTicks(dates)` and `Axis.withUtcTicks dates`][instants] for the instant
+   types supported by `Axis.Utc`. Compare instants in UTC before checking their order. Preserve elapsed time
+   and use the existing calendar labels unless the caller supplies text.
    Category and ordered axes already take their names and order from the data. Leave their layout to P33.
 
 Copy inputs. Reject mismatched lengths, blank or repeated labels, missing values, nonfinite numbers, duplicates
@@ -126,8 +140,9 @@ log axis. A tick on a time axis must identify an instant. Two offsets representi
 
 Keep a tick request separate from the data. [Matplotlib can enlarge the visible range][mpl-ticks] to include a
 requested tick. Plot should keep its limits because reports often compare panels over a fixed range. Ignore valid
-positions outside the final limits. With no limits, draw no ticks. An explicit empty list hides ticks and labels.
-Provide a way to return to automatic ticks. Explicit positions take precedence over automatic count spacing.
+positions outside the final limits before formatting or measuring labels. An invisible tick cannot cause a
+duplicate formatted label. With no limits, draw no ticks. An explicit empty list hides ticks and labels.
+Use `Axis.WithAutomaticTicks()` to restore automatic spacing. Explicit positions override automatic count spacing.
 
 Resolve the request in [axis sharing][sharing] after checking the axis type. If one panel supplies it, use it
 for the shared group. If several do, require equal positions and labels. Name both panels and the axis on conflict.
@@ -136,6 +151,7 @@ Keep the request with the [prepared scale][prepared]. Check these cases before a
 | Input | Expected result |
 | --- | --- |
 | Ticks at 2⁵³ and 2⁵³ + 1 on a narrow numeric range | Two distinct positions and labels, as in the [precision example][precise]. |
+| The same ticks labeled "A" and "B" on a fixed linear range from 0 to 2⁵⁵ | Both project to the same fraction. `TryLayout` returns false. `PrecisionLoss` takes precedence over `NotEnoughSpace` on that axis. A larger page gives the same error. |
 | 1, 10 and 100 on a log axis, or 0, 1 and 4 on a square-root axis | The middle tick sits halfway between the other two. |
 | January 1, February 1 and March 1, 2024 at midnight UTC | The two distances are in the ratio 31 to 29. |
 | One tick inside fixed limits, then none | Draw just that tick, then none. The limits and prepared data stay unchanged. |
@@ -147,14 +163,15 @@ Check every retry in [`FigureLayout`][layout], including the choice of narrower 
 
 ### Draw grid lines
 
-One pull request. This can use automatic ticks alone. Place it after numeric positions to finish the first figure.
+One pull request. This can use automatic ticks alone.
 Propose `Axis.WithGridLines()` and `Axis.withGridLines true`. On x draw vertical lines and on y draw horizontal
 ones. Use the final tick positions after layout. Clip to the plot area. Draw after the background and before axes
 and layers. Leave the grid off by default. Allow each panel to choose which lines to show on shared scales.
 
-Test a sparse automatic axis, a manually labeled axis, category centers, a reversed log axis and an empty panel.
-Check that each line meets its tick, no line crosses into a margin and none draws over the axis stroke. Test both
-themes and the zero rule in the first figure. Switching the grid on must leave the layout, legend and tables unchanged.
+Test sparse automatic ticks, category centers, a reversed log axis and an empty panel. Check that each line
+meets its tick, no line crosses into a margin and none draws over the axis stroke. Test both themes and the
+zero rule in the residual plot. Switching the grid on must leave the layout, legend and tables unchanged.
+With numeric ticks from P37, repeat the check at −10, 0 and 10. With P34 too, check the full labeled figure.
 
 ### Format the labels
 
@@ -181,14 +198,13 @@ must follow the log scale and leave the major labels and margins unchanged.
 
 ## Order of changes and checks
 
-Start with [P34][p34] under its existing issue. For new work, take numeric ticks first, then grid lines, then UTC
-ticks. Grid lines can also start independently because layout already supplies automatic ticks. The second column
-lists only the tasks that must finish first.
+Prioritize the [first figure](#the-first-figure). Check its text ([P34][p34]), numeric ticks (P37) and grid
+lines (P38) independently. The second column lists only the tasks that must finish first.
 
 | Task | Needs | Pull requests | Check to show in review |
 | --- | --- | ---: | --- |
 | [P37 Major ticks][p37] | None | 2 | Numeric positions first, then UTC. The explicit list survives layout retries. |
-| [P38 Grid lines][p38] | None | 1 | The [first figure](#the-first-figure) works with P34 and numeric ticks. |
+| [P38 Grid lines][p38] | None | 1 | Each grid line meets its automatic tick and stops at the plot boundary. |
 | [P39 Point callouts][p39] | [P34][p34] | 1 | The arrow follows the point while its head keeps the same size. |
 | [P40 Tick formats][p40] | [P37][p37] | 2 | Decimal, percentage and time labels stay distinct in a shared grid. |
 | [P41 Bar labels][p41] | [P34][p34] and [P36][p36] | 2 | The same segment can show its endpoint or its signed change. |
@@ -251,6 +267,7 @@ already cover secondary axes, polar coordinates, fields and 3D. Keep them separa
 [shap]: https://github.com/axiotypic/axiotypic-dotnet/issues/1210
 [categorical]: https://github.com/axiotypic/axiotypic-dotnet/issues/1082
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/issues/1083
+[categories]: ../plot/src/Axiotypic.Plot/Categories.cs
 [grid-source]: ../plot/src/Axiotypic.Plot/FigureLayout.Grid.cs
 [measurer]: ../plot/src/Axiotypic.Plot/TextMeasurer.cs
 [layout]: ../plot/src/Axiotypic.Plot/FigureLayout.cs
@@ -261,6 +278,8 @@ already cover secondary axes, polar coordinates, fields and 3D. Keep them separa
 [stack-source]: ../plot/src/Axiotypic.Plot/StackPreparation.cs
 [mpl-bars]: https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.bar_label.html
 [mpl-ticks]: https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xticks.html
+[numeric]: plotting-api.md#numeric-ticks
+[instants]: plotting-api.md#utc-axes
 [sharing]: ../plot/src/Axiotypic.Plot/Preparation.Sharing.cs
 [prepared]: ../plot/src/Axiotypic.Plot/PreparedPanel.cs
 [precise]: ../plot/samples/DecimalSecondsAndLargeIntegers/

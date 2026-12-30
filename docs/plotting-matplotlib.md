@@ -12,7 +12,8 @@ grids, fields and 3D. They all need capabilities outside Plot.
 ## What the counts mean
 
 This review compares the December 29, 2026 checkout at `4c8750e6c` with Matplotlib 3.11.2. It includes features
-that have yet to ship, such as `Axis.WithMargin`. The sources for Axiotypic are the
+that had yet to ship at that date, such as `Axis.WithMargin`. For the current choices of major ticks, see
+[numeric ticks](plotting-api.md#numeric-ticks) and [UTC axes](plotting-api.md#utc-axes). The sources for Axiotypic are the
 [public Plot API][api], [changes since release][changes], [F# functions][fsharp], [raster package][raster] and
 [paired examples][gallery]. For Matplotlib it uses the [plot catalog][catalog] and the [Axes reference][axes].
 The catalog lists common commands. It omits some everyday tasks, such as adding text and setting ticks.
@@ -102,8 +103,8 @@ format rounds them to the same number. The two decimal values also round to the 
 
 | Check | Plot | Matplotlib |
 | --- | --- | --- |
-| Original values | The prepared table kept both pairs. | The line kept both pairs as original data. |
-| Positions with a reversed x-axis | The two x positions were about 565 and 178 in page units. The y positions also differed. | The line path contained the same pair twice. Both points landed at the same display position. |
+| Original values | The line kept both typed pairs through preparation. This layer has no public table. | The line kept both pairs as original data. |
+| Positions with a reversed x-axis | `PlotScale.ToPosition` gave x positions of about 565 and 178 in page units. The y positions also differed. | The line path contained the same pair twice. Both points landed at the same display position. |
 
 To reproduce the Matplotlib check, use Python integers and `decimal.Decimal` values built from strings. Compare
 `line.get_xdata()` with `line.get_xydata()` after `ax.plot`. Subtracting the first value in each column before
