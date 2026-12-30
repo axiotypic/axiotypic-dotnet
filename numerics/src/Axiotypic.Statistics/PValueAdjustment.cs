@@ -19,6 +19,11 @@ namespace Axiotypic.Statistics;
 /// Pass the p-values of every test that you ran, and not only the small ones. Each adjusted value depends on how many
 /// there are.
 /// </para>
+/// <para>
+/// Each adjusted value is calculated from the numbers that the p-values hold, and then rounded to the nearest
+/// <see cref="double"/>. So a p-value exactly at its threshold is rejected, and one past it by less than that last rounding
+/// can be rejected too.
+/// </para>
 /// </remarks>
 public static class PValueAdjustment
 {
@@ -48,7 +53,7 @@ public static class PValueAdjustment
     public static double[] BenjaminiHochberg(ReadOnlySpan<double> pValues)
     {
         Validate(pValues);
-        return StepUp(pValues, 1.0);
+        return StepUp(pValues, 1.0, 0.0);
     }
 
     /// <summary>Adjusts a rank-one tensor of p-values with the method of Benjamini and Hochberg.</summary>
@@ -93,14 +98,19 @@ public static class PValueAdjustment
     {
         Validate(pValues);
 
-        // Add the smallest terms first, which loses less to rounding.
-        var harmonicSum = 0.0;
+        // Keep what each division and each addition loses. This holds whichever of the two numbers is larger.
+        var (sum, lost) = (0.0, 0.0);
         for (var i = pValues.Length; i > 0; i--)
         {
-            harmonicSum += 1.0 / i;
+            var term = 1.0 / i;
+            var next = sum + term;
+            var added = next - sum;
+            lost += (sum - (next - added)) + (term - added) + (Math.FusedMultiplyAdd(-term, i, 1.0) / i);
+            sum = next;
         }
 
-        return StepUp(pValues, harmonicSum);
+        var rounded = sum + lost;
+        return StepUp(pValues, rounded, sum - rounded + lost);
     }
 
     /// <summary>Adjusts a rank-one tensor of p-values with the method of Benjamini and Yekutieli.</summary>
@@ -130,7 +140,8 @@ public static class PValueAdjustment
         }
     }
 
-    private static double[] StepUp(ReadOnlySpan<double> pValues, double factor)
+    /// <summary>Adjusts p-values, with a factor that is the sum of two numbers, the second far smaller.</summary>
+    private static double[] StepUp(ReadOnlySpan<double> pValues, double factor, double factorRest)
     {
         var count = pValues.Length;
         using var sortedBuffer = new PooledBuffer<double>(count);
@@ -150,11 +161,34 @@ public static class PValueAdjustment
 
         for (var rank = count; rank > 0; rank--)
         {
-            // Dividing first keeps the largest p-value as it is when the factor is 1.
-            smallest = Math.Min(smallest, sorted[rank - 1] * ((double)count / rank * factor));
+            smallest = Math.Min(smallest, Scale(sorted[rank - 1], count, rank, factor, factorRest));
             adjusted[positions[rank - 1]] = smallest;
         }
 
         return adjusted;
+    }
+    /// <summary>
+    /// Multiplies a p-value by the factor and by the count over the rank, and rounds the result to the nearest
+    /// <see cref="double"/>. Rounding each step instead could move a p-value to the other side of its threshold.
+    /// </summary>
+    private static double Scale(double pValue, int count, int rank, double factor, double factorRest)
+    {
+        // The parts that rounding loses must not be too small for a double.
+        const int Power = 200;
+        if (pValue < 1e-250)
+        {
+            return pValue == 0.0
+                ? 0.0
+                : Math.ScaleB(Scale(Math.ScaleB(pValue, Power), count, rank, factor, factorRest), -Power);
+        }
+
+        // A fused multiply-add gives exactly what a product or a quotient loses.
+        var product = pValue * count;
+        var productRest = Math.FusedMultiplyAdd(pValue, count, -product);
+        var quotient = product / rank;
+        var quotientRest = (Math.FusedMultiplyAdd(-quotient, rank, product) + productRest) / rank;
+        var result = quotient * factor;
+        return result + (Math.FusedMultiplyAdd(quotient, factor, -result)
+            + (quotient * factorRest) + (quotientRest * factor));
     }
 }

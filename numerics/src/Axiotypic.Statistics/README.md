@@ -1503,9 +1503,9 @@ counts. A large index suggests overdispersion. With all counts zero, the index, 
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
-| [`PValueAdjustment.BenjaminiHochberg(pValues)`](#adjust-p-values-for-several-tests) | `false_discovery_control` | Which of many results stand out, if a few may be false positives? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
 | [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
+| [`PValueAdjustment.BenjaminiHochberg(pValues)`](#adjust-p-values-for-several-tests) | `false_discovery_control` | Which of many results stand out, if a few may be false positives? |
 
 ```csharp
 using Axiotypic.Statistics;

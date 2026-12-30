@@ -14,7 +14,9 @@ public sealed class PValueAdjustmentTests
     // Each value needs a few multiplications and divisions, and the harmonic sum of up to 100 terms.
     private const double RelativeTolerance = 1e-14;
 
-    private static readonly JsonElement s_reference = ReferenceFile.Load("false_discovery.json").GetProperty("cases");
+    private static readonly JsonElement s_document = ReferenceFile.Load("false_discovery.json");
+
+    private static readonly JsonElement s_reference = s_document.GetProperty("cases");
 
     public static TheoryData<string> References => ReferenceFile.Names(s_reference);
 
@@ -73,6 +75,54 @@ public sealed class PValueAdjustmentTests
         }
 
         Assert.True(rejections > 1000, $"Only {rejections} hypotheses were rejected.");
+    }
+
+    [Fact]
+    public void APValueExactlyAtItsThresholdIsRejected()
+    {
+        // For the numbers that these doubles hold, 37 times the p-value is exactly 29 times 0.05.
+        double[] values = [.. Enumerable.Repeat(0.03918918918918919, 29), .. Enumerable.Repeat(1.0, 8)];
+        Assert.Equal(29, PValueAdjustment.BenjaminiHochberg(values).Count(p => p <= 0.05));
+    }
+
+    [Fact]
+    public void APValueJustPastItsThresholdIsKept()
+    {
+        // The exact product with the harmonic sum of 1,000 terms rounds to 0.05000000000000002.
+        var values = Enumerable.Repeat(0.00667960652462201, 1000).ToArray();
+        Assert.All(PValueAdjustment.BenjaminiYekutieli(values), p => Assert.Equal(0.05000000000000002, p));
+    }
+
+    [Fact]
+    public void ValuesBesideAThresholdAreRoundedOnce()
+    {
+        var cutoffs = s_document.GetProperty("cutoffs").EnumerateArray().ToArray();
+        Assert.Equal(472, cutoffs.Length);
+
+        foreach (var entry in cutoffs)
+        {
+            var rank = entry.GetProperty("rank").GetInt32();
+            var others = entry.GetProperty("count").GetInt32() - rank;
+            double[] values =
+            [
+                .. Enumerable.Repeat(entry.GetProperty("pValue").GetDouble(), rank), .. Enumerable.Repeat(1.0, others),
+            ];
+            Assert.Equal(
+                entry.GetProperty("benjaminiHochberg").GetDouble(), PValueAdjustment.BenjaminiHochberg(values)[0]);
+            Assert.Equal(
+                entry.GetProperty("benjaminiYekutieli").GetDouble(), PValueAdjustment.BenjaminiYekutieli(values)[0]);
+        }
+    }
+
+    [Fact]
+    public void TheSmallestPValuesKeepTheirDigits()
+    {
+        double[] values = [double.Epsilon, 0.0, 1.0, 3e-310];
+        Assert.Equal([2 * double.Epsilon, 0.0, 1.0, 4e-310], PValueAdjustment.BenjaminiHochberg(values));
+
+        // The harmonic sum of two terms is 3/2.
+        Assert.Equal([3 * double.Epsilon, 1.0], PValueAdjustment.BenjaminiYekutieli([double.Epsilon, 1.0]));
+        Assert.Equal([0.0, 0.0], PValueAdjustment.BenjaminiYekutieli([0.0, 0.0]));
     }
 
     [Fact]
