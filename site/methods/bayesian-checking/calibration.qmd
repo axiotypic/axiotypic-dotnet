@@ -1,0 +1,134 @@
+---
+title: Calibration of predictions
+description: Check whether observations fall where a model says they should.
+apis:
+  - Axiotypic.Statistics.Bayesian.CalibrationReport
+  - Axiotypic.Statistics.Bayesian.LooPitValue
+  - Axiotypic.Statistics.Bayesian.PitContribution
+  - Axiotypic.Statistics.Bayesian.CalibrationDirection
+  - Axiotypic.Statistics.UniformityTest
+  - Axiotypic.Statistics.UniformityTestResult
+---
+
+{{< include ../bayesian-model-comparison/_package.qmd >}}
+
+`UniformityTest` is in `Axiotypic.Statistics`, which has its own package.
+
+## Definition
+
+Let $F_i$ be the cumulative distribution function that a model predicts for observation $y_i$. The *probability integral
+transform* (PIT) is
+
+$$ u_i = F_i(y_i) . $$ {#eq-pit}
+
+It is the probability of a value at or below $y_i$. If the model is right and the values are continuous, the $u_i$ spread
+evenly between 0 and 1 [@dunn1996, section 3; @tesso2026, section 2.2].
+
+A count has jumps in $F_i$. Let $a_i$ be the probability of a value below $y_i$, and $b_i$ that of a value at or below
+it. A random point between the two restores the even spread [@dunn1996, section 3]:
+
+$$ u_i = a_i + v_i (b_i - a_i) , \qquad v_i \text{ uniform on } (0, 1) . $$ {#eq-pit-count}
+
+@dunn1996 go on to turn $u_i$ into a normal value, which they call a randomized quantile residual. The code does not. We
+read the [preprint](https://gksmyth.github.io/pubs/residual.pdf).
+
+A model that has seen $y_i$ predicts it too well, and its $u_i$ crowd toward the middle. *LOO-PIT* uses the prediction
+from all the other observations instead [@tesso2026, equation 7]. We read
+[version 2](https://arxiv.org/abs/2603.02928v2) of that paper.
+
+## Algorithm
+
+### Values
+
+- **`PredictiveCheck.Pit`** takes the share of the simulated values at or below $y_i$. For a count it uses
+  @eq-pit-count with the shares below and equal to $y_i$. If the simulated values have weights, so do the shares.
+- **`PointwiseLogLikelihood.LooPit`** does the same with weights. They are the smoothed weights of
+  [leave-one-out cross-validation](../bayesian-model-comparison/psis-loo.qmd#algorithm), so that the draws stand for the
+  posterior without $y_i$ [@tesso2026, sections 2.4 and 4.4]. If only a range is known for a count, all values in the
+  range count as equal to $y_i$.
+
+### Correction for the number of draws
+
+A share $p$ of $S$ simulated values can be exactly 0 or 1 by chance. For a continuous response and independent draws with
+equal weights, this happens twice in $S + 1$ times on average if the model is right. The test below accepts 0 and 1, but
+its p-value is then almost zero, so it would reject a good model. `CheckCalibration` therefore replaces $p$ by
+
+$$ u = \frac{S p + v}{S + 1} , \qquad v \text{ uniform on } (0, 1) . $$ {#eq-pit-correct}
+
+For a count, this is the same $v$ as in @eq-pit-count. If the draws are independent, have equal weights and come from the
+right distribution, the observation is equally likely to have each of the $S + 1$ places among them. The result then has
+exactly an even spread. Otherwise the correction is approximate. The source code names no source for this rule.
+
+### Test of an even spread
+
+`UniformityTest` is the test that @tesso2026 call POT-C, with their truncated sum.
+
+1. Sort the $n$ values. If they are independent and evenly spread, value number $i$ has a beta distribution with the
+   parameters $i$ and $n + 1 - i$. Let $p_i$ be twice the smaller of its two tail probabilities
+   [@tesso2026, equation 21].
+2. Average $\tan((0.5 - p_i) \pi)$, with zero for each $p_i \ge 0.5$ [@tesso2026, section 4.2]:
+
+   $$ T = \frac{1}{n} \sum_{i=1}^n \tan \bigl( (0.5 - p_i) \pi \bigr) \, [ p_i < 0.5 ] . $$ {#eq-pit-statistic}
+
+3. The p-value is the probability that a standard Cauchy variable exceeds $T$ [@tesso2026, equation 25]. It is at most
+   0.5, because $T$ is never negative.
+
+@tesso2026 credit the average to Liu and Xie (2020), and the truncated sum to Chen and others (2025). We read neither.
+
+The *contribution* of an observation shares $T$ out among the values. It is the average change in $T$ when that value
+joins some of the others, which is called a Shapley value [@tesso2026, appendix A.4]. With $t_i$ for the terms of
+@eq-pit-statistic and $H_n = 1 + \frac12 + \dots + \frac1n$, it is
+
+$$ \phi_i = \frac{1}{n} \Bigl[ t_i + (H_n - 1) \Bigl( t_i - \frac{1}{n - 1} \sum_{j \ne i} t_j \Bigr) \Bigr] . $$ {#eq-pit-contribution}
+
+A single value has the contribution $T$.
+
+### Direction
+
+If the test rejects, `Direction` compares the number of values below 0.25 and above 0.75 with a binomial distribution.
+Each number must be so far out that its tail has at most a quarter of the level. Otherwise the direction is unclear. Too
+many in both suggest that the predictions are too narrow, and too few that they are too wide. Too many on one side and
+too few on the other suggest a shift. This rule is our own and needs no source. It is a description and not a second test.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| Equal values share their terms of @eq-pit-statistic equally. | Their order in the input must not matter. |
+| The code accepts shares of simulated values, with @eq-pit-correct. @tesso2026 [section 4.4] advise a distribution function for this test, or another method for the lowest and highest ranks. | A model can have no simple distribution function. |
+| Each $p_i$ is at least $10^{-290}$. | Otherwise a value of 0 or 1 would give an infinite term. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The p-value is approximate.** At 5%, the test rejects 6% to 7% of samples of 20 to 1,000 independent values with
+  an even spread, in our simulations.
+- **Leave-one-out values depend on each other,** because any two share most of the data. The test then usually rejects
+  too seldom [@tesso2026, section 4.4]. If the values rise and fall together, it rejects too often. With 100 values
+  and a correlation of 0.05 between every two, it rejected about 40% of good samples.
+- **Predictions that are too wide are harder to find** than ones that are too narrow. With 20 values from a model with
+  twice the true spread, the test rejected about a third of the samples.
+- **An ordinary posterior check uses the data twice.** The report says so. Prefer `LooPit`.
+- **Look at the Pareto $k$ values.** `ParetoWarnings` lists the observations whose weights are unreliable.
+- **A large p-value does not show that the model is right.**
+- **A missing value** makes every result of `UniformityTest` NaN. The other methods throw if an observation is missing.
+
+## Validation
+
+| Check | Limit |
+| --- | --- |
+| Statistic, p-value and contributions, from the definitions in the paper with mpmath | $10^{-10}$, relative. For the contributions, relative to the largest |
+| P-value from ArviZ Stats 1.4.0 | $10^{-12}$ |
+| Rejection of 10,000 samples with an even spread, for 20, 100 and 1,000 values | 2.5% to 7.5% |
+| Rejection of 100 values from predictions with half or twice the true spread | Every sample |
+| Weighted share for a continuous LOO-PIT value | The sum of the weights of ArviZ Stats |
+
+: Tests of calibration {tbl-colwidths="[65,35]"}
+
+See the tests of [uniformity](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/UniformityTestTests.cs)
+and its [reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/UniformityReferenceTests.cs),
+of [LOO-PIT](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/LooPitTests.cs)
+and of the [report](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationReportTests.cs).
+
+## References {.unnumbered}
