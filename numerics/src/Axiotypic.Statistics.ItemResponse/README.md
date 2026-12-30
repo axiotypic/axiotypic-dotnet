@@ -171,17 +171,87 @@ model placed them in 398. With discriminations of 0.8 to 2, the two-parameter mo
 
 ### Know what the fit assumes
 
-- **Everyone comes from one population, and ability follows a normal curve.** Do not fit two age groups together if the
-  younger group got a shorter form. In a [trial for the
-  plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#what-a-dedicated-fit-can-do),
-  difficulties were then off by up to 0.24 on average.
+- **Everyone comes from one population.** If age or expected ability decided who got which items, [name the
+  groups](#name-the-groups-if-age-chose-the-items).
+- **Ability follows a normal curve.** With groups, each group has a normal curve of its own.
 - **People can answer different items.** A missing row means that the item was not asked.
 - **If a first score chose the next items, include the answers behind that score.** We simulated 2,000 people and 40
   items, where a score below 5 on the first ten items led to ten more items instead of 30. Over 120 such sets, the largest
-  average error in difficulty was 0.11. It was 0.88 when the fit left out the first ten answers.
+  average error in difficulty was 0.11. It was 0.88 when the fit left out the first ten answers. Do not make a group of
+  each route, because that [makes the errors larger](#name-the-groups-if-age-chose-the-items).
 - **People must link the items.** Two items are linked if one person answered both, and links can form chains. If
   `LinkedSetCount` is more than 1, nothing in the answers ties one set to another. Their difficulties can be compared
   only if the people behind each set have the same average ability and the same spread.
+
+### Name the groups if age chose the items
+
+Suppose that younger children get the easy words and older children get the hard ones. A fit with one population takes
+the two ages for people of the same kind. It then makes the easy words too hard and the hard words too easy. To avoid
+this, pass a group for each person. Each group then has its own mean and standard deviation.
+
+This example simulates such a test with the eight words [above](#score-some-answers). Both ages were asked "car" and
+"jump":
+
+```csharp
+List<string> children = [], asked = [];
+List<int> said = [];
+var ages = new Dictionary<string, string>();
+foreach (var (age, average, range, seed) in new[] { ("younger", -0.8, ..5, 1UL), ("older", 0.8, 3.., 2UL) })
+{
+    var form = ItemBank.FromDifficulty(words[range], discrimination[range], difficulty[range])
+        .WithPrior(AbilityPrior.Normal(average, standardDeviation: 0.6));
+    var rows = form.Simulate(people: 1_000, seed).ToDataFrame();
+    foreach (var (number, item, answer) in rows.Column<string>("person")
+        .Zip(rows.Column<string>("item"), rows.Column<int>("answer")))
+    {
+        children.Add($"{age} {number}");
+        asked.Add(item);
+        said.Add(answer);
+        ages[$"{age} {number}"] = age;
+    }
+}
+
+var twoAges = ItemResponses.Create(Series.Create([.. children]), Series.Create([.. asked]), Series.Create([.. said]));
+var one = ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter).GetFitOrThrow();
+var two = ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages).GetFitOrThrow();
+
+Console.WriteLine(one.Items[2].Difficulty);        // -0.20, but the true value is -0.7
+Console.WriteLine(two.Items[2].Difficulty);        // -0.61
+Console.WriteLine(two.Groups[0]);
+```
+
+```text
+younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65
+```
+
+In F#, pass the groups as a dictionary too:
+
+```fsharp
+let ages = dict [ for child in twoAges.People -> child, child.Split(' ')[0] ] |> Dictionary
+
+match ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages) with
+| :? ItemFitResult.Fitted as result -> printfn "%O" result.Fit.Groups[0]
+| :? ItemFitResult.Failure as failure -> printfn "%O %s" failure.Error failure.Group
+| _ -> ()
+```
+
+- **You must decide whether you need groups.** Nothing in the result shows that they were left out. The errors of the fit
+  with one population look as small as ever. In a trial, half of 2,000 people were two standard deviations below the
+  others and got only the easier 20 of 40 items. The largest average error in difficulty was 0.18 with one population and
+  0.03 with groups.
+- **A group is something you knew before the first answer,** such as age, school or country. If everyone could get every
+  item, or chance decided, you do not need groups.
+- **A route through a test is not a group.** People who took the same route have similar scores on the first items, so
+  their abilities do not follow a normal curve. In the trial with a first score [above](#know-what-the-fit-assumes), the
+  largest average error in difficulty was 0.11 with one population and 0.34 with a group for each route.
+- **The groups must share items.** The fit fails with `UnlinkedGroup` if a group shares no item with the others, directly
+  or through a third group. It fails with `UnresolvedGroup` if the answers do not settle the mean or the spread of a
+  group. `Failure.Group` names the group. A shared item that the fit [set aside](#look-at-the-items-that-were-set-aside)
+  does not count.
+
+Over everyone, ability still has a mean of 0 and a standard deviation of 1. `fit.Bank` scores people with the mix of all
+the groups, so two people with the same answers get the same score. To use the curve of one group, pass its mean and
+standard deviation to [`WithPrior`](#use-the-spread-of-one-group).
 
 ### Look at the items that were set aside
 
@@ -195,8 +265,8 @@ again. `Unresolved` lists these items, and the bank leaves them out.
 | `FlatLikelihood` | Different values fit equally well. The people who answered the item may have answered nothing else | Ask people who also answer other items |
 | `NoPositiveDiscrimination` | A yes was not more likely from people with more ability | Check whether the answers were coded the wrong way round |
 
-If too few items are left, or the answers show no shared ability, the result is a `Failure` with the reason.
-`GetFitOrThrow` throws in that case.
+If too few items are left, or the answers show no shared ability, the result is a `Failure` with the reason. The same
+happens if the answers do not settle a group. `GetFitOrThrow` throws in that case.
 
 ### Trust the errors within limits
 
@@ -204,6 +274,9 @@ The errors come from the second derivatives of the likelihood, which say how fas
 away from its best one. For 500 simulated people and 10 items, 95% intervals held the true discrimination in 95.2% of
 1,000 sets on average, and the true difficulty in 95.6%. For the Rasch model the shares were 95.4% and 95.1%. This trial
 had no items that almost everyone said yes to, or almost no one.
+
+A fit with more than one group gives no errors, because no trial has shown yet that their intervals hold. `HasErrors` is
+then `false`, and each error is NaN.
 
 ## Know what the error of a score leaves out
 

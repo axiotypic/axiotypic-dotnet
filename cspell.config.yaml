@@ -368,6 +368,7 @@ words:
   - isposinf
   - isready
   - itemsize
+  - itemtype
   - IVXLCDM
   - jacobians
   - Jarratt
@@ -516,6 +517,7 @@ words:
   - Narasimhan
   - nbinom
   - ncdf
+  - ncycles
   - ndraws
   - ndtr
   - nedev
@@ -654,6 +656,7 @@ words:
   - pytestmark
   - pᵀaᵀr
   - quadpack
+  - quadpts
   - Rabee
   - Radau
   - Raftery

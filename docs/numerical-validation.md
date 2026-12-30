@@ -578,7 +578,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | MixedModelsSmallSample.jl | MIT | Run it to make reference values. Do not copy its data files |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
 | Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |
-| `lme4`, `nlme`, `MASS`, `glmmTMB` and `catR` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
+| `lme4`, `nlme`, `MASS`, `glmmTMB`, `catR`, `ltm` and `mirt` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
 
 ### Where real data comes from
 

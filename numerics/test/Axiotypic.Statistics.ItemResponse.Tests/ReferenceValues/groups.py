@@ -1,8 +1,9 @@
 """Write groups.json. README.md says how to run this.
 
-SciPy fits both models to two groups of invented people, whose average abilities differ. The younger group did not get the
-hardest items and the older group did not get the easiest ones. The first group has a mean of 0 and a standard deviation of
-1 during the fit. The results are then put on a scale where that holds for everyone together, as in the library.
+SciPy fits both models to two groups of invented people, whose average abilities differ. The younger group did not get
+the hardest items and the older group did not get the easiest ones. The first group has a mean of 0 and a standard
+deviation of 1 during the fit. The results are then put on a scale where that holds for everyone together, as in the
+library.
 """
 
 import json
@@ -58,11 +59,12 @@ def fit(answers, groups, shared):
 
     values = minimize(loss, values, jac=True, method="BFGS", options={"gtol": 1e-6}).x
 
-    # Newton steps, with second derivatives from differences of the first ones. Their error only makes the steps a bit less
-    # than exact. The end is where the first derivatives are zero.
+    # Newton steps, with second derivatives from differences of the first ones. Their error only makes the steps a bit
+    # less than exact. The end is where the first derivatives are zero.
     for _ in range(4):
         width = 1e-5
-        rows = [(gradient(values + move, *data) - gradient(values - move, *data)) / (2 * width) for move in width * np.eye(len(values))]
+        moves = width * np.eye(len(values))
+        rows = [(gradient(values + move, *data) - gradient(values - move, *data)) / (2 * width) for move in moves]
         values = values - np.linalg.solve(np.array(rows), gradient(values, *data))
     assert np.abs(gradient(values, *data)).max() < 1e-9
 
