@@ -148,6 +148,34 @@ public sealed class ProcessCommand
     } = System.Threading.Timeout.InfiniteTimeSpan;
 
     /// <summary>
+    /// How long the program has to end by itself when the run has to stop it. The run asks it to end first, and kills it only
+    /// after this time. The default is 3 seconds. <see cref="TimeSpan.Zero"/> kills it at once.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The program can use the time to remove a lock file, for example. On Linux and macOS it gets SIGTERM, and so does what
+    /// it started. If the user pressed Ctrl+C in the terminal no longer ago than this time, that has already asked them. They
+    /// then get no second signal.
+    /// </para>
+    /// <para>
+    /// Some programs cannot be asked, and are killed at once. On Windows that is each one whose output is captured. In the
+    /// terminal on Windows and macOS it is each one if the user did not press Ctrl+C. On Linux it is one whose child processes
+    /// this program could not find or may not signal.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative, or is longer than about 49.7 days.</exception>
+    public TimeSpan GracePeriod
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, s_longestTimeout);
+            field = value;
+        }
+    } = TimeSpan.FromSeconds(3);
+
+    /// <summary>
     /// How long to wait, once the program and everything that it started have been killed, for them to end. The default is 10
     /// seconds.
     /// </summary>

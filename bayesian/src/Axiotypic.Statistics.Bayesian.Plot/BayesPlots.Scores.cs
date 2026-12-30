@@ -130,20 +130,12 @@ public static partial class BayesPlots
         string predictor, string unit, string reference, string candidate, string? summary = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        var left = double.PositiveInfinity;
-        var right = double.NegativeInfinity;
-        foreach (var (_, value) in rows)
+        if (rows.Any(row => !double.IsFinite(row.Predictor)))
         {
-            if (!double.IsFinite(value))
-            {
-                throw new ArgumentException("Every numeric predictor must be finite.", nameof(rows));
-            }
-
-            left = Math.Min(left, value);
-            right = Math.Max(right, value);
+            throw new ArgumentException("Every numeric predictor must be finite.", nameof(rows));
         }
 
-        return Differences(rows, PaddedAxis(left, right), predictor, unit, reference, candidate, summary);
+        return Differences(rows, Axis.Linear(), predictor, unit, reference, candidate, summary);
     }
 
     /// <summary>
@@ -212,8 +204,6 @@ public static partial class BayesPlots
             ArgumentException.ThrowIfNullOrWhiteSpace(summary);
         }
 
-        // Keep the line of equal scores visible even if all differences have one sign.
-        double bottom = 0, top = 0;
         foreach (var (pair, _) in rows)
         {
             if (pair is null || !double.IsFinite(pair.ElpdDifference))
@@ -225,11 +215,9 @@ public static partial class BayesPlots
             {
                 throw new ArgumentException("Name the predictor summary used for multirow units.", nameof(summary));
             }
-
-            bottom = Math.Min(bottom, pair.ElpdDifference);
-            top = Math.Max(top, pair.ElpdDifference);
         }
 
+        // The rule also keeps zero within the limits when every difference has the same sign.
         var panel = Panel.Create(Mark.RuleY(0d).WithKey("equal").WithColor(Ink).WithOpacity(0.6));
         var groups = rows.GroupBy(row => (
             Warning: row.Pair.Reference.HasWarning || row.Pair.Candidate.HasWarning,
@@ -251,20 +239,12 @@ public static partial class BayesPlots
 
         var x = summary is null ? predictor : $"{predictor} ({summary})";
         return Figure.Single(panel.WithX(axis.WithTitle(x))
-                .WithY(PaddedAxis(bottom, top).WithTitle($"ELPD difference (nats per {unit})")))
+                .WithY(Axis.Linear().WithTitle($"ELPD difference (nats per {unit})")))
             .WithTitle($"{candidate} minus {reference} by {x}")
             .WithDescription(
                 $"One point per held-out {unit}, {Count(rows.Count, "point")} in all. The horizontal axis shows {x}. " +
                 $"Above zero favors {candidate}. Below zero favors {reference}. The difference in expected log " +
                 $"predictive density is in nats per {unit}. Tied points can overlap. Warnings and exact refits " +
                 "apply to either model. See the paired table for the individual scores.");
-    }
-
-    private static Axis PaddedAxis(double lower, double upper)
-    {
-        var margin = (upper - lower) * 0.05;
-        return margin > 0 && double.IsFinite(lower - margin) && double.IsFinite(upper + margin)
-            ? Axis.Linear(new Range<double>(lower - margin, upper + margin))
-            : Axis.Linear();
     }
 }

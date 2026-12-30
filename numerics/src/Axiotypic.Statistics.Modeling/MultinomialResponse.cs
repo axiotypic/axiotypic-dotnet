@@ -57,6 +57,10 @@ public sealed class MultinomialResponse
         }
     }
 
+    /// <summary>Keeps these arrays without a copy. The caller must have checked them and must not change them.</summary>
+    internal MultinomialResponse(int[] counts, int[] trials, int categoryCount) =>
+        (_counts, _trials, CategoryCount) = (counts, trials, categoryCount);
+
     /// <summary>Gets the number of observations, including rows with no trials.</summary>
     public int Count => _trials.Length;
     /// <summary>Gets the number of categories in each row.</summary>

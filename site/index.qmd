@@ -24,6 +24,8 @@ The guides show how to do a task in C# and F#. The first ones [define variables]
 and record, analyze and exchange observations with the Measurements family. The API reference does not cover that family
 yet.
 
+Another guide [plans a yearly surplus](guides/numerics/plan-a-yearly-surplus.qmd) from a forecast and two uncertain costs.
+
 For a worked example, see how a regression relates [bicycle trip times](examples/trip-times.qmd) to distance in C# and F#.
 
 ## How to read a method page

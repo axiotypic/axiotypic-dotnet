@@ -18,6 +18,9 @@ namespace Axiotypic.Statistics.Regression;
 // They are sums of squares at a minimum, without the cancellation in b'Wb - b'WA K^-1 A'Wb.
 internal sealed class PopulationColumns
 {
+    // Far below what a search can notice. Unless the groups differ by very much, no column needs a second refinement.
+    private const double RefinementTolerance = 1e-10;
+
     private readonly int _n;
     private readonly int _p;
     private readonly int _d;
@@ -143,6 +146,10 @@ internal sealed class PopulationColumns
                 _root[k * _projected.Length + j] = dot;
             }
 
+            // Between groups, the coefficients of the earlier columns can be far larger than within them. They multiply the
+            // rounding errors of those columns, so refine what is left.
+            design.Refine(system, weights, column, RefinementTolerance);
+
             if (j < _p)
             {
                 var norm = PinnedPrimitives.Norm<double>(column);
@@ -155,6 +162,13 @@ internal sealed class PopulationColumns
                 _root[j * _projected.Length + j] = norm;
             }
         }
+    }
+
+    // The largest imbalance of a projected column, for a Gaussian model.
+    internal double GetImbalance(MixedDesign design)
+    {
+        var error = new double[_d];
+        return _projected.Max(column => design.GetImbalance(default, column, error));
     }
 
     // Half the log determinant of X'V^-1 X.

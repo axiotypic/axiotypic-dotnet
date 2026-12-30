@@ -89,8 +89,7 @@ public sealed class EffectPlot : IContentSource
         Summary = text.ToString();
         var positions = Column.Copy(methods);
         var axis = means
-            ? PaddedAxis(Math.Min(controls.Min(), treatments.Min()), Math.Max(controls.Max(), treatments.Max()))
-                .WithTitle("Mean (outcome units)")
+            ? MeanAxis([.. controls, .. treatments]).WithTitle("Mean (outcome units)")
             : Axis.Linear(new Range<double>(0, 1)).WithTitle("Probability (0 to 1)");
         var points = Panel.Create(
                 Mark.Points(positions, Column.Copy(controls)).WithKey("control").WithTitle(controlLabel),
@@ -166,6 +165,7 @@ public sealed class EffectPlot : IContentSource
         // Both layers need the full category order even when a point has no interval.
         var levels = CategorySet.CreateOrdered<string>(intervals);
         var positions = Column.FromSeries(new Series<string>(intervals).WithCategories(levels));
+        // The rule also keeps zero within the limits when every difference has the same sign.
         var panel = Panel.Create(Mark.RuleY(0d).WithKey("zero").WithColor(new Rgba32(95, 108, 122, 255)).WithLineWidth(1));
         if (changes.Any(row => row.Interval != EffectInterval.None))
         {
@@ -176,22 +176,26 @@ public sealed class EffectPlot : IContentSource
         }
 
         var values = changes.Select(row => row.Value).ToArray();
-        // Leave room beyond the caps and zero line even when every difference has the same sign.
-        double low = Math.Min(0, changes.Min(row => Math.Min(row.Value, row.Lower ?? row.Value)));
-        double high = Math.Max(0, changes.Max(row => Math.Max(row.Value, row.Upper ?? row.Value)));
         string title = changes[0].Measure == EffectMeasure.MeanDifference ? "Mean difference" : "Probability difference";
         return panel.Add(Mark.Points(positions, Column.Copy(values))
                 .WithKey("difference").WithColor(new Rgba32(25, 46, 65, 255)))
             .WithX(Axis.Category().WithTitle(direction))
-            .WithY(PaddedAxis(low, high).WithTitle(title));
+            .WithY(Axis.Linear().WithTitle(title));
     }
 
-    private static Axis PaddedAxis(double low, double high)
+    private static Axis MeanAxis(double[] means)
     {
-        double margin = low == high ? Math.Max(1, Math.Abs(low) / 16) : (high / 16) - (low / 16);
-        // The margin can underflow or round away when the endpoints are only a few doubles apart.
-        double start = Math.Min(low - margin, double.BitDecrement(low));
-        double end = Math.Max(high + margin, double.BitIncrement(high));
-        return Axis.Linear(new Range<double>(Math.Max(double.MinValue, start), Math.Min(double.MaxValue, end)));
+        double mean = means[0];
+        if (means.Any(value => value != mean))
+        {
+            return Axis.Linear();
+        }
+
+        // Plot would leave a tenth of the mean at each side. Show at least one outcome unit, however small the mean is.
+        double margin = Math.Max(1, Math.Abs(mean) / 16);
+        var (low, high) = (mean - margin, mean + margin);
+
+        // Automatic limits can go beyond the largest double, and fixed ones cannot.
+        return double.IsFinite(low) && double.IsFinite(high) ? Axis.Linear(new Range<double>(low, high)) : Axis.Linear();
     }
 }

@@ -498,8 +498,11 @@ Replicates  [###############---------------]   50%  2,000 of 4,000  0:12
   names. An older Windows console that refuses escape sequences can redraw one row.
 - Keep the function short and return a snapshot that will not change. A slow read can finish after disposal.
   If the function throws, the display clears, ignores the exception and stops reading. The command runs on.
-- Call `display.WriteLine("Finished the first batch.")` to clear the rows, write a message to standard error and
-  draw again. After the display stops, including on cancellation, this call does nothing.
+- Write a warning or a message to `parsed.InvocationConfiguration.Error` as usual. The display clears its rows, lets the
+  text through and draws again below it. If the text does not end its line, the display waits until a later write does.
+  Text that goes straight to `Console.Error` gets mixed up with the rows.
+- Call `display.WriteLine("Finished the first batch.")` for a message that matters only while the display runs. It
+  escapes control characters. After the display stops, including on cancellation, this call does nothing.
 - Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the
   result yourself, dispose the display first. The runner also clears it before reporting errors or cancellation.
 
@@ -554,10 +557,11 @@ With no option and both standard input and standard error connected to a termina
 Only `y` and `yes`, ignoring case, mean yes. An empty line, any other text and the end of input mean no. Ctrl+C
 stops the wait. End the command then, because the console can still be reading that line.
 
-If either stream is redirected, the default is to fail with an error naming the option. To preserve existing
-scripts, a tool can pass `allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the
-action without a question or an option whenever input or error is redirected. Redirecting just the result still
-leaves the question in place.
+If either stream is redirected, `AskAsync` throws a `ConfirmationRequiredException` by default. The runner shows only
+its message, such as `Cannot ask for confirmation without a terminal. Pass --yes to proceed.`, and returns
+`FailureExitCode`. You need not list the exception in `IsExpected`. To preserve existing scripts, a tool can pass
+`allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the action without a question or
+an option whenever input or error is redirected. Redirecting just the result still leaves the question in place.
 
 ## How a run ends
 
@@ -567,13 +571,18 @@ leaves the question in place.
 | The user asked for help or the version | Nothing | 0, from System.CommandLine |
 | The command line is wrong | Each error on its own line, then any names that System.CommandLine suggests | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
+| The command had to [ask](#ask-before-an-action) and could not | Which option to pass | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
 | An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |
 | The user canceled the command | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
 | The command took too long to stop | `Canceled before the command had ended.` | `CancellationExitCode` |
 
-No command runs when the command line is wrong. If the error writer is closed or reports an I/O error, the runner keeps
-the exit code.
+No command runs when the command line is wrong. That includes a value that a validator could not read. Suppose that a
+validator compares `--first` with `--last`, and the user types `--first abc`. System.CommandLine alone throws an
+`InvalidOperationException` when the validator asks for the number. The runner shows the error in the value instead. A
+validator that throws for any other reason is a failure.
+
+If the error writer is closed or reports an I/O error, the runner keeps the exit code.
 
 Control characters in an error are shown as escapes, as they are [in a value](#values-in-text-and-tables). Line breaks and
 tabs stay, because a message can have several lines. The runner cannot tell your line breaks from those in data that the
@@ -653,6 +662,10 @@ If the command runs the program with
 and passes its token on, cancellation asks the process runner to stop the program too. If the runner throws
 `ProcessCanceledException`, it carries the token. Its `Result` has the output so far and whether everything was stopped.
 The runner can return a result if the program already succeeded.
+
+The process runner asks the program to end before it kills it, and by default gives it 3 seconds. This and the 10 seconds
+that it then waits for a killed program fit in the default `CancellationTimeout`. If you set a longer `GracePeriod`, set
+a longer `CancellationTimeout` too.
 
 - **Catch it in the command** if you need that result, for example to report what was done.
 - **Let it go** if you do not. It is an `OperationCanceledException`, so the run ends as in
