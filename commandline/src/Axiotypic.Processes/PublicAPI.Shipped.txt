@@ -17,6 +17,8 @@ Axiotypic.Processes.ProcessCommand.Encoding.get -> System.Text.Encoding!
 Axiotypic.Processes.ProcessCommand.Encoding.init -> void
 Axiotypic.Processes.ProcessCommand.Environment.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string?>!
 Axiotypic.Processes.ProcessCommand.Environment.init -> void
+Axiotypic.Processes.ProcessCommand.GracePeriod.get -> System.TimeSpan
+Axiotypic.Processes.ProcessCommand.GracePeriod.init -> void
 Axiotypic.Processes.ProcessCommand.Input.get -> string?
 Axiotypic.Processes.ProcessCommand.Input.init -> void
 Axiotypic.Processes.ProcessCommand.OnLine.get -> System.Action<System.Diagnostics.ProcessOutputLine>?
