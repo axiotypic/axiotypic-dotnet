@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -36,8 +37,8 @@ public sealed class ItemBank : IContentSource
     private const double MinimumDiscrimination = 0.001;
     private const double MaximumDiscrimination = 100;
     private const double MaximumDifficulty = 1_000;
-    private const string DiscriminationLimits = "from 0.001 to 100 in log odds";
-    private const string DifficultyLimits = "from -1,000 to 1,000";
+    internal const string DiscriminationLimits = "from 0.001 to 100 in log odds";
+    internal const string DifficultyLimits = "from -1,000 to 1,000";
 
     private readonly ImmutableArray<BankItem> _items;
     private readonly Dictionary<string, BankItem> _byName;
@@ -58,6 +59,30 @@ public sealed class ItemBank : IContentSource
     /// the bank comes from a fit with groups or an estimated shape.
     /// </summary>
     public AbilityPrior Prior { get; }
+
+    /// <summary>
+    /// Gets what a file from <see cref="Save"/> keeps from the answers of a fit, which is always
+    /// <see cref="SavedTrainingData.None"/>.
+    /// </summary>
+    /// <remarks>
+    /// The file has no answers and no names of people. It does have the names of the items, which can say something about the
+    /// people who were asked.
+    /// </remarks>
+    public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
+
+    /// <summary>Reads one saved bank to the end of a stream, and leaves the stream open.</summary>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <returns>
+    /// The bank. On the same machine and version of .NET, it gives the scores of the saved bank bit for bit. Elsewhere the last
+    /// digits can differ, because .NET takes functions such as the logarithm from the system.
+    /// </returns>
+    /// <exception cref="FormatException">
+    /// The file is damaged, has an unknown format or version, or exceeds a limit. A file from <see cref="ItemFit.Save"/> has
+    /// another format. Load it with <see cref="ItemFit.Load"/> and take its <see cref="ItemFit.Bank"/>.
+    /// </exception>
+    public static ItemBank Load(Stream source, SavedFileLimits? limits = null) =>
+        ItemBankFormat.Load(source, limits ?? SavedFileLimits.Default);
 
     /// <summary>Reads a list whose log odds are <c>discrimination * (ability - difficulty)</c>.</summary>
     /// <param name="items">The name of each item. Names must differ.</param>
@@ -356,6 +381,13 @@ public sealed class ItemBank : IContentSource
         return ItemResponses.CreateFull(names, [.. _items.Select(item => item.Name)], answers, abilities);
     }
 
+    /// <summary>Writes the items, their values and <see cref="Prior"/> to a stream as one complete file, and leaves the stream open.</summary>
+    /// <param name="destination">Receives nothing if the bank cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The name of an item is not valid Unicode, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        ItemBankFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
     /// <summary>Shows a table of the items and their values.</summary>
     /// <remarks>
     /// <see cref="ContentOptions.MaxRows"/> limits the items shown, and leaves out items from the middle.
@@ -454,9 +486,13 @@ public sealed class ItemBank : IContentSource
         }
     }
 
+    internal static bool IsDiscrimination(double value) => value is >= MinimumDiscrimination and <= MaximumDiscrimination;
+
+    internal static bool IsDifficulty(double value) => Math.Abs(value) <= MaximumDifficulty;
+
     private static void CheckDiscrimination(string name, double given, double discrimination, string parameter)
     {
-        if (!(discrimination is >= MinimumDiscrimination and <= MaximumDiscrimination))
+        if (!IsDiscrimination(discrimination))
         {
             throw new ArgumentOutOfRangeException(parameter, given, discrimination < 0
                 ? $"The discrimination of {MessageText.Describe(name)} is negative. Its answers may be coded the wrong way round."
@@ -466,7 +502,7 @@ public sealed class ItemBank : IContentSource
 
     private static void CheckDifficulty(string name, double given, double difficulty, string parameter)
     {
-        if (!(Math.Abs(difficulty) <= MaximumDifficulty))
+        if (!IsDifficulty(difficulty))
         {
             throw new ArgumentOutOfRangeException(parameter, given,
                 $"The difficulty of {MessageText.Describe(name)} in the bank must be {DifficultyLimits}.");

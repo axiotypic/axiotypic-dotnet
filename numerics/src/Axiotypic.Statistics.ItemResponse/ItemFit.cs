@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -93,6 +94,39 @@ public sealed class ItemFit : IContentSource
     /// it. With groups, it assumes this about the people of each group.
     /// </remarks>
     public int LinkedSetCount { get; }
+
+    /// <summary>
+    /// Gets what a file from <see cref="Save"/> keeps from the answers, which is always <see cref="SavedTrainingData.None"/>.
+    /// </summary>
+    /// <remarks>
+    /// The file has no names of people and no list of their answers. That does not make it anonymous. It has the names of the
+    /// items and the groups, the counts of answers and the mean of each group. If only one person answered an item, the counts
+    /// show what that person said.
+    /// </remarks>
+    public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
+
+    /// <summary>Reads one saved fit to the end of a stream, and leaves the stream open.</summary>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <returns>The fit, with the values and errors of the saved one.</returns>
+    /// <exception cref="FormatException">
+    /// The file is damaged, has an unknown format or version, or exceeds a limit.
+    /// </exception>
+    public static ItemFit Load(Stream source, SavedFileLimits? limits = null) =>
+        ItemFitFormat.Load(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The file holds everything that this object shows. If a program only scores people, give it the smaller file of
+    /// <see cref="Bank"/> instead.
+    /// </remarks>
+    /// <param name="destination">Receives nothing if the fit cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">
+    /// The name of an item or a group is not valid Unicode, or the file exceeds a limit.
+    /// </exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        ItemFitFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>
     /// <returns>

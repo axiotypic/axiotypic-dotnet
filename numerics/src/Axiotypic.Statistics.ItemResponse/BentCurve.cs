@@ -35,8 +35,11 @@ internal sealed class BentCurve(BentNormal shape) : AbilityCurves
     internal override bool AreWithinLimits(out int curve)
     {
         curve = 0;
-        return Math.Abs(Shape.Tilt) <= LargestTilt && Shape.Split is >= SmallestSplit and <= LargestSplit;
+        return IsWithinLimits(Shape.Tilt, Shape.Split);
     }
+
+    internal static bool IsWithinLimits(double tilt, double split) =>
+        Math.Abs(tilt) <= LargestTilt && split is >= SmallestSplit and <= LargestSplit;
 
     internal override int GetFreePlace(int curve) => 0;
 

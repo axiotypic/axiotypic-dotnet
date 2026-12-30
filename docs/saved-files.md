@@ -1,9 +1,9 @@
 # Rules for saved files
 
-Four libraries save a model to a file: design schemas, regression predictors, analysis plans and run records in Modeling,
-fits in Regression, draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in MachineLearning.
-They share these rules. A saved file outlives the program that wrote it, so each rule takes the simple choice that a
-later version can extend.
+Five libraries save a model to a file: design schemas, regression predictors, analysis plans and run records in Modeling,
+fits in Regression, draws in Bayesian, pipelines, frame predictors, classifiers and boosted trees in MachineLearning, and
+item banks and their fits in ItemResponse. They share these rules. A saved file outlives the program that wrote it, so
+each rule takes the simple choice that a later version can extend.
 
 Some words used below:
 
@@ -36,7 +36,7 @@ lists the arrays, then the arrays themselves with no gaps. Our manifest and chec
 **Padding.** Spaces at the end make the lengths of the header and the manifest multiples of 8. The model's
 arrays go in order of value size, largest first. A program can then read each value in place.
 
-**One reader and one writer.** They belong in `Axiotypic.Numerics`, which all four libraries use, and stay internal.
+**One reader and one writer.** They belong in `Axiotypic.Numerics`, which all five libraries use, and stay internal.
 Four copies of the code that handles untrusted lengths would drift apart. Three small types are public, because callers
 of every library need them: `SavedFileLimits` sets the [limits](#limits), `SavedTrainingData` gives the
 [training data](#training-data) value, and `SavedFileInfo` [says what a file holds](#ask-what-a-file-holds).
@@ -73,8 +73,9 @@ The top level has exactly two fields:
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
-`axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
-`axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.boosted-trees`, `axiotypic.item-bank`, `axiotypic.item-response-fit`, `axiotypic.run-record`,
+`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` is
+[plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -1513,6 +1514,123 @@ A model that is declared again must have the same interval and number of functio
 again and compares them with the file, because a changed formula for the length scale or the variance gives other
 coefficients. The largest difference in a draw can be one millionth of its largest coefficient.
 
+## The fields of an item bank
+
+ItemResponse owns `axiotypic.item-bank`. It lists test items with their values, and gives the curve of ability that a
+score starts from. A program needs nothing else to score people. This bank has three items:
+
+```json
+{
+  "format": "axiotypic.item-bank",
+  "version": 1,
+  "model": "twoParameterLogistic",
+  "items": ["ball", "dog", "milk"],
+  "discrimination": { "array": "discrimination" },
+  "difficulty": { "array": "difficulty" },
+  "prior": { "kind": "normal", "mean": 0.5, "standardDeviation": 1.25 }
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `model` | How the values give the chance of a yes. Version 1 has one word, `twoParameterLogistic`: the log odds of a yes are discrimination × (ability − difficulty). The bank of a Rasch fit has this word too, and all its items have the same discrimination. |
+| `items` | The names of the items, in order |
+| `discrimination`, `difficulty` | A `float64` value for each item |
+| `prior` | The curve of ability that a score starts from |
+
+The `kind` of the prior is one of these:
+
+| Kind | Other fields |
+| --- | --- |
+| `normal` | `mean` and `standardDeviation` |
+| `mixture` | `curves`, a list of at least two normal curves. Each has a `weight`, a `logWeight`, a `mean` and a `standardDeviation`. |
+| `bentNormal` | `tilt`, `split`, `center` and `scale`. Only a fit with an estimated shape makes this kind. |
+
+**An estimated shape.** The logarithm of the density at z is −z² / 2 + `tilt` · tanh(z) + `split` · log(cosh(z)), plus a
+constant that makes the area 1. The ability at z is `center` + `scale` · z.
+
+**Some numbers follow from others.** `logWeight` is the natural logarithm of `weight`. `center` and `scale` are the
+numbers that give ability a mean of 0 and a standard deviation of 1. The file holds them because a score reads them. If
+the reader worked them out again, another processor or version of .NET could round them in another way. The file also
+needs `logWeight` for a very small weight, which a `float64` rounds to 0.
+
+**Checks.** There is at least one item, and no name is empty or repeated. Each discrimination is from 0.001 to 100, and
+each difficulty from −1,000 to 1,000. The mean of each normal curve is from −1,000 to 1,000, and its standard deviation
+from 0.01 to 10. `tilt` is from −10 to 10, and `split` from −10 to 6. Three more checks allow for rounding, with a largest
+difference of 10⁻⁹: the weights add up to 1, the exponential of each `logWeight` is its `weight`, and `center` and
+`scale` are what `tilt` and `split` give.
+
+**Training data.** The file says `none`. It has no answers and no names of people. The names of the items can still say
+something about the people who were asked.
+
+**What is left out.** The file does not say how certain the values are or where they came from.
+[The file of a fit](#the-fields-of-an-item-response-fit) does.
+
+## The fields of an item response fit
+
+ItemResponse also owns `axiotypic.item-response-fit`, which holds everything that a fit reports. It embeds an item bank,
+with a format and a version of its own. This is a Rasch fit to 50 people, which could not place one of the items:
+
+```json
+{
+  "format": "axiotypic.item-response-fit",
+  "version": 1,
+  "model": "rasch",
+  "shape": "normal",
+  "people": 50,
+  "nodes": 61,
+  "linkedSets": 1,
+  "logLikelihood": -88.25,
+  "bank": {
+    "format": "axiotypic.item-bank",
+    "version": 1,
+    "model": "twoParameterLogistic",
+    "items": ["ball", "dog", "milk"],
+    "discrimination": { "array": "bank.discrimination" },
+    "difficulty": { "array": "bank.difficulty" },
+    "prior": { "kind": "normal", "mean": 0, "standardDeviation": 1 }
+  },
+  "discriminationErrors": { "array": "discriminationErrors" },
+  "difficultyErrors": { "array": "difficultyErrors" },
+  "answers": { "array": "answers" },
+  "yesAnswers": { "array": "yesAnswers" },
+  "unresolved": [{ "name": "rare", "reason": "tooFewAnswers", "answers": 40, "yesAnswers": 2 }]
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `model` | What the fit assumed about the items: `rasch` or `twoParameter` |
+| `shape` | `normal`, or `estimated` if the fit estimated the shape of ability |
+| `people` | The number of people who answered at least one item of the bank |
+| `nodes` | The number of abilities that the fit added over |
+| `linkedSets` | The number of sets of items that no person links |
+| `logLikelihood` | The natural logarithm of the likelihood |
+| `bank` | [The items, their values and the prior](#the-fields-of-an-item-bank) |
+| `discriminationErrors`, `difficultyErrors` | Only if the fit gives standard errors. A `float64` value for each item of the bank. |
+| `answers`, `yesAnswers` | How many people answered each item of the bank, and how many said yes, as `int32` values |
+| `groups` | Only for a fit with groups. The `name`, `people`, `mean` and `standardDeviation` of each. |
+| `unresolved` | Only if the fit set items aside. The `name`, `reason`, `answers` and `yesAnswers` of each. |
+
+The reason is `tooFewAnswers`, `unlimitedDiscrimination`, `flatLikelihood` or `noPositiveDiscrimination`.
+
+**Checks.** The bank has at least two items for `rasch` and three for `twoParameter`. In a Rasch fit, all its items have
+the same discrimination. No item is in both the bank and `unresolved`. The people of the groups add up to `people`. The
+prior is the one that the shape and the groups give: a `bentNormal` for an estimated shape, a mixture of the groups if
+there are several, and otherwise a normal curve with a mean of 0 and a standard deviation of 1. A fit with an estimated
+shape has no groups. A fit with one normal curve has errors, which are finite and not negative. Each item of the bank has
+at least one answer and at most one from each person, and no item has more yes answers than answers.
+
+**Training data.** The file says `none`. It has no answers and no names of people. That does not make it anonymous. The
+mean of a small group says something about the few people in it. If only one person answered an item, the item is in
+`unresolved` and its `yesAnswers` gives that answer.
+
+**What is left out.** The file does not say who was in which group. A loaded fit cannot be fitted again without the
+answers.
+
+**Loading.** `ItemFit.Load` reads this file, and `ItemBank.Load` fails with `UnknownFormat`. For a program that only
+scores people, save the `Bank` of the fit to a file of its own.
+
 ## The fields of an analysis plan
 
 `axiotypic.analysis-plan` holds a question that several studies answer. People write a plan, review it and compare its
@@ -1760,20 +1878,20 @@ A changed plan adds this to `parent`:
 
 ## The rules in each format
 
-| Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
-| --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier` and `axiotypic.boosted-trees` |
-| Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number, the starting value and the categories. |
-| In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
-| Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
-| Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees, and keys in each split on categories. |
-| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
-| NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
-| Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
-| Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
+| Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning | Item response |
+| --- | --- | --- | --- | --- | --- | --- |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier` and `axiotypic.boosted-trees` | `axiotypic.item-bank` and `axiotypic.item-response-fit` |
+| Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all | Reads all |
+| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number, the starting value and the categories. | Names of items and groups, the model, the shape, the prior, counts, the log likelihood, items set aside |
+| In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees | Discrimination, difficulty, their standard errors, answers and yes answers |
+| Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. | `float64`, `int32` for counts |
+| Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes | Manifest, file |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees, and keys in each split on categories. | Names, values, errors and counts. The groups and the curves of the prior. |
+| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. | Names of items and of groups use UTF-16 code units. |
+| NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees | Not allowed. A fit without standard errors leaves them out. |
+| Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. | `none` |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share | Models, shapes, kinds of prior, reasons to set an item aside |
+| Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. | None |
 
 Every format can follow every rule. Three need care:
 
