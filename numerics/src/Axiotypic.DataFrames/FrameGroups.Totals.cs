@@ -19,8 +19,8 @@ public sealed partial class FrameGroups
     /// <para>
     /// The arithmetic is that of <see cref="FrameColumnExtensions.Sum{T}(ColumnRef{T}, Missing)"/>. Each row holds a
     /// total, so an overflow throws even if a later missing value would make the grouped sum missing, as it does by
-    /// default. Rows with a missing key form one group and share a total. The result has its own storage and no
-    /// categories or value labels.
+    /// default. Missing values match within a key column. Rows share a total only when all grouping columns match.
+    /// The result has its own storage and no categories or value labels.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The column does not match or is not numeric.</exception>
@@ -40,8 +40,9 @@ public sealed partial class FrameGroups
     /// <para>
     /// The totals are doubles, added in input order as in
     /// <see cref="FrameColumnExtensions.Sum{T}(ColumnRef{T}, Missing)"/>. A total that overflows becomes infinite and
-    /// does not throw. Opposite infinities make it NaN, which stays on every later row that has a value. Rows with a
-    /// missing key form one group and share a total. The result has its own storage and no categories or value labels.
+    /// does not throw. Opposite infinities make it NaN, which stays on every later row that has a value. Missing
+    /// values match within a key column. Rows share a total only when all grouping columns match. The result has its own
+    /// storage and no categories or value labels.
     /// </para>
     /// </remarks>
     /// <returns>A new series in input order with the suffix <c>_running_total</c>.</returns>

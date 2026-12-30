@@ -42,6 +42,20 @@ public sealed class FrameGroupTotalTests
         Assert.Equal([1.0, 4, 1, 7], Group([null!, null!, "A", null!], [1.0, 3, 1, 3]).RunningTotal(s_score).ToArray());
 
     [Fact]
+    public void MissingKeysShareATotalOnlyWhenEveryGroupingColumnMatches()
+    {
+        var participant = Col.Named<string>("participant");
+        ReadOnlyDataFrame visits =
+        [
+            ReadOnlySeries.Create<string>([null!, null!, null!], "participant"),
+            ReadOnlySeries.Create(["A", "B", "A"], "site"),
+            ReadOnlySeries.Create([2.0, 10, 5], "score"),
+        ];
+        Assert.Equal([2.0, 12, 17], visits.GroupByColumns(participant).RunningTotal(s_score).ToArray());
+        Assert.Equal([2.0, 10, 7], visits.GroupByColumns(participant, s_site).RunningTotal(s_score).ToArray());
+    }
+
+    [Fact]
     public void EmptyAndSingleRowsNeedNoSpecialCase()
     {
         Assert.Empty(One<double>().RunningTotal(s_score));

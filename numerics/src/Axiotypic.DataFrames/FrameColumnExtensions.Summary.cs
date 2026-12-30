@@ -155,10 +155,10 @@ public static partial class FrameColumnExtensions
         where T : IEquatable<T>
     {
         var series = source.Typed(column, parameterName);
-        return FrameSeries<T>.Categories(series, "frame") is { IsEmpty: false }
+        return FrameSeries<T>.Categories(series, parameterName) is { IsEmpty: false }
             ? throw new InvalidOperationException(
                 $"Column '{MessageText.Describe(column.Name)}' is categorical. This calculation requires numeric measurements.")
-            : FrameSeries<T>.Values(series, "frame");
+            : FrameSeries<T>.Values(series, parameterName);
     }
 
     internal static void ValidateMissing(Missing missing)

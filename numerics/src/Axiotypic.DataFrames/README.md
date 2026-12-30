@@ -1110,8 +1110,10 @@ let report = visits |> Frame.withSeries known // adds hours_running_total
 - **Overflow.** An integer or decimal total that does not fit throws `OverflowException`. By default, the grouped sum
   gives a missing result if the group also has a gap. A running total throws if the overflow comes before the gap, because
   those rows need a total. A floating-point total becomes infinite instead.
-- **Missing participants.** Rows with a missing key form one group, so their total can mix readings from different people.
-  Call `visits.DropMissing(participant)` before grouping to leave those rows out.
+- **Missing participants.** Missing values match within a key column, and rows share a total only when all grouping
+  columns match. Grouping by participant alone can therefore total the readings of different people who have no identifier.
+  Grouping by participant and site keeps such rows apart if their sites differ. Call `visits.DropMissing(participant)`
+  before grouping to leave them out.
 
 ## Resampling
 
