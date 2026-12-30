@@ -114,6 +114,17 @@ module ModelProgram =
     let observeSuccesses name (distribution: SuccessDistribution) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 
+    let dirichlet shapes = Dirichlet(Arguments.required "shapes" shapes |> Array.map DistributionInput.FromExpr)
+
+    let proportions name dimension prior = Step(fun context -> context.Proportions(name, prior, dimension))
+
+    let observeMultinomial name (distribution: Multinomial) (counts: MultinomialResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
+
+    let outcomeMultinomial name (distribution: Multinomial) (trials: int array) =
+        let data = Arguments.copy "trials" trials
+        Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(data)))
+
     let dirichletMultinomial shapes =
         DirichletMultinomial(Arguments.required "shapes" shapes |> Array.map DistributionInput.FromExpr)
 

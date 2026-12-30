@@ -21,6 +21,8 @@ public enum ParameterTransform
     ScaledLogit,
     /// <summary>The elements have different transforms or bounds. Use <see cref="ModelParameter.TransformAt"/> for each.</summary>
     Mixed,
+    /// <summary>Each coordinate is the log odds of one category's share of the remaining total.</summary>
+    StickBreaking,
     /// <summary>The coordinate is the logarithm of the distance above the lower bound.</summary>
     LowerLog,
     /// <summary>The coordinate is minus the logarithm of the distance below the upper bound.</summary>

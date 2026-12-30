@@ -38,6 +38,7 @@ public sealed partial class VariableDraws
         {
             Origin = Origin,
             KeepsLogOdds = KeepsLogOdds,
+            CoordinateCount = CoordinateCount,
             ColumnSupports = ColumnSupports,
             EffectColumn = EffectColumn,
             IsImported = IsImported,
@@ -51,8 +52,8 @@ public sealed partial class VariableDraws
         if (source._positions?[c] is { } positions)
         {
             _positions ??= new double[Chains][];
-            _positions[chain] ??= new double[_values[chain].Length];
-            positions.AsSpan(d * Length, Length).CopyTo(_positions[chain].AsSpan(draw * Length));
+            _positions[chain] ??= new double[DrawsPerChain * CoordinateCount];
+            positions.AsSpan(d * CoordinateCount, CoordinateCount).CopyTo(_positions[chain].AsSpan(draw * CoordinateCount));
         }
     }
 
@@ -82,6 +83,9 @@ public sealed partial class VariableDraws
     // Whether the kept coordinate is the log odds. Copies carry this before they receive any rows.
     internal bool KeepsLogOdds { get; private set; }
 
+    internal int CoordinateCount { get; private init; }
+    internal bool IsProportions => CoordinateCount != Length;
+
     // A mixed block keeps the whole coordinate row, even for its untransformed columns.
     internal Support[]? ColumnSupports { get; private init; }
 
@@ -94,8 +98,9 @@ public sealed partial class VariableDraws
     internal static double LogOdds(double probability) => Math.Log(probability) - VectorFunctions.LogOnePlus(-probability);
 
     internal VariableDraws(int chains, int draws, ModelParameter block)
-        : this(chains, draws, block.Name, block.Length, block.Dimension, block.Schema, false)
+        : this(chains, draws, block.Name, block.ValueCount, block.Dimension, block.Schema, false)
     {
+        CoordinateCount = block.Length;
         ColumnSupports = block.ColumnSupports;
         KeepsLogOdds = block.Transform == ParameterTransform.Logit;
     }
@@ -104,6 +109,7 @@ public sealed partial class VariableDraws
     {
         Name = name;
         Length = length;
+        CoordinateCount = length;
         Dimension = dimension;
         Schema = schema;
         IsDeterministic = derived;
@@ -127,11 +133,23 @@ public sealed partial class VariableDraws
         if (transform != ParameterTransform.Identity)
         {
             _positions ??= new double[Chains][];
-            _positions[chain] ??= new double[_values[chain].Length];
-            values.CopyTo(_positions[chain].AsSpan(draw * Length, Length));
+            _positions[chain] ??= new double[DrawsPerChain * CoordinateCount];
+            values.CopyTo(_positions[chain].AsSpan(draw * CoordinateCount, CoordinateCount));
         }
 
         var destination = _values[chain].AsSpan(draw * Length, Length);
+        if (IsProportions)
+        {
+            if (!Numerics.VectorKernels.AllFinite(values))
+            {
+                throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}.");
+            }
+
+            StickBreaking.LogProportions(values, destination);
+            ExponentialKernels.Exp(destination, destination);
+            return;
+        }
+
         for (var i = 0; i < Length; i++)
         {
             var support = ColumnSupports?[i] ?? new Support(transform, bounds);
@@ -163,10 +181,11 @@ public sealed partial class VariableDraws
 
     // An update graph applies the inverse logit to the log odds itself, because the value can round to 0 or 1.
     internal void CopyFittedInput(int chain, int draw, Span<double> destination)
-        => (KeepsLogOdds || ColumnSupports is not null ? _positions! : _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+        => (KeepsLogOdds || IsProportions || ColumnSupports is not null ? _positions! : _values)[chain]
+            .AsSpan(draw * CoordinateCount, CoordinateCount).CopyTo(destination);
 
     internal void RestorePosition(int chain, int draw, Span<double> destination)
-        => (_positions ?? _values)[chain].AsSpan(draw * Length, Length).CopyTo(destination);
+        => (_positions ?? _values)[chain].AsSpan(draw * CoordinateCount, CoordinateCount).CopyTo(destination);
 
     /// <summary>Gets the declared variable name.</summary>
     public string Name { get; }

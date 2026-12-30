@@ -25,6 +25,7 @@ internal static partial class PosteriorFormat
     private const string Identity = "identity";
     private const string Log = "log";
     private const string Logit = "logit";
+    private const string StickBreaking = "stickBreaking";
     private const string LowerLog = "lowerLog";
     private const string UpperLog = "upperLog";
     private const string ScaledLogit = "scaledLogit";
@@ -45,7 +46,7 @@ internal static partial class PosteriorFormat
     // The position of a word is its code in the array, which is also the order of NutsTermination.
     private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
 
-    private static readonly SavedFormat s_format = new("axiotypic.posterior", 4,
+    private static readonly SavedFormat s_format = new("axiotypic.posterior", 5,
         SavedElementType.Float64, SavedElementType.Int32, SavedElementType.UInt8);
 
     public static void Save(Stream destination, ParameterDraws draws, SavedFileLimits limits)
@@ -359,7 +360,8 @@ internal static partial class PosteriorFormat
                 if (positions.TryGetValue(variable.Name, out var position) &&
                     draws.Parameters[position].Transform != ParameterTransform.Identity)
                 {
-                    WriteArray<double>("coordinates", "coordinates" + suffix, variable.PackCoordinates(), shape);
+                    WriteArray<double>("coordinates", "coordinates" + suffix, variable.PackCoordinates(),
+                        [draws.Chains, draws.Draws, variable.CoordinateCount]);
                 }
 
                 json.WriteEndObject();
@@ -423,6 +425,7 @@ internal static partial class PosteriorFormat
             ParameterTransform.Log => Log,
             ParameterTransform.Logit => Logit,
             ParameterTransform.ScaledLogit => ScaledLogit,
+            ParameterTransform.StickBreaking => StickBreaking,
             ParameterTransform.LowerLog => LowerLog,
             ParameterTransform.UpperLog => UpperLog,
             _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),

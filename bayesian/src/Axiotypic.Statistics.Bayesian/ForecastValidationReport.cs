@@ -11,6 +11,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// a forecast after month 6 predicts months 7 and 8 together. The forecast after month 7
 /// also scores month 8. Overlapping windows share data, so treating these scores as
 /// independent would give a misleading standard error.
+/// See <see href="https://doi.org/10.1080/00949655.2020.1783262">Bürkner, Gabry and Vehtari (2020)</see>, section 2.
 /// </remarks>
 public sealed class ForecastValidationReport : IContentSource
 {

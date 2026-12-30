@@ -172,15 +172,18 @@ Release 0.24.0 has these two files, so never write them again either.
 responses: a Poisson regression with a log exposure, a binomial response, and one with only log likelihoods. The unit
 tests load it. Release 0.26.0 has this file, so never write it again.
 
-[posterior-v4.axiotypic](../test/Fixtures/posterior-v4.axiotypic) has version 4. It records a censored response, its
+[posterior-v4.axiotypic](../test/Fixtures/posterior-v4.axiotypic) has version 4. It records three proportions and the two
+log odds the sampler used to draw them.
+
+[posterior-v5.axiotypic](../test/Fixtures/posterior-v5.axiotypic) has version 5. It records a censored response, its
 log likelihoods and a prior with a different limit at each site. Keep a separate file for each new version.
 
-The files are copies of `hierarchical.axiotypic`, `bounded.axiotypic`, `curve.axiotypic`, `counts.axiotypic` and
-`limited.axiotypic` from the [ArviZ export](../arviz-export/README.md). That directory cannot serve here, because its
-script overwrites the files.
+The files are copies of `hierarchical.axiotypic`, `bounded.axiotypic`, `curve.axiotypic`, `counts.axiotypic`,
+`shares.axiotypic` and `limited.axiotypic` from the [ArviZ export](../arviz-export/README.md). That script can
+overwrite those files.
 
 The checks run the consumers with the files of this checkout, and again with those of the baseline. Both runs need the
-three files of versions 1 and 2. The unit tests load all five and check that saving them again changes only the version.
+three files of versions 1 and 2. The unit tests load all six and check that saving them again changes only the version.
 
 ## What the checks leave out
 

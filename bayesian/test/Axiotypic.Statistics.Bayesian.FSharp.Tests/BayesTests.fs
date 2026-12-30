@@ -1123,6 +1123,24 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))
 
 [<Fact>]
+let ``The word counts share one vector of proportions`` () =
+    let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+    let counts = Response.Multinomial(ReadOnlySpan<int array>([| [| 10; 20; 30 |] |]))
+    let model =
+        bayes {
+            let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+            let! p = proportions "p" mode prior
+            do! observeMultinomial "words" (Multinomial p) counts
+            do! outcomeMultinomial "next" (Multinomial p) [| 20 |]
+        }
+        |> build
+    let fit = model.Sample(NutsOptions(1690UL, Chains = 1, Warmup = 100, Draws = 100))
+    let expected = model.PredictExpectedResponse(fit)["next"]
+    Assert.Equal(2, model.Compile().CoordinateCount)
+    Assert.Equal("p[sign]", fit.Summary().[0].Name)
+    Assert.Equal<float>(fit["p"].Draws(0) |> Array.map ((*) 20.), expected.Draws(0))
+
+[<Fact>]
 let ``Category counts keep rows together for fitting and prediction`` () =
     let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
     let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))

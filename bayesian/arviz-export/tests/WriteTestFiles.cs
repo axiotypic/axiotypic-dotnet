@@ -52,9 +52,17 @@ var likelihoods = new Dictionary<string, PointwiseLogLikelihood[]>
 
 // Odd chains, and 201 draws in all, so that a quantile at 5% falls on a draw.
 var dimensions = Dimensions().Sample(new NutsOptions(5) { Chains = 3, Warmup = 200, Draws = 67 });
+var normal = new Model();
+normal.Parameter("location", new Normal(0, 1));
+var shares = new Model();
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = shares.Proportions("p", new Dirichlet(2, 3, 4), mode);
+shares.Observe("words", new Multinomial(p), Response.Multinomial([[10, 20, 30]]));
 var draws = new Dictionary<string, ParameterDraws>
 {
     ["prior"] = Mixed().SamplePrior(60, 11),
+    ["normal"] = normal.SamplePrior(60, 11),
+    ["shares"] = shares.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
     ["hierarchical"] = Hierarchical().Sample(new NutsOptions(123) { Chains = 4, Warmup = 500, Draws = 200 })
         .Keep("beta", "school.intercept.scale", "school.correlation", "school.intercept.effect", "school.slope1.effect",
             "school.slope2.effect"),

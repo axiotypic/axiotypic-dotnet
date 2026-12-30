@@ -80,7 +80,7 @@ public sealed class SavedPosteriorTests
               "trainingData": "none",
               "content": {
                 "format": "axiotypic.posterior",
-                "version": 4,
+                "version": 5,
                 "kind": "posterior",
                 "chains": 2,
                 "draws": 3,
@@ -239,7 +239,8 @@ public sealed class SavedPosteriorTests
     [InlineData(1, "posterior-v1.axiotypic", SavedTrainingData.None)]
     [InlineData(2, "posterior-v2.axiotypic", SavedTrainingData.None)]
     [InlineData(3, "posterior-v3.axiotypic", SavedTrainingData.None)]
-    [InlineData(4, "posterior-v4.axiotypic", SavedTrainingData.Derived)]
+    [InlineData(4, "posterior-v4.axiotypic", SavedTrainingData.None)]
+    [InlineData(5, "posterior-v5.axiotypic", SavedTrainingData.Derived)]
     public void TheStartOfAFileSaysWhatItHolds(int version, string name, SavedTrainingData trainingData)
     {
         using var file = File.OpenRead(Path.Combine("Fixtures", name));
@@ -254,7 +255,8 @@ public sealed class SavedPosteriorTests
     [InlineData(2, "posterior-v2.axiotypic", "beta", "noise")]
     [InlineData(2, "posterior-v2-curve.axiotypic", "length", "grid")]
     [InlineData(3, "posterior-v3.axiotypic", "beta", "share")]
-    [InlineData(4, "posterior-v4.axiotypic", "location", "noise")]
+    [InlineData(4, "posterior-v4.axiotypic", "p", "p")]
+    [InlineData(5, "posterior-v5.axiotypic", "location", "noise")]
     public void AFileOfEachVersionStillLoads(int version, string name, string first, string last)
     {
         var bytes = File.ReadAllBytes(Path.Combine("Fixtures", name));
@@ -265,7 +267,7 @@ public sealed class SavedPosteriorTests
 
         // Saving again changes nothing else.
         var (newManifest, newArrays) = Parts(Save(loaded));
-        manifest["content"]!["version"] = 4;
+        manifest["content"]!["version"] = 5;
         Assert.True(JsonNode.DeepEquals(manifest, newManifest));
         Assert.Equal(arrays.Keys, newArrays.Keys);
         Assert.All(arrays, array => Assert.Equal(array.Value.Bytes, newArrays[array.Key].Bytes));

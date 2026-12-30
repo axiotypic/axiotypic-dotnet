@@ -274,6 +274,19 @@ public sealed partial class Model
         AddSuccesses(name, distribution, counts);
     }
 
+    /// <summary>Adds one joint multinomial log probability per row, including all constants.</summary>
+    /// <remarks>Counts follow the order of the probabilities. A row without trials contributes zero.</remarks>
+    /// <exception cref="ArgumentNullException">The distribution or counts are null.</exception>
+    /// <exception cref="ArgumentException">The name is blank or in use, or the probabilities do not fit the model or counts.</exception>
+    public void Observe(string name, Multinomial distribution, MultinomialResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        var terms = distribution.LogProbabilities(counts, _owner, nameof(distribution));
+        var trials = counts.Trials.ToArray();
+        MultinomialOutcome(name, distribution, trials);
+        AddProbabilities(name, nameof(Multinomial), terms, counts.Counts, trials);
+    }
+
     /// <summary>Adds one log probability per row of category counts, including all constants.</summary>
     /// <remarks>
     /// The shapes follow the category order of <paramref name="counts"/>. A row without trials adds zero.
@@ -592,11 +605,12 @@ public sealed partial class Model
     private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
         Support[]? columnSupports = null)
     {
-        var length = dimension?.Length ?? 1;
+        var length = support.Transform == ParameterTransform.StickBreaking ? dimension!.Length - 1 : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
-        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
+        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count,
+            dimension: length == dimension?.Length ? dimension : null);
         _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema)
         {
             Bounds = support.Bounds,

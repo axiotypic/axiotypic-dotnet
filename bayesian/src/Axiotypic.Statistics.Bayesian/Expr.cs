@@ -22,6 +22,7 @@ internal enum Operation
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
     NormalPrior, NormalData,
     Thresholds, OrderedLogistic,
+    LogProportions, Multinomial, MultinomialOfLog,
     ValueRange,
 }
 

@@ -19,13 +19,15 @@ can [report an error][saved-errors].
 Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
-The library writes version 4 of the posterior format and reads versions 1 to 4. Package version 0.23.0 reads only
-version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
-These releases cannot read a version 4 file, even for a model with no limits.
+The library writes version 5 of the posterior format and reads versions 1 to 5. Version 4 keeps all K proportions
+and the K − 1 log odds that produced them. This preserves the logarithms even when a share rounds to zero.
 
-Version 4 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
+Version 5 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
 Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined
 which observations entered the sample with your data. The file omits both, so you need them to rebuild the fit.
+
+Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and
+0.27.0 read versions 1 to 3. Newer releases can read files from every earlier stable release.
 
 **Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
 rows get the same columns and each school keeps its own effect:
