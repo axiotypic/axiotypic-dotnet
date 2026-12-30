@@ -20,6 +20,7 @@ to check the C# and F# output for logistic and Poisson regression.
 | `gaussian_mixed.jl` | `gaussian_mixed_julia.json` | Fits to the same rows from [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/). |
 | `count_mixed.jl` and `count_mixed.R` | `count_mixed.json` | Two [Poisson mixed models](#poisson-mixed-models) from MixedModels.jl and `glmmTMB`. |
 | `weighted_models.py` | `weighted_models.json` | Seven fits with [frequencies and precisions](#weighted-models) that mpmath makes to 50 digits. |
+| `known_covariance.py` | `known_covariance.json` | Eight fits with a [known covariance of the errors](#known-covariance) that mpmath makes to 60 digits. |
 
 The data in `linear_models.json`, `mixed_models.json` and `robust_errors.json` are synthetic, and each script makes its
 own. `mixed_models.R` also reads two NIST datasets from `gaussian_mixed.json`. The C# tests repeat the same numbers or
@@ -53,6 +54,31 @@ These tests do not complete a comparison with the book. The [list of open
 comparisons](../../Axiotypic.Statistics.Categorical.Tests/README.md#outstanding-source-comparisons) has C04, C07 and
 C14. C33 is a constructed check, so it needs no source. Its gamma, exponential, probit and cloglog parts need links and
 variance laws that `GlmSpec` does not have yet.
+
+## Known covariance
+
+`known_covariance.py` inverts the covariance of the errors in [mpmath](https://mpmath.org/) and solves the normal
+equations to 60 digits. The library whitens the rows and uses a QR factorization instead. Only the reference for the
+whitened residuals also needs a Cholesky factor. [KnownCovarianceTests.cs](../KnownCovarianceTests.cs) reads the data
+and the results. The script makes its own data, except for one case with the
+[Longley](https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/Longley.dat) data of NIST from
+`nist_least_squares.json`. That case has a correlation of 0.5 between neighboring years, which halves with each further
+year. The correlation is an assumption for the test and not an estimate.
+
+These tolerances were set before the first comparison:
+
+| Case | Allowed difference |
+| --- | --- |
+| Coefficients and standard errors | 1e-8 of the expected size |
+| Other numbers | 1e-10 plus 1e-8 of the expected size |
+| Time stamps near 1.7e9 with errors near 1e-6 | 1e-10 standard errors in a coefficient, and 1e-10 of the expected size in a standard error and a sum of squares |
+| A covariance just above the limit that the library refuses | 1e-3 standard errors |
+
+Run the script from this directory:
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked known_covariance.py
+```
 
 ## C09 synthetic injury table
 
