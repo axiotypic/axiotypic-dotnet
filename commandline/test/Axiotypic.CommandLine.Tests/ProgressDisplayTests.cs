@@ -137,6 +137,75 @@ public sealed class ProgressDisplayTests
         Assert.Equal(@"A\u001B[2J" + Environment.NewLine, error.ToString());
     }
 
+    [Fact]
+    public async Task The_counts_make_way_for_whatever_the_command_writes_to_its_error()
+    {
+        await using var error = new ErrorWriter();
+        var runner = Tool(async (parsed, token) =>
+        {
+            var own = parsed.InvocationConfiguration.Error;
+            await using (ProgressDisplay.Start(parsed, () => [new("Files", 2)], ProgressTerminalTests.Terminal(), writeToLog: false))
+            {
+                await error.Drawn.Task.WaitAsync(s_limit, token);
+                Write(own);
+                await own.WriteLineAsync("later".AsMemory(), token);
+                await own.WriteLineAsync("last", token);
+            }
+
+            await own.WriteLineAsync("after\u001B[2J", token);
+            return 3;
+
+            static void Write(TextWriter own)
+            {
+                own.WriteLine("text");
+                own.WriteLine(17);
+                own.WriteLine("{0} of {1}", 3, 4);
+                own.Write("no ");
+                own.Write('e');
+                own.Write(['n', 'd']);
+                own.WriteLine();
+                own.WriteLine("a span".AsSpan());
+            }
+        });
+
+        Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, error, TestContext.Current.CancellationToken));
+
+        var text = error.ToString();
+        foreach (var line in (string[])["text", "17", "3 of 4", "no end", "a span", "later", "last"])
+        {
+            Assert.Contains($"{Clear}{line}{Environment.NewLine}Files  2  ", text, StringComparison.Ordinal);
+        }
+
+        // The display has stopped, and what the command writes is its own.
+        Assert.EndsWith($"{Clear}after\u001B[2J{Environment.NewLine}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_log_gets_what_the_command_writes_as_it_is()
+    {
+        await using var error = new StringWriter { NewLine = "|" };
+        var runner = Tool(async (parsed, _) =>
+        {
+            await using var display = ProgressDisplay.Start(parsed, () => [new("Files", 2)], writeToLog: false);
+            Write(parsed.InvocationConfiguration.Error);
+            return 3;
+        });
+
+        Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, error, TestContext.Current.CancellationToken));
+
+        Assert.Equal("ab|1|2\n", error.ToString());
+
+        void Write(TextWriter own)
+        {
+            Assert.Equal((error.Encoding, "|"), (own.Encoding, own.NewLine));
+            own.Write("a");
+            own.WriteLine("b");
+            own.WriteLine(1);
+            own.NewLine = "\n";
+            own.WriteLine(2);
+        }
+    }
+
     private static CommandLineRunner Tool(Func<ParseResult, CancellationToken, Task<int>> action, bool hangs = false)
     {
         var root = new RootCommand { HelpName = "tool" };

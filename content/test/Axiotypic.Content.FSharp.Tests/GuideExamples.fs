@@ -46,12 +46,13 @@ let writeAReport (Console: GuideConsole) =
         page.Write trial
 
 let saveAPage () =
-    do
-        use page =
-            new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
-
-        page.WriteHeading(1, "Dose study")
-        page.Write trial
+    HtmlContentWriter.Save(
+        "report.html",
+        HtmlPage "Dose study",
+        fun page ->
+            page.WriteHeading(1, "Dose study")
+            page.Write trial
+    )
 
 let figure =
     ImageBlock(
@@ -68,16 +69,13 @@ let saveImages () =
     let figure =
         ImageBlock("The response rises with the dose.", ImageSource.Svg drawResponse, Title = "Response by dose")
 
-    do
-        use page =
-            new MarkdownContentWriter(
-                new StreamWriter("docs/report.md"),
-                CloseOutput = true,
-                Images = ImageFolder("docs/images", "images")
-            )
-
-        page.WriteHeading(1, "Dose study")
-        page.Write figure
+    MarkdownContentWriter.Save(
+        "docs/report.md",
+        (fun page ->
+            page.WriteHeading(1, "Dose study")
+            page.Write figure),
+        ImageFolder("docs/images", "images")
+    )
 
 let showAFigure (Console: GuideConsole) =
     do

@@ -1,18 +1,4 @@
 #nullable enable
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.LabelRule.get -> Axiotypic.MachineLearning.LabelRule!
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Model.get -> TModel
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictLabels(System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictLabelsInto(System.Collections.Generic.IReadOnlyList<string!>! documents, System.Span<double> destination) -> void
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictLogOdds(System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictLogOddsInto(System.Collections.Generic.IReadOnlyList<string!>! documents, System.Span<double> destination) -> void
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictProbabilities(System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.PredictProbabilitiesInto(System.Collections.Generic.IReadOnlyList<string!>! documents, System.Span<double> destination) -> void
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Scaler.get -> Axiotypic.MachineLearning.FittedSparseScaler?
-Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.WordCounter.get -> Axiotypic.MachineLearning.FittedWordCounter!
-Axiotypic.MachineLearning.TextClassificationPipeline<TModel>
-Axiotypic.MachineLearning.TextClassificationPipeline<TModel>.Fit(System.Collections.Generic.IReadOnlyList<string!>! documents, System.ReadOnlySpan<double> targets, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
-Axiotypic.MachineLearning.TextClassificationPipeline<TModel>.LabelRule.get -> Axiotypic.MachineLearning.LabelRule!
-static Axiotypic.MachineLearning.ClassificationPipelineExtensions.Then<TModel>(this Axiotypic.MachineLearning.TextPipeline! pipeline, Axiotypic.MachineLearning.ISparseBinaryClassifier<TModel>! classifier) -> Axiotypic.MachineLearning.TextClassificationPipeline<TModel>!
-static Axiotypic.MachineLearning.Validation.CrossValidate<TModel>(Axiotypic.MachineLearning.TextClassificationPipeline<TModel>! classifier, Axiotypic.MachineLearning.ValidationScores! scores, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>!
-static Axiotypic.MachineLearning.Validation.CrossValidateRepeated<TModel>(Axiotypic.MachineLearning.TextClassificationPipeline<TModel>! classifier, Axiotypic.MachineLearning.ValidationScores! scores, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.SplitSequence! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.RepeatedValidationResult<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>!
+Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!

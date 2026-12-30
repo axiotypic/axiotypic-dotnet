@@ -22,6 +22,23 @@ public sealed class TextContentWriter : ContentWriter
     public TextContentWriter(TextWriter output, ContentOptions? options = null)
         : base(output, options) => _layout = new TextLayout(Output, Options, new TerminalSettings());
 
+    /// <summary>
+    /// Saves plain text to a file. The file takes the place of any old one only after <paramref name="write"/> returns. If
+    /// something fails before then, the old file stays as it was.
+    /// </summary>
+    /// <param name="path">The file, in a directory that exists.</param>
+    /// <param name="write">Writes the text. The writer is of no use after it returns.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <remarks>
+    /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
+    /// old one.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="IOException">The directory does not exist, or the file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or the file cannot be replaced.</exception>
+    public static void Save(string path, Action<TextContentWriter> write, ContentOptions? options = null) =>
+        SavedDocument.Save(path, write, (output, _) => new TextContentWriter(output, options));
+
     /// <summary>Writes one value as text.</summary>
     /// <param name="value">The value. A <see langword="null"/> gives no text.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>

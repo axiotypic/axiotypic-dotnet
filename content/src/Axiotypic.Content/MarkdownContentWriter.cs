@@ -38,6 +38,27 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// </summary>
     public ImageFolder? Images { get; init; }
 
+    /// <summary>Where the images wait until the document is complete, or <see langword="null"/> to save each at once.</summary>
+    private PendingFiles? Files { get; init; }
+
+    /// <summary>
+    /// Saves a Markdown document to a file. The file, and each image, takes the place of any old one only after
+    /// <paramref name="write"/> returns. If something fails before then, the old files stay as they were.
+    /// </summary>
+    /// <param name="path">The file, in a directory that exists.</param>
+    /// <param name="write">Writes the document. The writer is of no use after it returns.</param>
+    /// <param name="images">Where the images go, or <see langword="null"/> to write descriptions in their place.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <remarks>
+    /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
+    /// old one.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="IOException">The directory does not exist, or a file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or a file cannot be replaced.</exception>
+    public static void Save(string path, Action<MarkdownContentWriter> write, ImageFolder? images = null, ContentOptions? options = null) =>
+        SavedDocument.Save(path, write, (output, files) => new MarkdownContentWriter(output, options) { Images = images, Files = files });
+
     /// <summary>Writes one value as Markdown. An image shows its title and description.</summary>
     /// <param name="value">The value. A <see langword="null"/> gives no text.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
@@ -74,7 +95,7 @@ public sealed class MarkdownContentWriter : ContentWriter
                 break;
             case CalloutBlock callout:
                 StartBlock();
-                Output.WriteLine($"> {Text(RichText.Strong($"{callout.Kind}:") + " " + callout.Text)}");
+                Output.WriteLine($"> {Text(RichText.Strong(callout.Kind + ":") + " " + callout.Text)}");
                 break;
             case TableBlock table:
                 WriteTable(table);
@@ -201,7 +222,7 @@ public sealed class MarkdownContentWriter : ContentWriter
         var (table, notes) = TableLimit.Apply(whole, Options);
         if (table.Title is { } title)
         {
-            WriteParagraphs([title.ToStrong()]);
+            WriteParagraphs([RichText.Strong(title)]);
         }
 
         if (table.Rows.IsEmpty && table.Omitted is null && table.EmptyText is { } empty)
@@ -239,7 +260,7 @@ public sealed class MarkdownContentWriter : ContentWriter
         var address = Images is { } folder
             ? LinkAddress.OfFile(
                 folder.LinkPath,
-                (_files ??= new(folder.Directory)).Save(image.Title, image.Source.MediaType is "image/png" ? ".png" : ".svg", image.Source.ToBytes()))
+                (_files ??= new(folder.Directory, pending: Files)).Save(image.Title, image.Source.MediaType is "image/png" ? ".png" : ".svg", image.Source.ToBytes()))
             : null;
         if (image.Title is { Length: > 0 } title)
         {

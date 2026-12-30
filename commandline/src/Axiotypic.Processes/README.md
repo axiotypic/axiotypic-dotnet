@@ -7,8 +7,10 @@ It covers three gaps in `System.Diagnostics.Process`:
 
 - **Finding.** .NET looks for a bare name such as `git` in this program's own directory and in the current directory
   before it looks in `PATH`. A file in a checkout could run in its place. This package looks only in `PATH`.
-- **Stopping.** Killing a process tree can miss a program whose parent has already ended. The runner also looks for
-  processes in the same Windows job or Unix session. See [the limits on each system](#how-a-program-is-stopped).
+- **Stopping.** .NET kills a program without giving it time to clean up. The runner [asks it to end
+  first](#how-a-program-is-stopped) where the system allows that. Killing a process tree can also miss a program whose
+  parent has already ended. The runner looks for processes in the same Windows job or Unix session too. See [the limits
+  on each system](#how-a-program-is-stopped).
 - **Timeouts.** The .NET methods that return all of a program's output return none of it after a timeout. Here the
   exception has the output so far.
 
@@ -126,7 +128,8 @@ A program that is missing gives a `ProgramNotFoundException`. One that is there 
 | `Redact` | None. It gets each line before the line is kept or passed on, and returns what to keep. |
 | `OnLine` | None. It gets each line as it arrives, marked with its stream. |
 | `Timeout` | No limit. A timeout starts after the program starts. |
-| `StopTimeout` | 10 seconds |
+| `GracePeriod` | 3 seconds for the program to end by itself when the run has to stop it. `TimeSpan.Zero` kills it at once. |
+| `StopTimeout` | 10 seconds for a killed program to end |
 
 If `Redact` or `OnLine` throws during the run, the runner stops the program and rethrows the exception. If something could
 not be stopped, the runner throws a `ProcessStopException` with your exception as its `InnerException`. A callback still
@@ -179,14 +182,31 @@ still busy after `StopTimeout`, or when something that is still running holds th
 program succeeded and the run then stopped something that the program had left behind, which could have written more.
 Check it before you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
 
-The runner tries to kill the program and its descendants. It then waits up to `StopTimeout` for them to end.
+The runner first asks the program and its descendants to end. They have `GracePeriod` to clean up, for example to remove
+a lock file. The run still reads their output in that time. It goes on as soon as they have all ended. If the program
+ends with code 0 after the request, the run still throws, because it was canceled or timed out.
+
+How the runner asks depends on the system and on the method:
+
+| System | `RunAsync` and `RunForBytesAsync` | `RunInTerminalAsync` |
+| --- | --- | --- |
+| Linux | SIGTERM | Ctrl+C from the user, or else SIGTERM |
+| macOS | SIGTERM | Ctrl+C from the user. Without it, the program is killed at once. |
+| Windows | Killed at once | Ctrl+C from the user. Without it, the program is killed at once. |
+
+The terminal sends Ctrl+C to every program in it. The runner then sends no second signal, because many programs take
+that as a request to end without cleaning up. Ctrl+C counts only if the user pressed it within `GracePeriod` before the
+stop. On Linux the runner pauses the program and its descendants for a moment before it asks, to find all of them. If it
+cannot find them or may not signal one, it kills them at once.
+
+The runner then tries to kill what is left. It waits up to `StopTimeout` for that to end.
 `IsStopIncomplete` is `true` if the runner could not stop a process or could not confirm that it ended. Some
 descendants can escape detection, as described below.
 
-Nothing limits the time that the kill itself takes, so a run can last longer than `Timeout` and `StopTimeout`
-together. On macOS it can take seconds if there are many programs, because .NET looks through every process on the
-system for each one that it kills. On Linux it can take seconds on a busy machine, because the run waits until none of
-the programs can start another one.
+Nothing limits the time that the kill itself takes, so a run can last longer than `Timeout`, `GracePeriod` and
+`StopTimeout` together. On macOS it can take seconds if there are many programs, because .NET looks through every
+process on the system for each one that it kills. On Linux it can take seconds on a busy machine, because the run waits
+until none of the programs can start another one.
 
 What the run can reach depends on the system:
 
@@ -197,8 +217,10 @@ What the run can reach depends on the system:
   be running, because it cannot tell.
 - **Linux and macOS.** A program whose output is captured gets a session of its own. The run stops that session and the
   program's process tree. It cannot reach a program that has moved to another session and whose parent has ended, as a
-  daemon does. It reports such a program only if the program still holds the output open. In the terminal there is no
-  separate session, so the run stops only the process tree. It does not report what it could not reach.
+  daemon does. On macOS the parent can also end because the run asked it to. On Linux the run remembers what it asked, so
+  it can still kill that. The run reports a program out of its reach only if that program still holds the output open. In
+  the terminal there is no separate session, so the run stops only the process tree. It does not report what it could not
+  reach.
 - **Linux process groups.** If a child outlives its parent in a different process group, the runner needs a Linux process
   handle to stop it individually. On kernels before 5.3 or when the system refuses the handle, the child can keep running.
   If the runner can still see it in the session, it reports an incomplete stop.

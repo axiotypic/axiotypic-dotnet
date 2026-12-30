@@ -1,0 +1,279 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+
+namespace Axiotypic.Processes.Tests;
+
+/// <summary>What a program can do between the request to end and the kill.</summary>
+[Trait("Tier", "Functional")]
+public sealed class GracePeriodTests
+{
+    private const int Terminate = 15;
+
+    // For a shell that goes on after a signal. Not for ever, so that a test that fails leaves nothing behind for long.
+    private const string Loop = "i=0; while [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done";
+
+    // Far longer than a program here takes to clean up, so that only one that never ends reaches it.
+    private static readonly TimeSpan s_long = TimeSpan.FromSeconds(20);
+
+    // For a program that uses all of it.
+    private static readonly TimeSpan s_short = TimeSpan.FromMilliseconds(300);
+
+    private static readonly ProcessRunner s_runner = new();
+
+    [Fact]
+    public async Task A_program_can_clean_up_before_a_cancellation_ends_it()
+    {
+        SkipOnWindows();
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(TestProgram.Command("clean-up:300"), s_long));
+
+        // It ends with 0, and still the run was canceled.
+        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
+        Assert.Equal(0, exception.Result.ExitCode);
+        Assert.False(exception.Result.IsStopIncomplete);
+        Assert.False(exception.Result.IsOutputIncomplete);
+    }
+
+    [Fact]
+    public async Task A_program_can_clean_up_after_a_timeout()
+    {
+        SkipOnWindows();
+        var command = new ProcessCommand(TestProgram.FullPath, ["clean-up:300"]) { GracePeriod = s_long, Timeout = TimeSpan.FromSeconds(5) };
+
+        var exception = await Assert.ThrowsAsync<ProcessTimeoutException>(() => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime());
+
+        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
+    }
+
+    // The one in between has no way to clean up, so it ends first.
+    [Fact]
+    public async Task What_the_program_started_can_clean_up_too()
+    {
+        SkipOnWindows();
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(TestProgram.Command("start-and-wait", "clean-up:300"), s_long));
+
+        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
+        Assert.Equal(128 + Terminate, exception.Result.ExitCode);
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // With job control on, a shell gives each job a process group of its own. The first shell is still running when the run is
+    // canceled, and the second has ended.
+    [Theory]
+    [InlineData("wait", 128 + Terminate)]
+    [InlineData("exit 3", 3)]
+    public async Task What_moved_to_another_group_can_clean_up_too(string end, int exitCode)
+    {
+        SkipOnWindows();
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("bash", ["-c", $"set -m; \"$0\" sleep:500 clean-up:300 & {end}", TestProgram.FullPath]), s_long));
+
+        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
+        Assert.Equal(exitCode, exception.Result.ExitCode);
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // The shell ends at once, and each job is then in a process group without a parent in the session. If a job is still paused
+    // at that time, Linux sends it SIGHUP, which ends most programs. With many jobs, one of them would be.
+    [Fact]
+    public async Task What_the_program_started_gets_no_signal_but_the_request()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
+        const string Job = "trap 'echo hung up' HUP; trap 'exit 0' TERM; echo started; " + Loop;
+        const string Shell = "set -m; for job in $(seq 40); do sh -c \"$0\" & done; wait";
+        var started = 0;
+        using var cancellation = new CancellationTokenSource();
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand("bash", ["-c", Shell, Job])
+            {
+                GracePeriod = s_long,
+                OnLine = line =>
+                {
+                    if (line.Content is "started" && Interlocked.Increment(ref started) is 40)
+                    {
+                        cancellation.Cancel();
+                    }
+                },
+            },
+            cancellation.Token).InTime());
+
+        // The shells also say that the request ended their "sleep".
+        Assert.DoesNotContain("hung up", Lines(exception.Result));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // Linux also supports the calls that the runner uses on macOS.
+    [Fact]
+    public async Task What_macOS_runs_asks_each_group_in_the_session_once()
+    {
+        SkipOnWindows();
+        using var leader = Process.Start(new ProcessStartInfo("bash", ["-c", "set -m; \"$0\" clean-up:100 & wait", TestProgram.FullPath])
+        {
+            StartDetached = true,
+            RedirectStandardOutput = true,
+        })!;
+        Assert.Equal("ready", await leader.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        var session = new UnixSession(leader.Id);
+
+        Assert.True(UnixSession.IsRunning(leader.Id, isLinux: false));
+        Assert.True(session.Ask(hasProgramEnded: false, isLinux: false));
+
+        // The shell in between has no way to clean up, so it ends with the signal.
+        Assert.Equal(["asked by SIGTERM", "clean"], await ReadToEndAsync(leader));
+        Assert.Equal(128 + Terminate, leader.ExitCode);
+        Assert.False(UnixSession.IsRunning(leader.Id, isLinux: false));
+    }
+
+    [Fact]
+    public async Task What_a_program_that_had_succeeded_left_behind_can_clean_up_too()
+    {
+        SkipOnWindows();
+
+        var result = await RunUntilReadyAsync(TestProgram.Command("start-and-exit:0", "sleep:500", "clean-up:300"), s_long);
+
+        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(result));
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(result.IsOutputIncomplete);
+        Assert.False(result.IsStopIncomplete);
+    }
+
+    [Fact]
+    public async Task A_program_that_does_not_end_is_killed_after_its_time()
+    {
+        SkipOnWindows();
+        var watch = Stopwatch.StartNew();
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("/bin/sh", ["-c", "trap 'echo asked' TERM; echo id $$; echo ready; " + Loop]), s_short));
+
+        Assert.True(watch.Elapsed >= s_short);
+        Assert.Contains("asked", Lines(exception.Result));
+        Assert.Equal(128 + UnixSignal.Kill, exception.Result.ExitCode);
+        Assert.False(exception.Result.IsStopIncomplete);
+        await TestProgram.AssertEndedAsync(TestProgram.Ids(exception.Result));
+    }
+
+    // The program ends at once, and what is below it has a session of its own. So only what the run saw before it asked shows
+    // that the two belong together.
+    [Fact]
+    public async Task What_moved_to_another_session_is_killed_even_if_the_program_ends_first()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        const string Stubborn = "trap '' TERM; echo id $$; echo ready; " + Loop;
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("/bin/sh", ["-c", "setsid sh -c \"$0\" & wait", Stubborn]), s_short));
+
+        Assert.Equal(128 + Terminate, exception.Result.ExitCode);
+        Assert.False(exception.Result.IsStopIncomplete);
+        await TestProgram.AssertEndedAsync(TestProgram.Ids(exception.Result));
+    }
+
+    [Fact]
+    public async Task Without_a_grace_period_a_program_is_killed_at_once()
+    {
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(TestProgram.Command("clean-up:0"), TimeSpan.Zero));
+
+        Assert.Equal(["ready"], Lines(exception.Result));
+        Assert.Equal(OperatingSystem.IsWindows() ? -1 : 128 + UnixSignal.Kill, exception.Result.ExitCode);
+    }
+
+    // The terminal has asked the program already. A second signal ends many programs before they have cleaned up.
+    [Fact]
+    public async Task Ctrl_C_lets_a_program_in_the_terminal_clean_up_and_asks_it_once()
+    {
+        using var tool = StartTool("stop-in-terminal:20000", "press-and-clean-up:300");
+
+        Assert.Equal(["ready", "asked by SIGINT", "clean", "canceled, exit code 0, complete"], await ReadToEndAsync(tool));
+    }
+
+    [Fact]
+    public async Task A_program_in_the_terminal_that_got_no_Ctrl_C_is_asked()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what is below a program.");
+        using var tool = StartTool("stop-in-terminal:20000", "clean-up:300");
+        Assert.Equal("ready", await tool.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+
+        Assert.True(UnixSignal.Send(tool.Id, Terminate));
+
+        Assert.Equal(["asked by SIGTERM", "clean", "canceled, exit code 0, complete"], await ReadToEndAsync(tool));
+    }
+
+    // As a shell does with the Ctrl+C that ends what it runs.
+    [Fact]
+    public async Task A_program_that_went_on_after_Ctrl_C_is_asked_when_the_run_has_to_stop_it()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what is below a program.");
+        const string Shell = "trap 'echo interrupted' INT; trap 'echo asked; exit 0' TERM; kill -INT 0; ";
+        using var tool = StartTool("time-out-in-terminal:1000", $"shell:{Shell}{Loop}");
+
+        Assert.Equal(["interrupted", "asked", "timed out, exit code 143"], await ReadToEndAsync(tool));
+    }
+
+    [Fact]
+    public async Task What_a_program_in_the_terminal_leaves_behind_is_killed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what is below a program.");
+        using var tool = StartTool("stop-in-terminal:300", "shell:trap '' TERM; echo id $$; " + Loop);
+        var line = await tool.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(UnixSignal.Send(tool.Id, Terminate));
+
+        Assert.Equal(["canceled, exit code 143, complete"], await ReadToEndAsync(tool));
+        await TestProgram.AssertEndedAsync(TestProgram.Id(line!));
+    }
+
+    private static void SkipOnWindows() => Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no signal that asks a program to end.");
+
+    private static string[] Lines(ProcessResult result) => [.. Assert.IsType<ProcessTextResult>(result).Lines.Select(line => line.Content)];
+
+    /// <summary>Runs a program, and cancels the run when a line says that the program is ready.</summary>
+    private static async Task<ProcessTextResult> RunUntilReadyAsync(ProcessCommand command, TimeSpan gracePeriod)
+    {
+        using var cancellation = new CancellationTokenSource();
+        return await s_runner.RunAsync(
+            new ProcessCommand(command.Program, command.Arguments)
+            {
+                GracePeriod = gracePeriod,
+                OnLine = line =>
+                {
+                    if (line.Content is "ready")
+                    {
+                        cancellation.Cancel();
+                    }
+                },
+            },
+            cancellation.Token).InTime();
+    }
+
+    /// <summary>Starts the test program as a tool that has a terminal, or at least its Ctrl+C, to itself.</summary>
+    private static Process StartTool(params string[] steps)
+    {
+        var start = new ProcessStartInfo(TestProgram.FullPath, steps) { RedirectStandardOutput = true, CreateNoWindow = true };
+        if (!OperatingSystem.IsWindows())
+        {
+            start.StartDetached = true;
+        }
+
+        return Process.Start(start)!;
+    }
+
+    private static async Task<string[]> ReadToEndAsync(Process tool)
+    {
+        try
+        {
+            var text = await tool.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken).InTime();
+            return text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        }
+        finally
+        {
+            // Does nothing if it has ended.
+            tool.Kill(entireProcessTree: true);
+        }
+    }
+}

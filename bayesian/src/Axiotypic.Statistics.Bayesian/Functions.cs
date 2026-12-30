@@ -409,13 +409,17 @@ public static class Functions
             throw new ArgumentException("Use an effect on the fitted group dimension.", nameof(effect));
         }
 
+        CheckRows(groups);
+        return Gather(effect, groups.Codes);
+    }
+
+    internal static void CheckRows(GroupIndex groups)
+    {
         if (groups.RowCount == 0)
         {
             throw new InvalidOperationException("TrainingDataRequired. A file does not keep the group of each training row. " +
                 "Use Map to look up the keys of new rows.");
         }
-
-        return Gather(effect, groups.Codes);
     }
 
     /// <summary>Looks up one value for each zero-based index, in the order supplied.</summary>
