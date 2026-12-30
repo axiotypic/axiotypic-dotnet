@@ -19,7 +19,7 @@ open Xunit
 [<Literal>]
 let private FolderVariable = "AXIOTYPIC_TREES_EXCHANGE"
 
-let private names = [ "squared"; "huber"; "absolute" ]
+let private names = [ "squared"; "huber"; "absolute"; "categories" ]
 
 let private matrix columns (values: double[]) =
     Tensor.Create(values, ReadOnlySpan [| nativeint (values.Length / columns); nativeint columns |])
@@ -67,22 +67,37 @@ let OneSplitSeparatesAnySetOfCategories () =
     Assert.Equal<int>([ 1 ], news.ByColumn)
     Assert.Equal<int>([ 0; 1; 2 ], (Seq.exactlyOne boosted.Categories).Codes)
 
+    // A saved model keeps the categories.
+    use file = new MemoryStream()
+    boosted.Save file
+    file.Position <- 0L
+    let loaded = BoostedTreesRegressionModel.Load file
+    Assert.Equal<double>(predictions, loaded.Predict later)
+    Assert.Equal(1, loaded.CountNewCategories(later).RowCount)
+
     let labels = TreeClassifiers.BoostedTrees(1, 1., tree = tree).Fit(x, [| 1.; 0.; 1. |])
     let odds = labels.PredictLogOdds x
     Assert.Equal(odds[0], odds[2])
     Assert.True(odds[0] > 0. && odds[1] < 0.)
 
-/// The C# half makes the same 1,000 rows. Every seventh value is missing.
-let private newRows () =
+/// Replaces the numbers of the first of three columns, which lie between 0 and 1, by the categories 0, 10, 20 and so on.
+let private withCategories count (x: Tensor<double>) =
+    x |> Seq.mapi (fun i value -> if i % 3 = 0 then 10. * floor (count * value) else value) |> Seq.toArray |> matrix 3
+
+/// The C# half makes the same 1,000 rows. Every seventh value is missing. Two of the eight categories are new to the model.
+let private newRows name =
     let mutable random = Philox 5UL
 
-    matrix
-        3
-        [|
-            for i in 0..2999 do
-                let value = random.NextDouble()
-                if i % 7 = 0 then nan else value
-        |]
+    let x =
+        matrix
+            3
+            [|
+                for i in 0..2999 do
+                    let value = random.NextDouble()
+                    if i % 7 = 0 then nan else value
+            |]
+
+    if name = "categories" then withCategories 8. x else x
 
 let private bits (values: double[]) = values |> Array.collect (fun value -> BitConverter.GetBytes value)
 
@@ -103,9 +118,17 @@ let private saveAll folder =
             | "absolute" -> RegressionLoss.Absolute
             | _ -> RegressionLoss.Squared
 
-        let model = TreeRegressors.BoostedTrees(50, 0.07, loss, rowShare = 0.8, columnShare = 0.7).Fit(x, y)
+        let model =
+            if name = "categories" then
+                let tree =
+                    TreeRegressors.RegressionTree(maxLeaves = 8, categories = CategoryColumns([| 0 |], minRows = 5))
+
+                TreeRegressors.BoostedTrees(50, 0.07, loss, tree).Fit(withCategories 6. x, y)
+            else
+                TreeRegressors.BoostedTrees(50, 0.07, loss, rowShare = 0.8, columnShare = 0.7).Fit(x, y)
+
         using (File.Create(Path.Combine(folder, name + ".trees"))) model.Save
-        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (model.Predict(newRows ())))
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (model.Predict(newRows name)))
 
 let private sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
 
@@ -126,7 +149,7 @@ let private inFolder test =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(6, Directory.GetFiles(folder).Length))
+        Assert.Equal(8, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -139,7 +162,7 @@ let Load () =
             Assert.True(model.TreeCount > 1)
             Assert.Equal<byte>(
                 File.ReadAllBytes(Path.Combine(folder, name + ".bits")),
-                bits (model.Predict(newRows ()))
+                bits (model.Predict(newRows name))
             ))
 
 /// Runs one test above, or its C# twin, in a new process.

@@ -430,6 +430,10 @@ public sealed class CalculationTests
         // The mean is 0 here. The scale is at fault.
         Check(Invalid, (model, huge) => model.Outcome("y", new Normal(0, huge), 1));
 
+        // Ordered answers have a probability for each answer and no mean.
+        Check(Invalid, (model, huge) => model.Outcome("y", new OrderedLogistic(huge,
+            model.Thresholds("cut", ["low", "middle", "high"], new Normal(0, 1), new HalfNormal(1))), 1));
+
         static void Check(string expected, Action<Model, Expr> declare)
         {
             var model = new Model();
