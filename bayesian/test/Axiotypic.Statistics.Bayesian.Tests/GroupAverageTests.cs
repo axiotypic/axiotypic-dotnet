@@ -305,6 +305,8 @@ public sealed class GroupAverageTests
         { "twoGroups", "Row 0 of 'y' depends on more than one value of 'effect'" },
         { "coefficients", "Row 0 of 'y' depends on more than one value of 'beta'" },
         { "otherEffect", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
+        { "shares", "'y' also depends on 'p', which has separate values for the groups of 'effect'" },
+        { "shareScores", "'y' also depends on 'p', which has separate values for the groups of 'effect'" },
         { "nested", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
         { "correlated", "'person.slope.effect' has several values for each group: 'person.intercept.z', 'person.slope.z'" },
         { "correlatedMeans", "'y' also depends on 'person.intercept.mean', which has separate values for the groups of 'person.slope.effect'" },
@@ -365,6 +367,14 @@ public sealed class GroupAverageTests
                     break;
                 case "otherEffect":
                     rows += x * model.ParameterBy("slope", new Normal(0, 1), people)[people];
+                    break;
+                case "shares":
+                    rows += model.ProportionsBy("p", new Dirichlet(1, 1), people)[0][people];
+                    break;
+                case "shareScores":
+                    var p = model.ProportionsBy("p", new Dirichlet(1, 1, 1), people);
+                    var counts = Response.Multinomial([[1, 2, 0], [0, 1, 0], [0, 1, 2], [1, 1, 0], [0, 0, 1], [0, 1, 1]]);
+                    rows += new Multinomial(p, people).LogProbabilities(counts);
                     break;
                 case "nested":
                     // Two classes in each of groups 2 and 0.
@@ -486,7 +496,12 @@ public sealed class GroupAverageTests
         foreach (var operation in Enum.GetValues<Operation>())
         {
             var right = Expr.Join(one, Expr.Join(one, one));
-            var length = operation == Operation.Concat ? 4 : 1;
+            var length = operation switch
+            {
+                Operation.Concat => 4,
+                Operation.LogProportions => 2,
+                _ => 1,
+            };
             var node = operation is Operation.Parameter or Operation.Fitted or Operation.Constant or Operation.PredictiveNormal
                 ? new Expr(operation, 1, offset: 5)
                 : new Expr(operation, length, parameter, right, data: [1], indices: [0]);

@@ -487,7 +487,11 @@ let model =
 
 `Series` comes from `Axiotypic.DataFrames`. Each shape can be a single value or one per child. The summary lists
 all three shares for A, starting with `p[A, sign]`, then the shares for B and C. In a calculation, `p[0]` gives
-the first share of each child in that order. Use `p[0][groups]` for the share at each visit.
+the first share of each child in that order. Use `p[0][groups]` for the share at each visit. For its logarithm,
+`Functions.Log(p[0])[groups]` and `Functions.Log(p[0][groups])` give the same values.
+
+If a group or category name contains a comma or a double quote, the summary puts that name in double quotes and
+doubles each quote inside it. This keeps `p["A, B", C]` distinct from `p[A, "B, C"]`.
 
 ## Fit counts reported as ranges
 

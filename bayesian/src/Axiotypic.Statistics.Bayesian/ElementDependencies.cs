@@ -14,7 +14,7 @@ internal static class ElementDependencies
     internal const int None = -1;
     internal const int Several = -2;
 
-    private enum Reading { Element, Whole, Lookup, Product, Part }
+    private enum Reading { Element, Whole, Lookup, Product, Part, Splits, Rows }
 
     /// <summary>Returns the element of a parameter that each element of each node depends on.</summary>
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
@@ -63,6 +63,17 @@ internal static class ElementDependencies
                         for (var i = 0; i < own.Length; i++)
                         {
                             own[i] = Combine(own[i], all);
+                        }
+
+                        break;
+                    case Reading.Splits:
+                        SplitSources(read, own);
+                        break;
+                    case Reading.Rows:
+                        var width = read.Length / own.Length;
+                        for (var i = 0; i < own.Length; i++)
+                        {
+                            own[i] = Combine(read.AsSpan(i * width, width));
                         }
 
                         break;
@@ -146,6 +157,17 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Splits:
+                        SplitUsers(own, read);
+                        break;
+                    case Reading.Rows:
+                        var width = read.Length / own.Length;
+                        for (var i = 0; i < read.Length; i++)
+                        {
+                            read[i] = Combine(read[i], own[i / width]);
+                        }
+
+                        break;
                     case Reading.Lookup:
                         for (var i = 0; i < own.Length; i++)
                         {
@@ -181,6 +203,41 @@ internal static class ElementDependencies
         return labels;
     }
 
+    // A share reads its own split and all earlier splits in the same group. The last share takes the remainder.
+    private static void SplitSources(ReadOnlySpan<int> splits, Span<int> shares)
+    {
+        var groups = shares.Length - splits.Length;
+        var width = splits.Length / groups;
+        for (var g = 0; g < groups; g++)
+        {
+            var label = None;
+            for (var j = 0; j < width; j++)
+            {
+                label = Combine(label, splits[(g * width) + j]);
+                shares[(g * (width + 1)) + j] = label;
+            }
+
+            shares[(g * (width + 1)) + width] = label;
+        }
+    }
+
+    // In the reverse direction, each split affects its own share and all later shares in the same group.
+    private static void SplitUsers(ReadOnlySpan<int> shares, Span<int> splits)
+    {
+        var groups = shares.Length - splits.Length;
+        var width = splits.Length / groups;
+        for (var g = 0; g < groups; g++)
+        {
+            var label = shares[(g * (width + 1)) + width];
+            for (var j = width - 1; j >= 0; j--)
+            {
+                label = Combine(label, shares[(g * (width + 1)) + j]);
+                ref var split = ref splits[(g * width) + j];
+                split = Combine(split, label);
+            }
+        }
+    }
+
     private static int Combine(int first, int second) =>
         first == None || first == second ? second : second == None ? first : Several;
 
@@ -213,9 +270,15 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
+            case Operation.LogProportions:
+                yield return (node.Left!, Reading.Splits, 0);
+                yield break;
+            case Operation.Multinomial or Operation.MultinomialOfLog:
+                // A shared vector feeds every row. Otherwise the input has one vector per row.
+                yield return (node.Left!, node.Left!.Length == node.Indices!.Length ? Reading.Rows : Reading.Whole, 0);
+                yield break;
             case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                Operation.MultivariateNormal or Operation.SpectralWeights or Operation.LogProportions or
-                Operation.Multinomial or Operation.MultinomialOfLog:
+                Operation.MultivariateNormal or Operation.SpectralWeights:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {

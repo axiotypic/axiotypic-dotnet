@@ -89,6 +89,65 @@ public sealed class GroupedProportionsTests
     }
 
     [Fact]
+    public void ALogShareKeepsTheGroupingBeforeAndAfterLookingUpRows()
+    {
+        var groups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B"]);
+        var reversed = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["B", "A"]);
+        var model = new Model();
+        var p = model.ProportionsBy("p", new Dirichlet(1, 1), groups);
+        var log = Functions.Log(p[0]);
+        var prior = new Dirichlet(1 - log, 2);
+        Assert.Throws<ArgumentException>("prior", () => model.ProportionsBy("q", prior, reversed));
+        model.ProportionsBy("q", prior, groups);
+        model.Deterministic("before", log[groups]);
+        model.Deterministic("after", Functions.Log(p[0][groups]));
+        var draws = model.SamplePrior(20, 13, Token);
+        for (var i = 0; i < groups.RowCount; i++)
+        {
+            Assert.Equal(draws["before"].Draws(i), draws["after"].Draws(i));
+        }
+    }
+
+    [Fact]
+    public void PairsWithCommasKeepDistinctNamesAfterReloading()
+    {
+        var groups = GroupIndex.Create(Series.Create(["A", "A, B"], name: "child"), ["A", "A, B"]);
+        var model = new Model();
+        var mode = new Dimension("mode", ["B, C", "C"]);
+        model.ProportionsBy("p", new Dirichlet(1, 1), groups, mode);
+        var draws = model.SamplePrior(20, 13, Token);
+        var loaded = Load<PriorDraws>(Save(draws));
+        string[] names = ["A, \"B, C\"", "A, C", "\"A, B\", \"B, C\"", "\"A, B\", C"];
+        Assert.Equal(names, draws["p"].Dimension!.ElementNames);
+        Assert.Equal(names, loaded["p"].Dimension!.ElementNames);
+    }
+
+    [Fact]
+    public void EachGroupHasItsOwnFreeCountAndUniformDensity()
+    {
+        var groups = GroupIndex.Create(Series.Create(["A", "B"], name: "child"), ["A", "B"]);
+        var model = new Model();
+        var p = model.ProportionsBy("p", new Dirichlet(1, 1, 1), groups);
+        model.Observe("y", new Multinomial(p, groups), Response.Multinomial([[10, 0, 0], [2, 3, 5]]));
+        var best = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        Assert.Equal(4, best.ParameterCount);
+        Assert.Equal(6, best.Estimates.Count);
+        double[] expected = [1, 0, 0, 0.2, 0.3, 0.5];
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], best.Estimates[i].Value, 1e-6);
+        }
+
+        var fit = model.Sample(new NutsOptions(1690) { Chains = 1, Warmup = 50, Draws = 20 }, cancellationToken: Token);
+        var prior = model.LogPrior(fit, Token)["p"];
+        Assert.Equal(2 * Math.Log(2), prior[0, 0], 1e-13);
+        for (var i = 1; i < fit.Draws; i++)
+        {
+            Assert.Equal(prior[0, 0], prior[0, i]);
+        }
+    }
+
+    [Fact]
     public void GroupShapesCanShareAnEarlierParameter()
     {
         var model = new Model();

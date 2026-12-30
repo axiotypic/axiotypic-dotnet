@@ -121,7 +121,7 @@ public static class Functions
         {
             // The original lookup already checked and copied the indices.
             input = step.Operation == Operation.Gather
-                ? new Expr(Operation.Gather, step.Length, input, indices: step.Indices)
+                ? new Expr(Operation.Gather, step.Length, input, indices: step.Indices, dimension: step.GroupDimension)
                 : -input;
         }
 
