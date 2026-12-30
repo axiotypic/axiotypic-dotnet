@@ -194,12 +194,16 @@ public sealed class NormalProbabilityTests
         var complement = 1 - Phi(10);
         model.Outcome("complement", new Binomial(complement), [1]);
         model.Outcome("rows", new Binomial(Gather(complement, [0, 0])), [1, 1]);
+        model.Outcome("poisson", new Poisson(Gather(complement, [0, 0])), 2);
+        model.Outcome("negativeBinomial", new NegativeBinomial(Gather(complement, [0, 0]), 2), 2);
 
         var means = model.PredictExpectedResponse(model.SamplePrior(1, 1, token), token);
 
         var expected = s_cases[-10].Probability;
         Assert.Equal(expected, means["complement"].Draws()[0], Tolerance * expected);
         Assert.Equal(expected, means["rows"].Draws(1)[0], Tolerance * expected);
+        Assert.Equal(expected, means["poisson"].Draws(1)[0], Tolerance * expected);
+        Assert.Equal(expected, means["negativeBinomial"].Draws(1)[0], Tolerance * expected);
     }
 
     [Fact]

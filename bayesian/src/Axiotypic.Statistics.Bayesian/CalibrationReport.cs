@@ -62,6 +62,16 @@ public sealed class CalibrationReport : IContentSource
     /// <summary>Gets all original LOO rows with a Pareto k warning, even if they contribute little to the test.</summary>
     public IReadOnlyList<LooPitValue> ParetoWarnings { get; }
 
+    internal static void RequireMeasurements(ReadOnlySpan<double> observations)
+    {
+        // NaN denotes a missing measurement in a multivariate response. Comparing every draw with it
+        // would give a percentile of zero, and dropping it would shift the positions in the report.
+        if (!Numerics.VectorKernels.AllFinite(observations))
+        {
+            throw new InvalidOperationException("PIT values require observations with no missing measurements.");
+        }
+    }
+
     internal static void CheckLevel(double level)
     {
         if (level is not (> 0 and < 0.5))
