@@ -44,6 +44,17 @@ Axiotypic.Statistics.Regression.CaseDeletion.IsOneStep.get -> bool
 Axiotypic.Statistics.Regression.CaseDeletion.ProbabilityChanges.get -> System.Collections.Immutable.ImmutableArray<double>
 Axiotypic.Statistics.Regression.CaseDeletion.Row.get -> int
 Axiotypic.Statistics.Regression.CaseDeletion.Status.get -> Axiotypic.Statistics.Regression.FitStatus
+Axiotypic.Statistics.Regression.ConfidenceSet
+Axiotypic.Statistics.Regression.ConfidenceSet.Kind.get -> Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.ConfidenceSet.Ranges.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Regression.DoseRange>!
+Axiotypic.Statistics.Regression.ConfidenceSet.TransformedRanges.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Regression.DoseRange>!
+Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.ConfidenceSetKind.All = 4 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.ConfidenceSetKind.Empty = 0 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.ConfidenceSetKind.HalfLine = 2 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.ConfidenceSetKind.Interval = 1 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.ConfidenceSetKind.TwoHalfLines = 3 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.ConfidenceSetKind.Unidentified = 5 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
 Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Estimated = 1 -> Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Known = 0 -> Axiotypic.Statistics.Regression.CovarianceScale
@@ -54,6 +65,24 @@ Axiotypic.Statistics.Regression.DispersionWarnings
 Axiotypic.Statistics.Regression.DispersionWarnings.None = 0 -> Axiotypic.Statistics.Regression.DispersionWarnings
 Axiotypic.Statistics.Regression.DispersionWarnings.SingleTrials = 1 -> Axiotypic.Statistics.Regression.DispersionWarnings
 Axiotypic.Statistics.Regression.DispersionWarnings.SmallExpectedCounts = 2 -> Axiotypic.Statistics.Regression.DispersionWarnings
+Axiotypic.Statistics.Regression.DoseRange
+Axiotypic.Statistics.Regression.DoseRange.Deconstruct(out double Lower, out double Upper) -> void
+Axiotypic.Statistics.Regression.DoseRange.DoseRange() -> void
+Axiotypic.Statistics.Regression.DoseRange.DoseRange(double Lower, double Upper) -> void
+Axiotypic.Statistics.Regression.DoseRange.Equals(Axiotypic.Statistics.Regression.DoseRange other) -> bool
+Axiotypic.Statistics.Regression.DoseRange.Lower.get -> double
+Axiotypic.Statistics.Regression.DoseRange.Lower.init -> void
+Axiotypic.Statistics.Regression.DoseRange.Upper.get -> double
+Axiotypic.Statistics.Regression.DoseRange.Upper.init -> void
+Axiotypic.Statistics.Regression.DoseScale
+Axiotypic.Statistics.Regression.DoseScale.Original = 1 -> Axiotypic.Statistics.Regression.DoseScale
+Axiotypic.Statistics.Regression.DoseScale.Transformed = 0 -> Axiotypic.Statistics.Regression.DoseScale
+Axiotypic.Statistics.Regression.DoseTransform
+Axiotypic.Statistics.Regression.DoseTransform.GetDose(double transformed) -> double
+Axiotypic.Statistics.Regression.DoseTransform.HighestDose.get -> double
+Axiotypic.Statistics.Regression.DoseTransform.LowestDose.get -> double
+Axiotypic.Statistics.Regression.DoseTransform.Name.get -> string!
+Axiotypic.Statistics.Regression.DoseTransform.Transform(double dose) -> double
 Axiotypic.Statistics.Regression.ExtendedGlmError.ImpossibleMean = 4 -> Axiotypic.Statistics.Regression.ExtendedGlmError
 Axiotypic.Statistics.Regression.ExtendedGlmFit.PearsonStatistic.get -> double
 Axiotypic.Statistics.Regression.ExtendedGlmFit.WithDispersion(Axiotypic.Statistics.Regression.Dispersion! dispersion) -> Axiotypic.Statistics.Regression.ScaledInference!
@@ -77,6 +106,33 @@ Axiotypic.Statistics.Regression.GlsFit.Scale.get -> Axiotypic.Statistics.Regress
 Axiotypic.Statistics.Regression.GlsFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
 Axiotypic.Statistics.Regression.GlsFit.SumOfSquares.get -> double
 Axiotypic.Statistics.Regression.GlsFit.WhitenedResiduals.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Regression.InverseEstimate
+Axiotypic.Statistics.Regression.InverseEstimate.Deconstruct(out double TransformedDose, out double TransformedStandardError, out double Dose, out double StandardError, out bool? IsExtrapolated) -> void
+Axiotypic.Statistics.Regression.InverseEstimate.Dose.get -> double
+Axiotypic.Statistics.Regression.InverseEstimate.Dose.init -> void
+Axiotypic.Statistics.Regression.InverseEstimate.Equals(Axiotypic.Statistics.Regression.InverseEstimate other) -> bool
+Axiotypic.Statistics.Regression.InverseEstimate.InverseEstimate() -> void
+Axiotypic.Statistics.Regression.InverseEstimate.InverseEstimate(double TransformedDose, double TransformedStandardError, double Dose, double StandardError, bool? IsExtrapolated) -> void
+Axiotypic.Statistics.Regression.InverseEstimate.IsExtrapolated.get -> bool?
+Axiotypic.Statistics.Regression.InverseEstimate.IsExtrapolated.init -> void
+Axiotypic.Statistics.Regression.InverseEstimate.IsIdentified.get -> bool
+Axiotypic.Statistics.Regression.InverseEstimate.StandardError.get -> double
+Axiotypic.Statistics.Regression.InverseEstimate.StandardError.init -> void
+Axiotypic.Statistics.Regression.InverseEstimate.TransformedDose.get -> double
+Axiotypic.Statistics.Regression.InverseEstimate.TransformedDose.init -> void
+Axiotypic.Statistics.Regression.InverseEstimate.TransformedStandardError.get -> double
+Axiotypic.Statistics.Regression.InverseEstimate.TransformedStandardError.init -> void
+Axiotypic.Statistics.Regression.InverseResponse
+Axiotypic.Statistics.Regression.LinearEstimatePair
+Axiotypic.Statistics.Regression.LinearEstimatePair.Covariance.get -> double
+Axiotypic.Statistics.Regression.LinearEstimatePair.DegreesOfFreedom.get -> int?
+Axiotypic.Statistics.Regression.LinearEstimatePair.GetCriticalValue(double level = 0.95) -> double
+Axiotypic.Statistics.Regression.LinearEstimatePair.Intercept.get -> double
+Axiotypic.Statistics.Regression.LinearEstimatePair.InterceptVariance.get -> double
+Axiotypic.Statistics.Regression.LinearEstimatePair.LinearEstimatePair(double intercept, double slope, double interceptVariance, double covariance, double slopeVariance, int? degreesOfFreedom = null, Axiotypic.Statistics.Regression.DoseRange? observed = null) -> void
+Axiotypic.Statistics.Regression.LinearEstimatePair.Observed.get -> Axiotypic.Statistics.Regression.DoseRange?
+Axiotypic.Statistics.Regression.LinearEstimatePair.Slope.get -> double
+Axiotypic.Statistics.Regression.LinearEstimatePair.SlopeVariance.get -> double
 Axiotypic.Statistics.Regression.LogitDiagnostics
 Axiotypic.Statistics.Regression.LogitDiagnostics.Association.get -> Axiotypic.Statistics.Regression.BinaryAssociation!
 Axiotypic.Statistics.Regression.LogitDiagnostics.LogitDiagnostics(Axiotypic.Statistics.Regression.BinomialFit! fit) -> void
@@ -166,7 +222,11 @@ Axiotypic.Statistics.Regression.VarianceLaw.HighestMean.get -> double
 Axiotypic.Statistics.Regression.VarianceLaw.IsCustom.get -> bool
 Axiotypic.Statistics.Regression.VarianceLaw.LowestMean.get -> double
 override Axiotypic.Statistics.Regression.CalibrationBin.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.ConfidenceSet.ToString() -> string!
 override Axiotypic.Statistics.Regression.Dispersion.ToString() -> string!
+override Axiotypic.Statistics.Regression.DoseRange.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.DoseTransform.ToString() -> string!
+override Axiotypic.Statistics.Regression.InverseEstimate.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.LogitPrediction.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.LogitRow.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.ScaledDevianceTest.GetHashCode() -> int
@@ -181,10 +241,22 @@ static Axiotypic.Statistics.Regression.CaseDeletion.Refit(Axiotypic.Statistics.R
 static Axiotypic.Statistics.Regression.Dispersion.Deviance.get -> Axiotypic.Statistics.Regression.Dispersion!
 static Axiotypic.Statistics.Regression.Dispersion.Fixed(double value) -> Axiotypic.Statistics.Regression.Dispersion!
 static Axiotypic.Statistics.Regression.Dispersion.Pearson.get -> Axiotypic.Statistics.Regression.Dispersion!
+static Axiotypic.Statistics.Regression.DoseRange.operator !=(Axiotypic.Statistics.Regression.DoseRange left, Axiotypic.Statistics.Regression.DoseRange right) -> bool
+static Axiotypic.Statistics.Regression.DoseRange.operator ==(Axiotypic.Statistics.Regression.DoseRange left, Axiotypic.Statistics.Regression.DoseRange right) -> bool
+static Axiotypic.Statistics.Regression.DoseTransform.Custom(string! name, System.Func<double, double>! transform, System.Func<double, double>! dose, System.Func<double, double>! derivative, double lowestDose = 0, double highestDose = Infinity) -> Axiotypic.Statistics.Regression.DoseTransform!
+static Axiotypic.Statistics.Regression.DoseTransform.Identity.get -> Axiotypic.Statistics.Regression.DoseTransform!
+static Axiotypic.Statistics.Regression.DoseTransform.Log.get -> Axiotypic.Statistics.Regression.DoseTransform!
 static Axiotypic.Statistics.Regression.GeneralizedLeastSquares.Fit(Axiotypic.Statistics.Modeling.RegressionSpec! spec, System.ReadOnlySpan<int> rowIds, Axiotypic.Statistics.Regression.ObservationCovariance! covariance, Axiotypic.Statistics.Regression.CovarianceScale scale) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.GlsFit!>
 static Axiotypic.Statistics.Regression.GlmSpec.Exponential(Axiotypic.Statistics.Modeling.DesignMatrix! design, Axiotypic.Statistics.Modeling.GaussianResponse! response, Axiotypic.Statistics.Regression.MeanLink! link, Axiotypic.Statistics.Modeling.Offset? offset = null, Axiotypic.Statistics.Modeling.ObservationWeights? weights = null) -> Axiotypic.Statistics.Regression.GlmSpec!
 static Axiotypic.Statistics.Regression.GlmSpec.Gamma(Axiotypic.Statistics.Modeling.DesignMatrix! design, Axiotypic.Statistics.Modeling.GaussianResponse! response, Axiotypic.Statistics.Regression.MeanLink! link, Axiotypic.Statistics.Modeling.Offset? offset = null, Axiotypic.Statistics.Modeling.ObservationWeights? weights = null) -> Axiotypic.Statistics.Regression.GlmSpec!
 static Axiotypic.Statistics.Regression.GlmSpec.Quasi(Axiotypic.Statistics.Modeling.DesignMatrix! design, Axiotypic.Statistics.Modeling.Response! response, Axiotypic.Statistics.Regression.MeanLink! link, Axiotypic.Statistics.Regression.VarianceLaw! variance, Axiotypic.Statistics.Modeling.Offset? offset = null, Axiotypic.Statistics.Modeling.ObservationWeights? weights = null) -> Axiotypic.Statistics.Regression.GlmSpec!
+static Axiotypic.Statistics.Regression.InverseEstimate.operator !=(Axiotypic.Statistics.Regression.InverseEstimate left, Axiotypic.Statistics.Regression.InverseEstimate right) -> bool
+static Axiotypic.Statistics.Regression.InverseEstimate.operator ==(Axiotypic.Statistics.Regression.InverseEstimate left, Axiotypic.Statistics.Regression.InverseEstimate right) -> bool
+static Axiotypic.Statistics.Regression.InverseResponse.Delta(Axiotypic.Statistics.Regression.LinearEstimatePair! estimates, double targetOnLinkScale, double criticalValue, Axiotypic.Statistics.Regression.DoseTransform! transform, Axiotypic.Statistics.Regression.DoseScale scale) -> Axiotypic.Statistics.Regression.ConfidenceSet!
+static Axiotypic.Statistics.Regression.InverseResponse.Estimate(Axiotypic.Statistics.Regression.LinearEstimatePair! estimates, double targetOnLinkScale, Axiotypic.Statistics.Regression.DoseTransform! transform) -> Axiotypic.Statistics.Regression.InverseEstimate
+static Axiotypic.Statistics.Regression.InverseResponse.Fieller(Axiotypic.Statistics.Regression.LinearEstimatePair! estimates, double targetOnLinkScale, double criticalValue, Axiotypic.Statistics.Regression.DoseTransform! transform) -> Axiotypic.Statistics.Regression.ConfidenceSet!
+static Axiotypic.Statistics.Regression.LinearEstimatePair.From(Axiotypic.Statistics.Regression.ScaledInference! inference) -> Axiotypic.Statistics.Regression.LinearEstimatePair!
+static Axiotypic.Statistics.Regression.LinearEstimatePair.From(Axiotypic.Statistics.Regression.ScaledInference! inference, Axiotypic.Statistics.Modeling.Contrast! intercept, Axiotypic.Statistics.Modeling.Contrast! slope) -> Axiotypic.Statistics.Regression.LinearEstimatePair!
 static Axiotypic.Statistics.Regression.LogitPrediction.operator !=(Axiotypic.Statistics.Regression.LogitPrediction left, Axiotypic.Statistics.Regression.LogitPrediction right) -> bool
 static Axiotypic.Statistics.Regression.LogitPrediction.operator ==(Axiotypic.Statistics.Regression.LogitPrediction left, Axiotypic.Statistics.Regression.LogitPrediction right) -> bool
 static Axiotypic.Statistics.Regression.LogitRow.operator !=(Axiotypic.Statistics.Regression.LogitRow left, Axiotypic.Statistics.Regression.LogitRow right) -> bool
@@ -202,6 +274,10 @@ static Axiotypic.Statistics.Regression.VarianceLaw.Custom(string! name, System.F
 static Axiotypic.Statistics.Regression.VarianceLaw.Gamma.get -> Axiotypic.Statistics.Regression.VarianceLaw!
 ~override Axiotypic.Statistics.Regression.CalibrationBin.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Regression.CalibrationBin.ToString() -> string
+~override Axiotypic.Statistics.Regression.DoseRange.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Regression.DoseRange.ToString() -> string
+~override Axiotypic.Statistics.Regression.InverseEstimate.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Regression.InverseEstimate.ToString() -> string
 ~override Axiotypic.Statistics.Regression.LogitPrediction.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Regression.LogitPrediction.ToString() -> string
 ~override Axiotypic.Statistics.Regression.LogitRow.Equals(object obj) -> bool

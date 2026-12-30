@@ -304,4 +304,30 @@ public sealed class GlmWorkedCheckTests
         Assert.True(pearson.Warnings.HasFlag(DispersionWarnings.SingleTrials));
         Assert.True(deviance.Warnings.HasFlag(DispersionWarnings.SingleTrials));
     }
+
+    [Fact]
+    public void C19AnIntervalForTheMedianDoseDependsOnItsConstruction()
+    {
+        // The published estimates and their covariance are enough. The doses themselves are not in this repository.
+        const double Critical = 2.5758;
+        var line = new LinearEstimatePair(3.8746668850, 2.7122145620, 1.1761475037, 0.6901304249, 0.4215124956);
+        var target = MeanLink.Logit.GetPredictor(0.5);
+        var estimate = InverseResponse.Estimate(line, target, DoseTransform.Log);
+        Assert.Equal(-1.4285989536, estimate.TransformedDose, 1e-9);
+        Assert.Equal(0.09369033994, estimate.TransformedStandardError, 1e-9);
+        Assert.Equal(0.2396444401, estimate.Dose, 1e-9);
+        Assert.Equal(0.02245236906, estimate.StandardError, 1e-9);
+
+        // Each construction has its own limits, so none can stand in for another.
+        var original = InverseResponse.Delta(line, target, Critical, DoseTransform.Log, DoseScale.Original).Ranges.Single();
+        Assert.Equal(0.181811628, original.Lower, 1e-8);
+        Assert.Equal(0.297477252, original.Upper, 1e-8);
+        var transformed = InverseResponse.Delta(line, target, Critical, DoseTransform.Log, DoseScale.Transformed).Ranges.Single();
+        Assert.Equal(0.188260896, transformed.Lower, 1e-8);
+        Assert.Equal(0.305052503, transformed.Upper, 1e-8);
+        var fieller = InverseResponse.Fieller(line, target, Critical, DoseTransform.Log);
+        Assert.Equal(ConfidenceSetKind.Interval, fieller.Kind);
+        Assert.Equal(0.195384596, fieller.Ranges.Single().Lower, 1e-8);
+        Assert.Equal(0.379679689, fieller.Ranges.Single().Upper, 1e-8);
+    }
 }

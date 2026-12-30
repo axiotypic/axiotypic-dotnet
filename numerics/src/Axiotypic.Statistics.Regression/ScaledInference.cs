@@ -253,7 +253,7 @@ public sealed class ScaledInference
     /// var full = Glm.Fit(spec).GetFitOrThrow().WithDispersion(Dispersion.Pearson);
     /// var reduced = Glm.Fit(spec.Without(design.Schema.Term("group"))).GetFitOrThrow();
     /// var test = full.Compare(reduced);
-    /// double p = test.PValue; // about 0.52
+    /// double p = test.PValue; // about 0.54
     /// </code>
     /// </example>
     public ScaledDevianceTest Compare(ExtendedGlmFit reduced)
