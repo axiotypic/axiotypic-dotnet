@@ -88,6 +88,19 @@ public sealed class CountLikelihoodPeaksTests
         Assert.InRange(fit.Iterations, 1, 30);
     }
 
+    [Fact]
+    public void AnUnfinishedSearchHidesAFitOnlyIfItIsClearlyHigherThanEveryFit()
+    {
+        // The log likelihood of the usual fit is -20.2562 and that of a second fit is -20.2476, which is too close to replace it. An
+        // unfinished search reaches -20.2427. That is more than 0.01 above the usual fit but not above the second one.
+        var example = new Example(Family.Binomial, [2, 13, 14, 18, 7, 15, 15, 15], [7, -2, -4, 3, -4, -1, 3, -7], [0, 0],
+            new Term(s_fourPairs, [1, 0.5, 1]));
+        var options = new MixedFitOptions { MaxIterations = 16, Tolerance = 0.1 };
+        var usual = GeneralizedLinearMixedModel.Fit(example.Specify(), options, Token).GetFitOrThrow();
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), options with { UseSeveralStarts = true }, Token).GetFitOrThrow();
+        Assert.Equal(usual.LogLikelihood, fit.LogLikelihood);
+    }
+
     [Theory]
     [InlineData("reml")]
     [InlineData("ml")]

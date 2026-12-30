@@ -222,7 +222,9 @@ internal sealed partial class MixedModelSolver
         var best = Climb();
         if (useSeveralStarts || (best.Found && !_counts && MayBeLower(best.Dispersion)))
         {
+            // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
             var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
+            var highest = peak;
             foreach (var other in _counts ? _design.Extremes() : Rungs())
             {
                 origin.CopyTo(point, 0);
@@ -232,15 +234,18 @@ internal sealed partial class MixedModelSolver
                 if (!next.Found)
                 {
                     failed = failed is null || next.Value < failed.Value ? next : failed;
+                    continue;
                 }
-                else if (peak is null || next.Value < peak.Value - LikelihoodTolerance)
+
+                highest = highest is null || next.Value < highest.Value ? next : highest;
+                if (peak is null || next.Value < peak.Value - LikelihoodTolerance)
                 {
                     peak = next;
                 }
             }
 
             // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
-            best = peak is null || (failed is not null && failed.Value < peak.Value - LikelihoodTolerance) ? failed! : peak;
+            best = peak is null || (failed is not null && failed.Value < highest!.Value - LikelihoodTolerance) ? failed! : peak;
         }
 
         // A climb never ends at a lower likelihood than it starts from. So start from each rung of a ladder with a higher one than

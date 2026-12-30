@@ -134,6 +134,35 @@ public sealed class FitRecordTests
         Assert.Equal(first.ToArray(), second.ToArray());
     }
 
+    [Theory]
+    [InlineData("mixed-record.v1.fit", "true")]
+    [InlineData("mixed-record.v1.fit", "false")]
+    [InlineData(null, "true")]
+    [InlineData(null, "false")]
+    [InlineData(null, "{}")]
+    public void ARecordThatNamesTheChoiceOfSeveralStartsIsRejected(string? file, string value)
+    {
+        var bytes = file is null ? Save(GeneralizedLinearMixedModel.Fit(MixedFitExamples.All["binomial"]().Specification,
+            new MixedFitOptions(), Token).Record) : File.ReadAllBytes(Path.Combine("SavedFits", file));
+        var content = SavedFitFile.ContentText(bytes);
+        Assert.NotNull(Load(content).Mixed);
+        Assert.Throws<FormatException>(() => Load(SavedFitFile.Replace(content, "\"MaxIterations\":300,\"Tolerance\"",
+            $"\"UseSeveralStarts\":{value},\"MaxIterations\":300,\"Tolerance\"")));
+
+        static byte[] Save(FitRecord record)
+        {
+            using var stream = new MemoryStream();
+            record.Save(stream);
+            return stream.ToArray();
+        }
+
+        static FitRecord Load(string content)
+        {
+            using var source = new MemoryStream(SavedFitFile.Wrap(content, [], "none"));
+            return FitRecord.Load(source);
+        }
+    }
+
     [Fact]
     public void ABootstrapRefitInheritsTheChoiceOfSeveralStarts()
     {
