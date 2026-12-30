@@ -254,11 +254,20 @@ files must still load. Keep a compatibility fixture under the rules for each for
 
 ## Stage 4. Combine sources and grow beyond one frame
 
-**10. Combine and reshape.** Support inner and left joins on one or more pairs of typed columns. Check types
+**10. Combine and reshape.** Support inner, left, full and right joins on one or more pairs of typed columns. Check types
 and comparison rules within each pair before reading any values. Match and check uniqueness on the whole key,
 including unmatched keys in the uniqueness check. A row with any missing part neither matches nor counts as
-a duplicate. Keep the left keys and omit the right keys. Count matches with checked arithmetic and stop at a
-caller-supplied row limit. Keep left order, then right order, and return both source positions on request.
+a duplicate. Keep the left key names. Count all output rows with checked arithmetic and stop at the caller's
+row limit. Inner, left and full joins follow left order, then right order within a match. A full join adds
+unmatched right rows in right input order after the left join rows.
+
+A right join follows right order, then left order within a match. Keep each unmatched right row once in place.
+Count matching pairs and unmatched right rows against the limit. Keep relationship checks, errors and both
+source positions relative to the original inputs. Return positions on request. Use -1 for the absent side.
+
+Keep the left spelling for matches. When a row occurs only on the right, copy each right key part into
+the corresponding left column, including missing parts. In that case apply the append checks to each pair,
+including unused levels, category order and value labels. Report conflicts by pair.
 
 Use the same keys and relationship for `ReconcileKeys`. Return four owned row selections, two per input.
 Select each row once in input order according to whether it has a match. Count inner join pairs in a checked
@@ -266,7 +275,8 @@ Select each row once in input order according to whether it has a match. Count i
 values. Allow overlapping non-key names and types that cannot store gaps. Test 46,341 identical keys on each
 side. Reconciliation must count 2,147,488,281 pairs without building them. A join must reject that output.
 
-Keep column types unchanged. Require a missing representation only for right columns that must store a gap.
+Keep column types unchanged. Require a missing representation only for non-key columns that must store a gap.
+Reject unsupported gaps and excessive row counts before allocating output positions or values.
 Offer an explicit conversion that keeps unused levels, their order, comparison rules and value labels. Reject
 a present integer reserved for NA, including in metadata. Test participant and visit together, conflicting
 comparers, overlapping names and duplicate pairs. Require an explicit resolution for each name collision.

@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.DataFrames.JoinKind.Full = 2 -> Axiotypic.DataFrames.JoinKind
+Axiotypic.DataFrames.JoinKind.Right = 3 -> Axiotypic.DataFrames.JoinKind
 Axiotypic.DataFrames.KeyReconciliation
 Axiotypic.DataFrames.KeyReconciliation.LeftOnly.get -> Axiotypic.DataFrames.RowSelection!
 Axiotypic.DataFrames.KeyReconciliation.MatchedLeft.get -> Axiotypic.DataFrames.RowSelection!

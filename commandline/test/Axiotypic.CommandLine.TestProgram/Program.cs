@@ -151,9 +151,14 @@ progress.SetAction(async (parsed, cancellationToken) =>
     return 3;
 });
 
+var yes = new Option<bool>("--yes");
+var ask = new Command("ask", "Asks before it goes on.") { yes };
+ask.SetAction(async (parsed, cancellationToken) =>
+    await Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: cancellationToken).ConfigureAwait(false) ? 3 : 1);
+
 var root = new RootCommand("Ends in many ways.")
 {
-    stop, finish, hang, stall, callback, block, before, wait, lines, list, progress,
+    stop, finish, hang, stall, callback, block, before, wait, lines, list, progress, ask,
     new Option<bool>("--stop") { Action = new StoppingAction(isTerminating: true) },
 };
 root.Add(new Directive("stop") { Action = new StoppingAction(isTerminating: true) });
