@@ -42,7 +42,7 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     {
         Coefficients = Schema.BindCoefficients(solution.Coefficients);
         var factor = solution.Factor;
-        _means = spec.PredictMean(Coefficients);
+        _means = new double[ObservationCount];
         _residuals = new double[ObservationCount];
         _pearson = new double[ObservationCount];
         _signedDeviance = new double[ObservationCount];
@@ -51,6 +51,7 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
         for (var i = 0; i < ObservationCount; i++)
         {
             var row = _rows[i];
+            _means[i] = solution.FittedMean(spec, i);
             _residuals[i] = spec.Response is BinomialResponse binomial
                 ? (double)binomial.Successes[i] / binomial.Trials[i] - _means[i]
                 : ((PoissonResponse)spec.Response).Counts[i] - _means[i];
@@ -91,6 +92,11 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     /// For a binomial prediction, multiply the probability by the number of new trials to get the expected
     /// number of successes. For a Poisson fit with an exposure offset, the prediction already includes the
     /// new exposure. Divide by that exposure to get a rate per unit.
+    /// <para>
+    /// Predictions use the rounded coefficients. If a predictor is large relative to its spread, subtract a common
+    /// origin before fitting a model with an intercept. Otherwise predictions can lose digits that
+    /// <see cref="FittedValues"/> retains from the solver.
+    /// </para>
     /// </remarks>
     /// <param name="rows">New predictors encoded with the fitted schema.</param>
     /// <param name="offset">One offset per row of the same kind used in training, or null if none was used.</param>

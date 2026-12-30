@@ -109,15 +109,20 @@ public sealed class BinomialFit : CountFit
             throw new NotSupportedException("A fixed-effects binomial fit has no distribution of new group intercepts.");
         }
 
-        var probabilities = PredictMean(population.Design);
+        var logOdds = Specification.LinearPredictor(population.Design, Coefficients);
+        var divisor = target.Prediction == PopulationPrediction.ProbabilityPerTrial ? target.TotalTrials : 1;
         var gradient = new double[population.Design.ColumnCount];
         var estimate = 0.0;
-        for (var i = 0; i < probabilities.Length; i++)
+        for (var i = 0; i < logOdds.Length; i++)
         {
-            var p = probabilities[i];
-            var weight = target.Multiplier(i);
-            estimate += weight * p;
-            var slope = weight * p * (1 - p);
+            // When p rounds to one, q can still determine the standard error. Apply the trial count
+            // to the smaller probability first, in case that probability alone would round to zero.
+            var eta = logOdds[i];
+            var (p, q, _, _) = CountRow.Probabilities(eta);
+            var trials = target.Cells[i].Trials;
+            var successes = RegressionSpec.ExpectedSuccesses(p, eta, trials);
+            estimate += successes / divisor;
+            var slope = (eta > 0 ? RegressionSpec.ExpectedSuccesses(q, -eta, trials) * p : successes * q) / divisor;
             var row = population.Design.RowSpan(i);
             for (var j = 0; j < gradient.Length; j++)
             {

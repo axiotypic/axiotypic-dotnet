@@ -37,7 +37,7 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
 
     /// <summary>Gets how much rounding in the linear predictors can change the deviance of the rows.</summary>
     /// <remarks>
-    /// An error of e in one linear predictor changes the deviance by 2e times the score of its row. With large counts
+    /// To first order, an error of e in one linear predictor changes the deviance by −2e times its row score. With large counts
     /// this exceeds the rounding of the deviance itself.
     /// </remarks>
     internal static double GetDevianceRounding(ReadOnlySpan<CountRow> rows)
@@ -78,7 +78,9 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return (y * q - failures * p, y * logP + failures * logQ);
     }
 
-    private static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)
+    // Correct log(1 + tail) for rounding in the sum. See theorem 4 of Goldberg (1991),
+    // https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html.
+    internal static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)
     {
         var tail = Math.Exp(-Math.Abs(eta));
         var sum = 1 + tail;
@@ -154,6 +156,10 @@ internal sealed record CountSolution(int Iterations)
     internal required double[] Predictors { get; init; }
     internal required double Deviance { get; init; }
     internal required double LogLikelihood { get; init; }
+
+    // The solver works in a rotated basis. Reconstructing the same predictor from rounded coefficients
+    // can lose many digits when two large terms cancel.
+    internal double FittedMean(RegressionSpec spec, int row) => spec.InverseLink(Predictors[row] + spec.OffsetAt(row));
 }
 
 /// <summary>What each row counts for in <see cref="CountSolver"/>.</summary>
@@ -224,7 +230,7 @@ internal sealed partial class CountSolver
 
             if (_scale[j] > 0)
             {
-                // Dividing by a power of two is exact.
+                // Dividing by a power of two is exact unless the result underflows.
                 _scale[j] = Math.ScaleB(1.0, Math.ILogB(_scale[j]));
                 for (var i = 0; i < _n; i++)
                 {
