@@ -697,11 +697,18 @@ site A would count both its visits twice. `ManyToOne` rejects that duplicate, ev
 | `OneToMany` | Left only |
 | `ManyToMany` | Neither side. Each matching pair gets a row. |
 
-Keys must have the same type and comparison rules. Their sets of observed or allowed values can differ.
-Missing keys never match and do not count as duplicates. `JoinKind.Inner` keeps matching pairs.
-`JoinKind.Left` also keeps each unmatched left row once. The result follows left order, then right order
-within each match. The join counts rows against `maxRows` before allocating the result. It keeps all left
-columns and omits the right keys. Resolve every remaining name collision with `RenameColumn` or `DropColumns`.
+Keys must have the same type and comparison rules. Missing keys never match and do not count as duplicates.
+The join counts all output rows against `maxRows` before allocating the result.
+
+| Kind | Rows in output order |
+| --- | --- |
+| `JoinKind.Inner` | Matching pairs in left order, then right order within each left row |
+| `JoinKind.Left` | The same pairs, with each unmatched left row once in its original place |
+| `JoinKind.Full` | The left join rows, then each unmatched right row once in right input order |
+| `JoinKind.Right` | Each right row in order, once per matching left row in left order or once on its own if unmatched |
+
+The result keeps the left frame name and columns, followed by the right non-key columns.
+Resolve any name collision with `RenameColumn` or `DropColumns`.
 
 `Join` returns the frame alone. `JoinWithPositions` also gives zero-based `LeftRows` and `RightRows`.
 In the example, the right positions are 0, -1 and 0. The middle visit had no fee row. A nonnegative
@@ -736,6 +743,37 @@ uses a 64-bit integer and needs no `maxRows` because the method never builds the
 contain 0, 1. The pairs are (0, 1) and (1, 0). Use `JoinWithPositions` for pairs. To require an exact
 one-to-one match, choose `OneToOne` and check that `LeftOnly.Count` and `RightOnly.Count` are both zero.
 
+**Keep both files in one table.** A full join needs no prior call to `ReconcileKeys`.
+
+```csharp
+var full = twoVisits.JoinWithPositions(siteFees, site, code,
+    JoinKind.Full, JoinRelationship.ManyToOne, maxRows: 3);
+```
+
+| site | amount | LeftRows | RightRows |
+| --- | ---: | ---: | ---: |
+| A | NaN | 0 | -1 |
+| B | NaN | 1 | 0 |
+| C | 5 | -1 | 1 |
+
+A has no fee record. B has a fee record at position 0. C has no visit, so its site comes from the fee file.
+A position of -1 marks the absent side. Exclude it before passing positions to a `RowSelection`.
+
+**Keep every fee record.** Use a right join to follow the fee file and omit visits that have no fee record.
+
+```csharp
+var byFee = twoVisits.JoinWithPositions(siteFees, site, code,
+    JoinKind.Right, JoinRelationship.ManyToOne, maxRows: 2);
+```
+
+The result lists B and C. `LeftRows` holds 1, -1 and `RightRows` holds 0, 1. B still has a fee record at
+position 0. If two visits match B, both appear in visit order before C. Allow three rows in that case.
+`ManyToOne` still requires the fee file to have at most one row per present site.
+
+A match keeps the left spelling. For a right-only row the join copies each right key part into the
+corresponding left key column, even when another part is missing. Only when the join copies right keys
+must the two columns in each pair also agree on categories, unused levels, order and labels as for `AppendRows`.
+
 **Match a visit within a site.** Return to the three visits in the score files. Site A reports a region for
 visit 101. Site B can also have a visit 101. Use both columns so that only the visit at A gets its region.
 
@@ -768,9 +806,10 @@ The two columns in a pair must agree on type and comparison rules. Different pai
 All three methods check every pair before reading values. They test uniqueness on the whole key. A missing part
 prevents a match and excludes the row from the uniqueness check. A join keeps the left keys and omits the right keys.
 
-**Prepare for a missing match.** A left join keeps the original column types. Plain text, whole numbers and Booleans
-work when every left row matches. If a gap is possible, use `WithColumn` with `AllowMissing()` on each right column
-that needs it. Check `region[i].IsNa` before reading the text in `region[i].Value`.
+**Prepare for a missing match.** Joins keep the original column types. Left and full joins leave gaps in
+right non-key columns for unmatched left rows. Right and full joins leave gaps in left non-key columns for
+unmatched right rows. Plain text, whole numbers and Booleans work when the column has no gap. Use `WithColumn`
+with `AllowMissing()` on each column that needs it. Check `region[i].IsNa` before reading the text in `region[i].Value`.
 
 `AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
 become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.
@@ -791,9 +830,8 @@ The function combines values in input order, including NA. For a group mean, use
 `PivotLonger` repeats identifiers for each selected column in turn, then moves to the next row. Selected columns
 must agree on type, categories and labels. The result includes missing observations.
 
-Gaps in a wide frame and unmatched right fields in a left join need a type that accepts NA or NaN, such as
-`NaValue<decimal>`, `NaInt<int>` or `double`. Keep a separate presence indicator if you need to distinguish
-an absent observation from a recorded NA.
+Gaps in a wide frame or a join need a type that accepts NA or NaN, such as `NaValue<decimal>`, `NaInt<int>` or
+`double`. Keep a separate presence indicator if you need to distinguish an absent observation from a recorded NA.
 
 ## Categories
 

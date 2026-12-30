@@ -23,6 +23,21 @@ internal sealed partial class MixedModelSolver
     // diagonal of the factor. This allows for a diagonal of 0.01, so only a nearly singular covariance can exceed it.
     private const double HiddenTolerance = 100;
 
+    // The imbalance of the projected columns bounds an error in the derivatives with respect to a relative change of a factor.
+    // Refinement leaves some for two groupings with very large effects. Limit it to a small part of the 0.1 at which TryRescale
+    // stops, because the search can otherwise end far from the peak.
+    private const double LargestImbalance = 0.01;
+
+    // With fewer degrees of freedom left for the residuals, their variance within the groups is too uncertain to judge a fit by.
+    private const int FewDegrees = 10;
+
+    // Group effects of this size, in units of the residuals, are practically free to take any value. With a much larger size, the
+    // system of the group effects can be too close to singular to factor.
+    private const double FreeEffects = 1e6;
+
+    // A difference in the log likelihood that is negligible for inference.
+    private const double LikelihoodTolerance = 0.01;
+
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
     private readonly MixedModelMethod _method;
@@ -48,6 +63,10 @@ internal sealed partial class MixedModelSolver
     private double _dispersion = 1;
     // The factored system of the last evaluation.
     private MixedSystem? _system;
+
+    // Where a climb ended, and the work that it took. The value is that of the objective, so a smaller one is better.
+    private sealed record Peak(bool Found, double Value, double Dispersion, double GradientNorm, double[] Point, double[] Units, int Iterations,
+        int Rescalings, int InteriorRestarts, int IntegratedSearches);
 
     // Pass coefficients of a Gaussian model to fit only what their means and the offsets leave of the response. Very large offsets
     // need this. A double does not have room for the digits of the response next to them, or for those of a coefficient.
@@ -87,8 +106,7 @@ internal sealed partial class MixedModelSolver
             _response = new double[_n];
             for (var i = 0; i < _n; i++)
             {
-                _response[i] = start is null ? response.Values[i] - _spec.OffsetAt(i)
-                    : LeastSquares.Difference(response.Values[i], spec.Design.RowSpan(i), start.AsReadOnlySpan(), -_spec.OffsetAt(i));
+                _response[i] = Remainder(response, i);
             }
 
             _length = PinnedPrimitives.Norm<double>(_response);
@@ -147,7 +165,7 @@ internal sealed partial class MixedModelSolver
             return value;
         }
 
-        var iterations = used;
+        var iterations = 0;
         var gradient = new double[size];
         LbfgsBResult Search(ObjectiveGradient objective)
         {
@@ -159,55 +177,120 @@ internal sealed partial class MixedModelSolver
             return result;
         }
 
-        LbfgsBResult search;
-        double value;
-        while (true)
+        // Climb from the point to a peak of the likelihood. A search that stops short of one continues in other units or from another
+        // point.
+        Peak Climb()
         {
-            search = Search(Objective);
-            value = Objective(point, gradient);
-            if (search.Status is SolverStatus.LineSearchFailed or SolverStatus.Stagnation && iterations < maxIterations)
+            iterations = used;
+            var (rescalings, restarts, integrated) = (0, 0, 0);
+            while (true)
             {
-                if (record is not null)
+                var search = Search(Objective);
+                var value = Objective(point, gradient);
+                if (search.Status is SolverStatus.LineSearchFailed or SolverStatus.Stagnation && iterations < maxIterations)
                 {
-                    record.IntegratedSearches++;
+                    integrated++;
+                    search = Search(Integrate(Objective, point.ToArray(), value, gradient.ToArray()));
+                    value = Objective(point, gradient);
                 }
 
-                search = Search(Integrate(Objective, point.ToArray(), value, gradient.ToArray()));
-                value = Objective(point, gradient);
-            }
-
-            if (!search.Converged)
-            {
-                break;
-            }
-
-            var rescaled = TryRescale(point, scales, gradient, tolerance);
-            if (!rescaled && !TryInterior(value, point, scales, gradient, tolerance, Objective))
-            {
-                break;
-            }
-
-            if (record is not null)
-            {
-                if (rescaled)
+                var dispersion = _dispersion;
+                var found = search.Converged;
+                if (found)
                 {
-                    record.Rescalings++;
-                }
-                else
-                {
-                    record.InteriorRestarts++;
-                }
-            }
+                    var rescaled = TryRescale(point, scales, gradient, tolerance);
+                    if (rescaled || TryInterior(value, point, scales, gradient, tolerance, Objective))
+                    {
+                        (rescalings, restarts) = rescaled ? (rescalings + 1, restarts) : (rescalings, restarts + 1);
+                        // Leaving a saddle is a step too. The next search may take none, so count it to limit the repeats.
+                        if (iterations < maxIterations && (rescaled || ++iterations < maxIterations))
+                        {
+                            continue;
+                        }
 
-            // Leaving a saddle is a step too. The next search may take none, so count it to limit the repeats.
-            if (iterations >= maxIterations || (!rescaled && ++iterations >= maxIterations))
-            {
-                return new NotConverged(iterations) { ProjectedGradientNorm = search.ProjectedGradientNorm };
+                        found = false;
+                    }
+                }
+
+                return new(found, value, dispersion, search.ProjectedGradientNorm, point.ToArray(), scales.ToArray(), iterations,
+                    rescalings, restarts, integrated);
             }
         }
 
-        var norm = search.ProjectedGradientNorm;
-        if (search.Converged && double.IsFinite(Objective(point, gradient)) && _system is { } system)
+        var units = scales.ToArray();
+        var best = Climb();
+        if (best.Found && !_counts && MayBeLower(best.Dispersion))
+        {
+            // The lowest rung is the same point in every ladder. Evaluate it once, and climb from it at most once.
+            double? lowest = null;
+            var climbed = false;
+            Peak? failed = null;
+            foreach (var ladder in _design.Ladders())
+            {
+                units.CopyTo(scales, 0);
+                var values = new double[ladder.Length];
+                values[0] = lowest ??= Objective(ladder[0], gradient);
+                for (var k = 1; k < ladder.Length; k++)
+                {
+                    values[k] = Objective(ladder[k], gradient);
+                }
+
+                for (var k = climbed ? 1 : 0; k < ladder.Length; k++)
+                {
+                    // A climb never ends at a lower likelihood than it starts from. So start from each rung with a higher one than
+                    // the rungs next to it.
+                    if ((k == 0 || values[k] < values[k - 1]) && (k == ladder.Length - 1 || values[k] <= values[k + 1]))
+                    {
+                        climbed |= k == 0;
+                        ladder[k].CopyTo(point, 0);
+                        units.CopyTo(scales, 0);
+                        var next = Climb();
+                        if (!next.Found)
+                        {
+                            failed = failed is null || next.Value < failed.Value ? next : failed;
+                        }
+                        else if (next.Value < best.Value - LikelihoodTolerance)
+                        {
+                            best = next;
+                        }
+                    }
+                }
+            }
+
+            // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
+            if (failed is not null && failed.Value < best.Value - LikelihoodTolerance)
+            {
+                best = failed;
+            }
+        }
+
+        // At a lower peak, the residuals hold variation that belongs to the groups. Their variance is then larger than within the
+        // groups.
+        bool MayBeLower(double dispersion)
+        {
+            var degrees = _n - _p - _d;
+            if (degrees < FewDegrees)
+            {
+                return true;
+            }
+
+            units.CopyTo(scales, 0);
+            var value = Objective(_design.Uncorrelated(FreeEffects), gradient);
+            var squares = _dispersion * (_method == MixedModelMethod.RestrictedMaximumLikelihood ? _n - _p : _n);
+            return !double.IsFinite(value) || dispersion > squares / degrees;
+        }
+
+        best.Point.CopyTo(point, 0);
+        best.Units.CopyTo(scales, 0);
+        if (record is not null)
+        {
+            record.Rescalings += best.Rescalings;
+            record.InteriorRestarts += best.InteriorRestarts;
+            record.IntegratedSearches += best.IntegratedSearches;
+        }
+
+        (iterations, var value, var norm) = (best.Iterations, best.Value, best.GradientNorm);
+        if (best.Found && double.IsFinite(Objective(point, gradient)) && _system is { } system)
         {
             try
             {
@@ -220,6 +303,16 @@ internal sealed partial class MixedModelSolver
                 if ((_start is not null && !ResolvesResponse(beta, _dispersion)) || !ResolvesCoefficients(covariance, gradient))
                 {
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
+                }
+
+                if (!_counts)
+                {
+                    if (_population.GetImbalance(_design) > LargestImbalance)
+                    {
+                        return new NotConverged(iterations) { ProjectedGradientNorm = norm };
+                    }
+
+                    UpdateModes(system, beta);
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion, system);
@@ -291,11 +384,16 @@ internal sealed partial class MixedModelSolver
         var early = false;
         for (var j = 0; j < units.Length; j++)
         {
-            // Only the diagonal has a bound, so its units can become smaller than those of the rest of its row.
-            var k = _design.Diagonal(j);
-            var diagonal = point[k] * (scales[j] / scales[k]);
-            var steep = diagonal * Math.Abs(gradient[j]) > 0.1;
-            var unit = 20 * tolerance * diagonal;
+            // A relative change of a column of L changes each entry by a multiple of the entries before it in its row, or of
+            // itself. Effects that are nearly collinear have a small diagonal entry, so take the largest entry from this one on.
+            var size = 0.0;
+            for (var k = j; k <= _design.Diagonal(j); k++)
+            {
+                size = Math.Max(size, Math.Abs(point[k]) * (scales[j] / scales[k]));
+            }
+
+            var steep = size * Math.Abs(gradient[j]) > 0.1;
+            var unit = 20 * tolerance * size;
             units[j] = steep ? unit : Math.Max(1, unit);
             early |= steep;
         }
@@ -751,6 +849,26 @@ internal sealed partial class MixedModelSolver
         }
 
         return new(known, rest);
+    }
+
+    // What the offset and the known means leave of a response.
+    private double Remainder(GaussianResponse response, int i) => _start is null ? response.Values[i] - _spec.OffsetAt(i)
+        : LeastSquares.Difference(response.Values[i], _spec.Design.RowSpan(i), _start.AsReadOnlySpan(), -_spec.OffsetAt(i));
+
+    // The modes at the coefficients that the fit reports. Those of the search belong to coefficients with other rounding errors,
+    // and large group effects multiply the difference until it exceeds the residuals.
+    private void UpdateModes(MixedSystem system, ReadOnlySpan<double> coefficients)
+    {
+        var response = (GaussianResponse)_spec.Response;
+        var rest = new double[_n];
+        for (var i = 0; i < _n; i++)
+        {
+            rest[i] = Remainder(response, i) - PinnedPrimitives.Dot(_spec.Design.RowSpan(i), coefficients);
+        }
+
+        var projected = new double[_d + _n];
+        _design.Project(system, rest, default, projected);
+        projected.AsSpan(0, _d).CopyTo(_u);
     }
 
     private double[] Coefficients()

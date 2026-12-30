@@ -6,9 +6,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes;
 
-/// <summary>Kills a program and everything below it in the tree of processes, on Linux.</summary>
+/// <summary>Asks a program and everything below it in the tree of processes to end, or kills them, on Linux.</summary>
 /// <remarks>
-/// .NET can do this too. But for each process that it kills, it looks through all processes on the system and all of their
+/// Both first stop every process in the tree, because one that runs can start another at any time. .NET can kill a tree too,
+/// but not ask it to end. And for each process that it kills, it looks through all processes on the system and all of their
 /// threads. With a hundred to kill, that can take tens of seconds on a busy machine. This looks through the processes
 /// about twice in all.
 /// </remarks>
@@ -17,32 +18,165 @@ internal static class LinuxProcessTree
     // SIGSTOP, which has the same number on every processor that .NET runs on.
     private const int StopSignal = 19;
 
+    // SIGCONT, for which the same is true.
+    private const int ContinueSignal = 18;
+
     // How long to wait in all for processes that are blocked. One can wait for a child that has stopped, and so forever.
     private static readonly TimeSpan s_patience = TimeSpan.FromMilliseconds(200);
 
     // How long to wait in all for processes that only need a processor. That always comes, so this is far more than it takes.
     private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(10);
 
+    // The same before asking. If this is too short, the kill follows at once and takes the time it needs.
+    private static readonly TimeSpan s_askLimit = TimeSpan.FromSeconds(1);
+
+    /// <summary>Asks a program that this program started, and what is below it, to end.</summary>
+    /// <param name="program">The program. It can have ended.</param>
+    /// <param name="session">The program's session, which is asked too, or null if it has none of its own.</param>
+    /// <param name="isAsked">Whether they have been asked already. This then only looks for what is below the program.</param>
+    /// <param name="wasRunning">Whether the program was running. If not, its exit code is not an answer to the request.</param>
+    /// <returns>
+    /// What was below the program. It can go on after the program has ended, and nothing else shows where it came from. Dispose
+    /// the handles. The result is <see langword="null"/> if not all of it could be found. Then nothing was asked, because the
+    /// program could end and leave the rest out of reach.
+    /// </returns>
+    public static List<(int Id, SafeFileHandle Handle)>? Ask(Process program, UnixSession? session, bool isAsked, out bool wasRunning)
+    {
+        List<(int Id, SafeFileHandle Handle)> stopped = [];
+        var isInReach = false;
+        wasRunning = false;
+        try
+        {
+            // Without a handle, a number can go to another process before the kill.
+            isInReach = StopAll(program, [], stopped, LinuxProcess.GetStopProgress, s_askLimit) && stopped.TrueForAll(process => !process.Handle.IsInvalid);
+            // Nothing can end by itself now, so this is certain.
+            wasRunning = isInReach && !program.HasExited && UnixSession.IsRunning(program.Id, isLinux: true);
+            if (isInReach && !isAsked)
+            {
+                // A process can be both in the session and in the tree. It still gets the signal once, because the system does not
+                // add one that is waiting already. A second one could end a program that is cleaning up.
+                _ = session?.Ask(program.HasExited, isLinux: true);
+                stopped.ForEach(process => _ = LinuxProcess.Signal(process.Handle, UnixSignal.Terminate));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // As in StopAll. Nothing has been asked yet.
+            isInReach = false;
+        }
+        finally
+        {
+            // Whatever happens, nothing must stay stopped. A child goes first. Its parent can end as soon as it goes on, and that
+            // can leave the child's process group without a parent in the session. If the child were still stopped, the system
+            // would then send it SIGHUP too, which ends most programs before they can clean up.
+            for (var i = stopped.Count - 1; i >= 0; i--)
+            {
+                _ = Signal(stopped[i].Id, stopped[i].Handle, ContinueSignal);
+            }
+        }
+
+        // .NET looks after the program itself.
+        foreach (var (_, handle) in stopped.Where(process => !isInReach || process.Id == program.Id))
+        {
+            handle.Dispose();
+        }
+
+        return isInReach ? stopped.FindAll(process => process.Id != program.Id) : null;
+    }
+
+    /// <summary>Whether a process that <see cref="Ask"/> found is still running, or this program could not look.</summary>
+    public static bool IsRunning((int Id, SafeFileHandle Handle) process)
+    {
+        try
+        {
+            // While the handle has a process, the number is still that of the same one.
+            return LinuxProcess.Find(process.Id) is { IsRunning: true } && LinuxProcess.Signal(process.Handle, UnixSignal.None);
+        }
+        catch (IOException)
+        {
+            // This program has too many files open.
+            return true;
+        }
+    }
+
     /// <summary>Kills a program that this program started, and what is below it.</summary>
+    /// <param name="program">The program. It can have ended.</param>
+    /// <param name="others">What <see cref="Ask"/> found below the program. This kills those too, and what is below them.</param>
     /// <returns>Whether all of it was found, and the system allowed this program to kill what is below the program.</returns>
     /// <exception cref="System.ComponentModel.Win32Exception">The system refused to kill the program itself.</exception>
-    public static bool Kill(Process program) => Kill(program, LinuxProcess.GetStopProgress, s_limit);
+    public static bool Kill(Process program, IReadOnlyList<(int Id, SafeFileHandle Handle)> others) =>
+        Kill(program, others, LinuxProcess.GetStopProgress, s_limit);
 
-    /// <inheritdoc cref="Kill(Process)"/>
-    /// <param name="program">The program.</param>
+    /// <inheritdoc cref="Kill(Process, IReadOnlyList{ValueTuple{int, SafeFileHandle}})"/>
+    /// <param name="program">As there.</param>
+    /// <param name="others">As there.</param>
     /// <param name="getProgress">Says how far the process with a number has come since it got the signal to stop.</param>
     /// <param name="limit">How long to wait in all for processes that only need a processor.</param>
-    internal static bool Kill(Process program, Func<int, StopProgress> getProgress, TimeSpan limit)
+    internal static bool Kill(
+        Process program, IReadOnlyList<(int Id, SafeFileHandle Handle)> others, Func<int, StopProgress> getProgress, TimeSpan limit)
+    {
+        List<(int Id, SafeFileHandle Handle)> stopped = [];
+        var isInReach = true;
+        try
+        {
+            isInReach = StopAll(program, others, stopped, getProgress, limit);
+        }
+        finally
+        {
+            // Whatever happens, nothing must stay stopped.
+            // A process can exit before the stop takes effect. Keep its handle until the last signal.
+            // On older kernels we have only numbers, so signal each child before its parent can collect it.
+            for (var i = stopped.Count - 1; i >= 0; i--)
+            {
+                var (id, handle) = stopped[i];
+                using (handle)
+                {
+                    isInReach &= id == program.Id || Signal(id, handle, UnixSignal.Kill) || !UnixSignal.IsRefused;
+                }
+            }
+
+            // The program can have ended just before it was stopped. .NET collects it then, and knows that it did.
+            program.Kill();
+        }
+
+        return isInReach;
+    }
+
+    /// <summary>Stops a program, some other processes and what is below each of them, so that none can start anything.</summary>
+    /// <param name="program">The program.</param>
+    /// <param name="others">The other processes.</param>
+    /// <param name="stopped">Gets each process that was stopped, in that order, so each comes after its parent.</param>
+    /// <param name="getProgress">As in <see cref="Kill(Process, IReadOnlyList{ValueTuple{int, SafeFileHandle}}, Func{int, StopProgress}, TimeSpan)"/>.</param>
+    /// <param name="limit">As there.</param>
+    /// <returns>Whether all of them were found and stopped.</returns>
+    private static bool StopAll(
+        Process program,
+        IReadOnlyList<(int Id, SafeFileHandle Handle)> others,
+        List<(int Id, SafeFileHandle Handle)> stopped,
+        Func<int, StopProgress> getProgress,
+        TimeSpan limit)
     {
         var isInReach = true;
         HashSet<int> seen = [program.Id];
-        // In the order in which they were stopped, so each comes after its parent.
-        List<(int Id, SafeFileHandle Handle)> stopped = [];
         // Those that were not at rest yet when this last looked at them.
         List<int> moving = [];
         var patience = s_patience;
         // Until .NET has seen the program end, the system gives its number to no other.
         Stop(program.Id, () => !program.HasExited);
+        foreach (var (id, handle) in others)
+        {
+            if (LinuxProcess.Signal(handle, StopSignal))
+            {
+                _ = seen.Add(id);
+                stopped.Add((id, handle));
+                moving.Add(id);
+            }
+            else if (UnixSignal.IsRefused)
+            {
+                isInReach = false;
+            }
+        }
+
         try
         {
             // What is at rest starts nothing more. So when a look finds nothing new, that was all.
@@ -57,11 +191,6 @@ internal static class LinuxProcessTree
         {
             // The program may have too many files open, or /proc may be missing or inaccessible.
             isInReach = false;
-        }
-        finally
-        {
-            // Whatever happens, nothing must stay stopped.
-            KillStopped();
         }
 
         return isInReach;
@@ -121,28 +250,6 @@ internal static class LinuxProcessTree
             }
         }
 
-        void KillStopped()
-        {
-            // A process can exit before the stop takes effect. Keep its handle until the last signal.
-            // On older kernels we have only numbers, so signal each child before its parent can collect it.
-            for (var i = stopped.Count - 1; i > 0; i--)
-            {
-                var (id, handle) = stopped[i];
-                using (handle)
-                {
-                    isInReach &= Signal(id, handle, UnixSignal.Kill) || !UnixSignal.IsRefused;
-                }
-            }
-
-            if (stopped.Count > 0)
-            {
-                stopped[0].Handle.Dispose();
-            }
-
-            // The program can have ended just before it was stopped. .NET collects it then, and knows that it did.
-            program.Kill();
-        }
-
         void Stop(int id, Func<bool> isStillIt)
         {
             // The handle stays with one process, so check that it is the right one once there is a handle.
@@ -178,8 +285,8 @@ internal static class LinuxProcessTree
                 handle?.Dispose();
             }
         }
-
-        static bool Signal(int id, SafeFileHandle handle, int signal) =>
-            handle.IsInvalid ? UnixSignal.Send(id, signal) : LinuxProcess.Signal(handle, signal);
     }
+
+    private static bool Signal(int id, SafeFileHandle handle, int signal) =>
+        handle.IsInvalid ? UnixSignal.Send(id, signal) : LinuxProcess.Signal(handle, signal);
 }

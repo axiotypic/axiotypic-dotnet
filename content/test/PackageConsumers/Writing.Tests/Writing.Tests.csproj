@@ -2,6 +2,9 @@
   <PropertyGroup Condition="'$(CheckBlockNumber)' == 'true'">
     <DefineConstants>$(DefineConstants);CHECK_BLOCK_NUMBER</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(CheckTextNumber)' == 'true'">
+    <DefineConstants>$(DefineConstants);CHECK_TEXT_NUMBER</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Axiotypic.Content" />
   </ItemGroup>

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Axiotypic.Processes;
 using Microsoft.Win32.SafeHandles;
@@ -76,6 +77,33 @@ for (var i = 0; i < args.Length; i++)
         case "wait":
             await Task.Delay(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
             break;
+        // Waits to be asked to end. It then takes this many milliseconds to clean up, and ends with 0. The second sends Ctrl+C
+        // to every program in the terminal once it is ready, as the user does.
+        case "clean-up":
+        case "press-and-clean-up":
+            using (var asked = new SemaphoreSlim(0))
+            {
+                void Ask(PosixSignalContext context)
+                {
+                    context.Cancel = true;
+                    WriteLine(output, $"asked by {context.Signal}");
+                    asked.Release();
+                }
+
+                using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Ask);
+                using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Ask);
+                WriteLine(output, "ready");
+                if (step is "press-and-clean-up")
+                {
+                    Interrupt.Press();
+                }
+
+                await asked.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+                await Task.Delay(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                WriteLine(output, "clean");
+            }
+
+            return 0;
         case "sleep":
             await Task.Delay(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
             break;
@@ -262,6 +290,54 @@ for (var i = 0; i < args.Length; i++)
                 {
                     WriteLine(output, $"exit code {exception.Result.ExitCode}, {(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}");
                 }
+            }
+
+            break;
+        // Runs this program again in the terminal with the steps that are left, and cancels the run when it gets a signal, as
+        // a tool does. The value is the time that the program has to clean up. The second leaves Ctrl+C to the program, and
+        // has a time limit.
+        case "stop-in-terminal":
+        case "time-out-in-terminal":
+            using (var cancellation = new CancellationTokenSource())
+            {
+                Interrupt.TurnOn();
+                void Cancel(PosixSignalContext context)
+                {
+                    context.Cancel = true;
+                    if (step is "stop-in-terminal")
+                    {
+                        cancellation.Cancel();
+                    }
+                }
+
+                using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Cancel);
+                using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Cancel);
+                var child = new ProcessCommand(Environment.ProcessPath!, rest)
+                {
+                    GracePeriod = TimeSpan.FromMilliseconds(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture)),
+                    Timeout = step is "stop-in-terminal" ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(3),
+                };
+                try
+                {
+                    await new ProcessRunner().RunInTerminalAsync(child, cancellation.Token).ConfigureAwait(false);
+                }
+                catch (ProcessCanceledException exception)
+                {
+                    WriteLine(output, $"canceled, exit code {exception.Result.ExitCode}, {(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}");
+                }
+                catch (ProcessTimeoutException exception)
+                {
+                    WriteLine(output, $"timed out, exit code {exception.Result.ExitCode}");
+                }
+            }
+
+            return 0;
+        // Runs a script, and leaves Ctrl+C to that. Only for Linux and macOS.
+        case "shell":
+            using (PosixSignalRegistration.Create(PosixSignal.SIGINT, context => context.Cancel = true))
+            using (var shell = Process.Start("/bin/sh", ["-c", value]))
+            {
+                await shell.WaitForExitAsync().ConfigureAwait(false);
             }
 
             break;

@@ -654,7 +654,7 @@ public sealed partial class MixedModelTests
     public void FitTooFarFromTheMaximumAsksForASmallerTolerance()
     {
         // The information is indefinite at the loose fit, although the model is identified.
-        var spec = NestedParts(408, 1e-4);
+        var spec = NestedParts(132, 1e-4);
         var error = Assert.Throws<InvalidOperationException>(() => Fit(spec, tolerance: 0.1).GetFitOrThrow().GetCoefficientTest(0));
         Assert.Contains("smaller tolerance", error.Message, StringComparison.Ordinal);
         Assert.Equal(7, Fit(spec).GetFitOrThrow().GetCoefficientTest(0).DegreesOfFreedom, 1e-4);

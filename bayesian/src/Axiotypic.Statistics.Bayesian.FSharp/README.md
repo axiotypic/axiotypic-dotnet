@@ -658,7 +658,8 @@ let slopes = prior["school.slope.effect"].Draws(0)
 
 The declared order starts with school A, even though the first row is for B. The values in `slopes` are
 A's deviations from the common slope on the log odds scale. Add them to the corresponding draws of the
-common slope to get A's slopes. Three schools give little information about a correlation.
+common slope to get A's slopes. Three schools give little information about a correlation. With many rows per school,
+use `groupEffectsWith` to [sample the coefficients of each school][group-means].
 
 Use a prior for a positive scale. Give an array that you bind to a name the type `RealDistribution array`,
 as above. An array written inside a call to `Correlated` needs no type.
@@ -939,6 +940,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
+[group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
 [reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
