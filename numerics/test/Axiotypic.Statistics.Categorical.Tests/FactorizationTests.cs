@@ -163,6 +163,27 @@ public sealed class FactorizationTests
     }
 
     [Fact]
+    public void AFaceRefitKeepsTheScoreAssociationOnTheRemainingRows()
+    {
+        var a = TableAxis.Create<int>("A", [0, 1, 2]);
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [0, 0, 5, 15, 10, 10]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
+        var association = ScoreTerms.LinearByLinear(a, [0, 1, 2], b, [0, 1]);
+        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+
+        var fit = Assert.IsType<TableFitResult.Extended>(LogLinear.FitScored(spec, [association], options, Token)).Fit;
+
+        Assert.Same(association, Assert.Single(fit.NominalBasis.Scores));
+        Assert.Same(association, Assert.Single(fit.FaceBasis.Scores));
+        Assert.Equal([0, 1], fit.Support.ForcedZeros.ToArray());
+        // On the remaining two-by-two table the score association saturates the model.
+        Assert.Equal(0, fit.FaceDegreesOfFreedom);
+        for (var cell = 0; cell < table.Counts.Length; cell++)
+            Assert.Equal((double)table.Counts[cell], fit.FittedCounts[cell], 1e-9);
+    }
+
+    [Fact]
     public void C32OnlyAnExplicitPolicyFitsTheSixPositiveCells()
     {
         var a = Axis("A");
