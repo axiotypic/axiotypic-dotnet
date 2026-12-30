@@ -90,4 +90,22 @@ public static class Classifiers
     /// between 0 and 1, or the iteration limit is not positive.</exception>
     public static LogisticClassifier Logistic(double penalty, LabelRule? labelRule = null, double tolerance = 1e-8,
         int maxIterations = 10_000) => new(penalty, labelRule, tolerance, maxIterations);
+
+    /// <summary>Fits logistic regression for several classes, with a penalty on the squared slopes.</summary>
+    /// <remarks>
+    /// For each training row, take the negative natural logarithm of the probability assigned to its class. The fit
+    /// minimizes the sum of these losses plus half the penalty times the sum of squared slopes of every class. The
+    /// intercepts have no penalty. To put features on a common scale, use <see cref="Transforms.Standardize"/> to fit the
+    /// scales, and give this plan the transformed features.
+    /// </remarks>
+    /// <param name="classes">The classes in the order of the probability columns. Each needs a training row.</param>
+    /// <param name="penalty">Positive finite multiplier for half the sum of squared slopes. It keeps the slopes finite
+    /// even if the features separate the classes perfectly.</param>
+    /// <param name="tolerance">Largest error to accept, between 0 and 1. The fit stops once
+    /// <see cref="MultinomialLogisticClassificationModel.ErrorBound"/> is no larger.</param>
+    /// <param name="maxIterations">Largest number of iterations. A fit that needs more throws an exception.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The penalty is nonpositive or nonfinite, the tolerance is not
+    /// between 0 and 1, or the iteration limit is not positive.</exception>
+    public static MultinomialLogisticClassifier MultinomialLogistic(ClassLabels classes, double penalty,
+        double tolerance = 1e-8, int maxIterations = 10_000) => new(classes, penalty, tolerance, maxIterations);
 }
