@@ -98,16 +98,11 @@ public static class GrowthRate
         var scaledRate = total / durations.GetSum();
         var spread = total == 0 ? new Scaled(double.NaN, 0) : GetSpread(gains, times, exponent, scaledRate);
 
-        return new GrowthRateResult
-        {
-            Rate = Math.ScaleB(scaledRate, -exponent),
-            // This is √(dispersion × rate / time). The dispersion and its root can be too large for a double when the standard
-            // error is not, so restore the power of two last.
-            StandardError = new Scaled(
-                scaledRate * spread.Value / Math.Sqrt(total), spread.Exponent - exponent).Restore(),
-            Dispersion = new Scaled(spread.Value * spread.Value, 2 * spread.Exponent).Restore(),
-            DegreesOfFreedom = gains.Length - 1,
-        };
+        // This is √(dispersion × rate / time). The dispersion and its root can be too large for a double when the standard error
+        // is not, and the standard error when a limit is not, so the power of two stays apart.
+        var standardError = new Scaled(scaledRate * spread.Value / Math.Sqrt(total), spread.Exponent - exponent);
+        var dispersion = new Scaled(spread.Value * spread.Value, 2 * spread.Exponent).Restore();
+        return new GrowthRateResult(Math.ScaleB(scaledRate, -exponent), standardError, dispersion, gains.Length - 1);
     }
 
     /// <summary>Gets the square root of the dispersion, which is at least one.</summary>

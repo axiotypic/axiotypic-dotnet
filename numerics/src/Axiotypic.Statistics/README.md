@@ -1555,8 +1555,20 @@ have a multiple of 1. A few gains can look steadier than that by chance, so `Dis
 A reported dispersion of 1 means that the observed spread was at or below that of Poisson counts. It does not show that
 the gains are independent or that the rate is constant. Those are assumptions of the method.
 
-**The interval is approximate, and too narrow when growth is both slow and uneven.** In the same simulation with one new
-word a month and 12 uneven gains, it held the true rate 88% of the time. Nearly every interval that missed was too low.
+**The interval is approximate, and it can miss the true rate too often when the gains add up to only a few.** This can
+happen even when growth is steady. The next table shows how often a 95% interval holds the true rate for steady gains
+over equal periods. The shares are calculated and not simulated. They leave out people without any gain, who have no
+interval.
+
+| Gains | Average sum of the gains | Intervals that hold the true rate |
+| --- | --- | --- |
+| 7 | 3.5 | 89% |
+| 24 | 3.1 | 85% |
+| 24 | 10 | 94% |
+
+Uneven gains need a larger sum. In the simulation above with one new word a month and 12 uneven gains, which add up to 15
+on average, the interval held the true rate 88% of the time. In all these cases, most of the intervals that missed were
+too low.
 
 | Case | Result |
 | --- | --- |

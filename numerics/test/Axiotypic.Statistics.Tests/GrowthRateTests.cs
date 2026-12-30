@@ -173,6 +173,83 @@ public sealed class GrowthRateTests
     }
 
     [Fact]
+    public void ALimitThatFitsSurvivesAStandardErrorThatDoesNot()
+    {
+        // The rate is 513 in 4.104e-305. The root of the dispersion is 16 √513, so the standard error is 16 times the rate.
+        var growth = GrowthRate.Estimate([513, 0, 0], [8e-308, 2.048e-305, 2.048e-305]);
+        Assert.Equal(1.0, growth.Rate / 1.25e307, 1e-14);
+        Assert.Equal(double.PositiveInfinity, growth.StandardError);
+
+        // With two degrees of freedom, the quantile for a level of 0.5 is √(2 / 3). It brings the limit back into range.
+        var (lower, upper) = growth.GetConfidenceInterval(0.5);
+        Assert.Equal(0.0, lower);
+        Assert.Equal(1.0, upper / (1.25e307 * (1.0 + 16.0 * Math.Sqrt(2.0 / 3.0))), 1e-14);
+
+        // At a level of 0.95 the limit does not fit.
+        Assert.Equal((0.0, double.PositiveInfinity), growth.GetConfidenceInterval());
+    }
+
+    [Fact]
+    public void AReplacedStandardErrorSetsTheInterval()
+    {
+        var growth = GrowthRate.Estimate([2, 10], [1.0, 1.0]);
+        Assert.Equal(growth, growth with { StandardError = growth.StandardError });
+
+        // The quantile of 0.75 is tan(π / 4), which is 1.
+        var (lower, upper) = (growth with { StandardError = 2.0 }).GetConfidenceInterval(0.5);
+        Assert.Equal(4.0, lower, 1e-14);
+        Assert.Equal(8.0, upper, 1e-14);
+        Assert.Equal((0.0, double.PositiveInfinity),
+            (growth with { StandardError = double.PositiveInfinity }).GetConfidenceInterval());
+        Assert.Equal((double.NaN, double.NaN), (growth with { StandardError = double.NaN }).GetConfidenceInterval());
+    }
+
+    [Theory]
+    [InlineData(7, 3.5, 0.890835, 0.108982)]
+    [InlineData(24, 3.1, 0.852592, 0.146241)]
+    [InlineData(24, 10.0, 0.943796, 0.053317)]
+    public void AnIntervalFromFewSteadyGainsMissesAsOftenAsTheGuideSays(
+        int periods, double expectedTotal, double held, double tooLow)
+    {
+        // Add up the probability of every set of Poisson gains in equal periods, for a true rate of one. The shares are of the
+        // people with a gain, and come from a separate calculation in Python that does not use this library.
+        var times = Enumerable.Repeat(expectedTotal / periods, periods).ToArray();
+        var gains = new int[periods];
+        var (all, inside, below) = (0.0, 0.0, 0.0);
+        for (var total = 1; total <= 33; total++)
+        {
+            // The probability that no period has a gain. Each gain k multiplies it by mean^k / k!.
+            Add(0, total, total, 0, Math.Exp(-expectedTotal));
+        }
+
+        Assert.Equal(-double.ExpM1(-expectedTotal), all, 1e-8);
+        Assert.Equal(held, inside / all, 1e-6);
+        Assert.Equal(tooLow, below / all, 1e-6);
+
+        // Fills the periods from the largest gain to the smallest, and counts the other orders of the same gains.
+        void Add(int index, int rest, int most, int same, double probability)
+        {
+            if (rest == 0)
+            {
+                var (lower, upper) = GrowthRate.Estimate(gains, times).GetConfidenceInterval();
+                all += probability;
+                inside += lower <= 1.0 && 1.0 <= upper ? probability : 0.0;
+                below += upper < 1.0 ? probability : 0.0;
+                return;
+            }
+
+            for (var gain = Math.Min(rest, most); index < periods && gain > 0; gain--)
+            {
+                var alike = gain == most && index > 0 ? same + 1 : 1;
+                gains[index] = gain;
+                Add(index + 1, rest - gain, gain, alike, probability * (periods - index) / alike
+                    * Math.Exp(gain * Math.Log(expectedTotal / periods) - GammaFunctions.LogGamma(gain + 1.0)));
+                gains[index] = 0;
+            }
+        }
+    }
+
+    [Fact]
     public void AnInvalidArgumentIsNamed()
     {
         Assert.Throws<NumericsArgumentException>("gains", () => GrowthRate.Estimate([], []));
