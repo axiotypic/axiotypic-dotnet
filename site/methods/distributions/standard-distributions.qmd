@@ -51,13 +51,14 @@ The handbook's gallery does not have the other four:
   zero. The density is twice the original for $x \ge 0$, and zero below. @scipy2026 gives the half-normal density in
   the notes on `halfnorm`.
 - **Hypergeometric.** Draw $n$ of $N$ items, $K$ of which are successes, without putting any back. @scipy2026 gives the
-  probability of $k$ successes in the notes on `hypergeom`, with other letters:
+  probability of $k$ successes in the notes on `hypergeom`, with other letters. It is zero below $\max(0, n - N + K)$
+  and above $\min(n, K)$, and otherwise
 
 $$ P(X = k) = \binom{K}{k} \binom{N - K}{n - k} \bigg/ \binom{N}{n} . $$ {#eq-distributions-hypergeometric}
 
 - **Triangular.** The density rises in a straight line from the low value to the mode, and falls in a straight line to
-  the high value. @scipy2026 describes this shape in the notes on `triang`. The area under the density is 1, which
-  sets its height.
+  the high value. The mode can also be at either end, and one side is then missing. @scipy2026 describes this shape in
+  the notes on `triang`. The area under the density is 1, which sets its height.
 
 ## Algorithm
 
@@ -87,26 +88,31 @@ from zero is
 
 $$ P(|T| > t) = I_y(\nu / 2, 1 / 2) , \qquad y = \frac{\nu}{\nu + t^2} . $$ {#eq-distributions-t}
 
+The formula for a binomial count holds for $k < n$, and $F(n) = 1$. If the number of trials is small and $p$ has few
+binary digits, the code adds up whole numbers instead, which is exact. This covers up to 120 trials with $p = 1/2$.
+
 The exponential and triangular distributions have short formulas of their own. The hypergeometric distribution has no
 such function here, so the code adds up probabilities of counts.
 
 For $P$ and $Q$ the code uses one of three formulas of @olver2026: the series in equation 8.11.4, the continued fraction
 in equation 8.9.2, or, for a large shape close to the mean, the expansion in equations 8.12.3, 8.12.4 and 8.12.7. For
 $I_x$ it uses the continued fraction in equation 8.17.22. For a narrow distribution that would need many steps, so the
-code integrates the density with a [Gauss--Legendre rule](../integration/gauss-legendre.qmd) instead.
+code integrates the density with a [Gauss--Legendre rule](../integration/gauss-legendre.qmd) instead. At the extreme ends
+of a distribution, the first term of a formula can be enough, and the code uses it alone.
 
 ### Densities and probabilities of counts
 
 The factorials in these formulas are very large, and nearly cancel. Subtracting their logarithms then loses digits.
-@loader2002 [section 2] avoids this for the binomial distribution. The Poisson form, equation 7 there, shows the idea:
+@loader2002 [section 2] avoids this for the binomial distribution. The Poisson form for $k \ge 1$, equation 7 there,
+shows the idea:
 
 $$ P(X = k) = \frac{1}{\sqrt{2 \pi k}} \exp\bigl(-\delta(k) - \lambda D_0(k / \lambda)\bigr) , $$ {#eq-distributions-poisson}
 
 $$ D_0(r) = r \ln r + 1 - r . $$ {#eq-distributions-deviance}
 
-Here $\delta(k)$ is the small error of Stirling's approximation of $\ln k!$, in equation 4 there. No term in the exponent
-is positive for $k \ge 1$, so none cancels. The code uses the same idea for the binomial, gamma, beta, t, F and
-hypergeometric distributions.
+Here $\delta(k)$ is the small error of Stirling's approximation of $\ln k!$, in equation 4 there. No term in the
+exponent is positive, so none cancels. For $k = 0$ the probability is $e^{-\lambda}$. The code uses the same idea for
+the binomial, gamma, beta, t, F and hypergeometric distributions.
 
 ## Departures
 
@@ -114,6 +120,7 @@ hypergeometric distributions.
 | --- | --- |
 | The t distribution accepts degrees of freedom that are not whole numbers. @nist2022 describes whole numbers. | The formulas hold for any positive number. |
 | The variance of a t distribution is infinite above 1 and up to 2 degrees of freedom. @nist2022 calls the standard deviation undefined at 1 and 2. | The mean exists above 1, but the average squared distance from it has no limit. |
+| The variance of an F distribution is infinite above 2 and up to 4 degrees of freedom in the denominator. @nist2022 gives a standard deviation only above 4. | The mean exists above 2, but the average squared distance from it has no limit. |
 | Below an argument of 12, a fitted polynomial gives $\delta$. @loader2002 gives a series in $1 / n$. | The series is not accurate for small arguments. |
 | The code uses a series for $D_0$ over a wider range than @loader2002 does. | Not recorded in the source code. |
 
