@@ -15,4 +15,8 @@ internal sealed record SimulationRows(int[]? Trials, Offset? Offset, bool UsesNe
 public sealed partial class VariableDraws
 {
     internal SimulationRows? Simulation { get; init; }
+
+    // A probability and an expected count can have exactly the same dimensions and labels.
+    // Store row totals here for expected and simulated category counts. Other outputs leave this null.
+    internal int[]? CategoryTrials { get; init; }
 }

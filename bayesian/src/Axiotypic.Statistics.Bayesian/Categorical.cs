@@ -93,14 +93,34 @@ public sealed class Categorical
     // multinomial coefficient. Compute its logarithm only once, before the first draw.
     internal Expr LogTerms(MultinomialResponse counts)
     {
+        var column = new int[counts.Count];
+        if (Inputs.Length == 1)
+        {
+            // The second column counts successes. Use the same rounding as a binomial fit, even when
+            // observed and expected counts agree to many digits.
+            for (var i = 0; i < column.Length; i++)
+            {
+                column[i] = counts.Counts[(2 * i) + 1];
+            }
+
+            return new Binomial(Functions.Logistic(Inputs[0])).LogTerms(Response.Binomial(column, counts.Trials));
+        }
+
+        // Use the same sequence of binomial coefficients for every choice of reference. Sort a copy
+        // only for the constant, so the likelihood still pairs each predictor with its original column.
+        var sorted = counts.Counts.ToArray();
+        for (var i = 0; i < counts.Count; i++)
+        {
+            sorted.AsSpan(i * counts.CategoryCount, counts.CategoryCount).Sort();
+        }
+
         var constants = new double[counts.Count];
         var remaining = counts.Trials.ToArray();
-        var column = new int[counts.Count];
         for (var k = 0; k < counts.CategoryCount - 1; k++)
         {
             for (var i = 0; i < counts.Count; i++)
             {
-                column[i] = counts.Counts[(i * counts.CategoryCount) + k];
+                column[i] = sorted[(i * counts.CategoryCount) + k];
             }
 
             var choices = Response.Binomial(column, remaining);
@@ -190,12 +210,12 @@ internal readonly ref struct CategoricalRow
             }
         }
 
-        _rest = double.IsNormal(rest.Value) ? rest.Value : SmallRest();
+        _rest = double.IsNormal(rest.Value) ? rest.Value : SmallRest(1);
     }
 
     // Several weights may each round to zero while their sum is representable. Sum relative to the largest
     // remaining predictor, then restore the scale in two factors so the scale itself does not underflow.
-    private double SmallRest()
+    private double SmallRest(int count)
     {
         var next = double.NegativeInfinity;
         for (var k = 0; k <= _inputs.Length; k++)
@@ -216,7 +236,7 @@ internal readonly ref struct CategoricalRow
         }
 
         var root = Math.Exp((next - _maximum) / 2);
-        return (sum.Value * root) * root;
+        return (count * sum.Value * root) * root;
     }
 
     private int Index(int k) => _offsets[k - 1] + (_inputs[k - 1].Length == 1 ? 0 : _row);
@@ -286,24 +306,7 @@ internal readonly ref struct CategoricalRow
         return (count * root) * root;
     }
 
-    private double ScaledRest(int count)
-    {
-        if (double.IsNormal(_rest))
-        {
-            return count * _rest;
-        }
-
-        var sum = new CompensatedSum();
-        for (var k = 0; k <= _inputs.Length; k++)
-        {
-            if (k != _largest)
-            {
-                sum.Add(ScaledWeight(k, count));
-            }
-        }
-
-        return sum.Value;
-    }
+    private double ScaledRest(int count) => double.IsNormal(_rest) ? count * _rest : SmallRest(count);
 
     internal void GenerateCounts(int trials, Span<double> output, IRandomSource? rng)
     {

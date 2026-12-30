@@ -10,7 +10,7 @@ values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` an
 | Several related measurements in each row | [Fit several measurements together](#fit-several-measurements-together) |
 | Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
 | Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more. [Define your own](Custom-models.md#define-a-distribution-of-counts) if, for example, some zeros have a separate cause |
-| Counts in several categories | [Group identical predictors](#group-answers-with-the-same-predictors) or [let proportions vary between rows](#divide-a-total-among-categories) |
+| Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) or [group answers with the same predictors](#group-answers-with-the-same-predictors) |
 | Answers with no order, such as home, school and clinic | [Fit answers with no order](#fit-answers-with-no-order) |
 | Answers in order, such as never, sometimes and often | [Fit ordered answers](#fit-ordered-answers) |
 | Measurements subject to limits | [Fit censored and truncated values](#fit-censored-and-truncated-values) |

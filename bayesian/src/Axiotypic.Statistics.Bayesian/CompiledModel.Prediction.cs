@@ -185,6 +185,8 @@ public sealed partial class CompiledModel
                 dimensions[i].Length, dimensions[i], null, !seed.HasValue)
             {
                 Simulation = rows,
+                // Only counts by category have both trial totals and several values per row.
+                CategoryTrials = dimensions[i].RowLength > 1 ? outcome.Trials : null,
             };
         }
 

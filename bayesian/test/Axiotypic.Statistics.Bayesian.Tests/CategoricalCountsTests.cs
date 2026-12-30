@@ -37,6 +37,52 @@ public sealed class CategoricalCountsTests
     }
 
     [Fact]
+    public void UnlabeledCountsCannotHideConflictingColumnNames()
+    {
+        var table = Response.Multinomial([[2, 0], [0, 2]]);
+        var unlabeled = new Model();
+        unlabeled.Observe("place", new DirichletMultinomial(1, 1), table);
+        CategoricalTests.CheckLabelOrder(unlabeled, Counts(["a", "b"]), Counts(["b", "a"]), ["first", "second"]);
+
+        Model Counts(string[] labels)
+        {
+            var model = new Model();
+            model.Observe("place", new Categorical(0), labels, table);
+            return model;
+        }
+    }
+
+    [Fact]
+    public void ChangingTheReferenceKeepsTheLogProbabilityOfALargeRow()
+    {
+        var original = Value(["a", "b", "c"], [20000, 19999, 20001]);
+        Assert.Equal(original, Value(["b", "c", "a"], [19999, 20001, 20000]), 1e-12);
+        Assert.Equal(original, Value(["c", "a", "b"], [20001, 20000, 19999]), 1e-12);
+
+        static double Value(string[] labels, int[] counts)
+        {
+            var model = new Model();
+            var law = new Categorical(model.FreeParameter("a"), model.FreeParameter("b"));
+            model.Observe("place", law, labels, Response.Multinomial([counts]));
+            return Density.Evaluate(model, 0, 0)[0];
+        }
+    }
+
+    [Fact]
+    public void TwoColumnsMatchBinomialNearTheFittedProbability()
+    {
+        var binary = new Model();
+        binary.Observe("yes", new Binomial(Logistic(binary.FreeParameter("x"))), Response.Binomial([731059], 1000000));
+        var grouped = new Model();
+        grouped.Observe("yes", new Categorical(grouped.FreeParameter("x")), ["no", "yes"],
+            Response.Multinomial([[268941, 731059]]));
+        var expected = Density.Evaluate(binary, 1);
+        var actual = Density.Evaluate(grouped, 1);
+        Assert.Equal(expected[0], actual[0], 1e-12 * Math.Abs(expected[0]));
+        Assert.Equal(expected[1], actual[1], 1e-12 * Math.Abs(expected[1]));
+    }
+
+    [Fact]
     public void TwoColumnsMatchBinomialCountsIncludingZeroTrials()
     {
         var table = Response.Multinomial([[3, 4], [0, 0], [1, 9], [6, 0], [0, 7], [100, 20]]);
@@ -68,6 +114,25 @@ public sealed class CategoricalCountsTests
         var values = Density.Evaluate(model, 750);
         Assert.Equal(-expected, values[0], 2 * double.Epsilon);
         Assert.Equal(expected, values[1], 2 * double.Epsilon);
+    }
+
+    [Fact]
+    public void TinyWeightsAreSummedBeforeScalingByTheNumberOfTrials()
+    {
+        var model = new Model();
+        var p = model.FreeParameter("p");
+        var inputs = new DistributionInput[16];
+        Array.Fill<DistributionInput>(inputs, 0);
+        inputs[0] = Math.Log(4) - Log(p);
+        var labels = Enumerable.Range(0, 17).Select(i => $"answer{i}").ToArray();
+        var counts = new int[labels.Length];
+        counts[1] = 3;
+        model.Observe("y", new Categorical(inputs), labels, Response.Multinomial([counts]));
+
+        // Three observations contribute -3 log(1 + 4p). Each of the 16 other weights is p / 4.
+        var result = Density.Evaluate(model, double.Epsilon);
+        Assert.Equal(-12 * double.Epsilon, result[0]);
+        Assert.Equal(-12, result[1]);
     }
 
     [Fact]

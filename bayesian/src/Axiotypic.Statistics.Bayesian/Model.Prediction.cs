@@ -23,7 +23,8 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
     internal string[]? AnswerLabels => Answers?.Thresholds.LabelArray ?? Labels;
 
     // An observation with several values has one cell for each.
-    private int Columns => Categories?.Inputs.Length ?? Multinomial?.Categories ?? Multivariate?.Columns ?? CountLabels?.Length ?? 1;
+    private int Columns => Categories?.Inputs.Length ?? Multinomial?.Categories ?? Multivariate?.Columns
+        ?? CountLabels?.Length ?? 1;
 
     private string[]? CountLabels => Trials is null ? null : Labels;
 

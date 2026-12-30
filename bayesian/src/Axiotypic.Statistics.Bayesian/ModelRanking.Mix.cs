@@ -16,11 +16,13 @@ public sealed partial class ModelRanking
     /// The number of draws from each model is its weight times the total, rounded up or down at random. The mix has the
     /// variables that every model predicts and leaves out the others. Predict the same rows in the same order with every
     /// model. Element names must agree wherever supplied. Check the order of unnamed elements yourself.
+    /// Mix category counts only with counts that use the same number of trials in each row.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The names are not those of the ranking, or a model has weighted draws. Or the models have no variable in common,
     /// or a variable has another length, another number of values in each row or other element names in one of them, or
-    /// is an expected response in one and a simulated or observed quantity in another.
+    /// is an expected response in one and a simulated or observed quantity in another. Category counts must agree
+    /// on the number of trials per row and cannot be mixed with probabilities.
     /// </exception>
     public MixedPredictions MixPredictions(IEnumerable<KeyValuePair<string, Predictions>> predictions, ulong seed,
         CancellationToken cancellationToken = default)
