@@ -132,8 +132,13 @@ This gives the same number, because $L V L^\top = P R^\top R P^\top$.
 ### Likelihood ratio statistic
 
 The code subtracts the two deviances. The larger model cannot fit worse, so a difference below zero can come only from
-rounding, or from a fit that did not reach its best estimate. The code replaces a difference down to
-$-10^{-12} \max(1, D_0)$ by zero, and throws below that.
+rounding, or from a fit that did not reach its best estimate. Let $R_0$ and $R_1$ be the sums of
+$\lvert y_i - \mu_i \rvert$ over the rows of the smaller and the larger model, where $\mu_i$ is the fitted mean. The code
+replaces a difference by zero if it is at least
+
+$$ -\left[ 10^{-12} \max(1, D_0) + 10^{-13} (R_0 + R_1) \right] , $$ {#eq-tests-allowance}
+
+and throws below that. The second part allows for rounding in $x_i^\top \beta$, which matters most for large counts.
 
 ### Score statistic
 

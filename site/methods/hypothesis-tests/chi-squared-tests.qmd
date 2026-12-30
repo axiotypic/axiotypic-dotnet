@@ -67,7 +67,9 @@ the correction from @yates1934.
 
 $$ X^2 = \frac{k \sum_i O_i^2 - n^2}{n} . $$ {#eq-chi-equal}
 
-For whole counts, the code calculates the top of this fraction in exact integers. It rounds only in the division.
+For counts of type `int`, `long` or `ulong`, the code calculates the top of this fraction in exact integers. It rounds
+only in the division. For counts of type `double`, whole or not, it adds up the squared distances from the mean in
+floating point and corrects for the rounding of the mean.
 
 **Tables.** The distance of a count from its expected value is $(O_{ij} n - R_i C_j) / n$. The two products can be large
 and nearly equal, so the code keeps what the rounding of the products leaves out. If the totals are too large for a

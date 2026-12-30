@@ -21,6 +21,7 @@ it. The methods on this page keep the estimates and drop one or both of these as
 - **Unequal variance.** The rows are independent, but each can have a variance of its own.
 - **Groups.** Rows of the same group can depend on each other in any way and have any variances. Rows of different
   groups are independent. Many texts call a group a *cluster*.
+- **Nearby periods.** The rows are periods in order, such as months, and each can depend on those near it.
 
 Write $u_i$ for the error of row $i$ and $\Omega$ for the covariance matrix of all the errors. The least-squares
 estimate $\hat\beta$ then has the covariance matrix [@zeileis2004, equation 4]
@@ -90,6 +91,26 @@ A logistic or Poisson fit has $c = G / (G - 1)$. @cameron2015 [section II.C] rep
 
 If each row is a group of its own, a Gaussian fit gives the same standard errors as `HC1`.
 
+### Nearby periods
+
+Let $s_t = x_t r_t$ for period $t = 1, \dots, n$. If the errors of neighboring periods tend to have the same sign, the
+$s_t$ drift slowly up and down. The method measures this drift with $v$ slow waves, and gives each the same weight:
+
+$$ \hat M = \frac{n}{v} \sum_{j=1}^{v} a_j a_j^\top , $$ {#eq-robust-cosine}
+
+$$ a_j = \sqrt{\frac{2}{n}} \sum_{t=1}^{n} \cos\!\left( \frac{\pi j (t - \frac12)}{n} \right) s_t . $$ {#eq-robust-wave}
+
+The number of waves is $0.4 \, n^{2/3}$, rounded down. For 120 months, $v$ is 9. The name of this method in the results
+is `Equal-weighted cosine`.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names @lazarus2018 as the source of the number of waves and of the $t$ distribution with $v$ degrees of
+freedom. We could not open that paper, so nobody has yet compared the code or @eq-robust-cosine with it for this page.
+:::
+
 ### Tests and intervals
 
 The statistic for one coefficient, or for one sum of multiples of coefficients, is the estimate less its hypothetical
@@ -99,6 +120,7 @@ value, divided by its standard error. The reference distribution depends on the 
 | --- | --- | --- |
 | Unequal variance | $t$ with $n - p$ degrees of freedom | Normal |
 | Groups | $t$ with $\min(G - 1, n - p)$ degrees of freedom | $t$ with $\min(G - 1, n - p)$ degrees of freedom |
+| Nearby periods | $t$ with $v$ degrees of freedom | $t$ with $v$ degrees of freedom |
 
 : Reference distributions {tbl-colwidths="[30,35,35]"}
 
@@ -115,12 +137,17 @@ freedom. Otherwise it compares $T / q$ with an $F$ distribution, whose second nu
 the $t$ distribution [@cameron2015, section VII.A]. With $G$ groups, at most $G - 1$ restrictions can be tested
 together, as in the same section.
 
+For nearby periods, the code multiplies $T / q$ by $(v - q + 1) / v$. It compares the product with an $F$ distribution
+with $q$ and $v - q + 1$ degrees of freedom, so $q$ can be at most $v$. `Scaling` holds the factor. The reason in the
+source code is that $T$ has Hotelling's $T^2$ distribution if the sums $a_j$ are independent and normal. It names no work
+for this.
+
 ### Calculation
 
 The code does not form $\hat M$. It takes from the fit a matrix $L$ for which $L L^\top$ is the usual covariance matrix,
-and stores the products in @eq-robust-rows or @eq-robust-groups in the coordinates of $L$. It keeps them as the rows of
-a matrix, and reduces this to a triangle with [QR](../linear-algebra/qr.qmd). Each variance is then a sum of squares, so
-rounding cannot make it negative. The source code names no source for this.
+and stores the products in @eq-robust-rows, @eq-robust-groups or @eq-robust-cosine in the coordinates of $L$. It keeps
+them as the rows of a matrix, and reduces this to a triangle with [QR](../linear-algebra/qr.qmd). Each variance is then
+a sum of squares, so rounding cannot make it negative. The source code names no source for this.
 
 ## Departures
 
@@ -129,6 +156,7 @@ rounding cannot make it negative. The source code names no source for this.
 | Groups give $t$ and $F$ tests for logistic and Poisson fits too. @cameron2015 [section VII.A] report that Stata uses normal and chi-squared tests there. | Not recorded in the source code. @cameron2015 think the $t$ and $F$ tests reasonable for these models, because tests with few groups reject a true hypothesis too often. |
 | The degrees of freedom for groups are $n - p$ if that is less than $G - 1$. | Not recorded in the source code. It matters only if $n - G < p - 1$, such as when nearly every row is a group of its own. |
 | For groups, @zeileis2020 [equation 15] print $n / (n - p)$ as the second part of $c$. The code uses $(n - 1) / (n - p)$. | This is the factor of @cameron2015. The R package sandwich, which @zeileis2020 describe, also gives results with this factor. |
+| Nearby periods need at least 4 rows and $v \le n - p$. We could not check whether @lazarus2018 set a limit. | With fewer rows there is no wave. The second limit has no recorded reason. |
 | `HC2` and `HC3` throw if a leverage is above $1 - 1.5 \times 10^{-8}$. | They would divide by zero, or by a number that has lost half of its digits to rounding. The R package sandwich warns from the same value. |
 | The code throws if an error could be only rounding, or if rounding could change a test. | The products that an error depends on can add up to zero. An example is a category that only one group has. The calculated error is then a tiny number, and the effect would look certain. |
 | There is no version of `HC2` or `HC3` for groups. @cameron2015 [section VI.B] and @zeileis2020 [equations 16 and 17] describe them. | Not recorded in the source code. |
@@ -145,6 +173,11 @@ rounding cannot make it negative. The source code names no source for this.
   errors had a correlation of 0.5 in each group, 95% intervals held the true value in 88% of the sets of data.
 - **Groups of different sizes make this worse** [@cameron2015, section VI.A]. The degrees of freedom do not show it.
   With one group of 400 rows and 39 of one row, the same simulation gave 64%.
+- **Nearby periods need a long series.** From 4 to 11 rows there is one wave, and a 95% interval is 12.7 standard errors
+  on each side. Even with 120 months and a correlation of 0.8 between neighbors, 95% intervals held the true value in
+  90% of our simulated sets of data. The usual intervals held it in 65%.
+- **The periods must be in order, with none missing.** `PeriodSequence` checks this. In a random order, the same
+  intervals held the true value in 68%.
 - **`HC2` is right on average only in a special case.** This is a Gaussian fit whose rows have equal variances
   [@cameron2015, section VI.A]. No correction is right on average for every pattern of variances.
 - **`HC1` has less support for logistic and Poisson fits.** @zeileis2006 [section 4.2] says that the factor of
@@ -158,18 +191,22 @@ helps to choose a method, and has the full table of the simulation.
 
 ## Validation
 
-The tests compare the results with sandwich 3.1-3 in R 4.6.2.
+The tests compare the results for unequal variance and groups with sandwich 3.1-3 in R 4.6.2.
 
 | Problems | Reference | Largest difference allowed |
 | --- | --- | --- |
 | Four fits of 20 rows: a Gaussian one, a Gaussian one with an offset and no intercept, a logistic one and a Poisson one. Each has the four corrections, and six groups | `vcovHC` and `vcovCL` | $5 \times 10^{-11}$ in each covariance |
 | The standard errors, p-values, 95% intervals and joint tests of the same fits | The same covariances, with R's distributions | $10^{-9}$, relative |
+| Five fits with errors for nearby periods, of 14 to 120 rows: three Gaussian, one logistic and one Poisson | A separate program that uses the cosine transform of SciPy | $10^{-11}$ in each covariance, and $10^{-9}$, relative, in the tests |
+| The number of waves for 4 to 1,331 rows | A calculation with 50 digits | None |
 | The mean of three numbers | A calculation by hand | 14 decimal places |
 
 : Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
 
 A second test simulates 10,000 sets of data for each of six designs. It counts how often a 95% interval holds the true
 value, and compares the counts with bounds that were set before the first run.
+[Another](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CosineErrorSimulationTests.cs)
+does the same for nearby periods, with 10,000 sets of 120 months.
 
 See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/RobustErrorTests.cs),
 the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/robust_errors.R)
