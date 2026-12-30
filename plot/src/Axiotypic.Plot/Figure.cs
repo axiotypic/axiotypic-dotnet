@@ -15,7 +15,7 @@ namespace Axiotypic.Plot;
 
 /// <summary>One or more panels with an optional page title, ready to prepare and draw.</summary>
 /// <remarks>
-/// A figure never changes, and threads can share one. Each method returns a new figure that shares the data it keeps. Two
+/// A figure never changes, and threads can share one. A new figure shares the data it keeps from the original. Two
 /// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description and theme.
 /// Comparing them can read every value.
 /// </remarks>
@@ -200,7 +200,7 @@ public sealed class Figure : IContentSource
     /// Numeric axes compare values exactly, even when the layers have different number types.
     /// </para>
     /// </remarks>
-    /// <exception cref="PlotException">The figure has a problem. The exception lists every one that was found.</exception>
+    /// <exception cref="PlotException">The figure has a problem. See <see cref="PlotException.Diagnostics"/> for the full list.</exception>
     public PreparedFigure Prepare()
     {
         return Preparation.Prepare(this, out var faults) ?? throw new PlotException(faults);
@@ -325,7 +325,7 @@ public sealed class Figure : IContentSource
     /// <param name="options">The culture and the limits of the tables. <see cref="ContentOptions.MaxRows"/> applies to each.</param>
     /// <returns>The image.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
-    /// <exception cref="PlotException">The figure has a problem. The exception lists every one that was found.</exception>
+    /// <exception cref="PlotException">The figure has a problem. See <see cref="PlotException.Diagnostics"/> for the full list.</exception>
     public RichContent ToContent(ContentOptions options) =>
         ToContent(options, figure => DefaultLayout(figure, CancellationToken.None));
 

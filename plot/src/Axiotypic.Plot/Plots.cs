@@ -53,7 +53,7 @@ public static partial class Plots
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return Points(Column.FromSeries(x), Column.FromSeries(y));
+        return Points(Column.CopySeries(x, x.Name, nameof(x)), Column.CopySeries(y, y.Name, nameof(y)));
     }
 
     /// <summary>Draws a point for each pair of coordinates.</summary>
@@ -131,6 +131,6 @@ public static partial class Plots
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return Line(Column.FromSeries(x), Column.FromSeries(y));
+        return Line(Column.CopySeries(x, x.Name, nameof(x)), Column.CopySeries(y, y.Name, nameof(y)));
     }
 }

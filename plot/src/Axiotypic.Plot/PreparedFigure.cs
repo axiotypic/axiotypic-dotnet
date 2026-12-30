@@ -45,10 +45,11 @@ public sealed class PreparedFigure
     /// <remarks>
     /// <para>Includes the layer key for an untitled layer. Counts and histograms describe the groups they draw.</para>
     /// <para>
-    /// A limit from a <see cref="double"/> has the shortest text that reads back as the same double, such as 1.2. A limit
-    /// calculated from doubles is rounded to the nearest one first, unless that is zero, infinite or equal to the other
-    /// limit. Smaller binary floating-point types count as doubles. A limit that comes only from integers or decimals is
-    /// exact, and can be a fraction such as 4/15.
+    /// A limit from a <see cref="double"/> has the shortest text that reads back as the same double, such as 1.2. Smaller
+    /// binary floating-point types count as doubles. A limit calculated from doubles rounds to the nearest double unless
+    /// that would hide a nonzero value or give infinity. If the shorter numbers would be equal or in reverse order, the
+    /// summary gives both limits exactly. A linear limit from integers or decimals alone is exact and can be a fraction
+    /// such as 4/15.
     /// </para>
     /// </remarks>
     public string Summary
@@ -134,9 +135,10 @@ public sealed class PreparedFigure
                     $"{name} (area to baseline {Coordinate(area.Baseline)}), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
             }
 
-            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY && layer.Channels[0].IsNumeric)
+            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
-                var position = Coordinate(layer.Channels[0]);
+                var value = layer.Channels[0];
+                var position = value.IsNumeric ? Coordinate(value) : UtcInstant.Describe(value.ReadExact(0));
                 return layer.Kind == MarkKind.RuleY
                     ? $"{name} (horizontal rule at y = {position})."
                     : $"{name} (vertical rule at x = {position}).";
@@ -196,7 +198,7 @@ public sealed class PreparedFigure
                 return $"{name} ({kind}), {Count(count, "interval")}.";
             }
 
-            return string.Create(CultureInfo.InvariantCulture, $"{name} ({layer.Kind}), {count} rows.");
+            return $"{name} ({layer.Kind}), {Count(count, "row")}.";
         });
         var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
         return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
