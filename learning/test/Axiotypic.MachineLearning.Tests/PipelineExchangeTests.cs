@@ -24,7 +24,10 @@ public sealed class PipelineExchangeTests
     private static readonly double[] s_y = [-3, -1, 3, 5, -3, -1, 3, 5];
     private static readonly string[] s_documents =
         ["Red apple", "GREEN apple", "red cafe\u0301", "no fruit", "CAF\u00c9 \u039f\u0394\u039f\u03a3", "", "apple apple", "I\u0307"];
-    private static readonly string[] s_newDocuments = ["red red apple", "Caf\u00e9 \u03bf\u03b4\u03bf\u03c2!", "", "\u0130 bird"];
+
+    // Mixed case, accents, an empty document and words that no training document has.
+    private static readonly string[] s_newDocuments =
+        ["red red apple", "Caf\u00e9 \u03bf\u03b4\u03bf\u03c2!", "", "\u0130 bird", "rEd APPLE", "bird song"];
     private static readonly LabelRule s_rule = new(positiveLabel: 3, negativeLabel: -2, threshold: 0.4, tieIsPositive: false);
     private static readonly double[] s_uneven = [0.1, 7, 0.4, -3, 1.9, 8, 2.2, 6, -1.3, 2, 0.7, 11, 5.1, -4, 0.3, 9];
 
@@ -32,7 +35,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(24, Directory.GetFiles(folder).Length);
+        Assert.Equal(28, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -62,6 +65,11 @@ public sealed class PipelineExchangeTests
             model => model.LabelRule, model => SparseOutputs(model));
         CheckClassifier("classifierAlone", LogisticClassificationModel.Load,
             model => model.LabelRule, model => [.. Outputs(model), .. SparseOutputs(model)]);
+
+        CheckClassifier("textClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
+            model => model.LabelRule, TextOutputs);
+        CheckClassifier("scaledTextClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
+            model => model.LabelRule, TextOutputs);
 
         using (var file = File.OpenRead(Path.Combine(folder, "threshold.pipeline")))
         {
@@ -138,6 +146,12 @@ public sealed class PipelineExchangeTests
         var alone = logistic.Fit(Sparse(Matrix(s_uneven, 2)), labels);
         SaveClassifier("classifierAlone", alone.Save, [.. Outputs(alone), .. SparseOutputs(alone)]);
 
+        var words = TextPipeline.Start(Transforms.CountWords());
+        var textClassifier = words.Then(logistic).Fit(s_documents, labels);
+        SaveClassifier("textClassifier", textClassifier.Save, TextOutputs(textClassifier));
+        var scaledTextClassifier = words.Then(Transforms.ScaleSparse()).Then(logistic).Fit(s_documents, labels);
+        SaveClassifier("scaledTextClassifier", scaledTextClassifier.Save, TextOutputs(scaledTextClassifier));
+
         var plan = start.Then(Classifiers.PositiveShare(new LabelRule(3, -2, 0.5, false)));
         var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(3, -2), 1, 4));
         var selected = Validation.SelectThreshold(plan, Matrix(s_uneven, 2), labels, Splits.KFold(2, shuffle: false),
@@ -185,6 +199,12 @@ public sealed class PipelineExchangeTests
         var rows = Sparse(NewRows());
         return [.. model.PredictLogOdds(rows), .. model.PredictProbabilities(rows), .. model.PredictLabels(rows)];
     }
+
+    private static double[] TextOutputs(FittedTextClassificationPipeline<LogisticClassificationModel> model) =>
+    [
+        .. model.PredictLogOdds(s_newDocuments), .. model.PredictProbabilities(s_newDocuments),
+        .. model.PredictLabels(s_newDocuments),
+    ];
 
     private static Tensor<double> NewRows()
     {

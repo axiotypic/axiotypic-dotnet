@@ -463,7 +463,8 @@ individual parameters, pass the same callback to `LbfgsB.Minimize`. Equal bounds
 
 `LevenbergMarquardt.Minimize` fits a nonlinear model by minimizing half the sum of squared
 residuals. Supply the residuals and their row-major Jacobian, or supply just the residuals
-and let the solver estimate derivatives by finite differences.
+and let the solver estimate derivatives by finite differences. Use `LevenbergMarquardt.MinimizeBounded`
+to keep every evaluation within parameter limits. The result identifies which bounds the fit reached.
 
 `ScalarMinimization.Brent` minimizes a unimodal function on a closed interval.
 `RootFinding.Brent` and `RootFinding.Bisection` find a zero of a continuous function.
