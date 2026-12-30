@@ -16,9 +16,9 @@ public static partial class Functions
     /// </para>
     /// <para>
     /// The functions must give the same results for the same inputs, and must not share changing state, because chains run
-    /// at the same time. Use the workspace instead. If a value or a derivative in the gradient is not finite, the sampler
-    /// rejects the position. An exception stops the calculation. If a chain is running, it arrives inside an
-    /// <see cref="AggregateException"/>.
+    /// at the same time. Use the workspace instead. If a value is not finite, or a derivative for an input that depends on a
+    /// parameter, the sampler rejects the position. An exception stops the calculation. If a chain is running, it arrives
+    /// inside an <see cref="AggregateException"/>.
     /// </para>
     /// </remarks>
     /// <param name="name">A name for messages and for <see cref="Model.CheckDerivatives"/>. Several calls can share it.</param>

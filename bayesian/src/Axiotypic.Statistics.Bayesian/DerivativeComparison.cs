@@ -21,8 +21,21 @@ public sealed class DerivativeComparison
     /// <summary>Gets the position of the input in the list that the function received. The first is at 0.</summary>
     public int Input { get; }
 
-    /// <summary>Gets whether every derivative was compared at one position or more, and none differed too much.</summary>
+    /// <summary>
+    /// Gets whether every derivative was compared at one position or more, none differed too much and
+    /// <see cref="TermsAddUp"/> is true.
+    /// </summary>
     public bool Passed { get; internal set; }
+
+    internal bool Differs { get; set; }
+
+    /// <summary>Gets whether the terms of several results add up.</summary>
+    /// <remarks>
+    /// The density can depend on several values of the result. The derivative of an input is then a sum with one term for
+    /// each of them. This is false if the function gives another total for all of them together than for one at a time, for
+    /// example because it sets the derivative twice instead of adding to it.
+    /// </remarks>
+    public bool TermsAddUp { get; internal set; } = true;
 
     /// <summary>Gets the number of positions at which every derivative was compared, or the fewest for any of them.</summary>
     /// <remarks>
@@ -58,7 +71,8 @@ public sealed class DerivativeComparison
             return $"{subject}: no comparison was possible.";
         }
 
-        var state = Passed ? "agrees" : Positions == 0 ? "not every derivative was compared" : "differs";
+        var state = Passed ? "agrees" : Differs ? "differs" : !TermsAddUp ? "the terms of several results do not add up" :
+            "not every derivative was compared";
         return string.Create(CultureInfo.InvariantCulture, $"{subject}: {state}. Largest difference {Difference:G3} at " +
             $"input[{InputElement}] = {InputValue:G6}, for result[{ResultElement}]: {Supplied:G6} supplied, " +
             $"{Estimated:G6} estimated.");

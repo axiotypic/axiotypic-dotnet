@@ -12,8 +12,9 @@ public sealed partial class CompiledModel
     // several operations says in its kernel how it adds.
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
+    // The active inputs are those of a function from the caller that depend on a parameter.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
+        bool[]? ActiveInputs, RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -282,6 +283,11 @@ public sealed partial class CompiledModel
                     throw new InvalidOperationException("Unknown graph operation.");
             }
         }
+
+        // Returns whether a function from the caller gave finite derivatives. Read this after the reverse step. An expression
+        // such as a maximum can drop a derivative, and the gradient then does not show it.
+        internal bool SuppliedFiniteDerivatives(ReadOnlySpan<double> derivatives) => ActiveInputs is not { } active ||
+            Node.Function!.HasFiniteDerivatives(derivatives[(Start - Node.Function.WorkspaceLength)..Start], active);
 
         // Only a function from the caller writes to the values, and only to its own scratch.
         internal void Reverse(Span<double> values, Span<double> derivatives, Span<double> gradient)

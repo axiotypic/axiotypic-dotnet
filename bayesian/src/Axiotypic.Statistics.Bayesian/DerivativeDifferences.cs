@@ -17,8 +17,12 @@ internal sealed class DerivativeDifferences
     // that stops at a tolerance differs by less.
     private const double Tolerance = 1e-4;
 
-    // The part of a result that can change for reasons other than the input, such as rounding.
-    private const double Rounding = 1e-9;
+    // The part of the changes in a result that is too small to matter. A solver can leave an error of this size that the
+    // finite differences do not show.
+    private const double Negligible = 1e-9;
+
+    // The part of a result that rounding can change.
+    private const double Rounding = 1.0 / (1L << 52);
 
     // How many times its error estimate a finite difference can be wrong.
     private const double Safety = 10;
@@ -49,6 +53,7 @@ internal sealed class DerivativeDifferences
     private readonly double[] _target;
     private readonly double[] _supplied;
     private readonly double[] _slopes;
+    private readonly double[] _rounding;
 
     /// <param name="node">The function in the graph of the model.</param>
     /// <param name="active">The nodes that depend on a parameter. The model uses no other derivative.</param>
@@ -75,12 +80,23 @@ internal sealed class DerivativeDifferences
         _target = new double[_count];
         _supplied = new double[_compared.Length];
         _slopes = new double[checked(Steps * _length)];
+        _rounding = new double[_slopes.Length];
     }
 
     /// <summary>Compares the derivatives at the given positions, each with the joined values of the inputs.</summary>
     internal IEnumerable<DerivativeComparison> Run(double[][] positions, CancellationToken token)
     {
         var spreads = Spreads(positions);
+        var results = new double[positions.Length][];
+        for (var p = 0; p < positions.Length; p++)
+        {
+            token.ThrowIfCancellationRequested();
+            results[p] = new double[_length];
+            _function.Forward(positions[p], _work, results[p]);
+        }
+
+        // A constant that the function adds to a result does not change this spread.
+        var resultSpreads = Spreads(results);
         for (var p = 0; p < positions.Length; p++)
         {
             token.ThrowIfCancellationRequested();
@@ -92,6 +108,7 @@ internal sealed class DerivativeDifferences
             }
 
             ReadSupplied(p);
+            AddUp(p);
             for (var i = 0; i < _comparisons.Length; i++)
             {
                 if (_comparisons[i] is not { } comparison)
@@ -105,7 +122,7 @@ internal sealed class DerivativeDifferences
                     var size = Size(_values[j], spreads[j]);
                     if (FindSlopes(j, size))
                     {
-                        Compare(comparison, i, j, size);
+                        Compare(comparison, i, j, size, resultSpreads);
                     }
                 }
             }
@@ -116,7 +133,8 @@ internal sealed class DerivativeDifferences
             if (_comparisons[i] is { } comparison)
             {
                 comparison.Positions = Fewest(_function.Starts[i], _function.Starts[i + 1]);
-                comparison.Passed = comparison.Positions > 0 && !_failed[i];
+                comparison.Differs = _failed[i];
+                comparison.Passed = comparison.Positions > 0 && !_failed[i] && comparison.TermsAddUp;
                 yield return comparison;
             }
         }
@@ -140,16 +158,64 @@ internal sealed class DerivativeDifferences
         _work.CopyTo(_space, 0);
         for (var k = 0; k < _length; k++)
         {
-            var weight = ((position + k) & 1) == 0 ? 2 : -0.5;
+            var weight = Weight(position, k);
             _upstream.AsSpan().Clear();
             _upstream[k] = weight;
-            _scratch.AsSpan().Clear();
-            _target.AsSpan().Clear();
-            _space.CopyTo(_work, 0);
-            _function.Reverse(_values, _work, _result, _upstream, _scratch, _target);
+            CallDerivatives();
             for (var j = 0; j < _count; j++)
             {
                 _supplied[(k * _count) + j] = _target[j] / weight;
+            }
+        }
+    }
+
+    private static double Weight(int position, int k) => ((position + k) & 1) == 0 ? 2 : -0.5;
+
+    private void CallDerivatives()
+    {
+        _scratch.AsSpan().Clear();
+        _target.AsSpan().Clear();
+        _space.CopyTo(_work, 0);
+        _function.Reverse(_values, _work, _result, _upstream, _scratch, _target);
+    }
+
+    // A density usually depends on several results. A function can be right for each of them alone and still lose a term when
+    // it adds them, so call it once with a derivative for every result.
+    private void AddUp(int position)
+    {
+        if (_length == 1)
+        {
+            return;
+        }
+
+        for (var k = 0; k < _length; k++)
+        {
+            _upstream[k] = Weight(position, k);
+        }
+
+        CallDerivatives();
+        for (var i = 0; i < _comparisons.Length; i++)
+        {
+            if (_comparisons[i] is not { } comparison)
+            {
+                continue;
+            }
+
+            for (var j = _function.Starts[i]; j < _function.Starts[i + 1]; j++)
+            {
+                var (sum, size) = (0.0, 0.0);
+                for (var k = 0; k < _length; k++)
+                {
+                    var term = _upstream[k] * _supplied[(k * _count) + j];
+                    sum += term;
+                    size += Math.Abs(term);
+                }
+
+                // The comparison of each result alone finds a derivative that is not finite.
+                if (double.IsFinite(sum) && !(Math.Abs(_target[j] - sum) <= Tolerance * size))
+                {
+                    comparison.TermsAddUp = false;
+                }
             }
         }
     }
@@ -162,12 +228,12 @@ internal sealed class DerivativeDifferences
         return size > 0 && spread > 0 ? Math.Min(size, spread) : Math.Max(size, spread) is > 0 and var known ? known : 1;
     }
 
-    private double[] Spreads(double[][] positions)
+    private static double[] Spreads(double[][] positions)
     {
-        var spreads = new double[_count];
-        for (var j = 0; j < _count; j++)
+        var spreads = new double[positions[0].Length];
+        for (var j = 0; j < spreads.Length; j++)
         {
-            // The function has no value where an input is not finite, so those positions are never compared.
+            // The check never compares a position where an input or a result is not finite.
             var values = positions.Select(position => position[j]).Where(double.IsFinite).DefaultIfEmpty().ToArray();
             var mean = values.Average();
             spreads[j] = Math.Sqrt(values.Average(value => (value - mean) * (value - mean)));
@@ -215,30 +281,42 @@ internal sealed class DerivativeDifferences
             }
 
             _slopes[(level * _length) + k] = slope;
+            _rounding[(level * _length) + k] = Rounding * (Math.Abs(_above[k]) + Math.Abs(_below[k])) / (high - low);
         }
 
         return true;
     }
 
-    private void Compare(DerivativeComparison comparison, int input, int j, double size)
+    private void Compare(DerivativeComparison comparison, int input, int j, double size, double[] resultSpreads)
     {
         for (var k = 0; k < _length; k++)
         {
             var (estimate, error) = Extrapolate(k);
             var supplied = _supplied[(k * _count) + j];
             var difference = Math.Abs(supplied - estimate);
-            var accepted = (Tolerance * Math.Max(Math.Abs(supplied), Math.Abs(estimate))) +
-                (Rounding * Math.Abs(_result[k]) / size);
+            var uncertainty = Safety * error;
+
+            // The derivative of a result that changes by its own size or spread while the input changes by its size.
+            var typical = Math.Min(Math.Abs(_result[k]), resultSpreads[k]) / size;
+            var accepted = (Tolerance * Math.Max(Math.Abs(supplied), Math.Abs(estimate))) + (Negligible * typical);
 
             // A derivative that is not finite makes the difference NaN or infinite. Both count as a failure.
-            var failed = !(difference <= accepted + (Safety * error)) || !double.IsFinite(supplied);
-            if (failed || difference <= accepted)
+            var failed = !(difference <= accepted + uncertainty) || !double.IsFinite(supplied);
+
+            // Agreement shows nothing if the estimate could as well have the other sign. A derivative of zero has no sign.
+            // It is right if the result does not change at all, or if any change is too small to matter.
+            var decided = failed || (Math.Abs(supplied) <= Negligible * typical
+                ? uncertainty <= Tolerance * typical || (supplied == 0 && IsUnchanged(k))
+                : difference <= accepted && uncertainty < Math.Abs(estimate));
+            if (decided)
             {
                 _compared[(k * _count) + j]++;
             }
 
-            var ratio = difference == 0 ? 0 : difference / (accepted + (Safety * error));
+            // Report a comparison that decides nothing only if there is no other.
+            var ratio = difference == 0 ? 0 : difference / (accepted + uncertainty);
             ratio = double.IsNaN(ratio) || !double.IsFinite(supplied) ? double.PositiveInfinity : ratio;
+            ratio += decided ? 1 : 0;
             if (ratio > _ratios[input])
             {
                 _ratios[input] = ratio;
@@ -253,7 +331,21 @@ internal sealed class DerivativeDifferences
         }
     }
 
-    // Each pass removes the next even power of the step from the error of the differences.
+    private bool IsUnchanged(int k)
+    {
+        for (var level = 0; level < Steps; level++)
+        {
+            if (_slopes[(level * _length) + k] != 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Each pass removes the next even power of the step from the error of the differences. A smaller step also makes rounding
+    // matter more, so the best estimate is the one with the smallest sum of both errors.
     private (double Estimate, double Error) Extrapolate(int k)
     {
         Span<double> row = stackalloc double[Steps];
@@ -268,7 +360,8 @@ internal sealed class DerivativeDifferences
             for (var order = 1; order <= level; order++, factor *= 4)
             {
                 var next = row[order - 1] + ((row[order - 1] - previous) / (factor - 1));
-                var change = Math.Max(Math.Abs(next - row[order - 1]), Math.Abs(next - previous));
+                var change = Math.Max(Math.Abs(next - row[order - 1]), Math.Abs(next - previous)) +
+                    _rounding[(level * _length) + k];
                 if (change <= error)
                 {
                     (best, error) = (next, change);

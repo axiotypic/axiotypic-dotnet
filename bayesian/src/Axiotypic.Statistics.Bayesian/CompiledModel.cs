@@ -172,7 +172,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// <remarks>
     /// The three regions must be disjoint. A non-finite graph value or final gradient rejects the
     /// position, returning negative infinity and filling the gradient with NaN. The value and the gradient of
-    /// some of the rows count as graph values. <see cref="Functions.LogAddExp"/> says where negative infinity is allowed.
+    /// some of the rows count as graph values. So does a derivative from a <see cref="Functions.Custom"/> function, for an
+    /// input that depends on a parameter. <see cref="Functions.LogAddExp"/> says where negative infinity is allowed.
     /// </remarks>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace)
         => EvaluateCore(position, gradient, workspace, null, 1, out _);
@@ -215,6 +216,12 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             if (step.Blocks is not { } blocks)
             {
                 step.Reverse(values, derivatives, gradient);
+                if (!step.SuppliedFiniteDerivatives(derivatives))
+                {
+                    rejection = new Rejection(FiniteDensity: true, Process: null);
+                    return Reject(gradient);
+                }
+
                 continue;
             }
 

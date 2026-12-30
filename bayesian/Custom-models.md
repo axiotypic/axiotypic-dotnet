@@ -443,8 +443,10 @@ The C# code also needs `using System.Numerics.Tensors;` and the F# code needs `o
   which each chain has for itself. It starts at zero for the first function, and the second one gets it as the first left
   it.
 - Give the same result for the same inputs. Otherwise the draws do not follow the model.
-- A result that is not finite rejects the position, and so does a derivative that is not finite. The model does not call
-  the functions if an input is not finite, so a loop never starts from such a value.
+- A result that is not finite rejects the position, and so does a derivative that is not finite, for an input that
+  depends on a parameter. This holds even if another expression would drop that derivative, as `Functions.Max` can. The
+  model does not call the functions if an input is not finite, so a loop never starts from such a value.
+- Add every term to the derivative of an input. If you set it instead, a second term replaces the first.
 - Use fixed data directly, like the shares above. Only expressions that depend on a parameter need to be inputs.
 - Let a solver run until its result is as accurate as rounding allows. The result of a solver that stops early jumps a
   little at the inputs where it starts to need one more step, and no derivative describes a jump.
@@ -458,12 +460,15 @@ memory in each call, and the loop above allocates none.
 
 **Run `CheckDerivatives` before you fit.** The model cannot tell that a derivative is wrong. The check draws positions
 from the prior, changes each value of each input a little and compares the change in the result with the derivative that
-you supply. It finds a wrong sign, an input that you left out and a missing factor of `slopes`. Suppose that the example
-adds the terms for the offsets instead of subtracting them. Print the check to see the input and the largest difference:
+you supply. It finds a wrong sign, an input that you left out and a missing factor of `slopes`. If the result has several
+values, it also finds a term that is lost when several of them affect the density.
+
+Suppose that the example adds the terms for the offsets instead of subtracting them. Print the check to see the input and
+the largest difference:
 
 ```text
-intercept, input 0: agrees. Largest difference 1.33E-11 at input[0] = 0.0868522, for result[0]: 12.7367 supplied, 12.7367 estimated.
-intercept, input 1: differs. Largest difference 1.16 at input[1] = 0.571456, for result[0]: 0.5821 supplied, -0.5821 estimated.
+intercept, input 0: agrees. Largest difference 3.18E-12 at input[0] = 0.0740403, for result[0]: 14.7716 supplied, 14.7716 estimated.
+intercept, input 1: differs. Largest difference 1.3 at input[1] = 1.03465, for result[0]: 0.651628 supplied, -0.651628 estimated.
 ```
 
 A wrong derivative does not change the distribution that the sampler aims for, because each step also compares the

@@ -10,10 +10,11 @@ public sealed partial class Model
     /// The check draws positions from the prior. At each one it changes every value of every input a little and divides the
     /// change in the result by the change in the input. It compares this with the derivative that the function supplies. It
     /// finds a wrong sign, an input that has no derivative and a function that does not multiply by the derivative of the
-    /// density. It cannot find a mistake that occurs only at positions that it did not draw, so also use a few values that
-    /// you know.
+    /// density. If the result has several values, it also finds a function that does not add up their terms. It cannot find a
+    /// mistake that occurs only at positions that it did not draw, so also use a few values that you know.
     /// <para>
-    /// A derivative can differ by one part in 10,000, or by more if the finite differences are less accurate than that. The
+    /// A derivative can differ by one part in 10,000, or by more if the finite differences are less accurate than that. A
+    /// position does not count if they cannot even show the sign, as when rounding a large result hides its changes. The
     /// check leaves out inputs that do not depend on a parameter, because the model never uses their derivatives. It calls
     /// the values about 16 times for each value of an input at each position, so use a small number of positions if a
     /// function is slow or its inputs are long.

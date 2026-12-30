@@ -216,14 +216,14 @@ public sealed partial class CompiledModel
     // depend on the function, so calculate those again. A result that the caller did not keep cannot be compared.
     private void CheckSavedFunctions(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
-        var recorded = new List<(NamedOutput Output, VariableDraws Saved, string Function, double Accepted)>();
+        var recorded = new List<(NamedOutput Output, VariableDraws Saved, string Function, double[] Accepted)>();
         foreach (var output in Outputs)
         {
             // The model can declare the same calculation for other rows. That does not show another function.
             if (Order([output.Expression.Unnamed]).Find(node => node.Operation == Operation.Custom) is { } node &&
                 source.FindVariable(output.Name) is { } saved && saved.Length == output.Expression.Length)
             {
-                recorded.Add((output, saved, node.Function!.Name, RecomputedTolerance * LargestValue(saved)));
+                recorded.Add((output, saved, node.Function!.Name, AcceptedDifferences(saved)));
             }
         }
 
@@ -253,7 +253,7 @@ public sealed partial class CompiledModel
                 for (var j = 0; j < values.Length; j++)
                 {
                     var value = workspace[offsets[i] + j];
-                    if (!values[j].Equals(value) && !(Math.Abs(values[j] - value) <= accepted))
+                    if (!values[j].Equals(value) && !(Math.Abs(values[j] - value) <= accepted[j]))
                     {
                         throw Mismatch($"'{saved.Name}' depends on the function '{PlanText.Escape(function)}' and has other " +
                             $"values in the file, first at chain {chain}, draw {draw}. Use the same function, inputs and data. " +
@@ -263,18 +263,28 @@ public sealed partial class CompiledModel
             }
         }
 
-        static double LargestValue(VariableDraws saved)
+        // The values can have different units, so compare each one with the largest that it has in any draw.
+        double[] AcceptedDifferences(VariableDraws saved)
         {
-            var largest = 0.0;
-            for (var chain = 0; chain < saved.Chains; chain++)
+            var accepted = new double[saved.Length];
+            for (var row = 0; row < source.Chains * source.Draws; row++)
             {
-                foreach (var value in saved.ChainValues(chain))
+                var (chain, draw) = Math.DivRem(row, source.Draws);
+                if (source.IsExcluded(chain, draw))
                 {
-                    largest = double.IsFinite(value) ? Math.Max(largest, Math.Abs(value)) : largest;
+                    continue;
+                }
+
+                var values = saved.Row(chain, draw);
+                for (var j = 0; j < values.Length; j++)
+                {
+                    accepted[j] = double.IsFinite(values[j])
+                        ? Math.Max(accepted[j], RecomputedTolerance * Math.Abs(values[j]))
+                        : accepted[j];
                 }
             }
 
-            return largest;
+            return accepted;
         }
     }
 

@@ -55,6 +55,7 @@ Axiotypic.Statistics.Bayesian.DerivativeComparison.Passed.get -> bool
 Axiotypic.Statistics.Bayesian.DerivativeComparison.Positions.get -> int
 Axiotypic.Statistics.Bayesian.DerivativeComparison.ResultElement.get -> int
 Axiotypic.Statistics.Bayesian.DerivativeComparison.Supplied.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.TermsAddUp.get -> bool
 Axiotypic.Statistics.Bayesian.DerivativeFunction
 Axiotypic.Statistics.Bayesian.FlatLikelihood
 Axiotypic.Statistics.Bayesian.FlatLikelihood.<Clone>$() -> Axiotypic.Statistics.Bayesian.FlatLikelihood!

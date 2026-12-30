@@ -241,6 +241,94 @@ public sealed class CustomFunctionTests
         Assert.Equal("logarithm, input 0: no comparison was possible.", never.ToString());
     }
 
+    // Each result alone gives the right derivative. The second term replaces the first when both results have one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCheckAddsUpTheTermsOfSeveralResults(bool replaces)
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        var z = model.Parameter("z", new Normal(0, 1));
+        var pair = Custom("pair", [z, x], 2,
+            (inputs, result, _) => (result[0], result[1]) = (inputs[1][0], (2 * inputs[1][0]) + inputs[0][0]),
+            (_, _, slopes, derivatives, _) =>
+            {
+                derivatives[0][0] += slopes[1];
+                derivatives[1][0] += slopes[0];
+                if (slopes[1] != 0)
+                {
+                    derivatives[1][0] = (replaces ? 0 : derivatives[1][0]) + (2 * slopes[1]);
+                }
+            });
+        model.AddLogDensity(pair[0] + pair[1]);
+        var gradient = new double[2];
+        model.Compile().Evaluate([0, 0], gradient);
+        Assert.Equal(replaces ? 2 : 3, gradient[0]);
+
+        var check = model.CheckDerivatives(20, 1, Token);
+        Assert.Equal(!replaces, check.Passed);
+        Assert.True(check.Comparisons[0].Passed);
+        Assert.Equal(!replaces, check.Comparisons[1].TermsAddUp);
+        Assert.Equal(20, check.Comparisons[1].Positions);
+        Assert.Equal(replaces, check.ToString().Contains("pair, input 1: the terms of several results do not add up.",
+            StringComparison.Ordinal));
+    }
+
+    // A large constant in the result must not hide a wrong derivative. Beside 10^10, rounding hides the slope only where x
+    // is close to zero, because the steps are small there. Beside 10^17 it hides the slope everywhere.
+    [Theory]
+    [InlineData(0, 20, 20)]
+    [InlineData(1e6, 20, 20)]
+    [InlineData(-1e10, 15, 20)]
+    [InlineData(1e10, 15, 20)]
+    [InlineData(1e17, 0, 0)]
+    public void TheCheckFindsAWrongSignBesideALargeConstant(double constant, int fewest, int most)
+    {
+        DerivativeComparison Check(double sign)
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new Normal(0, 1));
+            model.Deterministic("y", Custom("shifted", [x], 1, (inputs, result, _) => result[0] = constant + inputs[0][0],
+                (_, _, slopes, derivatives, _) => derivatives[0][0] += sign * slopes[0]));
+            return Assert.Single(model.CheckDerivatives(20, 1, Token).Comparisons);
+        }
+
+        var right = Check(1);
+        Assert.InRange(right.Positions, fewest, most);
+        Assert.Equal(most > 0, right.Passed);
+        var wrong = Check(-1);
+        Assert.InRange(wrong.Positions, fewest, most);
+        Assert.False(wrong.Passed);
+        Assert.Contains(most > 0 ? ": differs. " : ": not every derivative was compared. ", wrong.ToString(),
+            StringComparison.Ordinal);
+    }
+
+    // A solver can leave a small error that differs from one input to the next. The second result does not depend on the
+    // first input, apart from such an error.
+    [Fact]
+    public void TheCheckPassesAFunctionThatIsLessAccurateThanRounding()
+    {
+        static double Inexact(double value) => value * (1 + (1e-12 * Math.Sin(1e9 * value)));
+
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        var y = model.Parameter("y", new Normal(50, 1));
+        model.Deterministic("values", Custom("inexact", [x, y], 2,
+            (inputs, result, _) =>
+            {
+                result[0] = Inexact(Math.Exp(inputs[0][0]) + inputs[1][0]);
+                result[1] = inputs[1][0] + (1e-12 * Math.Sin(1e9 * inputs[0][0]));
+            },
+            (inputs, _, slopes, derivatives, _) =>
+            {
+                derivatives[0][0] += Math.Exp(inputs[0][0]) * slopes[0];
+                derivatives[1][0] += slopes[0] + slopes[1];
+            }));
+        var check = model.CheckDerivatives(50, 4, Token);
+        Assert.True(check.Passed, check.ToString());
+    }
+
     [Fact]
     public void TheCheckNeedsAFunctionAndAPriorForEveryParameter()
     {
@@ -322,7 +410,8 @@ public sealed class CustomFunctionTests
             };
         });
 
-        Assert.Equal(200, results[0][0].Distinct().Count());
+        // The sampler can keep its position, so some draws can repeat. The comparison still needs a chain that moves.
+        Assert.InRange(results[0][0].Distinct().Count(), 150, 200);
         Assert.Equal(results[0], results[1]);
     }
 
@@ -379,6 +468,30 @@ public sealed class CustomFunctionTests
             Assert.Equal(double.NegativeInfinity, target.Evaluate([rejected], gradient));
             Assert.True(double.IsNaN(gradient[0]));
         }
+    }
+
+    // The root of zero has an infinite derivative. For x < 0, Max passes it to the constant, so the gradient is finite.
+    [Fact]
+    public void ADerivativeThatIsNotFiniteRejectsThePositionWhenAnotherExpressionDropsIt()
+    {
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        var root = Custom("root", [Max(x, 0), Expr.Constant([1, 2])], 1,
+            (inputs, result, _) => result[0] = Math.Sqrt(inputs[0][0]),
+            (_, result, slopes, derivatives, _) =>
+            {
+                derivatives[0][0] += slopes[0] / (2 * result[0]);
+
+                // This input depends on no parameter, so the model never uses its derivative.
+                derivatives[1][1] = double.NaN;
+            });
+        model.AddLogDensity(root - (x * x));
+        var target = model.Compile();
+        var gradient = new double[1];
+        Assert.Equal(-14, target.Evaluate([4], gradient));
+        Assert.Equal(-7.75, gradient[0]);
+        Assert.Equal(double.NegativeInfinity, target.Evaluate([-1], gradient));
+        Assert.True(double.IsNaN(gradient[0]));
     }
 
     [Fact]
@@ -535,5 +648,28 @@ public sealed class CustomFunctionTests
         // The file cannot show that these differ. The calculation has another name or length.
         Build(3, "other").Simulate(loaded, 8, Token);
         Build(3, length: 2).Simulate(loaded, 8, Token);
+    }
+
+    // The first value is far larger than the second, which the outcome uses.
+    [Fact]
+    public void ALargeValueDoesNotHideAChangeInAnotherValue()
+    {
+        static Model Build(double factor)
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new Normal(0, 1));
+            var pair = Custom("pair", [x], 2, (inputs, result, _) => (result[0], result[1]) = (1e9, factor * inputs[0][0]),
+                (_, _, slopes, derivatives, _) => derivatives[0][0] += factor * slopes[1]);
+            model.Deterministic("pair", pair);
+            model.Outcome("next", new Normal(pair[1], 1), 1);
+            return model;
+        }
+
+        using var stream = new MemoryStream();
+        Build(1).SamplePrior(30, 7, Token).Save(stream);
+        stream.Position = 0;
+        var loaded = ParameterDraws.Load<PriorDraws>(stream);
+        Build(1).PredictExpectedResponse(loaded, Token);
+        Assert.Throws<ArgumentException>(() => Build(1.001).PredictExpectedResponse(loaded, Token));
     }
 }

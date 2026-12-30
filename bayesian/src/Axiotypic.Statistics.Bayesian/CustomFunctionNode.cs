@@ -67,4 +67,20 @@ internal sealed class CustomFunctionNode
             work[.._spaceLength]);
         VectorKernels.Accumulate(target, own);
     }
+
+    /// <summary>Returns whether every derivative that the reverse pass left in the scratch is finite.</summary>
+    /// <param name="scratch">The scratch of the reverse pass.</param>
+    /// <param name="active">Whether each input depends on a parameter. The model never uses the other derivatives.</param>
+    internal bool HasFiniteDerivatives(ReadOnlySpan<double> scratch, ReadOnlySpan<bool> active)
+    {
+        for (var i = 0; i < active.Length; i++)
+        {
+            if (active[i] && !Numerics.VectorKernels.AllFinite(scratch[_starts[i].._starts[i + 1]]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
