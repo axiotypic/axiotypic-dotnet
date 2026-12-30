@@ -84,6 +84,64 @@ public sealed class ItemFitTests
         }
     }
 
+    [Fact]
+    public void OneSteepReversedItemDoesNotOutvoteTheOthers()
+    {
+        // The first three items agree. The fourth points the other way, and its slope is larger than theirs together.
+        int[] people = [3, 16, 4, 7, 4, 7, 7, 4, 4, 7, 7, 4, 7, 4, 16, 3];
+        var answers = ReadPatterns(people).ToResponses();
+        var three = new AnswerRows().Add(answers, (_, item) => item < 3).ToResponses();
+
+        var fit = Fit(answers, ItemModel.TwoParameter);
+
+        var item = Assert.Single(fit.Unresolved);
+        Assert.Equal(("item 3", UnresolvedReason.NoPositiveDiscrimination), (item.Name, item.Reason));
+        AssertSame(Fit(three, ItemModel.TwoParameter), fit);
+    }
+
+    [Theory]
+    [InlineData(23)]
+    [InlineData(36)]
+    public void ManyWeakItemsDoNotOutvoteAFewGoodOnes(ulong seed)
+    {
+        // Chance gives most of the four weak items a small slope of the wrong sign. If each item had one vote, the fit would
+        // turn the scale round and set the good items aside.
+        var bank = ItemBank.FromDifficulty(["a", "b", "c", "weak 1", "weak 2", "weak 3", "weak 4"],
+            [1.5, 1.5, 1.5, 0.001, 0.001, 0.001, 0.001], [-1, 0, 1, 0, 0, 0, 0]);
+
+        var fit = Fit(bank.Simulate(people: 500, seed, cancellationToken: Token), ItemModel.TwoParameter);
+
+        Assert.Equal(["a", "b", "c"], fit.Items.Where(item => item.Discrimination > 0.5).Select(item => item.Name));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(32)]
+    public void EachLinkedSetChoosesItsOwnDirection(ulong seed)
+    {
+        // Three of the six items point the other way. Which three the fit keeps must not depend on a set that nobody links.
+        var bank = ItemBank.FromDifficulty(["a", "b", "c", "d", "e", "f"], [1, 1.5, 2, 1, 1.5, 2], [-0.5, 0, 0.5, -0.5, 0, 0.5]);
+        var simulated = bank.Simulate(people: 300, seed, cancellationToken: Token);
+        var other = ItemBank.FromDifficulty(["x", "y", "z", "w"], [1, 1.5, 2, 1.5], [-0.5, 0, 0.5, 0])
+            .Simulate(people: 500, seed: 1, cancellationToken: Token);
+        var rows = new AnswerRows();
+        for (var person = 0; person < simulated.People.Count; person++)
+        {
+            var (items, answers) = simulated.GetAnswers(person);
+            for (var i = 0; i < items.Length; i++)
+            {
+                rows.Add($"other {person}", simulated.Items[items.Span[i]], answers.Span[i] == items.Span[i] < 3 ? 0 : 1);
+            }
+        }
+
+        var alone = Fit(rows.ToResponses(), ItemModel.TwoParameter);
+        var both = Fit(rows.Add(other).ToResponses(), ItemModel.TwoParameter);
+
+        Assert.Equal(3, alone.Items.Count);
+        Assert.Equal([.. alone.Items.Select(item => item.Name), "x", "y", "z", "w"], both.Items.Select(item => item.Name));
+        Assert.All(alone.Items, (item, i) => Assert.Equal(item.Discrimination, both.Items[i].Discrimination, 1e-6));
+    }
+
     [Theory]
     [InlineData(3)]
     [InlineData(18)]
@@ -118,6 +176,78 @@ public sealed class ItemFitTests
         AssertSame(Fit(s_ordinary, ItemModel.TwoParameter), fit);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ManySetsThatTheAnswersCannotSettleAreSetAside(int size)
+    {
+        // Ten sets of items, each with people of its own. A set of three is a chain, in which nobody answers both ends. Then
+        // the answers settle three shares of yes and two links, but there are six values. Any mix of the ten flat directions
+        // is flat too, and an earlier version found that no item had enough of the mix to blame.
+        int[] people = [138, 19, 16, 7, 52, 15, 28, 16, 141, 28, 47, 29, 149, 58, 127, 130];
+        var rows = ReadPatterns(people);
+        var without = Fit(rows.ToResponses(), ItemModel.TwoParameter);
+        for (var set = 0; set < 10; set++)
+        {
+            for (var person = 0; person < 100 * size; person++)
+            {
+                var yes = person % 2;
+                rows.Add($"other {set} {person}", size == 3 && person >= 150 ? $"end {set}" : $"start {set}", yes);
+                if (size > 1)
+                {
+                    rows.Add($"other {set} {person}", $"middle {set}", person % 5 < 3 ? yes : 1 - yes);
+                }
+            }
+        }
+
+        var fit = Fit(rows.ToResponses(), ItemModel.TwoParameter);
+
+        Assert.Equal(10 * size, fit.Unresolved.Count);
+        Assert.All(fit.Unresolved, item => Assert.Equal(UnresolvedReason.FlatLikelihood, item.Reason));
+        AssertSame(without, fit);
+    }
+
+    [Fact]
+    public void ItemsInPairsGiveNoFitAndAreNamed()
+    {
+        var rows = new AnswerRows();
+        for (var person = 0; person < 400; person++)
+        {
+            var pair = person % 2;
+            rows.Add($"{person}", $"a{pair}", person / 2 % 2).Add($"{person}", $"b{pair}", person % 5 < 3 ? person / 2 % 2 : 1 - person / 2 % 2);
+        }
+
+        var failure = Assert.IsType<ItemFitResult.Failure>(
+            ItemResponseModel.Fit(rows.ToResponses(), ItemModel.TwoParameter, cancellationToken: Token));
+
+        Assert.Equal(ItemFitError.TooFewItems, failure.Error);
+        Assert.Equal(["a0", "b0", "a1", "b1"], failure.Unresolved.Select(item => item.Name));
+    }
+
+    [Fact]
+    public void MoreItemsThanTheSquareMatrixCanHoldIsAnError()
+    {
+        // Each item has five yes answers and five no answers, so the first check keeps all of them.
+        const int Many = 23_171;
+        var rows = new AnswerRows();
+        for (var person = 0; person < Many; person++)
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                rows.Add($"{person}", $"{(person + i) % Many}", i % 2);
+            }
+        }
+
+        var responses = rows.ToResponses();
+        var thrown = Assert.Throws<ArgumentException>(
+            "responses", () => ItemResponseModel.Fit(responses, ItemModel.TwoParameter, cancellationToken: Token));
+
+        Assert.StartsWith("The fit would have 23171 items. This model can be fitted to at most 23170.", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal((46_339, 23_170),
+            (ItemResponseModel.GetMostItems(ItemModel.Rasch), ItemResponseModel.GetMostItems(ItemModel.TwoParameter)));
+    }
+
     [Fact]
     public void ARaschFitPlacesAnItemThatNoPersonLinks()
     {
@@ -134,7 +264,9 @@ public sealed class ItemFitTests
         Assert.Equal((1, 2), (Fit(s_ordinary, ItemModel.Rasch).LinkedSetCount, fit.LinkedSetCount));
         Assert.Equal(People + 100, fit.PersonCount);
         Assert.Equal(0, fit.Items[^1].Difficulty, 1e-9);
-        Assert.Contains("No person links the 2 sets of items.", fit.ToString(), StringComparison.Ordinal);
+        Assert.Contains(
+            "No person links the 2 sets of items. The fit assumes that the people who answered each set have the same mean and spread of ability.",
+            fit.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -339,6 +471,21 @@ public sealed class ItemFitTests
         Enumerable.Range(0, items).Select(i => $"word {i}"),
         Enumerable.Range(0, items).Select(i => 0.7 + 1.8 * (i * 7 % 19) / 18),
         Enumerable.Range(0, items).Select(i => -2 + 4.0 * i / (items - 1)));
+
+    [Fact]
+    public void ArrangingTheAnswersCanBeCanceled()
+    {
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+
+        var thrown = Assert.Throws<OperationCanceledException>(() => FitData.Create(s_ordinary, [0, 1, 2], canceled.Token));
+
+        Assert.Equal(canceled.Token, thrown.CancellationToken);
+    }
+
+    /// <summary>Reads the number of people with each pattern of answers to four items, from 0000 to 1111.</summary>
+    private static AnswerRows ReadPatterns(int[] people) =>
+        AnswerRows.Read(people.SelectMany((count, pattern) => Enumerable.Repeat($"{pattern:b4}", count)));
 
     private static ItemFit Fit(ItemResponses responses, ItemModel model) =>
         ItemResponseModel.Fit(responses, model, maxDegreeOfParallelism: 4, Token).GetFitOrThrow();

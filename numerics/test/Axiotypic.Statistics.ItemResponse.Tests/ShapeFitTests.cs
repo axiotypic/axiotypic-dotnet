@@ -111,7 +111,7 @@ public sealed class ShapeFitTests
     {
         const int Rows = 24;
         var fit = Fit(s_skewed, ItemModel.TwoParameter);
-        var data = FitData.Create(s_skewed, [.. Enumerable.Range(0, 12)]);
+        var data = FitData.Create(s_skewed, [.. Enumerable.Range(0, 12)], TestContext.Current.CancellationToken);
         var shape = fit.Bank.Prior.Bend!;
         var curves = new BentCurve(shape);
         double[] slopes = [.. fit.Items.Select(item => item.Discrimination / shape.Deviation)];

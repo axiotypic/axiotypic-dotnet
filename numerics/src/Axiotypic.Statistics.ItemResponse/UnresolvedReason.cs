@@ -16,7 +16,8 @@ public enum UnresolvedReason
     UnlimitedDiscrimination = 1,
 
     /// <summary>
-    /// Different values fit the answers equally well. This happens if the people who answered the item answered nothing else.
+    /// Different values fit the answers equally well. In a two-parameter fit this happens if the people who answered the item
+    /// answered nothing else, or only one other item that no other answers link.
     /// </summary>
     FlatLikelihood = 2,
 

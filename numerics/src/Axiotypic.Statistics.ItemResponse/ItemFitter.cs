@@ -40,6 +40,9 @@ internal sealed class ItemFitter
     // A flat direction belongs to an item that holds at least this much of it.
     private const double LeastPart = 0.2;
 
+    // The most that an item can add to the choice of the direction of the scale, in standard errors of its slope.
+    private const double LargestVote = 2;
+
     // Keep the second derivatives for the next step if the last one made the steps this much shorter.
     private const double GoodProgress = 0.1;
 
@@ -260,11 +263,8 @@ internal sealed class ItemFitter
 
             if (isFresh && length <= Precision)
             {
-                if (Values.Slopes.Sum() < 0)
+                if (TurnReversedScales(factor))
                 {
-                    // The model cannot tell a scale from its mirror image. Choose the one in which most items agree.
-                    Values = new ItemValues([.. Values.Slopes.Select(slope => -slope)], Values.Intercepts);
-                    _curves = _curves.Reverse();
                     Weigh();
                     factor = null;
                     continue;
@@ -308,6 +308,64 @@ internal sealed class ItemFitter
         }
 
         return false;
+    }
+
+    /// <summary>Turns a scale round if its mirror image agrees with more of the items.</summary>
+    /// <remarks>
+    /// <para>
+    /// The model cannot tell a scale from its mirror image. In a two-parameter fit this holds for each set of linked items by
+    /// itself, so each set chooses its own direction. The curves of several groups, or a curve with an estimated shape,
+    /// belong to the scale of all the items. With them there is one direction to choose.
+    /// </para>
+    /// <para>
+    /// Each item votes for the direction in which its slope is positive. A vote counts for more if the slope is clearly
+    /// different from zero, so that many items that measure almost nothing cannot outvote a few good ones. It has a limit, so
+    /// that one steep item cannot outvote several others.
+    /// </para>
+    /// </remarks>
+    /// <returns>Whether any slope changed.</returns>
+    private bool TurnReversedScales(CholeskyFactorization factor)
+    {
+        if (Values.Slopes.All(slope => slope >= 0))
+        {
+            return false;
+        }
+
+        if (_isShared)
+        {
+            Values = new ItemValues([.. Values.Slopes.Select(slope => -slope)], Values.Intercepts);
+            _curves = _curves.Reverse();
+            return true;
+        }
+
+        var covariance = factor.GetInverse();
+        var sets = _data.LinkItems();
+        if (_curves.FreeCount > 0)
+        {
+            sets.LinkAll();
+        }
+
+        var (votes, sums) = (new double[Values.Count], new double[Values.Count]);
+        for (var item = 0; item < Values.Count; item++)
+        {
+            var slope = Values.Slopes[item];
+            votes[sets.Find(item)] += Math.Clamp(slope / Math.Sqrt(covariance[2 * item, 2 * item]), -LargestVote, LargestVote);
+            sums[sets.Find(item)] += slope;
+        }
+
+        // If the votes are equal, the sum of the slopes decides.
+        var isReversed = votes.Zip(sums, (vote, sum) => vote < 0 || (vote == 0 && sum < 0)).ToArray();
+        if (!isReversed.Contains(true))
+        {
+            return false;
+        }
+
+        Values = new ItemValues([.. Values.Slopes.Select((slope, item) => isReversed[sets.Find(item)] ? -slope : slope)],
+            Values.Intercepts);
+
+        // A curve that is fixed is its own mirror image.
+        _curves = _curves.Reverse();
+        return true;
     }
 
     /// <summary>Takes a step, or the largest part of it that does not make the fit worse.</summary>
@@ -382,22 +440,33 @@ internal sealed class ItemFitter
     /// <param name="curves">How much of it belongs to each free curve.</param>
     private bool HandleFlatDirection(double[] items, double[] curves)
     {
-        // Two items that the same people answered, and nothing else, share a flat direction. So the item with the largest part
-        // is the one to set aside even if it does not hold all of it. If many items share it, the cause is not an item. A
-        // group whose place is not settled takes all the items that only it answered along, so it need not hold a large part.
-        var largest = Array.IndexOf(items, items.Max());
         if (_curves is BentCurve)
         {
             // A normal curve already settled every item before a fit of the shape, so the shape is the cause.
             return FailCurve(0);
         }
 
+        // Items that nobody links share no value in a two-parameter fit. So if several linked sets have a flat direction, any mix
+        // of these is flat too, and each item can hold a small part of it. Look only at the part in one of the sets and in the
+        // curves.
+        var largest = Array.IndexOf(items, items.Max());
+        var whole = 1.0;
+        if (!_isShared)
+        {
+            var sets = _data.LinkItems();
+            whole = curves.Sum() +
+                Enumerable.Range(0, items.Length).Where(item => sets.Find(item) == sets.Find(largest)).Sum(item => items[item]);
+        }
+
+        // Several items of a set can share a flat direction. So the item with the largest part is the one to set aside even if it
+        // does not hold all of it. If many items share it, the cause is not an item. A group whose place is not settled takes
+        // all the items that only it answered along, so it need not hold a large part.
         if (curves.Length > 0 && curves.Max() > items[largest])
         {
             return FailCurve(_curves.GetFreeCurve(Array.IndexOf(curves, curves.Max())));
         }
 
-        return items[largest] < LeastPart
+        return items[largest] < LeastPart * whole
             ? Fail(ItemFitError.FlatLikelihood)
             : SetAside(largest, UnresolvedReason.FlatLikelihood);
     }

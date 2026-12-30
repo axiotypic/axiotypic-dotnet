@@ -93,25 +93,26 @@ public static class TableComparison
         ArgumentException Different(string part) => new($"The two fits do not have the same {part}.", parameter);
     }
 
-    // Both designs have one row for each active cell, in the same order. The smaller model is inside the larger one if each of
-    // its columns is a combination of the larger model's columns. A restriction can also add a fixed part to the log means.
-    // The two fixed parts can then differ only by such a combination. A model contains itself.
+    // Nearly equal score columns can differ in a direction outside the larger model. Compare unit vectors from both
+    // bases so the size of that difference and the units of the scores do not affect the test.
     internal static bool Contains(TableFit full, TableFit reduced)
     {
         if (reduced.Rank > full.Rank)
             return false;
 
         var basis = ColumnSpace.Orthonormal(full.Columns);
+        var smaller = ColumnSpace.Orthonormal(reduced.Columns);
         var vector = new double[basis.RowCount];
-        for (var j = 0; j < reduced.Rank; j++)
+        for (var j = 0; j < smaller.ColumnCount; j++)
         {
             for (var row = 0; row < vector.Length; row++)
-                vector[row] = reduced.Columns[row, j];
+                vector[row] = smaller[row, j];
 
-            if (!Inside(vector, TensorPrimitives.Norm<double>(vector)))
+            if (!Inside(vector, 1))
                 return false;
         }
 
+        // Restrictions can add fixed parts to the log means. Their difference must also lie in the larger model.
         if (reduced.FixedPart.IsEmpty && full.FixedPart.IsEmpty)
             return true;
 

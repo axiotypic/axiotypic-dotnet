@@ -7,6 +7,9 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// <remarks>It leaves out the items that the fit has set aside, and the people who then have no answer.</remarks>
 internal sealed class FitData
 {
+    // Look at the token once for each group of this many people, a power of two.
+    private const int PeoplePerCheck = 1 << 12;
+
     private FitData(int[] personStarts, int[] personItems, bool[] personAnswers,
         int[] itemStarts, int[] itemPeople, bool[] itemAnswers, int[] yesCounts, int[] groups, int[] groupCounts)
     {
@@ -50,10 +53,10 @@ internal sealed class FitData
     internal int[] GroupCounts { get; }
 
     /// <summary>
-    /// Counts the sets of items that no person links. Two items are linked if a person answered both, or if a chain of such
+    /// Sorts the items into sets that no person links. Two items are linked if a person answered both, or if a chain of such
     /// pairs joins them.
     /// </summary>
-    internal int CountLinkedSets()
+    internal LinkedSets LinkItems()
     {
         var sets = new LinkedSets(ItemCount);
         for (var person = 0; person < PersonCount; person++)
@@ -65,7 +68,7 @@ internal sealed class FitData
             }
         }
 
-        return sets.Count;
+        return sets;
     }
 
     /// <summary>
@@ -117,12 +120,18 @@ internal sealed class FitData
         return largest;
     }
 
+    /// <summary>Arranges the answers to the items in <paramref name="kept"/>, with everyone in one group.</summary>
+    internal static FitData Create(ItemResponses responses, ReadOnlySpan<int> kept, CancellationToken cancellationToken) =>
+        Create(responses, kept, groups: null, groupCount: 1, cancellationToken);
+
     /// <summary>Arranges the answers to some of the items.</summary>
     /// <param name="responses">The answers.</param>
     /// <param name="kept">The places of the items, in increasing order.</param>
     /// <param name="groups">The group of each person, or null if everyone is in one group.</param>
     /// <param name="groupCount">The number of groups.</param>
-    internal static FitData Create(ItemResponses responses, ReadOnlySpan<int> kept, int[]? groups = null, int groupCount = 1)
+    /// <param name="cancellationToken">Stops the work.</param>
+    internal static FitData Create(ItemResponses responses, ReadOnlySpan<int> kept, int[]? groups, int groupCount,
+        CancellationToken cancellationToken)
     {
         var placeOf = new int[responses.Items.Count];
         Array.Fill(placeOf, -1);
@@ -139,6 +148,11 @@ internal sealed class FitData
         var count = 0;
         for (var person = 0; person < responses.People.Count; person++)
         {
+            if (person % PeoplePerCheck == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var before = count;
             foreach (var place in responses.GetAnswers(person).Items.Span)
             {
@@ -172,6 +186,11 @@ internal sealed class FitData
         var row = 0;
         for (var person = 0; person < responses.People.Count; person++)
         {
+            if (person % PeoplePerCheck == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var (places, answers) = responses.GetAnswers(person);
             var start = at;
             for (var i = 0; i < places.Length; i++)
