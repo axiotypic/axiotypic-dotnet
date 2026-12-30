@@ -2260,8 +2260,10 @@ The F# cast to `GroupIndex<int>` uses the type of the school keys in training. E
 so `Transform` takes a row count. For a design with predictors, pass a frame containing those predictors instead.
 
 Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
-did not see is an error, as before. For a new group, use `PredictPopulationMean`. On the same kind of processor, the
-results have the same bits as those of the original.
+did not see is an error, as before. For a new group, use `PredictPopulationMean`.
+
+The loaded fit calculates its results from exactly the same numbers as the original. The last digits can still depend
+on the processor, the operating system and the version of .NET, as they do without a file.
 
 | After a reload | Members |
 | --- | --- |
