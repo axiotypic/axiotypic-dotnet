@@ -93,12 +93,14 @@ The example data is made up, from a fixed seed. It has 60 rows and 3 features. S
 
 ## Word counts
 
-[`WordCounterTests`](../WordCounterTests.cs) and [`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts,
-and predictions from them, with `word_counts.json`.
+[`WordCounterTests`](../WordCounterTests.cs), [`WordPairTests`](../WordPairTests.cs) and
+[`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts, and predictions from them, with
+`word_counts.json`.
 
 The script counts words with scikit-learn's
 [`CountVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html).
-It splits each document with its own version of the rule for a word, which uses the Unicode data of Python.
+It splits each document with its own version of the rule for a word, which uses the Unicode data of Python. scikit-learn
+joins adjacent words into pairs, and keeps the words and pairs that at least two documents contain.
 
 The documents are made up, from a fixed seed. They contain accents in both encodings, several scripts, and digits.
 
