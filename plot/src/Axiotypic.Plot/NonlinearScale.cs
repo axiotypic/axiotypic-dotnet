@@ -10,8 +10,10 @@ internal sealed class NonlinearScale
     private const double SmallestFraction = 1e-9;
 
     private readonly PreparedDomain _domain;
+    private readonly ExactNumber _midpoint;
     private readonly ExactNumber? _decades;
     private readonly ExactNumber _rootChange;
+    private readonly ExactNumber _rootSpanAtEnd;
 
     // The numbers that every share needs, when a double can hold them. They find the same shares, but far faster.
     private readonly double? _startDouble;
@@ -21,6 +23,7 @@ internal sealed class NonlinearScale
     public NonlinearScale(PreparedDomain domain, ScaleKind kind)
     {
         _domain = domain;
+        _midpoint = (domain.Start + domain.End) / ExactNumber.FromInteger(2);
         _startDouble = domain.Start.ToShort().Double;
         _endDouble = domain.End.ToShort().Double;
         if (kind == ScaleKind.Log10)
@@ -31,14 +34,20 @@ internal sealed class NonlinearScale
         }
         else if (!domain.Start.IsZero)
         {
-            _rootChange = RelativeRootChange(domain.End);
+            _rootChange = RelativeRootChange(domain.End, domain.Start);
+            // The final root is 1 + _rootChange times the first root.
+            _rootSpanAtEnd = _rootChange / (ExactNumber.FromInteger(1) + _rootChange);
+        }
+        else
+        {
+            _rootSpanAtEnd = ExactNumber.FromInteger(1);
         }
     }
 
     public bool IsSquareRoot => _decades is null;
 
     /// <summary>Returns the share of the axis, rounded once more to double.</summary>
-    public double Share(ExactNumber value) => ExactShare(value).ToDouble();
+    public double Share(ExactNumber value) => ExactShare(value, forCut: false).ToDouble();
 
     /// <summary>
     /// Finds the same share as <see cref="Share"/> without fractions. It returns false when it cannot, which includes every value
@@ -89,9 +98,20 @@ internal sealed class NonlinearScale
     /// Returns the share of the axis as a fraction. The logarithms and roots in it are rounded, but the division is not. The start
     /// of the axis is exactly zero and its end is exactly one.
     /// </summary>
-    public ExactNumber ExactShare(ExactNumber value)
+    public ExactNumber ExactShare(ExactNumber value, bool forCut)
     {
         var (start, end) = _domain;
+        // A cut needs the distance to the limit even when both ends of a line round to the same
+        // position. Measure from the nearer limit in data units. Do this for ordinary positions
+        // on a nonzero square-root axis too, where two rounded roots can reverse the distance.
+        if ((forCut || (IsSquareRoot && !start.IsZero)) && value.CompareTo(_midpoint) > 0)
+        {
+            var distance = _decades is { } span
+                ? LogRatio(value, end) / span
+                : RelativeRootChange(value, end) / _rootSpanAtEnd;
+            return ExactNumber.FromInteger(1) + distance;
+        }
+
         if (_decades is { } decades)
         {
             if (value.Sign <= 0)
@@ -103,9 +123,7 @@ internal sealed class NonlinearScale
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(value.Sign, nameof(value));
-        return start.IsZero
-            ? Root(value / end)
-            : RelativeRootChange(value) / _rootChange;
+        return start.IsZero ? Root(value / end) : RelativeRootChange(value, start) / _rootChange;
     }
 
     /// <summary>Moves the limits apart by shares of the axis, and never below zero on a square-root axis.</summary>
@@ -186,7 +204,7 @@ internal sealed class NonlinearScale
         }
 
         // Express the change in roots relative to the chosen endpoint.
-        var step = fromEnd ? _rootChange / (one + _rootChange) : _rootChange;
+        var step = fromEnd ? _rootSpanAtEnd : _rootChange;
         var ratio = one + (distance * step);
         return origin * ratio * ratio;
     }
@@ -212,8 +230,8 @@ internal sealed class NonlinearScale
 
     // Rationalize sqrt(value / start) - 1 before rounding. This keeps adjacent large integers apart
     // and avoids rounding two irrational roots separately when their ratio is exact.
-    private ExactNumber RelativeRootChange(ExactNumber value) =>
-        (value - _domain.Start) / (_domain.Start + Root(value * _domain.Start));
+    private static ExactNumber RelativeRootChange(ExactNumber value, ExactNumber start) =>
+        (value - start) / (start + Root(value * start));
 
     // Scale by an even power of ten when the value itself is outside the normal range of a double.
     internal static ExactNumber Root(ExactNumber value)

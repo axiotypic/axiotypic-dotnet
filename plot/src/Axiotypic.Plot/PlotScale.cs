@@ -214,7 +214,7 @@ public sealed class PlotScale
     /// share of the axis. Cutting in data units there would change the slope of the part that is left. On every other axis it is the
     /// value itself, which is not rounded.
     /// </remarks>
-    internal ExactNumber ToCut(ExactNumber value) => _nonlinear?.ExactShare(value) ?? value;
+    internal ExactNumber ToCut(ExactNumber value) => _nonlinear?.ExactShare(value, forCut: true) ?? value;
 
     /// <summary>Returns the position of a coordinate from <see cref="ToCut"/>.</summary>
     internal double PositionOfCut(ExactNumber coordinate) =>

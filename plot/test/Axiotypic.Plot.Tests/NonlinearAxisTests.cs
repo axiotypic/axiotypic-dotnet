@@ -349,6 +349,52 @@ public class NonlinearAxisTests
     }
 
     [Fact]
+    public void ALineCrossingTheLimitIsClippedEvenWhenBothEndsRoundToIt()
+    {
+        const decimal gap = 0.00000000000000000001m;
+        var positive = new Range<int>(1, 4);
+        Axis[] axes = [Axis.SquareRoot(new Range<int>(0, 4)), Axis.SquareRoot(positive), Axis.Log10(positive)];
+        foreach (var axis in axes)
+        {
+            var panel = Plots.Line([0, 2], [4 - gap, 4 + gap])
+                .WithX(Axis.Linear(new Range<int>(0, 2)))
+                .WithY(axis);
+            var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+            var place = Assert.Single(layout.Panels);
+            var y = place.Y!.ToPosition(4);
+            FixedTextLayout.CheckSegment(Assert.Single(SvgFile.Read(layout.Picture).Lines),
+                new(place.X!.ToPosition(0), y), new(place.X.ToPosition(1), y));
+        }
+    }
+
+    [Fact]
+    public void RoundingTheRootCannotMoveAPointAcrossTheUpperLimit()
+    {
+        // Converting each value to double before taking its root gives different roots.
+        // The actual gap on this axis is less than half a step beside 1.
+        const decimal low = 4.0000000000000013m;
+        const decimal high = 4.0000000000000014m;
+        Check(high, low, -1);
+        Check(low, high, 1);
+
+        var x = Axis.SquareRoot(new Range<decimal>(1, high)).WithTicks([low]);
+        var axis = Figure.Single(Panel.Create().WithX(x)).Prepare().Panels[0].X;
+        Assert.Equal(1, Assert.Single(axis.RequestedTicks!.Value).Fraction);
+
+        static void Check(decimal limit, decimal value, int side)
+        {
+            var domain = new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromDecimal(limit));
+            var scale = new PlotScale(domain, 0, 1, ScaleKind.SquareRoot);
+            Assert.Equal(1, scale.ToPosition(value));
+            Assert.Equal(limit, scale.FromPosition<decimal>(scale.ToPosition(value)));
+
+            // Cutting a line must distinguish the two sides even when the page positions coincide.
+            var cut = scale.ToCut(ExactNumber.FromDecimal(value));
+            Assert.Equal(side, Math.Sign(cut.CompareTo(scale.CutLimits.End)));
+        }
+    }
+
+    [Fact]
     public void SquareRootInversePreservesHalfwayTiesBeforeConvertingToAnInteger()
     {
         // The midpoint of both scales is exactly 4.5, even though the endpoint roots are irrational.
