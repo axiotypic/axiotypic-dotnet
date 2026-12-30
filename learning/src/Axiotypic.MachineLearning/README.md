@@ -135,8 +135,10 @@ and slopes can lose precision or overflow at extreme scales.
 ## Set some slopes to zero
 
 If many features overlap, ridge gives a slope to every one of them. The **lasso** charges for the size of each slope
-instead of its square, and that can make a slope exactly zero. New predictions then need fewer features. The **elastic
-net** divides the penalty between the two charges.
+instead of its square, and that can make a slope exactly zero. A feature with a slope of zero has no effect on a
+prediction. `Predict` still needs all the columns, and every value must be finite. If you call it on the model itself
+and do not have one of those features, supply any finite number in its place. The **elastic net** divides the penalty
+between the two charges.
 
 ```csharp
 using Axiotypic.MachineLearning;
@@ -207,7 +209,8 @@ exact fit, as a root mean square and relative to the standard deviation of the t
 at most `tolerance`, which is 10⁻⁶ by default. If it needs more than `maxIterations`, it throws
 `InvalidOperationException`. A small penalty on features that overlap needs the most iterations. Rounding can also keep
 the bound above the tolerance. For the lasso, that can happen with a tolerance below about 10⁻⁸, or with a tiny penalty
-on features that are almost equal.
+on features that are almost equal. It can also happen if the features are so large that the penalty hardly counts, such
+as a penalty of 1 on features in the trillions. Standardizing the features usually avoids that.
 
 These models do not support [row weights](#weight-the-rows), sparse matrices or [saving](#save-and-load-a-pipeline). The
 calls that need them throw `NotSupportedException` or do not compile.

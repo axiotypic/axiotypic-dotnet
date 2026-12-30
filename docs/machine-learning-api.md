@@ -297,8 +297,10 @@ added. For example, a search with five folds refits the winner to 5/4 as many ro
   [ElasticNetSolver](../learning/src/Axiotypic.MachineLearning/ElasticNetSolver.cs) derive it. The default tolerance is
   10⁻⁶. With a ratio of 1, rounding can keep the bound near 10⁻⁸, because it is the square root of a sum with an error
   near 10⁻¹⁶. The error grows if large slopes offset each other. So a lasso with a tiny penalty on columns that are almost
-  equal can miss the default tolerance. A fit that misses its tolerance throws an exception. In a search, the message
-  names the setting.
+  equal can miss the default tolerance. So can a lasso whose penalty is below about 10⁻¹¹ times the product of two norms,
+  of a centered column and of the centered targets. A fit that misses its tolerance throws an exception. In a search, the
+  message names the setting. The fit looks at the bound after every iteration and stops at the first that is low enough.
+  So a larger iteration limit does not make a fit fail.
 * **Constant columns.** They get a slope of zero, as in ridge.
 * **Ties.** If columns depend on each other, a lasso can have many best fits. They share the training predictions and the
   loss but not the slopes. The fit returns one of them and makes no random choices. With a ratio below 1 the best fit is

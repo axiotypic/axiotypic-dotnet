@@ -6,17 +6,19 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning;
 
-// The value for a row is CenterValue + Σ (xⱼ − cⱼ) wⱼ. With centers cⱼ near the means, this keeps the digits that
-// Intercept + Σ xⱼ wⱼ would lose if a column varies little around a large value, such as a year.
+// The value for a row is CenterValue + CenterRemainder + Σ (xⱼ − cⱼ) wⱼ. With centers cⱼ near the means, this keeps the
+// digits that Intercept + Σ xⱼ wⱼ would lose if a column varies little around a large value, such as a year.
 internal sealed class CenteredLinearFunction
 {
     private readonly double[] _centers;
     private readonly double[] _slopes;
 
-    // Takes over both arrays, so the caller must not change them later.
-    internal CenteredLinearFunction(double centerValue, double[] centers, double[] slopes)
+    // Takes over both arrays, so the caller must not change them later. The center remainder is what the center value loses
+    // when it is rounded to a double. It can decide a prediction if the values vary little around a large one.
+    internal CenteredLinearFunction(double centerValue, double[] centers, double[] slopes, double centerRemainder = 0)
     {
         CenterValue = centerValue;
+        CenterRemainder = centerRemainder;
         _centers = centers;
         _slopes = slopes;
         var sum = CenteredSum();
@@ -32,6 +34,7 @@ internal sealed class CenteredLinearFunction
     }
 
     internal double CenterValue { get; }
+    internal double CenterRemainder { get; }
     internal double[] Centers => _centers;
     internal double[] Slopes => _slopes;
 
@@ -71,8 +74,8 @@ internal sealed class CenteredLinearFunction
 
         // As in ScaledLinearSolution, retry when cancellation costs about half the significand. Start from
         // the original values because subtracting the centers can itself have lost the decisive digits.
-        sum += CenterValue;
-        magnitude += Math.Abs(CenterValue);
+        sum = sum + CenterRemainder + CenterValue;
+        magnitude += Math.Abs(CenterRemainder) + Math.Abs(CenterValue);
         return !double.IsFinite(sum) || (magnitude > 0 && Math.Abs(sum) <= magnitude * (1.0 / (1 << 26)))
             ? EvaluateExactly(values) : sum;
     }
@@ -81,23 +84,17 @@ internal sealed class CenteredLinearFunction
     private double EvaluateExactly(ReadOnlySpan<double> values)
     {
         var sum = CenteredSum();
-        for (var j = 0; j < _slopes.Length; j++)
-        {
-            sum.AddProduct(values[j], _slopes[j]);
-        }
-
+        sum.Add(ExactDotProduct.Compute(values, _slopes));
         return sum.GetSum();
     }
 
     private ExactProductSum CenteredSum()
     {
-        var sum = new ExactProductSum();
+        // This adds up the products in storage of a fixed size. ExactProductSum.AddProduct would allocate for each one.
+        var sum = ExactDotProduct.Compute(_centers, _slopes);
+        sum.Multiply(-1);
         sum.AddProduct(CenterValue, 1);
-        for (var j = 0; j < _slopes.Length; j++)
-        {
-            sum.AddProduct(-_centers[j], _slopes[j]);
-        }
-
+        sum.AddProduct(CenterRemainder, 1);
         return sum;
     }
 }

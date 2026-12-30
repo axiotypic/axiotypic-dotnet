@@ -313,6 +313,41 @@ public sealed class ElasticNetTests
         }
     }
 
+    // Doubles are 1/4 apart above 2⁵⁰ and 1 apart above 2⁵². The mean of the targets falls between two of them, so a prediction
+    // needs the part of it that one double loses.
+    [Theory]
+    [InlineData(50, 0.125)]
+    [InlineData(52, 0.5)]
+    public void ALargeOffsetInTheTargetsCostsOneRoundingOnly(int exponent, double halfSpacing)
+    {
+        var offset = Math.ScaleB(1, exponent);
+        double[] targets = [1, 4, 2, 9, 5, 7, 3];
+        var features = Column([1, 3, 2, 7, 4, 6, 5]);
+        var plan = Regressors.Lasso(1);
+        var expected = plan.Fit(features, targets, cancellationToken: Token).Predict(features);
+        var actual = plan.Fit(features, [.. targets.Select(y => y + offset)], cancellationToken: Token).Predict(features);
+        for (var i = 0; i < targets.Length; i++)
+        {
+            Assert.InRange(Math.Abs(actual[i] - offset - expected[i]), 0, halfSpacing + 1e-9);
+        }
+    }
+
+    // Σxy = 1.5 and Σx² = 0.5, so the slope is (1.5 − 1) / 0.5 and the exact predictions are 2⁵² + 2 and 2⁵² + 3.
+    [Fact]
+    public void LargeFeaturesAndTargetsGiveExactPredictions()
+    {
+        var offset = Math.ScaleB(1, 52);
+        var features = Column([offset - 1, offset]);
+        var model = Regressors.Lasso(1).Fit(features, [offset + 1, offset + 4], cancellationToken: Token);
+        Assert.Equal(1, model.Slopes[0], 1e-14);
+        Assert.Equal([offset + 2, offset + 3], model.Predict(features));
+
+        // The mean of the targets is 2⁵² + 2.5, and one double cannot hold it. The second value cancels, so it takes the exact path.
+        var function = new CenteredLinearFunction(offset + 2, [offset - 0.5], [1], 0.5);
+        Assert.Equal(3, function.Intercept);
+        Assert.Equal(3, function.Evaluate([0]));
+    }
+
     // Large slopes offset each other here. The bound must not suffer from their rounding, and a column that leaves must not
     // come back at once with a tiny slope. Otherwise some of these fits need more than 100,000 iterations.
     [Theory]
@@ -453,6 +488,62 @@ public sealed class ElasticNetTests
             .Fit(features, targets, cancellationToken: Token));
     }
 
+    // In these problems, rounding can raise the bound above the tolerance again after an iteration that met it. The penalty is
+    // tiny beside large features, or the columns are almost equal.
+    [Fact]
+    public void ALargerIterationLimitDoesNotMakeAFitFail()
+    {
+        const int Problems = 600;
+        int[] limits = [.. Enumerable.Range(1, 40), 60, 100, 1000];
+        var fitted = 0;
+        for (var problem = 0; problem < Problems; problem++)
+        {
+            var (features, targets, plan) = HardToFit(problem);
+            var first = 0;
+            foreach (var limit in limits)
+            {
+                try
+                {
+                    Regressors.ElasticNet(plan.Penalty, plan.L1Ratio, maxIterations: limit).Fit(features, targets,
+                        cancellationToken: Token);
+                    first = first == 0 ? limit : first;
+                }
+                catch (InvalidOperationException)
+                {
+                    Assert.True(first == 0, $"Problem {problem} can be fitted in {first} iterations but fails with a limit of {limit}.");
+                }
+            }
+
+            fitted += first > 0 ? 1 : 0;
+        }
+
+        Assert.InRange(fitted, Problems * 9 / 10, Problems);
+    }
+
+    // Rounding limits the bound in these problems, so a few fits fail: 102 when this test was written. If the fit checks its
+    // slopes again at a bound that has just failed a check, it stays with coordinate descent, and 149 fail.
+    [Fact]
+    public void FewFitsFailBecauseOfRounding()
+    {
+        const int Problems = 4000;
+        var failed = 0;
+        for (var seed = 0; seed < Problems; seed++)
+        {
+            var (features, targets) = AlmostEqual(3 + seed % 6, 2 + seed / 6 % 9, 1e-5, seed);
+            try
+            {
+                Regressors.Lasso(targets.Length * Math.Pow(10, -3 - seed % 5), maxIterations: 3000).Fit(features, targets,
+                    cancellationToken: Token);
+            }
+            catch (InvalidOperationException)
+            {
+                failed++;
+            }
+        }
+
+        Assert.InRange(failed, 0, Problems * 3 / 100);
+    }
+
     [Fact]
     public void ASearchReportsTheSettingThatMissesItsTolerance()
     {
@@ -494,9 +585,37 @@ public sealed class ElasticNetTests
         Assert.InRange(allocated, 0, 1.25 * sizeof(double) * rows * columns + (1 << 20));
     }
 
+    // Every slope is nonzero and every column has a mean, so the intercept adds up 20,000 products.
+    [Fact]
+    public void AFitThatKeepsEverySlopeMeetsTheSameLimit()
+    {
+        const int Rows = 50, Columns = 20_000;
+        var data = new double[Rows * Columns];
+        var targets = new double[Rows];
+        for (var i = 0; i < Rows; i++)
+        {
+            data.AsSpan(i * Columns, Columns).Fill(1 + i % 2);
+            targets[i] = 100_000 * (i % 2);
+        }
+
+        var features = Tensor.Create(data, [Rows, Columns]);
+        var plan = Regressors.ElasticNet(500_000, 0.5);
+        var token = Token;
+        var before = AllocationCounter.Start();
+        var model = plan.Fit(features, targets, cancellationToken: token);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.DoesNotContain(0, model.Slopes.ToArray());
+        Assert.InRange(allocated, 0, 1.25 * sizeof(double) * Rows * Columns + (1 << 20));
+    }
+
     [Fact]
     public void PredictionsAndSlopesOutsideTheRangeThrow()
     {
+        // The first column has a tiny effect on the predictions, but its slope would be about 10³⁰⁹.
+        var uneven = Tensor.Create(new double[] { 1e-20, 1, 2e-20, -1, 4e-20, 2, 3e-20, 5 }, [4, 2]);
+        Assert.Throws<InvalidOperationException>(() => Regressors.ElasticNet(1e-23, 0).Fit(uneven, [1e306, -2e306, 3e306, 5e306],
+            cancellationToken: Token));
+
         var small = Math.ScaleB(1, -300);
         Assert.Throws<InvalidOperationException>(() => Regressors.ElasticNet(Math.ScaleB(1, -600), 0).Fit(
             Column([-small, small]), [-double.MaxValue, double.MaxValue], cancellationToken: Token));
@@ -587,6 +706,37 @@ public sealed class ElasticNetTests
         }
 
         return (features, targets);
+    }
+
+    private static (Tensor<double> Features, double[] Targets, ElasticNetRegressor Plan) HardToFit(int seed)
+    {
+        if (seed == 0)
+        {
+            return (Column([1e12, 3e12, 5e12]), [6, 9, 15], Regressors.ElasticNet(1, 0.5));
+        }
+
+        var random = new Pcg64Dxsm((ulong)seed);
+        int rows = 2 + seed % 7, columns = 1 + seed / 7 % 7;
+        var ratio = (seed % 4) switch { 0 => 1, 1 => 0.5, 2 => 0.01, _ => 0 };
+        if (seed % 3 == 0)
+        {
+            var (almostEqual, responses) = AlmostEqual(rows, columns, 1e-4, seed);
+            return (almostEqual, responses, Regressors.ElasticNet(Math.Pow(10, -7 * random.NextDouble()), ratio));
+        }
+
+        var size = Math.Pow(10, 9 + seed % 4);
+        var features = Tensor.CreateFromShape<double>([rows, columns]);
+        var targets = new double[rows];
+        for (var i = 0; i < rows; i++)
+        {
+            targets[i] = random.NextDouble();
+            for (var j = 0; j < columns; j++)
+            {
+                features[i, j] = size * random.NextDouble();
+            }
+        }
+
+        return (features, targets, Regressors.ElasticNet(1, ratio));
     }
 
     private static (Tensor<double> Features, double[] Targets) Correlated(int rows, int columns, double correlation)

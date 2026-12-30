@@ -54,11 +54,16 @@ internal sealed class ElasticNetSolver
     private readonly double[] _direction;
     private int _iterations;
 
+    // The bound at which to check a fit against the data. A check can raise the bound, so once one has failed, this is the
+    // tolerance less what that check added.
+    private double _enough;
+
     private ElasticNetSolver(ElasticNetDesign design, ElasticNetRegressor settings, CancellationToken cancellationToken)
     {
         _design = design;
         _settings = settings;
         _cancellationToken = cancellationToken;
+        _enough = settings.Tolerance;
         var width = design.Scales.Length;
         _absolute = new double[width];
         _squared = new double[width];
@@ -117,13 +122,16 @@ internal sealed class ElasticNetSolver
         var care = 1;
         while (true)
         {
-            if (bound <= _settings.Tolerance)
+            if (bound <= _enough)
             {
+                var before = bound;
                 bound = _design.Check(features, targets, _slopes, _cancellationToken) + Bound(_candidates);
                 if (bound <= _settings.Tolerance)
                 {
                     return CreateModel(bound);
                 }
+
+                _enough = Math.Max(_settings.Tolerance / 2, _settings.Tolerance - (bound - before));
             }
 
             if (_iterations == _settings.MaxIterations)
@@ -186,8 +194,8 @@ internal sealed class ElasticNetSolver
     }
 
     // Lowers P by changing the slopes of the first `count` working columns and the `entering` ones after them. Stops when the
-    // bound that would hold without the other columns is at most the target. Returns how many of the entering ones have a
-    // slope.
+    // bound that would hold without the other columns is at most the target, or when the fit is good enough. Returns how many
+    // of the entering ones have a slope.
     private int Improve(int count, int entering, double target)
     {
         while (true)
@@ -195,6 +203,10 @@ internal sealed class ElasticNetSolver
             for (var pass = 0; pass < Passes && _iterations < _settings.MaxIterations; pass++)
             {
                 Pass(_working.AsSpan(0, count + entering));
+                if (Bound(_working.AsSpan(0, count + entering), _enough) <= _enough && IsGoodEnough())
+                {
+                    return KeepNonzero(count, entering).Entering;
+                }
             }
 
             (count, entering) = KeepNonzero(count, entering);
@@ -206,8 +218,17 @@ internal sealed class ElasticNetSolver
             // Leave out the column that reached zero before the next passes. They could give it a tiny slope again, which would
             // stop the next step early too. So each round leaves fewer columns, and the loop ends.
             (count, entering) = KeepNonzero(count, entering);
+            if (Bound(_working.AsSpan(0, count + entering), _enough) <= _enough && IsGoodEnough())
+            {
+                return entering;
+            }
         }
     }
+
+    // Whether Solve would check these slopes if this were the last iteration. If rounding limits the bound, more iterations can
+    // raise it again. So each iteration asks this, or a larger iteration limit could make a fit fail. The bound for the working
+    // columns alone is never larger and takes less time, so callers look at that first.
+    private bool IsGoodEnough() => Bound(_candidates, _enough) <= _enough;
 
     // Leaves out the working columns whose slope is zero now. The next check of all the columns finds any that should not be.
     private (int Count, int Entering) KeepNonzero(int count, int entering)
@@ -227,13 +248,19 @@ internal sealed class ElasticNetSolver
     }
 
     // Conjugate gradients on P for the current signs, which need nonzero slopes. Returns true once a slope reaches zero, and
-    // false if the bound is at most the target or there is nothing more to do.
+    // false if the bound is low enough or there is nothing more to do.
     private bool ReachesZero(ReadOnlySpan<int> working, double target)
     {
         var direction = _direction.AsSpan(0, working.Length);
         var squares = 0.0;
-        while (_iterations < _settings.MaxIterations && Bound(working) > target)
+        while (_iterations < _settings.MaxIterations)
         {
+            var bound = Bound(working);
+            if (bound <= target || (bound <= _enough && IsGoodEnough()))
+            {
+                return false;
+            }
+
             _iterations++;
             var previous = squares;
             squares = 0;
@@ -309,8 +336,9 @@ internal sealed class ElasticNetSolver
         }
     }
 
-    // The bound on ‖Z(v − v*)‖ if only these columns could have slopes. It also keeps their gradients.
-    private double Bound(ReadOnlySpan<int> columns)
+    // The bound on ‖Z(v − v*)‖ if only these columns could have slopes. It also keeps their gradients. If the bound is certain
+    // to be above the limit, this can return infinity before it gets to all the columns.
+    private double Bound(ReadOnlySpan<int> columns, double limit = double.PositiveInfinity)
     {
         var worst = 1.0;
         var squares = _design.ResidualSquares(_slopes);
@@ -338,6 +366,12 @@ internal sealed class ElasticNetSolver
             {
                 direct += Math.Abs(v) * (alpha - Math.Sign(v) * g) + beta * v * v / 2
                     + (excess == 0 ? 0 : excess * excess / (2 * beta));
+            }
+
+            // Neither sum can become smaller.
+            if (Math.Sqrt(2 * direct) > limit && (1 - 1 / worst) * Math.Sqrt(squares) > limit)
+            {
+                return double.PositiveInfinity;
             }
         }
 
@@ -374,7 +408,7 @@ internal sealed class ElasticNetSolver
             var slope = _slopes[j] * target.Norm / scale.Norm;
             shift += slope * scale.Remainder;
             var original = Math.ScaleB(slope, scale.Exponent - target.Exponent);
-            if (!double.IsNormal(original) && Math.Abs(_slopes[j]) > Negligible)
+            if (!double.IsFinite(original) || (!double.IsNormal(original) && Math.Abs(_slopes[j]) > Negligible))
             {
                 throw new InvalidOperationException(
                     "A slope of the elastic net fit is outside the range of a double. Put the features and the targets on closer " +
@@ -384,7 +418,8 @@ internal sealed class ElasticNetSolver
             _slopes[j] = original;
         }
 
-        var center = Math.ScaleB(target.Mean + (target.Remainder - shift), -target.Exponent);
-        return new ElasticNetRegressionModel(new(center, centers, _slopes), _settings, _iterations, bound);
+        var center = Math.ScaleB(target.Mean, -target.Exponent);
+        var remainder = Math.ScaleB(target.Remainder - shift, -target.Exponent);
+        return new ElasticNetRegressionModel(new(center, centers, _slopes, remainder), _settings, _iterations, bound);
     }
 }
