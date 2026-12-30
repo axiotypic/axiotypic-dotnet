@@ -17,6 +17,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// it does not settle as you add draws. Use quantiles instead.
 /// </para>
 /// <para>
+/// With a shape far below one, a draw can be too large for a double. It then throws <see cref="ArithmeticException"/>.
+/// For a shape of 0.01 and a scale of 1, that happens for about one draw in 1,200.
+/// </para>
+/// <para>
 /// For example, <c>new InverseGamma(3, 1)</c> has mean 0.5 and variance 0.25. The reciprocal of a value is
 /// <see cref="Gamma"/> with the same shape, and with b as its rate. A prior uses the logarithm as its coordinate.
 /// Observations must be strictly positive.
@@ -45,8 +49,11 @@ public sealed class InverseGamma : RealDistribution
 
     // At a shape of one or less the maximum is zero, and the division gives infinity, which a prediction refuses.
     internal override Expr Mean => Inputs[1] / Functions.Max(Inputs[0] - 1, 0);
-    internal override string MeanCondition => "An inverse gamma distribution has a mean only if its shape is more than 1.";
     internal override string InputName => "shape or scale";
+
+    // With a larger shape the mean exists, but it can be too large for a double.
+    internal override string? WhyNoMean(ReadOnlySpan<double> inputs) =>
+        inputs[0] > 1 ? null : "An inverse gamma distribution has a mean only if its shape is more than 1.";
 
     // The logarithm of the reciprocal is minus the coordinate. A change of sign does not stretch the scale, so both
     // logarithms have the same density.
@@ -59,12 +66,8 @@ public sealed class InverseGamma : RealDistribution
 
     internal override bool Contains(double value) => value > 0;
 
-    internal override Expr ObservedTerms(Expr observed)
-    {
-        // Use logarithms, because the reciprocal of a subnormal value can overflow.
-        var logs = Expr.Constant(Array.ConvertAll(observed.Data!, x => -Math.Log(x)));
-        return _reciprocal.Terms(logs, Operation.GammaLog) + logs;
-    }
+    // Keep the values. Their reciprocals can overflow, and close values can share a logarithm.
+    internal override Expr ObservedTerms(Expr observed) => _reciprocal.Terms(observed, Operation.InverseGammaData);
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => _reciprocal.Accepts(inputs);
 

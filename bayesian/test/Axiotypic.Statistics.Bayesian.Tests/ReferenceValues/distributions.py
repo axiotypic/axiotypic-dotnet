@@ -447,23 +447,22 @@ def inverse_gamma_case(shape, scale, value, prior):
     name = f"shape={shape!r} scale={scale!r} value={value!r}"
     if 0.01 < a < 100 and 0.01 < b < 100 and 1e-10 < x < 1e10:
         check(name, density, stats.invgamma.logpdf(float(x), shape, scale=scale), relative=1e-12)
-    # A double holds the log mean with a relative error, and the logarithm of an observed value too.
-    shift = fabs(log(a / b)) if fabs(log(z / a)) < 1 else 0
-    logs = 0 if prior else fabs(log(x))
-    rounding = shift + logs
-    excess = fabs(a - z) + a * shift + z * logs
-    derivatives = [log(z) - psi(0, a), a / b - 1 / x]
-    scales = [fabs(log(z / a)) + 1 / a + rounding, excess / b]
+    # The coordinate of a prior is a logarithm. A double holds the log mean with a relative error.
+    shift = fabs(log(a / b)) if prior and fabs(log(z / a)) < 1 else 0
+    excess = fabs(a - z) + a * shift
+    # The difference a / b - 1 / x would lose its digits for tiny b and x.
+    derivatives = [log(z) - psi(0, a), (a - z) / b]
+    scales = [fabs(log(z / a)) + 1 / a + shift, excess / b]
     if prior:
         derivatives.append(z - a)
         scales.append(excess)
     # At the mean the density is flat, so there a rounding of the log ratio counts only through its square.
-    curvature = max(a, z) * rounding**2 * ROUNDINGS * EPSILON
+    curvature = max(a, z) * shift**2 * ROUNDINGS * EPSILON
     return case(
         name,
         [shape, scale, value],
         density + (u if prior else 0),
-        1 + fabs(log(a)) + misfit(a, z) + fabs(a - z) * rounding + curvature + logs,
+        1 + fabs(log(a)) + misfit(a, z) + fabs(a - z) * shift + curvature + (0 if prior else fabs(log(x))),
         derivatives,
         scales,
         density=float(density),
@@ -660,6 +659,12 @@ def main():
                 (16.5, 64, 4.2),
                 (1e15, 1e16, 10),
                 (1e300, 1e300, 1),
+                (1e300, 1e300, 1e10),
+                (1e300, 1e308, 1.9e8),
+                (2.0**110, 10 * 2.0**110, 10),
+                (2.0**110, 10 * 2.0**110, 10 + 2**-49),
+                (3, 3 * SMALLEST, SMALLEST),
+                (3, 3e-308, 1.0000000001e-308),
             ]
         ],
         "studentPrior": [

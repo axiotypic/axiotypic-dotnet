@@ -649,10 +649,22 @@ public sealed partial class CompiledModel
                     }
 
                     // The mean follows the inputs of the distribution, and only when the caller asks for it.
-                    var condition = _roots.Length > _spec.Inputs.Length && step.Start == _offsets[^1]
-                        ? _spec.Distribution?.MeanCondition : null;
+                    string? reason = null;
+                    if (_spec.Distribution is { } law && _roots.Length > law.Inputs.Length && step.Start == _offsets[^1])
+                    {
+                        // A mean can also exist and overflow, so explain the first row that failed.
+                        var row = 0;
+                        while (double.IsFinite(output[row]))
+                        {
+                            row++;
+                        }
+
+                        ReadInputs(law.Inputs, workspace, _offsets, _inputs, row);
+                        reason = law.WhyNoMean(_inputs);
+                    }
+
                     throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}." +
-                        (condition is null ? "" : $" {condition}"));
+                        (reason is null ? "" : $" {reason}"));
                 }
             }
 

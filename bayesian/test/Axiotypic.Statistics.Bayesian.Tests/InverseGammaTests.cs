@@ -68,6 +68,59 @@ public sealed class InverseGammaTests
         Assert.All(model.Simulate(source, 12, Token)["y"].Draws(), y => Assert.InRange(y, double.Epsilon, double.MaxValue));
     }
 
+    // The mean exists here, but it is too large for a double. The shape is not the cause.
+    [Fact]
+    public void AMeanThatOverflowsDoesNotBlameTheShape()
+    {
+        var token = Token;
+        string Message(double[] shapes, double[] scales)
+        {
+            var model = new Model();
+            var unit = model.Parameter("unit", new Uniform(0.99, 1));
+            model.Outcome("y", new InverseGamma(Expr.Constant(shapes), scales[0] == 0 ? unit : unit * Expr.Constant(scales)),
+                shapes.Length);
+            var source = model.SamplePrior(5, 3, token);
+            return Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(source, token)).Message;
+        }
+
+        const string Condition = " An inverse gamma distribution has a mean only if its shape is more than 1.";
+        const string Failure = "Invalid 'y' at chain 0, draw 0.";
+        Assert.Equal(Failure, Message([1.5], [1e308]));
+        // The message explains the first row that fails.
+        Assert.Equal(Failure, Message([3, 1.5, 1], [1, 1e308, 1]));
+        Assert.Equal(Failure + Condition, Message([3, 1, 1.5], [1, 1, 1e308]));
+    }
+
+    // The scale derivative here is too large for a double, so the reference file cannot hold this case. It would reject
+    // the position, so only the shape is free.
+    [Fact]
+    public void ASubnormalObservationKeepsItsDensity()
+    {
+        // With a scale of 3x, the density at x is 3.3 ln 3 - 3 - ln Γ(3.3) - ln x.
+        const double X = double.Epsilon;
+        const double LogGamma = 0.98709857789473401;
+        var model = new Model();
+        model.AddLogDensity(new InverseGamma(model.FreeParameter("shape"), 3 * X).LogDensities([X]));
+        var expected = (3.3 * Math.Log(3)) - 3 - LogGamma - Math.Log(X);
+        Assert.Equal(expected, model.Compile().Evaluate([3.3], new double[1]), 1e-12 * expected);
+    }
+
+    // Almost half of this distribution lies above the largest double. Another draw in its place would bias the sample.
+    [Fact]
+    public void ADrawTooLargeForADoubleIsRefused()
+    {
+        var model = new Model();
+        var law = new InverseGamma(0.001, 0.001);
+        model.Outcome("y", law, 1);
+        model.Parameter("unit", new Uniform(0, 1));
+        var source = model.SamplePrior(50, 7, Token);
+        Assert.Throws<ArithmeticException>(() => model.Simulate(source, 12, Token));
+
+        var prior = new Model();
+        prior.Parameter("x", law);
+        Assert.Throws<ArithmeticException>(() => prior.SamplePrior(50, 7, Token));
+    }
+
     [Fact]
     public void AMeanNeedsAShapeAboveOneInEveryRow()
     {

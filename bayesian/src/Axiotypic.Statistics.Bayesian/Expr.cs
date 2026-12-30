@@ -17,7 +17,7 @@ internal enum Operation
     Phi, LogPhi, BinomialOfProbit,
     PoissonRange,
     MultivariateNormal,
-    GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
+    GammaLog, GammaData, InverseGammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
     NormalPrior, NormalData,
 }
 
