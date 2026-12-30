@@ -126,6 +126,44 @@ public sealed class ValidationSplit
         });
     }
 
+    /// <summary>Builds training and held-out distributions for ordered answers.</summary>
+    /// <remarks>
+    /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.
+    /// The thresholds must have the labels of the original answers in the same order. A score from log likelihoods that you
+    /// calculated has only positions, so check the order of its labels yourself.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The family, parameters, labels or rows are incompatible, or an observed position has no label.
+    /// </exception>
+    public ValidationModel Prepare(Model model, OrderedLogistic training, OrderedLogistic heldOut)
+    {
+        ArgumentNullException.ThrowIfNull(training);
+        ArgumentNullException.ThrowIfNull(heldOut);
+        Require(LikelihoodKind.Probability, false);
+        if (_target.UpperCounts is not null)
+        {
+            throw new ArgumentException("Use the same response family as the original score. It has counts reported as ranges.");
+        }
+
+        return Build(model, (copy, rows, train) =>
+        {
+            var law = train ? training : heldOut;
+            var parameter = train ? nameof(training) : nameof(heldOut);
+            var positions = Counts(rows);
+            if (_target.Answers is { } answers)
+            {
+                law.ValidateLabels(answers, parameter);
+            }
+            else if (positions.AsSpan().ContainsAnyExceptInRange(0, law.AnswerCount - 1))
+            {
+                throw new ArgumentException($"The score has an answer at a position above {law.AnswerCount - 1}, the last of " +
+                    "the labels.", parameter);
+            }
+
+            copy.ObservePositions(_target.Name, law, positions, parameter);
+        });
+    }
+
     /// <summary>Fits the training responses and scores each held-out unit with one joint log density per draw.</summary>
     /// <remarks>
     /// Supply a fresh model without this response. The callback runs only after the training fit passes its checks.

@@ -48,6 +48,9 @@ public abstract class TableAxis
 
     internal abstract int[] Encode(FrameColumnIndex frame, int stride, int[] cells);
 
+    /// <summary>Assigns one level position to each row. The caller must supply valid positions.</summary>
+    internal abstract GroupIndex ToGroups(int[] codes);
+
     private sealed class Ordered<T>(string name, T[] levels, string? label) : TableAxis(name, label, levels.Length)
         where T : notnull, IEquatable<T>
     {
@@ -57,6 +60,8 @@ public abstract class TableAxis
 
         internal override bool SameKeys(TableAxis other) =>
             other is Ordered<T> typed && (this == other || Lookup.Keys.SequenceEqual(typed.Lookup.Keys));
+
+        internal override GroupIndex ToGroups(int[] codes) => new GroupIndex<T>(Name, Lookup, codes);
 
         internal override int[] Encode(FrameColumnIndex frame, int stride, int[] cells)
         {
