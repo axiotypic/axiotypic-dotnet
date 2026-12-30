@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -13,13 +14,26 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// over a normal curve with a mean of 0 and a standard deviation of 1. This is called marginal maximum likelihood.
 /// </para>
 /// <para>
-/// People do not have to answer the same items. A score on the first items can decide which items come next, as long as the
-/// answers to those first items are in the fit too. Without them the difficulties can be far off.
+/// People do not have to answer the same items, but it matters why they got different ones:
 /// </para>
+/// <list type="bullet">
+/// <item><description>If chance decided, nothing needs to change.</description></item>
+/// <item><description>
+/// If age, grade or expected ability decided, give the fit a group for each person. Without the groups the difficulties can be
+/// far off, and nothing in the result shows it.
+/// </description></item>
+/// <item><description>
+/// If a score on the first items decided, include the answers to those first items. Do not make a group for the people who
+/// went on to the same items. Their abilities do not follow a normal curve, and the difficulties can be far off.
+/// </description></item>
+/// </list>
 /// </remarks>
 public static class ItemResponseModel
 {
-    /// <summary>Fits a model to the answers.</summary>
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. The
+    // groups are required and no other overload can take them, so the overloads stay distinct.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
+    /// <summary>Fits a model to the answers of people from one population.</summary>
     /// <remarks>
     /// <para>
     /// The fit sets aside an item that the answers cannot place, then starts again without it. <see cref="ItemFit.Unresolved"/>
@@ -38,10 +52,42 @@ public static class ItemResponseModel
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static ItemFitResult Fit(ItemResponses responses, ItemModel model, int maxDegreeOfParallelism = 1,
         CancellationToken cancellationToken = default) =>
-        FitWith(ItemFitSettings.Default, responses, model, maxDegreeOfParallelism, cancellationToken);
+        FitWith(ItemFitSettings.Default, responses, model, groups: null, maxDegreeOfParallelism, cancellationToken);
+
+    /// <summary>Fits a model to the answers of people from several groups, each with its own normal curve of ability.</summary>
+    /// <remarks>
+    /// <para>
+    /// Use groups if something other than the answers, such as age, decided who got which items. <see cref="ItemFit.Groups"/>
+    /// holds the mean and the standard deviation of each group. Over everyone, ability still has a mean of 0 and a standard
+    /// deviation of 1.
+    /// </para>
+    /// <para>
+    /// The groups need items in common. If a group shares none with the others, directly or through a third group, the fit
+    /// fails and names it.
+    /// </para>
+    /// <para>A fit with more than one group gives no standard errors.</para>
+    /// </remarks>
+    /// <param name="responses">The answers.</param>
+    /// <param name="model">The model. There is no default, because the choice changes what the values mean.</param>
+    /// <param name="groups">
+    /// The group of each person, by the name of the person. It can hold people who have no answers, and the fit ignores them.
+    /// </param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the fit.</param>
+    /// <returns>The fit, or the reason why there is none.</returns>
+    /// <exception cref="ArgumentException">A person has no group, or the name of a group is missing or empty.</exception>
+    /// <inheritdoc cref="Fit(ItemResponses, ItemModel, int, CancellationToken)" path="/exception"/>
+    public static ItemFitResult Fit(ItemResponses responses, ItemModel model, IReadOnlyDictionary<string, string> groups,
+        int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+
+        return FitWith(ItemFitSettings.Default, responses, model, groups, maxDegreeOfParallelism, cancellationToken);
+    }
+#pragma warning restore RS0026
 
     internal static ItemFitResult FitWith(ItemFitSettings settings, ItemResponses responses, ItemModel model,
-        int maxDegreeOfParallelism, CancellationToken cancellationToken)
+        IReadOnlyDictionary<string, string>? groups, int maxDegreeOfParallelism, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(responses);
         if (model is not (ItemModel.Rasch or ItemModel.TwoParameter))
@@ -50,10 +96,12 @@ public static class ItemResponseModel
         }
 
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
+        var groupNames = Array.Empty<string>();
+        var groupOfPerson = groups is null ? null : ReadGroups(responses, groups, out groupNames);
         cancellationToken.ThrowIfCancellationRequested();
 
         var unresolved = new UnresolvedItem?[responses.Items.Count];
-        var data = FitData.Create(responses, GetPlaces(unresolved));
+        var data = Arrange(GetPlaces(unresolved));
         var answerCounts = new int[unresolved.Length];
         var yesCounts = data.YesCounts;
         for (var item = 0; item < unresolved.Length; item++)
@@ -76,19 +124,27 @@ public static class ItemResponseModel
 
             if (kept.Length < data.ItemCount)
             {
-                data = FitData.Create(responses, kept);
+                data = Arrange(kept);
             }
 
-            var fitter = new ItemFitter(data, model, start, settings, maxDegreeOfParallelism, cancellationToken);
+            // Setting an item aside can remove the last link of a group.
+            if (data.FindUnlinkedGroup() is >= 0 and var unlinked)
+            {
+                return Fail(ItemFitError.UnlinkedGroup, unlinked);
+            }
+
+            var fitter = new ItemFitter(data, model, start, NormalCurves.Create(data), settings, maxDegreeOfParallelism,
+                cancellationToken);
             if (fitter.Run() is { } error)
             {
-                return Fail(error);
+                return Fail(error, fitter.FailedCurve);
             }
 
             if (fitter.ItemToSetAside < 0)
             {
-                return new ItemFitResult.Fitted(new ItemFit(model, Describe(fitter), GetUnresolved(), fitter.LogLikelihood,
-                    data.PersonCount, fitter.NodeCount, data.CountLinkedSets()));
+                return new ItemFitResult.Fitted(new ItemFit(model, DescribeItems(fitter), DescribeGroups(fitter), GetUnresolved(),
+                    fitter.Curves.CreatePrior(data), HasErrors(fitter), fitter.LogLikelihood, data.PersonCount, fitter.NodeCount,
+                    data.CountLinkedSets()));
             }
 
             // The other items have moved towards their values, so start the next fit from there.
@@ -97,22 +153,35 @@ public static class ItemResponseModel
             start = fitter.Values.Without(fitter.ItemToSetAside);
         }
 
+        FitData Arrange(int[] items) => FitData.Create(responses, items, groupOfPerson, Math.Max(1, groupNames.Length));
+
         void SetAside(int item, UnresolvedReason reason) => unresolved[item] =
             new UnresolvedItem(responses.Items[item], reason, answerCounts[item], yesCounts[item]);
 
-        ItemFitResult.Failure Fail(ItemFitError error) => new(error, model, GetUnresolved());
+        ItemFitResult.Failure Fail(ItemFitError error, int group = -1) =>
+            new(error, model, GetUnresolved(), group < 0 ? null : groupNames[group]);
 
         ImmutableArray<UnresolvedItem> GetUnresolved() => [.. unresolved.OfType<UnresolvedItem>()];
 
-        ImmutableArray<FittedItem> Describe(ItemFitter fitter)
+        // No simulation has shown yet that the errors are right with groups.
+        static bool HasErrors(ItemFitter fitter) => fitter.Curves.FreeCount == 0;
+
+        ImmutableArray<AbilityGroup> DescribeGroups(ItemFitter fitter)
         {
-            var errors = fitter.GetErrors();
+            var curves = (NormalCurves)fitter.Curves;
+            return [.. groupNames.Select((name, group) =>
+                new AbilityGroup(name, data.GroupCounts[group], curves.Means[group], curves.Deviations[group]))];
+        }
+
+        ImmutableArray<FittedItem> DescribeItems(ItemFitter fitter)
+        {
+            var errors = HasErrors(fitter) ? fitter.GetErrors() : null;
             var items = new FittedItem[kept.Length];
             for (var i = 0; i < items.Length; i++)
             {
                 var slope = fitter.Values.Slopes[i];
                 items[i] = new FittedItem(responses.Items[kept[i]], slope, -fitter.Values.Intercepts[i] / slope,
-                    errors[i].Discrimination, errors[i].Difficulty, answerCounts[kept[i]], yesCounts[kept[i]]);
+                    errors?[i].Discrimination ?? double.NaN, errors?[i].Difficulty ?? double.NaN, answerCounts[kept[i]], yesCounts[kept[i]]);
             }
 
             return ImmutableCollectionsMarshal.AsImmutableArray(items);
@@ -125,6 +194,36 @@ public static class ItemResponseModel
     /// fit to two items has. A two-parameter fit has six values for three items, and eight patterns to settle them.
     /// </remarks>
     internal static int GetFewestItems(ItemModel model) => model == ItemModel.Rasch ? 2 : 3;
+
+    /// <summary>Gets the group of each person as a place in a list of names, in the order in which they first appear.</summary>
+    private static int[] ReadGroups(ItemResponses responses, IReadOnlyDictionary<string, string> groups, out string[] names)
+    {
+        var places = new Dictionary<string, int>(StringComparer.Ordinal);
+        var groupOfPerson = new int[responses.People.Count];
+        for (var person = 0; person < groupOfPerson.Length; person++)
+        {
+            var name = responses.People[person];
+            if (!groups.TryGetValue(name, out var group))
+            {
+                throw new ArgumentException($"The person {MessageText.Describe(name)} has no group.", nameof(groups));
+            }
+
+            if (string.IsNullOrEmpty(group))
+            {
+                throw new ArgumentException(
+                    $"The name of the group of the person {MessageText.Describe(name)} is missing or empty.", nameof(groups));
+            }
+
+            if (!places.TryGetValue(group, out groupOfPerson[person]))
+            {
+                groupOfPerson[person] = places.Count;
+                places.Add(group, places.Count);
+            }
+        }
+
+        names = [.. places.OrderBy(entry => entry.Value).Select(entry => entry.Key)];
+        return groupOfPerson;
+    }
 
     private static int[] GetPlaces(UnresolvedItem?[] unresolved) =>
         [.. Enumerable.Range(0, unresolved.Length).Where(item => unresolved[item] is null)];

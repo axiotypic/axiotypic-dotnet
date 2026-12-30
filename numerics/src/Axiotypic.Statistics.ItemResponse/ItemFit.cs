@@ -14,21 +14,25 @@ namespace Axiotypic.Statistics.ItemResponse;
 public sealed class ItemFit : IContentSource
 {
     private readonly ImmutableArray<FittedItem> _items;
+    private readonly ImmutableArray<AbilityGroup> _groups;
     private readonly ImmutableArray<UnresolvedItem> _unresolved;
     private readonly Lazy<ItemBank> _bank;
 
-    internal ItemFit(ItemModel model, ImmutableArray<FittedItem> items, ImmutableArray<UnresolvedItem> unresolved,
-        double logLikelihood, int personCount, int nodeCount, int linkedSetCount)
+    internal ItemFit(ItemModel model, ImmutableArray<FittedItem> items, ImmutableArray<AbilityGroup> groups,
+        ImmutableArray<UnresolvedItem> unresolved, AbilityPrior prior, bool hasErrors, double logLikelihood, int personCount,
+        int nodeCount, int linkedSetCount)
     {
         Model = model;
         _items = items;
+        _groups = groups;
         _unresolved = unresolved;
+        HasErrors = hasErrors;
         LogLikelihood = logLikelihood;
         PersonCount = personCount;
         NodeCount = nodeCount;
         LinkedSetCount = linkedSetCount;
         _bank = new(() => ItemBank.FromDifficulty(items.Select(item => item.Name), items.Select(item => item.Discrimination),
-            items.Select(item => item.Difficulty)));
+            items.Select(item => item.Difficulty)).WithPrior(prior));
     }
 
     /// <summary>Gets the model.</summary>
@@ -38,12 +42,29 @@ public sealed class ItemFit : IContentSource
     public IReadOnlyList<FittedItem> Items => _items;
 
     /// <summary>
+    /// Gets the groups of people with their curves of ability, in the order in which their people first appear. It is empty
+    /// for a fit without groups.
+    /// </summary>
+    public IReadOnlyList<AbilityGroup> Groups => _groups;
+
+    /// <summary>
+    /// Gets whether <see cref="Items"/> have standard errors. A fit with more than one group has none, because no simulation
+    /// has shown yet that its intervals would hold the true values as often as they should.
+    /// </summary>
+    public bool HasErrors { get; }
+
+    /// <summary>
     /// Gets the items that the answers could not place, in the order of the answers. They have no values, and they had no
     /// effect on the other items.
     /// </summary>
     public IReadOnlyList<UnresolvedItem> Unresolved => _unresolved;
 
     /// <summary>Gets the items that have values, ready to score answers with.</summary>
+    /// <remarks>
+    /// The prior of the bank is the spread of ability over everyone in the fit. With groups, it mixes their curves, so that
+    /// two people with the same answers get the same score. To score with the curve of one group instead, pass it to
+    /// <see cref="ItemBank.WithPrior"/>.
+    /// </remarks>
     public ItemBank Bank => _bank.Value;
 
     /// <summary>Gets the natural logarithm of the likelihood of the answers to <see cref="Items"/>.</summary>
@@ -62,14 +83,16 @@ public sealed class ItemFit : IContentSource
     /// <remarks>
     /// An answer to two items by one person links them, and links can form chains. With one set, the answers themselves place
     /// all the items on one scale. With more, the difficulties in different sets can be compared only if the people who
-    /// answered each set have the same spread of ability. The fit assumes that they do, and the answers cannot check it.
+    /// answered each set have the same spread of ability. The fit assumes that they do, and the answers cannot check it. With
+    /// groups, it assumes this about the people of each group.
     /// </remarks>
     public int LinkedSetCount { get; }
 
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>
     /// <returns>
     /// A frame with the columns <c>item</c>, <c>discrimination</c>, <c>discriminationError</c>, <c>difficulty</c>,
-    /// <c>difficultyError</c>, <c>answers</c> and <c>yes</c>.
+    /// <c>difficultyError</c>, <c>answers</c> and <c>yes</c>. The errors are NaN if <see cref="HasErrors"/> is
+    /// <see langword="false"/>.
     /// </returns>
     public ReadOnlyDataFrame ToDataFrame() => ReadOnlyDataFrame.Create(
     [
@@ -82,7 +105,7 @@ public sealed class ItemFit : IContentSource
         ReadOnlySeries.Create(_items.Select(item => item.YesCount).ToArray(), name: "yes"),
     ]);
 
-    /// <summary>Shows a table of the items with their errors, and what the fit set aside.</summary>
+    /// <summary>Shows a table of the items with any errors, what the fit set aside, and a table of any groups.</summary>
     /// <remarks>
     /// <see cref="ContentOptions.MaxRows"/> limits the items shown, and leaves out items from the middle.
     /// </remarks>
@@ -98,7 +121,12 @@ public sealed class ItemFit : IContentSource
         ];
         if (LinkedSetCount > 1)
         {
-            notes.Add(options.Text($"No person links the {LinkedSetCount} sets of items. The fit assumes that the people who answered each set have the same spread of ability."));
+            notes.Add(options.Text($"No person links the {LinkedSetCount} sets of items. The fit assumes that the people {(_groups.Length > 1 ? "of a group " : "")}who answered each set have the same spread of ability."));
+        }
+
+        if (!HasErrors)
+        {
+            notes.Add("A fit with groups gives no standard errors.");
         }
 
         if (!_unresolved.IsEmpty)
@@ -111,16 +139,40 @@ public sealed class ItemFit : IContentSource
             }
         }
 
-        return RichContent.Create(new TableBlock(TableBlock.Create(options, rows.Select(row => _items[row]),
-            new ContentColumn<FittedItem>("Item", item => item.Name),
-            new ContentColumn<FittedItem>("Discrimination", item => item.Discrimination),
-            new ContentColumn<FittedItem>("Error", item => item.DiscriminationError),
-            new ContentColumn<FittedItem>("Difficulty", item => item.Difficulty),
-            new ContentColumn<FittedItem>("Error", item => item.DifficultyError),
-            new ContentColumn<FittedItem>("Answers", item => item.AnswerCount)))
+        List<ContentColumn<FittedItem>> columns =
+        [
+            new("Item", item => item.Name),
+            new("Discrimination", item => item.Discrimination),
+            new("Error", item => item.DiscriminationError),
+            new("Difficulty", item => item.Difficulty),
+            new("Error", item => item.DifficultyError),
+            new("Answers", item => item.AnswerCount),
+        ];
+        if (!HasErrors)
+        {
+            columns.RemoveAt(4);
+            columns.RemoveAt(2);
+        }
+
+        var content = RichContent.Create(new TableBlock(
+            TableBlock.Create(options, rows.Select(row => _items[row]), [.. columns]))
         {
             Notes = [.. notes],
             Omitted = omitted,
+        });
+        if (_groups.IsEmpty)
+        {
+            return content;
+        }
+
+        var (shown, omittedGroups) = ShownRows.Choose(_groups.Length, options);
+        return content.Add(new TableBlock(TableBlock.Create(options, shown.Select(row => _groups[row]),
+            new ContentColumn<AbilityGroup>("Group", group => group.Name),
+            new ContentColumn<AbilityGroup>("People", group => group.PersonCount),
+            new ContentColumn<AbilityGroup>("Mean ability", group => group.Mean),
+            new ContentColumn<AbilityGroup>("Standard deviation", group => group.StandardDeviation)))
+        {
+            Omitted = omittedGroups,
         });
     }
 

@@ -1,4 +1,9 @@
 #nullable enable
+Axiotypic.Statistics.ItemResponse.AbilityGroup
+Axiotypic.Statistics.ItemResponse.AbilityGroup.Mean.get -> double
+Axiotypic.Statistics.ItemResponse.AbilityGroup.Name.get -> string!
+Axiotypic.Statistics.ItemResponse.AbilityGroup.PersonCount.get -> int
+Axiotypic.Statistics.ItemResponse.AbilityGroup.StandardDeviation.get -> double
 Axiotypic.Statistics.ItemResponse.AbilityPrior
 Axiotypic.Statistics.ItemResponse.AbilityPrior.Mean.get -> double
 Axiotypic.Statistics.ItemResponse.AbilityPrior.StandardDeviation.get -> double
@@ -47,6 +52,8 @@ Axiotypic.Statistics.ItemResponse.ItemBank.ToContent(Axiotypic.Content.ContentOp
 Axiotypic.Statistics.ItemResponse.ItemBank.WithPrior(Axiotypic.Statistics.ItemResponse.AbilityPrior! prior) -> Axiotypic.Statistics.ItemResponse.ItemBank!
 Axiotypic.Statistics.ItemResponse.ItemFit
 Axiotypic.Statistics.ItemResponse.ItemFit.Bank.get -> Axiotypic.Statistics.ItemResponse.ItemBank!
+Axiotypic.Statistics.ItemResponse.ItemFit.Groups.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.ItemResponse.AbilityGroup!>!
+Axiotypic.Statistics.ItemResponse.ItemFit.HasErrors.get -> bool
 Axiotypic.Statistics.ItemResponse.ItemFit.Items.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.ItemResponse.FittedItem!>!
 Axiotypic.Statistics.ItemResponse.ItemFit.LinkedSetCount.get -> int
 Axiotypic.Statistics.ItemResponse.ItemFit.LogLikelihood.get -> double
@@ -61,9 +68,12 @@ Axiotypic.Statistics.ItemResponse.ItemFitError.FlatLikelihood = 2 -> Axiotypic.S
 Axiotypic.Statistics.ItemResponse.ItemFitError.NoSharedAbility = 1 -> Axiotypic.Statistics.ItemResponse.ItemFitError
 Axiotypic.Statistics.ItemResponse.ItemFitError.NotConverged = 3 -> Axiotypic.Statistics.ItemResponse.ItemFitError
 Axiotypic.Statistics.ItemResponse.ItemFitError.TooFewItems = 0 -> Axiotypic.Statistics.ItemResponse.ItemFitError
+Axiotypic.Statistics.ItemResponse.ItemFitError.UnlinkedGroup = 4 -> Axiotypic.Statistics.ItemResponse.ItemFitError
+Axiotypic.Statistics.ItemResponse.ItemFitError.UnresolvedGroup = 5 -> Axiotypic.Statistics.ItemResponse.ItemFitError
 Axiotypic.Statistics.ItemResponse.ItemFitResult
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Failure
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Failure.Error.get -> Axiotypic.Statistics.ItemResponse.ItemFitError
+Axiotypic.Statistics.ItemResponse.ItemFitResult.Failure.Group.get -> string?
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Failure.Model.get -> Axiotypic.Statistics.ItemResponse.ItemModel
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Failure.Unresolved.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.ItemResponse.UnresolvedItem!>!
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Fitted
@@ -94,6 +104,7 @@ Axiotypic.Statistics.ItemResponse.UnresolvedReason.FlatLikelihood = 2 -> Axiotyp
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.NoPositiveDiscrimination = 3 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.TooFewAnswers = 0 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.UnlimitedDiscrimination = 1 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
+override Axiotypic.Statistics.ItemResponse.AbilityGroup.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.AbilityPrior.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.AbilityScore.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.AbilityScores.ToString() -> string!
@@ -110,4 +121,5 @@ static Axiotypic.Statistics.ItemResponse.ItemBank.FromIntercept(System.Collectio
 static Axiotypic.Statistics.ItemResponse.ItemBank.FromNormalMetric(System.Collections.Generic.IEnumerable<string!>! items, System.Collections.Generic.IEnumerable<double>! discrimination, System.Collections.Generic.IEnumerable<double>! difficulty) -> Axiotypic.Statistics.ItemResponse.ItemBank!
 static Axiotypic.Statistics.ItemResponse.ItemBank.FromRasch(System.Collections.Generic.IEnumerable<string!>! items, System.Collections.Generic.IEnumerable<double>! difficulty, double abilityMean, double abilityStandardDeviation) -> Axiotypic.Statistics.ItemResponse.ItemBank!
 static Axiotypic.Statistics.ItemResponse.ItemResponseModel.Fit(Axiotypic.Statistics.ItemResponse.ItemResponses! responses, Axiotypic.Statistics.ItemResponse.ItemModel model, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.ItemFitResult!
+static Axiotypic.Statistics.ItemResponse.ItemResponseModel.Fit(Axiotypic.Statistics.ItemResponse.ItemResponses! responses, Axiotypic.Statistics.ItemResponse.ItemModel model, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! groups, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.ItemFitResult!
 static Axiotypic.Statistics.ItemResponse.ItemResponses.Create(Axiotypic.DataFrames.IReadOnlySeries<string!>! person, Axiotypic.DataFrames.IReadOnlySeries<string!>! item, Axiotypic.DataFrames.IReadOnlySeries<int>! answer) -> Axiotypic.Statistics.ItemResponse.ItemResponses!

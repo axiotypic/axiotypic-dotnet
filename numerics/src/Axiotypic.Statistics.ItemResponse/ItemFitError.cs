@@ -25,4 +25,17 @@ public enum ItemFitError
 
     /// <summary>The fit stopped before the values settled.</summary>
     NotConverged = 3,
+
+    /// <summary>
+    /// A group shares no item with the others, directly or through a third group. The answers then cannot say how able its
+    /// people are beside the others. This also happens if the fit set aside the last item that they share.
+    /// </summary>
+    UnlinkedGroup = 4,
+
+    /// <summary>
+    /// The answers do not settle the mean or the spread of ability in a group. This happens if everyone in a group gives the
+    /// same answers, or if the items that it shares with the others say too little. A small group or a short test can also
+    /// make a group look as if all its people had the same ability.
+    /// </summary>
+    UnresolvedGroup = 5,
 }

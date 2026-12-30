@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics.ItemResponse;
 internal sealed class FitData
 {
     private FitData(int[] personStarts, int[] personItems, bool[] personAnswers,
-        int[] itemStarts, int[] itemPeople, bool[] itemAnswers, int[] yesCounts)
+        int[] itemStarts, int[] itemPeople, bool[] itemAnswers, int[] yesCounts, int[] groups, int[] groupCounts)
     {
         PersonStarts = personStarts;
         PersonItems = personItems;
@@ -17,6 +17,8 @@ internal sealed class FitData
         ItemPeople = itemPeople;
         ItemAnswers = itemAnswers;
         YesCounts = yesCounts;
+        Groups = groups;
+        GroupCounts = groupCounts;
     }
 
     internal int PersonCount => PersonStarts.Length - 1;
@@ -41,51 +43,86 @@ internal sealed class FitData
 
     internal int[] YesCounts { get; }
 
+    /// <summary>The group of each person. Without groups, everyone is in group 0.</summary>
+    internal int[] Groups { get; }
+
+    /// <summary>The number of people in each group. It is 0 if none of them answered any of the items.</summary>
+    internal int[] GroupCounts { get; }
+
     /// <summary>
     /// Counts the sets of items that no person links. Two items are linked if a person answered both, or if a chain of such
     /// pairs joins them.
     /// </summary>
     internal int CountLinkedSets()
     {
-        // Each item points to another in its set, or to itself. Join the sets of the items of each person.
-        var next = new int[ItemCount];
-        for (var item = 0; item < next.Length; item++)
-        {
-            next[item] = item;
-        }
-
-        var sets = next.Length;
+        var sets = new LinkedSets(ItemCount);
         for (var person = 0; person < PersonCount; person++)
         {
             var items = PersonItems.AsSpan(PersonStarts[person]..PersonStarts[person + 1]);
-            var first = FindLast(items[0]);
             foreach (var item in items[1..])
             {
-                var last = FindLast(item);
-                if (last != first)
-                {
-                    next[last] = first;
-                    sets--;
-                }
+                sets.Link(items[0], item);
             }
         }
 
-        return sets;
-
-        int FindLast(int item)
-        {
-            while (next[item] != item)
-            {
-                next[item] = next[next[item]];
-                item = next[item];
-            }
-
-            return item;
-        }
+        return sets.Count;
     }
 
-    /// <summary>Arranges the answers to the items in <paramref name="kept"/>, which are places in increasing order.</summary>
-    internal static FitData Create(ItemResponses responses, ReadOnlySpan<int> kept)
+    /// <summary>
+    /// Finds a group that no item links to the others. Two groups are linked if both answered an item, or if a chain of such
+    /// pairs joins them.
+    /// </summary>
+    /// <returns>
+    /// The first group without answers or, if there is none, the largest group outside the linked set with the most people. It
+    /// is −1 if all groups are linked.
+    /// </returns>
+    internal int FindUnlinkedGroup()
+    {
+        var empty = Array.IndexOf(GroupCounts, 0);
+        if (empty >= 0 || GroupCounts.Length == 1)
+        {
+            return empty;
+        }
+
+        var sets = new LinkedSets(GroupCounts.Length);
+        for (var item = 0; item < ItemCount; item++)
+        {
+            foreach (var person in ItemPeople.AsSpan(ItemStarts[item]..ItemStarts[item + 1]))
+            {
+                sets.Link(Groups[ItemPeople[ItemStarts[item]]], Groups[person]);
+            }
+        }
+
+        if (sets.Count == 1)
+        {
+            return -1;
+        }
+
+        var people = new long[GroupCounts.Length];
+        for (var group = 0; group < people.Length; group++)
+        {
+            people[sets.Find(group)] += GroupCounts[group];
+        }
+
+        var main = Array.IndexOf(people, people.Max());
+        var largest = -1;
+        for (var group = 0; group < people.Length; group++)
+        {
+            if (sets.Find(group) != main && (largest < 0 || GroupCounts[group] > GroupCounts[largest]))
+            {
+                largest = group;
+            }
+        }
+
+        return largest;
+    }
+
+    /// <summary>Arranges the answers to some of the items.</summary>
+    /// <param name="responses">The answers.</param>
+    /// <param name="kept">The places of the items, in increasing order.</param>
+    /// <param name="groups">The group of each person, or null if everyone is in one group.</param>
+    /// <param name="groupCount">The number of groups.</param>
+    internal static FitData Create(ItemResponses responses, ReadOnlySpan<int> kept, int[]? groups = null, int groupCount = 1)
     {
         var placeOf = new int[responses.Items.Count];
         Array.Fill(placeOf, -1);
@@ -97,6 +134,8 @@ internal sealed class FitData
         // Go through the people in order, so that the answers to each item are in the order of the people.
         var itemStarts = new int[kept.Length + 1];
         var personStarts = new List<int>(responses.People.Count + 1) { 0 };
+        var personGroups = new List<int>(responses.People.Count);
+        var groupCounts = new int[groupCount];
         var count = 0;
         for (var person = 0; person < responses.People.Count; person++)
         {
@@ -113,6 +152,8 @@ internal sealed class FitData
             if (count > before)
             {
                 personStarts.Add(count);
+                personGroups.Add(groups?[person] ?? 0);
+                groupCounts[personGroups[^1]]++;
             }
         }
 
@@ -160,6 +201,7 @@ internal sealed class FitData
             row++;
         }
 
-        return new FitData([.. personStarts], personItems, personAnswers, itemStarts, itemPeople, itemAnswers, yesCounts);
+        return new FitData([.. personStarts], personItems, personAnswers, itemStarts, itemPeople, itemAnswers, yesCounts,
+            [.. personGroups], groupCounts);
     }
 }
