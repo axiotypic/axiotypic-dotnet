@@ -653,6 +653,18 @@ module ModelProgram =
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant shape is not positive.</exception>
     val dirichletMultinomial: shapes: Expr array -> DirichletMultinomial
 
+    /// Copies one positive shape per category for a Dirichlet prior.
+    val dirichlet: shapes: Expr array -> Dirichlet
+
+    /// Declares proportions in category order. Use Functions.Log for their logarithms.
+    val proportions: name: string -> dimension: Dimension -> prior: Dirichlet -> Step<Expr>
+
+    /// Adds one joint log probability per row of counts.
+    val observeMultinomial: name: string -> distribution: Multinomial -> counts: MultinomialResponse -> Step<unit>
+
+    /// Copies the row totals for future multinomial counts.
+    val outcomeMultinomial: name: string -> distribution: Multinomial -> trials: int array -> Step<unit>
+
     /// <summary>Adds one joint log probability per row of category counts.</summary>
     /// <remarks>
     /// Each column must correspond to a shape in the same position in the distribution. The counts in a row sum to the

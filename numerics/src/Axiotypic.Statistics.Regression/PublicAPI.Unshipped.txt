@@ -168,6 +168,8 @@ Axiotypic.Statistics.Regression.MeanLink.GetMean(double predictor) -> double
 Axiotypic.Statistics.Regression.MeanLink.GetMeanDerivative(double predictor) -> double
 Axiotypic.Statistics.Regression.MeanLink.GetPredictor(double mean) -> double
 Axiotypic.Statistics.Regression.MeanLink.IsCustom.get -> bool
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.get -> bool
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.init -> void
 Axiotypic.Statistics.Regression.ObservationCovariance
 Axiotypic.Statistics.Regression.ObservationCovariance.Matrix.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Regression.ObservationCovariance.ObservationCovariance(System.ReadOnlySpan<int> rowIds, System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance) -> void
