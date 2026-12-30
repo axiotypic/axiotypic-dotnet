@@ -186,7 +186,9 @@ it.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
-  format has changed.
+  format has changed. There are two exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
+  population and [boosted trees](#the-fields-of-boosted-trees) without categories keep the version before, because the
+  newest one only adds a part that they do not have.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -235,7 +237,7 @@ A numeric input uses the same names, plus `float16`, `float32`, `float64`, `deci
   merge them.
 - Integer keys from a file go into a lookup with a random seed, as the JSON readers of DataFrames do now. Otherwise a file
   could list many keys that share one hash and make the load very slow. The row numbers, ancestors and groups of a
-  posterior do the same.
+  posterior do the same. The keys of boosted trees are in increasing order, so a search finds one without such a lookup.
 
 ## Limits
 
@@ -847,7 +849,7 @@ name and the kind of the final step. The ridge format and its version stay uncha
 | `elementType` | `float64` |
 | `pipelineVersion` | 2, the version of the [standardizer and ridge fields](#the-fields-of-a-pipeline) |
 | `schema` | An embedded [design schema](#who-owns-the-schema) with one main effect per input in input order. The model supplies the intercept. There are no groups or interactions. |
-| `labelRule` | Required for the classifier and absent for ridge. It gives both labels, the probability threshold and the decision at a tie. |
+| `labelRule` | Required for the classifier and absent for ridge. It gives both labels, the probability threshold and the decision at a tie. A classifier saved from a [threshold selection](machine-learning-api.md#choose-and-test-a-decision-threshold) holds the chosen rule. |
 | `steps` | One preparation step per input in schema order, followed by one `ridge` or `logistic` step matching the format. |
 
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
@@ -1075,7 +1077,9 @@ for the other two kinds, and the message names the right method.
 
 MachineLearning also owns `axiotypic.boosted-trees`, for a sequence of regression trees.
 `Axiotypic.MachineLearning.Trees` writes it. A prediction starts at `start` and adds the value of the leaf that a row
-reaches in each tree, in order. This model has two trees and six nodes:
+reaches in each tree, in order. Version 2 adds [columns of categories](#columns-of-categories), and changes nothing else.
+The library writes version 2 for a model with such a column and version 1 for any other, and reads both. This model has
+two trees and six nodes:
 
 ```json
 {
@@ -1119,6 +1123,44 @@ of bins, and come from the training rows: each is halfway between two values of 
 
 **What is left out.** The file does not hold the settings of the fit, the row counts of the leaves, or the scores and
 rows of early stopping. A loaded model can predict but not continue training.
+
+### Columns of categories
+
+A column can hold [categories](../learning/src/Axiotypic.MachineLearning.Trees/README.md#split-on-categories), which the
+caller gives as whole numbers. A file of version 2 lists each of these columns in `categories`, after `start`. There is
+at least one:
+
+```json
+"categories": [
+  { "column": 0, "type": "int32", "comparer": "default", "keys": [3, 7, 40] }
+]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `column` | The position of the feature. The columns are in increasing order. |
+| `type`, `comparer` | Always `int32` and `default`, under the [rules for category keys](#category-keys-and-comparers) |
+| `keys` | The categories of the training rows, from 0 to 2,147,483,647 and in increasing order. The list is empty if every training value was missing. |
+| `kept` | Only for more than 254 keys. The positions in `keys` of the 254 that the model tells apart, in increasing order. The others are pooled: they are known, but count as missing. |
+
+A split on such a column has no cut, so its value in `numbers` is 0. The array `keysLeft` says where the categories go
+instead. It has the type `bool`. For each of these splits, in the order of the nodes, it has one value for each key that
+the model tells apart, in the order of `keys`. True means that the key goes left. A missing, pooled or new category
+follows `missingLeft`. The file leaves out `keysLeft` if no tree splits on categories.
+
+The first split of a model with the column above could have the values true, false and true. It sends 3 and 40 to the
+left, and 7 to the right.
+
+**Checks.** Each column is a feature, and no column or key occurs twice. The length of `keysLeft` follows from the
+splits and their columns, so a split cannot name a category that the file does not list. A column without keys has no
+split.
+
+**Training data.** Categories alone do not change the value, because [category keys](#training-data) count as results.
+They can still identify people or places. The file has the numbers of the categories, not their names. Keep the list of
+names with the file.
+
+**Size.** The keys are in the manifest, so the limit of 16 MiB allows more than a million of them. A model with more
+needs a higher limit.
 
 ## The fields of a posterior
 
@@ -1656,12 +1698,12 @@ A changed plan adds this to `parent`:
 | --- | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
+| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number, the starting value and the categories. |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
-| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees, and keys in each split on categories. |
+| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
 | Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
