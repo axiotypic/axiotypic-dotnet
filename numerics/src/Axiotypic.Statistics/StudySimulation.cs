@@ -92,10 +92,10 @@ public static class StudySimulation
         int[] schedule = [.. sizes];
         var total = Validate(schedule, replicates);
         progress?.Begin(total);
-        var outcomes = new StudyOutcome<TResult>[schedule.Length][];
+        var outcomes = new StudyOutcome<TResult>?[schedule.Length][];
         for (var i = 0; i < outcomes.Length; i++)
         {
-            outcomes[i] = new StudyOutcome<TResult>[replicates];
+            outcomes[i] = new StudyOutcome<TResult>?[replicates];
         }
 
         RunAll(total, maxDegreeOfParallelism, i =>
@@ -109,11 +109,6 @@ public static class StudySimulation
         var reports = new StudySimulationReport<TResult>[schedule.Length];
         for (var i = 0; i < reports.Length; i++)
         {
-            for (var index = 0; index < replicates; index++)
-            {
-                outcomes[i][index] ??= new StudyOutcome<TResult>(Start(schedule[i], index, seed).Study, StudyStatus.NotStarted);
-            }
-
             reports[i] = new StudySimulationReport<TResult>(schedule[i], seed, outcomes[i]);
         }
 
@@ -180,7 +175,8 @@ public static class StudySimulation
                 $"Run at most {int.MaxValue} studies over all sizes.");
     }
 
-    private static (StudyReplicate Study, IRandomSource Random) Start(int size, int index, ulong seed)
+    /// <summary>Names a study and gives its random numbers, from the first one after the seed of its analysis.</summary>
+    internal static (StudyReplicate Study, IRandomSource Random) Start(int size, int index, ulong seed)
     {
         // A seed for the analysis that came from the seed plus the number would let the runs of two neighboring seeds share
         // almost all of their analyses. This one is a random number of its own stream.
