@@ -14,6 +14,27 @@ namespace Axiotypic.MachineLearning;
 /// These are extension methods, so a model that implements <see cref="IRegressionModel"/> needs no new member, and a
 /// call that its own methods accept never reaches them.
 /// </remarks>
+/// <example>
+/// In F#, <c>float32</c> is single precision and <c>float</c> is double precision. Here the model fits the line
+/// y = 1 + 2x from integers and writes two predictions to a caller-supplied array. The local view borrows the
+/// input tensor. Pass it by reference with <c>&amp;</c> and keep the destination separate.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.MachineLearning
+///
+/// let column (values: 'T array) =
+///     Tensor.Create(values, ReadOnlySpan&lt;nativeint&gt;([| nativeint values.Length; 1n |]))
+///
+/// let model = Regressors.OrdinaryLeastSquares().FitNumeric(column [| 0; 1; 2 |], [| 1; 3; 5 |])
+/// let predict (rows: Tensor&lt;float32&gt;) (output: float[]) =
+///     let view = rows.AsReadOnlyTensorSpan()
+///     model.PredictInto(&amp;view, Span&lt;float&gt;(output))
+///
+/// let output = Array.zeroCreate&lt;float&gt; 2
+/// predict (column [| 3.f; 4.f |]) output // Approximately [| 7.; 9. |]
+/// </code>
+/// </example>
 public static class RegressionModelExtensions
 {
     /// <summary>Returns predictions in input row order for features of any number type.</summary>

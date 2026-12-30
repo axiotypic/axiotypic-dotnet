@@ -23,6 +23,15 @@ namespace Axiotypic.MachineLearning;
 /// double[] observed = failure.EncodeTargets(labels); // [1, 0]
 /// double loss = Metrics.BrierScore(observed, [0.8, 0.3]); // (0.2² + 0.3²) / 2 = 0.065
 /// </code>
+/// In F#, use the same rule to encode observed failures. The decision threshold does not affect the Brier score.
+/// <code language="fsharp">
+/// open Axiotypic.MachineLearning
+///
+/// let failure = LabelRule(positiveLabel = 0., negativeLabel = 1.)
+/// let observed = failure.EncodeTargets [| 0.; 1. |] // [| 1.; 0. |]
+/// let probabilities = [| 0.8; 0.3 |]
+/// let loss = Metrics.BrierScore(observed, probabilities) // 0.065
+/// </code>
 /// </example>
 public sealed record LabelRule
 {

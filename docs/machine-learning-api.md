@@ -11,6 +11,13 @@ neural network step by step and sampling a posterior need their own stateful API
 
 ## The same fit in both languages
 
+In an F# project, reference `Axiotypic.MachineLearning` and open that namespace. C# and F# use the same plan
+and model types. The [F# sample](../learning/samples/RidgeRegression/README.md) runs from a checkout and compares
+ridge with ordinary least squares. See [calling the API from F#](#f-as-a-release-criterion) for functions and reusable buffers.
+
+The F# examples below reuse the imports and the `column` helper from the first example. Use a fresh scope for each
+new data set. The first fit uses three observations, one feature and one target per row.
+
 ```csharp
 using Axiotypic.MachineLearning;
 using System.Numerics.Tensors;
@@ -389,7 +396,8 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 ### Search a grid or sample settings
 
 Suppose you want to compare three ridge penalties. For each penalty, try leaving the intercept out of the penalty
-and then including it. Supply the feature tensor `x` and the target array `y` in the same row order.
+and then including it. Use `x` and `y` from [the first fit](#the-same-fit-in-both-languages). The three folds each
+test on one row.
 
 ```csharp
 var grid = SearchSpace.Grid<double>([0.1, 1, 10])
@@ -410,7 +418,7 @@ let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
 let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 4)
 let search = Validation.SelectBest(scores, grid, ridge, x, y, Splits.KFold 3, options)
 let chosen = search.Settings[search.Result.BestIndex]
-let model = search.Result.Model
+let winner = search.Result.Model
 ```
 
 `Cross` varies the new values fastest. Positions 0 and 1 use 0.1, positions 2 and 3 use 1, and positions 4 and 5
@@ -437,6 +445,8 @@ var error = estimate.Result.Outer.PooledScore;
 ```
 
 ```fsharp
+open Axiotypic.Numerics.RandomNumbers
+
 let draws = SearchSpace.Sample(12, fun random -> random.NextInt32(1, 11))
 let makePlan p = Regressors.Ridge(float p, penalizeIntercept = true) :> IRegressor<RidgeRegressionModel>
 let inner _ = Splits.KFold 2 :> ValidationSplit
@@ -542,6 +552,15 @@ var test = Validation.TestPermutedOutcomes(score, y, OutcomeExchange.BetweenGrou
 ```
 
 ```fsharp
+open System.Threading
+
+// Each child has two visits and one outcome. Shuffle the outcomes between children.
+let child = [| 0..15 |] |> Array.map (fun i -> i % 8)
+let x = column [| 7.; 2.; 5.; 4.; 8.; 1.; 6.; 3.; 6.; 3.; 4.; 5.; 9.; 2.; 7.; 1. |]
+let y = child |> Array.map (fun i -> if i % 2 = 0 then 1. else 0.)
+let score = ValidationScore.BrierScore
+let plans: IBinaryClassifier<_> list = [ for p in [ 0.1; 1.; 10. ] -> Classifiers.Logistic p ]
+
 let search (outcomes: double[]) (run: FitOptions) (token: CancellationToken) =
     let split = Splits.StratifiedGroupKFold(4, child, outcomes)
     let choice = Validation.SelectBest(ValidationScores score, plans, x, outcomes, split, run, token)
@@ -615,6 +634,11 @@ var result = Validation.EvaluateSelection(plans, x, y, outer, inner.ForRows,
 ```
 
 ```fsharp
+let people = [| 0; 0; 1; 1; 2; 2; 3; 3; 4; 4; 5; 5 |]
+let classes = [| 0; 1; 0; 1; 0; 1; 0; 1; 0; 1; 0; 1 |]
+let x = column [| 1. .. 12. |]
+let y = [| 2.; 4.; 3.; 6.; 5.; 8.; 7.; 10.; 9.; 12.; 11.; 14. |]
+let plans: IRegressor<_> list = [ Regressors.Ridge 1.; Regressors.Ridge 10. ]
 let outer = Splits.StratifiedGroupKFold(3, people, classes)
 let inner = Splits.StratifiedGroupHoldout(1. / 3., people, classes)
 let first = (outer.Draw 42UL).Folds[0]
@@ -624,6 +648,10 @@ let result =
         RegressionMetric(fun actual predicted -> Metrics.RootMeanSquaredError(actual, predicted)),
         BestScore.Smallest, options = FitOptions(Seed = 42UL))
 ```
+
+In the F# example, `people` keeps each pair of visits together. The splitter balances the two visit classes,
+while the model predicts the numerical target `y`. Each outer fold tests on two people. The inner rule receives
+only the other four people's rows, so their data alone determine the chosen penalty.
 
 Each fold reports the number of groups and rows on each side. `TrainingClassCounts` and `TestClassCounts` list row
 counts in order of first appearance of each class in the input to this split. A zero means that side has no rows of
@@ -672,6 +700,9 @@ var score = second.Metrics[0].FoldScores[0];
 ```
 
 ```fsharp
+let x = column [| 1. .. 12. |]
+let y = [| 2.; 4.; 3.; 6.; 5.; 8.; 7.; 10.; 9.; 12.; 11.; 14. |]
+let plan = Regressors.Ridge 1.
 let runs = Splits.Repeat(Splits.KFold(3), 2)
 let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 3)
 let report = Validation.CrossValidateRepeated(plan, x, y, runs, options = options)
@@ -690,9 +721,12 @@ var result = Validation.CrossValidateRepeated(Regressors.Mean(), x, y, rows, sco
 ```
 
 ```fsharp
+let x = column [| 1. .. 5. |]
+let y = [| 2.; 4.; 30.; 7.; 50. |]
 let rows = Splits.FromRows [ RowSplit(5, [ 0; 1 ], [ 3 ]) ]
 let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
 let result = Validation.CrossValidateRepeated(Regressors.Mean(), x, y, rows, scores)
+let error = result.MeanPooledScore // Predict (2 + 4) / 2 = 3. The absolute error is |7 - 3| = 4.
 ```
 
 `RowSplit` copies the indices in the supplied order. Each side must have at least one row. An index must be in
@@ -742,6 +776,8 @@ var coordinates = learning.Points.Select(point =>
 ```
 
 ```fsharp
+let x = column [| 1. .. 12. |]
+let y = [| 2.; 4.; 3.; 6.; 5.; 8.; 7.; 10.; 9.; 12.; 11.; 14. |]
 let splits = Splits.Repeat(Splits.KFold 3, 1)
 let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
 let options = FitOptions(Seed = 42UL)
@@ -809,6 +845,8 @@ var model = choice.Model;
 ```
 
 ```fsharp
+let x = column [| 1. .. 12. |]
+let y = [| 2.; 4.; 3.; 6.; 5.; 8.; 7.; 10.; 9.; 12.; 11.; 14. |]
 let plans: IRegressor<RidgeRegressionModel>[] = [| Regressors.Ridge 1.; Regressors.Ridge 50. |]
 let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
 let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 3)
@@ -862,6 +900,9 @@ var rows = report.Repetitions[0].Splits[1];
 
 ```fsharp
 let times = [| 0..9 |]
+let x = column (Array.map float times)
+let y = [| 10.; 12.; 11.; 14.; 15.; 13.; 16.; 17.; 19.; 18. |]
+let plan = Regressors.Ridge 1.
 let forward = Splits.Forward(times, initialTrainingSize = 4, testSize = 2, step = 2, gap = 1)
 let report = Validation.CrossValidateRepeated(plan, x, y, forward)
 let window = forward.Window 1
@@ -891,6 +932,7 @@ var estimate = Validation.EvaluateSelectionRepeated(plans, x, y, forward, traini
 ```
 
 ```fsharp
+let plans: IRegressor<_> list = [ Regressors.Ridge 1.; Regressors.Ridge 50. ]
 let estimate =
     Validation.EvaluateSelectionRepeated(
         plans, x, y, forward,
@@ -977,11 +1019,14 @@ var selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3), search);
 In F#,
 
 ```fsharp
+let x = column [| 1. .. 10. |]
+let y = [| 0.; 0.; 1.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |]
 let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(), 1., 4.))
 let plan = Classifiers.Logistic 0.3
-let inner _ = Splits.KFold 3 :> ValidationSplit
-let report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold 5, inner, search)
-let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold 3, search)
+let inner _ = Splits.KFold(3, shuffle = false) :> ValidationSplit
+let outer = Splits.KFold(5, shuffle = false)
+let report = Validation.EvaluateThreshold(plan, x, y, outer, inner, search)
+let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = false), search)
 ```
 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
@@ -1042,27 +1087,47 @@ is 0, the log odds of one half. The same split must then give these results:
 
 ## F# as a release criterion
 
-Follow the [F# component guidelines](https://learn.microsoft.com/en-us/dotnet/fsharp/style-guide/component-design-guidelines)
-and the [Values companion precedent](../values/src/Axiotypic.Values.FSharp/README.md).
-Keep the core usable directly from F#. Use named methods for every operator, typed options with
-defaults, and array and tensor entry points. Keep spans at the synchronous boundary. The
-[reference](machine-learning-reference.fsx) shows where F# needs explicit length spans and `&` for `in` arguments.
-Do not require F# callers to store byref-like values in closures or sequences.
-
-An optional `Axiotypic.MachineLearning.FSharp` can add curried functions without wrapping the fitted types.
+The [F# package consumer](../learning/test/PackageConsumers/Pipelines.FSharp.Tests/Program.fs) calls
+`Axiotypic.MachineLearning` directly. The [proposed companion](machine-learning-execution.md#dependency-direction)
+`Axiotypic.MachineLearning.FSharp` has no separate package or namespace to open. A local function can take the
+data last so that a caller can use the F# pipe operator. Here `IRegressionModel` lets the same function predict
+with a fitted pipeline or a single fitted regressor. Use the imports and `column` helper from
+[the first fit](#the-same-fit-in-both-languages).
 
 ```fsharp
-open Axiotypic.MachineLearning.FSharp
+let predict (model: IRegressionModel) (rows: Tensor<float>) = model.Predict rows
 
-let fit =
-    Pipeline.start Transforms.standardize
-    |> Pipeline.thenRegressor (Regressors.ridge 3.0)
-    |> Regression.fit x y
-
-let estimates = column [| 2. |] |> Regression.predict fit
+let x = column [| -1.; 0.; 1. |]
+let y = [| 1.; 4.; 4. |]
+let model = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge 3.).Fit(x, y)
+let predictions = column [| 0.; 2. |] |> predict model // [| 3.; 4.5 |]
 ```
 
-Build core-only C# and F# consumers plus a companion consumer. Exchange a custom estimator and a fitted predictor
-between languages. Test generic inference for `float32` and `float` in F#, named arguments, invalid schemas,
-cancellation, GP composition and a custom neural step. Compile examples against packages, including a C# application
-with no `FSharp.Core` dependency. Only introduce computation expressions if they simplify a demonstrated workflow.
+`Predict` allocates an array for the results. To reuse storage, pass one output element per row to
+`PredictInto`. The following function creates a view of the input without copying its values. The `&` passes
+that view by reference. Keep the view local to the call and store the tensor or array if you need the data later.
+
+```fsharp
+let predictInto (model: IRegressionModel) (output: float[]) (rows: Tensor<float>) =
+    let view = rows.AsReadOnlyTensorSpan()
+    model.PredictInto(&view, Span<float>(output))
+
+let output = Array.zeroCreate<float> 2
+column [| 0.; 2. |] |> predictInto model output // Writes 3 and 4.5
+```
+
+Use separate input and output storage. The [numerical reference](machine-learning-reference.fsx) also shows
+how to pass a tensor view to a solver.
+
+When adding overloads, check the [F# tests](../learning/test/Axiotypic.MachineLearning.FSharp.Tests) for
+`float32` and `float` inference, named arguments and cancellation. Keep named methods for operators and ordinary
+array and tensor entry points. Compile examples against packages and check that the
+[C# consumer](../learning/test/PackageConsumers/Pipelines.Tests) still works without a dependency on `FSharp.Core`.
+Test exchanging custom estimators and fitted predictors between languages, invalid schemas and composition
+with Gaussian processes.
+
+For a future companion, build a separate consumer and keep the core usable directly. Follow the
+[F# component guidelines](https://learn.microsoft.com/en-us/dotnet/fsharp/style-guide/component-design-guidelines)
+and the [Values companion](../values/src/Axiotypic.Values.FSharp/README.md) when adding functions over existing
+types. Test a custom neural step if that extension becomes available. Introduce computation expressions only
+when they simplify a demonstrated workflow.
