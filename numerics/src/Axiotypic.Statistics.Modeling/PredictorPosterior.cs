@@ -35,7 +35,7 @@ internal sealed record PredictorPosterior
     public required PosteriorChecks Checks { get; init; }
 
     /// <summary>Gets the number of entries in the lower triangle of a matrix.</summary>
-    public static int TriangleLength(int order) => order * (order + 1) / 2;
+    public static int TriangleLength(int order) => checked((int)(order * (order + 1L) / 2));
 
     /// <summary>Calculates the linear predictor of one row in consecutive draws, one for each element of the result.</summary>
     public void Evaluate(PredictorRow row, int firstDraw, Span<double> predictors)
@@ -57,23 +57,50 @@ internal sealed record PredictorPosterior
     /// <summary>Calculates the average over the draws of finite numbers.</summary>
     public double Average(ReadOnlySpan<double> values)
     {
+        // Large numbers of opposite signs can cancel. Keep the digits that each addition rounds away.
+        var sum = new NeumaierSum<double>();
         if (Weights is not { } weights)
         {
-            return Stats.Mean<double>(values);
+            // Keep the fast mean for long rows when cancellation can cost at most two bits.
+            // The largest magnitude bounds the mean of the absolute values.
+            if (values.Length >= VectorKernels.MinimumLength)
+            {
+                var mean = Stats.Mean<double>(values);
+                if (Math.Abs(mean) >= 0.25 * VectorKernels.MaxAbs(values))
+                {
+                    return mean;
+                }
+            }
+
+            foreach (var value in values)
+            {
+                sum.Add(value);
+            }
+
+            var total = sum.GetSum();
+            return double.IsFinite(total) ? total / values.Length
+                : ExactDotProduct.Sum(values, CancellationToken.None).GetSum(values.Length);
         }
 
-        // Large numbers of opposite signs can cancel, so keep the digits that each addition rounds away. The sum of the weights
-        // is also only close to 1.
-        var (sum, total) = (new NeumaierSum<double>(), new NeumaierSum<double>());
+        var weightSum = new NeumaierSum<double>();
         var (smallest, largest) = (double.PositiveInfinity, double.NegativeInfinity);
         for (var draw = 0; draw < values.Length; draw++)
         {
             var (weight, value) = (weights.Span[draw], values[draw]);
             sum.Add(weight * value);
-            total.Add(weight);
+            weightSum.Add(weight);
             (smallest, largest) = (Math.Min(smallest, value), Math.Max(largest, value));
         }
 
-        return Math.Clamp(sum.GetSum() / total.GetSum(), smallest, largest);
+        if (smallest == largest)
+        {
+            return smallest;
+        }
+
+        // The weights sum only approximately to 1. If a product overflowed or tiny products rounded to zero,
+        // form the ratio before rounding either sum.
+        var weighted = sum.GetSum();
+        return double.IsNormal(weighted) ? Math.Clamp(weighted / weightSum.GetSum(), smallest, largest)
+            : ExactDotProduct.Compute(values, weights.Span).GetSum(ExactDotProduct.Sum(weights.Span, CancellationToken.None));
     }
 }
