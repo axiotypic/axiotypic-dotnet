@@ -100,7 +100,7 @@ static PermutationTestResult Pearson(double[] x, double[] y, AlternativeHypothes
     var right = Units(y);
     var observed = Product(left, right);
     double Reference(ReadOnlySpan<BigInteger> a, ReadOnlySpan<BigInteger> b) => Product(a, b).CompareTo(observed);
-    var result = PermutationTest.Pairings(x, y, Order, pairings, new Philox(42), alternative);
+    var result = PermutationTest.PearsonPairings(x, y, pairings, new Philox(42), alternative);
     foreach (var budget in new[] { result.Permutations - 1, result.Permutations })
     {
         var serial = PermutationTest.Pairings(x, y, Order, budget, new Philox(42), alternative);
@@ -110,6 +110,7 @@ static PermutationTestResult Pearson(double[] x, double[] y, AlternativeHypothes
             throw new InvalidOperationException("The serial test disagrees with the integer reference.");
         }
 
+        CheckPublicResult(PermutationTest.PearsonPairings(x, y, budget, new Philox(42), alternative), expected);
         var seeded = PermutationTest.Pairings(left, right, Reference, budget, 42, 1, alternative);
         foreach (var workers in new[] { 1, 3 })
         {
@@ -118,10 +119,22 @@ static PermutationTestResult Pearson(double[] x, double[] y, AlternativeHypothes
             {
                 throw new InvalidOperationException("The seeded test disagrees with the integer reference.");
             }
+
+            CheckPublicResult(PermutationTest.PearsonPairings(x, y, budget, 42, workers, alternative), seeded);
         }
     }
 
-    return result with { Statistic = correlation };
+    return result;
+
+    void CheckPublicResult(PermutationTestResult actual, PermutationTestResult reference)
+    {
+        // The reference reports the sign of the change in the sum of products. The public method reports r.
+        var expected = reference with { Statistic = correlation };
+        if (actual != expected)
+        {
+            throw new InvalidOperationException($"PearsonPairings returned {actual}. Expected {expected}.");
+        }
+    }
 }
 
 static BigInteger Product(ReadOnlySpan<BigInteger> x, ReadOnlySpan<BigInteger> y)

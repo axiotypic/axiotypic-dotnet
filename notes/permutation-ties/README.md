@@ -86,8 +86,8 @@ the sign of the change in D tells us exactly which tail to count, including equa
 
 In the trial, [`ExactDotProduct.Compute`][dot] forms the observed sum once. For each pairing the trial forms the new sum,
 subtracts the original with [`ExactProductSum`][sum] and returns the sign of the difference to `Pairings`. The observed
-comparison is zero. Values of −1, 0 and 1 stay distinct under both tie rules. The trial restores the Pearson coefficient
-in `Statistic` for the caller. Converting either sum to `double` before comparing them can lose the difference again.
+comparison is zero. Values of −1, 0 and 1 stay distinct under both tie rules. Converting either sum to `double` before
+comparing them can lose the difference again.
 
 **Input precision matters.** Exact here means exact for the supplied numbers. Pair `[0, 1, 2]` with `[1, 3, 2]` in
 whole tenths and the upper count is 3 of 6. Supply `[0.1, 0.3, 0.2]` as binary floating-point values and the exact
@@ -115,12 +115,14 @@ From the repository root with the SDK in [global.json](../../global.json), run t
 dotnet run --file notes/permutation-ties/Check.cs -c Release --
 ```
 
-The trial includes the internal arithmetic files directly so that it can test them without a change to the libraries.
-It checks the counts above for Pearson, repeated values, a negative association, both tails and a sample spanning the
-smallest positive and largest finite doubles. A second calculation converts each column to integers in a common unit
-and compares the sums with `BigInteger`. The two methods agreed with a generator and with one and three seeded workers,
-both for every order and for a random sample with a budget one below the number of orders. The two calculations share
-the permutation code. The known counts and the independent enumerations below check that part separately.
+The trial checks both the original callback that compares products exactly and the public `PearsonPairings` method
+against a reference that converts each sample to whole units and sums the products with `BigInteger`. It checks the
+reported coefficient against `Stats.PearsonCorrelation`. The cases include repeated values, a negative association,
+both tails and a sample spanning the smallest positive and largest finite doubles.
+
+Each case runs with a generator and with one and three seeded workers. The trial checks both exhaustive enumeration
+and random sampling with a budget one below the number of orders. All three calculations share the permutation code.
+The known counts and the independent enumerations below check that part separately.
 
 For the SciPy columns, use the [locked reference project][versions]. Run the following in its Python environment.
 Pass only one sample to `permutation_test` for a pairing test so it holds the other sample fixed.
