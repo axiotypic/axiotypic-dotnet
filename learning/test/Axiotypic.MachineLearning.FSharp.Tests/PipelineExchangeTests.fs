@@ -149,6 +149,22 @@ let private saveAll folder =
     let probabilities = selected.ProbabilityModel.PredictProbabilities newRows
     saveClassifier "threshold" selected.Save (Array.append probabilities (selected.PredictLabels newRows))
 
+    // Each document has both labels, so the words say nothing about the label.
+    let textSelected =
+        Validation.SelectThreshold(
+            words.Then(Classifiers.Logistic(0.3, LabelRule(3., -2., 0.5, false))),
+            [ "red apple"; "red apple"; "caf\u00e9"; "caf\u00e9" ],
+            [| 3.; -2.; 3.; -2. |],
+            Splits.FromAssignments [| 0; 0; 1; 1 |],
+            search
+        )
+
+    let textModel = textSelected.ProbabilityModel
+    let textProbabilities = textModel.PredictProbabilities newDocuments
+    let textLabels = textSelected.PredictLabels newDocuments
+    saveClassifier "textThreshold" textSelected.Save (Array.append textProbabilities textLabels)
+    saveClassifier "textTie" textModel.Save (Array.append textProbabilities (textModel.PredictLabels newDocuments))
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -185,21 +201,48 @@ let private checkClassifiers folder =
     check "textClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
     check "scaledTextClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
 
-    use file = File.OpenRead(Path.Combine(folder, "threshold.pipeline"))
-    let model = Pipeline.LoadClassifier<PositiveShareClassificationModel> file
-    Assert.Equal(LabelRule(3., -2., 0.5, true), model.LabelRule)
-    let probabilities = model.PredictProbabilities newRows
-    let labels = model.PredictLabels newRows
-    Assert.All(probabilities, fun p -> Assert.Equal(0.5, p))
-    Assert.All(labels, fun label -> Assert.Equal(3., label))
-    let expected = File.ReadAllBytes(Path.Combine(folder, "threshold.bits"))
-    Assert.Equal<byte>(expected, bits (Array.append probabilities labels))
+    // Every probability lies on the threshold, so the tie rule alone decides each label.
+    let checkTie
+        name
+        positive
+        (load: Stream -> 'Model)
+        (labelRule: 'Model -> LabelRule)
+        predictProbabilities
+        predictLabels
+        =
+        use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
+        let model = load file
+        Assert.Equal(LabelRule(3., -2., 0.5, positive), labelRule model)
+        let probabilities: float array = predictProbabilities model
+        let labels: float array = predictLabels model
+        Assert.All(probabilities, fun p -> Assert.Equal(0.5, p))
+        Assert.All(labels, fun label -> Assert.Equal((if positive then 3. else -2.), label))
+        let expected = File.ReadAllBytes(Path.Combine(folder, name + ".bits"))
+        Assert.Equal<byte>(expected, bits (Array.append probabilities labels))
+
+    checkTie
+        "threshold"
+        true
+        Pipeline.LoadClassifier<PositiveShareClassificationModel>
+        _.LabelRule
+        _.PredictProbabilities(newRows)
+        _.PredictLabels(newRows)
+
+    // The search chose the first rule, and its plan had the second.
+    for name, positive in [ "textThreshold", true; "textTie", false ] do
+        checkTie
+            name
+            positive
+            TextPipeline.LoadClassifier<LogisticClassificationModel>
+            _.LabelRule
+            _.PredictProbabilities(newDocuments)
+            _.PredictLabels(newDocuments)
 
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(28, Directory.GetFiles(folder).Length))
+        Assert.Equal(32, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =

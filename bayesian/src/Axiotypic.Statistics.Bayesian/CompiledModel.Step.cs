@@ -13,7 +13,7 @@ public sealed partial class CompiledModel
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
+        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool IsLogSumTerm)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -35,6 +35,12 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.SpectralWeights:
                     Node.Weights!.Forward(x, output);
+                    return;
+                case Operation.LogProportions:
+                    StickBreaking.LogProportions(x, output);
+                    return;
+                case Operation.Multinomial or Operation.MultinomialOfLog:
+                    Multinomial.LogTerms(Node, x, output);
                     return;
                 case Operation.Concat:
                     x.CopyTo(output);
@@ -63,7 +69,7 @@ public sealed partial class CompiledModel
                     break;
             }
 
-            if (AllowsLogOfZero)
+            if (IsLogSumTerm)
             {
                 RefuseOverflow(Node, x, y, output);
             }
@@ -232,6 +238,9 @@ public sealed partial class CompiledModel
                 case Operation.HalfStudentTMean:
                     StudentTKernels.Mean(node.Operation == Operation.HalfStudentTMean, x, y, output);
                     return;
+                case Operation.ValueRange:
+                    node.Ranges!.Evaluate(x, y, output);
+                    return;
                 case Operation.NormalPrior:
                     NormalDensityKernels.LogDensity(x, node.Data, output);
                     return;
@@ -346,6 +355,12 @@ public sealed partial class CompiledModel
                 case Operation.SpectralWeights:
                     var weights = Node.Weights!;
                     weights.Reverse(x, upstream, derivatives[(Start - weights.WorkspaceLength)..Start], dx);
+                    return;
+                case Operation.LogProportions:
+                    StickBreaking.AccumulateDerivatives(x, upstream, dx);
+                    return;
+                case Operation.Multinomial or Operation.MultinomialOfLog:
+                    Multinomial.AccumulateDerivatives(Node, x, upstream, dx);
                     return;
                 case Operation.Concat:
                     if (LeftActive)
@@ -485,6 +500,9 @@ public sealed partial class CompiledModel
                 case Operation.StudentT:
                 case Operation.HalfStudentTLog:
                     StudentTKernels.Evaluate(node, x, y, default, upstream, dx, dy);
+                    return;
+                case Operation.ValueRange:
+                    node.Ranges!.Evaluate(x, y, default, upstream, dx, dy);
                     return;
                 case Operation.NormalPrior:
                     NormalDensityKernels.AccumulateDerivatives(upstream, x, node.Data, dx);

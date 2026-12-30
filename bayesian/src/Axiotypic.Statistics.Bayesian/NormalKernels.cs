@@ -130,7 +130,7 @@ internal static class NormalKernels
         : VectorFunctions.LogOnePlus(-NormalFunctions.Tail(x));
 
     // The density divided by the probability. Below zero both have the factor exp(-x² / 2), which cancels.
-    private static double WeightedLogSlope(double x, double weight) => x < 0
+    internal static double WeightedLogSlope(double x, double weight) => x < 0
         ? weight / (NormalFunctions.SqrtTwoPi * NormalFunctions.ScaledTail(-x))
         : WeightedDensity(x, weight, 1 - NormalFunctions.Tail(x));
 

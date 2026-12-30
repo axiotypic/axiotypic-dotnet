@@ -15,4 +15,6 @@ public enum LikelihoodKind
     Probability,
     /// <summary>The probability density of a continuous value. It depends on the unit of measurement.</summary>
     Density,
+    /// <summary>Continuous reports with a probability for each censored row and a density for each exact row.</summary>
+    Censored,
 }

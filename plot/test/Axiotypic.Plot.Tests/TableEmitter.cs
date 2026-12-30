@@ -5,6 +5,7 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.Plot.Tests;
 
@@ -65,6 +66,7 @@ internal static class TableEmitter
             MarkKind.Bars when layer.IsStacked => "stacked bars",
             MarkKind.Bars => "bars",
             MarkKind.BoxPlot => "box plot",
+            MarkKind.Violin => "violin plot",
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
@@ -126,6 +128,14 @@ internal static class TableEmitter
                 Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
             }
 
+            if (layer.Kind == MarkKind.Violin)
+            {
+                foreach (var rows in table.SourceRows)
+                {
+                    Line(text, 3, $"source rows [{string.Join(", ", rows)}]");
+                }
+            }
+
             if (layer.Kind == MarkKind.BoxPlot)
             {
                 for (var i = 0; i < table.SourceRows.Length; i++)
@@ -175,6 +185,7 @@ internal static class TableEmitter
             GroupSource => "groups",
             StepSource step => $"steps at interval {step.Position}",
             FunctionSource => "sampled function",
+            ViolinSource violins => $"{violins.Outlines.Length} violins, {violins.Options.Scale}",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",
             _ => throw new NotSupportedException($"{source}"),
@@ -211,6 +222,7 @@ internal static class TableEmitter
             DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
             IEnumerable items when column.Name == "outliers" =>
                 $"[{string.Join(", ", items.Cast<object>().Select(item => Convert.ToString(item, CultureInfo.InvariantCulture)))}]",
+            DensityCurve curve => $"{curve.Points.Length} points",
             IFormattable number => number.ToString(format, CultureInfo.InvariantCulture),
             _ => Convert.ToString(value, CultureInfo.InvariantCulture),
         };
