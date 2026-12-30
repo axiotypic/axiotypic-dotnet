@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+
 namespace Axiotypic.Measurements;
 
 /// <summary>Compares variable representations without guessing equivalence between different identifiers.</summary>
@@ -53,33 +55,7 @@ public static class DefinitionCompatibility
             }
             else
             {
-                Check(a.Categories.Count == b.Categories.Count, "domain.categories");
-                bool anyOrder = left.Scale == MeasurementScale.Nominal && right.Scale == MeasurementScale.Nominal;
-                Dictionary<string, CategoryDescription>? byKey = null;
-                for (int i = 0; i < a.Categories.Count; i++)
-                {
-                    var category = a.Categories[i];
-                    var other = i < b.Categories.Count ? b.Categories[i] : null;
-                    if (anyOrder && category.Key != other?.Key)
-                    {
-                        // A reordered match needs only the existing code index. Look up keys separately on a
-                        // conflict to distinguish a missing key from a changed code.
-                        if (byKey is null && otherEntry.HasCategory(category)) continue;
-                        byKey ??= b.Categories.ToDictionary(c => c.Key, StringComparer.Ordinal);
-                        other = byKey.GetValueOrDefault(category.Key);
-                    }
-
-                    // Most comparisons find no difference, so format a path only for one that does.
-                    if (category.Key != other?.Key)
-                    {
-                        Differ(FormattableString.Invariant($"domain.categories[{i}].key"));
-                    }
-
-                    if (other is not null && !entry.CodesEqual(category.Code, other.Code))
-                    {
-                        Differ(FormattableString.Invariant($"domain.categories[{i}].code"));
-                    }
-                }
+                CompareCategories(a.Categories, b.Categories);
             }
         }
 
@@ -93,5 +69,66 @@ public static class DefinitionCompatibility
 
         void Differ(string path) =>
             (differences ??= []).Add(new ValidationIssue("DefinitionConflict", path, "Variable representations differ.", left.Id));
+
+        void KeyDiffers(int i) => Differ(string.Create(CultureInfo.InvariantCulture, $"domain.categories[{i}].key"));
+
+        void CodeDiffers(int i) => Differ(string.Create(CultureInfo.InvariantCulture, $"domain.categories[{i}].code"));
+
+        void CompareCategories(IReadOnlyList<CategoryDescription> first, IReadOnlyList<CategoryDescription> second)
+        {
+            Check(first.Count == second.Count, "domain.categories");
+            bool anyOrder = left.Scale == MeasurementScale.Nominal && right.Scale == MeasurementScale.Nominal;
+            List<int>? conflicts = null;
+            for (int i = 0; i < first.Count; i++)
+            {
+                var category = first[i];
+                var other = i < second.Count ? second[i] : null;
+                if (category.Key != other?.Key)
+                {
+                    if (anyOrder)
+                    {
+                        if (!otherEntry.HasCategory(category)) (conflicts ??= []).Add(i);
+                        continue;
+                    }
+
+                    KeyDiffers(i);
+                }
+
+                if (other is not null && !entry.CodesEqual(category.Code, other.Code))
+                {
+                    // Once a key needs looking up, defer later differences to preserve left-hand order.
+                    if (conflicts is null) CodeDiffers(i);
+                    else conflicts.Add(i);
+                }
+            }
+
+            if (conflicts is null) return;
+
+            // An unmatched nominal pair has a changed code if its key still exists. Search the right
+            // codebook once, keeping only the disputed keys when there are several.
+            if (conflicts.Count == 1)
+            {
+                int index = conflicts[0];
+                string key = first[index].Key;
+                for (int i = 0; i < second.Count; i++)
+                {
+                    if (second[i].Key != key) continue;
+                    CodeDiffers(index);
+                    return;
+                }
+
+                KeyDiffers(index);
+                return;
+            }
+
+            var missing = new HashSet<string>(conflicts.Count, StringComparer.Ordinal);
+            foreach (int i in conflicts) missing.Add(first[i].Key);
+            for (int i = 0; i < second.Count && missing.Count > 0; i++) missing.Remove(second[i].Key);
+            foreach (int i in conflicts)
+            {
+                if (missing.Count > 0 && missing.Contains(first[i].Key)) KeyDiffers(i);
+                else CodeDiffers(i);
+            }
+        }
     }
 }

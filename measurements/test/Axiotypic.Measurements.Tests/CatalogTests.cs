@@ -121,6 +121,50 @@ public class CatalogTests
             issue => Assert.Equal("domain.categories[511].code", issue.Path));
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void SparseNominalConflictsDoNotAllocateAnIndexOfAllKeys(bool changeFirst, bool renameLast)
+    {
+        long Compare(int count)
+        {
+            var categories = Enumerable.Range(0, count).Select(i => new Category<int>($"key-{i}", i, "Item")).ToArray();
+            var left = Variable.Categorical(Id, MeasurementScale.Nominal, categories);
+            Array.Reverse(categories);
+            if (changeFirst) categories[^1] = new("key-0", count, "Changed");
+            if (renameLast) categories[0] = new("other", count - 1, "Renamed");
+            var right = Variable.Categorical(Id, MeasurementScale.Nominal, categories);
+            var issues = DefinitionCompatibility.Compare(left, right).Differences;
+            Assert.Equal(changeFirst && renameLast ? 2 : 1, issues.Count);
+            if (changeFirst) Assert.Equal("domain.categories[0].code", issues[0].Path);
+            if (renameLast) Assert.Equal(FormattableString.Invariant($"domain.categories[{count - 1}].key"), issues[^1].Path);
+            return AllocationCounter.Allocated(() => DefinitionCompatibility.Compare(left, right));
+        }
+
+        // Allow for longer paths, independent of how many matching categories surround the conflicts.
+        long small = Compare(8);
+        Assert.InRange(Compare(4096), 0, small + 1024);
+    }
+
+    [Fact]
+    public void NominalConflictsDistinguishMissingKeysFromSwappedCodesInLeftOrder()
+    {
+        var left = Variable.Categorical(Id, MeasurementScale.Nominal,
+            new Category<int>("a", 1, "A"), new("b", 2, "B"), new("c", 3, "C"), new("d", 4, "D"), new("e", 5, "E"));
+        var right = Variable.Categorical(Id, MeasurementScale.Nominal,
+            new Category<int>("e", 3, "E"), new("b", 6, "B"), new("A", 1, "A"), new("c", 5, "C"));
+
+        var differences = DefinitionCompatibility.Compare(left, right).Differences;
+        Assert.Collection(differences,
+            issue => Assert.Equal("domain.categories", issue.Path),
+            issue => Assert.Equal("domain.categories[0].key", issue.Path),
+            issue => Assert.Equal("domain.categories[1].code", issue.Path),
+            issue => Assert.Equal("domain.categories[2].code", issue.Path),
+            issue => Assert.Equal("domain.categories[3].key", issue.Path),
+            issue => Assert.Equal("domain.categories[4].code", issue.Path));
+    }
+
     [Fact]
     public void RepeatedCodebooksAreComparedOncePerCopyAndALaterConflictStillFails()
     {
