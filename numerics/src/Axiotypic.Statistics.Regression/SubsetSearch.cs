@@ -315,9 +315,9 @@ public sealed class SubsetSearch
             {
                 var row = full.Rows[i];
                 weights[i] = row.RootWeight * row.RootWeight;
-                // The score already accounts for the offset. The weighted regression needs xβ alone.
-                var predictor = NumericInput.Dot(spec.Design.RowSpan(i), full.Coefficients.AsReadOnlySpan());
-                values[i] = predictor + row.Score / weights[i];
+                // The score includes the offset. Use the solver's offset-free Xβ to avoid cancellation
+                // between the rounded intercept and the contribution of a predictor far from zero.
+                values[i] = full.Predictors[i] + row.Score / weights[i];
                 if (!double.IsFinite(values[i]) || weights[i] == 0)
                 {
                     throw new ArgumentException($"Row {i} has no finite working response with positive weight.", nameof(full));

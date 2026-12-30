@@ -72,6 +72,17 @@ public sealed class LogitDiagnosticsTests
     }
 
     [Fact]
+    public void PearsonSurvivesProbabilitiesWhoseSquaresUnderflow()
+    {
+        // The two failures have the same probability by symmetry and the success has a lower one.
+        var design = new DesignMatrixBuilder(3).Continuous<int>("x", [-1, 1, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Binomial([0, 0, 1], 1), Link.Logit,
+            Offset.Fixed([-400, -400, -401]));
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        Near(-1, new LogitDiagnostics(fit).Association.Pearson);
+    }
+
+    [Fact]
     public void TiedPredictionsGiveHalfCreditEvenWhenPairCountsExceedLong()
     {
         const int Half = 1_000_000_000;
@@ -152,6 +163,70 @@ public sealed class LogitDiagnosticsTests
         }
 
         Assert.True(Math.Abs(step.Coefficients![0] - refit.Coefficients![0]) > 0.01);
+    }
+
+    [Fact]
+    public void OneStepUsesTheRetainedScoreEvenWhenTheFitStoppedEarly()
+    {
+        var design = new DesignMatrixBuilder(2).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Binomial([260000, 1], [1000000, 4]), Link.Logit);
+        var fit = GeneralizedLinearModel.FitBinomial(spec, tolerance: 0.01).GetFitOrThrow();
+        // The intercept is the only parameter. The remaining group contributes all the score and information.
+        var p = fit.FittedValues[1];
+        var expected = (1 - 4 * p) / (4 * p * (1 - p));
+        var step = CaseDeletion.OneStep(fit, 0);
+        Near(expected, step.CoefficientChanges[0]);
+        Near(fit.Coefficients[0] + expected, step.Coefficients![0]);
+    }
+
+    [Fact]
+    public void OneStepKeepsTheSameLogOddsChangeAtLargePredictorScales()
+    {
+        foreach (var x in new[] { 1, 1e308 })
+        {
+            var design = new DesignMatrixBuilder(3).Continuous<double>("x", [x, x, x]).Build();
+            var spec = new RegressionSpec(design, Response.Binomial([1, 9, 5], 10), Link.Logit);
+            var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+            // At p = 1/2 the retained score in log odds is 14 − 10 and the information is 20/4.
+            var step = CaseDeletion.OneStep(fit, 0);
+            Assert.Equal(FitStatus.Success, step.Status);
+            Near(0.8, x * step.CoefficientChanges[0]);
+            Near(1 / (1 + Math.Exp(-0.8)) - 0.5, step.ProbabilityChanges[0]);
+        }
+    }
+
+    [Fact]
+    public void AlmostUnitLeverageStillLeavesAnEstimableSlope()
+    {
+        const double Large = 20000000;
+        var design = new DesignMatrixBuilder(2).Continuous<double>("x", [Large, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Binomial([1, 1], [2, 3]), Link.Logit);
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        // With just one column, 1 − h is the retained share of the total information.
+        var p = fit.FittedValues[0];
+        var q = fit.FittedValues[1];
+        var retained = 3 * q * (1 - q);
+        var scale = Math.Sqrt(retained / (2 * p * (1 - p) * Large * Large + retained));
+        var step = CaseDeletion.OneStep(fit, 0);
+        Assert.Equal(FitStatus.Success, step.Status);
+        Near((1 - 3 * q) / retained, step.CoefficientChanges[0]);
+        var row = new LogitDiagnostics(fit).Rows[0];
+        Near(fit.PearsonResiduals[0] / scale, row.StandardizedPearson!.Value);
+        Near(fit.DevianceResiduals[0] / scale, row.StandardizedDeviance!.Value);
+    }
+
+    [Fact]
+    public void AUniqueIndicatorLosesRankEvenWithResidualDegreesOfFreedom()
+    {
+        // Dropping the only nonzero indicator leaves two rows for two columns, but one column is zero.
+        var design = new DesignMatrixBuilder(3).Intercept().Continuous<int>("x", [1, 0, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Binomial([1, 1, 2], 3), Link.Logit);
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        Assert.Equal(FitStatus.RankDeficient, CaseDeletion.OneStep(fit, 0).Status);
+        var diagnostics = new LogitDiagnostics(fit);
+        Assert.Null(diagnostics.Rows[0].StandardizedPearson);
+        Assert.Null(diagnostics.Rows[0].StandardizedDeviance);
+        Assert.NotNull(diagnostics.Rows[1].StandardizedPearson);
     }
 
     [Fact]

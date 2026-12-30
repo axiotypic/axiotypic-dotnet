@@ -65,24 +65,37 @@ public sealed class CaseDeletion
     public static CaseDeletion OneStep(BinomialFit fit, int row)
     {
         Validate(fit, row);
-        var remaining = LogitDiagnostics.Remaining(fit, row);
-        if (remaining == 0)
+        var p = fit.Rank;
+        var factor = fit.State.Factor;
+        var refactor = NearUnitLeverage(fit, row);
+        if (refactor)
         {
-            return new(row, true, FitStatus.RankDeficient);
+            var retained = RetainedFactor(fit, row);
+            if (retained.Value is not double[] root)
+            {
+                return new(row, true, retained.Status);
+            }
+
+            factor = root;
         }
 
-        // The deleted score is −xᵀ(y − np). Removing the row from the information divides the step
-        // by 1 − h (Sherman–Morrison). Use the factor B of the covariance to compute B (x B)ᵀ.
-        var p = fit.Rank;
-        var projected = new double[p];
-        var factor = fit.State.Factor;
-        new CoefficientFactor(fit.Coefficients, factor).GetRow(fit.Specification.Design.RowSpan(row), projected);
-        var multiplier = -fit.Rows[row].Score / remaining;
+        var direction = ProjectedScore(fit, row, factor.Span);
+        if (!refactor)
+        {
+            // B Bᵀ is the full inverse information. For u = √w x B, the deletion replaces the
+            // identity between B and Bᵀ by I + uᵀu / (1 − h) (Sherman–Morrison).
+            var u = WeightedRow(fit, row, factor);
+            var multiplier = PinnedPrimitives.Dot<double>(u, direction) / (1 - fit.Leverage[row]);
+            for (var j = 0; j < p; j++)
+            {
+                direction[j] = Math.FusedMultiplyAdd(multiplier, u[j], direction[j]);
+            }
+        }
+
         var values = new double[p];
         for (var j = 0; j < p; j++)
         {
-            var direction = PinnedPrimitives.Dot(factor.Span.Slice(j * p, p), projected);
-            values[j] = Math.FusedMultiplyAdd(multiplier, direction, fit.Coefficients[j]);
+            values[j] = fit.Coefficients[j] + PinnedPrimitives.Dot(factor.Span.Slice(j * p, p), direction);
             if (!double.IsFinite(values[j]))
             {
                 return new(row, true, FitStatus.NotConverged);
@@ -90,6 +103,97 @@ public sealed class CaseDeletion
         }
 
         return new(fit, row, true, fit.Schema.BindCoefficients(values));
+    }
+
+    // At a finite stopping tolerance the full score need not vanish. Form the retained score S
+    // directly, carrying the low parts through BᵀS because both sums can lose digits.
+    private static double[] ProjectedScore(BinomialFit fit, int omitted, ReadOnlySpan<double> factor)
+    {
+        var p = fit.Rank;
+        var design = fit.Specification.Design;
+        var direction = new DoublePair[p];
+        for (var j = 0; j < p; j++)
+        {
+            // A predictor times a count can overflow. As in CountSolver, divide the column by a
+            // power of two and transfer that power to the corresponding row of B.
+            var largest = 0.0;
+            for (var i = 0; i < fit.ObservationCount; i++)
+            {
+                if (i != omitted)
+                {
+                    largest = Math.Max(largest, Math.Abs(design[i, j]));
+                }
+            }
+
+            if (largest == 0)
+            {
+                continue;
+            }
+
+            var unit = Math.ScaleB(1, Math.ILogB(largest));
+            var score = default(DoublePair);
+            for (var i = 0; i < fit.ObservationCount; i++)
+            {
+                if (i != omitted)
+                {
+                    score += design[i, j] / unit * new DoublePair(fit.Rows[i].Score);
+                }
+            }
+
+            for (var k = 0; k < p; k++)
+            {
+                direction[k] += factor[j * p + k] * unit * score;
+            }
+        }
+
+        return Array.ConvertAll(direction, static value => value.High);
+    }
+
+    // Below √ε, subtracting the leverage from one loses at least half the significant digits.
+    private static bool NearUnitLeverage(BinomialFit fit, int row) =>
+        fit.ObservationCount == fit.Rank || 1 - fit.Leverage[row] <= Math.Sqrt(DoubleConstants.MachineEpsilon);
+
+    internal static double ResidualScale(BinomialFit fit, int row)
+    {
+        if (!NearUnitLeverage(fit, row))
+        {
+            return Math.Sqrt(1 - fit.Leverage[row]);
+        }
+
+        // Adding the omitted row back to the retained information gives h = t² / (1 + t²),
+        // where t is the length of its weighted row in the retained covariance factor.
+        if (RetainedFactor(fit, row).Value is not double[] factor)
+        {
+            return 0;
+        }
+
+        var length = RobustInference.Length(WeightedRow(fit, row, factor));
+        return 1 / double.Hypot(1, length);
+    }
+
+    private static double[] WeightedRow(BinomialFit fit, int row, ReadOnlyMemory<double> factor)
+    {
+        var u = new double[fit.Rank];
+        new CoefficientFactor(fit.Coefficients, factor).GetRow(fit.Specification.Design.RowSpan(row), u);
+        PinnedPrimitives.Multiply<double>(u, fit.Rows[row].RootWeight, u);
+        return u;
+    }
+
+    private static FitResult<double[]> RetainedFactor(BinomialFit fit, int row)
+    {
+        if (fit.ObservationCount == fit.Rank)
+        {
+            return new RankDeficient();
+        }
+
+        var indices = RetainedIndices(fit, row);
+        var roots = new double[indices.Length];
+        for (var i = 0; i < indices.Length; i++)
+        {
+            roots[i] = fit.Rows[indices[i]].RootWeight;
+        }
+
+        return CountSolver.InformationFactor(fit.Specification.SelectRows(indices), roots);
     }
 
     /// <summary>Fits again without the row, keeping the original levels, transformations and offsets.</summary>
@@ -113,17 +217,22 @@ public sealed class CaseDeletion
             return new(row, false, FitStatus.RankDeficient);
         }
 
+        var reduced = fit.Specification.SelectRows(RetainedIndices(fit, row));
+        var result = GeneralizedLinearModel.FitBinomial(reduced, options, cancellationToken).Result;
+        return result.Value is BinomialFit refit
+            ? new(fit, row, false, refit.Coefficients)
+            : new(row, false, result.Status);
+    }
+
+    private static int[] RetainedIndices(BinomialFit fit, int row)
+    {
         var indices = new int[fit.ObservationCount - 1];
         for (var i = 0; i < indices.Length; i++)
         {
             indices[i] = i < row ? i : i + 1;
         }
 
-        var reduced = fit.Specification.SelectRows(indices);
-        var result = GeneralizedLinearModel.FitBinomial(reduced, options, cancellationToken).Result;
-        return result.Value is BinomialFit refit
-            ? new(fit, row, false, refit.Coefficients)
-            : new(row, false, result.Status);
+        return indices;
     }
 
     private static void Validate(BinomialFit fit, int row)

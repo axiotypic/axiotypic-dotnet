@@ -20,6 +20,9 @@ public sealed class BinaryAssociation
         var order = Enumerable.Range(0, response.Count).ToArray();
         var sorted = probabilities.ToArray();
         Array.Sort(sorted, order);
+        // Correlation is unchanged by shifting and scaling. Work on [0, 1] so even tiny probabilities
+        // have representable squared differences. Keep the original values for counting ties.
+        var range = sorted[^1] - sorted[0];
         long positives = 0, negatives = 0;
         var mean = 0.0;
         var variance = 0.0;
@@ -47,7 +50,8 @@ public sealed class BinaryAssociation
             var before = positives + negatives;
             var total = before + trials;
             var weight = (double)before * trials / total;
-            var delta = p - mean;
+            var scaled = range == 0 ? 0 : (p - sorted[0]) / range;
+            var delta = scaled - mean;
             variance += weight * delta * delta;
             covariance += delta * (double)((Int128)hits * negatives - (Int128)misses * positives) / total;
             rankVariance += weight * total * total / 4;

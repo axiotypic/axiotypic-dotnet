@@ -40,7 +40,7 @@ public sealed class LogitDiagnostics
                 _maximum[j] = Math.Max(_maximum[j], x[j]);
             }
 
-            var scale = Math.Sqrt(Remaining(fit, i));
+            var scale = CaseDeletion.ResidualScale(fit, i);
             var p = fit.FittedValues[i];
             rows.Add(new LogitRow(p, p * counts.Trials[i], fit.Leverage[i],
                 scale > 0 ? fit.PearsonResiduals[i] / scale : null,
@@ -89,12 +89,4 @@ public sealed class LogitDiagnostics
 
         return results.MoveToImmutable();
     }
-
-    // A saturated row can have a computed leverage a few rounding errors to either side of one.
-    internal static double Remaining(BinomialFit fit, int row)
-    {
-        var remaining = 1 - fit.Leverage[row];
-        return remaining > 64 * RegressionFit.UnitRoundoff * fit.Rank ? remaining : 0;
-    }
-
 }

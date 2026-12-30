@@ -97,6 +97,26 @@ public sealed class SubsetSearchTests
     }
 
     [Fact]
+    public void AShiftOfTheForcedPredictorPreservesTheWorkingRanking()
+    {
+        // At consecutive integers the odds are powers of three, so x alone fits exactly.
+        // The weighted residual sums of squares vanish and Cₚ is 2k − 5 in both models.
+        foreach (var origin in new[] { 0, 1.7e12 })
+        {
+            var design = new DesignMatrixBuilder(5).Intercept()
+                .Continuous<double>("x", [origin - 2, origin - 1, origin, origin + 1, origin + 2])
+                .Continuous<int>("z", [0, 0, 1, 0, 0]).Build();
+            var response = Response.Binomial([100000000, 250000000, 500000000, 750000000, 900000000], 1000000000);
+            var fit = GeneralizedLinearModel.FitBinomial(new RegressionSpec(design, response, Link.Logit)).GetFitOrThrow();
+            var search = SubsetSearch.WorkingResponse(fit, [design.Schema.Term("x")], cancellationToken: Token);
+            Assert.Empty(search.Failures);
+            Assert.Equal([2, 3], search.Ranked.Select(model => model.ParameterCount));
+            Near(-1, search.Ranked[0].Value!.Value);
+            Near(1, search.Ranked[1].Value!.Value);
+        }
+    }
+
+    [Fact]
     public void AConstantOffsetEntersTheWorkingResponseOnlyOnce()
     {
         var design = new DesignMatrixBuilder(4).Intercept().Continuous<int>("x", [0, 0, 1, 1])

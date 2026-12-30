@@ -31,9 +31,15 @@ namespace Axiotypic.Statistics.Regression;
 /// </example>
 public sealed class BinomialFit : CountFit
 {
-    internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
+    private readonly double[]? _predictors;
+
+    internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) =>
+        _predictors = solution.Predictors;
 
     internal BinomialFit(FitSummary summary, CountState state) : base(summary, state) { }
+
+    // The solver evaluates Xβ in a rotated basis before undoing the column scaling and rounding β.
+    internal ReadOnlySpan<double> Predictors => _predictors ?? throw TrainingDataRequired;
 
     /// <summary>Predicts the population quantity and gives its delta-method standard error.</summary>
     /// <remarks>
