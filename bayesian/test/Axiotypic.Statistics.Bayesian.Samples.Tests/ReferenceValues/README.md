@@ -151,6 +151,65 @@ Allow a quarter of the posterior standard deviation for each mean and each stand
 errors of a mean from 400 independent draws, the smallest effective sample size that passes the sampling check. Allow
 0.01 for the mean error of the model in each size of pond.
 
+## Behavior models
+
+[`BehaviorModelsTests`](../BehaviorModelsTests.cs) compares what the [sample](../../../samples/BehaviorModels/README.md)
+prints with midpoint sums. All the data are simulated or invented. The tests repeat the simulations with the same
+`Philox` seeds as the programs, 1432 for forgetting and 1440 for learning. The integrals use only .NET arithmetic.
+
+- **Forgetting.** Given the start, b, the center and the spread, the people are independent, and each one needs an
+  integral over the logarithm of the rate. Use 55 cells for it over (−3.5, 2), 16 for the center over (−1.8, 0.6), 14
+  for the spread over (0.1, 1.2), 14 for the start over (0.6, 1) and 20 for the logarithm of b over (−3, 2). Doubling
+  the cells in all five grids changes each posterior mean by less than 0.005 of its standard deviation, and no predicted
+  share by more than 0.00004.
+- **Least squares.** For each b and rate, the best start has a closed form. Search the other two on 40 grids, each 0.7
+  times as wide as the last. The bootstrap refits have no reference. The test asks only that between 20 and 180 of the
+  200 starts are above 1 without the log odds, and none with them.
+- **Detection.** For signal detection, integrate over the two normal scores d/2 − b and −d/2 − b in steps of 0.01 from
+  −3.5 to 3.5. For the threshold model, use 1,000 cells for each of t and g.
+
+Allow a quarter of the posterior standard deviation for each mean and each standard deviation, as for
+[Rethinking](#rethinking). Allow 0.01 for the mean errors on day 28, and five of the printed standard errors for each
+Bayes factor.
+
+| Quantity | SciPy 1.18.1 |
+| --- | ---: |
+| Log evidence, signal detection, prior SD of 1 for d | −8.693491 |
+| Log evidence, signal detection, prior SD of 2 for d | −9.286306 |
+| Log evidence, threshold | −9.103757 |
+| Bayes factor, prior SD of 1 | 1.5072 |
+| Bayes factor, prior SD of 2 | 0.8331 |
+
+A separate calculation with SciPy gave this table. The midpoint sums in the test agree with it within 0.00002.
+
+### Learning model
+
+[`LearningModelTests`](../LearningModelTests.cs) checks the C# model in two ways.
+
+- **Log odds.** The log density of the model changes by the log odds of the last choice when only that choice changes.
+  The test compares this with values worked out by hand for two people and five trials, within 1e−12.
+- **Ranks.** Each of 100 datasets draws its true values from the prior and simulates 20 people for 12 trials. Count how
+  many of the last draws of four chains lie below the truth. This gives five ranks, each with a chance of 1/5. The
+  chi-squared statistic of the counts must be at most 22.1. The chance of more is 0.000196, from a sum over every
+  possible set of counts. With five quantities, the chance of a false alarm is at most 0.001. One person's rate stands
+  for all 20, because the people in a dataset share a center and a spread.
+
+We chose the number of people, trials and datasets by trying three mistakes in a copy of the model. Those were an update
+before the choice, an update of both options, and a value that fades when its option is not taken. With 20 people, 12
+trials and 100 datasets, the statistic of at least one quantity was over the limit for each mistake. The right model
+gave values of at most 5.9 in 1,000 datasets with other seeds.
+
+The program scores each choice with `Loo`. With 21 other sampler seeds, one or two of the 1,200 choices had an
+unreliable score in 17 fits, and none did in four. The test allows 12.
+
+### Many datasets of forgetting
+
+The README of the sample quotes averages over 100 other datasets. A separate program simulated dataset i with seed
+50,000 plus 10i, for i from 0 to 99, and fitted it with the settings of the sample and the next seed. The seed after
+that drew the 200 refits. Every fit passed its sampling check. The mean errors on day 28 averaged 0.033 and 0.112 for
+people with six tests, and 0.064 and 0.110 for people with two. The first number of each pair is for their own rates and
+the second for the typical rate. No test repeats this study.
+
 ## Workflow
 
 [WorkflowReferenceTests](../WorkflowReferenceTests.cs) checks the [batch fixture](../../../samples/Workflow/Batches.csv)
