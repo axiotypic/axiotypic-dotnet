@@ -26,9 +26,9 @@ public sealed record MapOptions
 
     /// <summary>Gets the largest estimated size, in bytes, of the arrays for the work and the result.</summary>
     /// <remarks>
-    /// A larger table is refused before the arrays are made, and the message gives the size that it needs. The estimate adds
-    /// arrays from different phases, so it is above the memory in use at any one time. A smaller
-    /// <see cref="MaxDimensions"/> lowers it.
+    /// The map checks the budget before allocating the margins. When omitting empty levels, it first checks a lower bound
+    /// and then uses the margins to count the active levels. The estimate includes arrays from different phases.
+    /// A smaller <see cref="MaxDimensions"/> can lower it.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = DefaultMaxWorkspaceBytes;
 

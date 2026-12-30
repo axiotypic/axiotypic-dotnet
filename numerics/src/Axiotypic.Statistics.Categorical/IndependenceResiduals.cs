@@ -61,16 +61,20 @@ internal sealed class IndependenceResiduals
         if (table.Total == 0)
             throw new ArgumentException("The table has no counts.", nameof(table));
 
+        // Even a map with one active level on each side needs the full margins and result layout.
+        var rows = table.Axes[0].LevelCount;
+        var columns = table.Axes[1].LevelCount;
+        if (options.OmitEmptyLevels)
+            CheckBudget(1, 1);
+        else
+            CheckBudget(rows, columns);
+
         var rowTotals = table.Margin(table.Axes[0]);
         var columnTotals = table.Margin(table.Axes[1]);
         var activeRows = Active(table, rowTotals, "Row", options);
         var activeColumns = Active(table, columnTotals, "Column", options);
-        var bytes = Estimate(rowTotals.Length, columnTotals.Length, activeRows.Length, activeColumns.Length, options.MaxDimensions);
-        if (bytes > options.MaxWorkspaceBytes)
-        {
-            throw new ArgumentException($"The map needs an estimated {bytes} bytes, and {nameof(MapOptions.MaxWorkspaceBytes)} " +
-                $"is {options.MaxWorkspaceBytes}.", nameof(table));
-        }
+        if (options.OmitEmptyLevels)
+            CheckBudget(activeRows.Length, activeColumns.Length);
 
         var values = new double[activeRows.Length * activeColumns.Length];
         var rowSquares = new double[activeRows.Length];
@@ -142,6 +146,16 @@ internal sealed class IndependenceResiduals
         return new IndependenceResiduals(values, new Side(rowTotals, activeRows, rowSquares, rowVectors, rowProducts),
             new Side(columnTotals, activeColumns, columnSquares, columnVectors, columnProducts), svd.SingularValues.ToArray(), rank,
             dimensions);
+
+        void CheckBudget(int height, int width)
+        {
+            var bytes = Estimate(rows, columns, height, width, options.MaxDimensions);
+            if (bytes > options.MaxWorkspaceBytes)
+            {
+                throw new ArgumentException($"The map needs an estimated {bytes} bytes, and {nameof(MapOptions.MaxWorkspaceBytes)} " +
+                    $"is {options.MaxWorkspaceBytes}.", nameof(table));
+            }
+        }
     }
 
     // The bytes in the arrays that a map can need, before the rank is known. Like TableWorkspace, this adds arrays from
@@ -209,11 +223,12 @@ internal sealed class IndependenceResiduals
 
     private static int[] Active(CountTable table, long[] totals, string name, MapOptions options)
     {
-        var active = new List<int>(totals.Length);
+        var active = new int[options.OmitEmptyLevels ? totals.Length - totals.AsSpan().Count(0L) : totals.Length];
+        var next = 0;
         for (var level = 0; level < totals.Length; level++)
         {
             if (totals[level] > 0)
-                active.Add(level);
+                active[next++] = level;
             else if (!options.OmitEmptyLevels)
             {
                 throw new ArgumentException($"{name} {level} has no counts, so it has no profile. Set " +
@@ -221,7 +236,7 @@ internal sealed class IndependenceResiduals
             }
         }
 
-        return [.. active];
+        return active;
     }
 
     // Totals has every level. Active has the positions of the levels with counts. The others have an entry for each of
