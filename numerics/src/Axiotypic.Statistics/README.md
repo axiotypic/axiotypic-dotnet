@@ -1585,9 +1585,11 @@ The test subtracts the second value from the first, so passing the later measure
   0.2 − 0.1 differ in their last digits. Pass `decimal` values or whole numbers to keep such ties.
 - **Method.** The p-value is exact for up to 200 differences that are not zero, also with ties. Above that, it comes from
   a normal approximation. Pass a `PValueMethod` to choose. A requested exact calculation takes at most 1,000.
-- **Continuity correction.** The approximation moves the rank sum half a unit towards its mean. SciPy does not, unless
-  you ask. To match it, set `continuityCorrection: false`. SciPy also approximates smaller samples, from 51 differences
-  without ties or zeros and from 14 with them.
+- **Accuracy.** For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value near 0.01.
+  If nearly all have the same size, it can be 18% from it. Ask for `PValueMethod.Exact` then.
+- **Continuity correction.** The approximation adds half a unit to the rank sum in the tail, to allow for its steps. SciPy
+  does not, unless you ask. To match it, set `continuityCorrection: false`. SciPy also approximates smaller samples, from
+  51 differences without ties or zeros and from 14 with them.
 - **All zeros.** The exact p-value is 1, and the approximate one is NaN.
 - **Input.** An empty sample, samples of different lengths, or a missing or infinite value throw
   `NumericsArgumentException`.

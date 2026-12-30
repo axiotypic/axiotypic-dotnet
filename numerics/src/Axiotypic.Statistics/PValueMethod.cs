@@ -14,8 +14,8 @@ public enum PValueMethod
     Automatic = 0,
 
     /// <summary>
-    /// The exact distribution of the statistic under the null hypothesis. A test refuses a sample that is too large for
-    /// it, and does not approximate instead.
+    /// The exact distribution of the statistic under the null hypothesis. A test never approximates instead, but it can
+    /// refuse a sample that is too large.
     /// </summary>
     Exact = 1,
 

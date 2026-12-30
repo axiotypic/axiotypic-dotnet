@@ -25,8 +25,12 @@ namespace Axiotypic.Statistics;
 /// <para>
 /// <see cref="PValueMethod.Exact"/> counts every way to give the ranks a sign, also with ties. It takes at most 1,000
 /// differences that are not zero. <see cref="PValueMethod.Approximate"/> uses a normal distribution whose variance allows
-/// for ties. <see cref="PValueMethod.Automatic"/> is exact for up to 200 differences that are not zero. At 200, the
-/// approximation is within about 3% of an exact p-value near 0.01, and further from a smaller one.
+/// for ties. <see cref="PValueMethod.Automatic"/> is exact for up to 200 differences that are not zero.
+/// </para>
+/// <para>
+/// For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value near 0.01, and further
+/// from a smaller one. If nearly all have the same size, it can be 18% from it. Ask for
+/// <see cref="PValueMethod.Exact"/> then.
 /// </para>
 /// <para>
 /// Differences are compared as <see cref="double"/> values. Subtracting measurements that a <see cref="double"/> rounds
@@ -58,7 +62,8 @@ public static class WilcoxonSignedRankTest
     /// </param>
     /// <param name="method">How to calculate the p-value.</param>
     /// <param name="continuityCorrection">
-    /// Whether the approximation moves the rank sum half a unit towards its mean. The exact calculation ignores this.
+    /// Whether the approximation adds half a unit to the rank sum in the tail, to allow for its steps. The exact
+    /// calculation ignores this.
     /// </param>
     /// <returns>
     /// The rank sums and the p-value. If every difference is zero, the exact p-value is 1 and the approximate one is NaN.
@@ -157,7 +162,8 @@ public static class WilcoxonSignedRankTest
     /// </param>
     /// <param name="method">How to calculate the p-value.</param>
     /// <param name="continuityCorrection">
-    /// Whether the approximation moves the rank sum half a unit towards its mean. The exact calculation ignores this.
+    /// Whether the approximation adds half a unit to the rank sum in the tail, to allow for its steps. The exact
+    /// calculation ignores this.
     /// </param>
     /// <returns>
     /// The rank sums and the p-value. If every difference is zero, the exact p-value is 1 and the approximate one is NaN.

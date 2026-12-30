@@ -6,6 +6,7 @@ using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
+using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics;
 
@@ -130,6 +131,22 @@ public sealed class WilcoxonSignedRankTestTests
         Assert.InRange(large.PValue, 0.005, 0.02);
         AssertClose(WilcoxonSignedRankTest.Differences(more, method: PValueMethod.Exact).PValue, large.PValue, 0.05);
         Assert.NotEqual(WilcoxonSignedRankTest.Differences(more, continuityCorrection: false).PValue, large.PValue);
+    }
+
+    [Fact]
+    public void WithEqualSizesTheTestCountsPositiveSigns()
+    {
+        // Every rank is 151, so the sum depends only on how many of the 301 fair signs are positive.
+        double[] differences = [.. Enumerable.Repeat(2.5, 173), .. Enumerable.Repeat(-2.5, 128)];
+        var exact = WilcoxonSignedRankTest.Differences(differences, method: PValueMethod.Exact);
+        Assert.Equal(173 * 151.0, exact.PositiveRankSum);
+        AssertClose(2.0 * new BinomialDistribution(301, 0.5).CumulativeProbability(128), exact.PValue, ExactTolerance);
+
+        // The steps between the sums are 151 units, so the normal approximation is poor.
+        var approximate = WilcoxonSignedRankTest.Differences(differences);
+        Assert.Equal(PValueMethod.Approximate, approximate.Method);
+        Assert.InRange(exact.PValue, 0.005, 0.02);
+        Assert.InRange(approximate.PValue / exact.PValue, 0.8, 0.95);
     }
 
     [Fact]
