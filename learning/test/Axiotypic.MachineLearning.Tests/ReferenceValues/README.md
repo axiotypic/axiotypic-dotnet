@@ -118,6 +118,33 @@ hand.
 The example data is made up, from a fixed seed. The tests allow 10⁻¹⁵ times the largest value for the centers, and 10⁻⁹
 times the sum for the sum.
 
+## Principal components
+
+[`PrincipalComponentsTests`](../PrincipalComponentsTests.cs) compares our axes, variances and reconstructions with
+`principal_components.json`.
+
+The script forms the covariance matrix with 50 digits and finds its eigenvectors with
+[mpmath](https://mpmath.org/doc/current/matrices.html). Our fit decomposes the centered rows instead, so the two share
+no method. The script then checks its values against scikit-learn's
+[`PCA`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html).
+
+An axis can point either way, and equal variances allow any axes in their plane. So the file holds the matrix that
+projects a centered row onto the kept axes. It is the same for every choice, because the problem with equal variances
+keeps both of those components.
+
+The example data is made up, from a fixed seed. The six problems have:
+
+- more rows than columns;
+- more columns than rows;
+- columns on scales from 0.001 to 100;
+- columns that are far from zero, one of them near 10⁹;
+- a constant column and a column that is a multiple of another;
+- two equal variances.
+
+All but the last also have reconstructions of held-out rows, with the means and axes of each fold's training rows. The
+tests allow a relative 10⁻¹² for variances, 10⁻¹¹ for the projection matrix and, for reconstructions, 10⁻¹¹ of the
+largest distance from a training mean.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directory:
@@ -129,6 +156,7 @@ uv run --locked classification.py
 uv run --locked weights.py
 uv run --locked word_counts.py
 uv run --locked kmeans.py
+uv run --locked principal_components.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and

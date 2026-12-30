@@ -18,6 +18,7 @@ intercept themselves.
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
 | Find groups of similar rows | [Fit k-means](#divide-rows-into-clusters) |
+| Replace many columns with a few | [Find principal components](#reduce-the-number-of-columns) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
 
@@ -130,6 +131,83 @@ twice, only the sum of its two slopes is determined. Ridge can handle such a pai
 the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
 rank deficient. Use `Predict` or `PredictInto` to score new rows. Recomputing a prediction from the displayed intercept
 and slopes can lose precision or overflow at extreme scales.
+
+## Reduce the number of columns
+
+Columns often repeat each other. People who do well in one test tend to do well in the next, so one overall mark can
+stand in for both. `Transforms.PrincipalComponents(count)` finds such combinations from the training rows. This is
+principal component analysis (PCA).
+
+The fit subtracts the mean of each column. It then finds the direction in which the rows vary most, which is the first
+**axis**. Each later axis is the direction of largest variance at right angles to the ones before it. `Transform` gives
+the position of a row along each axis, so the result has one column per component.
+
+This example has the marks of four people in two tests.
+
+```csharp
+var marks = Tensor.Create(new double[] { 0, 0, 1, 2, 2, 1, 3, 3 }, [4, 2]);
+var components = Transforms.PrincipalComponents(count: 1).Fit(marks);
+double share = components.ExplainedVariances[0] / components.TotalVariance; // 0.9
+
+var newMarks = Tensor.Create(new double[] { 4, 2 }, [1, 2]);
+Tensor<double> overall = components.Transform(newMarks);
+Tensor<double> restored = components.Reconstruct(overall);
+Console.WriteLine($"{overall[0, 0]:F3} stands for {restored[0, 0]:F3} and {restored[0, 1]:F3}");
+// 2.121 stands for 3.000 and 3.000
+```
+
+```fsharp
+let marks =
+    Tensor.Create([| 0.; 0.; 1.; 2.; 2.; 1.; 3.; 3. |], ReadOnlySpan<nativeint>([| 4n; 2n |]))
+
+let components = Transforms.PrincipalComponents(count = 1).Fit marks
+let share = components.ExplainedVariances[0] / components.TotalVariance // 0.9
+
+let newMarks = Tensor.Create([| 4.; 2. |], ReadOnlySpan<nativeint>([| 1n; 2n |]))
+let overall = components.Transform newMarks
+let restored = components.Reconstruct overall
+let at row column (data: Tensor<float>) = data[ReadOnlySpan<nativeint> [| row; column |]]
+printfn $"{at 0n 0n overall:F3} stands for {at 0n 0n restored:F3} and {at 0n 1n restored:F3}"
+// 2.121 stands for 3.000 and 3.000
+```
+
+**Why 2.121?** Both tests have a mean of 1.5. The axis gives both the same weight, 1/√2. The new marks are 2.5 and 0.5
+above the means, so the component is (2.5 + 0.5)/√2, or about 2.121. `Reconstruct` goes back along the axis by that
+distance and returns 3 for both tests. The difference between 4 and 2 is what the projection lost.
+
+**How much it keeps.** `ExplainedVariances` gives the variance along each axis. It is 2.25 here, and the total is 2.5, so
+the component keeps 90% of the variance. The variance divides by the number of rows n, as `Standardize` does.
+scikit-learn and the R function `prcomp` divide by n − 1, so their variances are larger by the factor n/(n − 1). The
+shares are the same.
+
+**Units matter.** A weight in grams has a million times the variance of the same weight in kilograms, and would take
+over the first axis. If your columns have different units, call `Transforms.Standardize().Fit(x)` first. Fit the
+components to the result of its `Transform`, and use both fitted transforms on new rows.
+
+**How many to keep.** `count` can be at most the number of columns, and at most one less than the number of rows.
+The rows must also vary in that many independent directions. `Rank` reports how many there are. If you ask for more,
+`Fit` throws `InvalidOperationException`, because the rows would not determine the last axis. A constant column adds no
+direction. Neither does a column that is a multiple of another. A component with a small variance can still matter for
+the target, so compare [held-out predictions](#validate-a-plan) with and without the reduction.
+
+**Signs and ties.** An axis and its opposite are equally good. The fit makes the largest entry of each axis positive.
+If two components have equal variances, any pair of axes in their plane is equally good, and the order of the training
+rows can change the choice. If both fits keep every component with that variance, compare their reconstructions, not
+their axes. If `count` keeps only some of them, the reconstructions can differ too. So keep all of the tied components
+or none. To check, fit one more component. If its variance equals the last one you keep, up to rounding, `count` splits
+a tie.
+
+**Large values that cancel.** A new row can be far from the training rows and still have a small component, because large
+terms cancel. The model then adds the terms again with more digits. The axes are themselves rounded to about 16 digits,
+so such a component is still uncertain by about 10⁻¹⁶ of the row's distance from the means.
+
+**Validation.** The means and axes depend on the rows, so each fold must learn its own. `Pipeline` does not accept
+principal components yet. Until it does, fit them inside a regressor of your own that derives from `Regressor<TModel>`.
+The [tests][component-regressor] have a short one that fits ridge regression to the components.
+
+**Time and memory.** The fit copies the matrix twice and decomposes it directly, without forming covariances. The
+[measurements][component-benchmark] give times and peak memory for several sizes. The cancellation token takes effect
+before and after the decomposition, but not during it.
 
 ## Fit features that are mostly zero
 
@@ -2047,6 +2125,8 @@ For predictions with a variance, use the exact Gaussian process regressor in
 [Axiotypic.MachineLearning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md).
 It is a separate package and fits into the same pipelines.
 
+[component-regressor]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.MachineLearning.Tests/PrincipalComponentsTests.cs
+[component-benchmark]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/PrincipalComponents.md
 [search-space]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
