@@ -253,11 +253,52 @@ public sealed class NumericBinsTests
         Assert.Equal<NaValue<string>>(["below 0.1", default, "0.1 to under 12.5", "12.5 and over"], column.ToArray());
 
         var closed = NumericBins.FromEdges([-1e30, 0, 1e30], ClosedSide.Left);
-        Assert.Equal<NaValue<string>>(["-1E+30 to under 0", "0 to under 1E+30"], DataFrame.Create(
+        Assert.Equal<NaValue<string>>(["-1000000000000000019884624838656 to under 0", "0 to under 1000000000000000019884624838656"], DataFrame.Create(
             Series.Create([decimal.MinValue, decimal.MaxValue], "fee")).WithColumn(
             Col.Named<decimal>("fee").Bin(s_band, closed)).Column(s_band).ToArray());
         Assert.Throws<InvalidOperationException>(() => DataFrame.Create(Series.Create<NaValue<decimal>>([0m], name: "fee"))
             .WithColumn(fee.Bin(s_band, NumericBins.FromEdges([0.1, 1], ClosedSide.Left))));
+    }
+
+    [Fact]
+    public void AnEdgeWithMoreDigitsThanADecimalKeepsItsPlace()
+    {
+        // As decimals, these edges round to 0, 1E-28, 1.234567E-22 and -1E-28.
+        const decimal Step = 0.0000000000000000000000000001m;
+        Check([-Step, 0m, Step], [0, 0, 1], [0, 0, 1], 1e-30);
+        Check([-Step, 0m, Step], [0, 1, 1], [0, 1, 1], -1e-30);
+        Check([0m, Step, 2 * Step], [0, 1, 1], [0, 1, 1], 0.9e-28);
+        Check([0m, Step, 2 * Step], [0, 0, 1], [0, 0, 1], 1.1e-28);
+        Check([0m, Step, 2 * Step], [0, 1, 1], [0, 0, 1], 1e-28);
+        Check([1234567 * Step, 1234568 * Step], [0, 1], [0, 1], 1.2345674e-22);
+        Check([1234567 * Step, 1234568 * Step], [0, 1], [0, 1], 1.2345676e-22);
+        Check([-2 * Step, -Step, 0m], [0, 0, 1], [0, 0, 1], -0.9e-28);
+        Check([0m], [0], [0], double.Epsilon);
+
+        var fee = Col.Named<NaValue<decimal>>("fee");
+        var bins = NumericBins.FromEdges([1e-30, 1], ClosedSide.Left);
+        var error = Assert.Throws<InvalidOperationException>(() => DataFrame.Create(Series.Create<NaValue<decimal>>([0m], name: "fee"))
+            .WithColumn(fee.Bin(s_band, bins)));
+        Assert.Contains("They go from 1E-30 to 1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWholeEdgeIsTheSameNumberForEveryType()
+    {
+        // The shortest digits of 2^63 are 9.223372036854776E+18, which is 192 more.
+        var edge = Math.ScaleB(1, 63);
+        Check([9223372036854775807UL, 9223372036854775808UL, 9223372036854775809UL], [0, 1, 1], [0, 0, 1], edge);
+        Check([9223372036854775807m, 9223372036854775807.9m, 9223372036854775808m, 9223372036854775808.1m], [0, 0, 1, 1], [0, 0, 0, 1], edge);
+        Check([(Int128)edge - 1, (Int128)edge], [0, 1], [0, 0], edge);
+        Check([decimal.MaxValue], [0], [0], Math.ScaleB(1, 96));
+        Check([decimal.MinValue], [1], [1], -Math.ScaleB(1, 96));
+
+        Assert.Equal<NaValue<string>>(["below 9223372036854775808", "9223372036854775808 and over"],
+            NumericBins.FromEdges([edge], ClosedSide.Left, openEnds: true).Categories.ToArray());
+
+        // No integer type of a series goes past 2^128, so a larger edge keeps its short form.
+        Assert.Equal<NaValue<string>>(["340282366920938463463374607431768211456 to under 1E+300"],
+            NumericBins.FromEdges([Math.ScaleB(1, 128), 1e300], ClosedSide.Left).Categories.ToArray());
     }
 
     [Fact]

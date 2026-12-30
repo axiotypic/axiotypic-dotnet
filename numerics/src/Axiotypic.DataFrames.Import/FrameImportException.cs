@@ -5,11 +5,16 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames.Import;
 
-/// <summary>The first rejected field in a strict import. Source and selector exceptions propagate separately.</summary>
+/// <summary>The first rejected field in a strict import, or a problem that stops a report too. Source and selector exceptions propagate separately.</summary>
 public sealed class FrameImportException : Exception
 {
     internal FrameImportException(FrameImportIssue issue)
-        : base(Describe(issue))
+        : this(issue, Describe(issue))
+    {
+    }
+
+    internal FrameImportException(FrameImportIssue issue, string message)
+        : base(message)
     {
         Issue = issue;
     }

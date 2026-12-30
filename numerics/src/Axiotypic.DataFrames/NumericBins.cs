@@ -16,6 +16,8 @@ namespace Axiotypic.DataFrames;
 /// </remarks>
 public sealed class NumericBins
 {
+    // 2¹²⁸, which is one more than the largest UInt128.
+    private const double LargestInteger = 340282366920938463463374607431768211456.0;
     private readonly double[] _edges;
     private readonly NaValue<string>[] _names;
 
@@ -124,7 +126,7 @@ public sealed class NumericBins
     internal ReadOnlySeries<NaValue<string>> Apply<T>(ReadOnlySpan<T> values, string source, string name)
         where T : struct, INumberBase<T>
     {
-        var positions = new Positions<T>(this);
+        var positions = new Positions<T>(_edges, Closed);
         var result = new NaValue<string>[values.Length];
         for (var i = 0; i < values.Length; i++)
         {
@@ -140,7 +142,7 @@ public sealed class NumericBins
     /// <inheritdoc cref="Apply{T}(ReadOnlySpan{T}, string, string)"/>
     internal ReadOnlySeries<NaValue<string>> Apply(ReadOnlySpan<NaValue<decimal>> values, string source, string name)
     {
-        var positions = new Positions<decimal>(this);
+        var positions = new Positions<decimal>(_edges, Closed);
         var result = new NaValue<string>[values.Length];
         for (var i = 0; i < values.Length; i++)
         {
@@ -153,19 +155,9 @@ public sealed class NumericBins
         return Categorize(result, name);
     }
 
-    /// <summary>Counts the values in each bin. The values must be present, and the ends must be open.</summary>
-    internal int[] CountValues<T>(ReadOnlySpan<T> values)
-        where T : struct, INumberBase<T>
-    {
-        var positions = new Positions<T>(this);
-        var counts = new int[Count];
-        foreach (var value in values)
-        {
-            counts[positions.IndexOf(value)]++;
-        }
-
-        return counts;
-    }
+    /// <summary>Gets whether a present value belongs below an edge.</summary>
+    internal static bool IsBelow<T>(T value, double edge, ClosedSide closed)
+        where T : struct, INumberBase<T> => new Positions<T>([edge], closed).CountPassed(value) == 0;
 
     // The names of these bins are the only values, so there is nothing to check against the categories.
     private ReadOnlySeries<NaValue<string>> Categorize(NaValue<string>[] values, string name) =>
@@ -181,7 +173,9 @@ public sealed class NumericBins
                 + "whole numbers. Make them with FromEdges to use values with a fraction.");
         }
 
-        var index = positions.IndexOf(value);
+        // A value that has passed every edge, or none, is outside bins that have no open ends.
+        var passed = positions.CountPassed(value);
+        var index = HasOpenEnds ? passed : passed == _edges.Length ? -1 : passed - 1;
         return index >= 0
             ? index
             : throw new InvalidOperationException(
@@ -234,34 +228,48 @@ public sealed class NumericBins
         return [.. names];
     }
 
-    // Adding zero turns negative zero into zero. The shortest digits that identify an edge keep the names apart.
-    private static string Format(double edge) => (edge + 0.0).ToString("R", CultureInfo.InvariantCulture);
+    // A whole number shows all its digits, because the shortest digits above 2⁵³ can belong to another whole number. Above
+    // 2¹²⁸, past every integer type of a series, they would only be long. The shortest digits still keep the names apart.
+    private static string Format(double edge) => double.IsInteger(edge) && Math.Abs(edge) <= LargestInteger
+        ? new BigInteger(edge).ToString(CultureInfo.InvariantCulture)
+        : edge.ToString("R", CultureInfo.InvariantCulture);
 
-    /// <summary>Finds the bin of a value of one type without rounding across an edge.</summary>
+    /// <summary>Counts the edges that a value of one type passes, without rounding across an edge.</summary>
     private readonly struct Positions<T>
         where T : struct, INumberBase<T>
     {
-        private readonly NumericBins _bins;
+        // 2⁹⁶, which is one more than the largest decimal.
+        private const double DecimalLimit = 79228162514264337593543950336.0;
+        private readonly double[] _edges;
+        private readonly ClosedSide _closed;
 
         // Decimal edges are compared as decimals. An edge above their range is left out, and one below it only counts.
-        private readonly decimal[]? _decimals;
+        // Excess is the sign of what the edge had before it was rounded to a decimal.
+        private readonly (decimal Number, int Excess)[]? _decimals;
         private readonly int _below;
 
-        public Positions(NumericBins bins)
+        public Positions(double[] edges, ClosedSide closed)
         {
-            _bins = bins;
+            _edges = edges;
+            _closed = closed;
             if (typeof(T) != typeof(decimal))
             {
                 return;
             }
 
-            // The caller wrote 0.1, not the double nearest to it, so take the edge from its shortest digits.
-            var decimals = new List<decimal>(bins._edges.Length);
-            foreach (var edge in bins._edges)
+            var decimals = new List<(decimal, int)>(edges.Length);
+            foreach (var edge in edges)
             {
-                if (decimal.TryParse(Format(edge), NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+                if (!double.IsInteger(edge))
                 {
-                    decimals.Add(number);
+                    // The caller wrote 0.1, not the double nearest to it, so take the edge from its shortest digits.
+                    var digits = Format(edge);
+                    var number = decimal.Parse(digits, NumberStyles.Float, CultureInfo.InvariantCulture);
+                    decimals.Add((number, CompareDigits(digits, number)));
+                }
+                else if (Math.Abs(edge) < DecimalLimit)
+                {
+                    decimals.Add(((decimal)new BigInteger(edge), 0));
                 }
                 else if (edge < 0)
                 {
@@ -272,15 +280,8 @@ public sealed class NumericBins
             _decimals = [.. decimals];
         }
 
-        /// <summary>Gets the position of the bin that holds a present value, or -1 if the value is outside the edges.</summary>
-        public int IndexOf(T value)
-        {
-            var passed = CountPassed(value);
-            return _bins.HasOpenEnds ? passed : passed == _bins._edges.Length ? -1 : passed - 1;
-        }
-
         // A value passes an edge that it equals only if the bins are closed on the left.
-        private int CountPassed(T value)
+        public int CountPassed(T value)
         {
             if (_decimals is not null)
             {
@@ -290,7 +291,9 @@ public sealed class NumericBins
                 while (low < high)
                 {
                     var middle = (low + high) >>> 1;
-                    if (Passes(number.CompareTo(_decimals[middle])))
+                    var (edge, excess) = _decimals[middle];
+                    var difference = number.CompareTo(edge);
+                    if (Passes(difference == 0 ? -excess : difference))
                     {
                         low = middle + 1;
                     }
@@ -305,7 +308,7 @@ public sealed class NumericBins
 
             // Rounding keeps the order, so only a value that rounds to the edge itself needs an exact comparison.
             var rounded = NumericsNumberHelper.ConvertInputChecked<T, double>(value);
-            var index = Array.BinarySearch(_bins._edges, rounded);
+            var index = Array.BinarySearch(_edges, rounded);
             if (index < 0)
             {
                 return ~index;
@@ -317,6 +320,28 @@ public sealed class NumericBins
             return Passes(order) ? index + 1 : index;
         }
 
-        private bool Passes(int order) => _bins.Closed == ClosedSide.Left ? order >= 0 : order > 0;
+        private bool Passes(int order) => _closed == ClosedSide.Left ? order >= 0 : order > 0;
+
+        // Compares digits such as 1.5E-30 with the decimal that they round to.
+        private static int CompareDigits(string digits, decimal rounded)
+        {
+            var end = digits.IndexOf('E', StringComparison.Ordinal);
+            var exponent = end < 0 ? 0 : int.Parse(digits.AsSpan(end + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            var mantissa = end < 0 ? digits : digits[..end];
+            var point = mantissa.IndexOf('.', StringComparison.Ordinal);
+            if (point >= 0)
+            {
+                exponent -= mantissa.Length - point - 1;
+                mantissa = mantissa.Remove(point, 1);
+            }
+
+            // A decimal has room for 28 decimals. An edge has at most 17 digits, so one with more decimals than that is below
+            // 10⁻¹¹ and the product below is a whole number that fits.
+            const int Places = 28;
+            return exponent >= -Places
+                ? 0
+                : BigInteger.Parse(mantissa, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)
+                    .CompareTo(new BigInteger(rounded * 1e28m) * BigInteger.Pow(10, -exponent - Places));
+        }
     }
 }

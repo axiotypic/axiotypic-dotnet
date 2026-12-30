@@ -115,6 +115,37 @@ public sealed class FixedWidthTests
         Assert.Equal((FrameImportReason.WrongRecordLength, 1, 1), (error.Issue.Reason, error.Issue.RecordIndex, error.Issue.Position));
     }
 
+    // One stray byte moves every later record, and "200" would still look like a valid number.
+    [Theory]
+    [InlineData("001\n002003004", 1, 1)]
+    [InlineData("001\r\n002003004", 1, 1)]
+    [InlineData("00100\n2003004", 1, 3)]
+    [InlineData("00\n1002003004", 0, 3)]
+    public async Task AReportStopsAtALineEndingThatTheLayoutDoesNotHave(string text, int record, int position)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var layout = FixedWidthLayout.Create(3, hasLineEndings: false).Field(s_id, 1, 3);
+        using var input = Input(text);
+        var error = Assert.Throws<FrameImportException>(() => FixedWidthFrames.ReadWithReport(input, layout));
+        Assert.Equal((FrameImportReason.WrongRecordLength, record, position), (error.Issue.Reason, error.Issue.RecordIndex, error.Issue.Position));
+        Assert.StartsWith($"Record {record} has a line ending at position {position}, but the layout says that the file has none.",
+            error.Message, StringComparison.Ordinal);
+
+        using var later = Input(text);
+        var asynchronous = await Assert.ThrowsAsync<FrameImportException>(() => FixedWidthFrames.ReadWithReportAsync(later, layout, token));
+        Assert.Equal(error.Message, asynchronous.Message);
+    }
+
+    [Fact]
+    public void AReportKeepsTheRecordsBeforeALineEndingAtTheEndOfTheFile()
+    {
+        // Nothing follows the line ending, so no record can start in the wrong place.
+        using var input = Input("001002003004\r\n");
+        var result = FixedWidthFrames.ReadWithReport(input, FixedWidthLayout.Create(3, hasLineEndings: false).Field(s_id, 1, 3));
+        Assert.Equal([1, 2, 3, 4], result.Frame.Column(s_id).ToArray());
+        Assert.Equal((4, 3), (Assert.Single(result.Issues).RecordIndex, result.Issues[0].Position!.Value));
+    }
+
     [Fact]
     public void AFileWithoutLineEndingsIsNotReadAsLines()
     {

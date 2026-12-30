@@ -40,10 +40,18 @@ internal sealed class FixedWidthInput
     {
         cancellationToken.ThrowIfCancellationRequested();
         Session.BeginRecord(_layout.HasLineEndings ? ++_line : null);
-        if (FindWrongLength(records) is { } position)
+        if (records.Length != _layout.RecordLength)
         {
-            var cut = Array.Find(_fields, field => field.Field.End >= position).Column;
-            Session.Check(cut?.Buffer, FrameImportReason.WrongRecordLength, position: position);
+            int position = (int)Math.Min(records.Length, _layout.RecordLength) + 1;
+            Session.Check(FindColumn(position), FrameImportReason.WrongRecordLength, position: position);
+        }
+        else if (!_layout.HasLineEndings && records.Bytes.IndexOfAny((byte)'\r', (byte)'\n') is >= 0 and var index)
+        {
+            // The file has lines after all, or a stray one. Every later record would start in the wrong place and could still
+            // look valid.
+            Session.Stop(FindColumn(index + 1), FrameImportReason.WrongRecordLength, index + 1,
+                $"has a line ending at position {index + 1}, but the layout says that the file has none. The import stopped, because "
+                + "later records would start in the wrong place.");
         }
         else
         {
@@ -58,18 +66,8 @@ internal sealed class FixedWidthInput
         Session.Commit();
     }
 
-    // The first position where the record differs from the layout, or null if it has the right length.
-    private int? FindWrongLength(FixedWidthRecords records)
-    {
-        if (records.Length != _layout.RecordLength)
-        {
-            return (int)Math.Min(records.Length, _layout.RecordLength) + 1;
-        }
-
-        // A line ending inside a record means that the file has lines after all, and every later record would be wrong.
-        int lineEnding = _layout.HasLineEndings ? -1 : records.Bytes.IndexOfAny((byte)'\r', (byte)'\n');
-        return lineEnding < 0 ? null : lineEnding + 1;
-    }
+    // The first field that reaches a position, or null if there is none.
+    private ColumnBuffer? FindColumn(int position) => Array.Find(_fields, field => field.Field.End >= position).Column?.Buffer;
 
     private FrameImportReason? Stage(TextColumn column, ReadOnlySpan<byte> bytes, CancellationToken cancellationToken)
     {

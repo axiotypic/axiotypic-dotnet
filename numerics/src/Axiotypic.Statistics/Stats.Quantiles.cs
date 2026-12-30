@@ -370,7 +370,7 @@ public static partial class Stats
     /// Between two whole numbers, the fraction is the weight of the upper value. A position can be outside the
     /// sample.
     /// </summary>
-    private static double QuantileIndex(double length, double numerator, double denominator, QuantileMethod method)
+    internal static double QuantileIndex(double length, double numerator, double denominator, QuantileMethod method)
     {
         // The position is found in double, whatever the type of the interpolation.
         var share = numerator * length / denominator;

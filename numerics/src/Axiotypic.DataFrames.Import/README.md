@@ -226,7 +226,9 @@ let births =
   text. For a number whose decimal point is left out, use
   `weight.Import().ConvertFrom<int>(tenths => tenths / 10.0)` with a `double` column.
 - **Line endings.** Each record is a line that ends in LF or CRLF. For a file without line endings, pass
-  `hasLineEndings: false` to `Create`.
+  `hasLineEndings: false` to `Create`. If a record then holds a line ending, every later record would start in the wrong
+  place, so all methods stop with a `FrameImportException`. The reader cannot see any other lost or extra byte until the
+  end of such a file. If the last record is too short, check the records before it.
 - **Errors.** A record that is shorter or longer than the layout says is an error with the reason `WrongRecordLength`. The
   issue gives the record and the line. Its `Position` is the start of the field, or the first position where the length
   differs.

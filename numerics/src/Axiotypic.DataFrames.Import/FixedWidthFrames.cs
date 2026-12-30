@@ -23,6 +23,8 @@ public static class FixedWidthFrames
         Collect(stream, layout, options, report: false).Freeze();
 
     /// <summary>Skips invalid records and reports their errors in input order.</summary>
+    /// <exception cref="FrameImportException">The layout has no line endings, but a record holds one. The places of the
+    /// records after it are unknown.</exception>
     public static FrameImportResult ReadWithReport(Stream stream, FixedWidthLayout layout, FrameImportOptions? options = null) =>
         Collect(stream, layout, options, report: true).Report();
 
@@ -38,11 +40,14 @@ public static class FixedWidthFrames
         (await CollectAsync(stream, layout, options, report: false, cancellationToken).ConfigureAwait(false)).Freeze();
 
     /// <summary>Skips invalid records asynchronously and reports their errors, with the default limits.</summary>
+    /// <inheritdoc cref="ReadWithReportAsync(Stream, FixedWidthLayout, FrameImportOptions, CancellationToken)"/>
     public static Task<FrameImportResult> ReadWithReportAsync(Stream stream, FixedWidthLayout layout, CancellationToken cancellationToken) =>
         ReadWithReportAsync(stream, layout, null, cancellationToken);
 
     /// <summary>Skips invalid records asynchronously and reports their errors in input order. Cancellation returns no partial
     /// result.</summary>
+    /// <exception cref="FrameImportException">The layout has no line endings, but a record holds one. The places of the
+    /// records after it are unknown.</exception>
     public static async Task<FrameImportResult> ReadWithReportAsync(Stream stream, FixedWidthLayout layout, FrameImportOptions? options,
         CancellationToken cancellationToken) =>
         (await CollectAsync(stream, layout, options, report: true, cancellationToken).ConfigureAwait(false)).Report();

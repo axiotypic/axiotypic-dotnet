@@ -11,8 +11,8 @@ public static partial class FrameColumnExtensions
     /// <remarks>
     /// The new column lists every bin as a category, including those with no rows, so columns made with the same bins
     /// can be appended and compared. A missing number has a missing category. The calculation reads the numbers and ignores
-    /// their own categories and labels. It compares integers with the edges exactly, and decimals with the shortest decimal
-    /// that identifies each edge. When evaluated, it throws <see cref="InvalidOperationException"/> at the first value outside
+    /// their own categories and labels. It compares integers with the edges exactly. It compares decimals with the exact value
+    /// of a whole edge, and with the shortest decimal that identifies any other edge. When evaluated, it throws <see cref="InvalidOperationException"/> at the first value outside
     /// the edges, unless the bins have open ends, or with a fraction, if the bins hold whole numbers.
     /// </remarks>
     /// <param name="column">The numbers.</param>

@@ -310,6 +310,12 @@ Equal values always share a group. If many are equal, quantiles repeat and there
 `QuantileBins` then throws `ArgumentException`. Pass `allowFewer: true` to accept them and read how many there are from
 `Count`. By default a value equal to an edge goes in the group below it. `ClosedSide.Left` puts it in the group above.
 
+A method such as `InvertedCdf` picks one of the values as the edge. Closed on the left, the lowest group can then be
+empty, even if all values differ.
+
+An edge is a `double`. If a quantile rounds across a value, the edge moves to the nearest `double` that keeps the value
+in its group. Two large whole numbers can be too close for any `double` to separate them, and that is an error.
+
 ## Skewness, kurtosis and Describe
 
 Skewness measures asymmetry. A few unusually long waits can give waiting times a long right tail and positive

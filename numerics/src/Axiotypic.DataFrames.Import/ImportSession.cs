@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.DataFrames.Import;
 
@@ -46,23 +47,25 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
 
         if (_indices is null)
         {
-            throw new FrameImportException(Issue());
+            throw new FrameImportException(CreateIssue(column, reason, inputColumn, position));
         }
 
         _rejected = true;
         _counts[reason] = _counts.GetValueOrDefault(reason) + 1;
         if (_issues.Count < options.MaxIssues)
         {
-            _issues.Add(Issue());
+            _issues.Add(CreateIssue(column, reason, inputColumn, position));
         }
         else
         {
             _truncated = true;
         }
-
-        FrameImportIssue Issue() => new(options.Source ?? defaultSource, _record, column, reason, _startLine, inputColumn,
-            position);
     }
+
+    // Stops a report too, because the reader cannot tell where the next record starts.
+    [DoesNotReturn]
+    internal void Stop(ColumnBuffer? column, FrameImportReason reason, int position, string problem) =>
+        throw new FrameImportException(CreateIssue(column, reason, inputColumn: null, position), $"Record {_record} {problem}");
 
     internal void Commit()
     {
@@ -92,6 +95,9 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
         _accepted = 0;
         return ReadOnlyDataFrame.Create(result);
     }
+
+    private FrameImportIssue CreateIssue(ColumnBuffer? column, FrameImportReason reason, int? inputColumn, int? position) =>
+        new(options.Source ?? defaultSource, _record, column, reason, _startLine, inputColumn, position);
 
     internal FrameImportResult Report() => new(Freeze(), _record, _indices!.ToImmutableArray(),
         _counts.ToFrozenDictionary(), _issues.ToImmutableArray(), _truncated);

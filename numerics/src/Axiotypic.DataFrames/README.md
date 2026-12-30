@@ -646,8 +646,8 @@ The names from `FromWholeNumbers` leave no place for an age of 24.5, so its bins
 `WithNames` replaces the names, from the lowest bin to the highest.
 
 Integers are compared with the edges exactly, even those too large for a `double`. A `decimal` is compared with the edge
-as you wrote it, so 0.1 equals an edge of 0.1. A `double` column holds rounded numbers, and `0.1 + 0.2` is slightly above
-an edge of 0.3.
+as you wrote it, so 0.1 equals an edge of 0.1. A whole edge is exact for every type. A `double` column holds rounded
+numbers, and `0.1 + 0.2` is slightly above an edge of 0.3.
 
 To choose the edges so that the groups are about equal in size, use
 [`QuantileBins`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#groups-of-about-equal-size)
