@@ -56,13 +56,21 @@ public sealed partial class Model
         var data = SelectedRows.Take(observed.Data, rows);
         // If every count is exact, a model of these rows has no upper limits.
         var upper = observed.UpperCounts is null ? null : SelectedRows.Take(observed.UpperCounts, rows);
+        // The same holds for measurements. Truncation can have its own limits for each row.
+        var ranges = observed.Ranges is null ? null : SelectedRows.Take(observed.Ranges, rows);
+        var isExact = ranges is null || Array.TrueForAll(ranges, range => range.Lower == range.Upper);
+        var truncated = (observed.Continuous as Truncated)?.Select(rows);
         _outcomes.Add(outcome.ForRows(rows));
         _observations.Add(observed with
         {
+            Distribution = truncated?.Name ?? observed.Distribution,
+            Kind = isExact && observed.Kind == LikelihoodKind.Censored ? LikelihoodKind.Density : observed.Kind,
             Terms = terms,
             Data = data,
             Trials = observed.Trials is null ? null : SelectedRows.Take(observed.Trials, rows),
             UpperCounts = upper is null || upper.Select(count => (double)count).SequenceEqual(data) ? null : upper,
+            Continuous = truncated ?? observed.Continuous,
+            Ranges = isExact ? null : ranges,
             Target = null,
         });
         AddFactor(Functions.Sum(terms));
@@ -255,7 +263,7 @@ public sealed partial class Model
         }
 
         var model = new Model(this, priorsOnly: true);
-        return split => outcome.Distribution is { } continuous ? split.Prepare(model, continuous, continuous)
+        return split => outcome.Distribution is { } continuous ? split.Prepare(model, split.TrainingLaw(continuous), split.HeldOutLaw(continuous))
             : outcome.Successes is { } successes ? split.Prepare(model, successes, successes)
             : split.Prepare(model, outcome.Counts!, outcome.Counts!);
     }

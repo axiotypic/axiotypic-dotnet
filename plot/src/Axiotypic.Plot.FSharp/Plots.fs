@@ -69,4 +69,24 @@ module Plots =
     let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Panel =
         Plots.BoxPlot(categories, values, missing)
 
+    let violin (values: 'T array) : Panel = Plots.Violin values
+
+    let violinWith (options: ViolinOptions) (values: 'T array) : Panel = Plots.Violin(values, options)
+
+    let violinColumn (options: ViolinOptions) (missing: MissingValues) (values: Column<'T>) : Panel =
+        Plots.Violin(values, missing, options)
+
+    let violinBy (categories: 'Key array) (values: 'T array) : Panel = Plots.Violin(categories, values)
+
+    let violinByWith (options: ViolinOptions) (categories: 'Key array) (values: 'T array) : Panel =
+        Plots.Violin(categories, values, options)
+
+    let violinByColumns
+        (options: ViolinOptions)
+        (missing: MissingValues)
+        (categories: Column<'Key>)
+        (values: Column<'T>)
+        : Panel =
+        Plots.Violin(categories, values, missing, options)
+
     let bars (categories: 'T array) (heights: 'Y array) : Panel = Plots.Bars(categories, heights)

@@ -127,6 +127,8 @@ public sealed class HeldOutInputsTests
     [InlineData("successes")]
     [InlineData("count ranges")]
     [InlineData("custom counts")]
+    [InlineData("censored values")]
+    [InlineData("truncated values")]
     [InlineData("ordered answers")]
     [InlineData("several categories")]
     [InlineData("regression")]
@@ -143,6 +145,10 @@ public sealed class HeldOutInputsTests
         int[] units = [10, 11, 12, 13, 14, 15, 13, 17];
         double[] exposure = [1, 2, 0.5, 1.5, 1, 1, 2, 3];
         int[] answers = [0, 1, 0, 2, 1, 2, 1, 2];
+        // Every fit has a report that is not exact.
+        ValueRange[] reports = [new(-0.9), ValueRange.Above(-1.2), new(0.1, 0.4), new(0.8), ValueRange.Below(0.5), new(1.9),
+            ValueRange.Above(1.1), new(2, 2.6)];
+        double[] limits = [-2, -1.5, 0, 0.5, -1, 0, 1, -0.5];
         // Every fit has a row of each question. Otherwise the two calculations round differently.
         string[] questions = ["a", "b", "c", "b", "c", "a", "c", "a"];
 
@@ -167,6 +173,12 @@ public sealed class HeldOutInputsTests
                 break;
             case "custom counts":
                 model.Observe("y", CustomPoisson(Functions.Exp(line)), Response.Poisson(counts));
+                break;
+            case "censored values":
+                model.Observe("y", new Normal(line, 1), reports);
+                break;
+            case "truncated values":
+                model.Observe("y", Truncated.ByRow(new Normal(line, 1), limits), reports);
                 break;
             case "ordered answers":
                 model.Observe("y", Answers(model, line, Questions(questions), questions), Labeled(answers));
@@ -234,6 +246,9 @@ public sealed class HeldOutInputsTests
                     LogisticResponse(future, split.HeldOut(scales))),
                 "successes" => split.Prepare(training, new Binomial(Functions.Logistic(line)),
                     new Binomial(Functions.Logistic(future))),
+                "censored values" => split.Prepare(training, new Normal(line, 1), new Normal(future, 1)),
+                "truncated values" => split.Prepare(training, Truncated.ByRow(new Normal(line, 1), split.Training(limits)),
+                    Truncated.ByRow(new Normal(future, 1), split.HeldOut(limits))),
                 "count ranges" => split.Prepare(training, new Poisson(Functions.Exp(line)), new Poisson(Functions.Exp(future))),
                 "custom counts" => split.Prepare(training, CustomPoisson(Functions.Exp(line)),
                     CustomPoisson(Functions.Exp(future))),
@@ -447,6 +462,8 @@ public sealed class HeldOutInputsTests
     [InlineData("no trials, from the complement of a complementary log-log", "x[1]")]
     [InlineData("no trials, beta-binomial", "x[1]")]
     [InlineData("no trials, several categories", "x")]
+    [InlineData("a range of every value", "x[1]")]
+    [InlineData("a range of every value above a limit", "x[1]")]
     [InlineData("a running total", "x[2]")]
     public void TrainingRowsThatPutNoLimitOnAParameterDoNotCountAsAUse(string use, string name)
     {
@@ -483,6 +500,17 @@ public sealed class HeldOutInputsTests
         else
         {
             var x = model.FreeParameter("x", new Dimension("group", 2))[(int[])[0, 0, 1, 1]];
+            var hasLimit = use == "a range of every value above a limit";
+            if (hasLimit || use == "a range of every value")
+            {
+                // Someone who leaves a study as soon as they join it says nothing about the time to an event.
+                RealDistribution time = new Weibull(2, Functions.Exp(x));
+                model.Observe("y", hasLimit ? Truncated.ByRow(time, [0.5, 0.5, 1, 0.5]) : time,
+                    [new(1), ValueRange.Above(2), ValueRange.Above(hasLimit ? 1 : 0), new(0.7)]);
+                Check();
+                return;
+            }
+
             SuccessDistribution law = use switch
             {
                 "no trials" => new Binomial(Functions.Logistic(x) * 0.9),
@@ -496,12 +524,45 @@ public sealed class HeldOutInputsTests
             model.Observe("y", law, Response.Binomial([1, 2, 0, 2], [4, 4, 0, 4]));
         }
 
-        var score = Score(model);
-        var error = Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, last, HeldOutInputs.KeepAsFitted));
-        Assert.StartsWith($"The training rows leave '{name}' unused, and it has no prior.", error.Message, StringComparison.Ordinal);
+        Check();
 
-        // If the last row stays, the parameter has a use.
-        Assert.NotNull(model.LeaveOut(score, 0, HeldOutInputs.KeepAsFitted));
+        void Check()
+        {
+            var score = Score(model);
+            var error = Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, last, HeldOutInputs.KeepAsFitted));
+            Assert.StartsWith($"The training rows leave '{name}' unused, and it has no prior.", error.Message, StringComparison.Ordinal);
+
+            // If the last row stays, the parameter has a use.
+            Assert.NotNull(model.LeaveOut(score, 0, HeldOutInputs.KeepAsFitted));
+        }
+    }
+
+    [Fact]
+    public void TheRowsThatStayKeepTheirReportsAndLimits()
+    {
+        double[] lower = [0, 5, 10, 15];
+        var model = new Model();
+        var center = model.Parameter("center", new Normal(0, 1));
+        model.Observe("y", Truncated.ByRow(new Normal(center + (Expr)Expr.Constant(lower), 1), lower),
+            [new(0.5), ValueRange.Above(6), new(10.2), new(15.1)]);
+        var score = Score(model);
+
+        // Without the second row, every report is exact.
+        foreach (var (unit, kind) in new[] { (0, LikelihoodKind.Censored), (1, LikelihoodKind.Density) })
+        {
+            var training = model.LeaveOut(score, unit, HeldOutInputs.KeepAsFitted).Training;
+            var fit = training.Sample(Short, cancellationToken: Token);
+            Assert.Equal(kind, training.LogLikelihood(fit, "y", Token).Kind);
+            var simulated = training.Simulate(fit, 7, Token)["y"];
+            var expected = training.PredictExpectedResponse(fit, Token)["y"];
+            double[] stay = [.. lower.Where((_, row) => row != unit)];
+            for (var row = 0; row < stay.Length; row++)
+            {
+                // Each limit is five above the last, so a value between them belongs to one row.
+                Assert.All(simulated.Draws(row), value => Assert.InRange(value, stay[row], stay[row] + 5));
+                Assert.All(expected.Draws(row), value => Assert.InRange(value, stay[row], stay[row] + 5));
+            }
+        }
     }
 
     [Fact]

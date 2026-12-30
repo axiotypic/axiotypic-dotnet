@@ -36,6 +36,11 @@ public sealed class SelectedRowsTests
     private static readonly PoissonResponse s_counts = Response.Poisson([1, 0, 5, 3]);
     private static readonly CountRange[] s_ranges = [new(1, 4), new(0, 2), new(5), new(3, 7)];
 
+    private static readonly ValueRange[] s_reports =
+        [ValueRange.Exactly(0.3), ValueRange.Above(1.2), new(1, 2.5), ValueRange.Below(0.7)];
+    private static readonly double[] s_lower = [0.1, 0.5, 0.8, 0];
+    private static readonly double[] s_upper = [2, 3, 4, 5];
+
     // One row lacks a measurement and another lacks both.
     private static readonly double[] s_vectors = [0.3, 1, double.NaN, -2, 0.5, 0.25, double.NaN, double.NaN];
 
@@ -100,6 +105,12 @@ public sealed class SelectedRowsTests
         ["ordered answers of groups"] = v => Answers(v, v.Row, ["low", "middle", "high"], "a", "b", "c", "a"),
         // There are as many thresholds as rows, in another order.
         ["two answers of groups"] = v => Answers(v, v.Row, ["no", "yes"], "d", "b", "a", "c"),
+        ["censored values"] = v => new Normal(v.Row, v.PositiveShared).LogLikelihoods(s_reports)
+            + new Weibull(v.PositiveShared, v.PositiveRow).LogLikelihoods(s_reports)
+            + new Exponential(v.PositiveRow).LogLikelihoods(s_reports),
+        ["values above a limit"] = v => new Truncated(new Normal(v.Shared, v.PositiveShared), lower: 0.1).LogDensities(s_positive),
+        ["values between limits of each row"] = v => Truncated.ByRow(new Normal(v.Shared, v.PositiveRow), s_lower, s_upper)
+            .LogLikelihoods(s_reports) + Truncated.ByRow(new Exponential(v.PositiveShared), s_lower, s_upper).LogDensities(s_positive),
         ["proportions"] = v => Proportions(v)[[2, 0, 1, 2]] * v.Row,
         // The second row has no trials.
         ["multinomial"] = v => new Multinomial(Functions.Concat(0.9 * Functions.Logistic(v.Shared),
@@ -206,6 +217,23 @@ public sealed class SelectedRowsTests
             var values = Values.Declare();
             var mean = SelectedRows.Take(new Expr(operation, Rows, 1 + values.PositiveRow, values.Shared), [1, 3]);
             Assert.Equal((operation, 2, values.Shared), (mean.Operation, mean.Length, mean.Right));
+        }
+    }
+
+    [Theory]
+    [InlineData(new[] { 0, 2 })]
+    [InlineData(new[] { 1 })]
+    public void AMeanBetweenLimitsUsesTheLimitsOfItsRows(int[] rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var values = Values.Declare();
+        var mean = Truncated.ByRow(new Normal(values.Row, values.PositiveShared), s_lower, s_upper).Mean!;
+        values.Model.Deterministic("all rows", mean);
+        values.Model.Deterministic("some rows", SelectedRows.Take(mean, rows));
+        var results = values.Model.PredictExpectedResponse(values.Model.SamplePrior(3, 41, Token), Token);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            Assert.Equal(results["all rows"].Draws(rows[i]), results["some rows"].Draws(i));
         }
     }
 

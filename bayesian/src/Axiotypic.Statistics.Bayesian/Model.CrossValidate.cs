@@ -121,7 +121,7 @@ public sealed partial class Model
                 throw new ArgumentException("All rows in a scoring unit must belong to the same fold.", nameof(units));
             }
 
-            return new ValidationUnit(group.Key, fold, group.ToArray(), target.Data!, positions);
+            return new ValidationUnit(group.Key, fold, group.ToArray(), target.Data!, positions, target.Ranges);
         }).ToArray();
         var byFold = pointwise.ToLookup(unit => unit.Fold);
         var jobs = new RefitJob[rows.Length];

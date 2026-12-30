@@ -26,8 +26,8 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
         : new("cell", Length) { RowLength = Columns };
 
     /// <summary>
-    /// Keeps some rows of a response that has one value per row. Except for ordered answers, the distribution itself still
-    /// has every row.
+    /// Keeps some rows of a response that has one value per row. The distribution itself still has the inputs of every row,
+    /// except for ordered answers. A truncated distribution has the limits of the rows that stay.
     /// </summary>
     internal OutcomeSpec ForRows(int[] rows)
     {
@@ -37,6 +37,7 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
         {
             Length = rows.Length,
             Mean = Mean is null ? null : SelectedRows.Take(Mean, rows),
+            Distribution = Distribution is Truncated truncated ? truncated.Select(rows) : Distribution,
             Inputs = answers?.Inputs ?? Array.ConvertAll(Inputs, input => SelectedRows.Take(input, rows)),
             Trials = Trials is null ? null : SelectedRows.Take(Trials, rows),
             Offset = Offset?.SelectRows(rows),

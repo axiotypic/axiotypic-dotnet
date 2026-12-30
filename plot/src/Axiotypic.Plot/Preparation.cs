@@ -276,6 +276,18 @@ internal sealed partial class ScalePreparation(
         Add(layer, column, runs);
     }
 
+    /// <summary>Reports a logarithmic or square-root axis, and says whether the layer can go on.</summary>
+    public bool RequireLinear(string layer, string message)
+    {
+        if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch, message, layer);
+            return false;
+        }
+
+        return true;
+    }
+
     public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {

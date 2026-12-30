@@ -238,6 +238,9 @@ public sealed partial class CompiledModel
                 case Operation.HalfStudentTMean:
                     StudentTKernels.Mean(node.Operation == Operation.HalfStudentTMean, x, y, output);
                     return;
+                case Operation.ValueRange:
+                    node.Ranges!.Evaluate(x, y, output);
+                    return;
                 case Operation.NormalPrior:
                     NormalDensityKernels.LogDensity(x, node.Data, output);
                     return;
@@ -493,6 +496,9 @@ public sealed partial class CompiledModel
                 case Operation.StudentT:
                 case Operation.HalfStudentTLog:
                     StudentTKernels.Evaluate(node, x, y, default, upstream, dx, dy);
+                    return;
+                case Operation.ValueRange:
+                    node.Ranges!.Evaluate(x, y, default, upstream, dx, dy);
                     return;
                 case Operation.NormalPrior:
                     NormalDensityKernels.AccumulateDerivatives(upstream, x, node.Data, dx);

@@ -245,6 +245,11 @@ internal static class ElementDependencies
             // is 1.
             Operation.Binomial or Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or
                 Operation.BinomialOfCloglog or Operation.BetaBinomial => i => node.Data![i] == 0 && node.Data[node.Length + i] == 0,
+            Operation.ValueRange => node.Ranges!.IsCertain,
+            // A truncated distribution divides by the probability of its limits. A report of the same range gives 1.
+            Operation.Subtract when node.Left!.Ranges is { } report && node.Right!.Ranges is { } limits
+                && HasSameValues(node.Left.Left!, node.Right.Left!) && HasSameValues(node.Left.Right, node.Right.Right) =>
+                i => report.HasSameLimits(limits, i),
             // Each row has one count per category.
             Operation.Multinomial or Operation.MultinomialOfLog => i =>
                 !node.Indices.AsSpan(i * operand.Length, operand.Length).ContainsAnyExcept(0),
@@ -252,6 +257,11 @@ internal static class ElementDependencies
         };
         return isFlat is null ? labels : [.. labels.Select((label, i) => isFlat(i) ? None : label)];
     }
+
+    // Each operand can have its own lookup of the same elements.
+    private static bool HasSameValues(Expr? first, Expr? second) => first == second ||
+        (first is { Operation: Operation.Gather } && second is { Operation: Operation.Gather } && first.Left == second.Left
+            && first.Indices.AsSpan().SequenceEqual(second.Indices));
 
     // Finds the elements that are zero for every value of the parameters. A constant can reach a product through a lookup,
     // a join or another product. Any other operation counts as nonzero.
@@ -374,7 +384,7 @@ internal static class ElementDependencies
                 Operation.BinomialOfProbit or Operation.InverseCloglog or Operation.LogInverseCloglog or
                 Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BinomialOfCloglog or
                 Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or
-                Operation.NormalPrior or Operation.NormalData:
+                Operation.NormalPrior or Operation.NormalData or Operation.ValueRange:
                 yield return Row(node.Left!);
                 if (node.Right is { } right)
                 {

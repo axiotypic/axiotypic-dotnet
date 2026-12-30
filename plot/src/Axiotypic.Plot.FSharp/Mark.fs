@@ -86,6 +86,26 @@ module Mark =
     let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Layer =
         Mark.BoxPlot(categories, values, missing)
 
+    let violin (values: 'T array) : Layer = Mark.Violin values
+
+    let violinWith (options: ViolinOptions) (values: 'T array) : Layer = Mark.Violin(values, options)
+
+    let violinColumn (options: ViolinOptions) (missing: MissingValues) (values: Column<'T>) : Layer =
+        Mark.Violin(values, missing, options)
+
+    let violinBy (categories: 'Key array) (values: 'T array) : Layer = Mark.Violin(categories, values)
+
+    let violinByWith (options: ViolinOptions) (categories: 'Key array) (values: 'T array) : Layer =
+        Mark.Violin(categories, values, options)
+
+    let violinByColumns
+        (options: ViolinOptions)
+        (missing: MissingValues)
+        (categories: Column<'Key>)
+        (values: Column<'T>)
+        : Layer =
+        Mark.Violin(categories, values, missing, options)
+
     let bars (categories: 'T array) (heights: 'Y array) : Layer = Mark.Bars(categories, heights)
 
     let barsColumns (categories: Column<'T>) (heights: Column<'Y>) : Layer = Mark.Bars(categories, heights)

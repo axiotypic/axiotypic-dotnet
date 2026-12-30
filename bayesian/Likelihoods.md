@@ -12,6 +12,7 @@ values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` an
 | Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more. [Define your own](Custom-models.md#define-a-distribution-of-counts) if, for example, some zeros have a separate cause |
 | Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
 | Answers in order, such as never, sometimes and often | [Fit ordered answers](#fit-ordered-answers) |
+| Measurements subject to limits | [Fit censored and truncated values](#fit-censored-and-truncated-values) |
 | Counts reported as ranges | [Fit counts reported as ranges](#fit-counts-reported-as-ranges) |
 
 ## Fit continuous data
@@ -59,6 +60,7 @@ change. The message gives the index of a finite value.
 | `HalfStudentT` | 0 or more | At 0 the density is twice that of the centered Student t |
 | `Gamma` | More than 0 | The density at 0 depends on the shape |
 | `Exponential` | 0 or more | At 0 the density equals the rate |
+| `Weibull` | More than 0 | The shape determines whether the event rate rises, falls or stays constant |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
@@ -567,6 +569,82 @@ survey.Observe("answer", OrderedLogistic(effect, own[questions]), answers)
 
 This example also needs `using Axiotypic.DataFrames;`. Each question has two thresholds. Four answers say almost nothing
 about four thresholds and two people, so use it only to see the shape of the code.
+
+## Fit censored and truncated values
+
+Consider two studies of time to recovery. Both measure time from the start of illness. They share a recovery rate
+in this example, but they record different information.
+
+- **Censoring.** The first study follows everyone for two weeks. A participant who is still ill at the end contributes
+  the probability of taking at least two weeks to recover. Counting a recovery at week two would invent an event.
+  A participant who recovered between visits at weeks 0.5 and 1 contributes the probability of that interval.
+- **Truncation.** The second study enrolls only people still ill after one week. People who recovered earlier have
+  no row. For each recorded time, divide its density by the probability of taking at least a week. For an exponential
+  waiting time this amounts to counting only the time after enrollment.
+
+```csharp
+var study = new Model();
+var rate = study.Parameter("rate", new Gamma(2, 1));
+ValueRange[] recovery = [ValueRange.Exactly(1.3), ValueRange.Above(2), new ValueRange(0.5, 1)];
+study.Observe("recovery", new Exponential(rate), recovery);
+study.Observe("enrolled", new Truncated(new Exponential(rate), lower: 1), [1.2, 1.7, 3.1]);
+
+var prior = study.SamplePrior(100, 41);
+var simulated = study.Simulate(prior, 42);
+var fit = study.Sample(new NutsOptions(43) { Chains = 2, Warmup = 100, Draws = 200 });
+var scores = study.LogLikelihood(fit, "recovery").Loo();
+```
+
+```fsharp
+let recovery = [| ValueRange.Exactly 1.3; ValueRange.Above 2.; ValueRange(0.5, 1.) |]
+let study =
+    bayes {
+        let! rate = parameter "rate" (Gamma(2., 1.))
+        do! observeValueRanges "recovery" (Exponential rate) recovery
+        do! observeValues "enrolled" (Truncated(Exponential rate, lower = 1.)) [| 1.2; 1.7; 3.1 |]
+    }
+    |> build
+
+let priorDraws = study.SamplePrior(100, 41UL)
+let simulated = study.Simulate(priorDraws, 42UL)
+let fit = study.Sample(NutsOptions(43UL, Chains = 2, Warmup = 100, Draws = 200))
+let scores = study.LogLikelihood(fit, "recovery").Loo()
+```
+
+`Simulate` draws the underlying recovery time for the first study. Use `recovery[1].Contains(value)` to check
+whether a simulated recovery would have gone unobserved by week two. Every simulated time for the second study
+is at least one week. To simulate after fitting, pass the posterior draws in place of the prior draws. The example
+uses short chains. [Check the fit](Convergence.md) before interpreting the scores.
+
+Use `ValueRange.Below(limit)` for a reading at or below a detection limit. Both limits are inclusive. Equal limits
+mean an exact value, whose contribution is a density. A wider range contributes a probability. The model uses
+logarithms so that even a range from 10 to 11 standard deviations above a normal mean has a finite log probability.
+
+A `Truncated` distribution accepts `lower`, `upper` or both. Omit both to keep the original distribution.
+Use `Truncated.ByRow` for varying limits. Each side takes one number per row, a single shared number or an empty
+span for an open end. The model copies the limits. You can also use a truncated prior. Above a single lower limit
+the sampler uses the log distance above it. Below a single upper limit it uses minus the log distance below it.
+
+Both features support `Normal`, `LogNormal`, `HalfNormal`, `Uniform`, `Exponential` and `Weibull`. For a Weibull lifetime
+with shape *k* and scale *s*, the probability of remaining ill after time *t* is exp(−(*t* / *s*)ᵏ). Among people still
+ill, the recovery rate rises if *k* exceeds one and falls if *k* is below one. At one, the rate is constant at 1 / *s*.
+For regression, let the scale depend on predictors, as in `new Weibull(2, Functions.Exp(slope * age))` in C# or
+`weibull 2. (Functions.Exp(slope * age))` in F#. A truncated Weibull supports simulation. If you request a mean with
+`PredictExpectedResponse`, it throws `InvalidOperationException` and names the outcome.
+
+For [leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy), the model keeps one term per report.
+`LikelihoodKind.Censored` marks a response with at least one censored row. Comparisons require the same reports and
+truncation limits in the same order. If any measurement in a cross-validation unit is censored,
+`ValidationUnit.ValueRanges` gives all its reports. Checks that need a single measured value cannot use censored reports.
+
+[Saved draws](Saved-draws.md) now use posterior file version 4. It records one-sided prior bounds, separate bounds for
+each parameter element and the censored score type. The reader also accepts versions 1 through 3. The file omits the
+observations, so keep the reporting and selection limits with your data when you rebuild the model for prediction.
+The [ArviZ exporter](arviz-export/README.md#leave-one-out-and-compare-fits) keeps the score type with the log likelihoods.
+
+These calculations assume that once you account for the predictors and limits, the reporting process tells you
+nothing further about recovery. If participants leave because they feel better, the date of their last visit may
+itself give information about recovery. A fixed limit alone cannot account for that.
 
 ## Fit counts reported as ranges
 
