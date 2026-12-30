@@ -11,12 +11,17 @@ apis:
 
 ## Definition
 
-Let $K$ models be fitted to the same $n$ units. Model $k$ has a score $\mathrm{elpd}_{ik}$ for unit $i$, from
-[leave-one-out cross-validation](psis-loo.qmd) or from the [information criterion](waic.qmd). It is the logarithm of a
-predictive density, $\log p(y_i \mid y_{-i}, M_k)$.
+Let $K$ models be fitted to the same $n$ units. Model $k$ has a score $\mathrm{elpd}_{ik}$ for unit $i$. It comes from one
+of two methods:
+
+- [Leave-one-out cross-validation](psis-loo.qmd) estimates $\log p(y_i \mid y_{-i}, M_k)$. This is the logarithm of the
+  predictive density of unit $i$ in a fit to all the other units.
+- The [information criterion](waic.qmd) uses the fit to all the units. The score is the logarithm of the mean likelihood
+  over the draws, less the sample variance of the log likelihoods.
 
 A *mix* of the models predicts with a weighted average of their densities. *Stacking* chooses the weights whose mix
-would have predicted the units best [@yao2018, equation 2.2 and the text after equation 2.3]:
+would have predicted the units best. With the leave-one-out scores, the weights are [@yao2018, equation 2.2 and the text
+after equation 2.3]
 
 $$ \max_w \; \frac{1}{n} \sum_{i=1}^n \log \sum_{k=1}^K w_k \, e^{\mathrm{elpd}_{ik}} , $$ {#eq-stacking}
 
@@ -42,32 +47,25 @@ the same limit. We read [version 6](https://arxiv.org/abs/2008.10296v6) of the f
 thumb, for which the source code names no source.
 
 **Weights.** The function in @eq-stacking has a single highest value. The code finds it with a *primal-dual
-interior-point method*. This keeps every weight above zero and moves toward the solution by Newton steps. The code
-divides each density by the largest one for the same unit, which changes no weight and prevents overflow.
+interior-point method* [@boyd2004, section 11.7.3, Algorithm 11.2]. This keeps every weight above zero and moves toward
+the solution by Newton steps. The code divides each density by the largest one for the same unit, which changes no
+weight and prevents overflow.
 
 **Stopping.** Let $g_k$ be the slope of the function in the direction of weight $k$. For any other weights, the mean log
 score is higher by at most $\log \max_k g_k$. The code accepts its result only if this is at most $10^{-9}$, and throws
-otherwise. This follows from the shape of the logarithm, so it needs no source.
+otherwise. This follows from the shape of the logarithm, so it needs no source. It is a check of the result, separate
+from the search.
 
 **Mixed predictions.** `MixPredictions` takes draws from each model in proportion to its weight
 [@yao2018, equation 2.3]. A weight times the number of draws is rarely a whole number. One random number between 0 and 1
 decides for all the models whether to round up or down. Each draw comes whole from one model, and none is used twice.
 The mix has as many draws as the model with the fewest.
 
-::: {.callout-note}
-
-## Citation not checked
-
-A comment in the source code names section 11.7 of *Convex Optimization* by Boyd and Vandenberghe (2004) for the search.
-We did not read it, so nobody has compared the code with it for this page. The [tests](#validation) check the weights in
-another way.
-:::
-
 ## Departures
 
 | Difference | Reason |
 | --- | --- |
-| The code also accepts scores from the information criterion. @yao2018 use leave-one-out densities. | Not recorded in the source code. |
+| The code also accepts scores from the information criterion, and puts them in @eq-stacking. @yao2018 use leave-one-out densities. The two scores, and so the weights, can differ for a limited number of units. | Not recorded in the source code. |
 | @yao2018 suggest that a strong prior for the weights can help if there are many models. The code has none. | Not recorded in the source code. |
 | @mclatchie2024 estimate how much the best of several models owes to luck. The code gives no such estimate. With more than two models and no clear best one, the text of the ranking warns about it. | Not recorded in the source code. |
 

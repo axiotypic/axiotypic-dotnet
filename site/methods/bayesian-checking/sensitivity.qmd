@@ -32,15 +32,18 @@ The code smooths the largest weights, as for
 **Distance.** Let $P$ be the cumulative distribution of one quantity over the draws, and $Q$ the one with the weights. The
 distance between them is [@kallioinen2024, equations 6 and 7]
 
-$$ d(P, Q) = \sqrt{ \frac{\int P \log_2 \frac{2P}{P + Q} + Q \log_2 \frac{2Q}{P + Q} \; dx}{\int P + Q \; dx} } . $$ {#eq-sensitivity-distance}
+$$ d(P, Q) = \sqrt{ \frac{\int_l^u D(x) \, dx}{\int_l^u \left( P(x) + Q(x) \right) dx} } , $$ {#eq-sensitivity-distance}
 
-It is 0 if the two are equal, and at most 1. The other terms of equation 6 cancel in the sum. Changing the sign of the
-quantity changes $d$, so the code takes the larger of the two values. A quantity with the same value in every draw has a
-sensitivity of 0.
+$$ D(x) = P(x) \log_2 \frac{2 P(x)}{P(x) + Q(x)} + Q(x) \log_2 \frac{2 Q(x)}{P(x) + Q(x)} , $$ {#eq-sensitivity-divergence}
+
+where $l$ is the smallest draw and $u$ the largest. Above $u$ both distributions are 1, so an integral without that
+limit would be infinite. The distance is 0 if the two are equal, and at most 1. The other terms of equation 6 cancel in
+the sum. Changing the sign of the quantity changes $d$, so the code takes the larger of the two values. A quantity with
+the same value in every draw has a sensitivity of 0.
 
 **Sensitivity.** The code divides each distance by the change in $\log_2 \alpha$, and averages:
 
-$$ D = \frac12 \left( \frac{d_{0.99}}{-\log_2 0.99} + \frac{d_{1.01}}{\log_2 1.01} \right) . $$ {#eq-sensitivity}
+$$ \psi = \frac12 \left( \frac{d_{0.99}}{-\log_2 0.99} + \frac{d_{1.01}}{\log_2 1.01} \right) . $$ {#eq-sensitivity}
 
 @kallioinen2024 [section 2.4.4] take a value of 0.05 or more as a sign of sensitivity. For a standard normal
 distribution, that is about the effect of moving the mean by 0.3 standard deviations when the power doubles.

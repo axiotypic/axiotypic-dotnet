@@ -28,7 +28,8 @@ The code follows the forward method of @burkner2020 [section 2.1.2]. We read
 [version 5](https://arxiv.org/abs/1902.06281v5) of the paper on arXiv. Let $\theta_1, \dots, \theta_S$ be posterior
 draws of the parameters.
 
-1. Fit the model to the observations before the first origin, $i^*$.
+1. Fit the model to the observations through the first origin, $i^*$. The origin is the last observation that the fit
+   uses.
 2. Score the window as the logarithm of the average density over the draws [@burkner2020, equation 5]. The density is
    that of all $M$ observations together.
 3. At the next origin $i$, give each draw of the last fit the weight
@@ -60,7 +61,7 @@ The weights at each origin start from the last full fit and not from the weights
 - **There is no standard error.** One origin gives only one score. With more, the histories overlap, and with $M > 1$ so
   can the windows. The scores therefore depend on each other. `SeparateOrigins` counts the windows that share no observation.
 - **The first origin needs enough data.** @burkner2020 [section 2] leave the choice to the user.
-- **Use only what was known.** Calculate every transformation from the rows before the origin. The code cannot check a
+- **Use only what was known.** Calculate every transformation from the rows through the origin. The code cannot check a
   function that you supply.
 - **A model that changes its parameters** from one origin to the next gets a full fit each time. So does an origin where
   a density ratio is not a finite number.

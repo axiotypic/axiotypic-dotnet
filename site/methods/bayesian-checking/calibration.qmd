@@ -49,8 +49,9 @@ from all the other observations instead [@tesso2026, equation 7]. We read
 
 ### Correction for the number of draws
 
-A share $p$ of $S$ simulated values is 0 or 1 by chance about twice in $S + 1$ times. The test below cannot use these
-values. `CheckCalibration` therefore replaces $p$ by
+A share $p$ of $S$ simulated values can be exactly 0 or 1 by chance. For a continuous response and independent draws with
+equal weights, this happens twice in $S + 1$ times on average if the model is right. The test below accepts 0 and 1, but
+its p-value is then almost zero, so it would reject a good model. `CheckCalibration` therefore replaces $p$ by
 
 $$ u = \frac{S p + v}{S + 1} , \qquad v \text{ uniform on } (0, 1) . $$ {#eq-pit-correct}
 
