@@ -5,7 +5,7 @@ data suit the model by design. The [first trial](../README.md#does-the-trouble-n
 models. This test tries it on models that other people wrote. [Issue 1547][issue] asked for it.
 
 **Result.** No. The recipe missed two of the three marks that we set before the test. A failure that did not recur was
-about as common in sound models as in models that do not suit their data. So the [guide][guide] shows the recipe with
+about as common in sound models as with data made for another model. So the [guide][guide] shows the recipe with
 these limits, and the library has no method for it.
 
 ## The plan and the marks
@@ -13,28 +13,39 @@ these limits, and the library has no method for it.
 A [comment on the issue][plan] fixed the models, the sizes and the marks before any of these refits ran. We changed none
 of them afterwards. Each failed fit gets one more fit of the same data and three fits of simulated data. *Did not recur*
 means that at least two of those three passed `CheckSampling`. Counts are for each model first, and then averaged over
-the models of a row, so that no model dominates.
+the models of a row, so that no model dominates. The first row averages the datasets of a model first, as the plan says.
+The last row adds up both lengths of run for each model.
 
 | Mark | Result | |
 | --- | --- | --- |
-| Data do not suit the model: did not recur in at least 80%, and in at least 50% for every model | 58% on average. 0% for `dugongs_model` and 33% for `low_dim_gauss_mix` | **Missed** |
+| Data made for another model: did not recur in at least 80%, and in at least 50% for every model | 58% on average. 0% for `dugongs_model` and 33% for `low_dim_gauss_mix` | **Missed** |
 | Another fault: did not recur in at most 10%, and in less than 50% for every model | 2% on average, and at most 27% | Met |
-| No fault: in at most 10%, the failure did not recur and the second fit of the same data failed | 29% on average | **Missed** |
+| No fault: in at most 10%, the failure did not recur and the second fit of the same data failed | 25% on average, and from 6% to 50% for each model | **Missed** |
 
-The last pair of results would mislead a user most. It looks exactly like data that do not suit the model.
+The last pair of results would mislead a user most. It looks exactly like data that do not suit the model. If each
+length with a failed fit gets equal weight instead, the average is 29%. Both miss the mark.
 
 | Row | Failed fits | Second fit passed | Did not recur | Did not recur, and second fit failed |
 | --- | --- | --- | --- | --- |
-| The data do not suit the model | 96 | 15 | 32 | 25 |
+| Data made for another model | 96 | 15 | 32 | 25 |
 | Another fault | 121 | 9 | 3 | 2 |
 | No fault | 167 | 52 | 63 | 35 |
+
+**The first row is a test on other datasets, and not of a known mismatch.** The plan called it "the data do not suit the
+model". A reviewer found that this is wrong for one pair. `low_dim_gauss_mix` and `low_dim_gauss_mix_collapse` differ
+only in how they label the two means, so data made for one suit the other. Without that pair the failure did not recur
+in 29 of 88 fits, and the first mark is still missed.
+
+**In 12 fits of the second row nothing was refitted.** They are all the fits of `far_starts`, where the simulation
+failed. The table and the mark count them as failures that came back. The failure did so in 106 of the 109 fits that
+ran.
 
 ## Every model
 
 *Second fit* counts the failed fits whose second fit of the same data passed. *Simulated* counts the refits to simulated
 data that passed, out of three for each failed fit.
 
-**The data do not suit the model.**
+**Data made for another model.**
 
 | Model | Data | Failed | Second fit | Simulated | Did not recur | And second fit failed |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -94,11 +105,12 @@ data that passed, out of three for each failed fit.
 
 ## What we learned
 
-- **The sign of unsuitable data was as common in sound models.** The failure did not recur and the second fit failed in
-  25 of 96 fits in the first row (26%), and in 35 of 167 in the last (21%).
-- **A persistent fault showed itself.** It came back in 118 of 121 fits. All the exceptions come from `arma11`.
-- **A failure that comes back says little about the data.** It came back in 64 of the 96 fits in the first row. All
-  33 failed fits of `dugongs_model` are among them. The simulated data keep the published predictors, and some of those
+- **The supposed sign of unsuitable data was as common in sound models.** The failure did not recur and the second fit
+  failed in 25 of 96 fits in the first row (26%), and in 35 of 167 in the last (21%).
+- **A persistent fault showed itself.** It came back in 106 of the 109 fits that ran. All the exceptions come from
+  `arma11`.
+- **A failure that comes back says little about the data.** It came back in 64 of the 96 fits in the first row. All 33
+  failed fits of `dugongs_model` are among them. The simulated data keep the published predictors, and some of those
   probably do not suit this model. The plan named that risk.
 - **`low_dim_gauss_mix` gave mixed answers.** A draw from its failed fit often gives data that are hard for this model
   too.
@@ -109,8 +121,7 @@ data that passed, out of three for each failed fit.
 
 ## Limits
 
-- The unsuitable data were made for another model. That is an artificial kind of misfit, and real data usually miss by
-  less.
+- Data made for another model are an artificial kind of misfit. Real data usually miss by less.
 - The first row has four models and the results differ widely between them. A different set of models could move its
   average a lot.
 - In the first two rows, most fits of a model share one dataset. Their counts mainly show how the sampler varies.
@@ -118,8 +129,8 @@ data that passed, out of three for each failed fit.
   posterior.
 - `hmm_gaussian` took about 12 minutes for each fit, so we left it out before the test. Two models of the book have no
   proper posterior. The library stops with an error, so there is no draw to simulate from.
-- In all 12 fits of `far_starts`, `Model.Simulate` threw because a stuck chain had a rate that is too large for a
-  count. The plan did not say how to count this. We counted it as a refit that did not pass. We then added
+- In all 12 fits of `far_starts`, `Model.Simulate` threw because a stuck chain had a rate that is too large for a count.
+  The plan did not say how to count this. We counted it as a refit that did not pass. We then added
   `far_starts_one_draw`, which was not in the plan. It simulates from the chosen draw alone. It could not simulate in 3
   of its 12 fits, and the failure came back in the other 9. This row is not in the totals.
 - The files come from Linux x64. Another platform rounds differently, so compare totals and not single fits.

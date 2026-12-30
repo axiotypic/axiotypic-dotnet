@@ -321,7 +321,7 @@ passes for some datasets and fails for others. Use a pass as a reason to check t
 example gave us the idea, so only the 8 failures with two answers are a fair test of the first row.
 
 A later [test on models from other people](refit-test/README.md) did not bear out the first row. There, a pass was about
-as common for sound models as for models that do not suit their data.
+as common for sound models as with data made for another model.
 
 ### Is a short pilot enough?
 

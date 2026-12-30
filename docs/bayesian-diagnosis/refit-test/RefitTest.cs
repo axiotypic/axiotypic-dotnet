@@ -43,7 +43,7 @@ switch (command)
     // How often do short fits to data from the model itself pass?
     case "calibrate":
         output.WriteLine("model,data,draws,seed,passed,rhat,divergences,depthHits");
-        Work.Run(from p in pairs from draws in Work.Lengths from seed in seeds select (p, draws, seed), j =>
+        Work.Run(from p in pairs where p.Set != "other" from draws in Work.Lengths from seed in seeds select (p, draws, seed), j =>
             FormattableString.Invariant($"{j.p.Model.Name},{j.p.Data.Name},{j.draws},{j.seed},{Work.Describe(Work.Fit(j.p.Model.Build(Work.FromItself(j.p, j.seed)), Work.Options(j.draws, 1000 + j.seed)))}"),
             j => $"{j.p.Model.Name},{j.p.Data.Name},{j.draws},{j.seed}");
         break;

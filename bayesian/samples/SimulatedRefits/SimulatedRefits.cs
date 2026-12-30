@@ -31,7 +31,7 @@ static Model ClinicEffects(double[] readings)
     return model;
 }
 
-// Fit the readings. After a failure, fit them again, then fit three simulated datasets.
+// Fit the readings. After a failure, fit them again, then fit three simulated datasets. Only the seed changes.
 void Refit(string heading, Func<double[], Model> build, double[] readings, ulong seed)
 {
     const int Datasets = 3;
@@ -41,7 +41,7 @@ void Refit(string heading, Func<double[], Model> build, double[] readings, ulong
     List<Attempt> attempts = [new("Original", null, null, null, seed, original)];
     if (!original.CheckSampling().Passed)
     {
-        attempts.Add(new("Same data again", null, null, null, seed + 1, model.Sample(new NutsOptions(seed + 1))));
+        attempts.Add(new("Same data again", null, null, null, seed + 1, model.Sample(original.Options with { Seed = seed + 1 })));
 
         // Take the draws from the chain with the highest mean log density, a third of the chain apart.
         var chain = Enumerable.Range(0, original.Chains).MaxBy(c => original.Statistics(c).ToArray().Average(d => d.LogDensity));
@@ -52,7 +52,7 @@ void Refit(string heading, Func<double[], Model> build, double[] readings, ulong
             var fitSeed = seed + 200 + (ulong)i;
             var simulated = model.Simulate(original, dataSeed)["y"];
             double[] y = [.. Enumerable.Range(0, simulated.Length).Select(e => simulated.Draws(e)[(chain * original.Draws) + draw])];
-            attempts.Add(new($"Simulated {i}", chain, draw, dataSeed, fitSeed, build(y).Sample(new NutsOptions(fitSeed))));
+            attempts.Add(new($"Simulated {i}", chain, draw, dataSeed, fitSeed, build(y).Sample(original.Options with { Seed = fitSeed })));
         }
     }
 

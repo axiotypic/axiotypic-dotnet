@@ -136,7 +136,8 @@ If the longer fit also fails, take these steps:
 4. Simulate one dataset from each draw. Fit the same model to it, with the same settings and the same kind of starts.
 
 Write a function that builds the model from data, because `Observe` stores the data in the model. Here `build` is that
-function, `model` is `build(readings)`, and `original` is the failed fit. The name of the observed variable is `y`.
+function, `model` is `build(readings)`, and `original` is the failed fit. The name of the observed variable is `y`. In F#,
+`optionsFor` is the function that made the options of the failed fit from its seed.
 
 ```csharp
 var chain = Enumerable.Range(0, original.Chains)
@@ -148,7 +149,7 @@ for (var i = 1; i <= 3; i++)
     var simulated = model.Simulate(original, dataSeed)["y"];
     double[] y = [.. Enumerable.Range(0, simulated.Length)
         .Select(e => simulated.Draws(e)[(chain * original.Draws) + draw])];
-    var check = build(y).Sample(new NutsOptions(fitSeed)).CheckSampling();
+    var check = build(y).Sample(original.Options with { Seed = fitSeed }).CheckSampling();
     Console.WriteLine($"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}");
 }
 ```
@@ -161,13 +162,14 @@ for i in 1..3 do
     let dataSeed, fitSeed = 100UL + uint64 i, 200UL + uint64 i
     let simulated = model.Simulate(original, dataSeed)["y"]
     let y = Array.init simulated.Length (fun e -> simulated.Draws(e)[chain * original.Draws + draw])
-    let check = (build y).Sample(NutsOptions fitSeed).CheckSampling()
+    let check = (build y).Sample(optionsFor fitSeed).CheckSampling()
     printfn $"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}"
 ```
 
-Use the same `NutsOptions` as the failed fit, apart from the seed. If you gave starting points, give new ones in the same
-way. Report the draw, the seeds and each new check beside the original one. The
-[C# and F# programs](samples/SimulatedRefits/README.md) do this for one failure of each kind.
+Change only the seed. A longer run than the failed fit can pass for that reason alone. If you gave starting points, give
+new ones in the same way. If you gave `CheckSampling` limits of your own, give the same ones here. Report the draw, the
+seeds and each new check beside the original one. The [C# and F# programs](samples/SimulatedRefits/README.md) do this
+for one failure of each kind.
 
 **What the result tells you.** Say that the failure *did not recur* if at least two of the three new fits pass.
 
@@ -179,24 +181,30 @@ way. Report the draw, the seeds and each new check beside the original one. The
 Never use a fit to simulated data as an answer about the real data.
 
 **How far to trust it.** A [test on published models][refit-test] used 384 failed fits of models that other people
-wrote.
+wrote. In 12 of them, all from one more model with another fault, the simulation failed and nothing was refitted. The
+table leaves those out.
 
 | Why the original fit failed | Failed fits | Did not recur | And the second fit of the same data also failed |
 | --- | --- | --- | --- |
-| The data do not suit the model | 96 of 4 models | 32 | 25 |
-| Another fault, in the form, the priors or the starts | 121 of 11 models | 3 | 2 |
+| Unknown. The data were made for another model | 96 of 4 models | 32 | 25 |
+| Another fault, in the form, the priors or the starts | 109 of 10 models | 3 | 2 |
 | No fault, mostly with a short run | 167 of 11 models | 63 | 35 |
 
-- **A failure that did not recur came from sound models about as often as from unsuitable data.** So it cannot tell the
-  two apart. A second failure on the same data did not help much.
+- **A failure that did not recur was about as common in sound models as with data made for another model.** At
+  least one of those datasets suits the model. So the recipe cannot show that data are unsuitable. A second failure on
+  the same data did not help much.
 - **A failure that came back does not clear the data.** It came back in 64 of the 96 fits in the first row. One model
   had trouble with the simulated data every time. Those data keep the original predictors, which may be what does not
   suit it.
 - **The library has no method for this.** The recipe missed two of the three marks that we set before the test.
 
 `Simulate` needs each measurement to come from `Observe`. If the model uses `AddLogDensity` for the likelihood, simulate
-the data yourself from `original.GetDraw(chain, draw)`. `Simulate` also simulates every draw of the fit. It throws if a
-stuck chain has values that cannot give data, such as a rate that is too large.
+the data yourself from `original.GetDraw(chain, draw)`. Do the same if earlier outcomes predict later ones, as in a time
+series. `Simulate` keeps the real earlier outcomes as predictors. Generate each value from the simulated values before
+it.
+
+`Simulate` also simulates every draw of the fit. It throws if a stuck chain has values that cannot give data, such as a
+rate that is too large.
 
 ## Take a leapfrog step
 

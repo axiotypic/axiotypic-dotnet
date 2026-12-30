@@ -26,19 +26,22 @@ let clinicEffects (readings: float[]) =
     model.Observe("y", Normal(effect, Expr.FromDouble 2.), readings)
     model
 
+// Every fit uses these options, so only the seed changes.
+let optionsFor (seed: uint64) = NutsOptions(seed, Chains = 4, Warmup = 500, Draws = 1000)
+
 // Fit the readings. After a failure, fit them again, then fit three simulated datasets.
 let refit (page: ContentWriter) (heading: string) (build: float[] -> Model) readings (seed: uint64) =
     let datasets = 3
     page.WriteHeading(1, heading)
     let model = build readings
-    let original = model.Sample(NutsOptions seed)
+    let original = model.Sample(optionsFor seed)
 
     let attempts =
         [
             { Data = "Original"; Source = None; FitSeed = seed; Fit = original }
             if not (original.CheckSampling().Passed) then
                 let again = seed + 1UL
-                { Data = "Same data again"; Source = None; FitSeed = again; Fit = model.Sample(NutsOptions again) }
+                { Data = "Same data again"; Source = None; FitSeed = again; Fit = model.Sample(optionsFor again) }
 
                 // Take the draws from the chain with the highest mean log density, a third of the chain apart.
                 let logDensity chain = original.Statistics(chain).ToArray() |> Array.averageBy _.LogDensity
@@ -49,7 +52,7 @@ let refit (page: ContentWriter) (heading: string) (build: float[] -> Model) read
                     let fitSeed = seed + 200UL + uint64 i
                     let simulated = model.Simulate(original, source.Seed)["y"]
                     let y = Array.init simulated.Length (fun e -> simulated.Draws(e)[chain * original.Draws + draw])
-                    let fit = (build y).Sample(NutsOptions fitSeed)
+                    let fit = (build y).Sample(optionsFor fitSeed)
                     { Data = $"Simulated {i}"; Source = Some source; FitSeed = fitSeed; Fit = fit }
         ]
 
