@@ -64,6 +64,27 @@ public sealed class LengthScaleDerivativeTests
         }
     }
 
+    // The derivative has 200 bits, so rounding it gives the nearest double. mpmath 1.4 gave the values with 80 digits. The
+    // rows are close together, one spacing of the doubles apart, far apart or at an ordinary distance.
+    [Theory]
+    [InlineData(true, 0, 1e-9, 2, 1.5, 3.750000000000000466643e-19)]
+    [InlineData(false, 0, 1e-9, 2, 1.5, 7.499999996250000468049e-10)]
+    [InlineData(true, 1, 1.0000000000000002, 1, 1, 4.930380657631323783823e-32)]
+    [InlineData(false, 0, 250, 2, 1.5, 9.687038686570989337973e-53)]
+    [InlineData(false, -0.5, 1.25, 0.7, 3, 0.6156374896792409051862)]
+    public void ExactDerivativeRoundsToTheNearestDouble(bool squared, double x, double y, double lengthScale,
+        double variance, double expected) =>
+        Assert.Equal(expected, new DistanceKernel(variance, lengthScale, squared).ExactLogLengthScaleDerivative([x], [y])
+            .GetSum());
+
+    // The derivatives here are zero, about 5e-193 and zero.
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(0, 60)]
+    [InlineData(0, double.MaxValue)]
+    public void ExactDerivativeIsZeroForRepeatedAndDistantRows(double x, double y) =>
+        Assert.Equal(0, new DistanceKernel(1.5, 2, squared: true).ExactLogLengthScaleDerivative([x], [y]).GetSum());
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

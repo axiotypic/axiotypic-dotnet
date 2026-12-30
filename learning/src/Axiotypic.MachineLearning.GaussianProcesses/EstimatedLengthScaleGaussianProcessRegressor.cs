@@ -18,7 +18,7 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// <para>
 /// The search uses <see cref="Lbfgs"/> on the logarithm of the length scale, so every length that it tries is positive.
 /// Each trial is the fit that <see cref="ExactGaussianProcessRegressor"/> would do at that length scale. The derivative
-/// comes from the same Cholesky factorization. See section 5.4 of
+/// comes from the Cholesky factorization that gives the likelihood of that fit. See section 5.4 of
 /// <see href="https://gaussianprocess.org/gpml/chapters/RW5.pdf">chapter 5 of Gaussian Processes for Machine
 /// Learning</see> by Rasmussen and Williams.
 /// </para>
@@ -33,9 +33,10 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// step can pass a peak and land where the likelihood is flat, and the slope alone cannot tell the two apart.
 /// </para>
 /// <para>
-/// With little or no noise, long length scales make the covariance matrix close to singular. Rounding in the slope can
-/// then stay above the tolerance at the peak. The search tries many short steps and reports that its line search
-/// failed. A larger <see cref="LbfgsOptions.GradientTolerance"/> ends such a search sooner.
+/// With little or no noise, long length scales make the covariance matrix close to singular. Each trial then needs a
+/// second factorization at higher precision, which takes much longer. Rounding in the likelihood can also hide the last
+/// small steps to the peak. The search then tries many short steps and reports that its line search failed. A larger
+/// <see cref="LbfgsOptions.GradientTolerance"/> ends such a search sooner.
 /// </para>
 /// <para>
 /// For n rows, each trial takes time proportional to n³, about three times as long as a fit with a fixed kernel. The
@@ -108,6 +109,8 @@ public sealed class EstimatedLengthScaleGaussianProcessRegressor : Regressor<Exa
         private double _modelCoordinate;
         private double _initialLogLikelihood;
         private int _factorizations;
+        // Whether the search has rejected a trial for its small slope since the last one that it could use.
+        private bool _rejected;
 
         // Returns the negative log marginal likelihood, because L-BFGS minimizes.
         public double Evaluate(ReadOnlySpan<double> point, Span<double> gradient)
@@ -125,8 +128,8 @@ public sealed class EstimatedLengthScaleGaussianProcessRegressor : Regressor<Exa
             ExactGaussianProcessModel model;
             try
             {
-                model = Fit(kernel);
-                gradient[0] = -model.LogLengthScaleDerivative(kernel, _matrix, cancellationToken);
+                model = Fit(kernel, out var refined);
+                gradient[0] = -model.LogLengthScaleDerivative(kernel, refined, _matrix, cancellationToken);
             }
             catch (Exception error) when (!first && error is InvalidOperationException or OverflowException)
             {
@@ -140,9 +143,11 @@ public sealed class EstimatedLengthScaleGaussianProcessRegressor : Regressor<Exa
             if (!first && Math.Abs(gradient[0]) <= plan.Options.GradientTolerance
                 && !_tried.Exists(other => Math.Abs(other - coordinate) <= Confirmation))
             {
+                _rejected = true;
                 return double.NaN;
             }
 
+            _rejected = false;
             _tried.Add(coordinate);
             (_model, _modelCoordinate) = (model, coordinate);
             if (first)
@@ -159,22 +164,26 @@ public sealed class EstimatedLengthScaleGaussianProcessRegressor : Regressor<Exa
             var kernel = KernelAt(point);
 
             // An accepted step ends with the trial that it accepts. A line search that fails ends somewhere else.
-            var model = _model is not null && _modelCoordinate == point ? _model : Fit(kernel);
+            var model = _model is not null && _modelCoordinate == point ? _model : Fit(kernel, out _);
+
+            // L-BFGS cannot tell a rejected trial from one without a finite value.
+            var status = result.Status == SolverStatus.NonFiniteValue && _rejected
+                ? SolverStatus.LineSearchFailed : result.Status;
             model.LengthScaleEstimate = new LengthScaleEstimate(plan._initial.LengthScale, kernel.LengthScale,
-                _initialLogLikelihood, model.LogMarginalLikelihood, result, _factorizations);
+                _initialLogLikelihood, model.LogMarginalLikelihood, result, status, _factorizations);
             return model;
         }
 
         private DistanceKernel KernelAt(double coordinate) =>
             plan._initial.WithLengthScale(plan._initial.LengthScale * Math.Exp(coordinate));
 
-        private ExactGaussianProcessModel Fit(DistanceKernel kernel)
+        private ExactGaussianProcessModel Fit(DistanceKernel kernel, out RefinedSystem? refined)
         {
             cancellationToken.ThrowIfCancellationRequested();
             _factorizations++;
             starting?.Invoke(_factorizations);
             ReadOnlyTensorSpan<double> features = new(rows, [responses.Length, rows.Length / responses.Length]);
-            return plan.Fixed(kernel).Condition(features, responses, _matrix, cancellationToken);
+            return plan.Fixed(kernel).Condition(features, responses, _matrix, out refined, cancellationToken);
         }
     }
 }

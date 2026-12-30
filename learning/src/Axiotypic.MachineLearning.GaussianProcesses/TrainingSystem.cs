@@ -46,7 +46,8 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
     // The derivative of the log marginal likelihood with respect to log(ℓ), for the length scale ℓ of a kernel that is
     // the only part of A to depend on it. With α = A⁻¹y and D the derivative of A, it is ½(αᵀDα − tr(A⁻¹D)). See
     // equation 5.9 in https://gaussianprocess.org/gpml/chapters/RW5.pdf. D is symmetric with a zero diagonal, so the sum
-    // over the pairs below it needs no half. The inverse comes from the factor of the fit. The matrix is scratch.
+    // over the pairs below it needs no half. The inverse comes from the factor of the fit. The matrix is scratch. The
+    // result is not finite if A⁻¹ leaves the range of a double, which it can do although every pivot of A is normal.
     internal double LogLengthScaleDerivative(DistanceKernel kernel, ScaledLinearSolution weights, Span<double> matrix,
         CancellationToken cancellationToken)
     {
@@ -57,7 +58,16 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
             alpha[i] = Math.ScaleB(value, exponent);
         }
 
-        var inverse = Factor.CopyInverse();
+        double[] inverse;
+        try
+        {
+            inverse = Factor.CopyInverse();
+        }
+        catch (OverflowException)
+        {
+            return double.NaN;
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         kernel.LogLengthScaleDerivatives(Rows, matrix);
         double quadratic = 0;

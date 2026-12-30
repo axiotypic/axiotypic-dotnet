@@ -16,26 +16,28 @@ using Axiotypic.Statistics.GaussianProcesses;
 // Compares a search for the length scale with one fixed fit at the length scale that it finds. Every case runs in a new
 // process, because the peak working set of a process never falls. The last column is the growth of that peak during the
 // first fit, without the code and data that were already loaded.
-const double Noise = 0.01;
 const double Start = 1;
-if (args is [var method, var size, var given])
+if (args is [var method, var size, var variance, var given])
 {
-    Console.Out.WriteLine(Measure(method, int.Parse(size, CultureInfo.InvariantCulture), Number(given)));
+    var count = int.Parse(size, CultureInfo.InvariantCulture);
+    Console.Out.WriteLine(Measure(method, count, Number(variance), Number(given)));
     return;
 }
 
-Console.Out.WriteLine("rows,method,length_scale,converged,factorizations,milliseconds,peak_growth_mib");
-foreach (var rows in new[] { 250, 500, 1000, 2000 })
+Console.Out.WriteLine("rows,noise_variance,method,length_scale,converged,factorizations,milliseconds,peak_growth_mib");
+
+// The covariance in the last case is so close to singular that each fit works at higher precision.
+foreach (var (rows, noise) in new[] { (250, 0.01), (500, 0.01), (1000, 0.01), (2000, 0.01), (100, 1e-9) })
 {
-    var search = Launch("search", rows, Start);
+    var search = Launch("search", rows, noise, Start);
     Console.Out.WriteLine(search);
-    Console.Out.WriteLine(Launch("fixed", rows, Number(search.Split(',')[2])));
+    Console.Out.WriteLine(Launch("fixed", rows, noise, Number(search.Split(',')[3])));
 }
 
-static string Launch(string method, int rows, double lengthScale)
+static string Launch(string method, int rows, double noise, double lengthScale)
 {
     string[] arguments = [method, rows.ToString(CultureInfo.InvariantCulture),
-        lengthScale.ToString("R", CultureInfo.InvariantCulture)];
+        noise.ToString("R", CultureInfo.InvariantCulture), lengthScale.ToString("R", CultureInfo.InvariantCulture)];
     using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments)
     {
         RedirectStandardOutput = true,
@@ -45,21 +47,21 @@ static string Launch(string method, int rows, double lengthScale)
     return process.ExitCode == 0 ? output.TrimEnd() : throw new InvalidOperationException($"{method} {rows} failed.");
 }
 
-static string Measure(string method, int rows, double lengthScale)
+static string Measure(string method, int rows, double noise, double lengthScale)
 {
     var kernel = Kernels.SquaredExponential(variance: 1, lengthScale: lengthScale);
     Func<Tensor<double>, double[], ExactGaussianProcessModel> fit = method == "search"
-        ? (x, y) => GaussianProcessRegressors.EstimatedLengthScale(kernel, Noise).Fit(x, y)
-        : (x, y) => GaussianProcessRegressors.Exact(kernel, Noise).Fit(x, y);
+        ? (x, y) => GaussianProcessRegressors.EstimatedLengthScale(kernel, noise).Fit(x, y)
+        : (x, y) => GaussianProcessRegressors.Exact(kernel, noise).Fit(x, y);
 
     // Read memory before the warm-up, whose garbage would hide it.
-    var (features, targets) = Data(rows);
+    var (features, targets) = Data(rows, noise);
     var before = Peak();
     var first = fit(features, targets);
     var memory = Peak() - before;
 
     // Compile the code on a small problem, and give the runtime time to optimize it.
-    var (smallX, smallY) = Data(100);
+    var (smallX, smallY) = Data(100, noise);
     var warm = Stopwatch.StartNew();
     while (warm.ElapsedMilliseconds < 1000)
     {
@@ -79,7 +81,7 @@ static string Measure(string method, int rows, double lengthScale)
     var estimate = first.LengthScaleEstimate;
     var length = estimate?.LengthScale ?? lengthScale;
     return string.Create(CultureInfo.InvariantCulture,
-        $"{rows},{method},{length:R},{estimate?.Converged},{estimate?.Factorizations ?? 1},{times[2]:F1}," +
+        $"{rows},{noise},{method},{length:R},{estimate?.Converged},{estimate?.Factorizations ?? 1},{times[2]:F1}," +
         $"{memory / 1048576.0:F0}");
 }
 
@@ -92,7 +94,7 @@ static long Peak()
 static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 
 // A smooth surface over a square with sides of 10, read with noise of the variance that the fit assumes.
-static (Tensor<double> Features, double[] Targets) Data(int rows)
+static (Tensor<double> Features, double[] Targets) Data(int rows, double noise)
 {
     var random = new Philox(1496);
     var features = new double[2 * rows];
@@ -103,7 +105,7 @@ static (Tensor<double> Features, double[] Targets) Data(int rows)
         (features[2 * i], features[2 * i + 1]) = (a, b);
         var radius = Math.Sqrt(-2 * Math.Log(1 - random.NextDouble()));
         var error = radius * Math.Cos(2 * Math.PI * random.NextDouble());
-        targets[i] = Math.Sin(a) + 0.5 * Math.Cos(0.7 * b) + Math.Sqrt(Noise) * error;
+        targets[i] = Math.Sin(a) + 0.5 * Math.Cos(0.7 * b) + Math.Sqrt(noise) * error;
     }
 
     return (Tensor.Create(features, [rows, 2]), targets);

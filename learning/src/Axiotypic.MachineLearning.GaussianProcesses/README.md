@@ -407,7 +407,7 @@ length scale that the search found. For a model from `Exact`, `LengthScaleEstima
 | `GradientNorm` | The size of the slope at the result, as the change in the log marginal likelihood per unit of the natural logarithm of the length scale |
 | `Converged`, `Status` | Whether the slope met the tolerance, and why the search stopped |
 | `Iterations` | The number of steps that the search accepted |
-| `Factorizations` | The number of covariance matrices that the fit factored or tried to, including rejected trials |
+| `Factorizations` | The number of covariance matrices that the fit factored or tried to, including rejected trials. A second factorization of the same matrix at higher precision does not count |
 
 **A search that fails does not throw.** The fit returns the model for the last length scale that it accepted, so check
 `Converged`. To limit the work, pass `LbfgsOptions` with a smaller `MaxEvaluations` or a larger `GradientTolerance`.
@@ -740,10 +740,10 @@ each one, so a trial takes about three times as long as a fit with fixed setting
 and those of earlier trials can add to the peak until the garbage collector runs. The fitted model is no larger than one
 with fixed settings. The [measurements][length-scale] give the time and memory at several sizes.
 
-With little noise and nearly identical rows, small rounding errors can have a large effect. Fitting and
-prediction can then require extra work at higher precision. The model can reuse high-precision training
-covariances across calls with a cache budget of 64 MiB. The [guide][conditioning] explains the checks, and
-the [benchmarks][timings] show how much the first and later predictions can cost.
+With little noise and nearly identical rows, small rounding errors can have a large effect. Fitting and prediction can
+then require extra work at higher precision. Every trial of a search for the length scale repeats that work. The model
+can reuse high-precision training covariances across calls with a cache budget of 64 MiB. The [guide][conditioning]
+explains the checks, and the [benchmarks][timings] show how much the first and later predictions can cost.
 
 `Fit` adds only the supplied noise variance to the diagonal. It throws `InvalidOperationException` if the
 matrix is singular to working precision, for example with a repeated row and no noise. It also rejects

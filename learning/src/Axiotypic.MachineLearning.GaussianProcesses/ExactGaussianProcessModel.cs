@@ -190,10 +190,25 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     internal LikelihoodTerms Likelihood { get; }
 
-    // The derivative of LogMarginalLikelihood with respect to the log of the length scale of a kernel that has one.
-    internal double LogLengthScaleDerivative(DistanceKernel kernel, Span<double> scratch,
-        CancellationToken cancellationToken) =>
-        _system.LogLengthScaleDerivative(kernel, _weights, scratch, cancellationToken);
+    // The derivative of LogMarginalLikelihood with respect to the log of the length scale of a kernel that has one. The
+    // refined system and the matrix come from the fit. If the likelihood needed a refined system, so does its slope.
+    // Otherwise the terms of the slope can cancel to less than the rounding error in each.
+    internal double LogLengthScaleDerivative(DistanceKernel kernel, RefinedSystem? refined, double[] matrix,
+        CancellationToken cancellationToken)
+    {
+        if (refined is null)
+        {
+            var derivative = _system.LogLengthScaleDerivative(kernel, _weights, matrix, cancellationToken);
+            if (double.IsFinite(derivative))
+            {
+                return derivative;
+            }
+
+            refined = new RefinedSystem(_system, _targets, matrix, new int[_targets.Length], cancellationToken);
+        }
+
+        return refined.LogLengthScaleDerivative(kernel, cancellationToken);
+    }
 
     // The covariance of two latent values, with the coefficients of the trend integrated out.
     private Kernel Prior => _system.Kernel;

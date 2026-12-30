@@ -22,7 +22,7 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 public sealed class LengthScaleEstimate
 {
     internal LengthScaleEstimate(double initialLengthScale, double lengthScale, double initialLogMarginalLikelihood,
-        double logMarginalLikelihood, LbfgsResult search, int factorizations)
+        double logMarginalLikelihood, LbfgsResult search, SolverStatus status, int factorizations)
     {
         InitialLengthScale = initialLengthScale;
         LengthScale = lengthScale;
@@ -30,7 +30,7 @@ public sealed class LengthScaleEstimate
         LogMarginalLikelihood = logMarginalLikelihood;
         GradientNorm = search.GradientNorm;
         Iterations = search.Iterations;
-        Status = search.Status;
+        Status = status;
         Factorizations = factorizations;
     }
 
@@ -50,8 +50,8 @@ public sealed class LengthScaleEstimate
     /// <summary>The absolute derivative of the log marginal likelihood with respect to the natural logarithm of the
     /// length scale, at <see cref="LengthScale"/>.</summary>
     /// <remarks>For example, at 0.01 a length scale 1% longer or shorter changes the log marginal likelihood by about
-    /// 0.0001. The search converges when this is at most <see cref="LbfgsOptions.GradientTolerance"/>. It is not a
-    /// number if the derivative was not finite at the start.</remarks>
+    /// 0.0001. The search converges when this is at most <see cref="LbfgsOptions.GradientTolerance"/>. It is infinite if
+    /// the derivative at the start exceeds the range of double precision.</remarks>
     public double GradientNorm { get; }
 
     /// <summary>The number of steps that the search accepted. Zero means that it stayed at the start.</summary>
@@ -59,10 +59,16 @@ public sealed class LengthScaleEstimate
 
     /// <summary>The number of training covariance matrices that the fit factorized, or tried to.</summary>
     /// <remarks>Each length scale that the search tries needs one, including those that it rejects. A search that stops
-    /// part way through a step needs one more, to return to the last length scale that it accepted.</remarks>
+    /// part way through a step needs one more, to return to the last length scale that it accepted. This counts matrices.
+    /// If a matrix is close to singular, the fit factorizes it a second time at higher precision, which takes much longer
+    /// and does not add to the count.</remarks>
     public int Factorizations { get; }
 
     /// <summary>The reason that the search stopped.</summary>
+    /// <remarks><see cref="SolverStatus.LineSearchFailed"/> means that no trial of the last step was good enough. The
+    /// search may have rejected them all because the likelihood was flat there. <see cref="SolverStatus.NonFiniteValue"/>
+    /// means that the last step had no trial with a finite likelihood and slope, or that the slope at the start is not
+    /// finite.</remarks>
     public SolverStatus Status { get; }
 
     /// <summary>Whether <see cref="GradientNorm"/> met the tolerance.</summary>

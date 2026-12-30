@@ -18,6 +18,9 @@ public sealed class EstimatedLengthScaleTests
     private static readonly double[] s_grid = [0, 1, 2, 3, 4, 5, 6, 7];
     private const double Noise = 0.05;
 
+    // For rows at −0.001, 0 and 0.001, these responses make the two halves of the slope at length scale 1 almost cancel.
+    private static readonly double[] s_canceling = [8.659103128814129e-7, 0, 8.659103128814129e-7];
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // Both kernels have the covariance ½ between the two rows, so A = [1.5, 0.5; 0.5, 1.5]. Its inverse has −¼ off the
@@ -31,6 +34,89 @@ public sealed class EstimatedLengthScaleTests
         var start = squared ? 1 / Math.Sqrt(2 * Math.Log(2)) : 1 / Math.Log(2);
         var estimate = Slope(Create(squared, 1, start), 0.5, null, Rows(1, 0, 1), [1, -1]);
         Assert.Equal(0.75 * Math.Log(2) * (squared ? 1 : 0.5), estimate, 1e-14);
+    }
+
+    // Without noise these covariances are close to singular, and the terms of the slope cancel. With the first, a slope
+    // from the rounded factor is 7e-10. The expected values come from mpmath 1.4 with 80 digits, as the sum
+    // ½(αᵀDα − tr(A⁻¹D)). A central difference of the log density with 80 digits agrees. The refined factorization keeps
+    // about 106 bits, so little more than the rounding of the result remains.
+    [Theory]
+    [InlineData(0, 0.00079382058161463034)]
+    [InlineData(1, 23821038.640902354)]
+    [InlineData(2, 0.059697816647842190)]
+    [InlineData(3, 2268521.4569661426)]
+    [InlineData(4, 22376793.863948919)]
+    public void SlopeOfANearlySingularFitMatchesEightyDigits(int example, double expected)
+    {
+        var plane = Rows(2, 0, 0, 0.25, 0, 0, 0.25, 0.25, 0.25, 0.5, 0.125, 0.125, 0.5);
+        double[] heights = [0.5, 0.25, 0.75, 0.5, 0.125, 1];
+        var trend = LinearTrend.Independent([0.5, 0, -0.3], [2, 0.4, 0]);
+        var actual = example switch
+        {
+            0 => Slope(Create(true, 1, 1), 0, null, Rows(1, -0.001, 0, 0.001), s_canceling),
+            1 => Slope(Create(true, 1, 8), 0, null, Rows(1, s_grid[..7]), [.. s_grid[..7].Select(Math.Sin)]),
+            2 => Slope(Create(false, 1, 2), 0, null, Rows(1, 0, 1e-9, 1, 2), [0.5, 0.5, -0.25, 1]),
+            3 => Slope(Create(true, 1.5, 32), 0, trend, plane, heights),
+            _ => Slope(Create(false, 1.5, 1e8), 0, trend, plane, heights),
+        };
+        Assert.Equal(1, actual / expected, 1e-13);
+    }
+
+    // The log likelihood is only about 3e-8 higher at the peak than at the start, but the slope at the start is well above
+    // the tolerance. mpmath 1.4 gave the peak with 80 digits. The second derivative there is −12, so a slope of 1e-6 puts
+    // the result within 1e-7.
+    [Fact]
+    public void SearchLeavesAStartWhereRoundingCouldHideTheSlope()
+    {
+        var estimate = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 1), 0)
+            .Fit(Rows(1, -0.001, 0, 0.001), s_canceling, cancellationToken: Token).LengthScaleEstimate!;
+        Assert.True(estimate.Converged);
+        Assert.True(estimate.Iterations > 0);
+        Assert.Equal(1.0000661627401391, estimate.LengthScale, 1e-7);
+        Assert.True(estimate.LogMarginalLikelihood > estimate.InitialLogMarginalLikelihood);
+    }
+
+    // Dividing every variance by a constant and every response by its square root leaves the slope as it was. The entries
+    // of the inverse covariance then exceed the range of a double. The first scale makes the covariance subnormal. With the
+    // second, every pivot of the covariance is normal but one entry of its inverse is not finite.
+    [Fact]
+    public void SlopeDoesNotDependOnTheScaleOfSmallResponses()
+    {
+        const double tiny = 1e-309;
+        var root = Math.Sqrt(tiny);
+        var pair = Rows(1, 0, 1);
+        Assert.Equal(1, Slope(Create(true, tiny, 1), 0.1 * tiny, null, pair, [root, -root]) / 2.0539141207560134, 1e-13);
+        var estimate = GaussianProcessRegressors.EstimatedLengthScale(Create(true, tiny, 1), 0.1 * tiny)
+            .Fit(pair, [root, -root], cancellationToken: Token).LengthScaleEstimate!;
+        var ordinary = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 1), 0.1)
+            .Fit(pair, [1, -1], cancellationToken: Token).LengthScaleEstimate!;
+        Assert.True(estimate.Converged);
+        Assert.Equal(1, estimate.LengthScale / ordinary.LengthScale, 1e-6);
+
+        // mpmath 1.4 gave this slope for a variance of 2, with 80 digits.
+        var five = Rows(2, 3.5, 5.75, 3.75, 6, 3.5, 5.25, 3.5, 3.25, 3.25, 6);
+        double[] y = [1, 0.5, -0.25, 0.75, 0.5];
+        var small = y.Select(value => Math.ScaleB(value, -507)).ToArray();
+        Assert.Equal(1, Slope(Create(true, Math.ScaleB(2, -1014), 2), 0, null, five, small) / 3270.9506038288092, 1e-9);
+    }
+
+    // The terms of the slope exceed the range of a double and cancel. mpmath 1.4 gave the sum with 80 digits. Responses
+    // twice as large, and twice again, have a finite likelihood but no finite slope. The fit then keeps the start.
+    [Fact]
+    public void SlopeOfLargeResponsesIsFiniteWhereverItFits()
+    {
+        var x = Rows(1, 0, 1, 2);
+        var kernel = Create(true, 1, 4);
+        Assert.Equal(1, Slope(kernel, 0, null, x, [0, Math.ScaleB(1, 506), 0]) / 4.4942325515087267e307, 1e-9);
+
+        double[] larger = [0, Math.ScaleB(1.5, 507), 0];
+        var model = GaussianProcessRegressors.EstimatedLengthScale(kernel, 0).Fit(x, larger, cancellationToken: Token);
+        Assert.Equal(Exact(kernel, 0).Fit(x, larger, cancellationToken: Token).LogMarginalLikelihood,
+            model.LogMarginalLikelihood);
+        var estimate = model.LengthScaleEstimate!;
+        Assert.Equal(SolverStatus.NonFiniteValue, estimate.Status);
+        Assert.Equal(double.PositiveInfinity, estimate.GradientNorm);
+        Assert.Equal(1, estimate.Factorizations);
     }
 
     // The slope of the log marginal likelihood in log(ℓ), against a central difference of two fixed fits with a step of
@@ -218,19 +304,36 @@ public sealed class EstimatedLengthScaleTests
     [Fact]
     public void SearchTakesAShorterStepWhenATrialCannotBeFactorized()
     {
-        // The first trial is e times the start. Rounding in the derivative without noise is up to about 1e-3 here.
+        // The first trial is e times the start.
         var grid = Enumerable.Range(0, 12).Select(i => (double)i).ToArray();
         var (x, y) = (Rows(1, grid), grid.Select(Math.Sin).ToArray());
         Assert.Throws<InvalidOperationException>(() =>
             Exact(Create(true, 1, 1.8 * Math.E), 0).Fit(x, y, cancellationToken: Token));
 
-        var estimate = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 1.8), 0,
-            options: new LbfgsOptions { GradientTolerance = 0.01 }).Fit(x, y, cancellationToken: Token)
-            .LengthScaleEstimate!;
+        var estimate = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 1.8), 0)
+            .Fit(x, y, cancellationToken: Token).LengthScaleEstimate!;
         Assert.True(estimate.Converged);
         Assert.True(estimate.Iterations > 0);
         Assert.InRange(estimate.LengthScale, 2.2, 2.3);
         Assert.True(estimate.LogMarginalLikelihood > estimate.InitialLogMarginalLikelihood);
+    }
+
+    // With one trial for each step, the reason for rejecting it is the reason that the search stops. The first search tries
+    // 0.4 / e, where the likelihood is higher but almost flat. The second tries 1.8 e, where the covariance is singular.
+    [Fact]
+    public void StatusTellsARejectedStepFromAFailedCalculation()
+    {
+        var options = new LbfgsOptions { MaxLineSearchEvaluations = 1 };
+        var flat = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 0.4), 0.1, options: options)
+            .Fit(Rows(1, 0, 1), [1, -1], cancellationToken: Token).LengthScaleEstimate!;
+        Assert.Equal(SolverStatus.LineSearchFailed, flat.Status);
+        Assert.Equal(0.4, flat.LengthScale);
+
+        var grid = Enumerable.Range(0, 12).Select(i => (double)i).ToArray();
+        var singular = GaussianProcessRegressors.EstimatedLengthScale(Create(true, 1, 1.8), 0, options: options)
+            .Fit(Rows(1, grid), [.. grid.Select(Math.Sin)], cancellationToken: Token).LengthScaleEstimate!;
+        Assert.Equal(SolverStatus.NonFiniteValue, singular.Status);
+        Assert.Equal(1.8, singular.LengthScale);
     }
 
     // The likelihood of alternating responses is highest when the rows are independent, so it has no peak at a positive

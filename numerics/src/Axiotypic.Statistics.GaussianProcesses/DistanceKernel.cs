@@ -20,6 +20,10 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     // pivot holds because the fit rejects a covariance that is close to singular.
     private const int LiftPower = 2100;
 
+    // The relative precision of an exact derivative, in bits. Its use in a fit multiplies an error by at most
+    // about n² × 2^48, because the fit rejects a covariance that is close to singular.
+    private const int DerivativePrecision = 200;
+
     // The number of squares that SquaredDistance adds without compensation.
     private const int BlockSize = 8;
 
@@ -70,6 +74,23 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     {
         var covariance = Covariance(squaredDistance);
         return covariance == 0 ? 0 : (squared ? squaredDistance : Math.Sqrt(squaredDistance)) * covariance;
+    }
+
+    // The same derivative for one pair of rows, for a fit that needs more precision than a double has. It is 2t or t
+    // times the covariance. Zero stands for a derivative below 2^-DerivativePrecision times the variance.
+    internal ExactProductSum ExactLogLengthScaleDerivative(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var argument = ExactArgument(x, y);
+        if (argument.Numerator.Sign == 0 || argument.IsNegligible(DerivativePrecision + 10))
+        {
+            return default;
+        }
+
+        var bits = DerivativePrecision + Math.Max(0, 1 - argument.Power);
+        var sum = argument.ExpNegative(DerivativePrecision);
+        sum.Multiply(ExactProductSum.FromFixedPoint(argument.ToFixedPoint(bits), bits));
+        sum.Multiply(variance, squared ? 1 : 0);
+        return sum;
     }
 
     // Writes the squared distances from x to the leading rows of y, with the bits of SquaredDistance.

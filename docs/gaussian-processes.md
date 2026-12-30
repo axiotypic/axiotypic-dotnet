@@ -341,8 +341,15 @@ to call it and what its report means. These choices shape the calculation:
   the squared exponential kernel and `r k` for the exponential one. Both are zero on the diagonal. For `A′` with these
   entries, the derivative of the log marginal likelihood is `½(αᵀ A′ α − tr(A⁻¹ A′))`. The noise and the trend do not
   depend on ℓ.
-* **One factorization per trial.** Each trial is an ordinary fixed fit, so the result has the same bits as `Exact` at that
-  length scale. The inverse in the trace comes from the same Cholesky factor.
+* **One covariance matrix per trial.** Each trial is an ordinary fixed fit, so the result has the same bits as `Exact`
+  at that length scale. The inverse in the trace comes from the Cholesky factor of the fit. `Factorizations` counts
+  these matrices.
+* **Refinement.** If the covariance is close to singular, a fit factors the same matrix a second time at [higher
+  precision](#exact-conditioning) to get the likelihood. The count does not include the second factorization. The two
+  halves of the derivative can cancel in such a fit, so they come from the second factor too. A slope from the rounded
+  factor could be close to zero at a point that is not a peak. The same method replaces a derivative with terms outside
+  the range of a double. In fits of 150 and 300 rows with slightly more noise than calls for refinement, the ordinary
+  derivative was within 5 × 10⁻⁷ of the refined one.
 * **No jitter.** A trial whose matrix is singular to working precision counts as a value that is not a number, and L-BFGS
   shortens the step. At the start, the exception reaches the caller.
 * **Flat stretches.** The likelihood levels off at length scales far from every distance, and L-BFGS accepts any point
