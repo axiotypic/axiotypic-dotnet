@@ -247,8 +247,8 @@ public sealed partial class UpdateModel
     /// </para>
     /// </remarks>
     /// <exception cref="ArithmeticException">
-    /// In a draw that still has weight, a log likelihood is not a number or is plus infinity, or a continuous distribution
-    /// has an input that it does not accept, such as a scale that rounded to zero.
+    /// In a draw that still has weight, a log likelihood is NaN or positive infinity, a sum of finite log weights
+    /// overflows, or a continuous distribution has an invalid input, such as a scale that rounded to zero.
     /// </exception>
     /// <exception cref="InvalidOperationException">A new parameter has a prior without a draw function.</exception>
     public UpdatedPosterior Update(int drawsEach = 1, ulong? seed = null, bool smooth = true,
