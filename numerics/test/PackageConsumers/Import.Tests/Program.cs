@@ -70,13 +70,20 @@ foreach (var (label, rows, recordedAtB) in new[] { ("all hours", visits, 2), ("n
     Require(!reader.IsClosed && !asyncReader.IsClosed, "The caller owns the reader.");
 }
 
-// A table loads the frame as a database would. Case 003 has no fee, and case 005 has no hours.
-using (var table = new DataTable { Locale = CultureInfo.InvariantCulture })
+// A driver sees a null where a value is missing. Case 003 has no fee, and case 005 has no hours. DataTable.Load would show
+// the same, but .NET warns that it can fail in a trimmed program.
 using (var rows = mapping.Read(visits).AsDataReader())
 {
-    table.Load(rows);
-    Require(table.Rows.Count == 5 && table.Rows[2].IsNull("fee") && table.Rows[4].IsNull("hours")
-        && table.Rows[1]["fee"] is 12.50m && table.Rows[0]["hours"] is 0.0, "The table differs from the frame.");
+    var (hoursAt, feeAt) = (rows.GetOrdinal("hours"), rows.GetOrdinal("fee"));
+    List<object> found = [];
+    while (rows.Read())
+    {
+        found.Add(rows.GetValue(hoursAt));
+        found.Add(rows.GetValue(feeAt));
+    }
+
+    Require(found.SequenceEqual([0.0, 0.00m, 2.0, 12.50m, 0.0, DBNull.Value, 2.0, 7.50m, DBNull.Value, 0.00m]),
+        "The reader differs from the frame.");
 }
 
 // SQL Server and SQLite cannot store NaN, so a reader gives it only if the caller asks for it.

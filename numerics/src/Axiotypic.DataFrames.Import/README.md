@@ -165,7 +165,7 @@ The importer passes the token to asynchronous reads and checks it before request
 
 `AsDataReader` presents a frame as a `DbDataReader`. The bulk loader of a driver, such as `SqlBulkCopy`, can read it, and
 so can `DataTable.Load`. The reader copies no columns, and it reads them once from the first row to the last. The table
-must exist already.
+must exist already. .NET warns that `DataTable.Load` may not work in a trimmed or Native AOT program.
 
 ### C# save
 
