@@ -487,9 +487,11 @@ public sealed class GroupAverageTests
         {
             var right = Expr.Join(one, Expr.Join(one, one));
             var length = operation == Operation.Concat ? 4 : 1;
+            // The indices of a multinomial are counts.
+            int[] indices = operation is Operation.Multinomial or Operation.MultinomialOfLog ? [1] : [0, 0, 0];
             var node = operation is Operation.Parameter or Operation.Fitted or Operation.Constant or Operation.PredictiveNormal
                 ? new Expr(operation, 1, offset: 5)
-                : new Expr(operation, length, parameter, right, data: [1], indices: [0, 0, 0]);
+                : new Expr(operation, length, parameter, right, data: [1], indices: indices);
             var sources = ElementDependencies.Sources(CompiledModel.Order([node]), 0);
             Assert.Equal(node.Left is not null, sources.TryGetValue(node, out var elements));
             Assert.Equal(node.Left is null ? ElementDependencies.None : 0, elements?[0] ?? ElementDependencies.None);
@@ -524,7 +526,9 @@ public sealed class GroupAverageTests
             new(Operation.Max, 3, three, other), new(Operation.Max, 3, three, one), new(Operation.Exp, 3, three),
             new(Operation.LogSumExp, 1, three), new(Operation.Dot, 2, three, data: [1, 0, 0, 2, 3, 4]),
             new(Operation.Dot, 3, three, data: [1, 0, 2, 0, 0, 3, 4, 5, 0]),
-            new(Operation.Gather, 2, three, indices: [2, 0]), new(Operation.CumulativeSum, 3, three), Expr.Join(two, three),
+            new(Operation.Multinomial, 2, three, data: [0, 0], indices: [0, 3, 1, 2, 0, 0]),
+            new(Operation.MultinomialOfLog, 2, three, data: [0, 0], indices: [0, 3, 1, 2, 0, 0]),
+            new(Operation.LogProportions, 3, two), new(Operation.Gather, 2, three, indices: [2, 0]), new(Operation.CumulativeSum, 3, three), Expr.Join(two, three),
             new(Operation.Thresholds, 6, two, four),
             new(Operation.OrderedLogistic, 2, two, three, indices: [-1, 0, 1, -1, 2, -1]),
             new(Operation.MultivariateNormal, 2, four, three, indices: [0, -1, 1, 3]),

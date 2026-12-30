@@ -564,8 +564,9 @@ The data do not settle every parameter.
   data. Twice the difference between their log likelihoods has approximately a chi-squared distribution if the simpler
   model is right. Its degrees of freedom are the number of extra parameters. The approximation fails if the simpler model
   puts a parameter at the edge of its range, such as a rate of zero.
-- **AIC** is 2k − 2 × log likelihood, where k is `fit.ParameterCount`. Lower is better. The recall model has
-  2 × 2 + 2 × 10.9194, or 25.84.
+- **AIC** is 2k − 2 × log likelihood, where k is the number of free parameters, `fit.ParameterCount`. Lower is better.
+  The recall model has 2 × 2 + 2 × 10.9194, or 25.84. Three proportions that sum to one give three estimates but only
+  two free parameters. For counts of 10, 20 and 30, the log likelihood at the best fit is −4.15435, so AIC is 12.31.
 - **BIC** replaces 2k with k × ln(n), where n is the number of observations. The recall data have five rows but 300
   answers, so say which number you use.
 

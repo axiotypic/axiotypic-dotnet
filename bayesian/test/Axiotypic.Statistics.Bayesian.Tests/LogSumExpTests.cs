@@ -22,6 +22,7 @@ public sealed class LogSumExpTests
 
     private static readonly BinomialResponse s_successes = Response.Binomial([0, 0, 3, 2], [0, 3, 3, 5]);
     private static readonly PoissonResponse s_counts = Response.Poisson([0, 1, 3, 3]);
+    private static readonly MultinomialResponse s_categories = Response.Multinomial([[1, 0], [0, 1], [2, 1], [0, 3]]);
     private static readonly CountRange[] s_ranges = [new(0, 0), new(0, 2), new(3, 3), new(3, 9)];
 
     // Each total depends on a step that overflows. The parameter is close to 1, so 1e308 times it fits in a double, and
@@ -56,6 +57,8 @@ public sealed class LogSumExpTests
         ["log of zero divided by negative zero"] = x => LogAddExp(-Log(0 * x) / (-1 * (0 * x)), 0),
         ["row beside an infinite rate"] = x =>
             LogAddExp(new Gamma(1, Concat(-Log(0 * x), 1e300 * x)).LogDensities([1.0, 1e10]), 0)[1],
+        ["count of a category"] = x => LogAddExp(1e-308 * Count([3, 0], -Large(x), 0 * x), 0), // About 0.05, and not 0
+        ["category beside one without a count"] = x => LogAddExp(1e-308 * Count([0, 3, 0], Log(0 * x), -Large(x), 0 * x), 0),
         ["mean beside a missing measurement"] = x => // About 0.13, and not 0
             LogAddExp(1e-308 * Densities(Concat(Log(0 * x), 2e154 * x), 1, double.NaN, 0), 0),
         ["mean beside the mean of another row"] = x =>
@@ -73,6 +76,9 @@ public sealed class LogSumExpTests
         ["larger of two"] = x => LogAddExp(Max(Log(0 * x), 2 * Log(0 * x)), 0),
         ["complement"] = x => LogAddExp(3 * Log1mExp(0 * x), 0),
         ["count of successes"] = x => LogAddExp(2 * new Binomial(0 * x).LogProbabilities(Response.Binomial([1], 2)), 0),
+        ["count of a category"] = x => LogAddExp(
+            2 * new Multinomial(Concat(0 * x, 1)).LogProbabilities(Response.Multinomial([[1, 0]])), 0),
+        ["count of a category with a logarithm"] = x => LogAddExp(2 * Count([1, 2], Log(0 * x), 0 * x), 0),
         ["count"] = x => LogAddExp(2 * new Poisson(0 * x).LogProbabilities(Response.Poisson([1])), 0),
         ["exponential"] = x => LogAddExp(Log(0.5 * Exp(2 * Log(0 * x))), 0),
         ["mean for every row"] = x => Sum(LogAddExp(Densities(Concat(x, Log(0 * x)), 2, 0, 0, 0, 0), 0)),
@@ -95,6 +101,8 @@ public sealed class LogSumExpTests
         ["row of a log-sum"] = x => Share(Exp(Concat(800 * x, x)), rates => LogAddExp(-rates, 0)[1]),
         ["mean of another row"] = x => Share(Exp(Concat(800 * x, x)), rates =>
             LogAddExp(Densities(Concat(1 / (1 + rates[0]), 0, rates[1], 0), 2, 0, 0, 0, 0)[1], 0)),
+        ["category without a count"] = x => Share(Exp(Concat(800 * x, x)), rates =>
+            LogAddExp(Count([0, 2], -rates[0], 0 * rates[1]), 0)),
         ["mean of a missing measurement"] = x => Share(Exp(Concat(800 * x, x)), rates =>
             LogAddExp(Densities(Concat(1 / (1 + rates[0]), rates[1]), 2, 0, 0, double.NaN, 0)[1], 0)),
     };
@@ -114,6 +122,9 @@ public sealed class LogSumExpTests
             new BetaBinomial(InverseCloglog(input), 2).LogProbabilities(s_successes),
         ["Dirichlet-multinomial"] = input => new DirichletMultinomial(1, input, 2).LogProbabilities(
             Response.Multinomial([[0, 0, 0], [2, 0, 0], [0, 3, 0], [1, 0, 1]])),
+        ["multinomial"] = input => new Multinomial(Concat(input, 1 - input)).LogProbabilities(s_categories),
+        ["multinomial of a logarithm"] = input =>
+            new Multinomial(Exp(Concat(input, Log1mExp(input)))).LogProbabilities(s_categories),
         ["Poisson"] = input => new Poisson(input).LogProbabilities(s_counts),
         ["Poisson of a logarithm"] = input => new Poisson(Exp(input)).LogProbabilities(s_counts),
         ["negative binomial"] = input => new NegativeBinomial(input, 2).LogProbabilities(s_counts),
@@ -843,6 +854,10 @@ public sealed class LogSumExpTests
     private static Expr Large(Expr x) => 1e308 * x;
 
     private static (Expr Value, Expr Total) Share(Expr rates, Func<Expr, Expr> total) => (1 / (1 + rates[0]), total(rates));
+
+    // One row of counts, with the logarithm of each probability.
+    private static Expr Count(int[] counts, params Expr[] logarithms) =>
+        new Multinomial(Exp(Concat(logarithms))).LogProbabilities(Response.Multinomial([counts]));
 
     // Independent measurements with a variance of 1.
     private static Expr Densities(Expr mean, int rows, params double[] observed) =>

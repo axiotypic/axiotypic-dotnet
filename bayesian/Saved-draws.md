@@ -19,9 +19,11 @@ can [report an error][saved-errors].
 Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
-The library writes version 3 of the posterior format and reads versions 1 to 3. Package version 0.23.0 reads only
-version 1, and versions 0.24.0 and 0.25.0 read versions 1 and 2. Newer releases can read files from every earlier stable
-release.
+The library writes version 4 of the posterior format and reads versions 1 to 4. Version 4 keeps all K proportions
+and the K − 1 log odds that produced them. This preserves the logarithms even when a share rounds to zero.
+
+Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and
+0.27.0 read versions 1 to 3. Newer releases can read files from every earlier stable release.
 
 **Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
 rows get the same columns and each school keeps its own effect:

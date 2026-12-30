@@ -148,7 +148,7 @@ public sealed partial class CompiledModel
     // Whether finite operands can give minus infinity as the log of a probability of zero, and not from an overflow.
     private static bool GivesLogOfZero(Expr node) =>
         node.Operation is Operation.Log or Operation.Log1mExp or Operation.Binomial or Operation.BinomialOfLog
-            or Operation.NegativeBinomial
+            or Operation.NegativeBinomial or Operation.Multinomial
         // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
         || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null };
 

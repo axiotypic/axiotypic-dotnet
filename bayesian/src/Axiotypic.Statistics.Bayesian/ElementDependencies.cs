@@ -94,7 +94,7 @@ internal static class ElementDependencies
                         {
                             for (var i = 0; i < own.Length; i++)
                             {
-                                if (node.Data![(j * own.Length) + i] != 0)
+                                if (HasWeight(node, j, i))
                                 {
                                     own[i] = Combine(own[i], read[j]);
                                 }
@@ -216,7 +216,7 @@ internal static class ElementDependencies
         {
             for (var j = 0; j < values.Length; j++)
             {
-                if (node.Data![(j * node.Length) + element] != 0 && double.IsInfinity(values[j]))
+                if (HasWeight(node, j, element) && double.IsInfinity(values[j]))
                 {
                     return true;
                 }
@@ -311,7 +311,7 @@ internal static class ElementDependencies
                         {
                             for (var i = 0; i < own.Length; i++)
                             {
-                                if (node.Data![(j * own.Length) + i] != 0)
+                                if (HasWeight(node, j, i))
                                 {
                                     read[j] = Combine(read[j], own[i]);
                                 }
@@ -339,6 +339,12 @@ internal static class ElementDependencies
             }
         }
     }
+
+    // Whether a product multiplies an element of the vector by a weight other than zero. A matrix is stored by columns, and
+    // a table of counts by rows.
+    private static bool HasWeight(Expr node, int source, int element) => node.Operation == Operation.Dot
+        ? node.Data![(source * node.Length) + element] != 0
+        : node.Indices![(element * node.Left!.Length) + source] != 0;
 
     private static int Combine(int first, int second) =>
         first == None || first == second ? second : second == None ? first : Several;
@@ -404,7 +410,12 @@ internal static class ElementDependencies
 
                 yield return (node.Right!, Reading.Whole, 0);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights:
+            // Each row multiplies the logarithms by its counts. An invalid probability in any category gives NaN.
+            case Operation.Multinomial or Operation.MultinomialOfLog:
+                yield return (node.Left!, Reading.Product, 0);
+                yield break;
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                Operation.LogProportions:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
