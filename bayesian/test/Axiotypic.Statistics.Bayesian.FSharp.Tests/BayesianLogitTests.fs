@@ -162,7 +162,7 @@ let ``A replay takes only the sampling record of its own run`` () =
     let wrong = nonNull (BayesianLogit.Run(other, "nuts").Sampling)
     let refused = BayesianLogit.Replay(bindAgain (), first, "nuts", wrong)
     Assert.Equal(MethodStatus.Blocked, refused.Outcome.Status)
-    Assert.StartsWith("The sampling record is not that of the original run.", refused.Outcome.Reason)
+    Assert.StartsWith("The sampling record is that of another target.", refused.Outcome.Reason)
     Assert.Null refused.Posterior
 
 [<Fact>]

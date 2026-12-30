@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Security.Cryptography;
+using System.Text;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 
@@ -117,6 +118,55 @@ public sealed class SamplingRecordTests
         var info = SavedFileInfo.Read(stream);
         Assert.Equal(("axiotypic.sampling-record", 1, SavedTrainingData.None, stream.Length),
             (info.Format, info.Version, info.TrainingData, info.Length));
+
+        // The name of a target is a hash of the rows, and a file that has one gets the next version.
+        using var named = new MemoryStream();
+        var target = "logit-target-v1:" + new string('0', 64);
+        run.Record.WithTarget(target).Save(named);
+        named.Position = 0;
+        info = SavedFileInfo.Read(named);
+        Assert.Equal((2, SavedTrainingData.Derived), (info.Version, info.TrainingData));
+        named.Position = 0;
+        Assert.Equal(target, SamplingRecord.Load(named).Target);
+        stream.Position = 0;
+        Assert.Null(SamplingRecord.Load(stream).Target);
+    }
+
+    [Fact]
+    public void LoadingChecksTheTargetAgainstTheVersionOfTheFile()
+    {
+        var record = NutsSampler.SampleRecorded(new StandardNormalDensity(1), new NutsOptions(66) { Chains = 1, Warmup = 5, Draws = 3 },
+            cancellationToken: TestContext.Current.CancellationToken).Record;
+        var hash = new string('a', 64);
+        var named = Save(record.WithTarget("logit-target-v1:" + hash));
+        Reject(named, "\"version\":2", "\"version\":1");
+        Reject(named, "\"trainingData\":\"derived\"", "\"trainingData\":\"none\"   ");
+        Reject(named, "\"logit-target-v1:" + hash + "\"", "null" + new string(' ', 78));
+        Reject(named, "target-v1:a", "target-v1:A");
+        Reject(named, "target-v1:a", "target-v2:a");
+        Reject(named, "target-v1:a", "target-v1 a");
+        Reject(Save(record), "\"version\":1", "\"version\":2");
+        Assert.Throws<FormatException>(() => RoundTrip(record.WithTarget("logit-target-v1:" + hash[1..])));
+
+        static byte[] Save(SamplingRecord record)
+        {
+            using var file = new MemoryStream();
+            record.Save(file);
+            return file.ToArray();
+        }
+
+        static void Reject(byte[] file, string before, string after)
+        {
+            var bytes = file.ToArray();
+            var position = bytes.AsSpan().LastIndexOf(Encoding.UTF8.GetBytes(before));
+            Assert.True(position > 0, before);
+            Assert.Equal(before.Length, after.Length);
+            Encoding.UTF8.GetBytes(after).CopyTo(bytes, position);
+            SHA256.HashData(bytes.AsSpan(..^32)).CopyTo(bytes, bytes.Length - 32);
+            using var changed = new MemoryStream(bytes);
+            var error = Assert.Throws<FormatException>(() => SamplingRecord.Load(changed));
+            Assert.Equal("Inconsistent sampling record.", error.Message);
+        }
     }
 
     [Fact]

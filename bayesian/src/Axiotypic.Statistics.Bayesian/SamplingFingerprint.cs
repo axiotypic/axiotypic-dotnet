@@ -14,8 +14,8 @@ internal static class SamplingFingerprint
 
     /// <summary>Hashes the exact bits of every start and every warm-up, in the order of the chains.</summary>
     /// <remarks>
-    /// It leaves out the seed and the settings, so compare those with the request and the plan. It also leaves out the number of
-    /// workers, which does not change the chains.
+    /// It leaves out the seed, the settings and the target, so compare those with the study and its plan. It also leaves out the
+    /// number of workers, which does not change the chains.
     /// </remarks>
     public static string Compute(SamplingRecord sampling)
     {

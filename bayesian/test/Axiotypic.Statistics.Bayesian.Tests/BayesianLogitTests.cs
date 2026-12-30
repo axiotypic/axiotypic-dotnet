@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Bayesian.Sampling;
@@ -370,6 +371,7 @@ public sealed class BayesianLogitTests
     public void TheSamplingRecordOfAnotherTargetBlocksTheReplay()
     {
         const string Elsewhere = "The sampling record is not that of the original run.";
+        const string Target = "The sampling record is that of another target.";
         const string Settings = "The sampling record has another seed, other settings or another number of coefficients";
         var recipe = new NutsRecipe { Warmup = 50, Draws = 50 };
         var bound = Bind(Method(warmup: 50, draws: 50));
@@ -387,7 +389,10 @@ public sealed class BayesianLogitTests
             Assert.Equal(first.Sampling!.Options, other.Sampling!.Options);
             Assert.Equal(first.Sampling.Chains.Select(chain => chain.Attempts.Single().Position.ToArray()),
                 other.Sampling.Chains.Select(chain => chain.Attempts.Single().Position.ToArray()));
-            AssertBlocked(Elsewhere, other.Sampling);
+            AssertBlocked(Target, other.Sampling);
+
+            // The file is not that of the run even if someone writes the right target in it.
+            AssertBlocked(Elsewhere, other.Sampling.WithTarget(first.Sampling.Target!));
         }
 
         // One number of one chain differs in its last bit.
@@ -431,7 +436,8 @@ public sealed class BayesianLogitTests
         BoundAnalysis Again() => original.Plan.Bind(Data(Original, "original"), RunRequest.Replay(original));
 
         SamplingRecord Copy(System.Collections.Immutable.ImmutableArray<SamplingChainRecord> changed) =>
-            new(new SamplingData(first.Sampling!.Options, 1, 6, InferenceStreams.Scheme, InferenceOperation.Fit, 0, 0, 4, SamplingData.Generated, [], changed, true));
+            new(new SamplingData(first.Sampling!.Options, 1, 6, InferenceStreams.Scheme, InferenceOperation.Fit, 0, 0, 4, SamplingData.Generated, [], changed, true,
+                first.Sampling.Target));
 
         void AssertBlocked(string reason, SamplingRecord sampling)
         {
@@ -445,6 +451,105 @@ public sealed class BayesianLogitTests
             Assert.StartsWith(reason, saved.Outcomes[0].Reason, StringComparison.Ordinal);
             Assert.Equal(ReplayResult.Inconclusive, ReplayComparison.Compare(original, saved).Result);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnotherTargetWithTheSameStartsAndWarmUpBlocksTheReplay(bool starts)
+    {
+        // The only warm-up step reaches the depth limit with acceptance 1 for each target. Or each target rejects every start.
+        var recipe = new NutsRecipe { Chains = 1, Warmup = 1, Draws = 20, InitialStepSize = 0.01, MaxDepth = 1 };
+        var mean = starts ? 0 : 1e200;
+        var bound = Bind(With(mean, 1));
+        var first = Run(bound, 1);
+        var original = Save(bound, first.Outcome);
+        Assert.Equal(starts, first.Sampling!.Succeeded);
+        var otherRows = Original.Select((cell, i) => i == 0 ? cell with { Successes = cell.Successes + 1 } : cell).ToArray();
+        foreach (var other in new[] { Bind(With(mean, 1), otherRows), Bind(With(mean, 1.5)) })
+        {
+            var sampling = Run(other, 1).Sampling!;
+            Assert.Equal(JsonSerializer.Serialize(first.Sampling.Chains), JsonSerializer.Serialize(sampling.Chains));
+            var study = original.Plan.Bind(Data(Original, "original"), RunRequest.Replay(original));
+            var result = BayesianLogit.Replay(study, original, Nuts, Load(sampling), 1, new CancellationToken(canceled: true));
+            Assert.Equal(MethodStatus.Blocked, result.Outcome.Status);
+            Assert.StartsWith("The sampling record is that of another target.", result.Outcome.Reason, StringComparison.Ordinal);
+            Assert.Null(result.Sampling);
+        }
+
+        var again = original.Plan.Bind(Data(Original, "original"), RunRequest.Replay(original));
+        Assert.Equal(first.Outcome.Status, Replay(again, original, Load(first.Sampling), 1).Outcome.Status);
+
+        MethodSpec With(double priorMean, double deviation) =>
+            BayesianLogit.Plan(Nuts, CoefficientPrior.IndependentNormal(priorMean, deviation), recipe, 0.95, Effect);
+    }
+
+    [Fact]
+    public void TheNameOfATargetCoversItsRowsFormulaAndPrior()
+    {
+        var age = Modeling.Formula.Continuous<double>("age", Center.At(10));
+        var group = Modeling.Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
+        var name = Name(Modeling.Formula.Intercept + age * group);
+
+        // Saved files have this name. If this fails, give the rule in LogitTarget a new name and the file a new version.
+        Assert.Equal("logit-target-v1:0fea8f3e5f5f348db28a45e6ef2ab506b5d7f7e1ddbe8ca78d19cdf8c9e8e4fd", name);
+        Assert.True(LogitTarget.IsValid(name));
+
+        // None of these changes the posterior.
+        var method = Method(warmup: 5, draws: 5);
+        Assert.Equal(name, LogitTarget.Identify(Bind(method, Original, OriginalRequestWith(1)), s_prior));
+        Assert.Equal(name, Name(Modeling.Formula.Intercept + age * group, prior: CoefficientPrior.IndependentNormal(-0.0, 1)));
+
+        // A learned center is also 10 here, but the plan does not say so.
+        string[] others =
+        [
+            Name(Modeling.Formula.Intercept + age + group), Name(age * group), Name(Modeling.Formula.Intercept + group * age),
+            Name(Modeling.Formula.Intercept + Modeling.Formula.Continuous<double>("age", Center.At(10.5)) * group),
+            Name(Modeling.Formula.Intercept + Modeling.Formula.Continuous<double>("age", Center.Mean) * group),
+            Name(Modeling.Formula.Intercept + Modeling.Formula.Continuous<double>("age", Center.At(10), Scale.By(2)) * group),
+            Name(Modeling.Formula.Intercept + age * Modeling.Formula.Categorical("group", Coding.Treatment("B"), ["A", "B", "C"])),
+            Name(Modeling.Formula.Intercept + age * Modeling.Formula.Categorical("group", Coding.Treatment("A"), ["A", "C", "B"])),
+            Name(Modeling.Formula.Intercept + age * Modeling.Formula.Categorical("group", Coding.Sum(), ["A", "B", "C"])),
+            Name(Modeling.Formula.Intercept + age * group, prior: CoefficientPrior.IndependentNormal(0.1, 1)),
+            Name(Modeling.Formula.Intercept + age * group, prior: CoefficientPrior.IndependentNormal(0, Math.BitIncrement(1.0))),
+            Name(Modeling.Formula.Intercept + age * group, [Original[1], Original[0], .. Original[2..]]),
+            Name(Modeling.Formula.Intercept + age * group, [Original[0] with { Id = "x" }, .. Original[1..]]),
+            Name(Modeling.Formula.Intercept + age * group, [Original[0] with { Age = 8.5 }, .. Original[1..]]),
+            Name(Modeling.Formula.Intercept + age * group, [Original[0] with { Successes = 3 }, .. Original[1..]]),
+            Name(Modeling.Formula.Intercept + age * group, [Original[0] with { Trials = 11 }, .. Original[1..]]),
+        ];
+        Assert.Equal(others.Length + 1, others.Append(name).Distinct(StringComparer.Ordinal).Count());
+
+        string Name(TermSet terms, Cell[]? cells = null, CoefficientPrior? prior = null) => LogitTarget.Identify(
+            AnalysisPlan.Create("q", Modeling.Formula.Binomial("successes", "trials").On(terms)).WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
+                .WithEstimand(ReplicationStudy.Plan().Estimands[0]).WithMethod(Method()).Bind(Data(cells ?? Original), RunRequest.Original(1)), prior ?? s_prior);
+    }
+
+    [Fact]
+    public void ARunWithAnotherEarlierStudyOrGridIsNotTheOneThatTheStudyRepeats()
+    {
+        var method = Method(warmup: 20, draws: 20);
+        var parent = SaveRun(Bind(method));
+        var standalone = Bind(method, Replication, RunRequest.Original(9203).WithExpectedGrid(ReplicationRequest.ExpectedGrid!));
+        var alone = Run(standalone);
+        var original = Save(standalone, alone.Outcome);
+        var replicate = RunRequest.Replicate(parent, 9203, "Other schools").WithExpectedGrid(ReplicationRequest.ExpectedGrid!);
+        var replication = SaveRun(Bind(method, Replication, replicate));
+        var again = replication.Plan.Bind(Data(Replication, "other"), RunRequest.Replay(replication));
+        Assert.Throws<ArgumentException>("original", () => Replay(again, original, alone.Sampling!));
+
+        // It does not matter that the plan blocks the method, or that only the grid differs.
+        var blocked = SaveRun(Bind(method, Replication, RunRequest.Replicate(parent, 4101, "Other schools").WithExpectedGrid(ReplicationRequest.ExpectedGrid!)));
+        Assert.Equal(MethodStatus.Blocked, blocked.Outcomes[0].Status);
+        var sameSeed = Bind(method, Replication, RunRequest.Original(4101).WithExpectedGrid(ReplicationRequest.ExpectedGrid!));
+        var blockedAgain = blocked.Plan.Bind(Data(Replication, "other"), RunRequest.Replay(blocked));
+        Assert.Throws<ArgumentException>("original", () => Replay(blockedAgain, SaveRun(sameSeed), alone.Sampling!));
+        var aloneAgain = original.Plan.Bind(Data(Replication, "other"), RunRequest.Replay(original));
+        var reordered = RunRequest.Original(9203).WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [14, 12, 10], 20));
+        Assert.Throws<ArgumentException>("original", () => Replay(aloneAgain, SaveRun(Bind(method, Replication, reordered)), alone.Sampling!));
+        Assert.Equal(MethodStatus.Succeeded, Replay(aloneAgain, original, alone.Sampling!).Outcome.Status);
+
+        RunRecord SaveRun(BoundAnalysis bound) => Save(bound, Run(bound).Outcome);
     }
 
     [Fact]
@@ -468,6 +573,11 @@ public sealed class BayesianLogitTests
         {
             AssertBlocked(Settings, other, Estimated(MethodValues.Empty.With("samplingRecordSha256", SamplingFingerprint.Compute(other))));
         }
+
+        // The sampler alone does not know which plan and rows its target has, and neither did an older library.
+        var unnamed = NutsSampler.SampleRecorded(new StandardNormalDensity(6), options, cancellationToken: token).Record;
+        AssertBlocked("The sampling record does not say which target it came from", unnamed,
+            Estimated(MethodValues.Empty.With("samplingRecordSha256", SamplingFingerprint.Compute(unnamed))));
 
         MethodOutcome Estimated(MethodValues details) => MethodOutcome.Succeeded(bound, Nuts, [.. first.Outcome.Effects], details);
 
@@ -535,7 +645,7 @@ public sealed class BayesianLogitTests
         var options = BayesianLogit.Read(bound.Plan, Nuts).Recipe.ToOptions(4101, -1);
         var chain = new SamplingChainRecord([new([0, 0, 0, 0, 0, 0], StartStatus.Accepted)], null);
         var sampling = new SamplingRecord(new SamplingData(options, 1, 6, InferenceStreams.Scheme, InferenceOperation.Fit, 0, 0, 4,
-            SamplingData.Generated, [], [chain, chain, chain, chain], false));
+            SamplingData.Generated, [], [chain, chain, chain, chain], false, LogitTarget.Identify(bound, s_prior)));
         var details = MethodValues.Empty.With("samplingRecordSha256", SamplingFingerprint.Compute(sampling));
         var original = Save(bound, MethodOutcome.Failed(bound, Nuts, "x", details));
         AssertTooMany(Replay(bound.Plan.Bind(bound.Data, RunRequest.Replay(original)), original, sampling));

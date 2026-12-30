@@ -150,10 +150,11 @@ public static class BayesianLogit
     /// </para>
     /// <para>
     /// The target comes from <paramref name="bound"/>, which has the plan and the rows of the original run. The sampling record must
-    /// have the seed and the settings of that run, and the fingerprint in the detail <c>samplingRecordSha256</c> of its outcome.
-    /// If not, the outcome is <see cref="MethodStatus.Blocked"/>, its reason says what differs, and the sampler never starts. A
-    /// run from before this library saved the fingerprint cannot be verified, so it is blocked too. In other cases the outcome is
-    /// like that of <see cref="Run"/>, and a run that failed fails again.
+    /// have the seed and the settings of that run, and name the same target: the ordered rows, the formula and the prior. It must also
+    /// give the fingerprint in the detail <c>samplingRecordSha256</c> of the outcome of that run. If not, the outcome is
+    /// <see cref="MethodStatus.Blocked"/>, its reason says what differs, and the sampler never starts. A run without the fingerprint,
+    /// or a file that does not name its target, comes from an older library or another method. It cannot be verified, so it is
+    /// blocked too. In other cases the outcome is like that of <see cref="Run"/>, and a run that failed fails again.
     /// </para>
     /// The fingerprint finds a file from another run, or one that was changed by accident. It cannot show who made the two files.
     /// </remarks>
@@ -163,8 +164,8 @@ public static class BayesianLogit
     /// <param name="sampling">The sampling record of the original run, from <see cref="BayesianLogitResult.Sampling"/>.</param>
     /// <param name="maxDegreeOfParallelism">The most workers to use, or -1 to let the scheduler decide. It does not change the draws.</param>
     /// <param name="cancellationToken">Stops the sampler.</param>
-    /// <exception cref="ArgumentException">The study is not bound as a replay of the original record. Or the plan has no such method, or
-    /// the method is of another kind.</exception>
+    /// <exception cref="ArgumentException">The study is not bound as a replay of the original record, for example because that record
+    /// has another grid or replicates another study. Or the plan has no such method, or the method is of another kind.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of workers is neither -1 nor positive.</exception>
     /// <exception cref="NotSupportedException">The method has a version or settings that this library does not know, or it is not
     /// blocked and its random streams are not those of its chains.</exception>
@@ -188,17 +189,19 @@ public static class BayesianLogit
         }
 
         var (method, prior, recipe, level) = Read(bound.Plan, methodId);
-        return FindMismatch(bound, original, method, recipe, sampling) is { } mismatch ? new(MethodOutcome.Blocked(bound, methodId, mismatch))
+        return FindMismatch(bound, original, method, prior, recipe, sampling) is { } mismatch ? new(MethodOutcome.Blocked(bound, methodId, mismatch))
             : Sample(bound, method, prior, recipe, level, target => sampling.Replay(target, maxDegreeOfParallelism, cancellationToken), cancellationToken);
     }
 
     /// <summary>Gets whether a study is bound as a replay of a record. The binding has compared its plan and rows with those of the replay.</summary>
     private static bool IsReplayOf(BoundAnalysis bound, RunRecord original) =>
         bound.Request.Replayed is { } replayed && replayed.StudyId == original.StudyId && replayed.Revision == original.Revision &&
-        replayed.Fingerprint == original.Fingerprint && bound.Request.Seed == original.Request.Seed && PlanDifference.Find(replayed.Plan, original.Plan).Count == 0;
+        replayed.Fingerprint == original.Fingerprint && bound.Request.HasSameChoices(original.Request) &&
+        PlanDifference.Find(replayed.Plan, original.Plan).Count == 0;
 
     /// <summary>Says why a sampling record is not that of a run, or gives null if it is.</summary>
-    private static string? FindMismatch(BoundAnalysis bound, RunRecord original, MethodSpec method, NutsRecipe recipe, SamplingRecord sampling)
+    private static string? FindMismatch(BoundAnalysis bound, RunRecord original, MethodSpec method, CoefficientPrior prior, NutsRecipe recipe,
+        SamplingRecord sampling)
     {
         var details = original.Outcomes.First(outcome => outcome.MethodId == method.Id).Details;
         return !details.TryGetText(SamplingFingerprint.Detail, out var expected)
@@ -206,8 +209,12 @@ public static class BayesianLogit
             : sampling.Options with { MaxDegreeOfParallelism = -1 } != recipe.ToOptions(bound.Request.Seed, -1) ||
               sampling.Initialization != SamplingData.Generated || sampling.CoordinateCount != bound.Specification.Design.ColumnCount
             ? "The sampling record has another seed, other settings or another number of coefficients than the original run."
+            : sampling.Target is not { } target
+            ? "The sampling record does not say which target it came from, so nothing shows that it belongs to the original run."
+            : target != LogitTarget.Identify(bound, prior)
+            ? "The sampling record is that of another target. A row, the formula or the prior differs."
             : expected != SamplingFingerprint.Compute(sampling)
-            ? "The sampling record is not that of the original run. A start or a warm-up differs, so its target can be another one." : null;
+            ? "The sampling record is not that of the original run. A start or a warm-up differs." : null;
     }
 
     private static void CheckWorkers(int maxDegreeOfParallelism)
@@ -229,7 +236,7 @@ public static class BayesianLogit
         var estimands = method.EstimandIds.Select(bound.Resolve).ToArray();
         try
         {
-            var run = sample(Build(bound.Specification, estimands, prior).Compile());
+            var run = sample(Build(bound.Specification, estimands, prior).Compile()).WithTarget(LogitTarget.Identify(bound, prior));
             return run.Succeeded ? Report(bound, method.Id, estimands, prior, recipe.Checks, level, run.Record, run.Sample.ToPosterior(cancellationToken))
                 : new(MethodOutcome.Failed(bound, method.Id, Explain(run), Identify(run.Record)), run.Record);
         }

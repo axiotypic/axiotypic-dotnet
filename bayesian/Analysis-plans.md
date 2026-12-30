@@ -196,7 +196,9 @@ tolerance. It cannot find a fault that is smaller than that. In the same environ
 
 `BayesianLogit.Run` repeats the draws of a replay from the plan and the seed alone. If you also have the file of
 `Sampling`, `BayesianLogit.Replay` checks that it belongs to the run before it samples. A file from another target can
-have the same number of coefficients, the same settings and the same random starts, so those do not show it.
+have the same number of coefficients, the same settings, the same random starts and even the same warm-up. The file
+therefore names its target with a hash of the ordered rows, the formula and the prior. It does so even if the run found
+no valid start.
 
 Here `original` is the saved record of the first study and `data` has its rows.
 
@@ -218,15 +220,21 @@ let replay = BayesianLogit.Replay(again, original, "nuts", sampling)
 printfn $"{replay.Outcome.Status} {replay.Outcome.Reason}"
 ```
 
-`Bind` throws if the plan, the study or a row differs from those of the first run. `Replay` builds the target from what
-`Bind` checked, and takes no target from you or from the file. The outcome is `Blocked` in these cases:
+`Bind` throws if the plan, the study or a row differs from those of the first run. `Replay` throws if `original` is not
+the record that the study was bound with. That includes a record with another grid, or one that replicates another study.
+`Replay` builds the target from what `Bind` checked, and takes no target from you or from the file. The outcome is
+`Blocked` in these cases:
 
 - The file has another seed, other settings or another number of coefficients than the run.
+- The file names another target.
 - The starts and the warm-up in the file do not give the fingerprint `samplingRecordSha256` of the saved run.
 - The saved run has no such fingerprint, because an older version made it or the method never finished.
+- The file names no target, because an older version made it or it comes from `NutsSampler` alone.
 
-In the last case nothing can verify the file. Use `Run` to repeat the draws without it. The fingerprint finds a wrong
-file or an accidental change. Someone who can change both files can also change the fingerprint.
+In the last two cases nothing can verify the file. Use `Run` to repeat the draws without it. The checks find a wrong file
+or an accidental change. Someone who can change both files can also change the hashes.
+
+Keep the file private. If a study has few rows, someone could guess them and check each guess against the hash.
 
 Record the outcome in each case, and compare the two runs with `ReplayComparison.Compare`.
 
