@@ -20,6 +20,7 @@ internal enum Operation
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
     NormalPrior, NormalData,
     Custom,
+    Thresholds, OrderedLogistic,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>

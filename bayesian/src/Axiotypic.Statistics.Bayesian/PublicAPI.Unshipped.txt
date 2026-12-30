@@ -26,6 +26,26 @@ Axiotypic.Statistics.Bayesian.InputDerivatives.Count.get -> int
 Axiotypic.Statistics.Bayesian.InputDerivatives.InputDerivatives() -> void
 Axiotypic.Statistics.Bayesian.InputDerivatives.this[int index].get -> System.Span<double>
 Axiotypic.Statistics.Bayesian.Model.CheckDerivatives(int positions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.DerivativeCheck!
+Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> void
+Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
+Axiotypic.Statistics.Bayesian.Model.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
+Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
+Axiotypic.Statistics.Bayesian.OrderedAnswers
+Axiotypic.Statistics.Bayesian.OrderedAnswers.Count.get -> int
+Axiotypic.Statistics.Bayesian.OrderedAnswers.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Statistics.Bayesian.OrderedAnswers.OrderedAnswers(System.Collections.Generic.IReadOnlyList<string!>! labels, System.ReadOnlySpan<string!> answers) -> void
+Axiotypic.Statistics.Bayesian.OrderedAnswers.Positions.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Bayesian.OrderedLogistic
+Axiotypic.Statistics.Bayesian.OrderedLogistic.LogProbabilities(Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.OrderedLogistic.OrderedLogistic(Axiotypic.Statistics.Bayesian.DistributionInput predictor, Axiotypic.Statistics.Bayesian.ThresholdsExpr! thresholds) -> void
+Axiotypic.Statistics.Bayesian.RefitSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.RefitModel!
+Axiotypic.Statistics.Bayesian.ThresholdsExpr
+Axiotypic.Statistics.Bayesian.ThresholdsExpr.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Statistics.Bayesian.ThresholdsExpr.Values.get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ThresholdsExpr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
+Axiotypic.Statistics.Bayesian.ValidationSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.ValidationModel!
 Axiotypic.Statistics.Bayesian.ValueFunction
 override Axiotypic.Statistics.Bayesian.DerivativeCheck.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.DerivativeComparison.ToString() -> string!

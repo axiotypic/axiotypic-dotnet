@@ -309,6 +309,36 @@ public sealed partial class Model
         AddCounts(name, distribution, lower, upper, nameof(distribution));
     }
 
+    /// <summary>Copies ordered answers and adds one log probability per row.</summary>
+    /// <remarks>
+    /// The answers and the thresholds must have the same labels in the same order. A score or a predictive check reads each
+    /// answer as its position in that list.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The distribution or the answers are null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, the labels differ, or the distribution does not fit the rows or this model.
+    /// </exception>
+    public void Observe(string name, OrderedLogistic distribution, OrderedAnswers answers)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        distribution.Validate(_owner, answers, nameof(answers), nameof(distribution));
+        AddAnswers(name, distribution, answers.Positions);
+    }
+
+    // A refit has only the positions, which it read from the score of the full fit.
+    internal void ObservePositions(string name, OrderedLogistic distribution, ReadOnlySpan<int> positions, string parameter)
+    {
+        distribution.Validate(_owner, positions.Length, parameter);
+        AddAnswers(name, distribution, positions);
+    }
+
+    private void AddAnswers(string name, OrderedLogistic distribution, ReadOnlySpan<int> positions)
+    {
+        var terms = distribution.LogTerms(positions);
+        AnswerOutcome(name, distribution, positions.Length);
+        AddProbabilities(name, OrderedLogistic.Name, terms, positions, null, answers: distribution.Thresholds.LabelArray);
+    }
+
     private void AddSuccesses(string name, SuccessDistribution distribution, BinomialResponse counts)
     {
         var terms = distribution.LogTerms(counts);
@@ -325,10 +355,13 @@ public sealed partial class Model
     }
 
     private void AddProbabilities(string name, string distribution, Expr terms, ReadOnlySpan<int> counts, int[]? trials,
-        int[]? upper = null)
+        int[]? upper = null, string[]? answers = null)
     {
         var data = Array.ConvertAll(counts.ToArray(), x => (double)x);
-        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials, UpperCounts: upper));
+        _observations.Add(new(name, distribution, LikelihoodKind.Probability, terms, data, trials, UpperCounts: upper)
+        {
+            Answers = answers,
+        });
         AddFactor(Functions.Sum(terms));
     }
 
@@ -594,4 +627,7 @@ internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dime
     /// <summary>Gets whether this is a latent curve, or the coefficients of an approximate one. A calculation can share
     /// the dimension of a curve and is neither.</summary>
     internal bool IsCurve { get; init; }
+
+    /// <summary>Gets whether these are the thresholds between ordered answers. Their names hold the answers.</summary>
+    internal bool IsThresholds { get; init; }
 }
