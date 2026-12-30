@@ -10,7 +10,10 @@ namespace Axiotypic.Numerics.Optimization;
 /// </remarks>
 public sealed record LevenbergMarquardtOptions
 {
-    /// <summary>Maximum absolute cosine between the residual vector and each Jacobian column. Defaults to 1e-10.</summary>
+    /// <summary>
+    /// Maximum absolute cosine between the residual vector and each Jacobian column. A bounded fit
+    /// excludes fixed parameters and directions where a bound prevents descent. Defaults to 1e-10.
+    /// </summary>
     public double GradientTolerance { get; init; } = 1e-10;
 
     /// <summary>Relative tolerance on actual and predicted cost changes. Defaults to 1e-12.</summary>
