@@ -1019,7 +1019,7 @@ Use `PermutationTest.TwoSample` for independent groups. Each permutation test en
 the iteration budget and consumes no random words in that case. Otherwise it samples assignments with replacement and
 includes the observation in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
 
-A `double` cannot hold every large whole number. `Pairings` can count a
+A `double` cannot hold every large whole number. `PairingsBy` can count a
 [score of another type](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Statistical-resampling.md#count-a-score-in-place-of-the-statistic),
 such as `BigInteger`, and still show the usual estimate.
 

@@ -13,8 +13,9 @@ namespace Axiotypic.Statistics;
 
 public static partial class PermutationTest
 {
-    // The score distinguishes these calls from the ones that count the statistic itself. As there, the type of the
-    // samples and the seed separate the overloads, and the lower priority keeps arrays bound to spans.
+    // These calls need a name of their own. As overloads of Pairings, they would stop F# from choosing the overload for a
+    // progress monitor that is null or has no stated type. As there, the type of the samples and the seed separate the
+    // overloads, and the lower priority keeps arrays bound to spans.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Tests an association by permuting y relative to a fixed x, and counts a score in place of the
@@ -61,7 +62,7 @@ public static partial class PermutationTest
     /// <exception cref="NumericsArgumentException">The samples differ in length or are empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The iteration count is not positive or the alternative is
     /// unknown.</exception>
-    public static PermutationTestResult Pairings<T, TScore>(
+    public static PermutationTestResult PairingsBy<T, TScore>(
         ReadOnlySpan<T> x,
         ReadOnlySpan<T> y,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
@@ -76,11 +77,11 @@ public static partial class PermutationTest
         return result with { Statistic = order.Statistic };
     }
 
-    /// <inheritdoc cref="Pairings{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"/>
     /// <exception cref="NumericsArgumentException">Either tensor has rank other than one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static PermutationTestResult Pairings<T, TScore>(
+    public static PermutationTestResult PairingsBy<T, TScore>(
         ReadOnlyTensorSpan<T> x,
         ReadOnlyTensorSpan<T> y,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
@@ -95,10 +96,10 @@ public static partial class PermutationTest
         return result with { Statistic = order.Statistic };
     }
 
-    /// <inheritdoc cref="Pairings{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"/>
     /// <exception cref="ArgumentNullException">Either series is null.</exception>
-    public static PermutationTestResult Pairings<T, TScore>(
+    public static PermutationTestResult PairingsBy<T, TScore>(
         IReadOnlySeries<T> x,
         IReadOnlySeries<T> y,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
@@ -161,7 +162,7 @@ public static partial class PermutationTest
     /// <exception cref="ArgumentOutOfRangeException">The iteration count is not positive, the alternative is
     /// unknown, or the number of workers is neither positive nor -1.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public static PermutationTestResult Pairings<T, TScore>(
+    public static PermutationTestResult PairingsBy<T, TScore>(
         ReadOnlySpan<T> x,
         ReadOnlySpan<T> y,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
@@ -180,12 +181,12 @@ public static partial class PermutationTest
         return result with { Statistic = order.Statistic };
     }
 
-    /// <inheritdoc cref="Pairings{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
     ///     ResamplingProgress, CancellationToken)"/>
     /// <exception cref="NumericsArgumentException">Either tensor has rank other than one.</exception>
     [OverloadResolutionPriority(-1)]
-    public static PermutationTestResult Pairings<T, TScore>(
+    public static PermutationTestResult PairingsBy<T, TScore>(
         ReadOnlyTensorSpan<T> x,
         ReadOnlyTensorSpan<T> y,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
@@ -204,11 +205,11 @@ public static partial class PermutationTest
         return result with { Statistic = order.Statistic };
     }
 
-    /// <inheritdoc cref="Pairings{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
     ///     ResamplingProgress, CancellationToken)"/>
     /// <exception cref="ArgumentNullException">Either series is null.</exception>
-    public static PermutationTestResult Pairings<T, TScore>(
+    public static PermutationTestResult PairingsBy<T, TScore>(
         IReadOnlySeries<T> x,
         IReadOnlySeries<T> y,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,

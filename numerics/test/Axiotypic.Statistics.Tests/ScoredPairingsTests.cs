@@ -24,16 +24,16 @@ public sealed class ScoredPairingsTests
     {
         // Six different values: only the original order attains the largest sum of products.
         var rng = new Philox(42);
-        var upper = PermutationTest.Pairings(s_outlier, s_outlier, Correlation, Products, 720, rng, Greater);
+        var upper = PermutationTest.PairingsBy(s_outlier, s_outlier, Correlation, Products, 720, rng, Greater);
         Assert.Equal(1.0 / 720, upper.PValue);
         Assert.Equal(Correlation(s_outlier, s_outlier), upper.Statistic);
         Assert.True(upper.IsExact);
         Assert.Equal(720, upper.Permutations);
         Assert.Equal(Greater, upper.Alternative);
-        Assert.Equal(1, PermutationTest.Pairings(s_outlier, s_outlier, Correlation, Products, 720, rng, Less).PValue);
-        Assert.Equal(2.0 / 720, PermutationTest.Pairings(s_outlier, s_outlier, Correlation, Products, 720, rng).PValue);
+        Assert.Equal(1, PermutationTest.PairingsBy(s_outlier, s_outlier, Correlation, Products, 720, rng, Less).PValue);
+        Assert.Equal(2.0 / 720, PermutationTest.PairingsBy(s_outlier, s_outlier, Correlation, Products, 720, rng).PValue);
         Assert.Equal(new Philox(42).NextUInt32(), rng.NextUInt32());
-        Assert.Equal(upper, PermutationTest.Pairings(s_outlier, s_outlier, Correlation, Products, 720, 42, 3, Greater,
+        Assert.Equal(upper, PermutationTest.PairingsBy(s_outlier, s_outlier, Correlation, Products, 720, 42, 3, Greater,
             cancellationToken: Token));
 
         // The callback alone merges the 120 orders that keep the two largest values together.
@@ -47,11 +47,11 @@ public sealed class ScoredPairingsTests
         long[] different = [Large + 1, Large];
         long[] equal = [Large + 1, Large + 1];
         var rng = new Philox(42);
-        Assert.Equal(1.0 / 2, PermutationTest.Pairings(x, different, FirstAsDouble, First, 2, rng, Greater).PValue);
-        Assert.Equal(1, PermutationTest.Pairings(x, different, FirstAsDouble, First, 2, rng, Less).PValue);
+        Assert.Equal(1.0 / 2, PermutationTest.PairingsBy(x, different, FirstAsDouble, First, 2, rng, Greater).PValue);
+        Assert.Equal(1, PermutationTest.PairingsBy(x, different, FirstAsDouble, First, 2, rng, Less).PValue);
         Assert.Equal(1, PermutationTest.Pairings(x, different, FirstAsDouble, 2, rng, Greater).PValue);
-        Assert.Equal(1, PermutationTest.Pairings(x, equal, FirstAsDouble, First, 2, rng, Greater).PValue);
-        Assert.Equal(1, PermutationTest.Pairings(x, equal, FirstAsDouble, First, 2, rng, Less).PValue);
+        Assert.Equal(1, PermutationTest.PairingsBy(x, equal, FirstAsDouble, First, 2, rng, Greater).PValue);
+        Assert.Equal(1, PermutationTest.PairingsBy(x, equal, FirstAsDouble, First, 2, rng, Less).PValue);
     }
 
     [Fact]
@@ -61,9 +61,9 @@ public sealed class ScoredPairingsTests
         long[] x = [0, 1, 2, 3, 4, 10];
         long[] y = [4, 1, 0, 3, 5, 2];
         var rng = new Philox(42);
-        Assert.Equal(366.0 / 720, PermutationTest.Pairings(x, y, Correlation, Products, 720, rng, Greater).PValue);
-        Assert.Equal(366.0 / 720, PermutationTest.Pairings(x, y, Correlation, Products, 720, rng, Less).PValue);
-        Assert.Equal(1, PermutationTest.Pairings(x, y, Correlation, Products, 720, rng).PValue);
+        Assert.Equal(366.0 / 720, PermutationTest.PairingsBy(x, y, Correlation, Products, 720, rng, Greater).PValue);
+        Assert.Equal(366.0 / 720, PermutationTest.PairingsBy(x, y, Correlation, Products, 720, rng, Less).PValue);
+        Assert.Equal(1, PermutationTest.PairingsBy(x, y, Correlation, Products, 720, rng).PValue);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class ScoredPairingsTests
         Assert.Equal(2.0 / 6, Test(extreme, Less));
 
         double Test(IComparer<long>? comparer, AlternativeHypothesis alternative) =>
-            PermutationTest.Pairings(x, y, FirstAsDouble, First, 6, rng, alternative, comparer).PValue;
+            PermutationTest.PairingsBy(x, y, FirstAsDouble, First, 6, rng, alternative, comparer).PValue;
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public sealed class ScoredPairingsTests
         long[] x = [0, 1, 2, 3, 4, 10];
         long[] y = [4, 1, 0, 3, 5, 2];
         var progress = new ResamplingProgress();
-        var seeded = PermutationTest.Pairings(x, y, Correlation, Products, budget, seed, workers, Greater,
+        var seeded = PermutationTest.PairingsBy(x, y, Correlation, Products, budget, seed, workers, Greater,
             progress: progress, cancellationToken: Token);
         Assert.Equal(Expected(i => PhiloxStreams.Create(seed, RandomStreamOperation.NumericsPermutation, job: i)),
             seeded.PValue);
@@ -112,7 +112,7 @@ public sealed class ScoredPairingsTests
 
         var rng = new Philox(seed);
         var reference = new Philox(seed);
-        var serial = PermutationTest.Pairings(x, y, Correlation, Products, budget, rng, Greater);
+        var serial = PermutationTest.PairingsBy(x, y, Correlation, Products, budget, rng, Greater);
         Assert.Equal(Expected(_ => reference), serial.PValue);
         Assert.Equal(reference.NextUInt32(), rng.NextUInt32());
 
@@ -191,7 +191,7 @@ public sealed class ScoredPairingsTests
                 foreach (var workers in new[] { 1, 3 })
                 {
                     var progress = new ResamplingProgress();
-                    var exact = PermutationTest.Pairings(x, y, FirstAsDouble, Score, 6, 42, workers,
+                    var exact = PermutationTest.PairingsBy(x, y, FirstAsDouble, Score, 6, 42, workers,
                         comparer: comparer, progress: progress, cancellationToken: Token);
                     Assert.True(double.IsNaN(exact.PValue));
                     Assert.Equal(5, exact.Statistic);
@@ -209,7 +209,7 @@ public sealed class ScoredPairingsTests
                     drawn |= shuffled[0] == bad;
                 }
 
-                var sampled = PermutationTest.Pairings(x, y, FirstAsDouble, Score, 5, rng, comparer: comparer);
+                var sampled = PermutationTest.PairingsBy(x, y, FirstAsDouble, Score, 5, rng, comparer: comparer);
                 Assert.Equal(drawn, double.IsNaN(sampled.PValue));
                 Assert.Equal(5, sampled.Permutations);
                 Assert.Equal(reference.NextUInt32(), rng.NextUInt32());
@@ -228,7 +228,7 @@ public sealed class ScoredPairingsTests
         var comparer = Comparer<long?>.Create((a, b) => a is { } first && b is { } second
             ? first.CompareTo(second) : throw new FormatException());
         long? Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b) => b[0] == undefined ? null : b[0];
-        var result = PermutationTest.Pairings(x, y, FirstAsDouble, Score, 6, new Philox(42), comparer: comparer);
+        var result = PermutationTest.PairingsBy(x, y, FirstAsDouble, Score, 6, new Philox(42), comparer: comparer);
         Assert.True(double.IsNaN(result.PValue));
     }
 
@@ -237,7 +237,7 @@ public sealed class ScoredPairingsTests
     [InlineData(double.PositiveInfinity)]
     public void ANonfiniteEstimateDoesNotAffectThePValue(double estimate)
     {
-        var result = PermutationTest.Pairings(s_outlier, s_outlier, (_, _) => estimate, Products, 720, new Philox(42),
+        var result = PermutationTest.PairingsBy(s_outlier, s_outlier, (_, _) => estimate, Products, 720, new Philox(42),
             Greater);
         Assert.Equal(estimate, result.Statistic);
         Assert.Equal(1.0 / 720, result.PValue);
@@ -256,10 +256,10 @@ public sealed class ScoredPairingsTests
         {
             var comparer = Comparer<long>.Create(comparison);
             long[] y = [2, 1, 3];
-            Assert.Throws<InvalidOperationException>(() => PermutationTest.Pairings(y, y, FirstAsDouble, First, 6, 42,
+            Assert.Throws<InvalidOperationException>(() => PermutationTest.PairingsBy(y, y, FirstAsDouble, First, 6, 42,
                 workers, Greater, comparer, cancellationToken: Token));
             Assert.Throws<InvalidOperationException>(() =>
-                PermutationTest.Pairings(y, y, FirstAsDouble, First, 6, new Philox(42), Greater, comparer));
+                PermutationTest.PairingsBy(y, y, FirstAsDouble, First, 6, new Philox(42), Greater, comparer));
         }
     }
 
@@ -268,9 +268,9 @@ public sealed class ScoredPairingsTests
     {
         long[] x = [1, 2, 3];
         Assert.Throws<ArgumentException>(() =>
-            PermutationTest.Pairings(x, x, FirstAsDouble, (_, b) => new Unordered(b[0]), 6, new Philox(42)));
+            PermutationTest.PairingsBy(x, x, FirstAsDouble, (_, b) => new Unordered(b[0]), 6, new Philox(42)));
         var byValue = Comparer<Unordered>.Create((a, b) => a.Value.CompareTo(b.Value));
-        Assert.Equal(2.0 / 6, PermutationTest.Pairings(x, x, FirstAsDouble, (_, b) => new Unordered(b[0]), 6,
+        Assert.Equal(2.0 / 6, PermutationTest.PairingsBy(x, x, FirstAsDouble, (_, b) => new Unordered(b[0]), 6,
             new Philox(42), Less, byValue).PValue);
     }
 
@@ -281,7 +281,7 @@ public sealed class ScoredPairingsTests
     {
         var estimates = 0;
         var scores = 0;
-        PermutationTest.Pairings(s_outlier, s_outlier, (_, _) => Interlocked.Increment(ref estimates), (_, b) =>
+        PermutationTest.PairingsBy(s_outlier, s_outlier, (_, _) => Interlocked.Increment(ref estimates), (_, b) =>
         {
             Interlocked.Increment(ref scores);
             return b[0];
@@ -300,15 +300,15 @@ public sealed class ScoredPairingsTests
         var progress = new ResamplingProgress();
         long Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b) =>
             b[0] > 1 ? throw new FormatException(string.Join(',', b.ToArray())) : b[0];
-        var error = Assert.Throws<FormatException>(() => PermutationTest.Pairings(x, x, FirstAsDouble, Score, 24, 42,
+        var error = Assert.Throws<FormatException>(() => PermutationTest.PairingsBy(x, x, FirstAsDouble, Score, 24, 42,
             workers, progress: progress, cancellationToken: Token));
         Assert.Equal("2,1,3,4", error.Message);
 
         // Only the first six orders return a score.
         Assert.Equal(new ResamplingSnapshot(6, 24, false), progress.Read());
-        Assert.Throws<FormatException>(() => PermutationTest.Pairings(x, x, FirstAsDouble, Score, 24, new Philox(42)));
+        Assert.Throws<FormatException>(() => PermutationTest.PairingsBy(x, x, FirstAsDouble, Score, 24, new Philox(42)));
         Assert.Throws<FormatException>(() =>
-            PermutationTest.Pairings(x, x, (_, _) => throw new FormatException(), First, 24, new Philox(42)));
+            PermutationTest.PairingsBy(x, x, (_, _) => throw new FormatException(), First, 24, new Philox(42)));
     }
 
     [Theory]
@@ -332,7 +332,7 @@ public sealed class ScoredPairingsTests
         }
 
         long[] x = [.. Enumerable.Range(0, 20)];
-        var error = Assert.ThrowsAny<OperationCanceledException>(() => PermutationTest.Pairings(x, x, FirstAsDouble,
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => PermutationTest.PairingsBy(x, x, FirstAsDouble,
             Score, budget, 42, workers, progress: progress, cancellationToken: source.Token));
         Assert.Equal(source.Token, error.CancellationToken);
         Assert.Equal(new ResamplingSnapshot(calls - 1, budget, false), progress.Read());
@@ -350,20 +350,20 @@ public sealed class ScoredPairingsTests
         var first = Series.Create(x);
         var second = Series.Create(y);
         var reversed = Comparer<BigInteger>.Create((p, q) => q.CompareTo(p));
-        var serial = PermutationTest.Pairings(x, y, Correlation, Products, 19, new Philox(123), Greater, reversed);
+        var serial = PermutationTest.PairingsBy(x, y, Correlation, Products, 19, new Philox(123), Greater, reversed);
         Assert.InRange(serial.PValue, 0.5, 1);
         Assert.Equal(serial,
-            PermutationTest.Pairings(a, b, Correlation, Products, 19, new Philox(123), Greater, reversed));
+            PermutationTest.PairingsBy(a, b, Correlation, Products, 19, new Philox(123), Greater, reversed));
         Assert.Equal(serial,
-            PermutationTest.Pairings(first, second, Correlation, Products, 19, new Philox(123), Greater, reversed));
+            PermutationTest.PairingsBy(first, second, Correlation, Products, 19, new Philox(123), Greater, reversed));
 
-        var seeded = PermutationTest.Pairings(x, y, Correlation, Products, 19, 123, 1, Greater, reversed,
+        var seeded = PermutationTest.PairingsBy(x, y, Correlation, Products, 19, 123, 1, Greater, reversed,
             cancellationToken: Token);
         var tensor = new ResamplingProgress();
         var series = new ResamplingProgress();
-        Assert.Equal(seeded, PermutationTest.Pairings(a, b, Correlation, Products, 19, 123, 1, Greater, reversed,
+        Assert.Equal(seeded, PermutationTest.PairingsBy(a, b, Correlation, Products, 19, 123, 1, Greater, reversed,
             tensor, Token));
-        Assert.Equal(seeded, PermutationTest.Pairings(first, second, Correlation, Products, 19, 123, 1, Greater,
+        Assert.Equal(seeded, PermutationTest.PairingsBy(first, second, Correlation, Products, 19, 123, 1, Greater,
             reversed, series, Token));
         Assert.Equal(new ResamplingSnapshot(19, 19, false), tensor.Read());
         Assert.Equal(tensor.Read(), series.Read());
@@ -376,34 +376,34 @@ public sealed class ScoredPairingsTests
         var rng = new Philox(42);
         var progress = new ResamplingProgress();
         static long Unused(ReadOnlySpan<long> a, ReadOnlySpan<long> b) => throw new FormatException();
-        Assert.Throws<ArgumentNullException>("statistic", () => PermutationTest.Pairings(x, x, null!, Unused, 5, rng));
+        Assert.Throws<ArgumentNullException>("statistic", () => PermutationTest.PairingsBy(x, x, null!, Unused, 5, rng));
         Assert.Throws<ArgumentNullException>("score", () =>
-            PermutationTest.Pairings<long, long>(x, x, FirstAsDouble, null!, 5, rng));
+            PermutationTest.PairingsBy<long, long>(x, x, FirstAsDouble, null!, 5, rng));
         Assert.Throws<ArgumentNullException>("rng", () =>
-            PermutationTest.Pairings(x, x, FirstAsDouble, Unused, 5, null!));
+            PermutationTest.PairingsBy(x, x, FirstAsDouble, Unused, 5, null!));
         Assert.Throws<ArgumentNullException>("y", () =>
-            PermutationTest.Pairings(Series.Create(x), null!, FirstAsDouble, Unused, 5, rng));
-        Assert.Throws<EmptySequenceException>(() => PermutationTest.Pairings(x, [], FirstAsDouble, Unused, 5, rng));
-        Assert.Throws<NumericsArgumentException>(() => PermutationTest.Pairings(x, [1], FirstAsDouble, Unused, 5, rng));
+            PermutationTest.PairingsBy(Series.Create(x), null!, FirstAsDouble, Unused, 5, rng));
+        Assert.Throws<EmptySequenceException>(() => PermutationTest.PairingsBy(x, [], FirstAsDouble, Unused, 5, rng));
+        Assert.Throws<NumericsArgumentException>(() => PermutationTest.PairingsBy(x, [1], FirstAsDouble, Unused, 5, rng));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            PermutationTest.Pairings(x, x, FirstAsDouble, Unused, 0, rng));
+            PermutationTest.PairingsBy(x, x, FirstAsDouble, Unused, 0, rng));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            PermutationTest.Pairings(x, x, FirstAsDouble, Unused, 5, rng, (AlternativeHypothesis)99));
+            PermutationTest.PairingsBy(x, x, FirstAsDouble, Unused, 5, rng, (AlternativeHypothesis)99));
         Assert.Equal(new Philox(42).NextUInt32(), rng.NextUInt32());
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => PermutationTest.Pairings(x, x, FirstAsDouble, Unused, 5, 42, 0,
+        Assert.Throws<ArgumentOutOfRangeException>(() => PermutationTest.PairingsBy(x, x, FirstAsDouble, Unused, 5, 42, 0,
             progress: progress, cancellationToken: Token));
-        Assert.Throws<OperationCanceledException>(() => PermutationTest.Pairings(x, x, FirstAsDouble, Unused, 5, 42, 1,
+        Assert.Throws<OperationCanceledException>(() => PermutationTest.PairingsBy(x, x, FirstAsDouble, Unused, 5, 42, 1,
             progress: progress, cancellationToken: new CancellationToken(true)));
         var canceled = new CancellationToken(true);
         Assert.Throws<OperationCanceledException>(() =>
         {
             var tensor = new ReadOnlyTensorSpan<long>(x);
-            PermutationTest.Pairings(tensor, tensor, FirstAsDouble, Unused, 5, 42, 1, progress: progress,
+            PermutationTest.PairingsBy(tensor, tensor, FirstAsDouble, Unused, 5, 42, 1, progress: progress,
                 cancellationToken: canceled);
         });
         var series = Series.Create(x);
-        Assert.Throws<OperationCanceledException>(() => PermutationTest.Pairings(series, series, FirstAsDouble, Unused,
+        Assert.Throws<OperationCanceledException>(() => PermutationTest.PairingsBy(series, series, FirstAsDouble, Unused,
             5, 42, 1, progress: progress, cancellationToken: canceled));
         Assert.Equal(default, progress.Read());
     }

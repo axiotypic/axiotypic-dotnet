@@ -215,7 +215,7 @@ let ``pairings count a score and show the statistic`` () =
     let token = TestContext.Current.CancellationToken
 
     let test =
-        PermutationTest.Pairings(
+        PermutationTest.PairingsBy(
             ReadOnlySpan x,
             ReadOnlySpan x,
             correlation,
@@ -230,16 +230,16 @@ let ``pairings count a score and show the statistic`` () =
     Assert.Equal(correlation (ReadOnlySpan x) (ReadOnlySpan x), test.Statistic)
 
     // This compiles only while F# can tell the two forms apart without the type of the generator.
-    let run rng = PermutationTest.Pairings(ReadOnlySpan x, ReadOnlySpan x, correlation, products, 720, rng, upper)
+    let run rng = PermutationTest.PairingsBy(ReadOnlySpan x, ReadOnlySpan x, correlation, products, 720, rng, upper)
     Assert.Equal(test, run (Philox 42))
 
     let series = Series.Create x
-    Assert.Equal(test, PermutationTest.Pairings(series, series, correlation, products, 720, Philox 42, upper))
+    Assert.Equal(test, PermutationTest.PairingsBy(series, series, correlation, products, 720, Philox 42, upper))
     let tensor = ReadOnlyTensorSpan<int64>(x)
 
     Assert.Equal(
         test,
-        PermutationTest.Pairings(
+        PermutationTest.PairingsBy(
             tensor,
             tensor,
             correlation,
@@ -255,7 +255,7 @@ let ``pairings count a score and show the statistic`` () =
 
     // An inline score states the types of its parameters.
     let first comparer =
-        PermutationTest.Pairings(
+        PermutationTest.PairingsBy(
             ReadOnlySpan x,
             ReadOnlySpan x,
             correlation,
@@ -271,7 +271,7 @@ let ``pairings count a score and show the statistic`` () =
 
     // None is null, so it marks a score that is not defined.
     let undefined =
-        PermutationTest.Pairings(
+        PermutationTest.PairingsBy(
             ReadOnlySpan x,
             ReadOnlySpan x,
             correlation,
@@ -281,6 +281,48 @@ let ``pairings count a score and show the statistic`` () =
         )
 
     Assert.True(Double.IsNaN undefined.PValue)
+
+let private first (_: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) = float b[0]
+
+[<Fact>]
+let ``pairings infer a progress monitor from its position`` () =
+    // Each of these compiles and runs only while no other overload of Pairings has a parameter in the monitor's place.
+    let x = [| 1L; 2L |]
+    let statistic = Func<ReadOnlySpan<int64>, ReadOnlySpan<int64>, float>(first)
+    let series = Series.Create x
+    let run progress = PermutationTest.Pairings(ReadOnlySpan x, ReadOnlySpan x, first, progress, 2, 42UL, 1)
+    let runDelegate p = PermutationTest.Pairings(ReadOnlySpan x, ReadOnlySpan x, statistic, p, 20, 42UL, 2)
+    let runSeries p = PermutationTest.Pairings(series, series, statistic, p, 20, 42UL, 2)
+
+    let runTensor p =
+        PermutationTest.Pairings(ReadOnlyTensorSpan<int64>(x), ReadOnlyTensorSpan<int64>(x), statistic, p, 20, 42UL, 2)
+
+    let unobserved = PermutationTest.Pairings(ReadOnlySpan x, ReadOnlySpan x, first, null, 2, 42UL, 1)
+    Assert.Equal(1., unobserved.Statistic)
+    Assert.Equal(2, unobserved.Permutations)
+
+    let withDelegate = PermutationTest.Pairings(ReadOnlySpan x, ReadOnlySpan x, statistic, null, 20, 42UL, 2)
+    Assert.Equal(unobserved, withDelegate)
+    let withSeries = PermutationTest.Pairings(series, series, statistic, null, 20, 42UL, 2)
+    Assert.Equal(unobserved, withSeries)
+
+    let withTensor =
+        PermutationTest.Pairings(
+            ReadOnlyTensorSpan<int64>(x),
+            ReadOnlyTensorSpan<int64>(x),
+            statistic,
+            null,
+            20,
+            42UL,
+            2
+        )
+
+    Assert.Equal(unobserved, withTensor)
+
+    for run in [ run; runDelegate; runSeries; runTensor ] do
+        let progress = ResamplingProgress()
+        Assert.Equal(unobserved, run progress)
+        Assert.Equal(2, progress.Read().CompletedReplicates)
 
 [<Fact>]
 let ``an inline statistic still needs no types beside the overloads that take a score`` () =

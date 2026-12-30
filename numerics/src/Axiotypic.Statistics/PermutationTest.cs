@@ -44,8 +44,8 @@ namespace Axiotypic.Statistics;
 /// correlations as ties and give too large a p-value. Use <c>PearsonPairings</c> for Pearson correlation.
 /// </para>
 /// <para>
-/// To count a value that a <see cref="double"/> cannot hold, such as a large whole number, pass a score to
-/// <c>Pairings</c> as well as the statistic. No tolerance applies to scores.
+/// To count a value that a <see cref="double"/> cannot hold, such as a large whole number, pass a score as well as
+/// the statistic to <c>PairingsBy</c>. No tolerance applies to scores.
 /// </para>
 /// </remarks>
 /// <example>

@@ -219,7 +219,7 @@ one, so `large.PValue` is 1/6. Converting the counts to `double` first merges th
 
 ### Count a score in place of the statistic
 
-`Pairings` can count one value and show another. Pass a `score` after the `statistic`. The score decides which orders
+`PairingsBy` counts one value and shows another. Pass a `score` after the `statistic`. The score decides which orders
 are more extreme, and `Statistic` in the result holds the estimate. Use a score for a value that a `double` cannot hold,
 such as a large whole number. Here an integer sum of products gives the same p-value as `PearsonPairings`.
 
@@ -239,7 +239,7 @@ static BigInteger Products(ReadOnlySpan<long> a, ReadOnlySpan<long> b)
     return sum;
 }
 
-var test = PermutationTest.Pairings(x, x,
+var test = PermutationTest.PairingsBy(x, x,
     (a, b) => Stats.PearsonCorrelation<long, long, double>(a, b), Products,
     iterations: 720, seed: 42, maxDegreeOfParallelism: 2,
     alternative: AlternativeHypothesis.Greater);
@@ -260,7 +260,7 @@ let products (a: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) =
     sum
 
 let test =
-    PermutationTest.Pairings(
+    PermutationTest.PairingsBy(
         ReadOnlySpan x, ReadOnlySpan x, correlation, products,
         iterations = 720, seed = 42UL, maxDegreeOfParallelism = 2,
         alternative = AlternativeHypothesis.Greater)
