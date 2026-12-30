@@ -95,9 +95,12 @@ public sealed class Pipeline
     /// <summary>Reads one saved pipeline that ends in a classifier for several declared classes, and leaves the stream
     /// open.</summary>
     /// <remarks>
-    /// It reads to the end of the stream. The new pipeline has the same classes in the same order, and gives exactly the
-    /// predictions of the original. It cannot continue training. Use
-    /// <see cref="MultinomialLogisticClassificationModel.Load"/> for a model that was saved alone.
+    /// It reads to the end of the stream. The new pipeline has the same classes in the same order, and predicts from
+    /// exactly the same numbers as the original. The last digits of a probability can still depend on the processor, the
+    /// version of .NET and the other rows in the call, as they do without a file. The label can then change if two classes
+    /// are equally likely, or almost.
+    /// <para>The new pipeline cannot continue training. Use <see cref="MultinomialLogisticClassificationModel.Load"/> for
+    /// a model that was saved alone.</para>
     /// </remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="IMulticlassClassificationModel"/> to accept any
     /// of them.</typeparam>

@@ -2566,10 +2566,11 @@ let laterLevels = loadedReading.PredictLabels readers // "below" and "expected"
 let firstColumn = loadedReading.Classes.Labels[0] // "below"
 ```
 
-A loaded model gives the same probabilities to the last bit. The columns have the same order, and a tie still goes to
-the class declared first. Use `MultinomialLogisticClassificationModel.Load` for a model that you fitted without a
-pipeline. If you do not know which classifier a pipeline holds, put `IMulticlassClassificationModel` between the angle
-brackets.
+A loaded model predicts from exactly the same numbers. The columns have the same order, and a tie still goes to the
+class declared first. The last digits of a probability can still depend on the processor, the version of .NET and the
+other rows in the call, as they do without a file. The label can then change if two classes are equally likely, or
+almost. Use `MultinomialLogisticClassificationModel.Load` for a model that you fitted without a pipeline. If you do not
+know which classifier a pipeline holds, put `IMulticlassClassificationModel` between the angle brackets.
 
 **Privacy.** The file contains the labels as you wrote them. The rest is as for
 [a classifier for two labels](#save-a-classifier).

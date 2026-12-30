@@ -79,9 +79,10 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
     internal (double[] CenterScores, double[] Centers, double[] Slopes) State => (_centerScores, _centers, _slopes);
 
     /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
-    /// <remarks>The new model has the same classes in the same order, and gives exactly the predictions of the original. It
-    /// cannot continue training. Use <see cref="Pipeline.LoadMulticlassClassifier{TModel}"/> for a model that was saved with
-    /// its pipeline.</remarks>
+    /// <remarks>The new model has the same classes in the same order, and predicts from exactly the same numbers as the
+    /// original. The last digits of a probability can still depend on the processor, the version of .NET and the other rows
+    /// in the call, as they do without a file. The model cannot continue training. Use
+    /// <see cref="Pipeline.LoadMulticlassClassifier{TModel}"/> for a model that was saved with its pipeline.</remarks>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or
