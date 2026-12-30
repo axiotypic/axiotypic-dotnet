@@ -451,6 +451,7 @@ words:
   - Mathlib
   - mathml
   - mathrm
+  - Mathtext
   - matérn
   - mavro
   - maxfev
@@ -794,6 +795,7 @@ words:
   - uncentered
   - underflowed
   - underflows
+  - undrawn
   - unestimable
   - unhinted
   - unidata
