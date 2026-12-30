@@ -96,6 +96,7 @@ public static class Backtest
 
         var periods = new BacktestPrediction[methods.Length][][];
         var totals = new BacktestPrediction[methods.Length][];
+        var warnings = new ForecastWarnings[methods.Length][];
         for (var m = 0; m < methods.Length; m++)
         {
             periods[m] = new BacktestPrediction[horizon][];
@@ -105,6 +106,7 @@ public static class Backtest
             }
 
             totals[m] = new BacktestPrediction[origins];
+            warnings[m] = new ForecastWarnings[origins];
         }
 
         var changes = History.MeanAbsoluteChanges(values, firstLength, origins);
@@ -121,6 +123,7 @@ public static class Backtest
             for (var m = 0; m < methods.Length; m++)
             {
                 var forecast = methods[m].Fit(history).Forecast(horizon);
+                warnings[m][origin] = forecast.Warnings;
                 for (var ahead = 0; ahead < horizon; ahead++)
                 {
                     periods[m][ahead][origin] =
@@ -134,7 +137,7 @@ public static class Backtest
         var results = new BacktestResult[methods.Length];
         for (var m = 0; m < methods.Length; m++)
         {
-            results[m] = new BacktestResult(methods[m].Name, periods[m], totals[m]);
+            results[m] = new BacktestResult(methods[m].Name, periods[m], totals[m], warnings[m]);
         }
 
         return new BacktestReport(horizon, origins, season, level, results[0], results[1], results[2]);

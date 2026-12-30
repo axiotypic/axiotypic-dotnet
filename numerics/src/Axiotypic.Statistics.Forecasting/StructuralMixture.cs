@@ -11,12 +11,13 @@ namespace Axiotypic.Statistics.Forecasting;
 /// <param name="EffectiveCount">The number of equal weights that would be as uneven.</param>
 /// <param name="LargestWeight">The largest share of one setting.</param>
 /// <param name="Setting">The mean of each part of the setting.</param>
+/// <param name="Variances">The mean of each variance.</param>
 /// <param name="SlopeNearLimit">The weight in the top tenth of the range of the slope.</param>
 /// <param name="SeasonNearLimit">The weight in the top tenth of the range of the season.</param>
 /// <param name="Month">The forecast of the next month.</param>
 /// <param name="Year">The forecast of the total of the next twelve months.</param>
-internal sealed record StructuralRound(int Count, double EffectiveCount, double LargestWeight, StructuralSetting Setting,
-    double SlopeNearLimit, double SeasonNearLimit, LevelInterval Month, LevelInterval Year)
+internal sealed record StructuralRound(int Count, double EffectiveCount, double LargestWeight, StructuralShares Setting,
+    StructuralVariances Variances, double SlopeNearLimit, double SeasonNearLimit, LevelInterval Month, LevelInterval Year)
 {
     /// <summary>Gets whether enough settings share the weight.</summary>
     internal bool HasEvenWeights =>
@@ -35,14 +36,17 @@ internal sealed record StructuralRound(int Count, double EffectiveCount, double 
 internal sealed class StructuralMixture
 {
     private static readonly ScalarSolverOptions s_options = new() { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
-    private readonly StructuralSetting[] _settings;
+    private readonly StructuralShares[] _settings;
     private readonly double[] _weights;
+    private readonly double[] _squares;
+    private readonly double[] _cumulative;
     private readonly StudentTDistribution _student;
 
-    internal StructuralMixture(StructuralSetting[] settings, StructuralEvidence[] evidence, double[] logWeights,
+    internal StructuralMixture(StructuralShares[] settings, StructuralEvidence[] evidence, double[] logWeights,
         int degreesOfFreedom)
     {
         _settings = settings;
+        _squares = Array.ConvertAll(evidence, e => e.Squares);
         _student = new StudentTDistribution(degreesOfFreedom);
         DegreesOfFreedom = degreesOfFreedom;
         var largest = logWeights.Max();
@@ -53,30 +57,59 @@ internal sealed class StructuralMixture
 
         _weights = Array.ConvertAll(logWeights, weight => Math.Exp(weight - largest));
         var mass = History.Sum(_weights);
+        _cumulative = new double[_weights.Length];
+        var total = 0.0;
+        var variances = default(StructuralVariances);
         double squares = 0, gain = 0, slope = 0, season = 0, damping = 0, slopeNear = 0, seasonNear = 0;
         for (var i = 0; i < _weights.Length; i++)
         {
             var weight = _weights[i] /= mass;
             var setting = settings[i];
+            total += weight;
+            _cumulative[i] = total;
             squares += weight * weight;
+
+            // The mean of the scale given the setting. A forecast divides by the degrees of freedom instead.
+            var part = setting.GetVariances(weight * evidence[i].Squares / (degreesOfFreedom - 2));
+            variances = new StructuralVariances(variances.Level + part.Level, variances.Slope + part.Slope,
+                variances.Season + part.Season, variances.Measurement + part.Measurement);
             gain += weight * setting.Gain;
             slope += weight * setting.Slope;
             season += weight * setting.Season;
-            damping += weight * setting.Damping;
+            damping += weight * (setting.Damping - 1);
             slopeNear += setting.Slope > 0.9 * StructuralSettingRange.LargestSlope ? weight : 0;
             seasonNear += setting.Season > 0.9 * StructuralSettingRange.LargestSeason ? weight : 0;
         }
 
         Summary = new StructuralRound(settings.Length, 1 / squares, 1 / mass,
-            new StructuralSetting(gain, slope, season, damping), slopeNear, seasonNear,
+            new StructuralShares(gain, slope, season, 1 + damping), variances, slopeNear, seasonNear,
             GetInterval(Array.ConvertAll(evidence, e => e.Month), GetScales(evidence, e => e.MonthVariance)),
             GetInterval(Array.ConvertAll(evidence, e => e.Year), GetScales(evidence, e => e.YearVariance)));
     }
 
     internal int DegreesOfFreedom { get; }
     internal StructuralRound Summary { get; }
-    internal ReadOnlySpan<StructuralSetting> Settings => _settings;
+    internal ReadOnlySpan<StructuralShares> Settings => _settings;
     internal ReadOnlySpan<double> Weights => _weights;
+
+    /// <summary>Gets the weighted sum of squares of a setting. Its scale is this over a chi-squared value.</summary>
+    internal double GetSquares(int index) => _squares[index];
+
+    /// <summary>Chooses a setting with its weight as the probability.</summary>
+    /// <param name="probability">A uniform value from zero to below one.</param>
+    internal int Choose(double probability)
+    {
+        // Take the first setting whose total is larger. That skips settings without weight. The totals can end just off one.
+        var target = probability * _cumulative[^1];
+        var index = Array.BinarySearch(_cumulative, target);
+        index = index < 0 ? ~index : index + 1;
+        while (index < _cumulative.Length - 1 && _cumulative[index] <= target)
+        {
+            index++;
+        }
+
+        return index;
+    }
 
     // Given a setting, a forecast has a Student distribution around its mean, because the scale is unknown.
     private double[] GetScales(StructuralEvidence[] evidence, Func<StructuralEvidence, double> variance) =>

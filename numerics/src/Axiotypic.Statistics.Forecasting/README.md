@@ -12,7 +12,7 @@ and season, a filter for several quantities and backtests. The
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
 | `Forecasters.LocalLevel()` | The current level, after smoothing out the errors in single months |
-| `Forecasters.Structural(...)` | The current level, plus its growth until then, plus what June usually adds. You supply the variances |
+| `Forecasters.Structural(Trend.Damped, season: 12)` | The current level, plus its growth until then, plus what June usually adds |
 
 Every backtest reports the first two so you can compare them with your chosen method.
 
@@ -150,9 +150,50 @@ reading increases the variance by the number of missed changes times the varianc
 
 ## Add a trend and a season
 
-`Structural` adds a slope and a season to the level. You supply the variance of a change in each part, and it treats them
-as known. It does not estimate them yet, and its ranges leave out that uncertainty. The values here are for illustration
-and were not fitted.
+`Structural` adds a slope and a season to the level. Like `LocalLevel`, it averages over thousands of settings and
+simulates whole futures from all of them.
+
+```csharp
+var seasonal = Forecasters.Structural(Trend.Damped, season: 12).Fit(income);
+var next = seasonal.Forecast(horizon: 12, paths: 10_000, seed: 42);
+var (lowest, highest) = next.Total.GetInterval(level: 0.90);  // 4844 to 5256
+var trusted = next.Warnings == ForecastWarnings.None;        // true
+var best = seasonal.GetBestSetting().Model.Forecast(12);     // its range is 4894 to 5187, which is too narrow
+```
+
+```fsharp
+let seasonal = Forecasters.Structural(Trend.Damped, season = 12).Fit income
+let next = seasonal.Forecast(horizon = 12, paths = 10_000, seed = 42UL)
+let struct (lowest, highest) = next.Total.GetInterval(level = 0.90)
+let trusted = next.Warnings = ForecastWarnings.None
+let best = seasonal.GetBestSetting().Model.Forecast 12
+```
+
+**Check `Warnings` before you use a forecast.** A printed forecast starts with them, and a backtest report counts them
+before its tables.
+
+| Warning | What it means | What to do |
+| --- | --- | --- |
+| `AverageNotSettled` | More settings could still move the ends of the ranges. About 1 in 12 simulated series had this. In those, the ends for the year were within 0.32% of the width of a much longer calculation | Use the forecast with some care. More history can help |
+| `SlopeNearLimit` | The slope may change faster than the method allows, so the ranges can be too narrow | Do not rely on the ranges. Test the method on past data |
+| `SeasonNearLimit` | The same for the season | The same |
+
+- **`LocalLevel` refuses where this method warns.** The level has one setting to average over, and in 20,000 simulated
+  series every average settled, so one that does not is a sign of trouble. This method has up to four, and its rule for
+  settling is strict. A failure is more common and says less.
+- **The ranges are often wider than you need.** Before it sees the history, the method takes every setting to be equally
+  likely, including fast changes. If your series hardly changes, a short history cannot rule them out.
+- **A short history hides a fast change.** With two or three years of months, the method often cannot tell that the
+  slope or the season changes faster than it allows. The last two warnings then stay away although the ranges are too
+  narrow.
+- **It needs three values more than the starting values.** That is 16 months for a trend and a season of 12.
+- **It takes time.** In a Release build in a cloud container, a fit of 60 months took about half a second to two
+  seconds, and one of 240 months 5 to 16 seconds. A backtest fits once for each starting point.
+
+### Supply the variances
+
+If you know how much each part changes, give the variances. The method then has a formula for each range, treats the
+variances as known and gives no warnings. The values here are for illustration and were not fitted.
 
 ```csharp
 var structural = Forecasters.Structural(Trend.Damped, season: 12, levelVariance: 20, measurementVariance: 80,

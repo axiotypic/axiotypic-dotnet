@@ -120,6 +120,11 @@ public sealed class BacktestReport : IContentSource
                 firstColumn: CellAlignment.End),
         };
 
+        // These come before the tables, because they say how far to trust the figures.
+        WarnOfForecasts(ForecastWarnings.SeasonNearLimit, "The season may change faster than the method allows");
+        WarnOfForecasts(ForecastWarnings.SlopeNearLimit, "The slope may change faster than the method allows");
+        WarnOfForecasts(ForecastWarnings.AverageNotSettled, "The average over the settings did not settle");
+
         var unknownPeriods = Method.Overall.Predictions.Count - Method.Overall.Count;
         if (unknownPeriods > 0)
         {
@@ -154,6 +159,16 @@ public sealed class BacktestReport : IContentSource
         return RichContent.Create([.. blocks]);
 
         void Warn(RichText text) => blocks.Add(new CalloutBlock(CalloutKind.Warning, text));
+
+        void WarnOfForecasts(ForecastWarnings warning, string text)
+        {
+            var count = Method.CountWarnings(warning);
+            if (count > 0)
+            {
+                blocks.Insert(1, new CalloutBlock(CalloutKind.Warning,
+                    options.Text($"{text} for {count} of the {Origins} forecasts of {Method.Name}.")));
+            }
+        }
 
         void WarnOfCoverageCount(string name, string subject, BacktestScore score)
         {

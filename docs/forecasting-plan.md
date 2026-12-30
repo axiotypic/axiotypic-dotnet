@@ -249,6 +249,19 @@ the slope and the season did not change. More starting weight on small changes g
 - **Exact fits.** If the starting values alone explain the history at any damping in the range, no setting has a scale.
   Refuse the history.
 
+- **Simulated paths.** Path `i` of a run draws from the same stream as for the level. It takes one uniform value for the
+  setting and one for the scale, then one normal value for each month. The setting gives the joint normal distribution
+  of the months, and a lower triangular factor of its covariance turns the normal values into errors. A month then
+  depends on its own value and those before it. This order is permanent, so a longer horizon or more paths keep the
+  earlier values.
+- **Warnings.** Every forecast carries them, a printed forecast starts with them, and a backtest carries on and counts
+  them. An average that did not settle still gives a forecast. The level refuses instead, because its average has one
+  setting and settled in all 20,000 series of its trial.
+
+Check the coverage of the yearly total with 1,000 new series for each of 32 cases: a linear and a damped trend, 24, 36,
+60 and 120 months, and four speeds of change inside the ranges. Require at least 832 held in each. A method that held
+87% would fail one of the 32 with a probability of at most 1%.
+
 Against a separate calculation with 65,536 settings, require both ends of the range within 0.5% of its width and the best
 log likelihood within 1e−6.
 

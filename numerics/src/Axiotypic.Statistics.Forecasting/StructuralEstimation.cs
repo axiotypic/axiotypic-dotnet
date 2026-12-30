@@ -9,10 +9,11 @@ namespace Axiotypic.Statistics.Forecasting;
 /// <param name="Setting">The setting.</param>
 /// <param name="Variances">Its variances in the units of the history.</param>
 /// <param name="Model">The model with these variances.</param>
-/// <param name="SlopeAtLimit">Whether the slope is at the upper end of its range.</param>
-/// <param name="SeasonAtLimit">Whether the season is at the upper end of its range.</param>
-internal sealed record StructuralEstimate(StructuralSetting Setting, StructuralVariances Variances, StructuralModel Model,
-    bool SlopeAtLimit, bool SeasonAtLimit);
+internal sealed record StructuralEstimate(StructuralShares Setting, StructuralVariances Variances, StructuralModel Model)
+{
+    /// <summary>Gets whether the slope or the season is at the upper end of its range.</summary>
+    internal ForecastWarnings Warnings => Model.Warnings;
+}
 
 /// <summary>An average over the settings, whether or not it settled. The mixture has its own units.</summary>
 internal sealed class StructuralWeightedFit(StructuralRound[] rounds, StructuralRound average,
@@ -62,6 +63,9 @@ internal sealed class StructuralEstimation
     private readonly List<(double[] Point, double LogWeight)> _pilot = [];
     private readonly StructuralProposal _proposal;
     private readonly double[] _still;
+
+    internal StructuralRegression Regression => _regression;
+    internal LocalLevelUnits Units => _units;
 
     /// <summary>Checks the history and weighs the pilot settings.</summary>
     internal StructuralEstimation(ReadOnlySpan<double> history, Trend trend, int season)
@@ -160,7 +164,7 @@ internal sealed class StructuralEstimation
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSettings, FirstCount);
         var rounds = new List<StructuralRound>();
-        List<StructuralSetting> allSettings = [];
+        List<StructuralShares> allSettings = [];
         List<StructuralEvidence> allEvidence = [];
         List<double> allWeights = [];
         StructuralRound? previous = null;
@@ -169,7 +173,7 @@ internal sealed class StructuralEstimation
         var proposal = _proposal;
         for (var count = FirstCount; count <= maxSettings; count *= 2)
         {
-            var settings = new StructuralSetting[count];
+            var settings = new StructuralShares[count];
             var evidence = new StructuralEvidence[count];
             var weights = new double[count];
             var points = new double[count][];
@@ -212,7 +216,11 @@ internal sealed class StructuralEstimation
     {
         Month = Restore(round.Month, 1),
         Year = Restore(round.Year, StructuralRegression.YearLength),
+        Variances = Restore(round.Variances),
     };
+
+    private StructuralVariances Restore(StructuralVariances unit) => new(_units.RestoreVariance(unit.Level),
+        _units.RestoreVariance(unit.Slope), _units.RestoreVariance(unit.Season), _units.RestoreVariance(unit.Measurement));
 
     private LevelInterval Restore(LevelInterval interval, int periods) => new(_units.Restore(interval.Mean, periods),
         _units.Restore(interval.Lower, periods), _units.Restore(interval.Upper, periods));
@@ -297,13 +305,11 @@ internal sealed class StructuralEstimation
     {
         var setting = _range.At(best);
         var scale = _regression.Evaluate(setting).Squares / _regression.DegreesOfFreedom;
-        var unit = setting.GetVariances(scale);
-        var variances = new StructuralVariances(_units.RestoreVariance(unit.Level), _units.RestoreVariance(unit.Slope),
-            _units.RestoreVariance(unit.Season), _units.RestoreVariance(unit.Measurement));
+        var variances = Restore(setting.GetVariances(scale));
         var model = new StructuralForecaster(_range.Trend, _range.Season, variances, setting.Damping).Filter(_history);
-        return new StructuralEstimate(setting, variances, model,
-            _range.Trend != Trend.None && setting.Slope >= StructuralSettingRange.LargestSlope,
-            _range.Season > 1 && setting.Season >= StructuralSettingRange.LargestSeason);
+        model.Warnings = (setting.Slope >= StructuralSettingRange.LargestSlope ? ForecastWarnings.SlopeNearLimit : 0)
+            | (setting.Season >= StructuralSettingRange.LargestSeason ? ForecastWarnings.SeasonNearLimit : 0);
+        return new StructuralEstimate(setting, variances, model);
     }
 
     // Central differences, or one-sided ones of the same order at an end.

@@ -13,6 +13,9 @@ internal sealed class StructuralModel(FilterState state, double logLikelihood, L
 {
     internal double LogLikelihood { get; } = logLikelihood;
 
+    // Only a search over a limited range of variances has anything to warn of.
+    internal ForecastWarnings Warnings { get; set; }
+
     protected override Forecast ForecastCore(int horizon)
     {
         var quantile = new StudentTQuantile(double.PositiveInfinity);
@@ -58,7 +61,7 @@ internal sealed class StructuralModel(FilterState state, double logLikelihood, L
             }
         }
 
-        return new Forecast(periods, total!);
+        return new Forecast(periods, total!) { Warnings = Warnings };
     }
 
     private void SetLoading(double[] loading, double slope, int part)

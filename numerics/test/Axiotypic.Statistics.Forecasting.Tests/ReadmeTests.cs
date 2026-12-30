@@ -75,6 +75,21 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
+    public void TheAveragedTrendAndSeasonMatch()
+    {
+        var seasonal = Forecasters.Structural(Trend.Damped, season: 12).Fit(s_income);
+        var next = seasonal.Forecast(horizon: 12, paths: 10_000, seed: 42,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var (lowest, highest) = next.Total.GetInterval(level: 0.90);
+        var (least, most) = seasonal.GetBestSetting().Model.Forecast(12).Total.GetInterval(level: 0.90);
+
+        Assert.Equal((4844.0, 5256.0), (Math.Round(lowest), Math.Round(highest)));
+        Assert.Equal(ForecastWarnings.None, next.Warnings);
+        Assert.Equal((4894.0, 5187.0), (Math.Round(least), Math.Round(most)));
+    }
+
+    [Fact]
     public void TheTrendAndSeasonMatch()
     {
         var structural = Forecasters.Structural(Trend.Damped, season: 12, levelVariance: 20, measurementVariance: 80,

@@ -54,10 +54,10 @@ public sealed class StructuralEstimationTests
 
         // The filter gives this likelihood, so it also checks the variances.
         Assert.Equal(expected.GetProperty("bestLogLikelihood").GetDouble(), best.Model.LogLikelihood, LikelihoodTolerance);
-        Assert.Equal(name == "fast_slope", best.SlopeAtLimit);
-        Assert.Equal(setting[1] >= StructuralSettingRange.LargestSlope, best.SlopeAtLimit);
-        Assert.Equal(setting[2] >= StructuralSettingRange.LargestSeason, best.SeasonAtLimit);
-        Assert.Equal(name == "season_quarters", best.SeasonAtLimit);
+        Assert.Equal(name == "fast_slope", best.Warnings.HasFlag(ForecastWarnings.SlopeNearLimit));
+        Assert.Equal(setting[1] >= StructuralSettingRange.LargestSlope, best.Warnings.HasFlag(ForecastWarnings.SlopeNearLimit));
+        Assert.Equal(setting[2] >= StructuralSettingRange.LargestSeason, best.Warnings.HasFlag(ForecastWarnings.SeasonNearLimit));
+        Assert.Equal(name == "season_quarters", best.Warnings.HasFlag(ForecastWarnings.SeasonNearLimit));
         Assert.InRange(best.Setting.Gain, 0, 1);
     }
 
@@ -111,7 +111,7 @@ public sealed class StructuralEstimationTests
     public void EachRuleCanStopAnAverageFromSettling()
     {
         var year = new LevelInterval(0, -5, 5);
-        var current = new StructuralRound(1024, 103, 10.0 / 1024, default, 0, 0, default, year);
+        var current = new StructuralRound(1024, 103, 10.0 / 1024, default, default, 0, 0, default, year);
 
         Assert.True(current.Passes(current with { Year = year with { Lower = -5.049, Upper = 4.951 } }));
         Assert.False(current.Passes(current with { Year = year with { Lower = -5.051 } }));

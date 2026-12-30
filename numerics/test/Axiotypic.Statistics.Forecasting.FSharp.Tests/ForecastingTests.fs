@@ -181,3 +181,16 @@ let ``a damped trend and a season forecast a year from fixed variances`` () =
     let error = Assert.Throws<ArgumentException>(fun () -> method.Fit(Array.init 12 float) |> ignore)
 
     Assert.Contains("needs at least 13 known values", error.Message, StringComparison.Ordinal)
+
+[<Fact>]
+let ``an averaged trend and season simulate a year and say what to be careful about`` () =
+    let readings = Series.Create([| for quarter in 0..19 -> 50.0 + 0.4 * float quarter + float (quarter * 7 % 11) |])
+    let model = Forecasters.Structural(Trend.Damped, season = 4).Fit readings
+    let forecast = model.Forecast(horizon = 4, paths = 500, seed = 42UL)
+    let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
+
+    Assert.Equal(500, forecast.PathCount)
+    Assert.True(low < forecast.Total.Point && forecast.Total.Point < high)
+    Assert.Equal(model.Warnings, forecast.Warnings)
+    Assert.Equal(model.IsStable, not (forecast.Warnings.HasFlag ForecastWarnings.AverageNotSettled))
+    Assert.InRange(model.GetBestSetting().Damping, 0.8, 0.98)

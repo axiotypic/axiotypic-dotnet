@@ -11,6 +11,16 @@ Axiotypic.Statistics.Forecasting.AveragedLevelModel.Forecast(int horizon, int pa
 Axiotypic.Statistics.Forecasting.AveragedLevelModel.GetBestSetting() -> Axiotypic.Statistics.Forecasting.LevelSetting!
 Axiotypic.Statistics.Forecasting.AveragedLevelModel.IsStable.get -> bool
 Axiotypic.Statistics.Forecasting.AveragedLevelModel.Rounds.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.LevelAverage!>!
+Axiotypic.Statistics.Forecasting.AveragedStructuralForecaster
+Axiotypic.Statistics.Forecasting.AveragedStructuralForecaster.Fit(System.ReadOnlySpan<double> history) -> Axiotypic.Statistics.Forecasting.AveragedStructuralModel!
+Axiotypic.Statistics.Forecasting.AveragedStructuralForecaster.Fit<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! history) -> Axiotypic.Statistics.Forecasting.AveragedStructuralModel!
+Axiotypic.Statistics.Forecasting.AveragedStructuralModel
+Axiotypic.Statistics.Forecasting.AveragedStructuralModel.Average.get -> Axiotypic.Statistics.Forecasting.StructuralAverage!
+Axiotypic.Statistics.Forecasting.AveragedStructuralModel.Forecast(int horizon, int paths, ulong seed, long run = 0, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Forecasting.SimulatedForecast!
+Axiotypic.Statistics.Forecasting.AveragedStructuralModel.GetBestSetting() -> Axiotypic.Statistics.Forecasting.StructuralSetting!
+Axiotypic.Statistics.Forecasting.AveragedStructuralModel.IsStable.get -> bool
+Axiotypic.Statistics.Forecasting.AveragedStructuralModel.Rounds.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.StructuralAverage!>!
+Axiotypic.Statistics.Forecasting.AveragedStructuralModel.Warnings.get -> Axiotypic.Statistics.Forecasting.ForecastWarnings
 Axiotypic.Statistics.Forecasting.Backtest
 Axiotypic.Statistics.Forecasting.BacktestPrediction
 Axiotypic.Statistics.Forecasting.BacktestPrediction.BacktestPrediction() -> void
@@ -43,6 +53,7 @@ Axiotypic.Statistics.Forecasting.BacktestResult.Name.get -> string!
 Axiotypic.Statistics.Forecasting.BacktestResult.Overall.get -> Axiotypic.Statistics.Forecasting.BacktestScore!
 Axiotypic.Statistics.Forecasting.BacktestResult.Periods.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.BacktestScore!>!
 Axiotypic.Statistics.Forecasting.BacktestResult.Total.get -> Axiotypic.Statistics.Forecasting.BacktestScore!
+Axiotypic.Statistics.Forecasting.BacktestResult.UnsettledCount.get -> int
 Axiotypic.Statistics.Forecasting.BacktestScore
 Axiotypic.Statistics.Forecasting.BacktestScore.Count.get -> int
 Axiotypic.Statistics.Forecasting.BacktestScore.Coverage.get -> double
@@ -57,6 +68,7 @@ Axiotypic.Statistics.Forecasting.Forecast.Horizon.get -> int
 Axiotypic.Statistics.Forecasting.Forecast.Periods.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.ForecastValue!>!
 Axiotypic.Statistics.Forecasting.Forecast.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Forecasting.Forecast.Total.get -> Axiotypic.Statistics.Forecasting.ForecastValue!
+Axiotypic.Statistics.Forecasting.Forecast.Warnings.get -> Axiotypic.Statistics.Forecasting.ForecastWarnings
 Axiotypic.Statistics.Forecasting.Forecaster
 Axiotypic.Statistics.Forecasting.Forecaster.Fit(System.ReadOnlySpan<double> history) -> Axiotypic.Statistics.Forecasting.ForecastModel!
 Axiotypic.Statistics.Forecasting.Forecaster.Fit<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! history) -> Axiotypic.Statistics.Forecasting.ForecastModel!
@@ -71,6 +83,11 @@ Axiotypic.Statistics.Forecasting.ForecastValue.ForecastValue(double point) -> vo
 Axiotypic.Statistics.Forecasting.ForecastValue.GetInterval(double level) -> (double Lower, double Upper)
 Axiotypic.Statistics.Forecasting.ForecastValue.Point.get -> double
 Axiotypic.Statistics.Forecasting.ForecastValue.TryGetInterval(double level, out (double Lower, double Upper) interval) -> bool
+Axiotypic.Statistics.Forecasting.ForecastWarnings
+Axiotypic.Statistics.Forecasting.ForecastWarnings.AverageNotSettled = 1 -> Axiotypic.Statistics.Forecasting.ForecastWarnings
+Axiotypic.Statistics.Forecasting.ForecastWarnings.None = 0 -> Axiotypic.Statistics.Forecasting.ForecastWarnings
+Axiotypic.Statistics.Forecasting.ForecastWarnings.SeasonNearLimit = 4 -> Axiotypic.Statistics.Forecasting.ForecastWarnings
+Axiotypic.Statistics.Forecasting.ForecastWarnings.SlopeNearLimit = 2 -> Axiotypic.Statistics.Forecasting.ForecastWarnings
 Axiotypic.Statistics.Forecasting.LevelAverage
 Axiotypic.Statistics.Forecasting.LevelAverage.EffectiveCount.get -> double
 Axiotypic.Statistics.Forecasting.LevelAverage.Gain.get -> double
@@ -124,6 +141,23 @@ Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.Offset.get -> System
 Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.ProcessCovariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.StateLength.get -> int
 Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.StateTransition(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> matrix, System.ReadOnlySpan<double> offset, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> processCovariance) -> void
+Axiotypic.Statistics.Forecasting.StructuralAverage
+Axiotypic.Statistics.Forecasting.StructuralAverage.Damping.get -> double
+Axiotypic.Statistics.Forecasting.StructuralAverage.EffectiveCount.get -> double
+Axiotypic.Statistics.Forecasting.StructuralAverage.LargestWeight.get -> double
+Axiotypic.Statistics.Forecasting.StructuralAverage.LevelVariance.get -> double
+Axiotypic.Statistics.Forecasting.StructuralAverage.MeasurementVariance.get -> double
+Axiotypic.Statistics.Forecasting.StructuralAverage.SeasonVariance.get -> double
+Axiotypic.Statistics.Forecasting.StructuralAverage.SettingCount.get -> int
+Axiotypic.Statistics.Forecasting.StructuralAverage.TrendVariance.get -> double
+Axiotypic.Statistics.Forecasting.StructuralSetting
+Axiotypic.Statistics.Forecasting.StructuralSetting.Damping.get -> double
+Axiotypic.Statistics.Forecasting.StructuralSetting.LevelVariance.get -> double
+Axiotypic.Statistics.Forecasting.StructuralSetting.LogLikelihood.get -> double
+Axiotypic.Statistics.Forecasting.StructuralSetting.MeasurementVariance.get -> double
+Axiotypic.Statistics.Forecasting.StructuralSetting.Model.get -> Axiotypic.Statistics.Forecasting.ForecastModel!
+Axiotypic.Statistics.Forecasting.StructuralSetting.SeasonVariance.get -> double
+Axiotypic.Statistics.Forecasting.StructuralSetting.TrendVariance.get -> double
 Axiotypic.Statistics.Forecasting.Trend
 Axiotypic.Statistics.Forecasting.Trend.Damped = 2 -> Axiotypic.Statistics.Forecasting.Trend
 Axiotypic.Statistics.Forecasting.Trend.Linear = 1 -> Axiotypic.Statistics.Forecasting.Trend
@@ -139,6 +173,7 @@ static Axiotypic.Statistics.Forecasting.Forecasters.LastValue() -> Axiotypic.Sta
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel() -> Axiotypic.Statistics.Forecasting.AveragedLevelForecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance, double initialLevel, double initialVariance) -> Axiotypic.Statistics.Forecasting.Forecaster!
+static Axiotypic.Statistics.Forecasting.Forecasters.Structural(Axiotypic.Statistics.Forecasting.Trend trend, int season) -> Axiotypic.Statistics.Forecasting.AveragedStructuralForecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.Structural(Axiotypic.Statistics.Forecasting.Trend trend, int season, double levelVariance, double measurementVariance, double trendVariance = 0, double seasonVariance = 0, double damping = 1) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.ForecastValue.FromPoint(double point) -> Axiotypic.Statistics.Forecasting.ForecastValue!
 static Axiotypic.Statistics.Forecasting.ForecastValue.FromStudentT(double point, double standardError, double degreesOfFreedom) -> Axiotypic.Statistics.Forecasting.ForecastValue!

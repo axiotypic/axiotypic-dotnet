@@ -8,8 +8,12 @@ namespace Axiotypic.Statistics.Forecasting;
 /// <summary>The scores of one method in a test on past data.</summary>
 public sealed class BacktestResult
 {
-    internal BacktestResult(string name, BacktestPrediction[][] periods, BacktestPrediction[] totals)
+    private readonly ForecastWarnings[] _warnings;
+
+    internal BacktestResult(string name, BacktestPrediction[][] periods, BacktestPrediction[] totals,
+        ForecastWarnings[] warnings)
     {
+        _warnings = warnings;
         Name = name;
         Overall = new BacktestScore([.. periods.SelectMany(p => p)]);
         Periods = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(periods, p => new BacktestScore(p)));
@@ -33,4 +37,11 @@ public sealed class BacktestResult
     /// change over one period, so do not compare it with that of a single period.
     /// </summary>
     public BacktestScore Total { get; }
+
+    /// <summary>
+    /// Gets how many of the forecasts, one from each starting point, had <see cref="ForecastWarnings.AverageNotSettled"/>.
+    /// </summary>
+    public int UnsettledCount => CountWarnings(ForecastWarnings.AverageNotSettled);
+
+    internal int CountWarnings(ForecastWarnings warning) => _warnings.Count(warnings => warnings.HasFlag(warning));
 }

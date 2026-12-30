@@ -42,7 +42,16 @@ public class Forecast : IContentSource
     /// </remarks>
     public ForecastValue Total { get; }
 
-    /// <summary>Shows the forecast and its 90% prediction intervals, with the total in the last row.</summary>
+    /// <summary>Gets the reasons to trust the forecast less. The printed forecast starts with them.</summary>
+    /// <remarks>
+    /// Only <see cref="Forecasters.Structural(Trend, int)"/> sets these. For any other method this is
+    /// <see cref="ForecastWarnings.None"/>, which does not mean that its assumptions hold.
+    /// </remarks>
+    public ForecastWarnings Warnings { get; internal init; }
+
+    /// <summary>
+    /// Shows any <see cref="Warnings"/>, and then the forecast and its 90% prediction intervals, with the total in the last row.
+    /// </summary>
     /// <remarks>
     /// Periods start at 1. <see cref="ContentOptions.MaxRows"/> limits the periods shown, leaving out periods from
     /// the middle and always keeping the total. Only the values shown are asked for an interval. A point forecast has
@@ -93,9 +102,33 @@ public class Forecast : IContentSource
             Notes = [.. notes],
             Omitted = shown < Horizon ? new OmittedRows(first, Horizon - shown) : null,
         };
-        return failures == 0 ? RichContent.Create(table)
-            : RichContent.Create(table, new CalloutBlock(CalloutKind.Warning,
+        List<Block> blocks = [];
+        if (Warnings.HasFlag(ForecastWarnings.AverageNotSettled))
+        {
+            blocks.Add(new CalloutBlock(CalloutKind.Warning,
+                "The average over the settings did not settle. The ranges below can still move by more than usual."));
+        }
+
+        if (Warnings.HasFlag(ForecastWarnings.SlopeNearLimit))
+        {
+            blocks.Add(new CalloutBlock(CalloutKind.Warning,
+                "The slope may change faster than this method allows, so the ranges can be too narrow."));
+        }
+
+        if (Warnings.HasFlag(ForecastWarnings.SeasonNearLimit))
+        {
+            blocks.Add(new CalloutBlock(CalloutKind.Warning,
+                "The season may change faster than this method allows, so the ranges can be too narrow."));
+        }
+
+        blocks.Add(table);
+        if (failures > 0)
+        {
+            blocks.Add(new CalloutBlock(CalloutKind.Warning,
                 options.Text($"Could not calculate the 90% prediction interval for {failures} of {rows.Count} rows shown.")));
+        }
+
+        return RichContent.Create([.. blocks]);
 
         void AddRow(int? period, ForecastValue value)
         {

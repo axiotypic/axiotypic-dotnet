@@ -39,7 +39,7 @@ public sealed class StructuralRegressionTests
         var gain = (Math.Sqrt(ratio * ratio + 4 * ratio) - ratio) / 2;
         var scale = Get("measurement") / (1 - gain);
         var share = hasSlope ? damping.GetDouble() : 1;
-        var setting = new StructuralSetting(gain, Math.Sqrt(Get("slope") / scale), Math.Sqrt(Get("season") / scale), share);
+        var setting = new StructuralShares(gain, Math.Sqrt(Get("slope") / scale), Math.Sqrt(Get("season") / scale), share);
         var regression = new StructuralRegression(history[gap..], hasSlope, season);
         var evidence = regression.Evaluate(setting);
 
@@ -88,7 +88,7 @@ public sealed class StructuralRegressionTests
                 foreach (var setting in from gain in gains
                                         from slope in slopes
                                         from season in seasons
-                                        select new StructuralSetting(gain, slope, season, damping))
+                                        select new StructuralShares(gain, slope, season, damping))
                 {
                     if (index++ % every != 0)
                     {
@@ -170,7 +170,7 @@ public sealed class StructuralRegressionTests
         var regression = new StructuralRegression(history, hasSlope: false, 4);
         foreach (var gain in new[] { 0, 0.1, 0.5, 1 })
         {
-            var setting = new StructuralSetting(gain, 0, 0.2, 1);
+            var setting = new StructuralShares(gain, 0, 0.2, 1);
             var evidence = regression.Evaluate(setting);
             var scale = evidence.Squares / regression.DegreesOfFreedom;
             var filter = new StructuralForecaster(Trend.None, 4, setting.GetVariances(scale), 1).Filter(history);

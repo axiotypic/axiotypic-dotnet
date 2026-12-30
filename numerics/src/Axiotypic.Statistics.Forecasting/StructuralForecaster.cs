@@ -45,7 +45,7 @@ internal sealed class StructuralForecaster : Forecaster
         _variances = variances;
     }
 
-    private static string GetName(Trend trend, int season)
+    internal static string GetName(Trend trend, int season)
     {
         var slope = trend == Trend.Damped ? "damped trend" : "trend";
         return (trend, season) switch

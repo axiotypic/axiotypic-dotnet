@@ -127,12 +127,7 @@ public static class Forecasters
     public static Forecaster Structural(Trend trend, int season, double levelVariance, double measurementVariance,
         double trendVariance = 0, double seasonVariance = 0, double damping = 1)
     {
-        if (!Enum.IsDefined(trend))
-        {
-            throw new ArgumentOutOfRangeException(nameof(trend), trend, "The trend is not defined.");
-        }
-
-        ArgumentOutOfRangeException.ThrowIfLessThan(season, 1);
+        CheckParts(trend, season);
         LocalLevelForecaster.CheckVariance(levelVariance, nameof(levelVariance));
         LocalLevelForecaster.CheckVariance(measurementVariance, nameof(measurementVariance));
         LocalLevelForecaster.CheckVariance(trendVariance, nameof(trendVariance));
@@ -164,5 +159,60 @@ public static class Forecasters
             ? LocalLevel(levelVariance, measurementVariance)
             : new StructuralForecaster(trend, season,
                 new StructuralVariances(levelVariance, trendVariance, seasonVariance, measurementVariance), damping);
+    }
+
+    /// <summary>
+    /// Tracks a changing level with a trend, a season or both, and averages over how fast each changes instead of choosing
+    /// one setting.
+    /// </summary>
+    /// <param name="trend">Whether the level has a slope, and whether the slope fades.</param>
+    /// <param name="season">The number of periods in a season: 12 for months, 4 for quarters, and 1 for no season.</param>
+    /// <remarks>
+    /// The model is that of <see cref="Structural(Trend, int, double, double, double, double, double)"/>. The history rarely
+    /// says how large each variance is, so the method tries thousands of settings, weights each by how well it explains the
+    /// history, and simulates whole futures from all of them.
+    /// <para>
+    /// Before the history, every setting in these ranges is equally likely. They are measured against the usual size of the
+    /// surprises in the series. A change in the slope can have a standard deviation of up to 0.2 of that size, and one in the
+    /// season up to 0.5. The damping is from 0.80 to 0.98. If the series may change faster, each forecast says so in
+    /// <see cref="Forecast.Warnings"/>. A short history often says too little to show this.
+    /// </para>
+    /// <para>
+    /// These ranges are cautious. When little is changing, they are often wider than needed, most of all after a short
+    /// history.
+    /// </para>
+    /// <para>
+    /// If the average does not settle, there is still a forecast, and its warnings say so. <see cref="LocalLevel()"/> refuses
+    /// instead.
+    /// </para>
+    /// <para>
+    /// The history needs three known values more than <see cref="Structural(Trend, int, double, double, double, double, double)"/>:
+    /// 16 for months with a trend. Fitting throws an <see cref="ArgumentException"/> that says how many values are needed. The
+    /// time to fit rises steeply with the length of the history.
+    /// </para>
+    /// <para>
+    /// <see cref="ForecastModel.Forecast(int)"/>, which <see cref="Backtest"/> calls, draws 10,000 paths with a seed of 0.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="trend"/> is not defined, or <paramref name="season"/> is
+    /// less than one.</exception>
+    /// <exception cref="ArgumentException">There is neither a trend nor a season. Use <see cref="LocalLevel()"/>.</exception>
+    public static AveragedStructuralForecaster Structural(Trend trend, int season)
+    {
+        CheckParts(trend, season);
+        return trend == Trend.None && season == 1
+            ? throw new ArgumentException("There is neither a trend nor a season. Use Forecasters.LocalLevel() for a level alone.",
+                nameof(trend))
+            : new AveragedStructuralForecaster(trend, season);
+    }
+
+    private static void CheckParts(Trend trend, int season)
+    {
+        if (!Enum.IsDefined(trend))
+        {
+            throw new ArgumentOutOfRangeException(nameof(trend), trend, "The trend is not defined.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(season, 1);
     }
 }

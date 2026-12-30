@@ -19,6 +19,11 @@ internal readonly record struct StructuralEvidence(double LogDeterminant, double
         -0.5 * (LogDeterminant + degreesOfFreedom * Math.Log(Squares));
 }
 
+/// <summary>The joint normal distribution of the future months of one setting, at a scale of one.</summary>
+/// <param name="Means">The mean of each month.</param>
+/// <param name="Factor">The lower triangle of a factor of their covariance, one row for each month.</param>
+internal sealed record StructuralFuture(double[] Means, double[][] Factor);
+
 /// <summary>
 /// Evaluates many settings of one history. Each is a regression on the unknown starting values, with a covariance that
 /// holds every later change and error.
@@ -76,11 +81,18 @@ internal sealed class StructuralRegression
     /// <summary>Gets the number of starting values other than the level.</summary>
     private int StartCount => (_hasSlope ? 1 : 0) + _season - 1;
 
-    internal StructuralEvidence Evaluate(StructuralSetting setting)
+    internal StructuralEvidence Evaluate(StructuralShares setting)
     {
-        var neighbors = setting.Gain * setting.Gain + 2 * setting.Slope >= 0.05;
-        return (neighbors ? _neighbors : _first).Evaluate(setting);
+        return (UsesNeighbors(setting) ? _neighbors : _first).Evaluate(setting);
     }
+
+    /// <summary>Gets the joint distribution of future months at a scale of one, given the starting values that fit.</summary>
+    internal StructuralFuture GetFuture(StructuralShares setting, int horizon)
+    {
+        return (UsesNeighbors(setting) ? _neighbors : _first).GetFuture(setting, horizon);
+    }
+
+    private static bool UsesNeighbors(StructuralShares setting) => setting.Gain * setting.Gain + 2 * setting.Slope >= 0.05;
 
     // The number of changes of the season that two rows share, less those that move them in opposite directions. A change
     // raises its own part of the season from then on, and lowers the next part by as much.
@@ -102,6 +114,22 @@ internal sealed class StructuralRegression
     // That one is minus the sum of the others.
     private int StartingEffect(int row, int effect) =>
         ((row + effect) % _season == 0 ? 1 : 0) - ((row + _season - 1) % _season == 0 ? 1 : 0);
+
+    // Solve Rx = b, or its transpose, in place. R holds its rows one after the other.
+    private static void SolveTriangle(double[] triangle, double[] vector, bool transpose)
+    {
+        var size = vector.Length;
+        for (var step = 0; step < size; step++)
+        {
+            var i = transpose ? step : size - 1 - step;
+            for (var j = transpose ? 0 : i + 1; j < (transpose ? i : size); j++)
+            {
+                vector[i] -= (transpose ? triangle[j * size + i] : triangle[i * size + j]) * vector[j];
+            }
+
+            vector[i] /= triangle[i * size + i];
+        }
+    }
 
     /// <summary>The slope's share after each number of rows, and what it adds to the level by then.</summary>
     private readonly struct Fading
@@ -126,6 +154,36 @@ internal sealed class StructuralRegression
         internal double Response(int change, int from, int to) => change <= from
             ? Share[from - change] * Sum[to - from]
             : change < to ? Sum[to - change] : 0;
+    }
+
+    /// <summary>The fitted starting values of one setting, and what the readings leave after them.</summary>
+    private sealed class Solution(CholeskyFactorization factor, QrFactorization orthogonal, double[] triangle,
+        double[] coefficients, double[] rest, double logDeterminant)
+    {
+        internal double LogDeterminant => logDeterminant;
+        internal double Squares { get; } = TensorPrimitives.SumOfSquares<double>(rest);
+
+        /// <summary>
+        /// Predicts a quantity from its covariance with each contrast and its loading on each starting value. The squares of the
+        /// two vectors are the variance that the readings explain, and the variance that the starting values add.
+        /// </summary>
+        internal (double Mean, double[] Explained, double[] Uncertain) Project(double[] covariance, double[] loading)
+        {
+            var size = coefficients.Length;
+            var explained = new double[covariance.Length];
+            factor.SolveLower(covariance, explained);
+            orthogonal.ApplyQ(explained, explained, transpose: true);
+            var mean = TensorPrimitives.Dot<double>(loading, coefficients)
+                + TensorPrimitives.Dot<double>(explained.AsSpan(size), rest);
+            var uncertain = (double[])loading.Clone();
+            SolveTriangle(triangle, uncertain, transpose: true);
+            for (var start = 0; start < size; start++)
+            {
+                uncertain[start] -= explained[start];
+            }
+
+            return (mean, explained, uncertain);
+        }
     }
 
     /// <summary>One way to pair the readings, with the sums that every setting shares.</summary>
@@ -214,10 +272,102 @@ internal sealed class StructuralRegression
         private int Starting(int from, int to, int effect) =>
             _owner.StartingEffect(to, effect) - _owner.StartingEffect(from, effect);
 
-        internal StructuralEvidence Evaluate(StructuralSetting setting)
+        internal StructuralEvidence Evaluate(StructuralShares setting)
         {
             var variances = setting.GetVariances(1);
             var fading = new Fading(setting.Damping, _owner._length + YearLength);
+            var solution = Solve(variances, fading);
+            var (month, monthVariance) = Predict(0);
+            var (year, yearVariance) = Predict(1);
+            return new StructuralEvidence(solution.LogDeterminant, solution.Squares, month, monthVariance, year, yearVariance);
+
+            (double Mean, double Variance) Predict(int target)
+            {
+                var (covariance, variance, slopeStart) = CreateTarget(target, variances, fading);
+                var loading = (double[])_targetStarts[target].Clone();
+                if (_owner._hasSlope)
+                {
+                    loading[0] = slopeStart;
+                }
+
+                var (shift, explained, uncertain) = solution.Project(covariance, loading);
+                variance += TensorPrimitives.SumOfSquares<double>(uncertain) - TensorPrimitives.SumOfSquares<double>(explained);
+                return ((target == 0 ? 1 : YearLength) * _referenceValue + shift, variance);
+            }
+        }
+
+        internal StructuralFuture GetFuture(StructuralShares setting, int horizon)
+        {
+            var variances = setting.GetVariances(1);
+            var length = _owner._length;
+            var fading = new Fading(setting.Damping, length + horizon);
+            var solution = Solve(variances, fading);
+            var means = new double[horizon];
+            var explained = new double[horizon][];
+            var uncertain = new double[horizon][];
+            var responses = new double[horizon][];
+            var factor = new double[horizon][];
+            for (var month = 0; month < horizon; month++)
+            {
+                var row = length + month;
+                var response = responses[month] = new double[row + 1];
+                for (var change = 1; change <= row; change++)
+                {
+                    response[change] = fading.Response(change, _reference, row);
+                }
+
+                var covariance = new double[_count];
+                for (var i = 0; i < _count; i++)
+                {
+                    var slopes = 0.0;
+                    for (var change = 1; change < _to[i]; change++)
+                    {
+                        slopes += response[change] * fading.Response(change, _from[i], _to[i]);
+                    }
+
+                    covariance[i] = variances.Slope * slopes
+                        + variances.Level * Math.Max(0, _to[i] - Math.Max(_from[i], _reference))
+                        + variances.Season * Shared(_reference, row, _from[i], _to[i])
+                        + (!_neighbors ? variances.Measurement : i == _count - 1 ? -variances.Measurement : 0);
+                }
+
+                var loading = new double[_starts.Length];
+                if (_owner._hasSlope)
+                {
+                    loading[0] = fading.Response(0, _reference, row);
+                }
+
+                for (var effect = 0; effect < _owner._season - 1; effect++)
+                {
+                    loading[(_owner._hasSlope ? 1 : 0) + effect] = Starting(_reference, row, effect);
+                }
+
+                (means[month], explained[month], uncertain[month]) = solution.Project(covariance, loading);
+                means[month] += _referenceValue;
+
+                // Factor the covariance one month at a time, so that a longer horizon leaves the earlier months as they were.
+                var line = factor[month] = new double[month + 1];
+                for (var other = 0; other <= month; other++)
+                {
+                    var value = variances.Slope * TensorPrimitives.Dot<double>(response.AsSpan(0, responses[other].Length), responses[other])
+                        + variances.Level * (length + other - _reference)
+                        + variances.Season * Shared(_reference, row, _reference, length + other)
+                        + (other == month ? 2 : 1) * variances.Measurement
+                        + TensorPrimitives.Dot<double>(uncertain[month], uncertain[other])
+                        - TensorPrimitives.Dot<double>(explained[month], explained[other])
+                        - TensorPrimitives.Dot<double>(line.AsSpan(0, other), factor[other].AsSpan(0, other));
+
+                    // Every month adds an error of its own, so a pivot is zero only through rounding.
+                    line[other] = other == month ? Math.Sqrt(Math.Max(0, value))
+                        : factor[other][other] == 0 ? 0 : value / factor[other][other];
+                }
+            }
+
+            return new StructuralFuture(means, factor);
+        }
+
+        private Solution Solve(StructuralVariances variances, Fading fading)
+        {
             var factor = CholeskyFactorization.Create<double>(
                 new ReadOnlyTensorSpan<double>(CreateCovariance(variances, fading), [_count, _count]));
             var starts = _starts;
@@ -279,55 +429,12 @@ internal sealed class StructuralRegression
 
             // The first entries belong to the starting values. The squares of the others are what those leave.
             Rotate(residuals);
-            var rest = column[size..];
-            var squares = TensorPrimitives.SumOfSquares<double>(rest);
-            var (month, monthVariance) = Predict(0, variances, fading);
-            var (year, yearVariance) = Predict(1, variances, fading);
-            return new StructuralEvidence(logDeterminant, squares, month, monthVariance, year, yearVariance);
+            return new Solution(factor, orthogonal, triangle, coefficients, column[size..], logDeterminant);
 
             void Rotate(double[] vector)
             {
                 factor.SolveLower(vector, column);
                 orthogonal.ApplyQ(column, column, transpose: true);
-            }
-
-            (double Mean, double Variance) Predict(int target, StructuralVariances at, Fading slope)
-            {
-                var (covariance, variance, slopeStart) = CreateTarget(target, at, slope);
-                var loading = (double[])_targetStarts[target].Clone();
-                if (_owner._hasSlope)
-                {
-                    loading[0] = slopeStart;
-                }
-
-                var mean = TensorPrimitives.Dot<double>(loading, coefficients);
-                Rotate(covariance);
-                mean += TensorPrimitives.Dot<double>(column.AsSpan(size), rest);
-                variance -= TensorPrimitives.SumOfSquares<double>(column);
-                SolveTriangle(triangle, loading, transpose: true);
-                for (var start = 0; start < size; start++)
-                {
-                    var error = loading[start] - column[start];
-                    variance += error * error;
-                }
-
-                return ((target == 0 ? 1 : YearLength) * _referenceValue + mean, variance);
-            }
-        }
-
-        // Solve Rx = b, or its transpose, in place. R holds its rows one after the other.
-        private static void SolveTriangle(double[] triangle, double[] vector, bool transpose)
-        {
-            var size = vector.Length;
-            for (var step = 0; step < size; step++)
-            {
-                var i = transpose ? step : size - 1 - step;
-                for (var j = transpose ? 0 : i + 1; j < (transpose ? i : size); j++)
-                {
-                    vector[i] -= (transpose ? triangle[j * size + i] : triangle[i * size + j]) * vector[j];
-                }
-
-                vector[i] /= triangle[i * size + i];
             }
         }
 

@@ -25,7 +25,8 @@ public sealed class SimulatedForecast : Forecast
     }
 
     /// <summary>Takes ownership of the values, which hold one path after another, and of the total of each path.</summary>
-    internal static SimulatedForecast Create(double[] values, double[] totals)
+    internal static SimulatedForecast Create(double[] values, double[] totals,
+        ForecastWarnings warnings = ForecastWarnings.None)
     {
         var horizon = values.Length / totals.Length;
         var periods = new ForecastValue[horizon];
@@ -34,7 +35,7 @@ public sealed class SimulatedForecast : Forecast
             periods[i] = new PathValue(values, i, horizon);
         }
 
-        return new SimulatedForecast(values, totals, periods);
+        return new SimulatedForecast(values, totals, periods) { Warnings = warnings };
     }
 
     /// <summary>Gets the number of simulated futures.</summary>
