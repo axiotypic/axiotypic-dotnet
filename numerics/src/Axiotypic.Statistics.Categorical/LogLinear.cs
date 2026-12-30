@@ -78,7 +78,7 @@ public static class LogLinear
             return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes);
         var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns, scores);
         cancellationToken.ThrowIfCancellationRequested();
-        if (basis.HasScores && !KeepsFixedTotals(spec.Sample, basis.FittingMatrix))
+        if (!KeepsFixedTotals(basis))
             return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, basis);
 
         // Offsets are already on the log scale, including when constructed from exposures.
@@ -167,8 +167,21 @@ public static class LogLinear
             cancellationToken, restriction, fixedPart);
     }
 
+    // The protected terms span the fixed totals by construction. Only a dropped column can change that.
+    internal static bool KeepsFixedTotals(TableBasis basis)
+    {
+        var design = basis.Design;
+        foreach (var column in basis.ColumnRank.AliasedColumns)
+        {
+            if (column.Index < design.Columns.Count && design.Columns[column.Index].Term.IsProtected)
+                return KeepsFixedTotals(design.Spec.Sample, basis.FittingMatrix);
+        }
+
+        return true;
+    }
+
     // A fit keeps a fixed total only if a constant for its cells is a combination of the columns.
-    internal static bool KeepsFixedTotals(TableSample sample, DesignMatrix design)
+    private static bool KeepsFixedTotals(TableSample sample, DesignMatrix design)
     {
         if (sample.Kind == SamplingKind.Poisson)
             return true;
@@ -177,6 +190,9 @@ public static class LogLinear
         var vector = new double[design.RowCount];
         for (var i = 0; i < sample.FixedTotals.Length; i++)
         {
+            if (sample.FixedTotals[i] == 0)
+                continue;
+
             for (var row = 0; row < vector.Length; row++)
                 vector[row] = sample.StratumByCell[sample.ActiveCells[row]] == i ? 1 : 0;
             var size = TensorPrimitives.Norm<double>(vector);
