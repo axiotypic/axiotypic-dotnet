@@ -406,6 +406,24 @@ public sealed class KMeansTests
         Assert.Equal(1.5, model.SumOfSquaredDistances);
     }
 
+    // The three rows of the first cluster have the mean (1/3, 0). A difference between 1 and a large value rounds the 1 away.
+    // The first row of the cluster can cancel the average difference from it, or the differences can cancel each other.
+    [Theory]
+    [InlineData(1, 0, 2)]
+    [InlineData(1, 2, 0)]
+    [InlineData(0, 1, 2)]
+    [InlineData(2, 0, 1)]
+    public void ASmallMeanOfLargeValuesSurvives(int first, int second, int third)
+    {
+        double[] members = [1, Math.ScaleB(1, 54), -Math.ScaleB(1, 54)];
+        var rows = Rows([members[first], 0, members[second], 0, members[third], 0, 0, 1], 2);
+        var model = Clusterers.KMeansFrom(Rows([0, 0, 0, 1], 2)).Fit(rows, cancellationToken: Token);
+        Assert.Equal([1.0 / 3, 0, 0, 1], Centers(model));
+
+        // The squared distances are about 0.34 and 0.27. From (0, 0) the first would be 0.23.
+        Assert.Equal([1], model.Assign(Rows([0, 0.48], 2), Token));
+    }
+
     [Theory]
     [InlineData(1e200)]
     [InlineData(1e-200)]

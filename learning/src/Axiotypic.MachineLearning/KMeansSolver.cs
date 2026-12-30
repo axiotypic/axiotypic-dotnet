@@ -19,7 +19,7 @@ internal sealed class KMeansSolver
     // The squared differences to add in one piece of work, about a millisecond on one core.
     private const long ChunkTerms = 1_048_576;
 
-    // The most parts of the sums behind the centers. Each part holds one value per cluster and column.
+    // The most parts of the sums behind the centers. Each part holds two values per cluster and column.
     private const int MostParts = 32;
     private const int FewestPartRows = 4096;
 
@@ -37,6 +37,7 @@ internal sealed class KMeansSolver
     private readonly double[] _chunkSums;
     private readonly int _partRows;
     private readonly double[] _partSums;
+    private readonly double[] _partMagnitudes;
 
     // The rows are finite and adjacent in memory, and there are at least as many as clusters.
     private KMeansSolver(Tensor<double> rows, int clusters, FitOptions options, CancellationToken cancellationToken)
@@ -64,6 +65,7 @@ internal sealed class KMeansSolver
         var parts = Math.Clamp(_count / Math.Max(FewestPartRows, 4L * clusters), 1, MostParts);
         _partRows = (int)((_count + parts - 1) / parts);
         _partSums = new double[Pieces(_partRows) * _centers.Length];
+        _partMagnitudes = new double[_partSums.Length];
     }
 
     internal static KMeansModel Fit(Tensor<double> rows, KMeansClusterer plan, double[]? initialCenters,
@@ -263,49 +265,90 @@ internal sealed class KMeansSolver
     private void AverageRows()
     {
         Array.Clear(_partSums);
+        Array.Clear(_partMagnitudes);
         ForEach(_partSums.Length / _centers.Length, part =>
         {
             var (start, length) = Piece(part, _partRows);
             var sums = _partSums.AsSpan(part * _centers.Length, _centers.Length);
+            var magnitudes = _partMagnitudes.AsSpan(part * _centers.Length, _centers.Length);
             var values = Values;
             for (var row = start; row < start + length; row++)
             {
-                var cluster = _labels[row];
-                AddDifference(values.Slice(row * _columns, _columns), values.Slice(_firstRows[cluster] * _columns, _columns),
-                    sums.Slice(cluster * _columns, _columns));
+                var first = _labels[row] * _columns;
+                AddDifference(values.Slice(row * _columns, _columns),
+                    values.Slice(_firstRows[_labels[row]] * _columns, _columns), sums.Slice(first, _columns),
+                    magnitudes.Slice(first, _columns));
             }
         });
 
-        var totals = _partSums.AsSpan(0, _centers.Length);
-        for (var start = _centers.Length; start < _partSums.Length; start += _centers.Length)
-        {
-            PinnedPrimitives.Add<double>(totals, _partSums.AsSpan(start, _centers.Length), totals);
-        }
-
+        var totals = AddParts(_partSums);
+        var spreads = AddParts(_partMagnitudes);
         for (var cluster = 0; cluster < _clusters; cluster++)
         {
             var center = Center(cluster);
             var origin = Row(_firstRows[cluster]);
             var total = totals.Slice(cluster * _columns, _columns);
+            var spread = spreads.Slice(cluster * _columns, _columns);
             for (var column = 0; column < center.Length; column++)
             {
                 center[column] = origin[column] + total[column] / _sizes[cluster];
+
+                // If the mean is tiny next to the differences, large terms canceled, and what remains can be their
+                // rounding errors. This limit keeps about half of the digits, as TrainingMean does.
+                if (Math.Abs(center[column]) < Math.ScaleB(spread[column] / _sizes[cluster], -26))
+                {
+                    center[column] = MeanOfColumn(cluster, column);
+                }
             }
         }
     }
 
-    private static void AddDifference(ReadOnlySpan<double> row, ReadOnlySpan<double> origin, Span<double> sum)
+    // Starts from the original values, because a difference from the first row rounds too.
+    private double MeanOfColumn(int cluster, int column)
+    {
+        _workers.CancellationToken.ThrowIfCancellationRequested();
+        using var buffer = new PooledBuffer<double>(_sizes[cluster]);
+        var members = buffer.Values;
+        var values = Values;
+        for (int row = _firstRows[cluster], next = 0; next < members.Length; row++)
+        {
+            if (_labels[row] == cluster)
+            {
+                members[next++] = values[(row * _columns) + column];
+            }
+        }
+
+        return TrainingMean.Compute(members, members).Mean;
+    }
+
+    // Adds the later parts to the first, and returns it.
+    private Span<double> AddParts(double[] parts)
+    {
+        var totals = parts.AsSpan(0, _centers.Length);
+        for (var start = _centers.Length; start < parts.Length; start += _centers.Length)
+        {
+            PinnedPrimitives.Add<double>(totals, parts.AsSpan(start, _centers.Length), totals);
+        }
+
+        return totals;
+    }
+
+    private static void AddDifference(ReadOnlySpan<double> row, ReadOnlySpan<double> origin, Span<double> sum,
+        Span<double> magnitude)
     {
         var column = 0;
         for (; column <= sum.Length - Vector<double>.Count; column += Vector<double>.Count)
         {
             var difference = new Vector<double>(row[column..]) - new Vector<double>(origin[column..]);
             (new Vector<double>(sum[column..]) + difference).CopyTo(sum[column..]);
+            (new Vector<double>(magnitude[column..]) + Vector.Abs(difference)).CopyTo(magnitude[column..]);
         }
 
         for (; column < sum.Length; column++)
         {
-            sum[column] += row[column] - origin[column];
+            var difference = row[column] - origin[column];
+            sum[column] += difference;
+            magnitude[column] += Math.Abs(difference);
         }
     }
 
