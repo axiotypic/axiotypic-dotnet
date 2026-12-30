@@ -10,6 +10,7 @@
     <Compile Include="ErrorMethodTests.fs" />
     <Compile Include="EstimableFitTests.fs" />
     <Compile Include="GaussianRankTests.fs" />
+    <Compile Include="GeneralizedLeastSquaresTests.fs" />
     <Compile Include="InterceptChoiceTests.fs" />
     <Compile Include="LogLinearConsumerTests.fs" />
     <Compile Include="PlannedTermTestTests.fs" />
