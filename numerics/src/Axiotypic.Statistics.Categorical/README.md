@@ -66,69 +66,6 @@ The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the or
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
 
-## Fit a response with several classes
-
-Use one row per profile, with the class counts in the order of the class axis. For example, the first group below
-has two Yes, three No and five Undecided responses. The design can include continuous predictors. For a count table
-use `CategoricalResponseSpec.FromTable` to match the profiles to the design.
-
-```csharp
-using Axiotypic.Statistics.Categorical;
-using Axiotypic.Statistics.Modeling;
-using Axiotypic.Statistics.Modeling.Tables;
-
-var choice = TableAxis.Create<string>("choice", ["Yes", "No", "Undecided"]);
-var counts = Response.Multinomial([[2, 3, 5], [5, 4, 6]]);
-var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
-var spec = CategoricalResponseSpec.Create(choice, counts, design);
-var fit = MultinomialLogit.Fit(spec, referenceClass: 2).GetFitOrThrow();
-var odds = fit.LogOdds(design, 0, 1); // log(2/3) and log(5/4)
-var decided = BinaryComparison.Pool(spec, [0, 1], [2]).GetFitOrThrow();
-var stages = ContinuationRatio.Fit(spec, [2, 0, 1]).GetFitOrThrow();
-```
-
-```fsharp
-open System
-open Axiotypic.Statistics.Categorical
-open Axiotypic.Statistics.Modeling
-open Axiotypic.Statistics.Modeling.Tables
-
-let choice = TableAxis.Create("choice", [| "Yes"; "No"; "Undecided" |])
-let counts = Response.Multinomial(ReadOnlySpan [| [| 2; 3; 5 |]; [| 5; 4; 6 |] |])
-let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1. |]).Build()
-let spec = CategoricalResponseSpec.Create(choice, counts, design)
-let fit = MultinomialLogit.Fit(spec, referenceClass = 2).GetFitOrThrow()
-let odds = fit.LogOdds(design, 0, 1)
-let decided = BinaryComparison.Pool(spec, ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| 2 |]).GetFitOrThrow()
-let stages = ContinuationRatio.Fit(spec, ReadOnlySpan [| 2; 0; 1 |]).GetFitOrThrow()
-```
-
-`Predict` returns one probability per class, in the original axis order, then moves to the next row.
-Transform new data with `design.Schema`. A row with no trials contributes no information or degrees of freedom.
-It can still receive predictions. Check the fit result for missing data, rank deficiency, separation and failure
-to converge before using estimates. The dense joint solver allows 256 MiB of numerical workspace and 100 steps.
-
-- **Joint nominal fit.** By default each class except the reference gets its own coefficients on every design
-  column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
-  uses the full covariance across classes and rows. Changing the reference preserves predictions for the
-  unrestricted design. With restrictions, changing the reference can change the model.
-- **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
-  successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
-  Undecided with decided, then the second compares Yes with No among those who decided. The product of the
-  conditional likelihoods includes all multinomial constants. `OneVsRest.Fit` gives separate binary results
-  whose probabilities need not sum to one.
-- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds
-  of a response at or below each cut as a threshold plus a common linear predictor. The thresholds replace
-  any design intercept. `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction
-  to the training rows and a finite set of additional rows. An optimum on a crossing boundary gives no regular
-  fit. `CumulativeLogit.Separate` fits independent partitions that may cross.
-- **Retrospective samples.** When class totals are fixed, include an intercept and use `RetrospectiveLogit.Fit`.
-  `Partial` models sample class given profile. The extended likelihood gives each observed profile a free
-  intercept. Eliminating it gives the same slopes. `ProfileProbabilities()` gives profile probabilities within
-  each class. `PopulationContrast` removes the log sample size ratio and adjusts covariance for fixed class totals.
-  At new rows `Allocate` multiplies each sample class probability by its prior weight divided by the class total
-  and normalizes the result. Only known sampling fractions identify population intercepts through this API.
-
 ## Read the model graph
 
 `ModelGraph.Analyze` uses the terms of the specification. It needs no fit. Each axis is a vertex. An edge joins
@@ -831,6 +768,69 @@ nothing, unless its totals differ. A cell is `Inactive` if `MarginProblem.Suppor
 a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOptions`. They cover the whole request, and
 the defaults are 256 possible cells, 128 independent equations, 100,000 pivots and 256 MiB of storage. A pivot is one
 step of the search.
+
+## Fit a response with several classes
+
+Use one row per profile, with the class counts in the order of the class axis. For example, the first group below
+has two Yes, three No and five Undecided responses. The design can include continuous predictors. For a count table
+use `CategoricalResponseSpec.FromTable` to match the profiles to the design.
+
+```csharp
+using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+
+var choice = TableAxis.Create<string>("choice", ["Yes", "No", "Undecided"]);
+var counts = Response.Multinomial([[2, 3, 5], [5, 4, 6]]);
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
+var spec = CategoricalResponseSpec.Create(choice, counts, design);
+var fit = MultinomialLogit.Fit(spec, referenceClass: 2).GetFitOrThrow();
+var odds = fit.LogOdds(design, 0, 1); // log(2/3) and log(5/4)
+var decided = BinaryComparison.Pool(spec, [0, 1], [2]).GetFitOrThrow();
+var stages = ContinuationRatio.Fit(spec, [2, 0, 1]).GetFitOrThrow();
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Tables
+
+let choice = TableAxis.Create("choice", [| "Yes"; "No"; "Undecided" |])
+let counts = Response.Multinomial(ReadOnlySpan [| [| 2; 3; 5 |]; [| 5; 4; 6 |] |])
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1. |]).Build()
+let spec = CategoricalResponseSpec.Create(choice, counts, design)
+let fit = MultinomialLogit.Fit(spec, referenceClass = 2).GetFitOrThrow()
+let odds = fit.LogOdds(design, 0, 1)
+let decided = BinaryComparison.Pool(spec, ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| 2 |]).GetFitOrThrow()
+let stages = ContinuationRatio.Fit(spec, ReadOnlySpan [| 2; 0; 1 |]).GetFitOrThrow()
+```
+
+`Predict` returns one probability per class, in the original axis order, then moves to the next row.
+Transform new data with `design.Schema`. A row with no trials contributes no information or degrees of freedom.
+It can still receive predictions. Check the fit result for missing data, rank deficiency, separation and failure
+to converge before using estimates. The dense joint solver allows 256 MiB of numerical workspace and 100 steps.
+
+- **Joint nominal fit.** By default each class except the reference gets its own coefficients on every design
+  column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
+  uses the full covariance across classes and rows. Changing the reference preserves predictions for the
+  unrestricted design. With restrictions, changing the reference can change the model.
+- **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
+  successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
+  Undecided with decided, then the second compares Yes with No among those who decided. The product of the
+  conditional likelihoods includes all multinomial constants. `OneVsRest.Fit` gives separate binary results
+  whose probabilities need not sum to one.
+- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds
+  of a response at or below each cut as a threshold plus a common linear predictor. The thresholds replace
+  any design intercept. `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction
+  to the training rows and a finite set of additional rows. An optimum on a crossing boundary gives no regular
+  fit. `CumulativeLogit.Separate` fits independent partitions that may cross.
+- **Retrospective samples.** When class totals are fixed, include an intercept and use `RetrospectiveLogit.Fit`.
+  `Partial` models sample class given profile. The extended likelihood gives each observed profile a free
+  intercept. Eliminating it gives the same slopes. `ProfileProbabilities()` gives profile probabilities within
+  each class. `PopulationContrast` removes the log sample size ratio and adjusts covariance for fixed class totals.
+  At new rows `Allocate` multiplies each sample class probability by its prior weight divided by the class total
+  and normalizes the result. Only known sampling fractions identify population intercepts through this API.
 
 ## Map a two-way table
 
