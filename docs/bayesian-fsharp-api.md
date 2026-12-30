@@ -361,6 +361,7 @@ logNormal                 : input -> input -> LogNormal
 studentT                  : input -> input -> input -> StudentT
 halfStudentT              : input -> input -> HalfStudentT
 gamma                     : input -> input -> Gamma
+inverseGamma              : input -> input -> InverseGamma
 exponential               : input -> Exponential
 beta                      : input -> input -> Beta
 binomial                  : input -> Binomial

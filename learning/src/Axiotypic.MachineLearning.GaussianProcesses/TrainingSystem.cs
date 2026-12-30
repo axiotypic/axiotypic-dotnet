@@ -43,6 +43,45 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
         return result;
     }
 
+    // The derivative of the log marginal likelihood with respect to log(ℓ), for the length scale ℓ of a kernel that is
+    // the only part of A to depend on it. With α = A⁻¹y and D the derivative of A, it is ½(αᵀDα − tr(A⁻¹D)). See
+    // equation 5.9 in https://gaussianprocess.org/gpml/chapters/RW5.pdf. D is symmetric with a zero diagonal, so the sum
+    // over the pairs below it needs no half. The inverse comes from the factor of the fit. The matrix is scratch. The
+    // result is not finite if A⁻¹ leaves the range of a double, which it can do although every pivot of A is normal.
+    internal double LogLengthScaleDerivative(DistanceKernel kernel, ScaledLinearSolution weights, Span<double> matrix,
+        CancellationToken cancellationToken)
+    {
+        var alpha = new double[Order];
+        for (var i = 0; i < alpha.Length; i++)
+        {
+            var (value, exponent) = weights.GetComponent(i);
+            alpha[i] = Math.ScaleB(value, exponent);
+        }
+
+        double[] inverse;
+        try
+        {
+            inverse = Factor.CopyInverse();
+        }
+        catch (OverflowException)
+        {
+            return double.NaN;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        kernel.LogLengthScaleDerivatives(Rows, matrix);
+        double quadratic = 0;
+        double trace = 0;
+        for (var i = 1; i < alpha.Length; i++)
+        {
+            var derivatives = matrix.Slice(i * Order, i);
+            quadratic += alpha[i] * PinnedPrimitives.Dot<double>(derivatives, alpha.AsSpan(0, i));
+            trace += PinnedPrimitives.Dot<double>(derivatives, inverse.AsSpan(i * Order, i));
+        }
+
+        return quadratic - trace;
+    }
+
     // Refine the mean bᵀA⁻¹y by solving Aw = b for the query weights and accumulating wᵀy.
     // targetNormPower estimates the binary scale of yᵀA⁻¹y from half the quadratic used in the log density.
     internal double RefineMean(in ReadOnlyTensorSpan<double> queries, int row, ReadOnlySpan<double> targets,

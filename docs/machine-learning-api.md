@@ -360,6 +360,28 @@ of the exact fit. Two rules keep that fast and sparse:
   sharing takes 133 iterations instead of 2,797. If rounding stops such a fit too early, the solver goes on with a scale
   for each column.
 
+**Logistic regression for several classes.** With `K` classes, scores `sᵢₖ = bₖ + zᵢ·wₖ` and the class `yᵢ` of each row,
+minimize `Σᵢ [log(Σₖ exp(sᵢₖ)) − sᵢ,yᵢ] + (λ/2) Σₖ ||wₖ||²`. The loss is a sum, the penalty covers the slopes of every class
+and the intercepts have none, as in scikit-learn. These choices follow:
+
+* **Constraint.** Adding a constant to every score of a row changes no probability. The penalty then makes the slopes of
+  each feature add up to zero over the classes. Nothing determines the sum of the intercepts, so the model sets it to
+  zero. A reference class would make the penalty, and so the fit, depend on which class it is.
+* **Two classes.** The slopes are `w/2` and `−w/2`, whose squares add up to half of `w²`. So this is binary logistic
+  regression with half the penalty.
+* **Error bound.** Let `g` be the gradient for all slopes at the best intercepts for them. For each row, take half the
+  sum of the absolute differences from the exact probabilities. The root mean square of that over the rows is at most
+  `||g|| / (4√(λn))`.
+* **Search.** L-BFGS searches the slopes alone. Each step finds the best intercepts by Newton's method. On random
+  problems with rare classes, searching for both together took more iterations.
+* **Scales.** The second derivatives for a class grow with its number of rows, so each class has its own scale for each
+  column. In a [test](../learning/test/Axiotypic.MachineLearning.Tests/MultinomialLogisticClassifierTests.cs) with ten
+  classes, the rarest with two of the 200 rows, that takes 141 iterations instead of 604. Subtracting the mean over the
+  classes from the slopes keeps the constraint during the search.
+
+The comments in [MultinomialLogisticSolver](../learning/src/Axiotypic.MachineLearning/MultinomialLogisticSolver.cs) give
+the reasons in full.
+
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
 
@@ -1157,7 +1179,7 @@ Each addition needs something that ridge does not.
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
 | Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
-| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). Add softmax loss, then one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. |
+| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). Add one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |

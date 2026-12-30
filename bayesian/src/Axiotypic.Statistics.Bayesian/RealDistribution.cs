@@ -112,6 +112,9 @@ public abstract class RealDistribution
     /// <summary>Gets the expected value, common to all elements or one for each, when supplied.</summary>
     internal abstract Expr? Mean { get; }
 
+    /// <summary>Returns a sentence for an error that says why these inputs give no mean, or null if they give one.</summary>
+    internal virtual string? WhyNoMean(ReadOnlySpan<double> inputs) => null;
+
     internal virtual bool CanDraw => true;
 
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>

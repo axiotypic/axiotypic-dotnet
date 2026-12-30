@@ -14,7 +14,7 @@ internal static class ElementDependencies
     internal const int None = -1;
     internal const int Several = -2;
 
-    private enum Reading { Element, Whole, Lookup, Product, Part, Set, Earlier }
+    private enum Reading { Element, Whole, Lookup, Product, Part, Set, Earlier, Splits }
 
     internal static bool IsLogSum(Expr node) => node.Operation is Operation.LogSumExp or Operation.LogAddExp;
 
@@ -68,6 +68,23 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Splits:
+                        // Each share reads its split and all earlier splits in the same group.
+                        for (var set = 0; set < start; set++)
+                        {
+                            var splits = Part(read, set, start);
+                            var shares = Part(own, set, start);
+                            var source = None;
+                            for (var i = 0; i < splits.Length; i++)
+                            {
+                                source = Combine(source, splits[i]);
+                                shares[i] = source;
+                            }
+
+                            shares[^1] = source;
+                        }
+
+                        break;
                     case Reading.Lookup:
                         for (var i = 0; i < own.Length; i++)
                         {
@@ -90,13 +107,14 @@ internal static class ElementDependencies
 
                         break;
                     case Reading.Product:
-                        for (var j = 0; j < read.Length; j++)
+                        for (var i = 0; i < own.Length; i++)
                         {
-                            for (var i = 0; i < own.Length; i++)
+                            var (rowStart, width) = ProductRow(node, i);
+                            for (var j = 0; j < width; j++)
                             {
-                                if (HasWeight(node, j, i))
+                                if (HasWeight(node, j, i, width))
                                 {
-                                    own[i] = Combine(own[i], read[j]);
+                                    own[i] = Combine(own[i], read[rowStart + j]);
                                 }
                             }
                         }
@@ -199,6 +217,7 @@ internal static class ElementDependencies
                     && double.IsInfinity(values[element - start]),
                 Reading.Set => HasInfinity(Part(values, element / (node.Length / start), start)),
                 Reading.Earlier => HasInfinity(values[..(element + 1)]),
+                Reading.Splits => HasInfiniteSplit(element, start, values),
                 _ => throw new InvalidOperationException("Unknown reading of an operand."),
             };
             if (found)
@@ -212,11 +231,20 @@ internal static class ElementDependencies
         static bool HasInfinity(ReadOnlySpan<double> values) =>
             values.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
 
+        static bool HasInfiniteSplit(int element, int groups, ReadOnlySpan<double> values)
+        {
+            var width = values.Length / groups;
+            var (group, category) = Math.DivRem(element, width + 1);
+            // The final share takes the remainder, so it reads every split in its group.
+            return HasInfinity(Part(values, group, groups)[..Math.Min(category + 1, width)]);
+        }
+
         static bool HasInfinityInProduct(Expr node, int element, ReadOnlySpan<double> values)
         {
-            for (var j = 0; j < values.Length; j++)
+            var (rowStart, width) = ProductRow(node, element);
+            for (var j = 0; j < width; j++)
             {
-                if (HasWeight(node, j, element) && double.IsInfinity(values[j]))
+                if (HasWeight(node, j, element, width) && double.IsInfinity(values[rowStart + j]))
                 {
                     return true;
                 }
@@ -285,6 +313,21 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Splits:
+                        // A split affects its share, the later shares and the remainder in its group.
+                        for (var set = 0; set < start; set++)
+                        {
+                            var splits = Part(read, set, start);
+                            var shares = Part(own, set, start);
+                            var user = shares[^1];
+                            for (var i = splits.Length - 1; i >= 0; i--)
+                            {
+                                user = Combine(user, shares[i]);
+                                splits[i] = Combine(splits[i], user);
+                            }
+                        }
+
+                        break;
                     case Reading.Lookup:
                         for (var i = 0; i < own.Length; i++)
                         {
@@ -307,13 +350,14 @@ internal static class ElementDependencies
 
                         break;
                     case Reading.Product:
-                        for (var j = 0; j < read.Length; j++)
+                        for (var i = 0; i < own.Length; i++)
                         {
-                            for (var i = 0; i < own.Length; i++)
+                            var (rowStart, width) = ProductRow(node, i);
+                            for (var j = 0; j < width; j++)
                             {
-                                if (HasWeight(node, j, i))
+                                if (HasWeight(node, j, i, width))
                                 {
-                                    read[j] = Combine(read[j], own[i]);
+                                    read[rowStart + j] = Combine(read[rowStart + j], own[i]);
                                 }
                             }
                         }
@@ -340,11 +384,18 @@ internal static class ElementDependencies
         }
     }
 
-    // Whether a product multiplies an element of the vector by a weight other than zero. A matrix is stored by columns, and
-    // a table of counts by rows.
-    private static bool HasWeight(Expr node, int source, int element) => node.Operation == Operation.Dot
-        ? node.Data![(source * node.Length) + element] != 0
-        : node.Indices![(element * node.Left!.Length) + source] != 0;
+    // A matrix multiplies one vector. Multinomial rows can share a vector or each have their own.
+    private static (int Start, int Width) ProductRow(Expr node, int row)
+    {
+        var length = node.Left!.Length;
+        var width = node.Operation == Operation.Dot ? length : node.Indices!.Length / node.Length;
+        return (width == length ? 0 : row * width, width);
+    }
+
+    // A matrix is stored by columns, and a table of counts by rows.
+    private static bool HasWeight(Expr node, int column, int row, int width) => node.Operation == Operation.Dot
+        ? node.Data![(column * node.Length) + row] != 0
+        : node.Indices![(row * width) + column] != 0;
 
     private static int Combine(int first, int second) =>
         first == None || first == second ? second : second == None ? first : Several;
@@ -398,6 +449,10 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
+            case Operation.LogProportions:
+                // Each group has one more share than it has splits.
+                yield return (node.Left!, Reading.Splits, node.Length - node.Left!.Length);
+                yield break;
             case Operation.CumulativeSum:
                 yield return (node.Left!, Reading.Earlier, 0);
                 yield break;
@@ -414,8 +469,7 @@ internal static class ElementDependencies
             case Operation.Multinomial or Operation.MultinomialOfLog:
                 yield return (node.Left!, Reading.Product, 0);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
-                Operation.LogProportions:
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
@@ -424,7 +478,7 @@ internal static class ElementDependencies
 
                 yield break;
             // The right operand joins the inputs of the distribution, each with one value or one per row.
-            case Operation.BetaLogit or Operation.GammaLog or Operation.GammaData:
+            case Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData:
                 yield return Row(node.Left!);
                 yield return Row(node.Right!.Left!);
                 yield return Row(node.Right.Right!);
