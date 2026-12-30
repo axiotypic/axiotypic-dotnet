@@ -65,6 +65,12 @@ public class MarkerTests
 
             // A solid line shows on each side of the marker. Dashes also have a gap that is not beside the marker.
             Assert.Equal(3, looks[0].Count);
+            if (diameter > Marker.DefaultDiameter)
+            {
+                // Half of the usual 24 units show on each side, so a large marker cannot hide the line itself.
+                Assert.All([looks[0][0], looks[0][2]], run => Assert.True(run.End - run.Start >= 12 * PixelsPerUnit));
+            }
+
             Assert.All(looks[1..], look => Assert.True(look.Count > 3));
             Assert.Equal(6, looks.Select(look => string.Join(' ', look)).Distinct().Count());
         }

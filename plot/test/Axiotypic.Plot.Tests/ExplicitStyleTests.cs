@@ -270,14 +270,38 @@ public class ExplicitStyleTests
     }
 
     [Fact]
-    public void ASolidLineBesideADefaultMarkerKeepsTheUsualSample()
+    public void PointsShareTheRowOfTheFirstOfTwoLines()
+    {
+        var points = _points.WithTitle("Measured");
+        var (wide, thin) = (_line.WithTitle("Measured").WithLineWidth(5), _line.WithTitle("Measured").WithLineWidth(1));
+        Check([wide, thin, points], 5);
+        Check([wide, points, thin], 5);
+        Check([points, wide, thin], 5);
+        Check([thin, wide, points], 1);
+        Check([points, thin, wide], 1);
+
+        static void Check(Layer[] layers, double width)
+        {
+            var entries = LegendEntry.Group(Figure.Single(Panel.Create(layers)).Prepare().Panels[0].Layers);
+            Assert.Equal(2, entries.Length);
+            Assert.Equal(width, Assert.Single(entries, entry => entry.Pointed is not null).Lined!.Style.LineWidth);
+        }
+    }
+
+    [Fact]
+    public void OnlyALargeMarkerWidensTheSampleOfASolidLine()
     {
         var points = _points.WithTitle("Measured");
         Assert.Equal(24, Find(_line).MinimumWidth);
+        Assert.Equal(24, Find(_line, 3).MinimumWidth);
+        Assert.Equal(43, Find(_line, 16).MinimumWidth); // The disc and its outline are 19 units wide.
         Assert.Equal(33, Find(_line.WithDashes(LineDashes.Dashed)).MinimumWidth); // The disc and its outline are 9 units wide.
 
-        LegendEntry Find(Layer line) =>
-            Assert.Single(LegendEntry.Group(Figure.Single(Panel.Create(line.WithTitle("Measured"), points)).Prepare().Panels[0].Layers));
+        LegendEntry Find(Layer line, double diameter = 6)
+        {
+            var panel = Panel.Create(line.WithTitle("Measured"), points.WithMarkerSize(diameter));
+            return Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare().Panels[0].Layers));
+        }
     }
 
     [Fact]

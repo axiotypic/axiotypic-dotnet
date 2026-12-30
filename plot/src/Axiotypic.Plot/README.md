@@ -1176,11 +1176,12 @@ change only that part of it. Give a rule a title to make it a series, with a col
 
 In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an
 entry. Different settings get separate samples under the same title. A line width, a marker, dashes or a pattern part
-two layers only if both can use it, so a wide line with dashes and points with a marker share a sample. Line dashes,
-point shapes and fill patterns still distinguish series without color. There are six such styles by default. If two
-titled series with the same kinds of marks have the same one, by default or by choice, the layout succeeds and reports
-`IndistinctSeries` once. Line widths and marker sizes do not count as a difference. Untitled layers other than rules
-count toward the six but are not checked.
+two layers only if both can use it, so a wide line with dashes and points with a marker share a sample. If two lines of
+different widths and points have one title, the points share the row of the line that comes first in the panel. Give the
+lines different titles to choose the row yourself. Line dashes, point shapes and fill patterns still distinguish series
+without color. There are six such styles by default. If two titled series with the same kinds of marks have the same
+one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once. Line widths and marker sizes do
+not count as a difference. Untitled layers other than rules count toward the six but are not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses
