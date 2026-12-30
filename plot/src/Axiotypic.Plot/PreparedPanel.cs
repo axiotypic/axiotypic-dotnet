@@ -49,6 +49,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public bool LiteralTickLabels { get; init; }
 
+    /// <summary>Gets whether this panel draws a line at each tick. Panels that share the scale can differ.</summary>
+    public bool GridLines { get; init; }
+
     /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
     public bool HasColumnTitle { get; init; }
 }

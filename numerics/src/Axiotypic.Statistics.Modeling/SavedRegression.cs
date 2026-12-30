@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
@@ -138,10 +140,15 @@ internal static class SavedRegression
 
     /// <summary>Gets the values of an array without a copy, and checks their type, shape and range.</summary>
     /// <remarks>A file refers to each array exactly once, so nothing else holds these values and a fit can keep them.</remarks>
-    public static ReadOnlyMemory<double> Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
+    public static ReadOnlyMemory<double> Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape) =>
+        Finite<double>(file, field, shape);
+
+    /// <summary>Does the same for an array of another type.</summary>
+    public static ReadOnlyMemory<T> Finite<T>(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
+        where T : unmanaged, IFloatingPointIeee754<T>
     {
-        var values = file.Values<double>(field, shape);
-        return VectorKernels.AllFinite(values.Span) ? values : throw field.Invalid("finite numbers");
+        var values = file.Values<T>(field, shape);
+        return values.IsEmpty || TensorPrimitives.IsFiniteAll(values.Span) ? values : throw field.Invalid("finite numbers");
     }
 
     private static double[] FiniteArray(SavedFile file, SavedField field, params ReadOnlySpan<int> shape) =>
