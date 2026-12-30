@@ -21,6 +21,7 @@ from saved_draws import SavedDrawsError, read_draws, write_netcdf
 
 ACCEPTED = [name for name in EXPECTED if name != "weighted"]
 FITS = [name for name in EXPECTED if "sampler" in EXPECTED[name]]
+PRIORS = ["prior", "normal"]
 RESAMPLED = ["resampled", "moved", "tuned"]
 
 pytestmark = pytest.mark.filterwarnings("ignore:The variable 'cost/benefit':UserWarning")
@@ -49,7 +50,7 @@ def assert_same_bits(first, second):
 def test_every_value_has_the_bits_that_dotnet_saved(name):
     expected = EXPECTED[name]
     tree = read_draws(FILES / f"{name}.axiotypic")
-    groups = {"prior"} if name == "prior" else {"posterior", "sample_stats"} if name in FITS else {"posterior"}
+    groups = {"prior"} if name in PRIORS else {"posterior", "sample_stats"} if name in FITS else {"posterior"}
     if "logLikelihoods" in expected:
         groups.add("log_likelihood")
     assert set(tree.children) == groups
@@ -200,9 +201,29 @@ def test_the_sampler_records_match(name):
 @pytest.mark.parametrize("name", [name for name in ACCEPTED if name not in RESAMPLED])
 def test_the_arviz_summary_has_the_labels_that_dotnet_shows(name):
     tree = read_draws(FILES / f"{name}.axiotypic")
-    summary = az.summary(tree, group="prior" if name == "prior" else "posterior")
+    summary = az.summary(tree, group="prior" if name in PRIORS else "posterior")
     names = [line for variable in EXPECTED[name]["variables"].values() for line in variable["summary"]]
     assert list(summary.index) == [line.replace("/", "_") for line in names]
+
+
+def test_three_shares_use_two_coordinates_and_keep_all_three_labels():
+    file = SavedFile("shares")
+    assert file.arrays["coordinates.0"][1] == [2, 30, 2]
+    shares = read_draws(FILES / "shares.axiotypic")["posterior/p"]
+    assert shares.dims == ("chain", "draw", "mode")
+    assert shares["mode"].values.tolist() == ["sign", "speech", "both"]
+    np.testing.assert_allclose(shares.sum("mode"), 1, rtol=0, atol=1e-12)
+
+
+def test_three_shares_need_a_valid_total_and_the_right_number_of_coordinates(path):
+    file = SavedFile("shares")
+    file.arrays["coordinates.0"][1] = [2, 20, 3]
+    assert_refused(file.write(path), "DimensionMismatch")
+    file = SavedFile("shares")
+    values = file.values("values.0")
+    values[:3] = 0.25
+    file.arrays["values.0"][2] = values.tobytes()
+    assert_refused(file.write(path), "InvalidValue")
 
 
 def test_a_hierarchical_model_shows_its_keys_and_columns():
@@ -618,10 +639,10 @@ def test_the_checksum_comes_before_everything_else(path):
 
 def test_the_versions_come_before_the_other_fields(path):
     file = SavedFile("weighted")
-    file.content["version"] = 4
+    file.content["version"] = 5
     del file.content["draws"]
     file.content["unknown"] = 1
-    assert "has 4" in assert_refused(file.write(path), "UnknownVersion")
+    assert "has 5" in assert_refused(file.write(path), "UnknownVersion")
     file.content["format"] = "axiotypic.regression-fit"
     assert "axiotypic.regression-fit" in assert_refused(file.write(path), "UnknownFormat")
     file.metadata = {"axiotypic": "2"}
@@ -630,20 +651,20 @@ def test_the_versions_come_before_the_other_fields(path):
     assert_refused(file.write(path), "UnknownFormat")
 
 
-@pytest.mark.parametrize("version", [True, 1.0, 3.0, "1", 0, 4, [1]])
-def test_only_the_numbers_1_to_3_are_versions(path, version):
+@pytest.mark.parametrize("version", [True, 1.0, 4.0, "1", 0, 5, [1]])
+def test_only_the_numbers_1_to_4_are_versions(path, version):
     file = SavedFile("prior")
     file.content["version"] = version
     assert_refused(file.write(path), "UnknownVersion")
 
 
-# Version 2 only adds bounds, blocks with several transforms and the settings of a curve. Version 3 only adds responses.
+# Keep examples written by each version. A newer reader must preserve their values and labels.
 @pytest.mark.parametrize("name", ACCEPTED)
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
-    first = {"bounded": 2, "curve": 2, "counts": 3}.get(name, 1)
+    first = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4}.get(name, 1)
     assert file.content["version"] == first
-    for version in range(first, 4):
+    for version in range(first, 5):
         file.content["version"] = version
         assert_same_bits(read_draws(FILES / f"{name}.axiotypic"), read_draws(file.write(path)))
 
@@ -655,7 +676,7 @@ def test_the_likelihood_of_a_response_does_not_change_the_tree(path):
         {"name": "returns", "distribution": "Binomial"},
         {"name": "first"},
     ]
-    for version in (1, 2, 3):
+    for version in (1, 2, 3, 4):
         file.content["version"] = version
         assert_same_bits(read_draws(FILES / "counts.axiotypic"), read_draws(file.write(path)))
 
@@ -666,8 +687,10 @@ def test_the_likelihood_of_a_response_does_not_change_the_tree(path):
     ("prior", 3, "UnknownField"),
     ("resampled", 2, "UnknownField"),
     ("resampled", 3, None),
+    ("normal", 4, "UnknownField"),
+    ("resampled", 4, None),
 ])  # fmt: skip
-def test_only_version_3_has_responses_and_never_for_the_prior(path, name, version, word):
+def test_responses_start_in_version_3_and_never_apply_to_the_prior(path, name, version, word):
     file = SavedFile(name)
     file.content["version"] = version
     file.content["responses"] = [{"name": "y", "distribution": "Normal"}]
@@ -932,6 +955,10 @@ def remove_energy(content):
         ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
         ("prior", set_field("parameters", 0, "lower", value=0), "UnknownField"),
+        ("shares", set_field("version", value=3), "UnknownType"),
+        ("shares", set_field("parameters", 0, "length", value=3), "DimensionMismatch"),
+        ("shares", set_field("parameters", 0, "lower", value=0), "InvalidValue"),
+        ("shares", set_field("parameters", 0, "schema", value=0), "InvalidValue"),
         ("bounded", set_field("parameters", 1, "transform", value="logit"), "InvalidValue"),
         ("bounded", set_field("parameters", 1, "transform", value="other"), "UnknownType"),
         ("bounded", set_field("parameters", 1, "transform", value=["scaledLogit"]), "InvalidValue"),
