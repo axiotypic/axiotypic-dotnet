@@ -33,6 +33,23 @@ public sealed class CalibrationTests
         Assert.True(result.Passes, result.Report);
     }
 
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void AModelOfOrderedAnswersIsCalibrated()
+    {
+        var result = RunOrdered(Short, Seed);
+        Assert.True(result.Passes, result.Report);
+    }
+
+    // The thresholds keep their places when the predictor has the wrong sign, but the slope does not.
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void OrderedAnswersWithTheWrongSignFail()
+    {
+        var result = RunOrdered(Short, Seed, reversed: true);
+        Assert.True(result.Rejects("slope"), result.Report);
+    }
+
     // Poisson counts vary less than these, so the fit is too sure of the intercept.
     // Normal values have no heavy tails, so the fit takes them for a larger scale.
     [Theory]
@@ -105,6 +122,14 @@ public sealed class CalibrationTests
         Assert.True(result.Passes, result.Report);
     }
 
+    [Fact(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
+    public void AModelOfOrderedAnswersIsCalibratedInALongRun()
+    {
+        var result = RunOrdered(Long, LongRunSeed());
+        Assert.True(result.Passes, result.Report);
+    }
+
     // The data say more about this scale than about the others, so its Jacobian matters less and needs more datasets.
     [Fact(Explicit = true)]
     [Trait("Tier", "Acceptance")]
@@ -172,6 +197,14 @@ public sealed class CalibrationTests
         var (ranks, divergences) = Repeat(outcome.ToString(), settings, seed,
             i => OutcomeCalibrationFixture.Rank(outcome, settings, seed, i, simpler, token));
         return Write(Summarize(outcome.ToString(), Quantities(outcome), settings, seed, ranks, divergences));
+    }
+
+    private static Result RunOrdered(Settings settings, uint seed, bool reversed = false)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (ranks, divergences) = Repeat("OrderedAnswers", settings, seed,
+            i => OrderedCalibrationFixture.Rank(settings, seed, i, reversed, token));
+        return Write(Summarize("OrderedAnswers", OrderedCalibrationFixture.Quantities, settings, seed, ranks, divergences));
     }
 
     private static Result Write(Result result)

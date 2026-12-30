@@ -25,7 +25,7 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// the whole frame in temporary storage before copying results, so a failure leaves the buffer unchanged.
 /// </para>
 /// </remarks>
-public sealed class FittedFrameLogistic : IFramePredictor
+public sealed class FittedFrameLogistic : IFramePredictor, ISaveWithLabelRule
 {
     internal FittedFrameLogistic(FittedFeaturePlan encoder, LogisticClassificationModel model) =>
         (Encoder, Model) = (encoder, model);
@@ -56,7 +56,10 @@ public sealed class FittedFrameLogistic : IFramePredictor
     /// <exception cref="NotSupportedException">A step, name or comparer cannot be saved, encoded column
     /// names repeat or a limit is exceeded.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
-        FramePredictorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+        FramePredictorFormat.Save(destination, this, limits ?? SavedFileLimits.Default, LabelRule);
+
+    void ISaveWithLabelRule.Save(Stream destination, SavedFileLimits limits, LabelRule rule) =>
+        FramePredictorFormat.Save(destination, this, limits, rule);
 
     /// <summary>Reads a fitted classifier from the current position to the end and leaves the stream open.</summary>
     /// <param name="source">A readable stream positioned at the first byte of the saved classifier.</param>
