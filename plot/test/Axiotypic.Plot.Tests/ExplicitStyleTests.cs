@@ -189,9 +189,9 @@ public class ExplicitStyleTests
             Assert.Equal(MarkerShape.Diamond, PanelPainter.Shape(entry.Pointed!));
             Assert.Equal(10, PanelPainter.MarkerSize(entry.Pointed!));
 
-            // The mark and its sample draw the same dashes and the same symbol.
+            // The mark and its sample draw the same dashes and the same symbol. The large marker divides the line of the sample.
             var page = Read(panel, PlotTheme.Light);
-            Assert.Equal(2, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value == "14 5"));
+            Assert.Equal(3, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value == "14 5"));
             Assert.Single(Symbols(page).Distinct());
         }
 
@@ -222,9 +222,9 @@ public class ExplicitStyleTests
         Assert.Empty(layout.Diagnostics);
         Assert.Equal(["Other", "Measured"], layout.Labels.Where(label => label.Role == LabelRole.Legend).Select(label => label.Text));
 
-        // Two lines and their sample, then two layers of points and theirs.
+        // Two lines and the two halves of their sample, then two layers of points and their sample.
         var page = XDocument.Parse(SvgFile.Write(layout.Picture));
-        Assert.Equal(3, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value == "8 4 1 4"));
+        Assert.Equal(4, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value == "8 4 1 4"));
         var symbols = Symbols(page).ToArray();
         Assert.Equal(5, symbols.Length); // Two points in each of two panels, and one sample.
         Assert.Single(symbols.Distinct());
@@ -281,6 +281,23 @@ public class ExplicitStyleTests
 
         // A size of 6 is the default, and says the same.
         Assert.True(Figure.Grid(1, 2, Panel.Create(points), Panel.Create(points.WithMarkerSize(6))).WithSharedLegend().TryPrepare(out _, out _));
+
+        // So does an explicit style that is the default of the series. The default of the second series is dashed.
+        CheckAgreement(line, line.WithDashes(LineDashes.Solid), line.WithDashes(LineDashes.Dashed));
+        CheckAgreement(_points.WithTitle("Measured"), _points.WithTitle("Measured").WithMarker(MarkerShape.Disc), points);
+        CheckAgreement(_boxes.WithTitle("Measured"), boxes.WithFillPattern(FillPattern.Plain), boxes);
+        var before = _line.WithTitle("Before");
+        Assert.True(CanShare(Panel.Create(before, line), Panel.Create(line.WithDashes(LineDashes.Dashed))));
+        Assert.False(CanShare(Panel.Create(before, line), Panel.Create(line.WithDashes(LineDashes.Solid))));
+
+        static void CheckAgreement(Layer plain, Layer same, Layer other)
+        {
+            Assert.True(CanShare(Panel.Create(plain), Panel.Create(same)));
+            Assert.True(CanShare(Panel.Create(same), Panel.Create(plain)));
+            Assert.False(CanShare(Panel.Create(plain), Panel.Create(other)));
+        }
+
+        static bool CanShare(Panel left, Panel right) => Figure.Grid(1, 2, left, right).WithSharedLegend().TryPrepare(out _, out _);
 
         static void CheckConflict(Layer[] first, Layer[] second, Layer[] third)
         {

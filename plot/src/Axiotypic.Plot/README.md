@@ -234,8 +234,9 @@ same key type, keys, order and labels. Declare the levels in advance if the pane
 `WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
 explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
 sample. The title, color override, opacity and line width must agree. A marker, its size, dashes and a pattern must
-agree between the layers that can use them. Untitled layers keep separate styles and have no entry. An [untitled
-rule](#style-a-layer) takes no style. Pass `false` to restore local legends.
+agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
+layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
+restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -1167,6 +1168,10 @@ They cover the same area, that of a disc with a radius of 3 units, unless you se
 outliers of a box plot also get an outline 1.5 units wide in the background color, which separates them from lines and
 other markers. The outline covers none of an opaque marker. In a translucent layer some color shows through the inner
 half of the outline.
+
+A line and its points share a legend sample 24 units wide. A marker above the default size widens the samples, so that as
+much of the dashes shows beside it as in a sample without a marker. A large marker also keeps the plot area further from
+the edges of the page or grid cell, so that a point on a limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
 it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each

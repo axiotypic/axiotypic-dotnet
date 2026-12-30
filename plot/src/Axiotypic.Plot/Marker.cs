@@ -14,7 +14,8 @@ namespace Axiotypic.Plot;
 /// covers none of the marker.
 /// </param>
 /// <param name="Reach">The greatest distance from the origin to the edge of the shape.</param>
-internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
+/// <param name="HalfWidth">The distance from the origin to the edge of the shape on a level line.</param>
+internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach, double HalfWidth)
 {
     public const double OutlineWidth = 1.5;
 
@@ -41,7 +42,7 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
         return shape switch
         {
             MarkerShape.Disc => new(
-                MakeDisc(DiscRadius * scale), MakeDisc((DiscRadius * scale) + (OutlineWidth / 2)), DiscRadius * scale),
+                MakeDisc(DiscRadius * scale), MakeDisc((DiscRadius * scale) + (OutlineWidth / 2)), DiscRadius * scale, DiscRadius * scale),
             MarkerShape.Square => FromPolygon(scale, new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)),
             MarkerShape.Triangle => FromPolygon(scale, new(0, -4), new(3, 3), new(-3, 3)),
             MarkerShape.Diamond => FromPolygon(scale, new(0, -1), new(1, 0), new(0, 1), new(-1, 0)),
@@ -74,14 +75,43 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
             reach = Math.Max(reach, Math.Sqrt(Dot(scaled[i], scaled[i])));
         }
 
-        return new(MakePolygon(scaled, factor), Grow(scaled, factor, OutlineWidth / 2), reach * factor);
+        var halfWidth = 0.0;
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var (from, to) = (scaled[i], scaled[(i + 1) % corners.Length]);
+            if (Math.Min(from.Y, to.Y) <= 0 && Math.Max(from.Y, to.Y) >= 0 && from.Y != to.Y)
+            {
+                halfWidth = Math.Max(halfWidth, from.X + ((to.X - from.X) * from.Y / (from.Y - to.Y)));
+            }
+        }
+
+        return new(MakePolygon(scaled, factor), Grow(scaled, factor, OutlineWidth / 2), reach * factor, halfWidth * factor);
     }
 
     /// <summary>Makes the outline of all points within a distance of a polygon, so its outer corners are round.</summary>
-    /// <remarks>The directions come from the corners before the factor. The edges of a tiny marker can be too short to have one.</remarks>
+    /// <remarks>
+    /// <para>The directions come from the corners before the factor. The edges of a tiny marker can be too short to have one.</para>
+    /// <para>
+    /// An inner corner moves along its edges. If an edge is too short for that, the outer corners stay sharp, so that each moved edge
+    /// is as long as its own. Otherwise the outline would leave some of the inner corner uncovered.
+    /// </para>
+    /// </remarks>
     private static Path2D Grow(ReadOnlySpan<PointD> corners, double factor, double distance)
     {
         var path = new PathBuilder();
+        var sharp = false;
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var (last, corner, next) = (corners[(i + corners.Length - 1) % corners.Length], corners[i], corners[(i + 1) % corners.Length]);
+            var (before, after) = (Direction(last, corner), Direction(corner, next));
+            if (Cross(before, after) < 0)
+            {
+                // The distance along an edge is the tangent of half the turn.
+                var moved = distance * -Cross(before, after) / (1 + Dot(before, after));
+                sharp |= factor * Math.Min(Length(last, corner), Length(corner, next)) < moved;
+            }
+        }
+
         for (var i = 0; i < corners.Length; i++)
         {
             var before = Direction(corners[(i + corners.Length - 1) % corners.Length], corners[i]);
@@ -91,9 +121,9 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
 
             // The outside is on the left of a clockwise edge. Both formulas need only square roots, which every machine rounds
             // the same way.
-            if (Cross(before, after) < 0)
+            if (sharp || Cross(before, after) < 0)
             {
-                // The two moved edges meet at an inner corner.
+                // The two moved edges meet at an inner corner, or at a sharp outer one.
                 var share = distance / (1 + cosine);
                 Add(new(corner.X + (share * (before.Y + after.Y)), corner.Y - (share * (before.X + after.X))));
                 continue;
@@ -148,9 +178,14 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
 
     private static PointD Direction(PointD from, PointD to)
     {
+        var length = Length(from, to);
+        return new((to.X - from.X) / length, (to.Y - from.Y) / length);
+    }
+
+    private static double Length(PointD from, PointD to)
+    {
         var (x, y) = (to.X - from.X, to.Y - from.Y);
-        var length = Math.Sqrt((x * x) + (y * y));
-        return new(x / length, y / length);
+        return Math.Sqrt((x * x) + (y * y));
     }
 
     private static PointD Scale(PointD point, double factor) => new(point.X * factor, point.Y * factor);
