@@ -32,7 +32,8 @@ shape this page:
   cases meant for them. Over all 57 fits whose chains disagreed, the check also called 4 stuck by mistake, gave no name
   to 17, and would have misled in 6.
 - **A fit to simulated data gives a clue, and not a verdict.** It passed after 14 of 14 failures where the data did not
-  suit the model. It also passed after 22 of 147 failures with another cause.
+  suit the model. It also passed after 22 of 147 failures with another cause. A later [test on models from other
+  people](bayesian-diagnosis/refit-test/README.md) found that a pass is about as common when the model is sound.
 
 So start with the changes that need no diagnosis. Next test the two checks that need no rule for the kind of model, and
 report what they find as evidence. Add rules for single causes last, and release them only if they do well on models
@@ -144,9 +145,10 @@ Raising target acceptance is unlikely to help.
   trial's rules guessed in that case, and guessed wrong in 4 of 8 fits.
 - Suggest a longer run only after looking for separate peaks. In 3 of 8 fits the rules said "run longer" for a model
   with two peaks, where more draws from one side would hide the other.
-- After a failure, offer to fit the same model to data simulated from it. If that fit fails too, say that the model has
+- Show in the guide how to fit the same model to data simulated from it. If that fit fails too, say that the model has
   trouble even with data that suit it. If it passes, say only that the failure did not recur, and check the fit against
-  the data before blaming a misfit.
+  the data before blaming a misfit. The library should not offer this itself, because the later test missed two of its
+  three marks.
 - When chains agree about the observed rows, say just that. Suggest an order or a sign only for a symmetry that the
   model graph shows, or when the chains also agree about new data.
 - When everything passes, list what was *not* checked. The missed curve shows why.
@@ -181,8 +183,8 @@ advice.
 | Advice | What the trial found | What to do |
 | --- | --- | --- |
 | Fit fast and fail fast | A pilot of 200 + 200 steps raised an alarm for 132 of 157 fits that later failed, and for 1 of 307 that passed | Start the loop with a pilot, and never report from it |
-| Fit data simulated from the model | The new fit passed after 14 of 14 failures with a misfit, 3 of 69 with another fault, and 19 of 78 where the model was right | Offer it after any failure, as a clue |
-| Find out why chains disagree | Two numbers were right in the 30 fits of four intended cases. In 27 others they were wrong in 4, would mislead in 6 and gave no name in 17. New rules on [models from other people](bayesian-diagnosis/README.md#a-test-on-models-from-other-people) gave a wrong name to 20 of 87, 19 of them from one model. A review then found four more cases | Report the numbers and their limits with each name, and say *unknown* if they conflict. Test the changed rules on new models before `CheckSampling` points to them |
+| Fit data simulated from the model | The new fit passed after 14 of 14 failures with a misfit, 3 of 69 with another fault, and 19 of 78 where the model was right. On [models from other people](bayesian-diagnosis/refit-test/README.md) it could not tell a misfit from a sound model | Show it in the guide, with its limits. Add no method |
+| Find out why chains disagree | Two numbers were right in the 30 fits of four intended cases. In 27 others they were wrong in 4, would mislead in 6 and gave no name in 17. Three later rules each had a test on [other models](bayesian-diagnosis/README.md#a-test-on-models-from-other-people), and none passed. The third missed one mark by one fit, with 4 wrong names in 242 fits | Report the numbers and their limits with each name, as a hint. Say *unknown* if they conflict. `CheckSampling` does not point to this |
 | Choose better starting points. The [book][book] suggests the prior | The prior repaired 0 of 8 fits of a planet's orbit and 5 of 18 golf fits. Starts nearer the answer repaired 8 of 8 and 17 of 18 | No option for the prior. Accept a function that gives starts, and try again where the model has no value |
 | Add prior information | It repaired 0 of 7 failures of one model, and made it slower | Suggest it to answer the question, not to speed up sampling |
 | Check groups that the model leaves out | The rules missed them in 8 of 8 fits | Ask which groups and predictors matter, and check a statistic for each |

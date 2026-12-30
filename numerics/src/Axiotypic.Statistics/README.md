@@ -1871,6 +1871,9 @@ You decide what a size means. Here it is the number of pupils who start in each 
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
+- **Plan a Bayesian study in the same way.** A goal can be a high enough probability of a gain. The
+  [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
+  shows how, and keeps what you expect apart from the prior of the analysis.
 
 A study fails if its analysis throws. The other studies go on, and `Outcomes` keeps the exception. The run never tries
 again with other random numbers, because leaving out difficult data sets could make a plan look better than it is. For the

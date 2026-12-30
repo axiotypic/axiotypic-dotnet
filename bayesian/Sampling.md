@@ -1,8 +1,8 @@
 # Control the sampler
 
-Start with the default settings. The first four sections change the target acceptance, explain chains that disagree, keep
-a record of a run and follow its progress. The next four use the parts of the No-U-Turn Sampler (NUTS) directly. The
-last says which random numbers each operation uses.
+Start with the default settings. The first five sections change the target acceptance, explain chains that disagree, keep
+a record of a run, follow its progress and refit a failed model to simulated data. The next four use the parts of the
+No-U-Turn Sampler (NUTS) directly. The last says which random numbers each operation uses.
 
 ## Choose a target acceptance
 
@@ -202,6 +202,93 @@ finish. The monitor keeps no draws or starting positions and stays out of the re
 for all workers before reporting `Completed`, `Failed` or `Canceled`. A rejected start or an exception from the target
 returns a failed run. Cancellation throws `OperationCanceledException` with the caller's token. The last counts remain
 readable in either case. Reusing the monitor throws `InvalidOperationException`.
+
+## Refit a failed model to simulated data
+
+When a fit fails `CheckSampling`, either the data do not suit the model, or something else is wrong. Data that the model
+itself simulates suit it by design. If a fit to simulated data fails too, the model has trouble even without a poor
+match.
+
+First run longer. A short run can fail with nothing wrong. The test below shortened the runs of 11 sound models until
+about half of the fits failed. With the default 500 warm-up steps and 1,000 draws, the same models failed 7 of 264 fits.
+
+If the longer fit also fails, take these steps:
+
+1. Fit the same data again with another seed. If this fit passes, chance decided at least one of the two results.
+2. Find the chain with the highest mean log density. A stuck chain gives poor values.
+3. Take three draws from that chain, spread evenly. A draw is one set of values for the parameters.
+4. Simulate one dataset from each draw. Fit the same model to it, with the same settings and the same kind of starts.
+
+Write a function that builds the model from data, because `Observe` stores the data in the model. Here `build` is that
+function, `model` is `build(readings)`, and `original` is the failed fit. The name of the observed variable is `y`. In F#,
+`optionsFor` is the function that made the options of the failed fit from its seed.
+
+```csharp
+var chain = Enumerable.Range(0, original.Chains)
+    .MaxBy(c => original.Statistics(c).ToArray().Average(d => d.LogDensity));
+for (var i = 1; i <= 3; i++)
+{
+    var draw = (i * original.Draws / 3) - 1;
+    var (dataSeed, fitSeed) = (100 + (ulong)i, 200 + (ulong)i);
+    var simulated = model.Simulate(original, dataSeed)["y"];
+    double[] y = [.. Enumerable.Range(0, simulated.Length)
+        .Select(e => simulated.Draws(e)[(chain * original.Draws) + draw])];
+    var check = build(y).Sample(original.Options with { Seed = fitSeed }).CheckSampling();
+    Console.WriteLine($"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}");
+}
+```
+
+```fsharp
+let logDensity chain = original.Statistics(chain).ToArray() |> Array.averageBy _.LogDensity
+let chain = Seq.maxBy logDensity (seq { 0 .. original.Chains - 1 })
+for i in 1..3 do
+    let draw = i * original.Draws / 3 - 1
+    let dataSeed, fitSeed = 100UL + uint64 i, 200UL + uint64 i
+    let simulated = model.Simulate(original, dataSeed)["y"]
+    let y = Array.init simulated.Length (fun e -> simulated.Draws(e)[chain * original.Draws + draw])
+    let check = (build y).Sample(optionsFor fitSeed).CheckSampling()
+    printfn $"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}"
+```
+
+Change only the seed. A longer run than the failed fit can pass for that reason alone. If you gave starting points, give
+new ones in the same way. If you gave `CheckSampling` limits of your own, give the same ones here. Report the draw, the
+seeds and each new check beside the original one. The [C# and F# programs](samples/SimulatedRefits/README.md) do this
+for one failure of each kind.
+
+**What the result tells you.** Say that the failure *did not recur* if at least two of the three new fits pass.
+
+- **It came back.** The model has trouble even with data that suit it. Look at its form, its priors and its starting
+  points. The data may not suit it either.
+- **It did not recur.** This does not show why the first fit failed. Check the fit against the data, for example with
+  [predictive checks](Predictions.md#check-each-observed-response).
+
+Never use a fit to simulated data as an answer about the real data.
+
+**How far to trust it.** A [test on published models][refit-test] used 384 failed fits of models that other people
+wrote. In 12 of them, all from one more model with another fault, the simulation failed and nothing was refitted. The
+table leaves those out.
+
+| Why the original fit failed | Failed fits | Did not recur | And the second fit of the same data also failed |
+| --- | --- | --- | --- |
+| Unknown. The data were made for another model | 96 of 4 models | 32 | 25 |
+| Another fault, in the form, the priors or the starts | 109 of 10 models | 3 | 2 |
+| No fault, mostly with a short run | 167 of 11 models | 63 | 35 |
+
+- **A failure that did not recur was about as common in sound models as with data made for another model.** At
+  least one of those datasets suits the model. So the recipe cannot show that data are unsuitable. A second failure on
+  the same data did not help much.
+- **A failure that came back does not clear the data.** It came back in 64 of the 96 fits in the first row. One model
+  had trouble with the simulated data every time. Those data keep the original predictors, which may be what does not
+  suit it.
+- **The library has no method for this.** The recipe missed two of the three marks that we set before the test.
+
+`Simulate` needs each measurement to come from `Observe`. If the model uses `AddLogDensity` for the likelihood, simulate
+the data yourself from `original.GetDraw(chain, draw)`. Do the same if earlier outcomes predict later ones, as in a time
+series. `Simulate` keeps the real earlier outcomes as predictors. Generate each value from the simulated values before
+it.
+
+`Simulate` also simulates every draw of the fit. It throws if a stuck chain has values that cannot give data, such as a
+rate that is too large.
 
 ## Take a leapfrog step
 
@@ -438,6 +525,7 @@ same tuple replays the words from the start. Reject unknown operations and indic
 
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
 [chain-test]: ../docs/bayesian-diagnosis/README.md#a-test-on-models-from-other-people
+[refit-test]: ../docs/bayesian-diagnosis/refit-test/README.md
 [leapfrog]: src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogIntegrator.cs
 [log-density]: src/Axiotypic.Statistics.Bayesian/Sampling/ILogDensity.cs
 [trajectory]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsTrajectory.cs

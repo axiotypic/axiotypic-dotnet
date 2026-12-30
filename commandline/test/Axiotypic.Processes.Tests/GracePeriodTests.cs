@@ -187,7 +187,9 @@ public sealed class GracePeriodTests
     [Fact]
     public async Task Ctrl_C_lets_a_program_in_the_terminal_clean_up_and_asks_it_once()
     {
-        using var tool = StartTool("stop-in-terminal:20000", "press-and-clean-up:300");
+        // The tool must notice the Ctrl+C before the program has cleaned up and ended with 0. Otherwise the run succeeds, and is
+        // not canceled. On a busy computer that can take a second.
+        using var tool = StartTool("stop-in-terminal:20000", "press-and-clean-up:3000");
 
         Assert.Equal(["ready", "asked by SIGINT", "clean", "canceled, exit code 0, complete"], await ReadToEndAsync(tool));
     }
