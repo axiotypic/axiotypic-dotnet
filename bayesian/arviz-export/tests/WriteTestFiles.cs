@@ -49,11 +49,16 @@ var shares = new Model();
 var mode = new Dimension("mode", ["sign", "speech", "both"]);
 var p = shares.Proportions("p", new Dirichlet(2, 3, 4), mode);
 shares.Observe("words", new Multinomial(p), Response.Multinomial([[10, 20, 30]]));
+var grouped = new Model();
+var children = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B"]);
+var byChild = grouped.ProportionsBy("p", new Dirichlet(2, 3, 4), children, mode);
+grouped.Observe("words", new Multinomial(byChild, children), Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]));
 var draws = new Dictionary<string, ParameterDraws>
 {
     ["prior"] = Mixed().SamplePrior(60, 11),
     ["normal"] = normal.SamplePrior(60, 11),
     ["shares"] = shares.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
+    ["grouped"] = grouped.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
     ["hierarchical"] = Hierarchical().Sample(new NutsOptions(123) { Chains = 4, Warmup = 500, Draws = 200 })
         .Keep("beta", "school.intercept.scale", "school.correlation", "school.intercept.effect", "school.slope1.effect",
             "school.slope2.effect"),

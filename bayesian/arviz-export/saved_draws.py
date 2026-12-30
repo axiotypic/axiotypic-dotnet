@@ -478,12 +478,22 @@ class _Posterior:
         where = f"parameters[{index}]"
         # Version 1 has no bounds, and one transform for each parameter.
         added = {"lower", "upper"} if self._content["version"] >= 2 else set()
+        if self._content["version"] >= 4:
+            added.add("proportionGroups")
         _fields(item, where, {"name", "length", "transform"}, {"dimension", "schema"} | added)
         ranges = self._ranges(item, where)
         splits = item["transform"] == "stickBreaking"
         if splits and ("dimension" not in item or "schema" in item):
             raise SavedDrawsError("InvalidValue", f"{where} needs a dimension of proportions without a design.")
-        dimension = self._dimension_of(item, where, extra=1 if splits else 0)
+        sets = 1 if splits else 0
+        if "proportionGroups" in item:
+            keys = _at(self._schemas, item["proportionGroups"], where)["keys"]
+            if not splits or keys is None or len(keys.values) == 0:
+                raise SavedDrawsError("InvalidReference", f"{where} needs a group schema for proportions.")
+            sets = len(keys.values)
+        dimension = self._dimension_of(item, where, extra=sets)
+        if splits and item["length"] % sets != 0:
+            raise SavedDrawsError("DimensionMismatch", f"{where} needs the same number of shares in each group.")
         # A model calculates the coefficients of a curve, and never samples them.
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
@@ -545,7 +555,10 @@ class _Posterior:
             elif transform != "identity":
                 _require((part >= lower) & (part <= upper), where, f"numbers from {lower} to {upper}")
             if transform == "stickBreaking":
-                _require(np.abs(part.sum(axis=-1) - 1) <= 1e-12, where, "proportions that sum to one")
+                # Each group reports one more share than it has coordinates.
+                sets = part.shape[-1] - variable["length"]
+                totals = part.reshape(self._chains, self._draws, sets, -1).sum(axis=-1)
+                _require(np.abs(totals - 1) <= 1e-12, where, "proportions that sum to one in each group")
         return variable
 
     def _dimension_of(self, item, where, extra=0):

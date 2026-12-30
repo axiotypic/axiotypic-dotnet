@@ -1186,7 +1186,7 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
-| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
@@ -1199,10 +1199,14 @@ for every column. Use a single transform when all columns have the same transfor
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
 
-For `stickBreaking`, the parameter's `length` counts the K − 1 coordinates. Each is the log odds of taking a fraction
-of the remaining total. The required `dimension` describes the K values in category order. Each is between zero and one,
-and the sum must be within 1e-12 of one. The last axis of `values` has length K and that of `coordinates` has length
-K − 1. This transform takes no bounds or design schema.
+For `stickBreaking`, each set of K proportions has K − 1 coordinates. Each coordinate is the log odds of taking a
+fraction of the remaining total. The required `dimension` describes the shares in category order. Each share is between
+zero and one. The shares in each set must sum to one within 1e-12. This transform takes no bounds or design schema.
+
+Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns.
+With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
+Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
+G × (K − 1) coordinates. The last axis of `values` has length G × K.
 
 For `scaledLogit`, the bounds must be finite with `lower` less than `upper`. The coordinate is the log odds of
 (x − lower)/(upper − lower). A value can round to either bound. A model that uses the draws for prediction must

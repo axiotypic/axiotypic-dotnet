@@ -215,6 +215,22 @@ def test_three_shares_use_two_coordinates_and_keep_all_three_labels():
     np.testing.assert_allclose(shares.sum("mode"), 1, rtol=0, atol=1e-12)
 
 
+def test_grouped_shares_need_one_total_per_child(path):
+    file = SavedFile("grouped")
+    assert file.arrays["coordinates.0"][1] == [2, 30, 4]
+    shares = read_draws(FILES / "grouped.axiotypic")["posterior/p"]
+    assert shares.shape == (2, 30, 6)
+    assert shares["child, mode"].values.tolist() == [
+        "A, sign", "A, speech", "A, both", "B, sign", "B, speech", "B, both"
+    ]
+    np.testing.assert_allclose(shares.values.reshape(2, 30, 2, 3).sum(axis=-1), 1, rtol=0, atol=1e-12)
+    # Keep the total across children but change both children's totals.
+    values = file.values("values.0")
+    values[:6] = [0.25, 0.25, 0.25, 0.5, 0.5, 0.25]
+    file.arrays["values.0"][2] = values.tobytes()
+    assert_refused(file.write(path), "InvalidValue")
+
+
 def test_three_shares_need_a_valid_total_and_the_right_number_of_coordinates(path):
     file = SavedFile("shares")
     file.arrays["coordinates.0"][1] = [2, 20, 3]
@@ -662,7 +678,7 @@ def test_only_the_numbers_1_to_4_are_versions(path, version):
 @pytest.mark.parametrize("name", ACCEPTED)
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
-    first = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4}.get(name, 1)
+    first = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4}.get(name, 1)
     assert file.content["version"] == first
     for version in range(first, 5):
         file.content["version"] = version
@@ -955,6 +971,8 @@ def remove_energy(content):
         ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
         ("prior", set_field("parameters", 0, "lower", value=0), "UnknownField"),
+        ("grouped", set_field("parameters", 0, "proportionGroups", value=1), "InvalidReference"),
+        ("grouped", set_field("parameters", 0, "transform", value="identity"), "InvalidReference"),
         ("shares", set_field("version", value=3), "UnknownType"),
         ("shares", set_field("parameters", 0, "length", value=3), "DimensionMismatch"),
         ("shares", set_field("parameters", 0, "lower", value=0), "InvalidValue"),

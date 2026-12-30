@@ -21,6 +21,7 @@ Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
 The library writes version 4 of the posterior format and reads versions 1 to 4. Version 4 keeps all K proportions
 and the K − 1 log odds that produced them. This preserves the logarithms even when a share rounds to zero.
+For grouped proportions, the file keeps a separate set of shares and log odds for each group, in group order.
 
 Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and
 0.27.0 read versions 1 to 3. Newer releases can read files from every earlier stable release.
