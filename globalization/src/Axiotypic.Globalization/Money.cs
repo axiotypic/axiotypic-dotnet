@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Globalization.Text.Json;
@@ -45,6 +46,9 @@ public readonly struct Money
 
     /// <summary>The length of a standard format with the largest precision.</summary>
     private const int MaxStandardFormatLength = 10;
+
+    // NumberGroupSizes returns a copy. Reuse it for read-only formats without keeping the formats alive.
+    private static readonly ConditionalWeakTable<NumberFormatInfo, int[]> s_groupSizes = new();
 
     internal const NumberStyles AmountNumberStyle =
         NumberStyles.AllowDecimalPoint |
@@ -941,8 +945,17 @@ public readonly struct Money
             number = number[format.NegativeSign.Length..];
         }
 
-        // Skip any remaining sign or space. .NET ignores trailing NULs and white space before them.
-        number = number[number.IndexOfAnyInRange('0', '9')..].TrimEnd('\0').TrimEnd();
+        // Decimal has already found a digit. Skip any remaining sign or space before it.
+        while (!char.IsAsciiDigit(number[0]))
+        {
+            number = number[1..];
+        }
+
+        // The input is trimmed, but .NET also ignores spaces before trailing NULs.
+        if (number[^1] == '\0')
+        {
+            number = number.TrimEnd('\0').TrimEnd();
+        }
 
         var (digits, separators) = CountIntegerPart(number, format);
 
@@ -952,7 +965,9 @@ public readonly struct Money
         }
 
         // The sizes of the groups from the right. The last size repeats, and zero means that the rest is one group.
-        var sizes = format.NumberGroupSizes;
+        var sizes = format.IsReadOnly
+            ? s_groupSizes.GetValue(format, static info => info.NumberGroupSizes)
+            : format.NumberGroupSizes;
         var digitsAfter = 0L;
 
         for (var i = 0; i < separators; i++)

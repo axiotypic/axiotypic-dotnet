@@ -4,6 +4,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Axiotypic.Globalization.Text.Json;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Globalization.Tests;
 
@@ -853,6 +854,43 @@ public class MoneyTests
 
         Assert.Equal(Money.Euro(-1250m), Money.Parse("EUR v2-1,250", format));
         Assert.False(Money.TryParse("EUR v2-12,50", format, out _));
+    }
+
+    [Fact]
+    public void TryParse_ReadOnlyGroupSizesAllocateNothingAfterFirstUse()
+    {
+        Check("GBP -1,234,567.89", NumberFormatInfo.InvariantInfo);
+        Check("GBP -12,34,567.89", NumberFormatInfo.ReadOnly(new NumberFormatInfo { NumberGroupSizes = [3, 2] }));
+
+        static void Check(string text, NumberFormatInfo format)
+        {
+            var expected = Money.BritishPound(-1234567.89m);
+            Assert.Equal(expected, Money.Parse(text, format));
+
+            var before = AllocationCounter.Start();
+            var success = Money.TryParse(text, format, out var money);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.True(success);
+            Assert.Equal(expected, money);
+            Assert.Equal(0, allocated);
+        }
+    }
+
+    [Fact]
+    public void TryParse_UsesTheCurrentGroupSizesAndExcludesDigitsInSeparators()
+    {
+        var format = new NumberFormatInfo { NumberGroupSeparator = "_1", NumberGroupSizes = [3] };
+        const string Uniform = "GBP 1_1234_1567.89";
+        const string Variable = "GBP 12_134_1567.89";
+        var expected = Money.BritishPound(1234567.89m);
+
+        Assert.Equal(expected, Money.Parse(Uniform, format));
+        Assert.False(Money.TryParse(Variable, format, out _));
+
+        format.NumberGroupSizes = [3, 2];
+        Assert.Equal(expected, Money.Parse(Variable, format));
+        Assert.False(Money.TryParse(Uniform, format, out _));
     }
 
     [Fact]
