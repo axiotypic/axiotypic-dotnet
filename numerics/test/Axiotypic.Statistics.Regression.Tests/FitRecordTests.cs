@@ -39,6 +39,35 @@ public sealed class FitRecordTests
     }
 
     [Fact]
+    public void ARecordCannotOverrideADerivedSetting()
+    {
+        var spec = MixedFitExamples.Balanced().Specification;
+        var record = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions(), Token).Record;
+        using var stream = new MemoryStream();
+        record.Save(stream);
+        var content = SavedFitFile.ContentText(stream.ToArray());
+
+        foreach (var start in new[] { "\"fit\":{", "\"Preliminary\":{" })
+        {
+            foreach (var field in new[] { nameof(FitRecord.StoppingCriterion), nameof(FitRecord.EffectiveQuadratureOrder) })
+            {
+                var changed = SavedFitFile.Replace(content, start, $"{start}\"{field}\":99,");
+                using var source = new MemoryStream(SavedFitFile.Wrap(changed, [], "none"));
+                Assert.Throws<FormatException>(() => FitRecord.Load(source));
+            }
+        }
+    }
+
+    [Fact]
+    public void APreliminaryFitSharesTheRefitPolicyOfTheMixedFit()
+    {
+        var spec = MixedFitExamples.Balanced().Specification;
+        var record = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions(), Token).Record;
+        record.Preliminary!.Policy = RefitPolicy.LibraryDefaults;
+        Assert.Throws<FormatException>(() => RoundTrip(record));
+    }
+
+    [Fact]
     public void ACountFitCannotSucceedWithoutAnIteration()
     {
         var spec = FitExamples.All["poisson"]().Specification;

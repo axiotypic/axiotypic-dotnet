@@ -141,6 +141,7 @@ public sealed class FitRecord
     }
 
     /// <summary>Writes the private record, leaving the stream open.</summary>
+    /// <remarks>The file omits <see cref="MixedFitOptions.UseSeveralStarts"/>. A loaded record uses its default, false.</remarks>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         SavedFile.Write(destination, s_format, SavedTrainingData.None, writer =>
         {
@@ -168,7 +169,14 @@ public sealed class FitRecord
         {
             var fit = content.Required("fit").Value;
             var record = fit.Deserialize(FitRecordJson.Default.FitRecord);
-            if (record?.Mixed is { } mixed)
+            // JsonIgnore also makes the reader skip these names, even when they contradict the solver settings.
+            if (record is null || HasDerivedFields(fit) ||
+                (record.Preliminary is not null && HasDerivedFields(fit.GetProperty(nameof(Preliminary)))))
+            {
+                throw new FormatException("A fit record must give the solver settings without their derived values.");
+            }
+
+            if (record.Mixed is { } mixed)
             {
                 // The deserializer skips the name of a property that the writer leaves out, whatever its value.
                 if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.UseSeveralStarts), out _))
@@ -185,7 +193,7 @@ public sealed class FitRecord
                 record.Mixed = version > 1 ? mixed : mixed with { CovarianceMethod = MixedCovarianceMethod.KnownVariances };
             }
 
-            if (record is null || !record.IsValid())
+            if (!record.IsValid())
             {
                 throw new FormatException("Inconsistent fit record.");
             }
@@ -196,6 +204,9 @@ public sealed class FitRecord
         {
             throw new FormatException("Invalid fit record.", error);
         }
+
+        static bool HasDerivedFields(JsonElement fit) =>
+            fit.TryGetProperty(nameof(StoppingCriterion), out _) || fit.TryGetProperty(nameof(EffectiveQuadratureOrder), out _);
     }
 
     private bool IsValid()
@@ -244,7 +255,7 @@ public sealed class FitRecord
             && (Status != FitStatus.Success ||
                 (Factorization.HasValue && ProjectedGradientNorm >= 0 && ProjectedGradientNorm <= EffectiveTolerance))
             && (Preliminary is null ? Status == FitStatus.MissingData
-                : Preliminary.Mixed is null && Preliminary.Link == Link && Preliminary.Count == population
+                : Preliminary.Mixed is null && Preliminary.Link == Link && Preliminary.Count == population && Preliminary.Policy == Policy
                 && Preliminary.IsValid() && Preliminary.Columns.SequenceEqual(Columns)
                 && (Preliminary.Status == FitStatus.Success || Status == Preliminary.Status));
     }
