@@ -1,0 +1,154 @@
+---
+title: Standard distributions
+description: General references for the formulas of the normal, t, F, gamma, beta, binomial and related distributions.
+apis:
+  - Axiotypic.Statistics.Distributions.NormalDistribution
+  - Axiotypic.Statistics.Distributions.LogNormalDistribution
+  - Axiotypic.Statistics.Distributions.HalfNormalDistribution
+  - Axiotypic.Statistics.Distributions.StudentTDistribution
+  - Axiotypic.Statistics.Distributions.HalfStudentTDistribution
+  - Axiotypic.Statistics.Distributions.ChiSquaredDistribution
+  - Axiotypic.Statistics.Distributions.FDistribution
+  - Axiotypic.Statistics.Distributions.GammaDistribution
+  - Axiotypic.Statistics.Distributions.ExponentialDistribution
+  - Axiotypic.Statistics.Distributions.BetaDistribution
+  - Axiotypic.Statistics.Distributions.TriangularDistribution
+  - Axiotypic.Statistics.Distributions.BinomialDistribution
+  - Axiotypic.Statistics.Distributions.PoissonDistribution
+  - Axiotypic.Statistics.Distributions.HypergeometricDistribution
+---
+
+These distributions are in many textbooks, so this page gives general references rather than the first source of each
+one. It says where to find the formulas, and which of them the code evaluates.
+
+## Definition
+
+A *density* $f(x)$ describes a continuous amount. The area under it between two values is the probability of a result
+between them. A count has a probability $P(X = k)$ for each whole number $k$ instead. The *cumulative probability*
+$F(x)$ is the probability of a result of at most $x$.
+
+The handbook of @nist2022 gives the density or probability, the mean and the standard deviation of most of these
+distributions. The table names its sections, and how its symbols relate to the parameters in the code.
+
+| Distribution | Handbook section | Parameters in the code |
+| --- | --- | --- |
+| Normal | 1.3.6.6.1 | The same |
+| Log-normal | 1.3.6.6.9 | `LogMean` is $\mu = \ln m$, and the location $\theta$ is 0 |
+| Student's t | 1.3.6.6.4 | The same degrees of freedom, with a location and a scale added |
+| F | 1.3.6.6.5 | The same |
+| Chi-squared | 1.3.6.6.6 | The same |
+| Exponential | 1.3.6.6.7 | `Rate` is $1 / \beta$, and the location $\mu$ is 0 |
+| Gamma | 1.3.6.6.11 | `Shape` is $\gamma$, `Rate` is $1 / \beta$, and the location $\mu$ is 0 |
+| Beta | 1.3.6.6.17 | `Alpha` is $p$ and `Beta` is $q$, with limits of 0 and 1 |
+| Binomial | 1.3.6.6.18 | The same |
+| Poisson | 1.3.6.6.19 | `Mean` is $\lambda$ |
+
+: Sections of @nist2022 {tbl-colwidths="[25,25,50]"}
+
+The handbook's gallery does not have the other four:
+
+- **Half-normal and half-t.** These describe the size $|X|$ of a value $X$ with a normal or a t distribution around
+  zero. The density is twice the original for $x \ge 0$, and zero below. @scipy2026 gives the half-normal density in
+  the notes on `halfnorm`.
+- **Hypergeometric.** Draw $n$ of $N$ items, $K$ of which are successes, without putting any back. @scipy2026 gives the
+  probability of $k$ successes in the notes on `hypergeom`, with other letters:
+
+$$ P(X = k) = \binom{K}{k} \binom{N - K}{n - k} \bigg/ \binom{N}{n} . $$ {#eq-distributions-hypergeometric}
+
+- **Triangular.** The density rises in a straight line from the low value to the mode, and falls in a straight line to
+  the high value. @scipy2026 describes this shape in the notes on `triang`. The area under the density is 1, which
+  sets its height.
+
+## Algorithm
+
+### Cumulative probabilities
+
+Three functions give most of the cumulative probabilities. @olver2026 defines each one:
+
+- the complementary error function $\operatorname{erfc}(z)$, in equation 7.2.2
+- the regularized incomplete gamma functions $P(a, z)$ and $Q(a, z) = 1 - P(a, z)$, in section 8.2
+- the regularized incomplete beta function $I_x(a, b)$, in equation 8.17.2.
+
+| Distribution | Cumulative probability | Source |
+| --- | --- | --- |
+| Normal | $\tfrac{1}{2} \operatorname{erfc}\bigl((\mu - x) / (\sigma \sqrt{2})\bigr)$ | @olver2026 [equation 7.20.1] |
+| Chi-squared | $P(\nu / 2, x / 2)$ | @nist2022 [section 1.3.6.6.6] |
+| Gamma | $P(\text{shape}, \text{rate} \times x)$ | @nist2022 [section 1.3.6.6.11] |
+| Beta | $I_x(\alpha, \beta)$ | @nist2022 [section 1.3.6.6.17] |
+| F | $1 - I_y(\nu_2 / 2, \nu_1 / 2)$ with $y = \nu_2 / (\nu_2 + \nu_1 x)$ | @nist2022 [section 1.3.6.6.5] |
+| Poisson | $Q(k + 1, \lambda)$ | @olver2026 [equations 8.4.10 and 8.4.11] |
+| Binomial | $1 - I_p(k + 1, n - k)$ | @olver2026 [equation 8.17.5] |
+
+: Cumulative probabilities {tbl-colwidths="[18,47,35]"}
+
+The others follow from these. The logarithm of a log-normal amount is normal. The square of a t value with $\nu$ degrees
+of freedom has an F distribution with 1 and $\nu$ degrees of freedom, so the probability of a t value more than $t$
+from zero is
+
+$$ P(|T| > t) = I_y(\nu / 2, 1 / 2) , \qquad y = \frac{\nu}{\nu + t^2} . $$ {#eq-distributions-t}
+
+The exponential and triangular distributions have short formulas of their own. The hypergeometric distribution has no
+such function here, so the code adds up probabilities of counts.
+
+For $P$ and $Q$ the code uses one of three formulas of @olver2026: the series in equation 8.11.4, the continued fraction
+in equation 8.9.2, or, for a large shape close to the mean, the expansion in equations 8.12.3, 8.12.4 and 8.12.7. For
+$I_x$ it uses the continued fraction in equation 8.17.22. For a narrow distribution that would need many steps, so the
+code integrates the density with a [Gauss--Legendre rule](../integration/gauss-legendre.qmd) instead.
+
+### Densities and probabilities of counts
+
+The factorials in these formulas are very large, and nearly cancel. Subtracting their logarithms then loses digits.
+@loader2002 [section 2] avoids this for the binomial distribution. The Poisson form, equation 7 there, shows the idea:
+
+$$ P(X = k) = \frac{1}{\sqrt{2 \pi k}} \exp\bigl(-\delta(k) - \lambda D_0(k / \lambda)\bigr) , $$ {#eq-distributions-poisson}
+
+$$ D_0(r) = r \ln r + 1 - r . $$ {#eq-distributions-deviance}
+
+Here $\delta(k)$ is the small error of Stirling's approximation of $\ln k!$, in equation 4 there. No term in the exponent
+is positive for $k \ge 1$, so none cancels. The code uses the same idea for the binomial, gamma, beta, t, F and
+hypergeometric distributions.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The t distribution accepts degrees of freedom that are not whole numbers. @nist2022 describes whole numbers. | The formulas hold for any positive number. |
+| The variance of a t distribution is infinite above 1 and up to 2 degrees of freedom. @nist2022 calls the standard deviation undefined at 1 and 2. | The mean exists above 1, but the average squared distance from it has no limit. |
+| Below an argument of 12, a fitted polynomial gives $\delta$. @loader2002 gives a series in $1 / n$. | The series is not accurate for small arguments. |
+| The code uses a series for $D_0$ over a wider range than @loader2002 does. | Not recorded in the source code. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Degrees of freedom** can be from 0.01 to $10^{15}$, and the shapes of the gamma and beta distributions from 0.005 to
+  $5 \times 10^{14}$.
+- **A small upper tail** loses digits in $1 - F(x)$. Use `UpperProbability`, which calculates it directly.
+- **Means and variances can be missing.** A t distribution has a mean only above 1 degree of freedom. An F distribution
+  has one only above 2 in the denominator.
+- **This page does not cover** how the code finds quantiles, or how `FromInterval` and `FromMeanAndStandardDeviation`
+  choose parameters.
+
+## Validation
+
+mpmath calculates the reference values to at least 50 digits, and the scripts stop if SciPy disagrees.
+
+| Check | Largest difference allowed |
+| --- | --- |
+| Tails and densities of the normal, chi-squared, t, F, gamma, exponential, beta, half-normal and half-t distributions | $(64 + 4 \lvert \ln p \rvert + c) \times 2^{-53}$, relative |
+| The same with a shape below 0.5, or degrees of freedom below 1 | 200 instead of 64 |
+| Probabilities and tails of the Poisson, binomial and hypergeometric distributions | $(64 + 4 \lvert \ln p \rvert) \times 2^{-53}$, relative, and more for some hypergeometric counts |
+
+: Tests of the distributions {tbl-colwidths="[60,40]"}
+
+For a continuous distribution $p$ is the smaller tail, and $c$ allows for the rounding of $x$ itself. For a count $p$ is
+the value being checked. The 200 applies to the chi-squared, F, gamma and beta distributions. Log-normal and triangular
+distributions have tests of their own.
+
+See the tests of the [continuous](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/Distributions/DistributionReferenceTests.cs)
+and [discrete](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/Distributions/DiscreteDistributionReferenceTests.cs)
+distributions, and the scripts that write the [first](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/distributions.py)
+and [second](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/discrete_distributions.py)
+set of reference values.
+
+## References {.unnumbered}

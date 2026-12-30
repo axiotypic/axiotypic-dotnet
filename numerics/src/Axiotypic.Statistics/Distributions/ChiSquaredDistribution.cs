@@ -8,6 +8,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// <summary>
 /// The chi-squared distribution, which the sum of the squares of independent standard normal values follows.
 /// </summary>
+/// <remarks>
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3666.htm">
+/// the chi-squared distribution in the NIST/SEMATECH handbook</see>.
+/// </remarks>
 public sealed class ChiSquaredDistribution : ContinuousDistribution
 {
     private readonly double _shape;
