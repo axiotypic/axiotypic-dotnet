@@ -16,7 +16,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader`, files with fixed positions, the text parsers that CSV shares, and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
-| [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
+| [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader and writer for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
 | `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | MachineLearning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 
@@ -42,6 +42,7 @@ DataFrames independent of both consumers and avoids implicit conversions in F#.
 | 10. Combine and reshape frames | 3, 6 | Key reconciliation, checked joins, append, pivots and row mappings | Find unmatched rows on both sides. A repeated lookup key fails before multiplying visits. |
 | 11. Stream batches | 4, 5, 8 for prediction | Owned frames from asynchronous records, a result set or CSV | A fitted predictor gives the same scores across batch sizes. |
 | 12. Read SPSS surveys | 4 for limits and errors | Typed columns, questions, labels, and a reason for each missing answer | The values, labels and missing answers match those of pyreadstat. A shortened file never looks complete. |
+| 13. Write SPSS files | 12 | Names, questions, labels, missing codes, dates and texts, with an error for what the format cannot hold | pyreadstat reads the same values and descriptions. A file read and written again keeps them. |
 
 Changes 1 and 2 are independent. Build 3 and 4 against the same field definitions. Changes 1 to 6 cover the first
 release and 7 to 9 cover the second. Schedule 10 and 11 according to demand from analyses. Split any row of this table

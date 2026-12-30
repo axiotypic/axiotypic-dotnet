@@ -6,7 +6,11 @@ namespace Axiotypic.DataFrames.Spss;
 /// <summary>One code of a variable, such as 98 for "Don't know".</summary>
 public readonly record struct SpssCode
 {
-    internal SpssCode(SeriesValue value, string? label, bool isMissing)
+    /// <summary>Describes a code. The value converts from a number or a text.</summary>
+    /// <param name="value">The number, text or date in the column.</param>
+    /// <param name="label">What the code means, or null for a code without a label.</param>
+    /// <param name="isMissing">Whether the code stands for a missing answer.</param>
+    public SpssCode(SeriesValue value, string? label = null, bool isMissing = false)
     {
         Value = value;
         Label = label;

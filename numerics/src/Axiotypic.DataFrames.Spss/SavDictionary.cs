@@ -16,24 +16,24 @@ internal sealed class SavDictionary
     internal const int CellSize = 8;
 
     // The numbers of the extension records that we use. The others hold nothing that the reader returns.
-    private const int IntegerInfo = 3;
-    private const int FloatInfo = 4;
-    private const int Display = 11;
-    private const int LongNames = 13;
-    private const int LongTexts = 14;
-    private const int LongRowCount = 16;
-    private const int EncodingName = 20;
-    private const int LongTextLabels = 21;
-    private const int LongTextMissing = 22;
+    internal const int IntegerInfo = 3;
+    internal const int FloatInfo = 4;
+    internal const int Display = 11;
+    internal const int LongNames = 13;
+    internal const int LongTexts = 14;
+    internal const int LongRowCount = 16;
+    internal const int EncodingName = 20;
+    internal const int LongTextLabels = 21;
+    internal const int LongTextMissing = 22;
 
     // How SPSS stores a text of more than 255 bytes.
-    private const int MaxPart = 255;
-    private const int WidthPerPart = 252;
-    private const int MaxWidth = 32767;
+    internal const int MaxPart = 255;
+    internal const int WidthPerPart = 252;
+    internal const int MaxWidth = 32767;
     private const int MaxParts = (MaxWidth + WidthPerPart - 1) / WidthPerPart;
 
     // SPSS writes the lowest number but one for LOWEST in a range, because the lowest one means that there is no answer.
-    private static readonly double s_lowest = Math.BitIncrement(-double.MaxValue);
+    internal static readonly double Lowest = Math.BitIncrement(-double.MaxValue);
 
     private readonly SavBytes _input;
     private readonly List<Record> _records = [];
@@ -416,7 +416,7 @@ internal sealed class SavDictionary
                 throw new InvalidDataException($"The range of missing codes of '{MessageText.Describe(name)}' is not valid.");
             }
 
-            range = new(low <= s_lowest ? double.NegativeInfinity : low, high >= double.MaxValue ? double.PositiveInfinity : high);
+            range = new(low <= Lowest ? double.NegativeInfinity : low, high >= double.MaxValue ? double.PositiveInfinity : high);
         }
 
         double[] missing = new double[cells.Length / CellSize];
@@ -580,7 +580,7 @@ internal sealed class SavDictionary
         return bytes.IsEmpty ? null : Text.Decode(bytes, where, isFull: mayBeCut && bytes.Length == field.Length);
     }
 
-    private static int Cells(int width) => Math.Max(1, (width + CellSize - 1) / CellSize);
+    internal static int Cells(int width) => Math.Max(1, (width + CellSize - 1) / CellSize);
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Record(ReadOnlyMemory<byte> Name, ReadOnlyMemory<byte> Label, int Width, int Format, int FirstCell,

@@ -73,6 +73,30 @@ public sealed class FrameSampleTests
     }
 
     [Fact]
+    public async Task AnExportedSurveyKeepsItsReasonsAsCodes()
+    {
+        var lines = await SampleProgram.OutputAsync("SpssExport.cs");
+        Assert.Equal(lines, await SampleProgram.OutputAsync("SpssExport.fsx"));
+        Assert.Equal([
+            "The file, read again",
+            "--------------------",
+            "",
+            "respondent satisfaction satisfaction_reason wait visit",
+            "---------- ------------ ------------------- ---- ----------",
+            "P01 5 NA 12 2024-02-29",
+            "P02 NaN Don't know 30 2024-03-01",
+            "P03 NaN NA 45 2024-03-02",
+            "P04 2 NA NaN 2024-03-04",
+            "",
+            "4 rows and 5 columns.",
+            "",
+            "Satisfaction in the file: 5, 98, NaN, 2",
+            "1 visit in February. The question was: How satisfied were you with your visit?",
+            "The name 'wait (minutes)' has a character other than a letter, a digit or one of . _ @ # $, so SPSS does not allow it. Rename the column."
+        ], lines.Select(line => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries))));
+    }
+
+    [Fact]
     public async Task BirthRecordsKeepMissingWeightsOutOfTheMeanAndPointAtDamage()
     {
         var lines = await SampleProgram.OutputAsync("BirthRecords.cs");

@@ -4,12 +4,12 @@
 [MachineLearning with named data](machine-learning-api.md#named-data)
 
 **Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
-Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
-The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
-The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
-The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
-The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
+Give them a common way to read typed columns, apply rules and explain which observations an analysis used. The [Import
+package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results. The [guide to
+sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel. The [CSV
+package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema. The [SPSS
+package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads and writes survey files, which bring their own
+types. The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
@@ -209,6 +209,10 @@ they do not change the mean. It puts the reason in a second column, `satisfactio
 
 The questions, codes and measurement levels are in `survey.Variables` and not in the frame. Keep the survey as well as
 the frame if a later step needs them.
+
+To write a `.sav` file, pass an `SpssDataset` to `SpssFrames.WriteAsync`. After a change to the rows or columns,
+`survey.WithFrame(frame)` keeps the descriptions. The writer stops before the first byte if the file cannot hold a column.
+The [example](../numerics/samples/SpssExport/README.md) writes a frame and reads it again.
 
 ### Records and column buffers
 
