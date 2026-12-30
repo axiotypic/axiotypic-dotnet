@@ -651,7 +651,7 @@ a term. See the [shared group contract](bayesian-fsharp-api.md#group-membership)
 
 ## Contrasts and hypotheses
 
-The [implemented operations](../numerics/src/Axiotypic.Statistics.Modeling/README.md#contrasts-and-reduced-specifications)
+The [implemented operations](../site/guides/modeling/compare-profiles.qmd#contrasts-and-hypotheses)
 include covariance propagation, reduction and [symbolic evaluation](../bayesian/src/Axiotypic.Statistics.Bayesian/RegressionExpressions.cs).
 Regression adds [estimates and tests](../numerics/src/Axiotypic.Statistics.Regression/README.md#test-coefficients-and-terms)
 for a fitted model.

@@ -129,6 +129,24 @@ public sealed class IpfTests
     [Fact]
     public void C12TablesWithTheSameMarginsHaveOneFitButDifferentDeviances()
     {
+        var (axes, margins, expected, completions) = Completions();
+        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins)));
+        Assert.Equal(14, fit.Rank);
+        AllNear(expected, fit.FittedCounts);
+
+        var pairs = margins.Select(margin => margin.Axes.ToArray()).ToArray();
+        foreach (var (counts, deviance) in completions)
+        {
+            var table = CountTable.Create(axes, counts);
+            for (var i = 0; i < 3; i++)
+                Assert.Equal(margins[i].Counts.ToArray(), table.Margin(pairs[i]));
+            CheckAgainstCells(table, pairs, 4, deviance);
+        }
+    }
+
+    internal static (TableAxis[] Axes, CountTable[] Margins, double[] Expected, (long[] Counts, double Deviance)[] Tables)
+        Completions()
+    {
         TableAxis[] axes = [Axis("a", 3), Axis("b", 2), Axis("c", 3)];
         TableAxis[][] pairs = [[axes[0], axes[1]], [axes[0], axes[2]], [axes[1], axes[2]]];
         long[] totals = [44, 53, 57, 34, 43, 53];
@@ -145,22 +163,12 @@ public sealed class IpfTests
             12.151796966408029, 14.363622598390284, 20.071543308316937, 12.786876021628175, 10.14158067005489,
             18.928456691683063, 19.213123978371825, 14.858419329945112
         ];
-        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins)));
-        Assert.Equal(14, fit.Rank);
-        AllNear(expected, fit.FittedCounts);
-
         (long[] Counts, double Deviance)[] completions =
         [
             ([21, 14, 9, 12, 16, 25, 8, 19, 30, 17, 11, 6, 26, 10, 7, 13, 22, 18], 36.553259963068382),
             ([25, 10, 9, 8, 20, 25, 4, 18, 35, 21, 12, 1, 26, 15, 2, 13, 17, 23], 89.457501914107714)
         ];
-        foreach (var (counts, deviance) in completions)
-        {
-            var table = CountTable.Create(axes, counts);
-            for (var i = 0; i < 3; i++)
-                Assert.Equal(margins[i].Counts.ToArray(), table.Margin(pairs[i]));
-            CheckAgainstCells(table, pairs, 4, deviance);
-        }
+        return (axes, margins, expected, completions);
     }
 
     [Fact]

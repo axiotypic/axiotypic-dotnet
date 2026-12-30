@@ -1,5 +1,30 @@
 #nullable enable
 Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.FillPattern
+Axiotypic.Plot.FillPattern.CrossedLines = 4 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.FillPattern.Dots = 3 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.FillPattern.FallingLines = 2 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.FillPattern.HorizontalLines = 5 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.FillPattern.Plain = 0 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.FillPattern.RisingLines = 1 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.Layer.WithDashes(Axiotypic.Plot.LineDashes dashes) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithFillPattern(Axiotypic.Plot.FillPattern pattern) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithMarker(Axiotypic.Plot.MarkerShape shape) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithMarkerSize(double diameter) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.LineDashes
+Axiotypic.Plot.LineDashes.DashDot = 4 -> Axiotypic.Plot.LineDashes
+Axiotypic.Plot.LineDashes.DashDotDot = 5 -> Axiotypic.Plot.LineDashes
+Axiotypic.Plot.LineDashes.Dashed = 1 -> Axiotypic.Plot.LineDashes
+Axiotypic.Plot.LineDashes.Dotted = 2 -> Axiotypic.Plot.LineDashes
+Axiotypic.Plot.LineDashes.LongDashed = 3 -> Axiotypic.Plot.LineDashes
+Axiotypic.Plot.LineDashes.Solid = 0 -> Axiotypic.Plot.LineDashes
+Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.MarkerShape.Cross = 5 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.MarkerShape.Diamond = 3 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.MarkerShape.Disc = 0 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.TickFormat
 override Axiotypic.Plot.TickFormat.Equals(object? obj) -> bool
 override Axiotypic.Plot.TickFormat.GetHashCode() -> int
