@@ -362,6 +362,22 @@ public class GalleryTests
     }
 
     [Fact]
+    public void MarkersAndDashes()
+    {
+        var day = Column.Copy([1, 2, 3]);
+        var output = Column.Copy([11, 15, 14]);
+        var tolerance = Mark.Rectangles([1], [3], [10], [14]).WithTitle("Tolerance")
+            .WithOpacity(0.3).WithFillPattern(FillPattern.HorizontalLines);
+        var planned = Mark.Line(day, Column.Copy([10, 12, 14])).WithTitle("Planned").WithDashes(LineDashes.LongDashed);
+        var measured = Mark.Line(day, output).WithTitle("Measured").WithDashes(LineDashes.Solid);
+        var readings = Mark.Points(day, output).WithTitle("Measured").WithMarker(MarkerShape.Diamond).WithMarkerSize(10);
+
+        var (layout, _) = Compare("marked", Figure.Single(Panel.Create(tolerance, planned, measured, readings)), Gallery.marked());
+        Assert.Empty(layout.Diagnostics);
+        Assert.Equal(3, layout.Labels.Count(label => label.Role == LabelRole.Legend));
+    }
+
+    [Fact]
     public void SharedLegend()
     {
         string[] regions = ["West", "East"];

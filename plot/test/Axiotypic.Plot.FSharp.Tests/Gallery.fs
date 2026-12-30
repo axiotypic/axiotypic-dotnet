@@ -281,6 +281,31 @@ let styled () =
 
     Panel.create [ simulated; observed ] |> Figure.single
 
+let marked () =
+    let day = Column.ofArray [| 1; 2; 3 |]
+    let output = Column.ofArray [| 11; 15; 14 |]
+
+    let tolerance =
+        Mark.rectangles [| 1 |] [| 3 |] [| 10 |] [| 14 |]
+        |> Mark.withTitle "Tolerance"
+        |> Mark.withOpacity 0.3
+        |> Mark.withFillPattern FillPattern.HorizontalLines
+
+    let planned =
+        Mark.lineColumns day (Column.ofArray [| 10; 12; 14 |])
+        |> Mark.withTitle "Planned"
+        |> Mark.withDashes LineDashes.LongDashed
+
+    let measured = Mark.lineColumns day output |> Mark.withTitle "Measured" |> Mark.withDashes LineDashes.Solid
+
+    let readings =
+        Mark.pointsColumns day output
+        |> Mark.withTitle "Measured"
+        |> Mark.withMarker MarkerShape.Diamond
+        |> Mark.withMarkerSize 10.
+
+    Panel.create [ tolerance; planned; measured; readings ] |> Figure.single
+
 let shared () =
     let categories = [| "West"; "East" |]
     let points = Mark.pointsColumns (Column.ofArray categories) (Column.ofArray [| 1; 2 |])

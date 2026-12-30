@@ -26,6 +26,7 @@ public sealed class MixedPredictions : DrawSet
     {
         foreach (var template in templates)
         {
+            CheckAnswers(template.Name);
             var reference = template;
             var index = 0;
             for (var k = 1; k < predictions.Length; k++)
@@ -33,8 +34,7 @@ public sealed class MixedPredictions : DrawSet
                 var candidate = predictions[k][template.Name];
                 if (Difference(reference, candidate) is { } reason)
                 {
-                    throw new ArgumentException($"Cannot mix {PlanText.Show(template.Name)} from " +
-                        $"{PlanText.Show(models[index].Name)} and {PlanText.Show(models[k].Name)}. {reason}", nameof(predictions));
+                    throw Differs(template.Name, index, k, reason);
                 }
 
                 // The first model may have no labels. Use the first labeled prediction to check the rest.
@@ -60,6 +60,24 @@ public sealed class MixedPredictions : DrawSet
         }
 
         return new MixedPredictions(variables, Array.ConvertAll(rows, row => models[row.Model].Name), seed);
+
+        // A simulated answer is a position in a list of labels. A count from another model has no labels, so compare with the
+        // first model that has some.
+        void CheckAnswers(string name)
+        {
+            var labels = Array.ConvertAll(predictions, source => source[name].Simulation?.Answers);
+            var labeled = Math.Max(Array.FindIndex(labels, list => list is not null), 0);
+            for (var k = labeled + 1; k < labels.Length; k++)
+            {
+                if (OrderedLogistic.LabelMismatch(labels[labeled], labels[k]) is { } reason)
+                {
+                    throw Differs(name, labeled, k, reason);
+                }
+            }
+        }
+
+        ArgumentException Differs(string name, int first, int second, string reason) => new($"Cannot mix {PlanText.Show(name)} from " +
+            $"{PlanText.Show(models[first].Name)} and {PlanText.Show(models[second].Name)}. {reason}", nameof(predictions));
     }
 
     private static string? Difference(VariableDraws first, VariableDraws second)
