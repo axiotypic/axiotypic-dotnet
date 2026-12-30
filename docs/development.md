@@ -184,6 +184,7 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [batch losses and gradients](../numerics/benchmarks/Losses-performance.md),
 [reverse-mode differentiation](../numerics/benchmarks/Differentiation-performance.md),
 [Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
+[NUTS compared with PyMC](../bayesian/benchmarks/PyMCComparison/README.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),
