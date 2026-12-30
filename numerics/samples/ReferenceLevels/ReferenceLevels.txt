@@ -1,0 +1,8 @@
+fromA: Intercept, team[B], team[C]
+  Fitted values: 3, 3, 6, 6, 9, 9
+fromB: Intercept, team[A], team[C]
+  Fitted values: 3, 3, 6, 6, 9, 9
+fromMean: Intercept, team[A], team[B]
+  Fitted values: 3, 3, 6, 6, 9, 9
+each: team[A], team[B], team[C]
+  Fitted values: 3, 3, 6, 6, 9, 9

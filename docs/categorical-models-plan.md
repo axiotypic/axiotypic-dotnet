@@ -100,7 +100,7 @@ candidate columns and 256 MiB of estimated simultaneous buffers. Check these bef
 rank work and the unreduced design. Test each limit at and around its boundary. Treat the limits as starting values for
 measurement. Do not claim a supported capacity from them.
 
-**Current implementation anchors.** Read [design and coding](../numerics/src/Axiotypic.Statistics.Modeling/README.md), [model
+**Current implementation anchors.** Read [design and coding](../site/guides/modeling/build-a-design.qmd), [model
 reduction](../numerics/src/Axiotypic.Statistics.Modeling/RegressionSpec.cs), [count
 solver](../numerics/src/Axiotypic.Statistics.Regression/CountSolver.cs), [fit
 outputs](../numerics/src/Axiotypic.Statistics.Regression/CountFit.cs), [Bayesian model

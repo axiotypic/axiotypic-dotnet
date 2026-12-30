@@ -145,7 +145,8 @@ but divides it by five instead of four. The new standard deviation is about 0.89
   and transformation require at least one row.
 - `ImputeMean` accepts doubles. It fills NaN and rejects infinities, categorical codes and an entirely missing
   training column. `Standardize` uses the filled training rows. A constant column has scale one. For example,
-  after training on 3 and 3, a new 5 becomes 2.
+  after training on 3 and 3, a new 5 becomes 2. `ImputeMedian` and the
+  [other scaling rules](#prepare-a-column-with-a-few-extreme-values) follow the same checks.
 - `Treatment` follows `Trim` on a string column. It trims supplied keys too. It needs at least two levels
   including the reference and any reserved key. With sites A, B and C and reference A, the two indicators
   are `site[B]` and `site[C]`. Both are zero for A.
@@ -189,6 +190,76 @@ Each numeric branch has its own single-column standardizer, so its scale is at i
 fills gaps has no standardizer. The site keys include the reference, even though it has no indicator. The
 corresponding `CategoricalInput<string>` in `encoder.Schema.Inputs` gives the reference index.
 Use the encoder on raw rows. The schema alone skips filling, scaling, trimming and handling unseen keys.
+
+### Prepare a column with a few extreme values
+
+Suppose four visits lasted 1, 3, 5 and 7 hours and a fifth lasted 90. The mean is 21.2 hours, longer than four of the
+five visits. The **median** is the middle value in sorted order. Here it is 5 hours. `ImputeMedian` fills gaps with it.
+
+`ScaleByInterquartileRange` then describes each duration by its distance from the median. It divides by the distance
+between the **quartiles**, the values a quarter and three quarters of the way through the sorted column. Here they are 3
+and 7, so the scale is 4 hours.
+
+```csharp
+ReadOnlyDataFrame skewed = [ReadOnlySeries.Create([1d, 3, 5, 7, 90], "hours")];
+ReadOnlyDataFrame later = [ReadOnlySeries.Create([double.NaN, 9d, 90], "hours")];
+var typical = Features.Combine(hours.ImputeMedian().ScaleByInterquartileRange()).Fit(skewed);
+var byQuartiles = typical.Transform(later); // 0, 1 and 21.25
+
+var rule = (FittedNumericFeature)typical.Features[0];
+var numbers = (rule.FillValue, rule.Center, rule.Scale); // 5, 5 and 4 hours
+var byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).Transform(later);
+// About 0.045, 0.090 and 1
+```
+
+```fsharp
+let skewed = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 1.; 3.; 5.; 7.; 90. |], "hours"))
+let later = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| nan; 9.; 90. |], "hours"))
+let typical = Features.Combine(hours.ImputeMedian().ScaleByInterquartileRange()).Fit(skewed)
+let byQuartiles = typical.Transform later // 0, 1 and 21.25
+
+let rule = typical.Features[0] :?> FittedNumericFeature
+let numbers = rule.FillValue, rule.Center, rule.Scale // 5, 5 and 4 hours
+let byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).Transform later
+// About 0.045, 0.090 and 1
+```
+
+Choose one way to fill gaps and at most one way to scale. Every scaling rule computes `(filled value − Center) / Scale`.
+
+| Rule | `Center` | `Scale` | These five visits |
+| --- | --- | --- | --- |
+| `Standardize` | Mean | Population standard deviation | 21.2 and about 34.5 |
+| `ScaleByRange` | Minimum | Maximum minus minimum | 1 and 89 |
+| `ScaleByInterquartileRange` | Median | Upper quartile minus lower quartile | 5 and 4 |
+
+- **The order is fixed.** Fitting finds the fill value from the recorded training values, fills the gaps, then finds the
+  center and scale from all the filled rows. If a sixth visit had no recorded duration, `ImputeMedian` would fill it
+  with 5. The column would be 1, 3, 5, 5, 7 and 90, its quartiles 3.5 and 6.5, and the scale 3. Filling with the median
+  never moves the quartiles apart. Filling with the mean can move them either way.
+- **Quartiles can fall between two values.** Count positions in the sorted column from zero. The lower quartile of `n`
+  values is at position `(n − 1) / 4` and the upper quartile at `3(n − 1) / 4`. For six values these are 1.25 and 3.75.
+  Position 1.25 is a quarter of the way from 3 to 5, which gives 3.5. This is `QuantileMethod.Linear` in
+  `Axiotypic.Statistics` and the default in NumPy and R.
+- **A constant column has scale one** under every rule.
+- **Equal quartiles in a column that varies cause an error.** `ScaleByInterquartileRange` throws `ArgumentException` and
+  names the column. Choose another rule for it. The quartiles are equal when one value fills every sorted position from
+  the lower quartile to the upper one. More than half the rows must then share that value, but that alone is not enough.
+  Durations of 0, 0, 0, 0 and 100 have equal quartiles. Add a gap that `ImputeMean` fills with 20, and the quartiles
+  become 0 and 15.
+- **Nothing limits a new value.** `ScaleByRange` maps the training minimum to 0 and the maximum to 1. A new visit of 179
+  hours would become 2.
+
+**Median or mean?** Think about why values are missing. If short visits often go unrecorded and long ones never do, the
+median is closer to the missing durations. If every visit is equally likely to lack a record, some of the gaps stand for
+long visits. The mean allows for those and can predict better.
+
+**What scaling cannot do.** The 90-hour visit stays in the data and can still pull a regression line toward it. In ridge
+and logistic regression, dividing by a larger number makes the penalty shrink the slope more. With one column, a
+different penalty has the same effect. With several columns and one penalty, the rule also decides which slopes shrink
+most. Extreme values raise the standard deviation and the range, but hardly change the distance between the quartiles.
+So `ScaleByInterquartileRange` shrinks the slope of such a column less, which helps if the column matters and does harm
+if it does not. Choose the penalty again after you change the scaling rule, and compare plans on [held-out
+rows](#hold-out-the-fifth-visit-to-check-the-prediction).
 
 ## Predict a yes-or-no outcome
 
@@ -698,7 +769,7 @@ let scores = predictAgain fitted
 `Axiotypic.Statistics.Modeling`. A service can call `Predict` on either one. `fitted.Inputs` gives the name
 and type of each column it needs.
 
-[saved-regression]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression
+[saved-regression]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/predict-from-a-saved-regression.html
 
 The file keeps the preparation rules, design schema and ridge model. It omits the rows and the target name.
 Check `fitted.TrainingData` before sharing. `Derived` means the file also keeps information such as sums of

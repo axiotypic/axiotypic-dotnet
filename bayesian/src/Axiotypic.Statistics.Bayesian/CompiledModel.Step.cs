@@ -12,8 +12,9 @@ public sealed partial class CompiledModel
     // several operations says in its kernel how it adds.
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
+    // The log-sum inputs are the elements that reach a result through a log-sum, or null if none does.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
+        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -28,14 +29,20 @@ public sealed partial class CompiledModel
                 case Operation.GaussianProcess:
                     var process = Node.Process!;
                     process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
-                    return;
+                    break;
                 case Operation.MultivariateNormal:
                     var normal = Node.Multivariate!;
                     normal.Forward(x, y, values[(Start - normal.WorkspaceLength)..Start], output);
-                    return;
+                    break;
                 case Operation.SpectralWeights:
                     Node.Weights!.Forward(x, output);
-                    return;
+                    break;
+                case Operation.LogProportions:
+                    StickBreaking.LogProportions(x, output);
+                    break;
+                case Operation.Multinomial or Operation.MultinomialOfLog:
+                    Multinomial.LogTerms(Node, x, output);
+                    break;
                 case Operation.Concat:
                     x.CopyTo(output);
                     y.CopyTo(output[x.Length..]);
@@ -48,7 +55,7 @@ public sealed partial class CompiledModel
                         output[i] = total.Value;
                     }
 
-                    return;
+                    break;
                 case Operation.Sum:
                     output[0] = InterleavedSums.Sum(x);
                     break;
@@ -63,18 +70,25 @@ public sealed partial class CompiledModel
                     break;
             }
 
-            if (AllowsLogOfZero)
+            // Only log-sums use a step that allows a log of zero, so check all of it. Anything can use the others. There an
+            // element that reaches no log-sum must keep its value.
+            if (AllowsLogOfZero || LogSumInputs is not null)
             {
-                RefuseOverflow(Node, x, y, output);
+                RefuseOverflow(Node, x, y, output, AllowsLogOfZero ? default : LogSumInputs);
             }
         }
 
-        // Replaces each minus infinity that no log of zero caused with NaN. A finite calculation that overflows has a
-        // logarithm too small for a double, and a log-sum must not take it for a probability of zero. An operand with one
-        // value per row holds the same rows as the output.
-        internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output)
+        // Replaces each infinity that no log of zero caused with NaN. A finite calculation that overflows or divides by
+        // zero has no value to pass on, and a log-sum must not take what follows from it for a probability of zero. The
+        // steps before this one had the same check, so an infinite operand comes from a log of zero. That includes plus
+        // infinity, as in −(−ln(0)). NaN goes through every later step that reads it.
+        // Checks the elements that the last argument marks, or all of them if it is empty.
+        internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output,
+            ReadOnlySpan<bool> elements)
         {
-            if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Sum or Operation.BinomialOfLog)
+            var isLogBinomial = node.Operation == Operation.BinomialOfLog;
+            // A lookup only copies its operand.
+            if ((GivesLogOfZero(node) && !isLogBinomial) || node.Operation == Operation.Gather
                 || Numerics.VectorKernels.AllFinite(output))
             {
                 return;
@@ -82,26 +96,37 @@ public sealed partial class CompiledModel
 
             for (var i = 0; i < output.Length; i++)
             {
-                if (output[i] != double.NegativeInfinity)
+                if (!double.IsInfinity(output[i]) || (!elements.IsEmpty && !elements[i]))
                 {
                     continue;
                 }
 
-                var left = x[x.Length == 1 ? 0 : i];
-                var isLogOfZero = node.Operation switch
-                {
-                    Operation.Add => double.IsNegativeInfinity(left) || double.IsNegativeInfinity(y[y.Length == 1 ? 0 : i]),
-                    Operation.Subtract => double.IsNegativeInfinity(left),
-                    Operation.Sum => x.Contains(double.NegativeInfinity),
-                    // The operand is the log of a probability. Below 0 the log probability of every count is finite.
-                    Operation.BinomialOfLog => !(double.IsFinite(left) && left < 0),
-                    _ => true,
-                };
+                // The operand is the log of a probability. Below 0 the log probability of every count is finite.
+                var isLogOfZero = isLogBinomial
+                    ? x[x.Length == 1 ? 0 : i] is not (< 0 and > double.NegativeInfinity)
+                    // A quotient by zero has no value, even if a log of zero is the dividend.
+                    : ReadsInfinity(node, x, y, i, output.Length)
+                        && (node.Operation != Operation.Divide || y[y.Length == 1 ? 0 : i] != 0);
                 if (!isLogOfZero)
                 {
                     output[i] = double.NaN;
                 }
             }
+        }
+
+        // Whether a value that the row depends on is infinite. A density with an impossible term asks this at every
+        // position, so answer for plain arithmetic without a list of the operands. The operands can be one block of the
+        // rows, but only for a sum, a difference or a log-sum.
+        private static bool ReadsInfinity(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, int row, int rows)
+        {
+            return node.Operation is Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide
+                or Operation.Negate or Operation.Sum or Operation.LogAddExp
+                ? IsInfinite(x) || IsInfinite(y)
+                : ElementDependencies.ReadsInfinity(node, row, x, y);
+
+            bool IsInfinite(ReadOnlySpan<double> operand) => operand.Length == rows
+                ? double.IsInfinity(operand[row])
+                : operand.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
         }
 
         // Writes consecutive rows of a node, starting at the given row. An operand with one value per row holds the
@@ -190,6 +215,10 @@ public sealed partial class CompiledModel
                 case Operation.BetaShapeFromLogit:
                     BetaShapes.FromLogit(x, y, output);
                     return;
+                case Operation.BetaShapeFromCloglog:
+                case Operation.BetaShapeFromCloglogSurvival:
+                    CloglogKernels.BetaShape(node.Operation, x, y, output);
+                    return;
                 case Operation.ScaledLogistic:
                     var interval = new Interval(node.Data![0], node.Data[1]);
                     for (var i = 0; i < output.Length; i++)
@@ -207,6 +236,12 @@ public sealed partial class CompiledModel
                 case Operation.LogPhi:
                     NormalKernels.LogProbability(x, output);
                     return;
+                case Operation.InverseCloglog:
+                case Operation.LogInverseCloglog:
+                case Operation.CloglogSurvival:
+                case Operation.LogCloglogSurvival:
+                    CloglogKernels.Evaluate(node.Operation, x, output);
+                    return;
                 case Operation.LogGamma:
                     BetaKernels.LogGamma(x, output);
                     return;
@@ -221,6 +256,9 @@ public sealed partial class CompiledModel
                 case Operation.StudentTMean:
                 case Operation.HalfStudentTMean:
                     StudentTKernels.Mean(node.Operation == Operation.HalfStudentTMean, x, y, output);
+                    return;
+                case Operation.ValueRange:
+                    node.Ranges!.Evaluate(x, y, output);
                     return;
                 case Operation.NormalPrior:
                     NormalDensityKernels.LogDensity(x, node.Data, output);
@@ -263,6 +301,10 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.BinomialOfProbit:
                     NormalKernels.LogCounts(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), output);
+                    return;
+                case Operation.BinomialOfCloglog:
+                    CloglogKernels.LogCounts(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
                     return;
                 case Operation.PoissonRange:
@@ -328,6 +370,12 @@ public sealed partial class CompiledModel
                 case Operation.SpectralWeights:
                     var weights = Node.Weights!;
                     weights.Reverse(x, upstream, derivatives[(Start - weights.WorkspaceLength)..Start], dx);
+                    return;
+                case Operation.LogProportions:
+                    StickBreaking.AccumulateDerivatives(x, upstream, dx);
+                    return;
+                case Operation.Multinomial or Operation.MultinomialOfLog:
+                    Multinomial.AccumulateDerivatives(Node, x, upstream, dx);
                     return;
                 case Operation.Concat:
                     if (LeftActive)
@@ -452,6 +500,10 @@ public sealed partial class CompiledModel
                 case Operation.BetaShapeFromLogit:
                     BetaShapes.AccumulateDerivatives(upstream, x, output, dx, dy);
                     return;
+                case Operation.BetaShapeFromCloglog:
+                case Operation.BetaShapeFromCloglogSurvival:
+                    CloglogKernels.AccumulateShapeDerivatives(node.Operation, x, y, upstream, dx, dy);
+                    return;
                 case Operation.Max:
                 case Operation.Min:
                     VectorKernels.AccumulateExtremumDerivatives(upstream, x, y, output, dx, dy);
@@ -463,6 +515,9 @@ public sealed partial class CompiledModel
                 case Operation.StudentT:
                 case Operation.HalfStudentTLog:
                     StudentTKernels.Evaluate(node, x, y, default, upstream, dx, dy);
+                    return;
+                case Operation.ValueRange:
+                    node.Ranges!.Evaluate(x, y, default, upstream, dx, dy);
                     return;
                 case Operation.NormalPrior:
                     NormalDensityKernels.AccumulateDerivatives(upstream, x, node.Data, dx);
@@ -576,6 +631,10 @@ public sealed partial class CompiledModel
                     NormalKernels.AccumulateCountDerivatives(x, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), upstream, dx);
                     return;
+                case Operation.BinomialOfCloglog:
+                    CloglogKernels.AccumulateCountDerivatives(x, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 1, first, upstream.Length), upstream, dx);
+                    return;
                 case Operation.Poisson:
                     PoissonKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, dx);
                     return;
@@ -602,6 +661,12 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogPhi:
                     NormalKernels.AccumulateLogProbabilityDerivative(dx, upstream, x);
+                    return;
+                case Operation.InverseCloglog:
+                case Operation.LogInverseCloglog:
+                case Operation.CloglogSurvival:
+                case Operation.LogCloglogSurvival:
+                    CloglogKernels.AccumulateDerivatives(node.Operation, x, upstream, dx);
                     return;
                 case Operation.Logistic:
                     // Preserve small derivatives even when the positive-tail probability rounds to one.

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics.GaussianProcesses;
@@ -19,11 +20,132 @@ public sealed class LogSumExpTests
 
     private static readonly JsonElement s_data = ReferenceFile.Load("log_sum_exp.json");
 
+    private static readonly BinomialResponse s_successes = Response.Binomial([0, 0, 3, 2], [0, 3, 3, 5]);
+    private static readonly PoissonResponse s_counts = Response.Poisson([0, 1, 3, 3]);
+    private static readonly MultinomialResponse s_categories = Response.Multinomial([[1, 0], [0, 1], [2, 1], [0, 3]]);
+    private static readonly CountRange[] s_ranges = [new(0, 0), new(0, 2), new(3, 3), new(3, 9)];
+
+    // Each total depends on a step that overflows. The parameter is close to 1, so 1e308 times it fits in a double, and
+    // twice that does not. The comments give the exact total. Without a check, each calculation gives another number.
+    private static readonly Dictionary<string, Func<Expr, Expr>> s_overflows = new(StringComparer.Ordinal)
+    {
+        // The terms cancel to 0, so each total is ln(2).
+        ["product"] = x => LogAddExp((-2 * Large(x)) + Large(x) + Large(x), 0),
+        ["quotient"] = x => LogAddExp((-Large(x) / 0.5) + Large(x) + Large(x), 0),
+        ["negated product"] = x => LogAddExp(-(2 * Large(x)) + Large(x) + Large(x), 0),
+        ["matrix product"] = x =>
+            LogAddExp(Dot(Matrix(2, 1, 1, 1, 1), Concat(-Large(x), -Large(x))) + Large(x) + Large(x), 0)[0],
+        ["larger of two"] = x => LogAddExp(Max(-2 * Large(x), -3 * Large(x)) + Large(x) + Large(x), 0),
+        ["smaller of two"] = x => LogAddExp(Min(-2 * Large(x), 0) + Large(x) + Large(x), 0),
+        ["another log-sum"] = x => LogAddExp(-LogAddExp(2 * Large(x), 0) + Large(x) + Large(x), 0),
+        ["row beside a log of zero"] = x =>
+            LogAddExp((-2 * Concat(Log(0 * x), Large(x))) + Large(x) + Large(x), 0)[1],
+        // A later step turns each infinity into a finite number, and some of those into a probability of zero.
+        ["exponential"] = x => LogAddExp(Log(0.5 * Exp((-2 * Large(x)) + Large(x) + Large(x))), 0), // ln(1.5)
+        ["inverse logit"] = x => LogAddExp(Log(0.5 * Logistic((-2 * Large(x)) + Large(x) + Large(x))), 0), // ln(1.25)
+        ["reciprocal"] = x => LogAddExp(Log(1 / (1 + Exp(710 * x))), -712), // About -709.87, and not -712
+        // The remaining steps overflow on their own scale.
+        ["small factor"] = x => LogAddExp(-(1e-308 * Exp(710 * x)), 0), // About 0.10, and not 0
+        ["normal tail"] = x => LogAddExp(1e-308 * LogPhi(-2e154 * x), 0), // About 0.13, and not 0
+        ["complementary log-log"] = x => LogAddExp(1e-308 * Log(1 - InverseCloglog(710 * x)), 0), // About 0.10, and not 0
+        ["logarithm"] = x => LogAddExp(-Log(10 * Large(x)), -711), // About -710.53, and not -711
+        ["division by zero"] = x => LogAddExp(-1 / (0 * x), 0), // No value
+        // A log of zero in the same calculation does not excuse them.
+        ["log of zero divided by zero"] = x => LogAddExp(Log(0 * x) / (0 * x), 0),
+        ["logs of zero divided by one zero"] = x => LogAddExp(Log(0 * Concat(x, x)) / (0 * x), 0)[1],
+        ["log of zero divided by a row of zero"] = x => LogAddExp(Log(0 * x) / Concat(x, 0 * x), 0)[1],
+        ["log of zero divided by negative zero"] = x => LogAddExp(-Log(0 * x) / (-1 * (0 * x)), 0),
+        ["row beside an infinite rate"] = x =>
+            LogAddExp(new Gamma(1, Concat(-Log(0 * x), 1e300 * x)).LogDensities([1.0, 1e10]), 0)[1],
+        ["count of a category"] = x => LogAddExp(1e-308 * Count([3, 0], -Large(x), 0 * x), 0), // About 0.05, and not 0
+        ["category beside one without a count"] = x => LogAddExp(
+            1e-308 * new Multinomial(Exp(Concat(Log(0 * x), -Large(x), 0 * x)))
+                .LogProbabilities(Response.Multinomial([[0, 1, 0], [0, 3, 0]])), 0)[1],
+        ["mean beside a missing measurement"] = x => // About 0.13, and not 0
+            LogAddExp(1e-308 * Densities(Concat(Log(0 * x), 2e154 * x), 1, double.NaN, 0), 0),
+        ["mean beside the mean of another row"] = x =>
+            LogAddExp(1e-308 * Densities(Concat(0, Log(0 * x), 0, 2e154 * x), 2, 0, 0, 0, 0), 0)[1],
+    };
+
+    // Each total has an impossible term, so it is the other term, which is 0.
+    private static readonly Dictionary<string, Func<Expr, Expr>> s_zeros = new(StringComparer.Ordinal)
+    {
+        ["product"] = x => LogAddExp(2 * Log(0 * x), 0),
+        ["quotient"] = x => LogAddExp(Log(0 * x) / 2, 0),
+        ["quotient beside a division by zero"] = x => LogAddExp(Log(0 * x) / Concat(x, 0 * x), 0)[0],
+        ["matrix product"] = x => Sum(LogAddExp(Dot(Matrix(2, 1, 2, 3, 4), Concat(Log(0 * x), x)), 0)),
+        ["one value for two rows"] = x => Sum(LogAddExp(Log(0 * x) * Expr.Constant([1, 2]), 0)),
+        ["larger of two"] = x => LogAddExp(Max(Log(0 * x), 2 * Log(0 * x)), 0),
+        ["complement"] = x => LogAddExp(3 * Log1mExp(0 * x), 0),
+        ["count of successes"] = x => LogAddExp(2 * new Binomial(0 * x).LogProbabilities(Response.Binomial([1], 2)), 0),
+        ["count of a category"] = x => LogAddExp(
+            2 * new Multinomial(Concat(0 * x, 1)).LogProbabilities(Response.Multinomial([[1, 0]])), 0),
+        ["count of a category with a logarithm"] = x => LogAddExp(2 * Count([1, 2], Log(0 * x), 0 * x), 0),
+        ["count"] = x => LogAddExp(2 * new Poisson(0 * x).LogProbabilities(Response.Poisson([1])), 0),
+        ["exponential"] = x => LogAddExp(Log(0.5 * Exp(2 * Log(0 * x))), 0),
+        ["mean for every row"] = x => Sum(LogAddExp(Densities(Concat(x, Log(0 * x)), 2, 0, 0, 0, 0), 0)),
+        // The operand is plus infinity in these. It is -ln(0), and not a number that is too large for a double.
+        ["product of negatives"] = x => LogAddExp(-1 * (-1 * Log(0 * x)), 0),
+        ["negated twice"] = x => LogAddExp(-(-Log(0 * x)), 0),
+        ["subtracted"] = x => LogAddExp(5 - (-Log(0 * x)), 0),
+    };
+
+    // The first value is 0 and the second is a total. They share a vector with an overflow that the total does not use.
+    private static readonly Dictionary<string, Func<Expr, (Expr Value, Expr Total)>> s_shared = new(StringComparer.Ordinal)
+    {
+        ["lookup"] = x => Share(Exp(Concat(800 * x, x)), rates => LogAddExp(-rates[1], 0)),
+        ["sum"] = x => Share(Concat(Large(x), x) + Concat(Large(x), x), rates => LogAddExp(-rates[1], 0)),
+        ["running total"] = x =>
+        {
+            var rates = Exp(Concat(x, 800 * x));
+            return (1 / (1 + rates[1]), LogAddExp(-CumulativeSum(rates)[0], 0));
+        },
+        ["row of a log-sum"] = x => Share(Exp(Concat(800 * x, x)), rates => LogAddExp(-rates, 0)[1]),
+        ["mean of another row"] = x => Share(Exp(Concat(800 * x, x)), rates =>
+            LogAddExp(Densities(Concat(1 / (1 + rates[0]), 0, rates[1], 0), 2, 0, 0, 0, 0)[1], 0)),
+        ["category without a count"] = x => Share(Exp(Concat(800 * x, x)), rates =>
+            LogAddExp(Count([0, 2], -rates[0], 0 * rates[1]), 0)),
+        ["mean of a missing measurement"] = x => Share(Exp(Concat(800 * x, x)), rates =>
+            LogAddExp(Densities(Concat(1 / (1 + rates[0]), rates[1]), 2, 0, 0, double.NaN, 0)[1], 0)),
+    };
+
+    // Each distribution has an input that is not finite because of an overflow. Some rows have no trials or a count of zero.
+    private static readonly Dictionary<string, Func<Expr, Expr>> s_distributions = new(StringComparer.Ordinal)
+    {
+        ["binomial"] = input => new Binomial(input).LogProbabilities(s_successes),
+        ["binomial of a logarithm"] = input => new Binomial(Exp(input)).LogProbabilities(s_successes),
+        ["binomial of a logit"] = input => new Binomial(Logistic(input)).LogProbabilities(s_successes),
+        ["binomial of a probit"] = input => new Binomial(Phi(input)).LogProbabilities(s_successes),
+        ["binomial of probits"] = input => new Binomial(Phi(input * Expr.Constant([1, 1, 1, 1]))).LogProbabilities(s_successes),
+        ["binomial of a complementary log-log"] = input => new Binomial(InverseCloglog(input)).LogProbabilities(s_successes),
+        ["binomial of its complement"] = input => new Binomial(1 - InverseCloglog(input)).LogProbabilities(s_successes),
+        ["beta-binomial"] = input => new BetaBinomial(input, 2).LogProbabilities(s_successes),
+        ["beta-binomial of a complementary log-log"] = input =>
+            new BetaBinomial(InverseCloglog(input), 2).LogProbabilities(s_successes),
+        ["Dirichlet-multinomial"] = input => new DirichletMultinomial(1, input, 2).LogProbabilities(
+            Response.Multinomial([[0, 0, 0], [2, 0, 0], [0, 3, 0], [1, 0, 1]])),
+        ["multinomial"] = input => new Multinomial(Concat(input, 1 - input)).LogProbabilities(s_categories),
+        ["multinomial of a logarithm"] = input =>
+            new Multinomial(Exp(Concat(input, Log1mExp(input)))).LogProbabilities(s_categories),
+        ["Poisson"] = input => new Poisson(input).LogProbabilities(s_counts),
+        ["Poisson of a logarithm"] = input => new Poisson(Exp(input)).LogProbabilities(s_counts),
+        ["negative binomial"] = input => new NegativeBinomial(input, 2).LogProbabilities(s_counts),
+        ["negative binomial of a logarithm"] = input => new NegativeBinomial(Exp(input), 2).LogProbabilities(s_counts),
+        ["negative binomial precision"] = input => new NegativeBinomial(2, input).LogProbabilities(s_counts),
+        ["Poisson range"] = input => new Poisson(input).LogProbabilities(s_ranges),
+        ["Poisson range of a logarithm"] = input => new Poisson(Exp(input)).LogProbabilities(s_ranges),
+        ["negative binomial range"] = input => new NegativeBinomial(input, 2).LogProbabilities(s_ranges),
+    };
+
     public static TheoryData<string> Vectors => ReferenceFile.Names(s_data.GetProperty("vectors"));
     public static TheoryData<string> Pairs => ReferenceFile.Names(s_data.GetProperty("pairs"));
     public static TheoryData<string> Ties => ReferenceFile.Names(s_data.GetProperty("ties"));
     public static TheoryData<string> Scales => ReferenceFile.Names(s_data.GetProperty("scales"));
     public static TheoryData<string> Spreads => ReferenceFile.Names(s_data.GetProperty("spreads"));
+    public static TheoryData<string> Overflows => [.. s_overflows.Keys];
+    public static TheoryData<string> Zeros => [.. s_zeros.Keys];
+    public static TheoryData<string> Shared => [.. s_shared.Keys];
+    public static TheoryData<string> Distributions => [.. s_distributions.Keys];
 
     [Theory]
     [MemberData(nameof(Vectors))]
@@ -379,8 +501,10 @@ public sealed class LogSumExpTests
         }
     }
 
-    [Fact]
-    public void AnOverflowStopsOutputsPredictionsAndUpdates()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOverflowStopsOutputsPredictionsAndUpdates(bool isProduct)
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
@@ -401,7 +525,81 @@ public sealed class LogSumExpTests
         update.AddLogLikelihood(Overflow(update.Retain("x")));
         Assert.Throws<ArithmeticException>(() => update.Update(cancellationToken: token));
 
-        static Expr Overflow(Expr value) => LogAddExp((1e308 * value) + (1e308 * value), 0);
+        Expr Overflow(Expr value) => LogAddExp(isProduct ? 2 * (1e308 * value) : (1e308 * value) + (1e308 * value), 0);
+    }
+
+    // A log-sum leaves out minus infinity, so without a check these totals are finite and wrong.
+    [Theory]
+    [MemberData(nameof(Overflows))]
+    public void AnOverflowBeforeALogSumStopsACalculation(string name)
+    {
+        Assert.Throws<ArithmeticException>(() => Calculate(s_overflows[name]));
+        Assert.Throws<ArithmeticException>(() => Declare(s_overflows[name]));
+    }
+
+    [Theory]
+    [MemberData(nameof(Distributions))]
+    public void AnOverflowInADistributionStopsEveryRow(string name)
+    {
+        for (var row = 0; row < 4; row++)
+        {
+            Assert.Throws<ArithmeticException>(() => Calculate(x =>
+                LogAddExp(s_distributions[name]((-2 * Large(x)) + Large(x) + Large(x))[row], 0)));
+        }
+    }
+
+    [Fact]
+    public void AnOverflowInOrderedAnswersStopsEveryRow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        string[] labels = ["low", "middle", "high"];
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(1, 1.0001));
+        var thresholds = model.Thresholds("thresholds", labels, new Normal(0, 1), new HalfNormal(1));
+        var draws = model.SamplePrior(2, 42, token);
+        for (var row = 0; row < labels.Length; row++)
+        {
+            Assert.All(Total(x, row), total => Assert.InRange(total, 0, Math.Log(2)));
+            Assert.Throws<ArithmeticException>(() => Total((-2 * Large(x)) + Large(x) + Large(x), row));
+        }
+
+        double[] Total(Expr predictor, int row)
+        {
+            var terms = new OrderedLogistic(predictor, thresholds).LogProbabilities(new OrderedAnswers(labels, labels));
+            return model.Calculate(draws, "total", LogAddExp(terms[row], 0), cancellationToken: token).Draws();
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Shared))]
+    public void AnOverflowThatNoLogSumUsesLeavesTheOutputsAlone(string name)
+    {
+        var model = new Model();
+        var (value, total) = s_shared[name](model.Parameter("x", new Uniform(1, 1.0001)));
+        model.Deterministic("value", value);
+        model.Deterministic("total", total);
+
+        var draws = model.SamplePrior(2, 42, TestContext.Current.CancellationToken);
+
+        Assert.All(draws["value"].Draws(), result => Assert.Equal(0, result));
+        Assert.Equal(Declare(x => s_shared[name](x).Total), draws["total"].Draws());
+    }
+
+    // The first total is 0 to the last digit, but the check cannot tell. bayesian/Custom-models.md shows the limit.
+    [Fact]
+    public void ALimitBeforeAnExponentialAvoidsItsOverflow()
+    {
+        Assert.Throws<ArithmeticException>(() => Calculate(x => LogAddExp(-Exp(800 * x), 0)));
+        Assert.Throws<ArithmeticException>(() => Calculate(x => LogAddExp(-Min(Exp(800 * x), 1e300), 0)));
+        Assert.All(Calculate(x => LogAddExp(-Exp(Min(800 * x, 700)), 0)), total => Assert.Equal(0, total));
+    }
+
+    [Theory]
+    [MemberData(nameof(Zeros))]
+    public void ACalculationCanChangeTheLogOfZeroBeforeALogSum(string name)
+    {
+        Assert.All(Calculate(s_zeros[name]), total => Assert.Equal(0, total));
+        Assert.All(Declare(s_zeros[name]), total => Assert.Equal(0, total));
     }
 
     // At −800 the exponential rounds to zero, so its logarithm is minus infinity.
@@ -653,6 +851,37 @@ public sealed class LogSumExpTests
         var before = AllocationCounter.Start();
         target.Evaluate(position, gradient, workspace);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    private static Expr Large(Expr x) => 1e308 * x;
+
+    private static (Expr Value, Expr Total) Share(Expr rates, Func<Expr, Expr> total) => (1 / (1 + rates[0]), total(rates));
+
+    // One row of counts, with the logarithm of each probability.
+    private static Expr Count(int[] counts, params Expr[] logarithms) =>
+        new Multinomial(Exp(Concat(logarithms))).LogProbabilities(Response.Multinomial([counts]));
+
+    // Independent measurements with a variance of 1.
+    private static Expr Densities(Expr mean, int rows, params double[] observed) =>
+        MultivariateNormal.FromFactors(mean, [[0], [0]], 1).LogDensities(Matrix(rows, observed));
+
+    private static ReadOnlyTensorSpan<double> Matrix(int rows, params double[] values) =>
+        new(values, [rows, values.Length / rows]);
+
+    private static double[] Calculate(Func<Expr, Expr> calculation)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(1, 1.0001));
+        var draws = model.SamplePrior(2, 42, token);
+        return model.Calculate(draws, "total", calculation(x), cancellationToken: token).Draws();
+    }
+
+    private static double[] Declare(Func<Expr, Expr> calculation)
+    {
+        var model = new Model();
+        model.Deterministic("total", calculation(model.Parameter("x", new Uniform(1, 1.0001))));
+        return model.SamplePrior(2, 42, TestContext.Current.CancellationToken)["total"].Draws();
     }
 
     // The logarithm of half of each exponential. The product keeps the graph from joining the two functions.

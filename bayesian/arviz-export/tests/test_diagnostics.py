@@ -28,10 +28,10 @@ FILES_WITH_CHAINS = ["prior", "hierarchical", "dimensions", "scored"]
 SEVERAL_CHAINS = FILES_WITH_CHAINS[1:]
 
 
-@pytest.mark.parametrize("response", ["y", "visits"])
-def test_loo_agrees_with_dotnet_for_each_held_out_unit(response):
-    tree = read_draws(FILES / "pooled.axiotypic")
-    expected = EXPECTED["pooled"]["logLikelihoods"][response]
+@pytest.mark.parametrize(("name", "response"), [("pooled", "y"), ("pooled", "visits"), ("limited", "y")])
+def test_loo_agrees_with_dotnet_for_each_held_out_unit(name, response):
+    tree = read_draws(FILES / f"{name}.axiotypic")
+    expected = EXPECTED[name]["logLikelihoods"][response]
     loo = az.loo(tree, var_name=response, pointwise=True)
     assert loo.elpd == pytest.approx(expected["elpd"], abs=LOO)
     assert loo.elpd_i.values == pytest.approx(expected["pointwise"], abs=LOO)

@@ -113,7 +113,7 @@ public sealed partial class CompiledModel
     private static HashSet<Expr> LogsOfZero(List<Expr> order, Expr[] roots)
     {
         var allowed = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        if (!order.Exists(node => node.Operation is Operation.LogSumExp or Operation.LogAddExp))
+        if (!order.Exists(ElementDependencies.IsLogSum))
         {
             return allowed;
         }
@@ -122,15 +122,10 @@ public sealed partial class CompiledModel
         for (var i = order.Count - 1; i >= 0; i--)
         {
             var node = order[i];
-            var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
+            var isLogSum = ElementDependencies.IsLogSum(node);
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather
                 or Operation.Concat;
-            if (!refused.Contains(node)
-                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Log1mExp
-                    or Operation.Binomial or Operation.BinomialOfLog
-                    // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
-                    || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null }
-                        or { Operation: Operation.NegativeBinomial }))
+            if (!refused.Contains(node) && (isLogSum || passesOn || GivesLogOfZero(node)))
             {
                 allowed.Add(node);
             }
@@ -153,7 +148,15 @@ public sealed partial class CompiledModel
         return allowed;
     }
 
-    // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks.
+    // Whether finite operands can give minus infinity as the log of a probability of zero, and not from an overflow.
+    private static bool GivesLogOfZero(Expr node) =>
+        node.Operation is Operation.Log or Operation.Log1mExp or Operation.Binomial or Operation.BinomialOfLog
+            or Operation.NegativeBinomial or Operation.Multinomial
+        // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
+        || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null };
+
+    // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks. Only
+    // the density uses them.
     private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets,
         bool useBlocks = false)
     {
@@ -166,6 +169,9 @@ public sealed partial class CompiledModel
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var zeros = LogsOfZero(order, roots);
+        // A log-sum ignores minus infinity, so an overflow in anything that it depends on could go unseen. The density
+        // rejects any other infinity, so there only the steps that can keep one need the check.
+        var inputs = useBlocks ? [] : ElementDependencies.LogSumInputs(order, roots);
         var steps = new List<Step>();
         size = 0;
         connected = 0;
@@ -208,7 +214,7 @@ public sealed partial class CompiledModel
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
                 node.Weights?.WorkspaceLength ?? 0));
             steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
-                zeros.Contains(node)));
+                zeros.Contains(node), inputs.GetValueOrDefault(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)

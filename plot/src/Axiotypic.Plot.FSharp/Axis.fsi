@@ -69,6 +69,10 @@ module Axis =
     /// Clears this axis's tick request. A shared axis can still take its ticks from another panel.
     val withAutomaticTicks: axis: Axis -> Axis
 
+    /// Pass true to draw a faint line across the plot area at each tick, or false to hide the lines.
+    /// An axis has none by default. Panels that share an axis choose separately.
+    val withGridLines: show: bool -> axis: Axis -> Axis
+
     /// Makes an axis with one position per category.
     val category: Axis
 
