@@ -30,7 +30,7 @@ internal static class SelectedRows
             labels[row] = 0;
         }
 
-        var users = ElementDependencies.Users(order, result, labels);
+        var users = ElementDependencies.Users(order, result, labels, keepsVectors: true);
         var copy = new Copy();
         foreach (var node in order)
         {
@@ -287,21 +287,33 @@ internal static class SelectedRows
         private Expr Vectors(Expr node, int[] elements)
         {
             var normal = node.Multivariate!;
-            var mean = _kept[node.Left!].Value;
             var parameters = _kept[node.Right!].Value;
+            // Otherwise the mean has one value per column, or one for all of them.
+            var hasOwnMeans = node.Left!.Length == checked(node.Length * normal.Columns);
+            var mean = hasOwnMeans
+                ? Read(node.Left, [.. elements.SelectMany(row => Enumerable.Range(row * normal.Columns, normal.Columns))])
+                : _kept[node.Left].Value;
             if (elements.Length == node.Length)
             {
                 return mean == node.Left && parameters == node.Right ? node
-                    : new Expr(node.Operation, node.Length, mean, parameters) { Multivariate = normal };
+                    : new Expr(node.Operation, node.Length, mean, parameters, indices: node.Indices) { Multivariate = normal };
             }
 
-            // Otherwise the mean has one value per column, or one for all of them.
-            if (mean.Length == checked(node.Length * normal.Columns))
+            // The positions of the means are side by side for each column, with -1 for a missing measurement.
+            var means = Columns(node.Indices!, node.Length, elements);
+            for (var i = 0; hasOwnMeans && i < means.Length; i++)
             {
-                mean = Gather(mean, [.. elements.SelectMany(row => Enumerable.Range(row * normal.Columns, normal.Columns))]);
+                if (means[i] >= 0)
+                {
+                    var (column, row) = Math.DivRem(i, elements.Length);
+                    means[i] = (row * normal.Columns) + column;
+                }
             }
 
-            return new Expr(node.Operation, elements.Length, mean, parameters) { Multivariate = normal.SelectRows(elements) };
+            return new Expr(node.Operation, elements.Length, mean, parameters, indices: means)
+            {
+                Multivariate = normal.SelectRows(elements),
+            };
         }
 
         // Every row reads all the probabilities. The counts of a row are side by side.

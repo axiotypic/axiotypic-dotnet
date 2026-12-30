@@ -566,6 +566,26 @@ public sealed class HeldOutInputsTests
     }
 
     [Fact]
+    public void ASavedPredictorFromTheTrainingRowsAgreesWithTheirMeans()
+    {
+        double[] x = [-1.5, -0.8, 0.1, 0.6, 1.2];
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
+        var model = new Model();
+        model.Observe("y", new RegressionSpec(design, Response.Poisson([0, 1, 1, 2, 4]), Link.Log),
+            model.Coefficients("beta", design.Schema, new Normal(0, 1)));
+        var training = model.LeaveOut(Score(model), 2, HeldOutInputs.KeepAsFitted).Training;
+        var fit = training.Sample(Short, cancellationToken: Token);
+        var expected = training.PredictExpectedResponse(fit, Token)["y"];
+        ReadOnlyDataFrame rows = [ReadOnlySeries.Create([-1.5, -0.8, 0.6, 1.2], name: "x")];
+        var means = training.ToPredictor(fit, "y", new PredictorOptions { UseDoublePrecision = true }, Token).Predict(rows);
+        Assert.Equal(4, expected.Length);
+        for (var row = 0; row < expected.Length; row++)
+        {
+            Assert.Equal(expected.Draws(row).Average(), means[row], 1e-10);
+        }
+    }
+
+    [Fact]
     public void APriorThatReadsAFreeParameterIsAUseOfIt()
     {
         var model = new Model();
