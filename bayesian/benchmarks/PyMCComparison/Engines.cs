@@ -19,7 +19,16 @@ internal sealed record Run(Draws Draws, double Sampling, double Conversion, long
     int DepthHits);
 
 /// <summary>A log density and its gradient by parameter, in unconstrained coordinates.</summary>
-internal sealed record Density(double Value, Dictionary<string, double[]> Gradient);
+internal sealed record Density(double Value, Dictionary<string, double[]> Gradient)
+{
+    /// <summary>
+    /// The largest gap between two gradients. It compares each derivative with the largest one at the point, because a
+    /// derivative near zero has no relative scale.
+    /// </summary>
+    internal double GradientGap(Density other) =>
+        Gradient.Max(p => p.Value.Zip(other.Gradient[p.Key], (x, y) => Math.Abs(x - y)).Max())
+            / Math.Max(1, Gradient.Values.Max(g => g.Max(Math.Abs)));
+}
 
 internal interface IEngine
 {
@@ -170,19 +179,39 @@ internal sealed class AxiotypicEngine : IEngine
     private double[] Flatten(Dictionary<string, double[]> point) => [.. Parameters.SelectMany(p => point[p.Name])];
 }
 
-/// <summary>A Python process that keeps one compiled model and reads commands as lines of JSON.</summary>
-internal sealed class PythonEngine : IEngine, IDisposable
+/// <summary>Finds the Python environment of the comparison and starts fit.py in it.</summary>
+internal static class PythonScript
 {
-    private static readonly JsonSerializerOptions s_json = new(JsonSerializerDefaults.Web);
+    internal static string Python(string directory) => Path.Combine(directory, ".venv",
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "Scripts/python.exe" : "bin/python");
+
+    /// <summary>Describes a process of fit.py with one thread for matrix routines.</summary>
+    internal static ProcessStartInfo Start(string directory, params string[] arguments)
+    {
+        var info = new ProcessStartInfo(Python(directory), [Path.Combine(directory, "fit.py"), .. arguments]);
+        // PyMC also sets this limit in its workers, but before they load the matrix library of SciPy, so that library
+        // starts a thread for each processor. Four chains of `curve` then took 60 times as long.
+        info.Environment["OPENBLAS_NUM_THREADS"] = "1";
+        info.Environment["VECLIB_MAXIMUM_THREADS"] = "1";
+        return info;
+    }
+}
+
+/// <summary>
+/// A process that keeps one compiled model and reads commands as lines of JSON. It runs fit.py, or another build of this
+/// program, which answers the same commands in <see cref="Worker"/>.
+/// </summary>
+internal sealed class WorkerEngine : IEngine, IDisposable
+{
     private readonly Process _process;
     private readonly string[] _names;
     private readonly string _scratch = Path.GetTempFileName();
 
-    internal PythonEngine(string directory, string model, string engine, string data, string[] names)
+    internal WorkerEngine(string name, ProcessStartInfo info, string[] parameters)
     {
-        Name = engine;
-        _names = names;
-        var info = Script(directory, "serve", model, engine, data);
+        Name = name;
+        _names = parameters;
+        info.UseShellExecute = false;
         info.RedirectStandardInput = true;
         info.RedirectStandardOutput = true;
         _process = Process.Start(info)!;
@@ -191,23 +220,6 @@ internal sealed class PythonEngine : IEngine, IDisposable
 
     public string Name { get; }
     public double CompileSeconds { get; }
-
-    internal static string Python(string directory) => Path.Combine(directory, ".venv",
-        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "Scripts/python.exe" : "bin/python");
-
-    /// <summary>Starts fit.py with one thread for matrix routines in each process.</summary>
-    internal static ProcessStartInfo Script(string directory, params string[] arguments)
-    {
-        var info = new ProcessStartInfo(Python(directory), [Path.Combine(directory, "fit.py"), .. arguments])
-        {
-            UseShellExecute = false,
-        };
-        // PyMC also sets this limit in its workers, but before they load the matrix library of SciPy, so that library
-        // starts a thread for each processor. Four chains of `curve` then took 60 times as long.
-        info.Environment["OPENBLAS_NUM_THREADS"] = "1";
-        info.Environment["VECLIB_MAXIMUM_THREADS"] = "1";
-        return info;
-    }
 
     public Run Fit(int seed, Settings settings)
     {
@@ -233,7 +245,7 @@ internal sealed class PythonEngine : IEngine, IDisposable
     }
 
     internal Density[] Evaluate(IReadOnlyList<Dictionary<string, double[]>> points) =>
-        Send(new { command = "density", points }).Deserialize<Density[]>(s_json)!;
+        Send(new { command = "density", points }).Deserialize<Density[]>(JsonSerializerOptions.Web)!;
 
     public double GradientSeconds(IReadOnlyList<Dictionary<string, double[]>> points, double seconds) =>
         Send(new { command = "gradient", points, seconds }).GetDouble();
@@ -255,4 +267,56 @@ internal sealed class PythonEngine : IEngine, IDisposable
         _process.Dispose();
         File.Delete(_scratch);
     }
+}
+
+/// <summary>Answers the commands of <see cref="WorkerEngine"/> with the library that this program was built with.</summary>
+internal static class Worker
+{
+    internal static void Serve(string model, string dataFile)
+    {
+        var engine = new AxiotypicEngine(model, JsonElement.Parse(File.ReadAllText(dataFile)).GetProperty(model));
+        Reply(new { compile = engine.CompileSeconds });
+        while (Console.ReadLine() is { } line)
+        {
+            var command = JsonElement.Parse(line);
+            switch (command.GetProperty("command").GetString())
+            {
+                case "fit":
+                    Reply(Fit(engine, command));
+                    break;
+                case "density":
+                    Reply(Points(command).ConvertAll(engine.Evaluate));
+                    break;
+                case "gradient":
+                    Reply(engine.GradientSeconds(Points(command), command.GetProperty("seconds").GetDouble()));
+                    break;
+                default:
+                    throw new InvalidOperationException($"Unknown command: {line}");
+            }
+        }
+    }
+
+    private static object Fit(AxiotypicEngine engine, JsonElement command)
+    {
+        int Integer(string name) => command.GetProperty(name).GetInt32();
+        var run = engine.Fit(Integer("seed"), new(Integer("tune"), Integer("draws"), command.GetProperty("target").GetDouble()));
+        var bytes = new byte[run.Draws.Values.Length * sizeof(double)];
+        Buffer.BlockCopy(run.Draws.Values, 0, bytes, 0, bytes.Length);
+        File.WriteAllBytes(command.GetProperty("out").GetString()!, bytes);
+        return new
+        {
+            run.Sampling,
+            run.Conversion,
+            run.Steps,
+            run.WarmupSteps,
+            run.Divergences,
+            run.DepthHits,
+            coordinates = new[] { run.Draws.Coordinates },
+        };
+    }
+
+    private static List<Dictionary<string, double[]>> Points(JsonElement command) =>
+        command.GetProperty("points").Deserialize<List<Dictionary<string, double[]>>>()!;
+
+    private static void Reply(object value) => Console.WriteLine(JsonSerializer.Serialize(value, JsonSerializerOptions.Web));
 }
