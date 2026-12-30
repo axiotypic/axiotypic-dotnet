@@ -434,6 +434,29 @@ public sealed class SqlProjectFilesTests
     }
 
     [Fact]
+    public async Task Renaming_an_alias_type_does_not_move_a_column_of_a_same_named_table()
+    {
+        using var project = await ProjectAsync();
+        var log = Rename.Replace("</Operations>", """
+              <Operation Name="Rename Refactor" Key="591dd4a4-0b7d-4c2d-8e3f-9a0b1c2d3e4f">
+                <Property Name="ElementName" Value="[dbo].[widget]" />
+                <Property Name="ElementType" Value="SqlUserDefinedDataType" />
+                <Property Name="NewName" Value="[widget_id]" />
+              </Operation>
+            </Operations>
+            """, StringComparison.Ordinal);
+        const string Model = """
+            <Element Type="SqlTable" Name="[dbo].[widget]" />
+            <Element Type="SqlSimpleColumn" Name="[dbo].[widget].[remark]" />
+            <Element Type="SqlUserDefinedDataType" Name="[dbo].[widget_id]" />
+            """;
+        await project.WriteAsync("shop.refactorlog", log);
+        var built = await DacpacFile.WriteAsync(project.FullName, Model, ("refactor.xml", log));
+
+        Assert.Empty(await CheckAsync(project, built));
+    }
+
+    [Fact]
     public async Task A_column_and_an_index_can_share_a_name_while_they_are_renamed()
     {
         using var project = await ProjectAsync();

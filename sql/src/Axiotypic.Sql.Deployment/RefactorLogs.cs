@@ -193,6 +193,21 @@ internal static class RefactorLogs
             return null;
         }
 
+        // A column and an index can share both the old and the new name. Only the right kind of member
+        // proves that the rename has already happened. For an unknown kind, keep the wider search.
+        var catalog = (name.Length, elementType) switch
+        {
+            (1, _) => s_catalogs[elementType],
+            (2, "SqlTable" or "SqlView") => "objects",
+            (2, "SqlUserDefinedDataType" or "SqlUserDefinedType" or "SqlTableType") => "types",
+            (2, "SqlXmlSchemaCollection") => "xml_schema_collections",
+            (3, "SqlSimpleColumn" or "SqlComputedColumn" or "SqlColumnSet") => "columns",
+            (3, "SqlIndex") => "indexes",
+            (3, "SqlStatistic") => "stats",
+            (3, "SqlTableTypeSimpleColumn" or "SqlTableTypeComputedColumn") => "table_types",
+            _ => "",
+        };
+
         using var command = connection.CreateCommand();
         command.CommandText = """
             select case
@@ -202,16 +217,23 @@ internal static class RefactorLogs
                 when @count = 1 and @catalog = 'partition_functions' and not exists (select 1 from sys.partition_functions where name = @name) then 0
                 when @count = 1 and @catalog = 'triggers' and not exists (select 1 from sys.triggers where parent_class = 0 and name = @name) then 0
                 when @count = 1 and @catalog = 'fulltext_catalogs' and not exists (select 1 from sys.fulltext_catalogs where name = @name) then 0
-                when @count = 2 and object_id(@full) is null and type_id(@full) is null
-                    and not exists (select 1 from sys.xml_schema_collections where schema_id = schema_id(@schema) and name = @name) then 0
-                when @count = 3 and col_length(@parent, @name) is null
-                    and not exists (select 1 from sys.indexes where object_id = object_id(@parent) and name = @name)
-                    and not exists (select 1 from sys.stats where object_id = object_id(@parent) and name = @name)
-                    and not exists (select 1 from sys.table_types t join sys.columns c on c.object_id = t.type_table_object_id where t.user_type_id = type_id(@parent) and c.name = @name) then 0
-                else 1 end;
+                when @count = 1 then 1
+                when @count = 2 and @catalog in ('', 'objects') and object_id(@full) is not null then 1
+                when @count = 2 and @catalog in ('', 'types') and type_id(@full) is not null then 1
+                when @count = 2 and @catalog in ('', 'xml_schema_collections') and exists
+                    (select 1 from sys.xml_schema_collections where schema_id = schema_id(@schema) and name = @name) then 1
+                when @count = 3 and @catalog in ('', 'columns') and col_length(@parent, @name) is not null then 1
+                when @count = 3 and @catalog in ('', 'indexes') and exists
+                    (select 1 from sys.indexes where object_id = object_id(@parent) and name = @name) then 1
+                when @count = 3 and @catalog in ('', 'stats') and exists
+                    (select 1 from sys.stats where object_id = object_id(@parent) and name = @name) then 1
+                when @count = 3 and @catalog in ('', 'table_types') and exists
+                    (select 1 from sys.table_types t join sys.columns c on c.object_id = t.type_table_object_id
+                     where t.user_type_id = type_id(@parent) and c.name = @name) then 1
+                else 0 end;
             """;
         _ = command.Parameters.Add("@count", SqlDbType.Int).Value = name.Length;
-        _ = command.Parameters.Add("@catalog", SqlDbType.VarChar, 128).Value = s_catalogs.GetValueOrDefault(elementType, "");
+        _ = command.Parameters.Add("@catalog", SqlDbType.VarChar, 128).Value = catalog;
         _ = command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = name[^1];
         _ = command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = name[0];
         _ = command.Parameters.Add("@full", SqlDbType.NVarChar, 800).Value = SqlModelName.Format(name);
@@ -251,7 +273,18 @@ internal static class RefactorLogs
             return type == elementType || (type is "SqlTable" or "SqlView" && elementType is "SqlTable" or "SqlView");
         }
 
-        return element.Length != 1 || elementType == "SqlSchema";
+        if (element.Length == 1)
+        {
+            return elementType == "SqlSchema";
+        }
+
+        // A type can have the same schema and name as the table that owns a column or index.
+        return elementType switch
+        {
+            "SqlUserDefinedDataType" or "SqlUserDefinedType" or "SqlXmlSchemaCollection" => false,
+            "SqlTableType" => type is "SqlTableTypeSimpleColumn" or "SqlTableTypeComputedColumn",
+            _ => type is not ("SqlTableTypeSimpleColumn" or "SqlTableTypeComputedColumn"),
+        };
     }
 
     /// <summary>
