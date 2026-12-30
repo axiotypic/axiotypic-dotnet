@@ -73,7 +73,8 @@ public sealed class CategoricalResponseSpec
     /// </param>
     /// <remarks>
     /// A profile with no trials keeps its row. If a predictor has the name of a profile axis, each of its rows must
-    /// hold the key of that axis, in the same type. A predictor with any other name is not compared with the table.
+    /// hold the key of that axis, in the same type, and the predictor must have a different value for each key. A predictor
+    /// with any other name is not compared with the table.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The table lacks the class axis, has an excluded cell, or has a count or a profile total above
@@ -96,42 +97,63 @@ public sealed class CategoricalResponseSpec
         CheckDesign(classAxis, profileCount, design);
         var positions = Enumerable.Range(0, table.Axes.Count).Where(i => i != classPosition).ToArray();
         var varying = layout.Varying(positions);
-        var rows = new int[profileCount][];
-        for (var profile = 0; profile < rows.Length; profile++)
-            rows[profile] = new int[classAxis.LevelCount];
-
-        var totals = new long[profileCount];
-        var profiles = new int[layout.Size];
-        for (var cell = 0; cell < profiles.Length; cell++)
+        var counts = new int[layout.Size];
+        var trials = new int[profileCount];
+        for (var cell = 0; cell < counts.Length; cell++)
         {
             if (!table.Support[cell])
                 throw new ArgumentException($"Cell {cell} is excluded. Every class must be possible in every profile.", nameof(table));
 
             var profile = layout.IndexOn(cell, varying);
-            profiles[cell] = profile;
             // The table has already checked that the sum of all its counts fits in Int64.
-            totals[profile] += table.Counts[cell];
-            if (totals[profile] > int.MaxValue)
+            var total = trials[profile] + table.Counts[cell];
+            if (total > int.MaxValue)
                 throw new ArgumentException(
                     $"The counts of profile {profile} exceed {int.MaxValue} at cell {cell}.", nameof(table));
-            rows[profile][layout.Level(cell, classPosition)] = (int)table.Counts[cell];
+            trials[profile] = (int)total;
+            counts[(profile * classAxis.LevelCount) + layout.Level(cell, classPosition)] = (int)table.Counts[cell];
         }
 
         foreach (var position in positions)
         {
             var axis = table.Axes[position];
-            if (design.Schema.Inputs.All(input => input.Name != axis.Name))
+            if (design.Schema.Inputs.FirstOrDefault(input => input.Name == axis.Name) is not { } predictor)
                 continue;
 
             var codes = new int[profileCount];
-            for (var cell = 0; cell < profiles.Length; cell++)
-                codes[profiles[cell]] = layout.Level(cell, position);
+            for (var cell = 0; cell < counts.Length; cell++)
+                codes[layout.IndexOn(cell, varying)] = layout.Level(cell, position);
             axis.ToGroups(codes).ValidateRows(design);
+            CheckDistinctKeys(axis, predictor, nameof(design));
         }
 
         var axes = Array.ConvertAll(positions, i => table.Axes[i]);
-        return new CategoricalResponseSpec(classAxis, Modeling.Response.Multinomial(rows), design,
+        return new CategoricalResponseSpec(classAxis, new MultinomialResponse(counts, trials, classAxis.LevelCount), design,
             ImmutableCollectionsMarshal.AsImmutableArray(axes));
+    }
+
+    /// <summary>Checks that the predictor tells every key of the axis apart. Otherwise two swapped rows would look right.</summary>
+    private static void CheckDistinctKeys(TableAxis axis, DesignInput predictor, string parameter)
+    {
+        var keys = axis.ToGroups([.. Enumerable.Range(0, axis.LevelCount)]);
+        var levels = new Dictionary<double, int>(axis.LevelCount);
+        var columns = new double[predictor.ColumnCount];
+        for (var level = 0; level < axis.LevelCount; level++)
+        {
+            var value = predictor.ReadGroupKey(keys, level, parameter);
+            // Centering and scaling can round two numbers to one. Different levels of a factor always have different columns.
+            if (predictor.TermKind == TermKind.Continuous)
+            {
+                predictor.TryEncode(value, columns);
+                value = columns[0];
+            }
+
+            if (!levels.TryAdd(value, level))
+                throw new ArgumentException(
+                    $"The predictor '{MessageText.Describe(axis.Name)}' has the same value for the keys " +
+                    $"'{MessageText.Describe(keys.KeyText(levels[value]))}' and '{MessageText.Describe(keys.KeyText(level))}'.",
+                    parameter);
+        }
     }
 
     private static void CheckDesign(TableAxis classes, int profileCount, DesignMatrix design)

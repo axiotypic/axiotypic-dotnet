@@ -1046,8 +1046,9 @@ let labeled = CategoricalResponseSpec.FromTable(table, choice, byRegion)
 ```
 
 The profiles follow the order of the other axes, and the last of those varies fastest. If a predictor has the name of
-an axis, `FromTable` checks that each design row holds the right key in the same type. It does not compare a predictor
-with any other name.
+an axis, `FromTable` checks that each design row holds the right key in the same type. The predictor must also have a
+different value for each key. For example, `FromTable` refuses a factor that ignores case when the axis has the keys `A`
+and `a`. It does not compare a predictor with any other name.
 
 A profile with no trials keeps its row, and a class that no one chose keeps its column. A table stores Int64 counts, but
 the count of each class and the total of each profile must fit in an Int32. `FromTable` refuses a larger number, and it

@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
 
@@ -158,6 +160,59 @@ public sealed class CategoricalResponseSpecTests
         static DesignMatrix Design(string[] regions, int[] ages) => new DesignMatrixBuilder().Intercept()
             .Categorical<string>("region", regions, ["north", "south"], Coding.Sum())
             .Continuous<int>("age", ages, Center.Mean, Scale.SampleStandardDeviation).Build();
+    }
+
+    [Fact]
+    public void AFactorThatMergesTwoAxisKeysCannotHideSwappedRows()
+    {
+        // This factor ignores case, so "A" and "a" have the same columns in either order.
+        var site = TableAxis.Create<string>("site", ["A", "a", "B"]);
+        var table = CountTable.Create([site, Choice], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        foreach (var keys in new string[][] { ["a", "A", "B"], ["A", "a", "B"] })
+        {
+            var design = new DesignMatrixBuilder().Intercept()
+                .Categorical<string>("site", keys, ["A", "B"], comparer: StringComparer.OrdinalIgnoreCase).Build();
+            var error = Assert.Throws<ArgumentException>("design",
+                () => CategoricalResponseSpec.FromTable(table, Choice, design));
+            Assert.Contains("'A' and 'a'", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void NumbersThatRoundToOneValueCannotHideSwappedRows()
+    {
+        // A double cannot hold 2^53 + 1. Centering at 1 also rounds away the difference between two tiny numbers.
+        const long large = 1L << 53;
+        Refuse<long>([large, large + 1], [large + 1, large], Center.At(0));
+        Refuse<double>([1e-300, 2e-300], [2e-300, 1e-300], Center.At(1));
+
+        // Neighboring values that a double can hold are distinct.
+        var code = TableAxis.Create<long>("code", [large - 1, large]);
+        var fits = new DesignMatrixBuilder().Intercept().Continuous<long>("code", [large - 1, large]).Build();
+        Assert.Same(fits, CategoricalResponseSpec.FromTable(CountTable.Create([code, Choice], new long[6]), Choice, fits).Design);
+
+        static void Refuse<T>(T[] keys, T[] swapped, Center center) where T : struct, INumberBase<T>
+        {
+            var table = CountTable.Create([TableAxis.Create("code", keys), Choice], [1, 2, 3, 4, 5, 6]);
+            foreach (var rows in new[] { keys, swapped })
+            {
+                var design = new DesignMatrixBuilder().Intercept().Continuous<T>("code", rows, center).Build();
+                Assert.Throws<ArgumentException>("design", () => CategoricalResponseSpec.FromTable(table, Choice, design));
+            }
+        }
+    }
+
+    [Fact]
+    public void ALargeTableAllocatesLittleBesidesItsCounts()
+    {
+        var row = TableAxis.Create("row", Enumerable.Range(0, 64).ToArray());
+        var column = TableAxis.Create("column", Enumerable.Range(0, 256).ToArray());
+        var answer = TableAxis.Create<string>("answer", ["yes", "no"]);
+        var table = CountTable.Create([row, column, answer], new long[64 * 256 * 2]);
+        var design = Intercept(64 * 256);
+
+        // One Int32 per cell and one per profile take 196,608 bytes.
+        Assert.InRange(AllocationCounter.Allocated(() => CategoricalResponseSpec.FromTable(table, answer, design)), 196_608, 200_000);
     }
 
     private static DesignMatrix Intercept(int rows) => new DesignMatrixBuilder(rows).Intercept().Build();
