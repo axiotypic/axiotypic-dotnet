@@ -354,16 +354,15 @@ public sealed class LogisticClassifierTests
     }
 
     [Fact]
-    public void CancellationStopsAFitThatHasStarted()
+    public async Task CancellationStopsAFitThatHasStarted()
     {
         const int Rows = 50_000, Columns = 40;
         var random = new Pcg64Dxsm(444);
         double[] data = [.. Enumerable.Range(0, Rows * Columns).Select(_ => random.NextDouble())];
         double[] targets = [.. Enumerable.Range(0, Rows).Select(row => data[row * Columns] > 0.5 ? 1.0 : 0)];
-        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        source.CancelAfter(TimeSpan.FromMilliseconds(100));
-        Assert.Throws<OperationCanceledException>(() => Classifiers.Logistic(1e-9, tolerance: 1e-15)
-            .Fit(Tensor.Create(data, [Rows, Columns]), targets, cancellationToken: source.Token));
+        await DelayedCancellation.RunAsync(TimeSpan.FromMilliseconds(100), token =>
+            Assert.Throws<OperationCanceledException>(() => Classifiers.Logistic(1e-9, tolerance: 1e-15)
+                .Fit(Tensor.Create(data, [Rows, Columns]), targets, cancellationToken: token)));
     }
 
     [Fact]

@@ -411,14 +411,13 @@ public sealed class SparseRidgeTests
     }
 
     [Fact]
-    public void CancellationStopsAFitThatHasStarted()
+    public async Task CancellationStopsAFitThatHasStarted()
     {
         // Rounding error stays above this tolerance, so without the token the fit would not end.
         var (dense, targets) = Random(300, 300, 0);
-        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        source.CancelAfter(TimeSpan.FromMilliseconds(100));
-        Assert.Throws<OperationCanceledException>(() => Regressors.SparseRidge(1e-3, 1e-19, int.MaxValue).Fit(
-            Sparse(dense, 300), targets, cancellationToken: source.Token));
+        await DelayedCancellation.RunAsync(TimeSpan.FromMilliseconds(100), token =>
+            Assert.Throws<OperationCanceledException>(() => Regressors.SparseRidge(1e-3, 1e-19, int.MaxValue).Fit(
+                Sparse(dense, 300), targets, cancellationToken: token)));
     }
 
     [Fact]
