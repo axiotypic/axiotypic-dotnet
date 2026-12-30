@@ -13,6 +13,7 @@
     <Compile Include="PlannedTTestTests.fs" />
     <Compile Include="PlannedProportionTestTests.fs" />
     <Compile Include="PValueAdjustmentTests.fs" />
+    <Compile Include="StudySimulationTests.fs" />
     <Compile Include="ResamplingTests.fs" />
     <Compile Include="SampleShapeTests.fs" />
     <Compile Include="UniformityTests.fs" />
