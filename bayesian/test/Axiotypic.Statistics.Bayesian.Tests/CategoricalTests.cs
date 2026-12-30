@@ -78,6 +78,37 @@ public sealed class CategoricalTests
     }
 
     [Fact]
+    public void SharedBinaryPredictorAccumulatesHitsAndMissesBeforeScaling()
+    {
+        int[] hits = [.. Enumerable.Repeat(1, 2001), .. new int[1000]];
+        var binary = new Model();
+        binary.Observe("y", new Binomial(Logistic(binary.FreeParameter("x"))), Response.Binomial(hits, 1));
+        var model = new Model();
+        string[] labels = ["no", "yes"];
+        model.Observe("y", new Categorical(model.FreeParameter("x")),
+            new UnorderedAnswers(labels, [.. hits.Select(i => labels[i])]));
+        var x = Math.Log(2);
+        Close(Density.Evaluate(binary, x), Density.Evaluate(model, x), "shared log odds");
+    }
+
+    [Fact]
+    public void TinyWeightsCanHaveARepresentableSumAndSlope()
+    {
+        var model = new Model();
+        var p = model.FreeParameter("p");
+        var inputs = new DistributionInput[16];
+        Array.Fill<DistributionInput>(inputs, 0);
+        inputs[0] = Math.Log(4) - Log(p);
+        var labels = Enumerable.Range(0, 17).Select(i => $"answer{i}").ToArray();
+        model.Observe("y", new Categorical(inputs), new UnorderedAnswers(labels, [labels[1]]));
+
+        // Each of the 16 other weights is p / 4. Their sum is 4p and the log probability is -log(1 + 4p).
+        var result = Density.Evaluate(model, double.Epsilon);
+        Assert.Equal(-4 * double.Epsilon, result[0]);
+        Assert.Equal(-4, result[1]);
+    }
+
+    [Fact]
     public void LogProbabilitiesAndSlopesMatchFortyDigitReferences()
     {
         var cases = s_reference.GetProperty("cases");
@@ -278,6 +309,58 @@ public sealed class CategoricalTests
             checks: new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, minEbfmi: 0), cancellationToken: Token);
         Assert.True(report.IsComplete);
         Assert.True(report.Elpd < 0);
+    }
+
+    [Fact]
+    public void UnlabeledPositionsCannotHideConflictingAnswers()
+    {
+        var count = new Model();
+        count.Observe("place", new Poisson(0.5), Response.Poisson([0, 1, 0, 1]));
+        CheckLabelOrder(count, Answers(s_labels), Answers(["school", "home", "clinic"]), ["a", "b", "c", "d"]);
+
+        static Model Answers(string[] labels)
+        {
+            var model = new Model();
+            model.Observe("place", new Categorical(0, 0),
+                new UnorderedAnswers(labels, [labels[0], labels[1], labels[0], labels[1]]));
+            return model;
+        }
+    }
+
+    internal static void CheckLabelOrder(Model unlabeled, Model first, Model second, string[] keys)
+    {
+        var models = new[] { unlabeled, first, second }.Select(model =>
+        {
+            model.IdentifyObservations(new("place", keys, "answers", "baseline"));
+            var level = model.Parameter("level", new Normal(0, 1));
+            model.Outcome("next", new Normal(level, 1), 1);
+            return model.Compile();
+        }).ToArray();
+        var scores = models.Select(model => model.LogLikelihood(model.Sample(Short, cancellationToken: Token), "place", Token)
+            .Waic(Token)).ToArray();
+
+        // The unlabeled model alone is compatible with either set of labels.
+        foreach (var pair in (int[][])[[0, 1], [0, 2]])
+        {
+            Assert.Equal(2, Rank(pair).Models.Count);
+            Assert.NotNull(Average(pair).Predictions);
+        }
+
+        foreach (var order in (int[][])[[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
+        {
+            var ranking = Assert.Throws<ArgumentException>(() => Rank(order));
+            Assert.Contains("labels of the answers differ", ranking.Message, StringComparison.Ordinal);
+            var average = Assert.Throws<ArgumentException>(() => Average(order));
+            Assert.Contains("labels of the answers differ", average.Message, StringComparison.Ordinal);
+        }
+
+        ModelRanking Rank(int[] order) =>
+            ModelRanking.Create(order.Select(i => KeyValuePair.Create($"model{i}", scores[i])));
+
+        // ModelAverage sorts by name. Assign the names in the order under test.
+        ModelAverage Average(int[] order) =>
+            ModelAverage.Predict(order.Select((i, k) => new ModelCandidate($"model{k}", 1, models[i], (ulong)(29 + i),
+                "identity", [new("next", ["tomorrow"], "level", "baseline")])), 256, 28, cancellationToken: Token);
     }
 
     [Fact]

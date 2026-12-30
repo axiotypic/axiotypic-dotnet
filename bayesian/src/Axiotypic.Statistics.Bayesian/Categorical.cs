@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Statistics.Modeling;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>One predictor per alternative to a reference answer, for answers with no ranking.</summary>
@@ -64,8 +66,13 @@ public sealed class Categorical
         DistributionInputs.Validate(owner, rows, null, parameter, _named);
     }
 
-    internal Expr LogTerms(ReadOnlySpan<int> positions) =>
-        new(Operation.Categorical, positions.Length, Functions.Concat(Inputs), indices: positions.ToArray()) { Categorical = this };
+    // The binomial calculation sums hits and misses before scaling a shared predictor's derivative.
+    internal Expr LogTerms(ReadOnlySpan<int> positions) => Inputs.Length == 1
+        ? new Binomial(Functions.Logistic(Inputs[0])).LogTerms(Response.Binomial(positions, 1))
+        : new Expr(Operation.Categorical, positions.Length, Functions.Concat(Inputs), indices: positions.ToArray())
+        {
+            Categorical = this,
+        };
 
     internal void Forward(ReadOnlySpan<double> values, ReadOnlySpan<int> positions, Span<double> output)
     {
@@ -129,7 +136,33 @@ internal readonly ref struct CategoricalRow
             }
         }
 
-        _rest = rest.Value;
+        _rest = double.IsNormal(rest.Value) ? rest.Value : SmallRest();
+    }
+
+    // Several weights may each round to zero while their sum is representable. Sum relative to the largest
+    // remaining predictor, then restore the scale in two factors so the scale itself does not underflow.
+    private double SmallRest()
+    {
+        var next = double.NegativeInfinity;
+        for (var k = 0; k <= _inputs.Length; k++)
+        {
+            if (k != _largest)
+            {
+                next = Math.Max(next, Predictor(k));
+            }
+        }
+
+        var sum = new CompensatedSum();
+        for (var k = 0; k <= _inputs.Length; k++)
+        {
+            if (k != _largest)
+            {
+                sum.Add(Math.Exp(Predictor(k) - next));
+            }
+        }
+
+        var root = Math.Exp((next - _maximum) / 2);
+        return (sum.Value * root) * root;
     }
 
     private int Index(int k) => _offsets[k - 1] + (_inputs[k - 1].Length == 1 ? 0 : _row);
