@@ -213,6 +213,15 @@ internal static class GammaFunctions
         return Math.Abs(x) > 0.5 ? Math.Log(1.0 + x) : x - Deviance(x, 1.0 + x);
     }
 
+    /// <summary>
+    /// Gets <c>exp(x) - 1</c>, with full accuracy for an <paramref name="x"/> near zero, where <c>double.ExpM1</c> loses
+    /// digits.
+    /// </summary>
+    public static double ExpMinusOne(double x)
+    {
+        return Math.Abs(x) < 1.0 ? 2.0 * Math.Sinh(0.5 * x) * Math.Exp(0.5 * x) : Math.Exp(x) - 1.0;
+    }
+
     /// <summary>Gets <c>1 - exp(-x)</c> for an argument from zero to one without subtracting nearly equal values.</summary>
     public static double OneMinusExpNegative(double x)
     {
