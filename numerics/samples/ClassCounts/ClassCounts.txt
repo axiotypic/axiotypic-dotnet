@@ -1,0 +1,6 @@
+By distance: classes of choice, columns Intercept, distance
+  Counts: 4, 1, 5, 3, 6, 0
+  People: 10, 9
+By region: classes of choice, columns Intercept, region[south]
+  Counts: 4, 1, 5, 3, 6, 0
+  People: 10, 9

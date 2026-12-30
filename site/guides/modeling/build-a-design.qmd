@@ -1,0 +1,100 @@
+---
+title: Build a design matrix
+description: Turn the predictors into the columns of a model, and encode new rows in the same way.
+---
+
+A model needs its predictors as numbers. Build the columns from your data once. The result remembers how to encode new
+rows in the same way.
+
+- A **design matrix** has one row per observation and one column per coefficient. Multiply the entries in a row by their
+  coefficients and add the products to get that row's contribution from the predictors.
+- A **schema** remembers how to build those columns. Use the training schema to [encode new
+  observations](#predict-on-new-rows) with the same centers, scales and category order.
+- A **regression specification** combines the design with a response, a link and any known additions called offsets. The
+  row's sum plus its offset is the *linear predictor*. The inverse link turns it into a mean, a probability or an
+  expected count, depending on the [response family](model-counts.qmd#name-the-scale-of-a-prediction).
+
+{{< include _examples.qmd >}}
+
+## Build the columns
+
+Suppose nine students belong to three groups. We want the relationship between age and score to have a different slope
+in each group. The example builds the columns from age and group, and then encodes two new students.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/DesignMatrix/DesignMatrix.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/DesignMatrix/DesignMatrix.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/DesignMatrix/DesignMatrix.txt >}}
+```
+
+The builder copies values and fixes the transformations when the input is registered. It retains series identities to
+resolve interactions. The resulting schema retains only encoding rules. The intercept comes first even if declared last.
+A product uses the encoded columns of its two registered operands, with the right column varying fastest. The example
+gives the following coefficient order.
+
+| Column | Term | Meaning |
+| ---: | --- | --- |
+| 0 | Intercept | Constant 1 |
+| 1 | age | Age minus 10 |
+| 2, 3 | group | Indicators for B and C relative to A |
+| 4, 5 | age × group | Columns 2 and 3 multiplied by column 1 |
+
+At age 12 in group B, the row is `[1, 2, 1, 0, 2, 0]`. Subtracting the mean age of 10 gives 2. The group indicators are
+1 for B and 0 for C. Multiplying each by 2 gives the last two entries. The age coefficient is the slope for A, and the
+first interaction coefficient is the amount to add to that slope for B. At age 10 both products are zero, so the B
+coefficient compares B with A at age 10.
+
+Use `schema.Term("age")` for a main effect. Look up an interaction by its two names in either order. A display label
+such as `age:group` can also be a literal input name. Use the column's `Components` and its schema-local `TermId` to
+recover its meaning. Keep column objects and coefficients with the schema that produced them.
+
+## Predict on new rows
+
+The example uses the training schema for two more students, both aged 12. Even though their mean age is 12, the age
+column still subtracts 10. The new frame needs only the predictors.
+
+Columns match by ordinal name and exact element type. Extra series are ignored. Use `frame.Column<double>("age")` to
+select a named training column with the same checks.
+
+Supply a model name explicitly for unnamed series or aliases. A design needs a positive row count. For an intercept
+alone use `new DesignMatrixBuilder(9).Intercept().Build()` and `schema.Transform(rowCount: 2)` on its schema.
+`AsTensorSpan` and `RowSpan` give views that borrow the immutable storage of the design. A writable destination must
+have the exact logical shape and separate storage for each entry.
+
+## Choose the inputs
+
+- `Continuous("age", ages)` accepts numeric spans. Choose `Center.At(10)`, `Center.Mean`, `Scale.By(2)` or
+  `Scale.SampleStandardDeviation`. The default transformation preserves units. The divisor must be finite and positive.
+  A categorical series needs explicit numeric scores before continuous use.
+- `Categorical("group", groups, levels: ["A", "B", "C"])` specifies keys for raw data. A typed series supplies its own
+  category set. [Its order](choose-a-reference-level.qmd) decides the reference level. The [category
+  lookup](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/CategoryLookup.cs)
+  preserves membership and retains unused levels. Unknown keys and equivalent duplicates are errors.
+- Missing input values retain their row and appear in `design.Missing`. Learning a center or scale requires complete
+  training values and a finite result. With fixed transforms, a missing numeric observation affects only its own row. A
+  missing category gives NaN across its coded columns and interactions. Select complete cases explicitly before training
+  if needed.
+
+See the [design and prediction
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Modeling.Tests/DesignMatrixTests.cs)
+and [Gaussian and contrast
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Modeling.Tests/RegressionSpecTests.cs).
+The [Bayesian regression
+example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md)
+uses the same design in a differentiable model.

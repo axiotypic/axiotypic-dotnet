@@ -1824,7 +1824,7 @@ without most of its plan:
   streams. Without the fingerprints, the reader cannot tell whether `suspectedReuse` is absent by mistake.
 - **A report cannot start a replication or a replay.** Both need the fingerprints in the record.
 - **A report is not anonymous.** The estimates come from the rows, and in a small study they can reveal the counts. The
-  [Modeling guide](../numerics/src/Axiotypic.Statistics.Modeling/README.md#share-a-report-of-a-run) gives an example.
+  [guide to reports](../site/guides/modeling/share-a-report.qmd#protect-a-small-study) gives an example.
 
 ## The rules in each format
 
