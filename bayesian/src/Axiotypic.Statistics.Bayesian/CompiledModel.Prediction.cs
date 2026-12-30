@@ -747,10 +747,15 @@ public sealed partial class CompiledModel
             if (_spec.Categorical is not null)
             {
                 var columns = _spec.Inputs.Length + 1;
-                for (var i = 0; i < _spec.Length; i++)
+                var rows = _spec.Trials?.Length ?? _spec.Length;
+                for (var i = 0; i < rows; i++)
                 {
                     var row = new CategoricalRow(workspace, _spec.Inputs, _offsets, i);
-                    if (rng is null)
+                    if (_spec.Trials is { } trials)
+                    {
+                        row.GenerateCounts(trials[i], values.Slice(i * columns, columns), rng);
+                    }
+                    else if (rng is null)
                     {
                         row.Probabilities(values.Slice(i * columns, columns));
                     }

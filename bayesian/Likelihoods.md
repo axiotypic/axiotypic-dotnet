@@ -10,7 +10,7 @@ values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` an
 | Several related measurements in each row | [Fit several measurements together](#fit-several-measurements-together) |
 | Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
 | Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more. [Define your own](Custom-models.md#define-a-distribution-of-counts) if, for example, some zeros have a separate cause |
-| Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
+| Counts in several categories | [Group identical predictors](#group-answers-with-the-same-predictors) or [let proportions vary between rows](#divide-a-total-among-categories) |
 | Answers with no order, such as home, school and clinic | [Fit answers with no order](#fit-answers-with-no-order) |
 | Answers in order, such as never, sometimes and often | [Fit ordered answers](#fit-ordered-answers) |
 | Measurements subject to limits | [Fit censored and truncated values](#fit-censored-and-truncated-values) |
@@ -566,6 +566,53 @@ model would instead give every answer a coefficient and constrain the coefficien
 `Categorical` distributions to `Prepare`. Keep their predictors in the original label order. The split uses the
 original labels, even if a training fold omits one answer. Keep that order yourself when you rebuild a model from
 saved parameter draws. The coefficients alone cannot tell you which label each predictor describes.
+
+### Group answers with the same predictors
+
+Suppose everyone in a row has the same predictors and chooses independently. You can record how many people chose
+each place. Keep the columns in label order. Here the two rows give the counts for people one mile nearer and one
+mile farther from town than average.
+
+```csharp
+var counts = Response.Multinomial([[3, 2, 1], [1, 4, 0]]);
+var grouped = new Model();
+var a = grouped.Parameter("school", new Normal(0, 1));
+var b = grouped.Parameter("clinic", new Normal(0, 1));
+double[] miles = [-1, 1];
+grouped.Observe("place", new Categorical(a * miles, b * miles), labels, counts);
+grouped.Outcome("next", new Categorical(a, b), labels, trials: [10]);
+var draws = grouped.Sample(new NutsOptions(1691));
+var expected = grouped.PredictExpectedResponse(draws)["next"];
+var totals = grouped.Simulate(draws, 1692)["next"];
+```
+
+```fsharp
+open Axiotypic.Statistics.Modeling
+
+let rows = [| [| 3; 2; 1 |]; [| 1; 4; 0 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array> rows)
+let miles = [| -1.; 1. |]
+let grouped =
+    bayes {
+        let! a = parameter "school" (Normal(0., 1.))
+        let! b = parameter "clinic" (Normal(0., 1.))
+        do! observeAnswerCounts "place" (categorical [| a * miles; b * miles |]) labels counts
+        do! outcomeAnswerCounts "next" (categorical [| a; b |]) labels [| 10 |]
+    }
+    |> build
+
+let draws = grouped.Sample(NutsOptions 1691UL)
+let expected = grouped.PredictExpectedResponse(draws)["next"]
+let totals = grouped.Simulate(draws, 1692UL)["next"]
+```
+
+The expected counts are ten times the probabilities. Each simulated row contains whole counts that sum to ten.
+For probabilities, declare a separate outcome with `count: 1` in C# or `outcomeAnswers` in F#. A row with zero
+trials contributes zero to the log likelihood.
+
+The first row can arise in 6! / (3! 2! 1!) = 60 orders. Its log probability includes log(60). This constant leaves
+the fitted probabilities and slopes unchanged. The unit of prediction does change. Leave-one-out scoring omits all
+six people together. Use individual answers for a score per person, for refits or for cross-validation.
 
 ## Fit ordered answers
 

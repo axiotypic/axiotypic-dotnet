@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -54,6 +55,20 @@ public sealed class Categorical
         return LogTerms(answers.Positions);
     }
 
+    /// <summary>Returns one joint log probability per row of counts without adding evidence.</summary>
+    /// <remarks>
+    /// The first column is the reference. Each later column has one predictor. Each term includes the number of
+    /// ways to arrange the answers in the row. A row with no trials gives zero.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The counts are null.</exception>
+    /// <exception cref="ArgumentException">The predictors do not fit the rows, columns or each other.</exception>
+    public Expr LogProbabilities(MultinomialResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        Validate(null, counts.Count, counts.CategoryCount, nameof(counts));
+        return LogTerms(counts);
+    }
+
     internal Expr[] Inputs { get; }
 
     internal void Validate(object? owner, int rows, int categories, string parameter)
@@ -74,22 +89,61 @@ public sealed class Categorical
             Categorical = this,
         };
 
-    internal void Forward(ReadOnlySpan<double> values, ReadOnlySpan<int> positions, Span<double> output)
+    // Choose the places of each category from the trials left after earlier choices. Their product is the
+    // multinomial coefficient. Compute its logarithm only once, before the first draw.
+    internal Expr LogTerms(MultinomialResponse counts)
+    {
+        var constants = new double[counts.Count];
+        var remaining = counts.Trials.ToArray();
+        var column = new int[counts.Count];
+        for (var k = 0; k < counts.CategoryCount - 1; k++)
+        {
+            for (var i = 0; i < counts.Count; i++)
+            {
+                column[i] = counts.Counts[(i * counts.CategoryCount) + k];
+            }
+
+            var choices = Response.Binomial(column, remaining);
+            for (var i = 0; i < counts.Count; i++)
+            {
+                constants[i] += choices.LogCombinations(i);
+                remaining[i] -= column[i];
+            }
+        }
+
+        return new Expr(Operation.Categorical, counts.Count, Functions.Concat(Inputs), data: constants,
+            indices: counts.Counts.ToArray())
+        {
+            Categorical = this,
+        };
+    }
+
+    // Only grouped observations have constants. Their indices are counts in row order instead of single positions.
+    internal void Forward(ReadOnlySpan<double> values, ReadOnlySpan<int> observations, ReadOnlySpan<double> constants,
+        Span<double> output)
     {
         for (var i = 0; i < output.Length; i++)
         {
             var row = new CategoricalRow(values, Inputs, _offsets, i);
-            output[i] = row.LogProbability(positions[i]);
+            output[i] = constants.IsEmpty ? row.LogProbability(observations[i])
+                : row.LogProbability(observations.Slice(i * (Inputs.Length + 1), Inputs.Length + 1), constants[i]);
         }
     }
 
-    internal void Reverse(ReadOnlySpan<double> values, ReadOnlySpan<int> positions, ReadOnlySpan<double> upstream,
+    internal void Reverse(ReadOnlySpan<double> values, ReadOnlySpan<int> observations, ReadOnlySpan<double> upstream,
         Span<double> target)
     {
         for (var i = 0; i < upstream.Length; i++)
         {
             var row = new CategoricalRow(values, Inputs, _offsets, i);
-            row.Accumulate(positions[i], upstream[i], target);
+            if (observations.Length == upstream.Length)
+            {
+                row.Accumulate(observations[i], upstream[i], target);
+            }
+            else
+            {
+                row.Accumulate(observations.Slice(i * (Inputs.Length + 1), Inputs.Length + 1), upstream[i], target);
+            }
         }
     }
 }
@@ -183,6 +237,110 @@ internal readonly ref struct CategoricalRow
                 : (k == answer ? 1 : 0) - (Weight(k) / (1 + _rest));
             target[Index(k)] += upstream * slope;
         }
+    }
+
+    internal double LogProbability(ReadOnlySpan<int> counts, double constant)
+    {
+        var total = new CompensatedSum(constant);
+        var logSum = VectorFunctions.LogOnePlus(_rest);
+        for (var k = 0; k < counts.Length; k++)
+        {
+            if (counts[k] != 0)
+            {
+                // Skip empty cells. Even the distance between two finite predictors can overflow.
+                var term = k == _largest && !double.IsNormal(_rest) ? -ScaledRest(counts[k])
+                    : counts[k] * ((Predictor(k) - _maximum) - logSum);
+                total.Add(term);
+            }
+        }
+
+        return total.Value;
+    }
+
+    internal void Accumulate(ReadOnlySpan<int> counts, double upstream, Span<double> target)
+    {
+        var trials = 0;
+        foreach (var count in counts)
+        {
+            trials += count;
+        }
+
+        for (var k = 1; k < counts.Length; k++)
+        {
+            var slope = k == _largest ? (ScaledRest(counts[k]) - (trials - counts[k])) / (1 + _rest)
+                : counts[k] - (ScaledWeight(k, trials) / (1 + _rest));
+            target[Index(k)] += upstream * slope;
+        }
+    }
+
+    // A probability can underflow even when a large number of trials brings its expected count back into range.
+    private double ScaledWeight(int k, int count)
+    {
+        var distance = Predictor(k) - _maximum;
+        if (distance >= BinomialKernels.SmallLogProbability)
+        {
+            return count * Math.Exp(distance);
+        }
+
+        var root = Math.Exp(distance / 2);
+        return (count * root) * root;
+    }
+
+    private double ScaledRest(int count)
+    {
+        if (double.IsNormal(_rest))
+        {
+            return count * _rest;
+        }
+
+        var sum = new CompensatedSum();
+        for (var k = 0; k <= _inputs.Length; k++)
+        {
+            if (k != _largest)
+            {
+                sum.Add(ScaledWeight(k, count));
+            }
+        }
+
+        return sum.Value;
+    }
+
+    internal void GenerateCounts(int trials, Span<double> output, IRandomSource? rng)
+    {
+        if (rng is null)
+        {
+            for (var k = 0; k < output.Length; k++)
+            {
+                output[k] = ScaledWeight(k, trials) / (1 + _rest);
+            }
+
+            return;
+        }
+
+        // As in MultinomialDistribution, keep the largest category for the remainder. Every conditional
+        // probability is at most one half and every denominator includes a weight of one.
+        var remaining = new CompensatedSum(1);
+        for (var k = output.Length - 1; k >= 0; k--)
+        {
+            if (k != _largest)
+            {
+                var weight = Weight(k);
+                remaining.Add(weight);
+                output[k] = weight / remaining.Value;
+            }
+        }
+
+        for (var k = 0; k < output.Length; k++)
+        {
+            if (k != _largest)
+            {
+                var count = rng.NextBinomial(trials, output[k]);
+                output[k] = count;
+                trials -= count;
+            }
+        }
+
+        output[_largest] = trials;
     }
 
     internal void Probabilities(Span<double> output)

@@ -108,6 +108,8 @@ public sealed class SelectedRowsTests
         ["ordered answers with one predictor"] = v => Answers(v, v.Shared, ["low", "middle", "high", "top"]),
         ["unordered answers"] = v => new Categorical(v.Row, v.Shared).LogProbabilities(
             new UnorderedAnswers(["home", "school", "clinic"], ["school", "clinic", "home", "school"])),
+        ["grouped unordered answers"] = v => new Categorical(v.Row, v.Shared)
+            .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 0, 0], [5, 1, 2], [0, 3, 4]])),
         // Only the second row reads the thresholds of the second group.
         ["ordered answers of groups"] = v => Answers(v, v.Row, ["low", "middle", "high"], "a", "b", "c", "a"),
         // There are as many thresholds as rows, in another order.

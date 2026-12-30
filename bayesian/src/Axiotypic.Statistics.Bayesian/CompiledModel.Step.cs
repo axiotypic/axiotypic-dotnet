@@ -63,7 +63,7 @@ public sealed partial class CompiledModel
                     output[0] = LogSumKernels.LogSumExp(x);
                     return;
                 case Operation.Categorical:
-                    Node.Categorical!.Forward(x, Node.Indices, output);
+                    Node.Categorical!.Forward(x, Node.Indices, Node.Data, output);
                     break;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);

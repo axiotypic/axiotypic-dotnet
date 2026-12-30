@@ -257,7 +257,7 @@ public sealed partial class Model
         }
 
         var inputs = outcome.Distribution?.Inputs ?? outcome.Successes?.Inputs ?? outcome.Counts?.Inputs
-            ?? outcome.Categorical?.Inputs;
+            ?? (outcome.Trials is null ? outcome.Categorical?.Inputs : null);
         if (inputs is null || outcome.Distribution is CustomDistribution || outcome.Counts is CustomCountDistribution ||
             CompiledModel.Order(inputs).Any(node => node.Length != 1))
         {
