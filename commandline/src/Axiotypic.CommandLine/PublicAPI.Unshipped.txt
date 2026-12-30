@@ -1,3 +1,1 @@
 #nullable enable
-Axiotypic.CommandLine.ConfirmationRequiredException
-Axiotypic.CommandLine.ConfirmationRequiredException.ConfirmationRequiredException(string! message) -> void
