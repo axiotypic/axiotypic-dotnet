@@ -323,6 +323,19 @@ public sealed class TreeShapInteractionTests
         Assert.Equal([new TreeShapPair(0, 1, Smallest)], rows.RankPairs());
     }
 
+    [Theory]
+    [InlineData(3, 5)]
+    [InlineData(1, 3)]
+    public void TheSmallestInteractionSurvivesWhenHalvesOfTheLeavesRound(int one, int both)
+    {
+        // The leaves are multiples of the smallest number. Inputs 1 and 2 interact by twice that number for either value of
+        // input 0, so the cell is the number itself. Half of an odd multiple is not exact.
+        const double Smallest = double.Epsilon;
+        var model = Complete([0, 1, 2], 0, 0, one * Smallest, both * Smallest, 0, 0, one * Smallest, both * Smallest);
+        var result = TreeShap.Interactions(model, Matrix(3, 0, 0, 0), Matrix(3, 1, 1, 1), cancellationToken: Token);
+        Assert.Equal(Smallest, result.Values[0, 1, 2]);
+    }
+
     [Fact]
     public void ATinyPathProbabilityCanStillMultiplyALargeLeaf()
     {
