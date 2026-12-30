@@ -50,6 +50,8 @@ public enum RandomStreamOperation
     NumericsMultinomial = 514,
     /// <summary>Simulating the future of a time series. The job is the zero-based path.</summary>
     NumericsForecast = 515,
+    /// <summary>Simulating people who answer a test. The job is the zero-based person.</summary>
+    NumericsItemResponses = 517,
     /// <summary>Regression block bootstrap replicates.</summary>
     RegressionBlockBootstrap = 0x424C4F4B,
     /// <summary>Fixed-effect parametric bootstrap replicates.</summary>
