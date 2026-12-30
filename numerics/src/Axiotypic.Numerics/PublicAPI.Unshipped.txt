@@ -1,2 +1,10 @@
 #nullable enable
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.RegressionBlockBootstrap = 1112297291 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
+Axiotypic.Numerics.RandomNumbers.SobolSequence
+Axiotypic.Numerics.RandomNumbers.SobolSequence.Dimension.get -> int
+Axiotypic.Numerics.RandomNumbers.SobolSequence.Fill(System.Span<double> destination) -> void
+Axiotypic.Numerics.RandomNumbers.SobolSequence.FillBlock(System.Span<double> destination) -> void
+Axiotypic.Numerics.RandomNumbers.SobolSequence.NextIndex.get -> long
+Axiotypic.Numerics.RandomNumbers.SobolSequence.SobolSequence(int dimension, long startIndex = 0) -> void
+const Axiotypic.Numerics.RandomNumbers.SobolSequence.MaxDimension = 64 -> int
+const Axiotypic.Numerics.RandomNumbers.SobolSequence.PointCount = 9007199254740992 -> long
