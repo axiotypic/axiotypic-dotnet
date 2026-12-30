@@ -65,8 +65,10 @@ use `ToRectD` to move each line's ink bounds to its baseline, then compare the r
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
 | `FillRectangles(rectangles, color)` | Fill many rectangles as one path. A browser smooths the edges of each shape separately, so a faint line can show between two shapes that meet partway across a pixel. |
 | `DrawPicture(picture, transform, clip)` | Place a picture inside another. The transform must pass `TryInvert`. The clip uses the child's coordinates and moves with the child. Without a clip, the child can show beyond its own page. |
+| `DrawPart(picture, name)` | Draw the marks of another picture as if each had been drawn here, and remember their name. SVG output is the same as without the name. `MixedSvgWriter` finds the marks by it. |
 | `DrawSymbols(symbol, positions, fill, outline)` | Share one immutable `Path2D` across a batch. The builder copies the positions. Each copy gets its fill and optional outline before the next copy starts. A transparent fill leaves only the outline. |
 | `SvgWriter.Write(picture, stream)` | Standalone SVG with stable ordering and IDs, glyph outlines and optional title and description. The stream stays open. |
+| `MixedSvgWriter.Write(picture, stream, parts, scale)` | The same SVG with the named parts as embedded PNG images. It is in Drawing.Raster. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Render the same `Picture` to an owned bitmap, a caller-supplied buffer or a PNG stream. |
 
 The origin is at the top left. The x axis points right and the y axis points down. A positive quarter turn sends a
@@ -216,7 +218,7 @@ Correct numbers are not enough, because viewers have limits.
   nested picture was drawn at between 1/4000 and 500 times its size, and lay within 100,000 units of the page. Beyond
   that, at least one of them lost or misplaced marks.
 
-The writer carries labels as outlines. Two other ways can come later.
+The writer carries labels as outlines. Text elements can come later.
 
 * **Outlines** are the default. They use the recorded paths and placements, with one definition for each distinct glyph.
   A glyph stays in font units, and its group is scaled, so one definition serves every size. Put the original string
@@ -227,8 +229,37 @@ The writer carries labels as outlines. Two other ways can come later.
   with the original string and direction. The label stays selectable, but the viewer picks the
   font and shapes it again, so widths and line ends can differ from the layout. Name a font family
   the caller supplies. Reject the option when the picture needs exact appearance.
-* **Mixed output**, later, accepts already rendered image data for selected groups. Let the caller
-  or Raster package coordinate the two writers. SVG must remain usable without a rasterizer.
+
+### SVG with bitmaps for dense parts
+
+A dense part can make an SVG file large and slow to open. `MixedSvgWriter` in Drawing.Raster draws chosen parts as
+transparent PNG images and leaves the rest as vectors. Drawing itself needs no rasterizer. The caller names the marks
+with `DrawPart` and then chooses the names and a resolution. The
+[package README](../drawing/src/Axiotypic.Drawing.Raster/README.md#put-a-dense-part-in-an-svg-file-as-a-bitmap) has
+examples in C# and F#.
+
+* **Names leave the vector file alone.** `DrawPart` copies the recorded steps into the page. Nesting the part as a
+  picture of its own could renumber the shapes and change the bytes of files that need no bitmap.
+* **Order.** An image takes the place of one unbroken run of selected marks. Every mark is painted over the ones before
+  it, so painting a run on a transparent image first gives the same colors apart from rounding. A mark in between splits
+  the run into two images.
+* **Extent.** An image covers the ink of its marks where the page and the clips let it show. A mark that sticks out
+  over the edge of a plot therefore stays whole. Clips remain vectors around the image. The image has a margin of
+  at least a pixel on every side, unless that would make it too large. If it ended on the edge of a clip, a viewer
+  could smooth that edge twice and leave a pale line.
+* **Pixels.** The edges of an image lie between pixels of the page, also when a nested picture starts partway across
+  one or is mirrored or enlarged. Showing the page at the chosen scale then needs no blending. If four units
+  have a whole number of pixels, the edges also lie at multiples of four units. These are whole screen pixels when the
+  page is shown at 100, 125, 150, 175 or 200 percent, which avoids a shift by part of a pixel. This does not hold for
+  pictures that are slanted, turned by anything but quarter turns or drawn in several places. An enlarged picture gets
+  more pixels, separately across and down. Copies share one image, which has enough for the largest copy that shows. With
+  more than 4,096 different copies, or 65,536 of all pictures together, it can have more than any of them needs.
+* **Text.** The description of the file keeps the text of labels that become pixels.
+
+The [tests](../drawing/test/Axiotypic.Drawing.Tests/MixedSvgWriterTests.cs) compare the page with a rendering of the
+whole picture at two scales. A color channel can differ by one level of 255 for each separately drawn layer. Pixels that
+the edge of a clip cuts in two are left out. The rasterizer clips each mark there, and SVG clips the finished image, so
+overlapping translucent marks add up differently.
 
 ### Bitmaps
 
@@ -303,5 +334,5 @@ and PNG encoding separately. The SVG benchmarks measure writing a
 [path with up to one million points](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/DrawingBenchmarks.cs)
 and a [rectangle on its own or repeated 10,000 times](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/SvgPictureBenchmarks.cs).
 
-Gradients, isolated groups, bitmap placement, mixed SVG, image resampling and path operations remain possible extensions.
+Gradients, isolated groups, bitmap placement, image resampling and path operations remain possible extensions.
 Each needs a concrete use, a precision policy and a cost measurement.

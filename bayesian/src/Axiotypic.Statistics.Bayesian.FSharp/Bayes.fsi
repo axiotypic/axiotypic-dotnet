@@ -653,6 +653,22 @@ module ModelProgram =
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant shape is not positive.</exception>
     val dirichletMultinomial: shapes: Expr array -> DirichletMultinomial
 
+    /// Copies one positive shape per category for a Dirichlet prior.
+    val dirichlet: shapes: Expr array -> Dirichlet
+
+    /// Declares proportions in category order. Use Functions.Log for their logarithms.
+    val proportions: name: string -> dimension: Dimension -> prior: Dirichlet -> Step<Expr>
+
+    /// Declares one vector of category proportions per group.
+    val proportionsBy:
+        name: string -> groups: GroupIndex -> dimension: Dimension -> prior: Dirichlet -> Step<GroupedProportions>
+
+    /// Adds one joint log probability per row of counts.
+    val observeMultinomial: name: string -> distribution: Multinomial -> counts: MultinomialResponse -> Step<unit>
+
+    /// Copies the row totals for future multinomial counts.
+    val outcomeMultinomial: name: string -> distribution: Multinomial -> trials: int array -> Step<unit>
+
     /// <summary>Adds one joint log probability per row of category counts.</summary>
     /// <remarks>
     /// Each column must correspond to a shape in the same position in the distribution. The counts in a row sum to the
@@ -717,6 +733,10 @@ module ModelProgram =
     /// A custom distribution receives an interval with different endpoints, or the inputs do not match the rows.
     /// </exception>
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
+
+    /// <summary>Copies the reports now. An exact value contributes its density and a range contributes its probability.</summary>
+    /// <remarks>Predictions describe the values before censoring. Use ValueRange.Contains to check a report.</remarks>
+    val observeValueRanges: name: string -> distribution: RealDistribution -> observed: ValueRange array -> Step<unit>
 
     /// <summary>Declares a regression coefficient for each column of the design, in schema order.</summary>
     /// <remarks>
