@@ -125,7 +125,7 @@ public sealed partial class Model
         }
 
         var model = new Model(this, priorsOnly: true);
-        return split => outcome.Distribution is { } continuous ? split.Prepare(model, continuous, continuous)
+        return split => outcome.Distribution is { } continuous ? split.Prepare(model, split.TrainingLaw(continuous), split.HeldOutLaw(continuous))
             : outcome.Successes is { } successes ? split.Prepare(model, successes, successes)
             : split.Prepare(model, outcome.Counts!, outcome.Counts!);
     }

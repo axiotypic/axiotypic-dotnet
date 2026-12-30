@@ -573,13 +573,17 @@ prediction, simulation or leave-one-out scoring.
   `Functions.Sum`, `Functions.Concat`, a lookup such as `x[rows]`, an addition, or a subtraction of a finite value.
   If every term is impossible, the fit rejects the position. `PredictExpectedResponse` and `Simulate` follow the same
   rules and throw an `ArithmeticException` where a fit would reject.
-- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
-  so the fit rejects the position.
+- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of
+  zero, so the fit rejects the position. An output of `Deterministic`, a call to `Calculate` and the likelihood of an
+  update check every step on the way to the total. If a step overflows or divides by zero, you get an
+  `ArithmeticException`, even where the total would have been right. For example, at x = 800 you cannot calculate
+  `LogAddExp(-Exp(x), y)`. To avoid this, limit `x` before the exponential, as in `Exp(Min(x, 700))`.
 - **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
   changes with a parameter, the gradient leaves out that change. For example, `LogAddExp(Log(x), 0)` is ln(x + 1), with
   a derivative of 1 at x = 0, but the gradient there is 0.
 - **Outputs.** `Deterministic` cannot store minus infinity. If a term is impossible at a draw, `Sample` throws an
-  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm.
+  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm. On the way to a total,
+  an output can also scale, divide or negate the logarithm of zero, as in `LogAddExp(2 * Log(p), y)`.
 - Plus infinity and NaN reject the position. `Expr.Constant` still takes finite values only.
 
 A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The total then
@@ -758,8 +762,9 @@ The data do not settle every parameter.
   data. Twice the difference between their log likelihoods has approximately a chi-squared distribution if the simpler
   model is right. Its degrees of freedom are the number of extra parameters. The approximation fails if the simpler model
   puts a parameter at the edge of its range, such as a rate of zero.
-- **AIC** is 2k − 2 × log likelihood, where k is `fit.ParameterCount`. Lower is better. The recall model has
-  2 × 2 + 2 × 10.9194, or 25.84.
+- **AIC** is 2k − 2 × log likelihood, where k is the number of free parameters, `fit.ParameterCount`. Lower is better.
+  The recall model has 2 × 2 + 2 × 10.9194, or 25.84. Three proportions that sum to one give three estimates but only
+  two free parameters. For counts of 10, 20 and 30, the log likelihood at the best fit is −4.15435, so AIC is 12.31.
 - **BIC** replaces 2k with k × ln(n), where n is the number of observations. The recall data have five rows but 300
   answers, so say which number you use.
 
@@ -790,8 +795,8 @@ calculations run as a whole, among them:
 - a Gaussian process
 - a binomial likelihood of a probability that is neither
   [converted to log odds](Likelihoods.md#fit-counts-with-any-probability) nor a normal probability from `Phi`
-- a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
-  element
+- a beta prior, or a gamma, inverse gamma, exponential, Student t or half-Student t distribution, with an input that has
+  one value per element
 - a multivariate normal likelihood
 - a vector of rows that two sums use, before the blocks of each sum read it
 

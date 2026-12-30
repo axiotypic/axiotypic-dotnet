@@ -126,6 +126,7 @@ words:
   - Brodlie
   - broyden
   - Brynjarsdóttir
+  - btol
   - Butland
   - Bürkner
   - Businger
@@ -151,6 +152,7 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - conlim
   - corrcoef
   - Correia
   - Correll
@@ -358,6 +360,7 @@ words:
   - interventional
   - intraclass
   - invertlaplace
+  - invgamma
   - irank
   - irfft
   - IRLS
@@ -529,6 +532,7 @@ words:
   - Neyman
   - nfev
   - nfkc
+  - ngram
   - nlme
   - nocedal
   - nologo
@@ -628,6 +632,7 @@ words:
   - precomposed
   - precomputes
   - predeclare
+  - predeclared
   - PreliZ
   - Pregibon
   - prespecified
@@ -717,10 +722,12 @@ words:
   - Schipf
   - Schucany
   - Silvapulle
+  - sivula
   - Skaug
   - SLATEC
   - spss
   - Starmer
+  - stdtr
   - stepanov
   - Stigler
   - subnamespace
@@ -838,6 +845,7 @@ words:
   - untimed
   - upem
   - uplo
+  - Vandenberghe
   - vander
   - Vankelecom
   - vanzee

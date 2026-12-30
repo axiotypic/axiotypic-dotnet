@@ -306,6 +306,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 | `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `inverseGammaPrior`, `inverseGammaData` | Log density and derivatives for shape, scale and any free coordinate | Values from the smallest to the largest `double`, shapes from 1e-300 to 1e300, and values close to the mean at large shapes |
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
 | `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
@@ -380,6 +381,10 @@ The same factor of 16 × ε applies to these distributions:
   and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
   and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
   the digamma by a logarithm, bounded by 1/a.
+- For inverse gamma shape a, scale b and value x, set z = b / x. The scales are those of the gamma distribution, with one
+  change. The density is flat at z = a, so for a prior near the mean the rounding of the log mean counts only through its
+  square. `density` in the JSON is the log density of x itself, without the change of variables. The tests compare it
+  within 10⁻¹², relative to its size.
 - For Student t, let t be the distance from the center in units of scale, ν the degrees of freedom, and
   `p = t² / (ν + t²)`. The log density scale includes the logs of ν and the scale, `(ν + 1) ln(1 + t²/ν)` and any
   change of variables. For the derivative with respect to ν, use `1/(ν (1 + ν))` for the peak and
@@ -890,6 +895,22 @@ Freeze these checks before sampling.
   error of the mean. The independent calibration uses seeds 80000 through 80031, normal cohorts with (mean, SD)
   of (0.9, 0.8) and (1.02, 0.375), their analytic difference and a shifted lognormal tail check. These checks
   exercise a rare event and skewed quantiles. They cannot establish absence of bias in the fitted sampler.
+
+Run the same pairs through the two methods of an [analysis plan](../../../Analysis-plans.md).
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj -c Release --explicit on \
+  --filter-method Axiotypic.Statistics.Bayesian.ReplicationSimulationTests.TheMethodsOfAnAnalysisPlanAgainstContinuousReferences
+```
+
+It saves and reloads each record and each set of draws before it compares the two studies. The plan has the limits of the
+sampler above, so the methods and the checks accept the same fits. Each change must also agree with the calculation above
+within 1e-12, and the Wald change with R within 1e-7.
+
+The decision in `replication-plan-release.json` covers all of this. It is `Unresolved` if a pair has no change, and
+`Investigate` if one differs. The report gives the reason with the seeds, also for a record that does not load. With the
+same seed, both tests get the same draws. The second test says that the methods, the files and the comparison keep the
+result. It is no further evidence about the sampler.
 
 ### Measured baseline
 

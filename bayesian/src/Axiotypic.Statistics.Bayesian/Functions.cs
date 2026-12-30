@@ -129,7 +129,7 @@ public static partial class Functions
             if (step.Operation == Operation.Gather)
             {
                 // The original lookup already checked and copied the indices.
-                input = new Expr(Operation.Gather, step.Length, input, indices: step.Indices);
+                input = new Expr(Operation.Gather, step.Length, input, indices: step.Indices, dimension: step.GroupDimension);
             }
             else if (link is Operation.InverseCloglog or Operation.CloglogSurvival)
             {
@@ -385,6 +385,13 @@ public static partial class Functions
     /// NaN. An output from <see cref="Model.Deterministic"/> does not reject a position, but it cannot store minus
     /// infinity. Sampling then throws <see cref="ArithmeticException"/>. Record the <see cref="Exp"/> of the expression
     /// instead.
+    /// </para>
+    /// <para>
+    /// In an output, in <see cref="Model.Calculate"/> and in the likelihood of an update, the logarithm of zero can
+    /// also pass through other operations, such as a product or a quotient. An overflow cannot, because the total could
+    /// then leave out a term that matters. If any step on the way to this function overflows or divides by zero, the
+    /// method that calculates the values throws <see cref="ArithmeticException"/>, even where the total would have been
+    /// right.
     /// </para>
     /// <para>
     /// A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The

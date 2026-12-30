@@ -515,6 +515,26 @@ public sealed class CustomFunctionTests
         Assert.Equal(1, calls);
     }
 
+    // A log-sum gives minus infinity no weight. The model cannot tell whether it comes from a log of zero or an overflow.
+    [Theory]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NaN)]
+    public void AResultThatIsNotFiniteIsNotLeftOutOfALogSum(double result)
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(1, 2));
+        var draws = model.SamplePrior(10, 1, Token);
+        var term = Custom("term", [x], 1, (_, values, _) => values[0] = result, (_, _, _, _, _) => { });
+        foreach (var total in new[] { LogAddExp(term, 0), LogSumExp(Concat(term, 0)), LogAddExp(-Exp(-term), 0) })
+        {
+            Assert.Throws<ArithmeticException>(() => model.Calculate(draws, "total", total, cancellationToken: Token));
+        }
+
+        model.AddLogDensity(LogAddExp(term, 0));
+        Assert.Equal(double.NegativeInfinity, model.Compile().Evaluate([0], new double[1]));
+    }
+
     [Fact]
     public void AFunctionThatSetsADerivativeKeepsTheOtherTerms()
     {

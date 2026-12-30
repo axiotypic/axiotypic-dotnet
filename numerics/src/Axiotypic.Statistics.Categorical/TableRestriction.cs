@@ -16,9 +16,15 @@ internal sealed class TableRestriction
 
     private readonly NumericMatrix<double> _directions;
     private readonly int[] _exponents;
+    private readonly double[] _freeLengths;
 
-    private TableRestriction(LinearHypothesis? hypothesis, NumericMatrix<double> directions, double[] targets, int[] exponents) =>
+    private TableRestriction(LinearHypothesis? hypothesis, NumericMatrix<double> directions, double[] targets, int[] exponents)
+    {
         (Hypothesis, _directions, Targets, _exponents) = (hypothesis, directions, targets, exponents);
+        _freeLengths = new double[directions.RowCount];
+        for (var j = 0; j < directions.RowCount; j++)
+            _freeLengths[j] = TensorPrimitives.Norm<double>(directions.RowSpan(j)[Count..]);
+    }
 
     internal LinearHypothesis? Hypothesis { get; }
 
@@ -100,7 +106,7 @@ internal sealed class TableRestriction
         if (basis.Scores.Count == 0)
             return [];
 
-        var design = basis.Matrix;
+        var design = basis.FittingMatrix;
         var exponents = new int[design.ColumnCount];
         for (var j = 0; j < exponents.Length; j++)
         {
@@ -166,12 +172,17 @@ internal sealed class TableRestriction
         }
 
         var products = new double[_directions.ColumnCount];
+        var size = 0.0;
         for (var j = 0; j < weights.Length; j++)
+        {
             TensorPrimitives.MultiplyAdd(_directions.RowSpan(j), weights[j], products, products);
+            size = double.Hypot(size, weights[j] * _freeLengths[j]);
+        }
 
-        // If the hypothesis fixes the value of these weights, only rounding is left.
+        // Compare the resulting vector with the lengths of the vectors that formed it.
+        // A fixed score contributes nothing, however large its products are.
         products.AsSpan(Count).CopyTo(free);
-        if (TensorPrimitives.Norm<double>(free) <= Rounding * TensorPrimitives.Norm(weights))
+        if (TensorPrimitives.Norm<double>(free) <= Rounding * size)
             free.Clear();
 
         return TensorPrimitives.Dot(products.AsSpan(0, Count), Targets);

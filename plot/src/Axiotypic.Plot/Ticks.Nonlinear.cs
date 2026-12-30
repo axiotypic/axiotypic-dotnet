@@ -8,6 +8,51 @@ namespace Axiotypic.Plot;
 
 internal static partial class Ticks
 {
+    /// <summary>Lists the choices whose every tick can be written exactly, from many ticks to few. It is empty if there are none.</summary>
+    /// <param name="domain">The limits.</param>
+    /// <param name="maxIntervals">The largest number of intervals to try.</param>
+    /// <param name="kind">How the axis spaces its values.</param>
+    /// <param name="wholeNumbers">Whether every tick must be a whole number.</param>
+    /// <param name="isExact">Says whether a value can be written exactly.</param>
+    public static ImmutableArray<ImmutableArray<Tick>> ListExact(
+        PreparedDomain domain, int maxIntervals, ScaleKind kind, bool wholeNumbers, Func<ExactNumber, bool> isExact)
+    {
+        var counts = Enumerable.Range(1, maxIntervals).Reverse();
+        var choices = Exact(counts.Select(count => Choose(domain, count, kind, wholeNumbers)).Concat(ListSparse(domain, kind, wholeNumbers)));
+        if (!choices.IsEmpty || kind is not (ScaleKind.Log10 or ScaleKind.SquareRoot))
+        {
+            return choices;
+        }
+
+        var scale = new NonlinearScale(domain, kind);
+        if (kind == ScaleKind.Log10)
+        {
+            // The usual ticks always include the lowest power of ten. A higher one can be the first with an exact label.
+            var exponent = domain.Start.FloorLog10();
+            var last = domain.End.FloorLog10();
+            while (exponent < last && !isExact(ExactNumber.PowerOfTen(exponent)))
+            {
+                exponent++;
+            }
+
+            var start = ExactNumber.PowerOfTen(exponent);
+            var rest = start.CompareTo(domain.Start) > 0 ? domain with { Start = start } : domain;
+            choices = Exact(counts.Select(count => Powers(rest, count, scale, wholeNumbers)).Where(ticks => ticks.Length >= 2));
+            if (!choices.IsEmpty)
+            {
+                return choices;
+            }
+        }
+
+        // Use steps in data units, as when the limits contain fewer than two powers or squares.
+        return Exact(counts.Select(count => Choose(domain, count, wholeNumbers: wholeNumbers))
+            .Concat(ListSparse(domain, wholeNumbers: wholeNumbers))
+            .Select(ticks => ImmutableArray.CreateRange(ticks, tick => tick with { Fraction = scale.Share(tick.Value) })));
+
+        ImmutableArray<ImmutableArray<Tick>> Exact(IEnumerable<ImmutableArray<Tick>> found) =>
+            [.. found.Where(ticks => ticks.All(tick => isExact(tick.Value))).OrderByDescending(ticks => ticks.Length)];
+    }
+
     private static ImmutableArray<Tick> ChooseNonlinear(
         PreparedDomain domain, int maxIntervals, ScaleKind kind, bool wholeNumbers)
     {

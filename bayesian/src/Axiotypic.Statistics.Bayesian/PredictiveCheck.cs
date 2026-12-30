@@ -201,8 +201,9 @@ public sealed class PredictiveCheck
     /// The probability integral transform (PIT) locates each observation in its predictive distribution.
     /// A value near zero means the observation was unusually low. A value near one means it was unusually high.
     /// For a density, take the share of replications at or below the observation. For a count, take the share
-    /// strictly below plus an independent uniform fraction of the ties. See Dunn and Smyth (1996),
-    /// https://doi.org/10.1080/10618600.1996.10474708. Both shares use the simulation weights.
+    /// strictly below plus an independent uniform fraction of the ties. See
+    /// <see href="https://doi.org/10.1080/10618600.1996.10474708">Dunn and Smyth (1996)</see>, section 3.
+    /// Both shares use the simulation weights.
     /// The seed controls only the uniforms, one per count in row order. Joint responses give marginal values.
     /// Posterior checks reuse the training observations. For held-out calibration see <see cref="PointwiseLogLikelihood.LooPit"/>.
     /// </remarks>

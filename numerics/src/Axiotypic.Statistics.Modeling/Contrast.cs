@@ -18,12 +18,18 @@ public sealed class Contrast
 {
     private readonly double[] _weights;
 
+    // A change of basis can make a small interaction disappear in the rounded weights.
+    // Keep the directly computed row in the fitting coordinates when it is available.
+    private readonly double[]?[]? _fittedRows;
+
     // For each row, the two encoded rows that it is the difference of, or null for another kind of row. The array is null if
     // no row can be a difference.
     private readonly (double[] First, double[] Second)?[]? _sources;
 
-    private Contrast(DesignSchema schema, double[] weights, string[] labels, (double[] First, double[] Second)?[]? sources = null)
+    private Contrast(DesignSchema schema, double[] weights, string[] labels, (double[] First, double[] Second)?[]? sources = null,
+        double[]?[]? fittedRows = null)
     {
+        _fittedRows = fittedRows;
         _sources = sources;
         Schema = schema;
         _weights = weights;
@@ -156,6 +162,11 @@ public sealed class Contrast
         return new Contrast(schema, values, [label]);
     }
 
+    internal static Contrast WithFittedRow(DesignSchema schema, ReadOnlySpan<double> weights, string label, double[] fittedRow) =>
+        new(schema, NumericInput.FiniteVector(weights, schema.ColumnCount, nameof(weights)), [label], fittedRows: [fittedRow]);
+
+    internal ReadOnlySpan<double> FittedRow(int row) => _fittedRows?[row];
+
     /// <summary>Stacks one-row contrasts in order. A joint Wald test rejects linearly dependent rows.</summary>
     public static Contrast Stack(params Contrast[] rows)
     {
@@ -169,6 +180,7 @@ public sealed class Contrast
         var labels = new string[rows.Length];
         var weights = new double[checked(rows.Length * schema.ColumnCount)];
         var sources = new (double[] First, double[] Second)?[rows.Length];
+        double[]?[]? fittedRows = null;
         for (var i = 0; i < rows.Length; i++)
         {
             var row = rows[i];
@@ -179,10 +191,15 @@ public sealed class Contrast
 
             labels[i] = row.Labels[0];
             sources[i] = row._sources?[0];
+            if (row._fittedRows?[0] is { } fitted)
+            {
+                fittedRows ??= new double[rows.Length][];
+                fittedRows[i] = fitted;
+            }
             row.RowSpan(0).CopyTo(weights.AsSpan(i * schema.ColumnCount));
         }
 
-        return new Contrast(schema, weights, labels, sources);
+        return new Contrast(schema, weights, labels, sources, fittedRows);
     }
 
     /// <summary>Returns the weighted sums in row order, excluding offsets and hypothesis targets.</summary>
