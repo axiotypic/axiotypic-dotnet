@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text.Json;
-
 namespace Axiotypic.Values;
 
 /// <summary>Checks the cases in <c>values-cases.json</c>, which libraries in other languages also read.</summary>
@@ -44,25 +42,6 @@ public sealed class ValuesCasesTests
     private static void CheckJsonAndText<T>(SharedCase @case)
         where T : ISpanParsable<T>
     {
-        CheckJson<T>(@case);
-
-        // Only JSON has a limit on the white space around a value.
-        if (ReadString(@case.Json!) is { Length: <= 1024 } text)
-        {
-            (@case with { Text = text, Writes = ReadString(@case.Writes ?? @case.Json!) }).CheckText<T>();
-        }
-    }
-
-    // JSON that is not a string, or is not valid, has no text.
-    private static string? ReadString(string json)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<string>(json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        @case.CheckJsonAndText<T>(TestJsonOptions.RelaxedJsonEscaping);
     }
 }

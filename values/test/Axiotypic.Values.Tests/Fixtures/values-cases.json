@@ -30,7 +30,7 @@
     {"name": "largest number of years", "json": "\"2147483647:0\"", "rejected": true},
     {"name": "months above the largest number", "json": "\"0:2147483648\"", "rejected": true},
     {"name": "months below the smallest number", "json": "\"0:-2147483649\"", "rejected": true},
-    {"name": "parts out of range with a sum in range", "json": "\"2147483648:-2147483648\"", "rejected": true},
+    {"name": "parts out of range with a sum in range", "json": "\"2147483648:-25769803776\"", "rejected": true},
     {"name": "months out of range with a sum in range", "json": "\"-1:2147483648\"", "rejected": true},
     {"name": "years with many digits", "json": "\"99999999999999999999:0\"", "rejected": true},
     {"name": "no months", "json": "\"2:\"", "rejected": true},
