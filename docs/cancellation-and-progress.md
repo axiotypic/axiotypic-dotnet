@@ -295,6 +295,13 @@ before ordering the leaves. In the [comparison of the overloads][cluster-compari
 2,048 scans before its first merge. A request just before scan 33 spared 1,984 scans and every merge.
 A merge update already in progress can finish. Neither call returns a partial tree.
 
+### K-means
+
+A [k-means fit][k-means] checks before it compares each block of rows with centers. A block has at most 256 rows and 256
+centers, and fewer when there are more than 256 features. The fit also checks before it averages each part of the rows.
+A pass that counts the rows of every cluster can finish. A canceled fit returns no centers. `Assign` and `AssignInto`
+check before each block too, so the destination of `AssignInto` can hold some results after a request.
+
 ### Differential equation solvers
 
 Both scalar and vector [`Ode.Solve`][ode] calls check after every attempt, including a rejected step.
@@ -462,6 +469,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [clustering]: ../numerics/src/Axiotypic.Statistics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
 [cluster-comparison]: ../numerics/benchmarks/Clustering-performance.md#work-after-a-request
+[k-means]: ../learning/src/Axiotypic.MachineLearning/KMeansSolver.cs
 [ode]: ../numerics/src/Axiotypic.Numerics/DifferentialEquations/Ode.cs
 [ode-calls]: ../numerics/Differential-equations.md#cancel-a-solve
 [ode-comparison]: ../numerics/benchmarks/Differential-equations-performance.md#public-token-overloads

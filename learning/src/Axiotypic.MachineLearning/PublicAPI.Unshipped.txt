@@ -1,1 +1,21 @@
 #nullable enable
+Axiotypic.MachineLearning.Clusterers
+Axiotypic.MachineLearning.KMeansClusterer
+Axiotypic.MachineLearning.KMeansClusterer.ClusterCount.get -> int
+Axiotypic.MachineLearning.KMeansClusterer.Fit(System.Numerics.Tensors.Tensor<double>! features, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.KMeansModel!
+Axiotypic.MachineLearning.KMeansClusterer.FitNumeric<T>(System.Numerics.Tensors.Tensor<T>! features, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.KMeansModel!
+Axiotypic.MachineLearning.KMeansClusterer.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.KMeansModel!
+Axiotypic.MachineLearning.KMeansClusterer.MaxIterations.get -> int
+Axiotypic.MachineLearning.KMeansClusterer.Starts.get -> int
+Axiotypic.MachineLearning.KMeansClusterer.Tolerance.get -> double
+Axiotypic.MachineLearning.KMeansModel
+Axiotypic.MachineLearning.KMeansModel.Assign(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> int[]!
+Axiotypic.MachineLearning.KMeansModel.AssignInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<int> destination, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+Axiotypic.MachineLearning.KMeansModel.AssignNumeric<T>(System.Numerics.Tensors.Tensor<T>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> int[]!
+Axiotypic.MachineLearning.KMeansModel.Centers.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.MachineLearning.KMeansModel.ClusterCount.get -> int
+Axiotypic.MachineLearning.KMeansModel.FeatureCount.get -> int
+Axiotypic.MachineLearning.KMeansModel.Iterations.get -> int
+Axiotypic.MachineLearning.KMeansModel.SumOfSquaredDistances.get -> double
+static Axiotypic.MachineLearning.Clusterers.KMeans(int clusters, int starts = 10, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!
+static Axiotypic.MachineLearning.Clusterers.KMeansFrom(System.Numerics.Tensors.Tensor<double>! initialCenters, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!

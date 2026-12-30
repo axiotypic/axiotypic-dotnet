@@ -203,6 +203,22 @@ let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| 
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])
 near "decimal query" 4.5 (numeric.Predict(matrix 1 [| 2m |])[0])
 
+// Two clusters with the means 1 and 9, from a seed and from given centers. The row 5 is halfway, so the first center wins.
+let visits = matrix 1 [| 0.; 2.; 8.; 10. |]
+let clusters = Clusterers.KMeans(clusters = 2).Fit(visits, FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2))
+
+let center (model: KMeansModel) (cluster: int) =
+    let values = Array.zeroCreate<float>(model.ClusterCount * model.FeatureCount)
+    model.Centers.FlattenTo(values.AsSpan())
+    values[cluster]
+
+near "k-means sum" 4. clusters.SumOfSquaredDistances
+near "k-means centers" 9. (max (center clusters 0) (center clusters 1))
+let given = Clusterers.KMeansFrom(matrix 1 [| 0.; 10. |]).Fit visits
+near "first given center" 1. (center given 0)
+near "cluster of a tie" 0. (float (given.Assign(matrix 1 [| 5. |])[0]))
+near "cluster of a float query" 1. (float (given.AssignNumeric(matrix 1 [| 6.f |])[0]))
+
 // Leave one row out. The other two targets have means 4, 2.5 and 2.5.
 let report =
     Validation.CrossValidate(
