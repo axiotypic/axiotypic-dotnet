@@ -283,6 +283,10 @@ public interface IMulticlassClassificationModel
 * **Result type.** `CrossValidationResult` holds one prediction per row, so `CrossValidate` returns a
   `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions. `SelectBest`
   returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
+* **Sparse features.** `ISparseMulticlassClassifier<TModel>` and `ISparseMulticlassClassificationModel` have the same
+  members with a `SparseMatrix<double>` in place of the tensor. `Classifiers.MultinomialLogistic` and its model implement
+  both kinds of contract. A row with no entries has the intercepts as its scores. Neither kind of fit accepts row weights,
+  so there is no contract for a weighted sparse fit.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Saved files.** A model alone and a pipeline have [a format of their
@@ -380,10 +384,15 @@ and the intercepts have none, as in scikit-learn. These choices follow:
   `||g|| / (4√(λn))`.
 * **Search.** L-BFGS searches the slopes alone. Each step finds the best intercepts by Newton's method. On random
   problems with rare classes, searching for both together took more iterations.
+* **Sparse features.** The columns get the centers and scales of the sparse fit for two labels above. Each step of the
+  search multiplies the features by slopes and their transpose by residuals, and reads only the stored entries.
 * **Scales.** The second derivatives for a class grow with its number of rows, so each class has its own scale for each
   column. In a [test](../learning/test/Axiotypic.MachineLearning.Tests/MultinomialLogisticClassifierTests.cs) with ten
   classes, the rarest with two of the 200 rows, that takes 141 iterations instead of 604. Subtracting the mean over the
   classes from the slopes keeps the constraint during the search.
+* **Prediction.** Only the differences between the scores of a row affect its probabilities. Rounding can spoil them if
+  large terms cancel, as with a column of years. If the gap between the two largest scores may have lost about half its
+  digits, or a score is not finite, the model works out the differences from exact products and sums.
 
 The comments in [MultinomialLogisticSolver](../learning/src/Axiotypic.MachineLearning/MultinomialLogisticSolver.cs) give
 the reasons in full.
