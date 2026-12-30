@@ -310,5 +310,8 @@ internal sealed record GroupSource : SourceMap;
 /// <summary>Each row of the channels is the row at the same place in the caller's data.</summary>
 internal sealed record RowSource : SourceMap;
 
+/// <summary>A rule has a single coordinate and no observation.</summary>
+internal sealed record RuleSource : SourceMap;
+
 /// <summary>The rows come from a fit, so none of them is an observation. A fit does not say which rows it used.</summary>
 internal sealed record FitSource(LinearRegressionResult Fit) : SourceMap;

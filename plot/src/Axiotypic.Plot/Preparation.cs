@@ -329,9 +329,10 @@ internal sealed partial class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
+        sourceRow ??= static row => row;
         if (_kind == ScaleKind.Utc)
         {
-            AddInstants(layer, column, runs);
+            AddInstants(layer, column, runs, sourceRow);
             return;
         }
 
@@ -358,20 +359,20 @@ internal sealed partial class ScalePreparation(
                 var value = column.Values[row];
                 if (!reader.IsFinite(value))
                 {
+                    var index = sourceRow(row);
+                    var location = index is null ? "" : string.Create(CultureInfo.InvariantCulture, $"row {index} of ");
                     Report(
                         PlotDiagnosticCode.InvalidData,
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel. A {AxisKind} axis needs finite values."),
+                        $"Layer '{MessageText.Describe(layer)}' has an infinite value in {location}its {name} channel. A {AxisKind} axis needs finite values.",
                         layer,
-                        row);
+                        index);
                     continue;
                 }
 
                 if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot && !reader.ToShort(value).IsPositive)
                 {
                     // Sorted observations have a source index, but grid positions and counts have none.
-                    CheckValue(reader.ToExact(value), layer, sourceRow is null ? row : sourceRow(row));
+                    CheckValue(reader.ToExact(value), layer, sourceRow(row));
                 }
 
                 smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;

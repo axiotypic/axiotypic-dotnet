@@ -394,8 +394,8 @@ match Figure.tryPrepare figure with
         printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
 ```
 
-Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a calculated
-count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
+Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a rule, a
+calculated count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
 
 | In the data | What `Prepare` does |
 | --- | --- |
