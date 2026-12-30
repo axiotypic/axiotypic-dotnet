@@ -22,10 +22,10 @@ public sealed class Poisson : CountDistribution
     /// <remarks>
     /// The log probability of a count is minus infinity where the rate is exactly 0 and the count is not. If the
     /// expression gives a negative value, a fit rejects the position. An update or a prediction throws
-    /// <see cref="ArithmeticException"/>. If the expression is <see cref="Functions.Exp"/>, an inverse logit or one minus an
-    /// inverse logit, this uses its argument, also through <see cref="Functions.Gather"/>. Any other calculation on the
-    /// result, such as a product with an exposure, uses the rounded rate. A fit then also rejects a rate so small that
-    /// the count divided by it overflows.
+    /// <see cref="ArithmeticException"/>. If the expression is <see cref="Functions.Exp"/>, an inverse logit, a
+    /// <see cref="Functions.Phi"/> or one minus either probability, this uses its argument, also through
+    /// <see cref="Functions.Gather"/>. Any other calculation on the result, such as a product with an exposure, uses
+    /// the rounded rate. A fit then also rejects a rate so small that the count divided by it overflows.
     /// </remarks>
     /// <param name="rate">A value of 0 or more. A constant that is negative throws.</param>
     /// <exception cref="ArgumentOutOfRangeException">A number is not finite or a constant is negative.</exception>

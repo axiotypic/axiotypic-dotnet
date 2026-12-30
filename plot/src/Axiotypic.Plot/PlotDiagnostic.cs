@@ -38,8 +38,8 @@ public sealed class PlotDiagnostic
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
     /// <remarks>
-    /// For a step of an empirical distribution it is the first row with that value. It is null for a mark that summarizes several
-    /// rows, such as a box, a bin or a fitted line, and for a sampled function, which has no rows.
+    /// For a step of an empirical distribution it is the first row with that value. A Q–Q plot reports the row before sorting.
+    /// A calculated value such as a count, quartile or fitted endpoint has no source row. Neither does a sampled function.
     /// </remarks>
     public int? Row { get; }
 

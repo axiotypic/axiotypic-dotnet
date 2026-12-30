@@ -153,7 +153,13 @@ internal sealed class SavBuilder(bool bigEndian = false)
 
 internal static class Sav
 {
-    internal static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+    private static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+
+    internal static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(Folder, name));
+
+    // The name of each SPSS file, such as "haven/umlauts.sav".
+    internal static IEnumerable<string> Fixtures() => Directory.EnumerateFiles(Folder, "*.sav", SearchOption.AllDirectories)
+        .Select(path => Path.GetRelativePath(Folder, path).Replace('\\', '/')).Order(StringComparer.Ordinal);
 
     internal static SpssDataset Read(byte[] bytes, SpssOptions? options = null) => SpssFrames.Read(new MemoryStream(bytes), options);
 

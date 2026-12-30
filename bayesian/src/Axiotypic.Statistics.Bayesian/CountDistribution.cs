@@ -39,8 +39,7 @@ public abstract class CountDistribution
     // Use the same logarithm for the likelihood and predictions. For example, 1 − Logistic(x) can round to zero.
     private protected static (Expr Mean, Expr? Log) ResolveMean(Expr mean)
     {
-        var (logit, logarithm) = Functions.ProbabilityInputs(mean);
-        var log = logit is null ? logarithm : Functions.LogLogistic(logit);
+        var log = Functions.KnownLogarithm(mean);
         return (Functions.ValueFromLog(mean, log), log);
     }
 

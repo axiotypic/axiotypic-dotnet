@@ -3,8 +3,7 @@
 
 namespace Axiotypic.Statistics.Bayesian.Samples;
 
-// Each program fits four chains and scores the draws in parallel. Running other samples alongside it
-// can exhaust the five-minute limit before the fit and scoring finish.
+// Each program fits four chains and scores the draws in parallel. Run it apart from other CPU-intensive samples.
 [Collection(nameof(ItemResponseTests))]
 [CollectionDefinition(nameof(ItemResponseTests), DisableParallelization = true)]
 [Trait("Tier", "Functional")]
@@ -13,8 +12,10 @@ public sealed class ItemResponseTests
     [Fact]
     public async Task BothLanguagesFindTheTrueValuesAndTheCopiedPair()
     {
-        var lines = await SampleProgram.OutputAsync("ItemResponse.cs");
-        Assert.Equal(lines, await SampleProgram.OutputAsync("ItemResponse.fsx"));
+        // The C# sample reached the five-minute limit during a full Windows x64 test run.
+        var limit = TimeSpan.FromMinutes(10);
+        var lines = await SampleProgram.OutputAsync("ItemResponse.cs", limit);
+        Assert.Equal(lines, await SampleProgram.OutputAsync("ItemResponse.fsx", limit));
         Assert.Contains("Every check passed: True", lines);
 
         // The limits on the average standard deviation stop estimates that have learned nothing from passing. The priors

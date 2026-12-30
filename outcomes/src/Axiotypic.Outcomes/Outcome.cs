@@ -18,7 +18,10 @@ public abstract record Outcome : IHasNotifications
     /// <summary>Indicates whether the operation succeeded.</summary>
     public abstract bool IsSuccess { get; }
 
-    /// <summary>Gets an ordered snapshot. A successful case can hold warnings but not errors.</summary>
+    /// <summary>
+    /// Gets the notifications in order. Assigning a mutable list copies its contents. A successful case rejects
+    /// <see cref="NotificationLevel.Error"/> and <see cref="NotificationLevel.Critical"/>.
+    /// </summary>
     /// <exception cref="ArgumentNullException">The list is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The list is a default array or holds <see langword="null"/>, or a
     /// successful case is given an error.</exception>
@@ -34,6 +37,12 @@ public abstract record Outcome : IHasNotifications
             }
 
             var snapshot = value.ToImmutableArray();
+            if (snapshot.IsEmpty)
+            {
+                field = [];
+                return;
+            }
+
             foreach (var notification in snapshot)
             {
                 if (notification is null || (IsSuccess && notification.IsErrorOrAbove()))
@@ -42,8 +51,8 @@ public abstract record Outcome : IHasNotifications
                 }
             }
 
-            // Converting an immutable array to the interface allocates, and an empty list of the interface does not.
-            field = snapshot.IsEmpty ? (IReadOnlyList<Notification>)[] : snapshot;
+            // Keep an immutable array in its existing box after validating it for this case.
+            field = value is ImmutableArray<Notification> ? value : snapshot;
         }
     } = [];
 
@@ -57,7 +66,8 @@ public abstract record Outcome : IHasNotifications
             || (other is not null
                 && EqualityContract == other.EqualityContract
                 && ResultId == other.ResultId
-                && Notifications.SequenceEqual(other.Notifications));
+                && (ReferenceEquals(Notifications, other.Notifications)
+                    || Notifications.SequenceEqual(other.Notifications)));
     }
 
     /// <inheritdoc />

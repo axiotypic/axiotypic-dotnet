@@ -23,7 +23,8 @@ public sealed class NegativeBinomial : CountDistribution
     /// <summary>Specifies the mean and precision, each common to all rows or one per row.</summary>
     /// <remarks>
     /// As with <see cref="Poisson"/>, the likelihood and predictions use the argument of <see cref="Functions.Exp"/>,
-    /// an inverse logit or one minus an inverse logit, even through <see cref="Functions.Gather"/>.
+    /// <see cref="Functions.Logistic"/> or <see cref="Functions.Phi"/>, even through <see cref="Functions.Gather"/>.
+    /// The same holds for the complement of either probability.
     /// Other calculations on the result use the rounded mean.
     /// </remarks>
     /// <param name="mean">The expected count, zero or more.</param>

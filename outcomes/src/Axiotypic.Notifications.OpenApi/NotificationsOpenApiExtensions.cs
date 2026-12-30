@@ -17,15 +17,17 @@ public static class NotificationsOpenApiExtensions
     private static readonly string[] s_notificationLevels = ["trace", "debug", "information", "warning", "error", "critical"];
 
     /// <summary>
-    /// Describes diagnostic codes and notification levels as the application writes them in JSON.
+    /// Describes non-empty diagnostic codes and the lowercase level names that notifications use in JSON.
     /// </summary>
     /// <remarks>
+    /// The code schema excludes the empty string that <see cref="DiagnosticCode.Empty"/> writes on its own.
     /// Set <see cref="OpenApiOptions.CreateSchemaReferenceId"/> before registering the first family.
     /// All families in a document share the same mappings.
     /// </remarks>
     /// <param name="options">The options of the document.</param>
     /// <param name="configure">Adds or replaces schemas after the defaults are registered.</param>
     /// <returns>The same document options.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public static OpenApiOptions AddNotificationSchemas(
         this OpenApiOptions options,
         Action<ValueTypeSchemaOptions>? configure = null)
