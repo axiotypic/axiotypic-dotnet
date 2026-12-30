@@ -51,6 +51,15 @@ double prediction = model.Predict(query)[0]; // 4.5
 
 ## Fit and predict in F#
 
+Reference `Axiotypic.MachineLearning` in your .NET 11 F# project. The C# and F# calls use the same assembly.
+From a checkout you can also run
+[`dotnet fsi learning/samples/RidgeRegression/RidgeRegression.fsx`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/RidgeRegression/README.md)
+at the repository root.
+
+The helper `column` turns a flat array into a matrix with one feature per row. For three values, the shape is
+`[| 3n; 1n |]`. The suffix `n` gives the `nativeint` lengths that `Tensor.Create` expects. The targets stay in a
+one-dimensional array. In F#, `float` and `double` both mean a 64-bit floating-point number.
+
 ```fsharp
 open System
 open System.Numerics.Tensors
@@ -326,7 +335,8 @@ var fitted = plan.FitNumeric(Tensor.Create(rows, [3, 1]), targets);
 double score = fitted.Predict(Tensor.Create(next, [1, 1]))[0]; // 4.5
 ```
 
-F# uses the same methods.
+In F#, `2.f` has type `float32`. The type parameter `'T` lets the same helper build a column of integers for
+training and a column of single-precision numbers for prediction. The returned score is a double.
 
 ```fsharp
 let matrix (data: 'T array) =
@@ -577,7 +587,9 @@ var report = Validation.CrossValidate(plan, x, y, Splits.KFold(3),
 double rmse = report.PooledScore;
 ```
 
-F# needs a lambda for the metric.
+In F#, `RegressionMetric` turns a two-argument function into the delegate that `CrossValidate` expects.
+The lambda selects the overload without row weights. For this default metric you can also omit the delegate
+and call `Validation.CrossValidate(plan, x, y, Splits.KFold(3), options)`.
 
 ```fsharp
 let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
@@ -887,11 +899,31 @@ the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different p
 [use the mean](#score-yes-or-no-predictions). If two scores are equal, the plan earlier in the list wins, so put the
 simplest one first.
 
-**Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
-differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
-`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. For [documents](#choose-a-text-pipeline), use a list of
-`TextRegressionPipeline<_>`. If dense regressors give models of different types, use a list of
-`IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
+**Which plans fit in one list.** Compare plans that take the same kind of input and predict the same kind of outcome.
+For example, the F# list above has type `IRegressor<RidgeRegressionModel> list`. The underscore in `IRegressor<_>`
+lets the compiler infer the model type. Use `ISparseRegressor<_>` for sparse features and
+`TextRegressionPipeline<_>` for [documents](#choose-a-text-pipeline). Classifiers use `IBinaryClassifier<_>` or
+`ISparseBinaryClassifier<_>` and must agree on both labels.
+
+**Compare a baseline with ridge in F#.** These two plans return different types of models. Both models implement
+`IRegressionModel`, so the search can treat either winner as a predictor. C# can make this conversion implicitly.
+In F#, convert each plan before building the list. The helper uses a checked cast (`:?>`) and limits `'Model` to
+reference types. This works because the plan only returns a model. It never requires a specific model as input.
+
+```fsharp
+let asPlan<'Model when 'Model : not struct and 'Model :> IRegressionModel> (plan: IRegressor<'Model>) =
+    plan :?> IRegressor<IRegressionModel>
+
+let candidates = [ asPlan (Regressors.Mean()); asPlan (Regressors.Ridge 1.) ]
+let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+let result = Validation.SelectBest(scores, candidates, x, y, Splits.KFold 3)
+let winner = result.BestIndex // 1, the ridge plan
+```
+
+Here `x` and `y` are the three rows from [the first F# fit](#fit-and-predict-in-f). With one test row at a time,
+the mean baseline predicts 4, 2.5 and 2.5. Its mean absolute error is (3 + 1.5 + 1.5) / 3 = 2. Ridge predicts
+4, 2.5 and 4, so its error is (3 + 1.5 + 0) / 3 = 1.5. The refitted `result.Model` has type `IRegressionModel`.
+
 To [compare plans with row weights](#choose-a-plan-with-row-weights), pass a `ValidationScores` request with weights.
 
 **What you get.** `Model` is the best plan fitted to all rows, and `BestIndex` is its position, counted from 0. `Scores`
@@ -1650,7 +1682,9 @@ var loaded = Pipeline.Load<RidgeRegressionModel>(saved);
 double later = loaded.Predict(query)[0]; // The same bits as model.Predict(query)[0]
 ```
 
-F# uses the same methods.
+In F#, `use` closes the stream when the function returns. The loaded pipeline keeps the fitted standardizer and
+predictor, so it can score new rows after the stream closes. The type argument to `Load` names the last model
+in the pipeline.
 
 ```fsharp
 open System.IO

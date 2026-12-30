@@ -7,6 +7,21 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Starts a regression pipeline for documents, with a list of words learned on each training partition.
 /// </summary>
+/// <example>
+/// Fit a text regressor in F#. Only <c>pear</c> occurs in both training documents. The query <c>apple</c> therefore
+/// has a count of zero. With a penalty of 1 the slope is 2/3 and the intercept is 2.
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.MachineLearning
+///
+/// let plan =
+///     TextPipeline.Start(Transforms.CountWords(minDocuments = 2))
+///         .Then(Regressors.SparseRidge(penalty = 1.))
+///
+/// let model = plan.Fit([ "red pear"; "pear pear" ], ReadOnlySpan [| 2.; 4. |])
+/// let estimates = model.Predict [| "apple"; "pear" |] // About [| 2.; 2.667 |]
+/// </code>
+/// </example>
 public sealed class TextPipeline
 {
     private readonly WordCounter _wordCounter;
