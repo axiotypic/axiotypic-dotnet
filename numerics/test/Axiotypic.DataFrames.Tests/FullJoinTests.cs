@@ -196,6 +196,32 @@ public sealed class FullJoinTests
     }
 
     [Fact]
+    public void AnImpossibleLimitFailsBeforeIndexingTheRightRows()
+    {
+        ReadOnlyDataFrame left = [ReadOnlySeries.Create(Array.Empty<int>(), "id")];
+        ReadOnlyDataFrame right = [ReadOnlySeries.Create(Enumerable.Range(0, 1_000_000).ToArray(), "id")];
+
+        long before = AllocationCounter.Start();
+        var error = Record.Exception(() => left.Join(right, Id, Id, JoinKind.Full, JoinRelationship.ManyToMany, maxRows: 1));
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.IsType<InvalidOperationException>(error);
+        // Even the bitmap of matched right rows would need one million bytes.
+        Assert.InRange(allocated, 0, 1 << 19);
+    }
+
+    [Theory]
+    [InlineData(JoinRelationship.OneToOne, "right")]
+    [InlineData(JoinRelationship.ManyToOne, "right")]
+    [InlineData(JoinRelationship.OneToMany, "left")]
+    public void AnImpossibleRightRowLimitStillReportsDuplicateKeys(JoinRelationship relationship, string side)
+    {
+        ReadOnlyDataFrame left = [ReadOnlySeries.Create([1, 1], "id")];
+        ReadOnlyDataFrame right = [ReadOnlySeries.Create([2, 3, 2], "id")];
+        Assert.Throws<ArgumentException>(side, () => left.Join(right, Id, Id, JoinKind.Full, relationship, maxRows: 2));
+    }
+
+    [Fact]
     public void AProductAboveTheArrayLimitFailsBeforeExpansion()
     {
         ReadOnlyDataFrame repeated = [ReadOnlySeries.Create(new int[46_341], "id")];

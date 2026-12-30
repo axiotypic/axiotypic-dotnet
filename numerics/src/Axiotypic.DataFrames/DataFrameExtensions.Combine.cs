@@ -147,6 +147,13 @@ public static partial class DataFrameExtensions
         }
 
         var limit = new JoinRowLimit(kind, Math.Min(maxRows, Array.MaxLength));
+        // A full join keeps every right row. Preserve duplicate errors when either side must be unique.
+        if (kind == JoinKind.Full && relationship == JoinRelationship.ManyToMany && b.RowCount > limit.MaxRows)
+        {
+            throw new InvalidOperationException(
+                $"The number of right rows ({b.RowCount}) exceeds the full join limit of {limit.MaxRows}.");
+        }
+
         var matches = bound.Match(limit);
         var matchedRight = kind == JoinKind.Full ? matches.MatchedRight(b.RowCount) : null;
         int rightOnly = matchedRight.AsSpan().Count(false);
