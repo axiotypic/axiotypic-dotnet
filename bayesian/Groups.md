@@ -18,7 +18,7 @@ the probability per trial. `PredictExpectedResponse` gives the expected number o
 deviations of your own as `additionalPredictor`, pass them to `LinearPredictor` or `PredictMean` too, because adding
 them after the inverse link gives another value.
 
-For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have independent
+By default, the non-centered deviations of each group are `diag(scale) L z`, where the entries of `z` have independent
 standard normal priors. The graph gathers the relevant deviations by key and multiplies by the local columns.
 `school.intercept.effect` and `school.slope.effect` each contain one value per declared group in fitted key order. A
 summary shows the key, such as `school.slope.effect[C]`. With several slopes the names use `slope1`, `slope2` and so on
@@ -28,6 +28,52 @@ The [LKJ construction][lkj] uses one logit per partial correlation. `school.corr
 `school.correlation` stores ordinary correlations in strict lower-triangle row order. With three coefficients the pairs
 are (1,0), (2,0), (2,1). The transformed density includes the Jacobian once. Both prior simulation and NUTS use this
 parameterization.
+
+## Choose what the sampler moves
+
+The sampler can move either of two sets of values. Both describe the same model and have the same posterior. One can be
+much easier to sample than the other.
+
+- **Standard normal values** are the default. The model samples one for each group and column, and the scales turn them
+  into deviations. Use them with few rows per group.
+- **Group means** are the coefficients of each group. The model samples them from a normal distribution around the
+  population coefficients. Use them with many rows per group.
+
+To sample the group means, pass the population coefficients and the choice.
+
+```csharp
+var u = model.GroupEffects("school", spec.Varying[0], prior, beta, GroupCoordinates.GroupMeans);
+```
+
+```fsharp
+let! u = groupEffectsWith "school" spec.Varying[0] prior beta GroupCoordinates.GroupMeans
+```
+
+`GroupCoordinates.StandardNormal` gives the default form, so you can compare the two by changing one word. In both forms
+`u` holds the deviations from the population coefficients, and the rest of the model stays the same. A summary shows
+`school.intercept.mean` and `school.slope.mean` in place of the `.z` values.
+
+We fitted both forms to simulated data with 30 groups. The intercepts of the groups had a standard deviation of 1, the
+slopes 0.5, and the rows within a group 1. Each cell counts the fits of 12 datasets that passed `CheckSampling` at the
+default settings.
+
+| Rows per group | Intercept varies, standard normal | Intercept varies, group means | Slope varies too, standard normal | Slope varies too, group means |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 12 | 6 | 9 | 0 |
+| 4 | 12 | 12 | 12 | 3 |
+| 16 | 2 | 12 | 6 | 12 |
+| 64 | 0 | 12 | 0 | 12 |
+
+- **What counts as many rows depends on the data.** Group means suit groups whose own rows fix their coefficients
+  closely. If the rows are noisier, or the groups differ less, that takes more rows. In the table, 4 rows were enough when
+  only the intercept varied, but not when the slope varied too.
+- **One choice covers the whole block,** and its columns can need different ones. If a fit fails its checks, try the
+  other form.
+- **A saved posterior needs a model in the form of its fit.** Predictions from the other form throw an exception.
+- **Columns match by name.** A varying column uses the population coefficient of the column with the same name. If there
+  is none, its population value is zero. The posterior is correct in both cases.
+
+The [C# tests][coordinate-tests] and [F# tests][fsharp-tests] compare the two forms.
 
 ## Predict for fitted groups
 
@@ -257,6 +303,7 @@ the posterior is proper and the model is identifiable.
 [stan-mixed]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/stan-users-guide/posterior-predictive-checks.qmd#L425-L469
 [quickstart-fsharp]: samples/QuickStart/QuickStart.fsx
 [design-graph]: ../docs/design-graph.fsx
+[coordinate-tests]: test/Axiotypic.Statistics.Bayesian.Tests/GroupCoordinatesTests.cs
 [hierarchical-tests]: test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs
 [fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
 [lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior

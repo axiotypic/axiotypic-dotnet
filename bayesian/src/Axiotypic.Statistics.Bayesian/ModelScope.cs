@@ -74,6 +74,11 @@ public sealed partial class ModelScope
     public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
         _model.GroupEffects(Qualify(name), block, prior);
 
+    /// <inheritdoc cref="Model.GroupEffects(string, VaryingBlock, GaussianGroupPrior, CoefficientExpr, GroupCoordinates)"/>
+    public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior, CoefficientExpr coefficients,
+        GroupCoordinates coordinates) =>
+        _model.GroupEffects(Qualify(name), block, prior, coefficients, coordinates);
+
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>

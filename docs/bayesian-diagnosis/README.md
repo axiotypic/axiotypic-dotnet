@@ -422,10 +422,10 @@ This test has 30 groups with a random intercept, and default settings.
 
 - **Sampling the deviations does not help.** With many rows the data fix each group mean closely, but not how it splits
   into β and a deviation. So β and all the deviations must move together, which is slow.
-- **The group means need the population coefficient.** `GroupEffects` does not take it today. A fourth form in the
-  [file](library.csv), *group means around beta*, shows that this can work inside a regression. It keeps the intercept
-  of the regression, samples the means around it, and passes each mean minus the intercept as the effect. It passed as
-  many fits as the group means in every row.
+- **The group means need the population coefficient.** `GroupEffects` did not take it when the trial ran. A fourth form
+  in the [file](library.csv), *group means around beta*, shows that this can work inside a regression. It keeps the
+  intercept of the regression, samples the means around it, and passes each mean minus the intercept as the effect. It
+  passed as many fits as the group means in every row.
 - **Running longer helps, at a cost.** At 64 rows it takes about 11 times as many gradients after warm-up as the group
   means, and two of six fits still fail.
 

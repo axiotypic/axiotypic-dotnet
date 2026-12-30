@@ -395,160 +395,164 @@ leaves it out without a warning. Never leave the logarithms on the way to a term
 ## Find the best-fit estimates
 
 The **best-fit estimates** are the parameter values that make the observed data most probable. Their other name is
-maximum likelihood estimates. Priors have no effect on them. You need them, for example, to repeat a published analysis.
-`Model.FindBestFit` finds them, with a standard error for each, and says when the data give none. For a linear, logistic
-or Poisson regression, use the [regression library][regression] instead. It also gives tests.
-
-This section shows the search that `FindBestFit` repeats for you. It also explains the
-[two failures](#check-the-estimates) that the method reports.
+maximum likelihood estimates. You need them, for example, to repeat a published analysis. For a linear, logistic or
+Poisson regression, use the [regression library][regression] instead. It also gives tests.
 
 Suppose 60 people try to recall a fact on each of five days. These counts are invented. In the model, a share `start` of
 people recall it at once, and the share then falls at a constant `rate` per day.
 
-Declare the unknowns with `FreeParameter`, which has no prior. `Evaluate` then returns the logarithm of the probability
-of the data, or the **log likelihood**, and its slopes. With `Parameter` it would also include the prior and a change of
-variables, so its peak would be a different point. A free parameter can be any number. `Logistic` turns it into a
-probability, and `Exp` turns it into a positive number. [`Lbfgs`][lbfgs] looks for the lowest value, so change the signs.
+`FindBestFit` looks for the highest **log likelihood**, which is the logarithm of the probability of the data. It climbs
+from 32 starting points, which it draws from the priors. A prior also sets the range of its parameter, so `start` stays
+between 0 and 1. The priors have no other effect.
 
-The C# example also needs `using System.Numerics.Tensors;`, `using Axiotypic.Numerics.Optimization;` and
-`using static Axiotypic.Statistics.Bayesian.Functions;`. In F#, open `System`, `Axiotypic.Numerics.Optimization` and the
-namespaces above, and write `open type Axiotypic.Statistics.Bayesian.Functions`.
+The C# examples also need `using static Axiotypic.Statistics.Bayesian.Functions;`. In F#, open the namespaces above and
+`Axiotypic.Statistics.Bayesian.FSharp`, and write `open type Axiotypic.Statistics.Bayesian.Functions`.
 
 ```csharp
-static LbfgsResult BestFit(CompiledModel model, double[] from, double tolerance = 1e-6) =>
-    Lbfgs.Minimize((point, gradient) =>
-    {
-        var logLikelihood = model.Evaluate(point, gradient);
-        TensorPrimitives.Negate(gradient, gradient);
-        return -logLikelihood;
-    }, from, new LbfgsOptions { GradientTolerance = tolerance });
-
 double[] days = [0, 1, 3, 7, 14];
 int[] recalled = [51, 44, 35, 22, 12]; // Out of 60 people on each day.
 
 var model = new Model();
-var u = model.FreeParameter("u", new Dimension("coordinate", 2));
-var start = Logistic(u[0]); // Between 0 and 1.
-var rate = Exp(u[1]);       // Greater than 0.
+var start = model.Parameter("start", new Uniform(0, 1));
+var rate = model.Parameter("rate", new Exponential(1));
 model.Observe("recalled", new Binomial(start * Exp(-rate * days)), Response.Binomial(recalled, 60));
-var compiled = model.Compile();
 
-double[][] starts = [[0, -2], [-2, 1], [2, -4]];
-foreach (var from in starts)
+var fit = model.FindBestFit(new BestFitOptions(Seed: 1)).GetFitOrThrow();
+foreach (var estimate in fit.Estimates)
 {
-    foreach (var tolerance in new[] { 1e-6, 1e-9 })
-    {
-        var fit = BestFit(compiled, from, tolerance);
-        var best = fit.Point.Span;
-        Console.WriteLine($"{fit.Converged} {-fit.Value:F4} {1 / (1 + Math.Exp(-best[0])):F4} {Math.Exp(best[1]):F4}");
-    }
+    Console.WriteLine($"{estimate.Name}: {estimate.Value:F3} ± {estimate.StandardError:F3}");
 }
+
+Console.WriteLine($"Log likelihood: {fit.LogLikelihood:F4}");
+Console.WriteLine($"Searches that agree: {fit.SearchesThatAgree} of {fit.Searches}");
 ```
 
 ```fsharp
-let bestFit (model: CompiledModel) (from: float array) tolerance =
-    let loss =
-        ObjectiveGradient(fun point gradient ->
-            let logLikelihood = model.Evaluate(point, gradient)
-
-            for i in 0 .. gradient.Length - 1 do
-                gradient[i] <- -gradient[i]
-
-            -logLikelihood)
-
-    Lbfgs.Minimize(loss, ReadOnlySpan<float>(from), LbfgsOptions(GradientTolerance = tolerance))
-
 let days = [| 0.; 1.; 3.; 7.; 14. |]
 let recalled = [| 51; 44; 35; 22; 12 |] // Out of 60 people on each day.
 
 let model =
     bayes {
-        let! u = freeParameterOn "u" (Dimension("coordinate", 2))
-        let start = Logistic u[0] // Between 0 and 1.
-        let rate = Exp u[1] // Greater than 0.
+        let! start = parameter "start" (Uniform(0., 1.))
+        let! rate = parameter "rate" (Exponential 1.)
         let share = start * Exp(-rate * days)
         do! observeSuccesses "recalled" (Binomial share) (Response.Binomial(recalled, 60))
     }
     |> build
 
-let compiled = model.Compile()
+let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
 
-for from in [ [| 0.; -2. |]; [| -2.; 1. |]; [| 2.; -4. |] ] do
-    for tolerance in [ 1e-6; 1e-9 ] do
-        let fit = bestFit compiled from tolerance
-        let best = fit.Point.ToArray()
-        printfn $"{fit.Converged} {-fit.Value:F4} {1. / (1. + exp -best[0]):F4} {exp best[1]:F4}"
+for estimate in fit.Estimates do
+    printfn $"{estimate.Name}: {estimate.Value:F3} ± {estimate.StandardError:F3}"
+
+printfn $"Log likelihood: {fit.LogLikelihood:F4}"
+printfn $"Searches that agree: {fit.SearchesThatAgree} of {fit.Searches}"
 ```
 
-All six searches print `True -10.9194 0.8342 0.1104`. The best start is about 83%, and the best rate is 0.11 per day.
+Both print:
 
-### Check the estimates
+```text
+start: 0.834 ± 0.039
+rate: 0.110 ± 0.016
+Log likelihood: -10.9194
+Searches that agree: 32 of 32
+```
 
-`Converged` means only that the slopes at the end of the search are close to zero. It can be true when no best-fit
-estimate exists. The examples above therefore repeat the search in two ways. Do both, and compare the estimates as well
-as the log likelihoods.
+The number after ± is the **standard error**. It says roughly how much the estimate would vary if you collected the data
+again in the same way.
 
-- **Start from different points.** Spread them over all the values that you think possible. Keep the result with the
-  highest log likelihood. Any other start that reaches it must give the same estimates.
-- **Lower the tolerance.** The estimates must stay where they are.
+Two kinds of model need something else from you:
 
-Each of the next two models has no best-fit estimate. In the first, all 20 of 20 tries succeed. In the second, three
-groups share a mean and a spread.
+- **A parameter without a prior.** `FreeParameter` has none, so supply one starting point per search in
+  `initialPositions`.
+- **A model that uses `AddLogDensity`.** `FindBestFit` refuses it, because the library cannot tell whether a term
+  describes the data. Declare the data with `Observe` or [`ObserveLogLikelihoods`](#supply-log-likelihoods-directly) instead.
+
+### When there is no best fit
+
+`GetFitOrThrow` throws an exception if the data give no best fit. To handle that case, match the result.
+
+Two examples follow. In the first, all 20 of 20 tries succeed. In the second, three groups share a mean and a spread.
 
 ```csharp
 var certain = new Model();
-var logOdds = certain.FreeParameter("logOdds");
-certain.Observe("hits", new Binomial(Logistic(logOdds)), Response.Binomial([20], 20));
+var p = certain.Parameter("p", new Uniform(0, 1));
+certain.Observe("hits", new Binomial(p), Response.Binomial([20], 20));
 
 int[] hits = [12, 17, 6]; // Out of 20 tries in each group.
 var groups = new Model();
-var v = groups.FreeParameter("v", new Dimension("coordinate", 5));
-var effects = Exp(v[1]) * v[[2, 3, 4]]; // The spread times one number for each group.
-groups.Observe("hits", new Binomial(Logistic(v[0] + effects)), Response.Binomial(hits, 20));
+var mean = groups.Parameter("mean", new Normal(0, 1.5));
+var spread = groups.Parameter("spread", new HalfNormal(1));
+var z = groups.Parameter("z", new Normal(0, 1), new Dimension("group", 3));
+groups.Observe("hits", new Binomial(Logistic(mean + (spread * z))), Response.Binomial(hits, 20));
+
+static string Describe(Model model) => model.FindBestFit(new BestFitOptions(Seed: 1)) switch
+{
+    BestFit fit => string.Join(", ", fit.Estimates.Select(e => $"{e.Name} = {e.Value} ({e.Position})")),
+    FlatLikelihood => "The data do not settle every parameter.",
+    SeveralBestFits several => $"{several.Fits.Count} different fits are equally good.",
+    SearchStopped => "No search ended at a clear best fit.",
+};
+
+Console.WriteLine(Describe(certain));
+Console.WriteLine(Describe(groups));
 ```
 
 ```fsharp
 let certain =
     bayes {
-        let! logOdds = freeParameter "logOdds"
-        do! observeSuccesses "hits" (Binomial(Logistic logOdds)) (Response.Binomial([| 20 |], 20))
+        let! p = parameter "p" (Uniform(0., 1.))
+        do! observeSuccesses "hits" (Binomial p) (Response.Binomial([| 20 |], 20))
     }
     |> build
 
 let groups =
     bayes {
-        let! v = freeParameterOn "v" (Dimension("coordinate", 5))
-        let effects = Exp v[1] * v[[| 2; 3; 4 |]] // The spread times one number for each group.
-        do! observeSuccesses "hits" (Binomial(Logistic(v[0] + effects))) (Response.Binomial([| 12; 17; 6 |], 20))
+        let! mean = parameter "mean" (Normal(0., 1.5))
+        let! spread = parameter "spread" (HalfNormal 1.)
+        let! z = parameterOn "z" (Dimension("group", 3)) (Normal(0., 1.))
+        let logOdds = mean + spread * z
+        do! observeSuccesses "hits" (Binomial(Logistic logOdds)) (Response.Binomial([| 12; 17; 6 |], 20))
     }
     |> build
+
+let describe (model: Model) =
+    match model.FindBestFit(BestFitOptions 1UL).Value with
+    | :? BestFit as fit ->
+        fit.Estimates
+        |> Seq.map (fun e -> $"{e.Name} = {e.Value} ({e.Position})")
+        |> String.concat ", "
+    | :? FlatLikelihood -> "The data do not settle every parameter."
+    | :? SeveralBestFits as several -> $"{several.Fits.Count} different fits are equally good."
+    | _ -> "No search ended at a clear best fit."
+
+printfn $"{describe certain}"
+printfn $"{describe groups}"
 ```
 
-| Model | Search | Log likelihood | Estimate |
-| --- | --- | ---: | --- |
-| `certain` | From 0, tolerance 1e-6 | −0.0000 | Log odds 16.85 |
-| | From 0, tolerance 1e-9 | −0.0000 | Log odds 23.78 |
-| `groups` | From `[0, -2, 0, 0, 0]` | −4.7840 | Spread 0.19 |
-| | From `[0, 0, 0, 0, 0]` | −4.7840 | Spread 1.16 |
-| | From `[0, 2, 0, 0, 0]` | −4.7840 | Spread 7.03 |
+Both print:
 
-All of these searches report `Converged`.
+```text
+p = 1 (AtEdge)
+The data do not settle every parameter.
+```
 
-- **The best value is at the edge of the range.** In `certain` the best probability is 1. Its log odds have no limit, so
-  the search goes on until the slope is below the tolerance. Report the probability as 1, without a standard error.
+- **The best value is at the edge of the range.** In `certain` the best probability is 1. The log likelihood is still
+  rising there, so its curvature gives no standard error, and `StandardError` is null. Report the probability as 1,
+  without a standard error.
 - **Many values fit equally well.** In `groups` five unknowns describe three shares of hits. If you double the spread and
-  halve the three numbers that it multiplies, every probability stays the same. A lower tolerance does not show this. Only
-  the different starts do. To estimate a spread between groups, [give the group effects a prior](Groups.md) and sample.
-  For a best fit, use `GeneralizedLinearMixedModel` from the [regression library][regression]. It averages over the
-  group effects, so the spread has a best value.
+  halve the three numbers that it multiplies, every probability stays the same. To estimate a spread between groups,
+  [give the group effects a prior](Groups.md) and sample. For a best fit, use `GeneralizedLinearMixedModel` from the
+  [regression library][regression]. It averages over the group effects, so the spread has a best value.
 
-Two more problems can pass both checks.
+### Check the estimates
 
-- **A higher peak that no search found.** All the starts can lead to the same lower peak. More starts make this less
-  likely, but [no number of them rules it out](../docs/bayesian-best-fit.md#a-peak-that-no-search-found).
-- **Large units.** The slope with respect to a mean shrinks as the numbers in the data grow, but the tolerance stays the
-  same. For eight values with an average of 9,037,500, a search from a mean of 0 at tolerance 1e-6 reports `Converged`
-  with the mean still at 0. Convert the data to units that give values between about 0.1 and 10.
+- **A higher peak that no search found.** All the searches can end at the same lower peak, and then they all agree. Repeat
+  the call with other seeds and more `Searches`. This makes a miss less likely, but
+  [no number of searches rules it out](../docs/bayesian-best-fit.md#a-peak-that-no-search-found).
+- **A standard error near an edge.** The position `NearEdge` means that the estimate plus or minus 1.96 standard errors
+  goes past the edge of the range. The standard error [can then mislead](../docs/bayesian-best-fit.md#standard-errors-near-an-edge).
+  Give each unknown a prior that you believe, and [sample the model](src/Axiotypic.Statistics.Bayesian/README.md) instead.
 
 ### Compare two models
 
@@ -556,13 +560,10 @@ Two more problems can pass both checks.
   data. Twice the difference between their log likelihoods has approximately a chi-squared distribution if the simpler
   model is right. Its degrees of freedom are the number of extra parameters. The approximation fails if the simpler model
   puts a parameter at the edge of its range, such as a rate of zero.
-- **AIC** is 2k − 2 × log likelihood, where k is `compiled.CoordinateCount`. Lower is better. The recall model has
+- **AIC** is 2k − 2 × log likelihood, where k is `fit.ParameterCount`. Lower is better. The recall model has
   2 × 2 + 2 × 10.9194, or 25.84.
 - **BIC** replaces 2k with k × ln(n), where n is the number of observations. The recall data have five rows but 300
   answers, so say which number you use.
-
-The search gives no standard errors. To see how uncertain the estimates are, give each unknown a prior and
-[sample the model](src/Axiotypic.Statistics.Bayesian/README.md).
 
 ## Execution and validation
 
@@ -614,7 +615,6 @@ rejects the position with negative infinity and a NaN gradient. The one exceptio
 [diffusion]: samples/Diffusion/README.md
 [diffusion-checks]: samples/Diffusion/README.md#how-we-checked-it
 [regression]: ../numerics/src/Axiotypic.Statistics.Regression/README.md
-[lbfgs]: ../numerics/Optimization.md#l-bfgs
 [expr]: src/Axiotypic.Statistics.Bayesian/Expr.cs
 [functions]: src/Axiotypic.Statistics.Bayesian/Functions.cs
 [compiled-model]: src/Axiotypic.Statistics.Bayesian/CompiledModel.cs

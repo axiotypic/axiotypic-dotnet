@@ -36,6 +36,9 @@ public static partial class Integrate
     /// and its status names the limit. If a work limit prevents a split that a first estimate needs, the status is
     /// <see cref="IntegrationStatus.IntervalLimit"/> or <see cref="IntegrationStatus.EvaluationLimit"/>, even when the
     /// estimated error is within the tolerance.
+    /// The rule and its error estimate are those of the QUADPACK routine dqk15. See
+    /// <see href="https://doi.org/10.1145/2333112.2333117">Gonnet (2012), section 2.4</see>. The prediction uses the epsilon
+    /// algorithm of <see href="https://doi.org/10.2307/2002183">Wynn (1956)</see>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A limit is NaN, both limits are the same infinity, or an option is

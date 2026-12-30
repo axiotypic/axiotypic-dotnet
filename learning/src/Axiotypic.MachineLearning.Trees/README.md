@@ -168,6 +168,20 @@ For example, suppose a node predicts 5 and a child of a categorical split contai
 other penalties, the default shrinkage makes the child predict `(10 × 9 + 10 × 5) / 20 = 7`. A child with 90 targets and
 the same mean predicts 8.6. Shrinkage has less influence when there is more evidence in the child.
 
+Both defaults come from LightGBM 4.7.0. Its `cat_smooth` is 10 and also sets the least number of rows of a category. Its
+`cat_l2` is 10, but pulls toward 0. A single tree learns the targets themselves, so a pull toward 0 would bias it if
+they are far from 0. The two libraries differ in other ways:
+
+| | LightGBM 4.7.0 | This package |
+| --- | --- | --- |
+| Order of the categories | By a mean with `cat_smooth` added to its denominator | By the mean |
+| Cuts that it tries | Up to 32 categories from either end, in steps of 100 rows or more | Every cut in the order, except between equal means |
+| Four bins or fewer | One category against the others, without `cat_l2` | The same as for more |
+| Missing, rare and new categories | Always on the right | On the side with the larger gain |
+
+On made-up data with 40 categories and 20,000 training rows, the two libraries had the same mean held-out log loss to
+within 0.01%. With 2,000 rows ours was 0.08% higher, but that test
+[can show little](../../test/Axiotypic.MachineLearning.Trees.Tests/ReferenceValues/README.md#splits-on-categories).
 Compare a few settings by cross-validation, as for the other limits.
 
 ## Boost many trees
