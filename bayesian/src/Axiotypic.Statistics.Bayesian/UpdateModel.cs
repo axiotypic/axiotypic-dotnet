@@ -117,6 +117,11 @@ public sealed partial class UpdateModel
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
         _graph.Observe(name, distribution, observed);
 
+    /// <inheritdoc cref="Model.Observe(string, RealDistribution, ReadOnlySpan{ValueRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<ValueRange> observed) =>
+        _graph.Observe(name, distribution, observed);
+
     /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
     public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
         ReadOnlySpan<int> trials = default) =>

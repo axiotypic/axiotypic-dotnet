@@ -36,7 +36,7 @@ public sealed partial class PointwiseLogLikelihood
             throw new InvalidOperationException("TrainingDataRequired. A saved likelihood omits the observed responses.");
         }
 
-        if (IsGrouped || observations.Length != Units.Count)
+        if (IsGrouped || _target.Ranges is not null || observations.Length != Units.Count)
         {
             throw new InvalidOperationException("LOO-PIT requires one scalar observation per unit.");
         }

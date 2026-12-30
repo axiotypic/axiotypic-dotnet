@@ -19,9 +19,13 @@ can [report an error][saved-errors].
 Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
-The library writes version 3 of the posterior format and reads versions 1 to 3. Package version 0.23.0 reads only
-version 1, and versions 0.24.0 and 0.25.0 read versions 1 and 2. Newer releases can read files from every earlier stable
-release.
+The library writes version 4 of the posterior format and reads versions 1 to 4. Package version 0.23.0 reads only
+version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Version 0.26.0 reads versions 1 to 3. These releases
+cannot read a version 4 file, even for a model with no limits.
+
+Version 4 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
+Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined
+which observations entered the sample with your data. The file omits both, so you need them to rebuild the fit.
 
 **Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
 rows get the same columns and each school keeps its own effect:
@@ -201,6 +205,10 @@ var score = ParameterDraws.Load<Posterior>(saved).LogLikelihood("y").Loo();
 The scores are the same as before the save. Add one log likelihood for each response that you need. `ByGroup` also works
 after a reload. The draws need no other change, so you can leave variables out with `Keep` first. `Keep` leaves the log
 likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave them out.
+
+For a [censored response](Likelihoods.md#fit-censored-and-truncated-values), the saved score keeps
+`LikelihoodKind.Censored`. Each exact measurement contributes a log density. Each wider range contributes a log
+probability. Compare fits only when they used the same reports and entry limits in the same row order.
 
 **The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
 response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,

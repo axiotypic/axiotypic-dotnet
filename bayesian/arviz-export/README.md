@@ -49,6 +49,11 @@ In .NET, [save the log likelihoods](../Saved-draws.md#save-log-likelihoods-for-l
 and `y_row`, with rows numbered from 0. For totals from `ByGroup`, the last dimension is `y_group`, with the integer
 keys in their saved order. In that case LOO leaves out a whole group at a time.
 
+For a [censored response](../Likelihoods.md#fit-censored-and-truncated-values) named `y`,
+`tree["log_likelihood/y"].attrs["kind"]` is `"censored"`. An exact row contributes a log density and a range
+contributes a log probability. The file omits the reports and the limits for entry into the sample. Before you
+compare fits in ArviZ, check that those limits and reports match in row order.
+
 These two test fits have the same response `y`. Give `var_name` to choose a response when a file has several.
 
 ```python
@@ -219,7 +224,7 @@ of each array, and the name and version of the format. Only then does it read th
 name a type or run code. An error starts with one of the words in
 [Rules for saved files](../../docs/saved-files.md#errors).
 
-It reads versions 1 to 3 of `axiotypic.posterior`. A preview of the library that did not save energies wrote files that
+It reads versions 1 to 4 of `axiotypic.posterior`. A preview of the library that did not save energies wrote files that
 this script refuses with `MissingField`. The .NET reader refuses them too.
 
 The script checks every part that it uses, with the same ranges as the .NET reader. For example, a transition must end
@@ -237,11 +242,12 @@ uv run --locked pytest
 [`tests/WriteTestFiles.cs`](tests/WriteTestFiles.cs) writes the files in `tests/files`. It also writes `expected.json`,
 with the hashes, names, summaries and LOO scores that .NET has for the same draws in memory.
 
-`counts.axiotypic` has version 3 of the format, and `bounded.axiotypic` and `curve.axiotypic` have version 2. The others
-have version 1. They show that the script still reads the older versions. If you add a file, write only that one:
+The version 4 file `limited.axiotypic` has a censored response and a prior with different bounds for each element.
+`counts.axiotypic` has version 3, and `bounded.axiotypic` and `curve.axiotypic` have version 2. The others have
+version 1. They show that the script still reads the older versions. If you add a file, write only that one.
 
 ```shell
-dotnet run --file tests/WriteTestFiles.cs -- tests/files counts
+dotnet run --file tests/WriteTestFiles.cs -c Release -- tests/files limited
 ```
 
 Without names, the program writes every file again, in the newest version. With nothing changed, it writes the same bytes

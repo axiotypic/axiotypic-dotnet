@@ -19,6 +19,10 @@ public enum ParameterTransform
     Logit,
     /// <summary>The coordinate is the log odds of the fraction of the interval below the parameter.</summary>
     ScaledLogit,
-    /// <summary>The columns have different transforms or bounds. Use <see cref="ModelParameter.TransformAt"/> for each.</summary>
+    /// <summary>The elements have different transforms or bounds. Use <see cref="ModelParameter.TransformAt"/> for each.</summary>
     Mixed,
+    /// <summary>The coordinate is the logarithm of the distance above the lower bound.</summary>
+    LowerLog,
+    /// <summary>The coordinate is minus the logarithm of the distance below the upper bound.</summary>
+    UpperLog,
 }

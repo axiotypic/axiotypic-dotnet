@@ -80,7 +80,7 @@ public sealed class SavedPosteriorTests
               "trainingData": "none",
               "content": {
                 "format": "axiotypic.posterior",
-                "version": 3,
+                "version": 4,
                 "kind": "posterior",
                 "chains": 2,
                 "draws": 3,
@@ -236,14 +236,15 @@ public sealed class SavedPosteriorTests
         }));
 
     [Theory]
-    [InlineData(1, "posterior-v1.axiotypic")]
-    [InlineData(2, "posterior-v2.axiotypic")]
-    [InlineData(3, "posterior-v3.axiotypic")]
-    public void TheStartOfAFileSaysWhatItHolds(int version, string name)
+    [InlineData(1, "posterior-v1.axiotypic", SavedTrainingData.None)]
+    [InlineData(2, "posterior-v2.axiotypic", SavedTrainingData.None)]
+    [InlineData(3, "posterior-v3.axiotypic", SavedTrainingData.None)]
+    [InlineData(4, "posterior-v4.axiotypic", SavedTrainingData.Derived)]
+    public void TheStartOfAFileSaysWhatItHolds(int version, string name, SavedTrainingData trainingData)
     {
         using var file = File.OpenRead(Path.Combine("Fixtures", name));
         var info = SavedFileInfo.Read(file);
-        Assert.Equal(("axiotypic.posterior", version, SavedTrainingData.None, file.Length),
+        Assert.Equal(("axiotypic.posterior", version, trainingData, file.Length),
             (info.Format, info.Version, info.TrainingData, info.Length));
     }
 
@@ -253,6 +254,7 @@ public sealed class SavedPosteriorTests
     [InlineData(2, "posterior-v2.axiotypic", "beta", "noise")]
     [InlineData(2, "posterior-v2-curve.axiotypic", "length", "grid")]
     [InlineData(3, "posterior-v3.axiotypic", "beta", "share")]
+    [InlineData(4, "posterior-v4.axiotypic", "location", "noise")]
     public void AFileOfEachVersionStillLoads(int version, string name, string first, string last)
     {
         var bytes = File.ReadAllBytes(Path.Combine("Fixtures", name));
@@ -263,7 +265,7 @@ public sealed class SavedPosteriorTests
 
         // Saving again changes nothing else.
         var (newManifest, newArrays) = Parts(Save(loaded));
-        manifest["content"]!["version"] = 3;
+        manifest["content"]!["version"] = 4;
         Assert.True(JsonNode.DeepEquals(manifest, newManifest));
         Assert.Equal(arrays.Keys, newArrays.Keys);
         Assert.All(arrays, array => Assert.Equal(array.Value.Bytes, newArrays[array.Key].Bytes));

@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics.Bayesian;
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
 // The data are null after a reload, because a file does not hold them.
 internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups,
-    int[]? UpperCounts = null, int Columns = 1, ObservationTarget? Identity = null)
+    int[]? UpperCounts = null, int Columns = 1, ObservationTarget? Identity = null, ValueRange[]? Ranges = null, Interval[]? Selection = null)
 {
     // Only native scores from the same fitted density can authorize automatic deletion.
     internal object? DensityId { get; init; }
@@ -20,6 +20,16 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
         if (Name != other.Name)
         {
             return "The response names differ.";
+        }
+
+        if (!Selection.AsSpan().SequenceEqual(other.Selection))
+        {
+            return "The truncation limits differ.";
+        }
+
+        if (!Ranges.AsSpan().SequenceEqual(other.Ranges))
+        {
+            return "The observed value ranges differ.";
         }
 
         // The distributions can differ. A probability and a density have different units, so their ratio means nothing.
@@ -187,7 +197,7 @@ public sealed class ModelComparison : IContentSource
     /// <summary>Compares like criteria on the same named response, observed values or ranges, trial counts and grouping.</summary>
     /// <remarks>
     /// The distributions can differ, such as binomial and beta-binomial models of the same counts. Both models must
-    /// give probabilities or both must give densities.
+    /// use the same kind of term at each row, with identical limits for censored values.
     /// With observation keys, both scores must have the same ordered keys, scale, conditioning rule and horizon.
     /// Otherwise the caller must ensure that rows identify the same units, including where observed values tie.
     /// Group labels can differ when they assign the same rows to each unit.

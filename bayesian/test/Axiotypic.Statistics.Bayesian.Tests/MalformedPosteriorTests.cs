@@ -48,7 +48,7 @@ public sealed class MalformedPosteriorTests
 
     [Theory]
     [InlineData("posterior", "UnknownFormat", "", "format", "\"axiotypic.pipeline\"")]
-    [InlineData("posterior", "UnknownVersion", "", "version", "4")]
+    [InlineData("posterior", "UnknownVersion", "", "version", "5")]
     [InlineData("posterior", "UnknownVersion", "", "version", "0")]
     [InlineData("posterior", "UnknownField", "", "version", "2")]
     [InlineData("posterior", "UnknownField", "", "version", "1")]
@@ -268,6 +268,29 @@ public sealed class MalformedPosteriorTests
     [InlineData("curve", "UnknownField")]
     public void VersionOneHasNoneOfTheFieldsOfVersionTwo(string example, string word) =>
         AssertWord(word, AsVersion(1, Save(ExampleDraws[example]())));
+
+    [Fact]
+    public void OneSidedBoundsAndCensoredScoresRequireVersionFour()
+    {
+        var model = new Model();
+        var scale = model.Parameter("s", new HalfNormal(1));
+        model.Observe("y", new Normal(0, scale), [ValueRange.Below(1), new ValueRange(0.25)]);
+        var fit = model.Sample(new NutsOptions(7) { Chains = 1, Warmup = 20, Draws = 10 }, cancellationToken: Token);
+        var scored = fit.WithLogLikelihoods(model.LogLikelihood(fit, "y", Token));
+        AssertWord("UnknownType", AsVersion(3, Save(scored)));
+
+        var normal = new Normal(0, 1);
+        var prior = new Model();
+        prior.Parameter("a", new Truncated(normal, lower: 1));
+        prior.Parameter("b", new Truncated(normal, upper: -1));
+        var bytes = Save(prior.SamplePrior(3, 7, Token));
+        AssertWord("UnknownType", AsVersion(3, bytes));
+        AssertWord("InvalidValue", Change(bytes, (manifest, _) => manifest["content"]!["parameters"]![0]!["upper"] = 3));
+        AssertWord("MissingField", Change(bytes, (manifest, _) => manifest["content"]!["parameters"]![1]!.AsObject().Remove("upper")));
+        var mixed = new Model();
+        mixed.Parameter("pair", Truncated.ByRow(normal, lower: [1, 2]), new Dimension("row", 2));
+        AssertWord("InvalidValue", AsVersion(3, Save(mixed.SamplePrior(3, 7, Token))));
+    }
 
     [Fact]
     public void EachMoveEndsForOnlyOneReason()
