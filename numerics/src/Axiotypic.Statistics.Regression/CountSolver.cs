@@ -184,24 +184,27 @@ internal sealed partial class CountSolver
     private readonly double[] _partial;
     private readonly double[] _rotation;
 
-    private CountSolver(RegressionSpec spec, FitCancellation cancellation = default, RowWeights? weights = null)
+    private CountSolver(RegressionSpec spec, FitCancellation cancellation = default, RowWeights? weights = null,
+        bool fitCounts = false)
     {
         _cancellation = cancellation;
         _spec = spec;
         _weights = weights;
         _n = spec.Response.Count;
-        _rows = new CountRow[_n];
         _p = spec.Design.ColumnCount;
         _scale = new double[_p];
         _design = new double[checked(_n * _p)];
         _weighted = new double[_design.Length];
         _working = new double[_n];
-        _tailScore = new double[_p];
-        _change = new double[_n];
-        _columns = new double[_design.Length];
-        _eta = new double[_n];
-        _partial = new double[_n];
         _rotation = new double[checked(_p * _p)];
+        // Gaussian fits and repeated factorizations use the same design but never evaluate a count likelihood.
+        _rows = fitCounts ? new CountRow[_n] : [];
+        _tailScore = fitCounts ? new double[_p] : [];
+        _change = fitCounts ? new double[_n] : [];
+        _columns = fitCounts ? new double[_design.Length] : [];
+        _eta = fitCounts ? new double[_n] : [];
+        _partial = fitCounts ? new double[_n] : [];
+
         for (var j = 0; j < _p; j++)
         {
             cancellation.Check();
@@ -253,7 +256,7 @@ internal sealed partial class CountSolver
         }
 
         cancellation.Check();
-        var result = new CountSolver(spec, cancellation, weights).Run(maxIterations, tolerance, record);
+        var result = new CountSolver(spec, cancellation, weights, fitCounts: true).Run(maxIterations, tolerance, record);
         cancellation.Check();
         return result;
     }

@@ -66,6 +66,7 @@ public abstract class Kernel
     /// <param name="right">The second kernel, applied to the same features.</param>
     /// <returns>The sum of the two kernels, as given by <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
     public static Kernel operator +(Kernel left, Kernel right) => Kernels.Sum(left, right);
 
     /// <summary>Multiplies two kernels, so that two rows are similar only if both kernels say so.</summary>
@@ -73,7 +74,7 @@ public abstract class Kernel
     /// <param name="right">The second kernel, applied to the same features.</param>
     /// <returns>The product of the two kernels, as given by <see cref="Kernels.Product"/>.</returns>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
     public static Kernel operator *(Kernel left, Kernel right) => Kernels.Product(left, right);
 
     /// <summary>Gets the names of the features, in the column order that every matrix must follow. Empty if the kernel
@@ -133,6 +134,7 @@ public abstract class Kernel
     /// <returns>A new kernel that adds the two covariances for each pair of rows.
     /// See <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
     public Kernel Add(Kernel other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -144,7 +146,7 @@ public abstract class Kernel
     /// <returns>A new kernel that multiplies the two covariances for each pair of rows.
     /// See <see cref="Kernels.Product"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
-    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
     public Kernel Multiply(Kernel other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -159,18 +161,24 @@ public abstract class Kernel
     /// Two rows that agree in these columns have the covariance of equal rows, whatever the other columns hold. Every
     /// matrix must still have all its columns, and all of them must be finite.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">A position is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A position is negative or equals <see cref="int.MaxValue"/>,
+    /// which would require more columns than a matrix can have.</exception>
     /// <exception cref="ArgumentException">There is no column, a column appears twice, or this kernel needs another
     /// number of columns.</exception>
     public Kernel OnColumns(ReadOnlySpan<int> columns)
     {
+        CheckCount(columns.Length);
+        var seen = new HashSet<int>(columns.Length);
         foreach (var column in columns)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(column, nameof(columns));
+            ArgumentOutOfRangeException.ThrowIfEqual(column, int.MaxValue, nameof(columns));
+            if (!seen.Add(column))
+            {
+                throw new ArgumentException($"The column '{column}' appears twice.", nameof(columns));
+            }
         }
 
-        CheckDistinct(columns.ToArray(), nameof(columns));
-        CheckCount(columns.Length);
         return new ColumnsKernel(this, columns.ToArray(), []);
     }
 
@@ -180,57 +188,57 @@ public abstract class Kernel
     /// <returns>A new kernel that ignores the other columns and gives all the names in
     /// <see cref="FeatureNames"/>.</returns>
     /// <remarks>
-    /// The comparison of names is exact, including case. Kernels that you add or multiply must have the same
-    /// <paramref name="featureNames"/> in the same order.
+    /// The kernel copies the names and compares them exactly, including case. When both kernels in a sum or product
+    /// name their features, they must use the same names in the same order.
     /// </remarks>
     /// <exception cref="ArgumentException">There is no column, a name is null, unknown or appears twice, or this kernel
     /// needs other columns.</exception>
     public Kernel OnColumns(ReadOnlySpan<string> columns, ReadOnlySpan<string> featureNames)
     {
         var names = featureNames.ToArray();
-        CheckDistinct(names, nameof(featureNames));
-        CheckDistinct(columns.ToArray(), nameof(columns));
-        var positions = new int[columns.Length];
-        for (var k = 0; k < positions.Length; k++)
+        if (names.Length == 0)
         {
-            positions[k] = Array.IndexOf(names, columns[k]);
-            if (positions[k] < 0)
+            throw new ArgumentException("Supply at least one column.", nameof(featureNames));
+        }
+
+        var index = new Dictionary<string, int>(names.Length, StringComparer.Ordinal);
+        for (var i = 0; i < names.Length; i++)
+        {
+            var name = names[i] ?? throw new ArgumentException("A name is null.", nameof(featureNames));
+            if (!index.TryAdd(name, i))
             {
-                throw new ArgumentException(
-                    $"There is no feature '{columns[k]}'. The features are {string.Join(", ", names)}.", nameof(columns));
+                throw new ArgumentException($"The column '{name}' appears twice.", nameof(featureNames));
             }
         }
 
         CheckCount(columns.Length);
-        if (FeatureNames.Count != 0 && !FeatureNames.SequenceEqual(columns.ToArray()))
+        var positions = new int[columns.Length];
+        for (var k = 0; k < positions.Length; k++)
         {
-            throw new ArgumentException(
-                $"The kernel expects the features {string.Join(", ", FeatureNames)}, in that order.", nameof(columns));
+            // Removing each selected name also checks that it occurs only once.
+            var name = columns[k] ?? throw new ArgumentException("A name is null.", nameof(columns));
+            if (!index.Remove(name, out positions[k]))
+            {
+                if (Array.IndexOf(names, name) >= 0)
+                {
+                    throw new ArgumentException($"The column '{name}' appears twice.", nameof(columns));
+                }
+
+                throw new ArgumentException(
+                    $"There is no feature '{name}'. The features are {string.Join(", ", names)}.", nameof(columns));
+            }
+        }
+
+        for (var i = 0; i < FeatureNames.Count; i++)
+        {
+            if (FeatureNames[i] != columns[i])
+            {
+                throw new ArgumentException(
+                    $"The kernel expects the features {string.Join(", ", FeatureNames)}, in that order.", nameof(columns));
+            }
         }
 
         return new ColumnsKernel(this, positions, names);
-    }
-
-    private static void CheckDistinct<T>(T[] items, string name)
-    {
-        if (items.Length == 0)
-        {
-            throw new ArgumentException("Supply at least one column.", name);
-        }
-
-        var seen = new HashSet<T>();
-        foreach (var item in items)
-        {
-            if (item is null)
-            {
-                throw new ArgumentException("A name is null.", name);
-            }
-
-            if (!seen.Add(item))
-            {
-                throw new ArgumentException($"The column '{item}' appears twice.", name);
-            }
-        }
     }
 
     private void CheckCount(int columns)
