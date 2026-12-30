@@ -187,4 +187,41 @@ public sealed class StudentizedRangeDistributionTests
             Math.Abs(actual - expected) <= tolerance * Math.Abs(expected),
             FormattableString.Invariant($"Expected {expected:R}, got {actual:R}."));
     }
+
+    [Theory]
+    [InlineData(3, 1.0)]
+    [InlineData(10, 1.0)]
+    [InlineData(10, 30.0)]
+    [InlineData(1_000_000, 5.0)]
+    public async Task AValueNextToZeroFollowsAPowerOfTheValue(int groups, double degreesOfFreedom)
+    {
+        // The smallest double has one binary digit. A search for the peak there once never ended.
+        var range = new StudentizedRangeDistribution(groups, degreesOfFreedom);
+        var work = Task.Run(() => (range.CumulativeProbability(double.Epsilon), range.UpperProbability(double.Epsilon),
+            range.LogDensity(double.Epsilon), range.Density(double.Epsilon)), TestContext.Current.CancellationToken);
+        var (lower, upper, logDensity, density) =
+            await work.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0.0, lower);
+        Assert.Equal(1.0, upper);
+
+        // The density of a small range is a constant times the range to the power of the number of groups less two.
+        var expected = range.LogDensity(1e-200) + ((groups - 2.0) * (Math.Log(double.Epsilon) - Math.Log(1e-200)));
+        Assert.Equal(1.0, logDensity / expected, 1e-13);
+        Assert.Equal(Math.Exp(logDensity), density);
+    }
+
+    [Theory]
+    [InlineData(1e136)]
+    [InlineData(1e200)]
+    [InlineData(1e300)]
+    public void AValueFarOutHasNoDensityWithManyGroupsAndDegreesOfFreedom(double x)
+    {
+        // The logarithm is about -1e17 or less, where rounding changes it by more than 700.
+        var range = new StudentizedRangeDistribution(int.MaxValue, 1e15);
+
+        Assert.InRange(range.LogDensity(x), -1e19, -1e16);
+        Assert.Equal(0.0, range.Density(x));
+        Assert.Equal(0.0, range.UpperProbability(x));
+    }
 }

@@ -29,6 +29,10 @@ internal static class LogConcaveIntegral
     // The logarithm of a value that does not change the last digit of a sum.
     private const double Negligible = -42.0;
 
+    // The last digit of a larger logarithm is worth more than one, so the sum would be only rounding. The peak alone has
+    // all the digits there are.
+    private const double LargestLogarithm = 1e16;
+
     /// <summary>Gets the logarithm of the integral.</summary>
     /// <param name="integrand">The function.</param>
     /// <param name="start">A point where the function is not zero.</param>
@@ -37,7 +41,7 @@ internal static class LogConcaveIntegral
         where T : struct, ILogIntegrand
     {
         var peak = FindPeak(integrand, ref start, ref step);
-        if (double.IsNegativeInfinity(peak))
+        if (Math.Abs(peak) > LargestLogarithm)
         {
             return peak;
         }

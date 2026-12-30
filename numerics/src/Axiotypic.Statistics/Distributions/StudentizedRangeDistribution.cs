@@ -27,7 +27,7 @@ namespace Axiotypic.Statistics.Distributions;
 /// </para>
 /// <para>
 /// With more than two groups a probability takes about a millisecond, or up to about 15 with fewer than four degrees of
-/// freedom. A quantile or a random draw takes several times as long.
+/// freedom. It can take longer with more than 100 groups. A quantile or a random draw takes several times as long.
 /// </para>
 /// <para>
 /// See <see href="https://doi.org/10.2307/2347300">Lund and Lund (1983)</see>, algorithm AS 190, for the integrals. This
@@ -217,6 +217,15 @@ public sealed class StudentizedRangeDistribution : ContinuousDistribution
     /// <summary>Gets the logarithm of the density or of one tail, as an integral over ln(S).</summary>
     private double GetLogIntegral(double x, Part part)
     {
+        // Near zero, the lower tail and the density are constants times powers of x. The products of S and a smaller x
+        // than this would have too few digits to integrate.
+        const double Smallest = 1e-290;
+        if (x < Smallest && part != Part.Upper)
+        {
+            var power = Groups - (part == Part.Lower ? 1.0 : 2.0);
+            return GetLogIntegral(Smallest, part) + (power * Math.Log(x / Smallest));
+        }
+
         // Far out the integrand is highest where S gives a range that is not extreme. Close to zero a large S is likelier.
         var weight = part == Part.Upper ? DegreesOfFreedom : DegreesOfFreedom + (Groups - 1.0);
         var start = 0.5 * (Math.Log(weight) - GetLogOfSum(x));
