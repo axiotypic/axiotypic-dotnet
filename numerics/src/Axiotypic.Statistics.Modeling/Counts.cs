@@ -20,7 +20,7 @@ internal sealed record Counts(string Name, Type ItemType, int[] Values, bool[] M
                 parameter);
         }
 
-        return Read(series.Name ?? role, series.AsReadOnlySpan(), parameter);
+        return Read(series.Name ?? role, FrameSeries<T>.Values(series, parameter ?? nameof(series)), parameter);
     }
 
     internal static Counts Read<T>(string name, ReadOnlySpan<T> input,

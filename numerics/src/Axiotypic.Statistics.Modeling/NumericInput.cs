@@ -20,7 +20,7 @@ internal static class NumericInput
                 $"Supply explicit numeric scores for categorical input '{MessageText.Describe(name)}'.", parameter);
         }
 
-        return Copy(name, series.AsReadOnlySpan(), parameter);
+        return Copy(name, FrameSeries<T>.Values(series, parameter ?? nameof(series)), parameter);
     }
 
     internal static double[] Copy<T>(string name, ReadOnlySpan<T> values,
