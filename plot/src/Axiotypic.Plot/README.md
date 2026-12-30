@@ -568,9 +568,9 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
   replacements. Pass a culture after the style to localize tick labels. SVG coordinates always use a point.
 - **Arabic and Persian numbers.** Persian and most Arabic cultures write decimals with U+066B, which Typography
-  declines as Arabic script. It also declines the negative sign of many of them. `Layout` then reports `UnsupportedLabel`
-  for each such tick. Pass `CultureInfo.InvariantCulture`, or a copy of the culture with its `NumberDecimalSeparator` and
-  `NegativeSign` replaced.
+  declines as Arabic script. Signs can also include unsupported characters. `Layout` then reports `UnsupportedLabel`
+  for each such tick. Pass `CultureInfo.InvariantCulture`, or replace `NumberDecimalSeparator`, `NegativeSign` and
+  `PositiveSign` in a copy of the culture.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.

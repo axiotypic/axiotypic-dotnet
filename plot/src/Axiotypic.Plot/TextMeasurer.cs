@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Text;
 using Axiotypic.Typography;
@@ -56,14 +57,34 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
     public override string Format(string number)
     {
         var numbers = culture.NumberFormat;
-        // A custom sign can contain a period, and the separator can contain a hyphen.
-        // Replace signs only in the original mantissa and exponent.
-        var point = number.IndexOf('.', StringComparison.Ordinal);
-        return point < 0 || numbers.NumberDecimalSeparator == "."
-            ? Signs(number)
-            : string.Concat(Signs(number[..point]), numbers.NumberDecimalSeparator, Signs(number[(point + 1)..]));
+        if ((numbers.NumberDecimalSeparator == "." && numbers.NegativeSign == "-" && numbers.PositiveSign == "+")
+            || number.AsSpan().IndexOfAny('.', '-', '+') < 0)
+        {
+            return number;
+        }
 
-        string Signs(string part) => part.Replace("-", numbers.NegativeSign, StringComparison.Ordinal);
+        // Read only the original characters. A sign or separator can itself contain '.', '-' or '+'.
+        var result = new StringBuilder(number.Length);
+        foreach (var c in number)
+        {
+            switch (c)
+            {
+                case '.':
+                    result.Append(numbers.NumberDecimalSeparator);
+                    break;
+                case '-':
+                    result.Append(numbers.NegativeSign);
+                    break;
+                case '+':
+                    result.Append(numbers.PositiveSign);
+                    break;
+                default:
+                    result.Append(c);
+                    break;
+            }
+        }
+
+        return result.ToString();
     }
 
     public override double Measure(string text)

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
@@ -71,6 +72,21 @@ public class NumericTickTests
     }
 
     [Fact]
+    public void EmptyRequestsWithAndWithoutLabelsShareAnAxis()
+    {
+        var axis = Axis.Linear();
+        var empty = axis.WithTicks<int>([]);
+        var labeled = axis.WithTicks<int>([], []);
+        Assert.Equal(empty, labeled);
+        Assert.Equal(empty.GetHashCode(), labeled.GetHashCode());
+        Assert.NotEqual(axis, empty);
+
+        var points = Plots.Points([0, 1], [0, 1]);
+        var grid = Figure.Grid(1, 2, points.WithX(empty), points.WithX(labeled)).WithSharedX();
+        Assert.DoesNotContain(grid.Layout(TestContext.Current.CancellationToken).Labels, label => label.Role == LabelRole.XTick);
+    }
+
+    [Fact]
     public void ReplacingTheDataFiltersTheOriginalRequestAgain()
     {
         var x = Axis.Linear().WithMargin(0).WithTicks([0, 1, 2], ["start", "middle", "end"]);
@@ -97,6 +113,28 @@ public class NumericTickTests
 
         string[] Write(Axis x) =>
             [.. Figure.Single(Plots.Line([0, 1], [0, 1]).WithX(x)).Layout(_size, Figure.DefaultTextStyle(12), culture)
+                .Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text)];
+    }
+
+    [Fact]
+    public void OnlyGeneratedLabelsLocalizeBothExponentSigns()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NegativeSign = "NEG";
+        culture.NumberFormat.PositiveSign = "POS";
+        double[] values = [1.23e-20, 1.23e20];
+        var axis = Axis.Log10(new Range<double>(values[0], values[1]));
+        Assert.Equal(["1,23ENEG20", "1,23EPOS20"], Write(axis.WithTicks(values)));
+        Assert.Equal(["1.23E-20", "1.23E+20"], Write(axis.WithTicks(values, ["1.23E-20", "1.23E+20"])));
+
+        culture.NumberFormat.NumberDecimalSeparator = "+-";
+        culture.NumberFormat.NegativeSign = "+.";
+        culture.NumberFormat.PositiveSign = "-.";
+        Assert.Equal(["1+-23E+.20", "1+-23E-.20"], Write(axis.WithTicks(values)));
+
+        string[] Write(Axis x) =>
+            [.. Figure.Single(Panel.Create().WithX(x)).Layout(_size, Figure.DefaultTextStyle(12), culture)
                 .Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text)];
     }
 
@@ -201,6 +239,58 @@ public class NumericTickTests
     }
 
     [Fact]
+    public void ALeftEndpointLabelMustFitBesideTheVerticalLabels()
+    {
+        var axis = Axis.Linear(new Range<int>(0, 1));
+        var y = axis.WithTicks([0], [new string('W', 12)]);
+        var label = new string('W', 10);
+        foreach (var x in new[] { axis.WithTicks([0], [label]), axis.Reverse().WithTicks([1], [label]) })
+        {
+            var panel = Panel.Create().WithX(x).WithY(y);
+            var single = LayoutFaults(Figure.Single(panel));
+            Assert.Equal("x", Assert.Single(single).Channel);
+            Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, single[0].Code);
+
+            var grid = Figure.Grid(2, 1, panel, panel).WithSharedX().WithSharedY();
+            var faults = LayoutFaults(grid, new(180, 408));
+            Assert.Equal(["panel-1", "panel-2"], faults.Select(fault => fault.Panel));
+            Assert.All(faults, fault => Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "x"), (fault.Code, fault.Channel)));
+
+            var wider = Figure.Single(panel).Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+            var tick = Assert.Single(wider.Labels, item => item.Role == LabelRole.XTick);
+            Assert.True(tick.Box.Right <= _size.Width);
+        }
+    }
+
+    [Fact]
+    public void DecreasingProjectedFractionsReportPrecisionLoss()
+    {
+        var x = Axis.SquareRoot(new Range<int>(1, 9))
+            .WithTicks([4.0000000000000013m, 4.0000000000000014m], ["A", "B"]);
+        var fault = Assert.Single(LayoutFaults(Figure.Single(Panel.Create().WithX(x)), _size));
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, fault.Code);
+        Assert.Equal("x", fault.Channel);
+    }
+
+    [Fact]
+    public void OversizedVerticalLabelsLeaveIndependentHorizontalFaultsVisible()
+    {
+        var axis = Axis.Linear(new Range<int>(0, 1));
+        var panel = Panel.Create().WithY(axis.WithTicks([0], [new string('W', 40)]));
+        var tooWide = axis.WithTicks([0, 1], [new string('W', 30), "b"]);
+        var collapsed = Axis.Linear(new Range<double>(0, double.MaxValue)).WithTicks([0, double.Epsilon]);
+        foreach (var (x, code) in new[] { (tooWide, PlotDiagnosticCode.NotEnoughSpace), (collapsed, PlotDiagnosticCode.PrecisionLoss) })
+        {
+            var faults = LayoutFaults(Figure.Single(panel.WithX(x)));
+            Assert.Contains(faults, fault => fault.Channel == "y" && fault.Code == PlotDiagnosticCode.NotEnoughSpace);
+            Assert.Contains(faults, fault => fault.Channel == "x" && fault.Code == code);
+        }
+
+        var narrow = axis.WithTicks([0, 1], ["a", "b"]);
+        Assert.Equal("y", Assert.Single(LayoutFaults(Figure.Single(panel.WithX(narrow)))).Channel);
+    }
+
+    [Fact]
     public void APositionCollisionIsDifferentFromLabelsThatNeedMoreRoom()
     {
         var x = Axis.Linear(new Range<double>(0, double.MaxValue)).WithTicks([0, double.Epsilon]);
@@ -221,6 +311,13 @@ public class NumericTickTests
         figure.WritePng(direct, 0.5, token);
         figure.Layout(token).WritePng(reused, 0.5, token);
         Assert.Equal(direct.ToArray(), reused.ToArray());
+    }
+
+    private static ImmutableArray<PlotDiagnostic> LayoutFaults(Figure figure, SizeD? size = null)
+    {
+        Assert.False(figure.Prepare().TryLayout(size ?? new(180, 200), Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+            TestContext.Current.CancellationToken, out _, out var faults));
+        return faults;
     }
 
     private static string[] Labels(Axis axis) =>

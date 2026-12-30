@@ -55,7 +55,7 @@ internal sealed record NumericTicks(ImmutableArray<(ExactNumber Value, string La
             entries.Add((exact, label));
         }
 
-        return new(entries.MoveToImmutable(), labels is not null);
+        return new(entries.MoveToImmutable(), labels is { Length: > 0 });
     }
 
     public bool Equals(NumericTicks? other) =>
