@@ -18,19 +18,7 @@ public sealed partial class TotalEffectQuestion
     public FrontDoorCheck CheckFrontDoor(params IEnumerable<DagVariable> mediators)
     {
         ArgumentNullException.ThrowIfNull(mediators);
-        var included = new bool[Graph.Variables.Count];
-        foreach (var variable in mediators)
-        {
-            ArgumentNullException.ThrowIfNull(variable, nameof(mediators));
-            if (!variable.BelongsTo(Graph.Variables) || variable == Treatment || variable == Outcome)
-            {
-                throw new ArgumentException("Use variables from this graph other than the endpoints.", nameof(mediators));
-            }
-
-            included[variable.Index] = true;
-        }
-
-        IReadOnlyList<DagVariable> set = [.. Graph.Variables.Where(v => included[v.Index])];
+        var (set, included) = ReadSet(mediators, nameof(mediators));
         List<FrontDoorDiagnostic> findings = [];
         foreach (var endpoint in new[] { Treatment, Outcome })
         {

@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-/// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates".
+/// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates", and calls FindBestFit from F#.
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.BestFitTests
 
 open System
@@ -84,3 +84,60 @@ let ``Starts can agree on the fit but not on the estimates`` () =
         Assert.True fit.Converged
         Assert.Equal(-4.783974, -fit.Value, 1e-6)
         Assert.Equal(spread, exp fit.Point.Span[1], 0.05 * spread)
+
+let private describe (model: Model) =
+    match model.FindBestFit(BestFitOptions 1434UL).Value with
+    | :? BestFit as fit ->
+        let estimate = fit.Estimates[0]
+
+        match estimate.Position with
+        | RangePosition.AtEdge -> $"{estimate.Name} is at {estimate.Value}"
+        | _ -> $"{estimate.Name} is {estimate.Value:F2} ± {estimate.StandardError.Value:F2}"
+    | :? FlatLikelihood -> "flat"
+    | :? SeveralBestFits as several -> $"{several.Fits.Count} fits"
+    | :? SearchStopped -> "stopped"
+    | _ -> "empty"
+
+[<Fact>]
+let ``FindBestFit gives each case of the result`` () =
+    let hits (count: int) =
+        bayes {
+            let! p = parameter "p" (Beta(1., 1.))
+            do! observeSuccesses "hits" (Binomial p) (Response.Binomial([| count |], 20))
+        }
+        |> build
+
+    // By hand, the standard error is the root of 0.6 × 0.4 / 20.
+    Assert.Equal("p is 0.60 ± 0.11", describe (hits 12))
+    Assert.Equal("p is at 1", describe (hits 20))
+
+    let twoMeans =
+        bayes {
+            let! a = parameter "a" (Normal(0., 1.))
+            let! b = parameter "b" (Normal(0., 1.))
+            do! observeValues "y" (normal (a + b) 1.) [| 1.; 2. |]
+        }
+        |> build
+
+    Assert.Equal("flat", describe twoMeans)
+
+    // Only the size of x matters, not its sign.
+    let sign =
+        bayes {
+            let! x = parameter "x" (Normal(0., 3.))
+            do! observeValues "y" (normal (x * x) 1.) [| 3.; 5. |]
+        }
+        |> build
+
+    Assert.Equal("2 fits", describe sign)
+
+    // Every value is the same, so the density has no limit as sd goes to zero.
+    let same =
+        bayes {
+            let! mean = parameter "mean" (Normal(0., 10.))
+            let! sd = parameter "sd" (HalfNormal 1.)
+            do! observeValues "y" (normal mean sd) [| 5.; 5.; 5. |]
+        }
+        |> build
+
+    Assert.Equal("stopped", describe same)

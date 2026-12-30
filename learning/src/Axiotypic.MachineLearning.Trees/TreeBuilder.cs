@@ -150,7 +150,7 @@ internal sealed class TreeBuilder
                 {
                     var row = _rows[i];
                     var code = column.Codes[row];
-                    var goesLeft = code == BinnedColumn.Missing ? split.MissingLeft : split.LeftBins.Contains(code);
+                    var goesLeft = split.LeftBins.Contains(code);
                     _scratch[goesLeft ? left++ : right++] = row;
                 }
 
@@ -544,8 +544,7 @@ internal sealed class TreeBuilder
     // rows, and no cut separates categories with equal means. Such a cut has the largest gain only if the limits rule out others.
     private Split BestCategorySplit(int column, int start, int count, double weight, double prediction, double residual)
     {
-        var data = _columns[column];
-        var codes = data.Codes;
+        var codes = _columns[column].Codes;
         Span<Category> bins = stackalloc Category[BinnedColumn.Missing + 1];
         bins.Clear();
         for (var i = start; i < start + count; i++)
@@ -677,11 +676,12 @@ internal sealed class TreeBuilder
             }
         }
 
-        // A category without rows here, or with too few, goes the same way as a missing value.
+        // Start every bin on the missing side, including unseen codes and categories with too few
+        // rows here. Only the categories used to choose the cut can go the other way.
         var leftBins = default(CategoryBins);
-        for (var bin = 0; best.LeftCount > 0 && bin < data.Categories!.BinCount; bin++)
+        if (best.MissingLeft)
         {
-            leftBins.Set(bin, best.MissingLeft);
+            leftBins.IncludeAll();
         }
 
         for (var i = 0; best.LeftCount > 0 && i < used; i++)

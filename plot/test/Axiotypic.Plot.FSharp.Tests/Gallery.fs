@@ -79,7 +79,13 @@ let step () =
     Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |] |> Figure.single |> Figure.withTitle "Units in stock"
 
 let residuals () =
+    let y =
+        Axis.linearBetween (Range<int>(-12, 12))
+        |> Axis.withTitle "Residual"
+        |> Axis.withTickLabels [| -10; 0; 10 |] [| "−10"; "0"; "10" |]
+
     Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+    |> Panel.withY y
     |> Figure.single
     |> Figure.withTitle "Residuals against fitted values"
 

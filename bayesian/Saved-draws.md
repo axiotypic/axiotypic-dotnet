@@ -99,8 +99,11 @@ gives other predictions without an error. Keep the code that declares the model 
 
 - **The model and its data.** `Model.LogLikelihood` throws an exception that starts with `TrainingDataRequired`. To use
   LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
-- **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
-  transitions of the original run.
+- **The original draws of an update.** `OriginalFit` is null after a reload. For a fit, `Sampler` still gives the
+  settings and retained transitions of the original run.
+- **The worker limit and private sampling record.** After a reload, `MaxDegreeOfParallelism` is −1 and
+  `Posterior.Record` is null. To replay the starts and warm-up,
+  [save the sampling record separately](Sampling.md#record-starts-and-tuning).
 - **The identities of applied batches.** After loading or importing draws,
   [begin a new batch](Updates.md#predict-before-and-after-an-update) to predict from them. Add only new evidence. The same
   checks apply to updates made after loading.

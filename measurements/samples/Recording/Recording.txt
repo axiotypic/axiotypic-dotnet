@@ -1,3 +1,6 @@
 Practice: 1.5 minutes, 2 rows
-Code 10
-Missing (Declined)
+
+Case    Code  Missing reason
+------  ----  --------------
+case-7    10
+case-8        Declined

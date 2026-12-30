@@ -36,6 +36,13 @@ public abstract class CountDistribution
         Inputs = inputs;
     }
 
+    // Use the same logarithm for the likelihood and predictions. For example, 1 − Logistic(x) can round to zero.
+    private protected static (Expr Mean, Expr? Log) ResolveMean(Expr mean)
+    {
+        var log = Functions.KnownLogarithm(mean);
+        return (Functions.ValueFromLog(mean, log), log);
+    }
+
     /// <summary>Returns one log probability per count, including all constants, without adding evidence.</summary>
     /// <remarks>
     /// An impossible count gives minus infinity. Use <see cref="Functions.LogAddExp"/> or

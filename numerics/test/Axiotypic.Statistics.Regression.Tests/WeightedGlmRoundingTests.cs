@@ -243,6 +243,28 @@ public sealed class WeightedGlmRoundingTests
     }
 
     [Fact]
+    public void ASlopeAndItsVarianceKeepTheirDigitsInSubnormalUnits()
+    {
+        // In units of the smallest double the column is constant at one. The mean is 7/3 and the sum of squared
+        // deviations is 14/3. Divide by two residual degrees of freedom and then by three observations.
+        const double Unit = double.Epsilon;
+        var spec = Gaussian(Column(Unit, Unit, Unit), [Unit, 2 * Unit, 4 * Unit]);
+        var fit = Fit(spec, ObservationWeights.Frequency([1, 1, 1]));
+        Near(7 / 3d, fit.Coefficients[0]);
+        Near(7 / 9d, fit.Covariance[0, 0]);
+    }
+
+    [Fact]
+    public void ATinyAdjustedResponseCanAccompanyALargeOffset()
+    {
+        // The adjusted responses are 0, 0 and 3 units. The first fitted value rounds back to the offset.
+        const double Unit = double.Epsilon;
+        var spec = Gaussian(Mean(3), [double.MaxValue, 0, 3 * Unit], [double.MaxValue, 0, 0]);
+        var fit = Fit(spec, ObservationWeights.Frequency([1, 1, 1]));
+        Assert.Equal([double.MaxValue, Unit, Unit], fit.FittedValues);
+    }
+
+    [Fact]
     public void LargeResponsesOfBothSignsKeepTheirMean()
     {
         // The large values cancel, and the four others add up to four.

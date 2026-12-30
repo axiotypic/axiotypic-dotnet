@@ -145,7 +145,9 @@ public sealed class CatchModelTests
     {
         var token = TestContext.Current.CancellationToken;
         var spec = CatchModel.Rates(s_anglers);
-        var options = new NutsOptions(Seed) { Chains = 4, Warmup = 1000, Draws = 10_000, TargetAcceptance = 0.95 };
+        // The steps for a target of 0.95 are long enough for a rare divergence, where a path with a high energy reaches a
+        // small precision.
+        var options = new NutsOptions(Seed) { Chains = 4, Warmup = 1000, Draws = 10_000, TargetAcceptance = 0.99 };
         var fit = CatchModel.LogNormalRates(spec).Sample(options, cancellationToken: token);
 
         // Ten trips by one angler from the data, and ten by a new angler of the same age.

@@ -23,8 +23,8 @@ let logSeries terms (rate: Expr) =
         sum <- sum + float factor * Exp(-0.5 * float k * float (k + 1) * rate)
     Log sum
 
-// The next two return the same value for every ratio u. They give the log density of the time to one boundary, without
-// drift and with the boundaries one unit apart. For u up to 0.5 the first term left out here is below 1e-16 of the sum.
+// The two series approximate the same log density over different ranges of u. They assume zero drift and
+// boundaries one unit apart. For u up to 0.5 the first term left out here is below 1e-16 of the sum.
 let logShort terms (u: Expr) = -0.5 * log (8. * Math.PI) - 1.5 * Log u - 0.125 / u + logSeries terms (1. / u)
 let logLong (u: Expr) = log Math.PI - 0.5 * Math.PI * Math.PI * u + logSeries 6 (4. * Math.PI * Math.PI * u)
 

@@ -248,8 +248,8 @@ internal sealed class BoostingRun
         while (_builder.Nodes[index] is { Left: not 0 } node)
         {
             var code = _columns[node.Column].Codes[row];
-            var left = code == BinnedColumn.Missing ? node.MissingLeft
-                : node.Set == 0 ? code <= node.Cut : _builder.CategorySets[node.Set - 1].Contains(code);
+            var left = node.Set == 0 ? (code == BinnedColumn.Missing ? node.MissingLeft : code <= node.Cut)
+                : _builder.CategorySets[node.Set - 1].Contains(code);
             index = left ? node.Left : node.Left + 1;
         }
 

@@ -9,7 +9,7 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// <example>
 /// Learn the fill value and site names from three visits. On the new visit the missing duration becomes
 /// the training mean, which centers to zero. Site C gets the indicator reserved for unseen sites.
-/// <code>
+/// <code language="csharp">
 /// using Axiotypic.DataFrames;
 /// using Axiotypic.MachineLearning.Modeling;
 /// using Axiotypic.Statistics;
@@ -38,8 +38,12 @@ public static class Features
     /// <param name="column">A named double predictor containing measurements.</param>
     /// <returns>A branch that produces one numeric column. Call <see cref="NumericFeature.Standardize"/>
     /// to center and scale it after filling.</returns>
-    /// <remarks>Fitting needs at least one finite value. New rows reuse the training mean even if every
-    /// new value is missing. Both steps reject infinities and categorical codes.</remarks>
+    /// <remarks>
+    /// This rule is called mean imputation. At fit time, sum the recorded values and divide by
+    /// their count, leaving out NaN. At least one value must be present. New rows reuse this mean
+    /// even if every new value is missing. Both steps reject infinities and categorical codes.
+    /// Filling a gap this way makes it indistinguishable from a recorded value equal to the mean.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="column"/> is null.</exception>
     public static NumericFeature ImputeMean(this ColumnRef<double> column)
     {
@@ -57,10 +61,20 @@ public static class Features
     /// <returns>A branch with one column per level in order, skipping the reference. Each entry is one
     /// if the row belongs to that level and zero otherwise.</returns>
     /// <remarks>
-    /// The branch copies and trims the supplied keys. Without explicit levels, fitting uses declared categories
-    /// or, for plain text, the order of first appearance in training. All training values and the reference
-    /// must be known before adding the reserved key. The resulting set needs at least two distinct levels.
-    /// Null text always fails, even with a reserved key.
+    /// Each distinct category is a level. For levels A, B and C with reference B, the columns
+    /// indicate A and C. Rows for A, B and C become <c>[1, 0]</c>, <c>[0, 0]</c> and <c>[0, 1]</c>.
+    /// With an intercept, this lets each slope describe a difference from B.
+    /// <para>
+    /// The branch copies the supplied levels and trims spaces and other surrounding whitespace
+    /// from keys and data. Without explicit levels, fitting uses declared categories, including unused
+    /// ones, or the order of first appearance in plain text. Supply levels to fix the column layout
+    /// across training sets. Keys must be distinct after trimming under the column's comparison rules.
+    /// </para>
+    /// <para>
+    /// The reference and every training value must belong to the known levels. The reserved
+    /// key must be new. It counts toward the minimum of two levels and lets new rows contain
+    /// unseen text. A null string still fails. Fitting checks these rules against the training column.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="column"/> or <paramref name="reference"/> is null.</exception>
     /// <exception cref="ArgumentException">The expression is not a string trim or an entry in <paramref name="levels"/> is null.</exception>

@@ -30,23 +30,9 @@ internal enum AttachType : byte
 }
 
 /// <summary>
-/// The mutable glyph run a shaper works on: parallel arrays of glyph data, reusable
-/// across calls (geometric growth, no steady-state allocation). Fill it with
-/// <see cref="AddText"/>, hand it to <see cref="Shaper.Shape"/>, then read the results.
-///
-/// <para><b>Slots hold codepoints before shaping, glyph ids after</b> — shaping maps
-/// codepoints through cmap in place (HarfBuzz's model). <see cref="Clusters"/> are
-/// UTF-16 code-unit offsets into the source text (plus the <c>clusterOffset</c> passed
-/// to <see cref="AddText"/>) — the same convention DIR.Lib's <c>ShapedGlyph.Cluster</c>
-/// uses; a ligature merges clusters to the minimum (cluster level 0).</para>
-///
-/// <para><b>Positions are deltas in font units.</b> <see cref="XAdvanceDeltas"/> is the
-/// GPOS/kern adjustment <em>relative to the glyph's hmtx advance</em> — deliberately not
-/// the absolute advance, so renderer-side glyph caches stay authoritative for base
-/// advances (the A2 renderer contract). <see cref="XOffsets"/>/<see cref="YOffsets"/>
-/// are placement shifts (Y up, font units).</para>
-///
-/// <para>Not thread-safe; use one buffer per shaping thread.</para>
+/// A reusable run for one shaping thread. <see cref="Shaper.Shape"/> replaces code points with glyph IDs
+/// and records positioning adjustments in font units. <see cref="XAdvanceDeltas"/> are relative to hmtx
+/// advances. <see cref="Clusters"/> hold UTF-16 offsets in the original text.
 /// </summary>
 internal sealed class ShapeBuffer
 {
@@ -58,6 +44,13 @@ internal sealed class ShapeBuffer
     private Input[] _inputs = new Input[64];
 
     internal readonly record struct Input(uint Control, uint Variant);
+
+    // A ligature stores its component count. A mark skipped between its letters stores a one-based
+    // component number. The ID keeps that number local to one ligature even if a later rule deletes it.
+    private readonly record struct LigaturePart(int Id, int Count = 0, int Component = 0);
+    private LigaturePart[]? _ligatures;
+    private int _lastLigature;
+
     private int[] _advDeltas = new int[64];
     private int[] _xOffsets = new int[64];
     private int[] _yOffsets = new int[64];
@@ -106,7 +99,7 @@ internal sealed class ShapeBuffer
     internal bool HasAttachments => _hasAttachments;
 
     /// <summary>Run direction. Set before shaping; RTL runs are reversed into visual
-    /// order by <see cref="Shaper.Shape"/> (mirroring arrives with the H4 shapers).</summary>
+    /// order by <see cref="Shaper.Shape"/>.</summary>
     public ShapeDirection Direction { get; set; } = ShapeDirection.LeftToRight;
 
     /// <summary>Glyph ids after shaping (Unicode codepoints before — see class remarks).</summary>
@@ -143,6 +136,7 @@ internal sealed class ShapeBuffer
         _gapLength = 0;
         _maxCodepoint = 0;
         _hasAttachments = false;
+        _lastLigature = 0;
     }
 
     /// <summary>
@@ -216,11 +210,8 @@ internal sealed class ShapeBuffer
         => (int)Math.Clamp((long)length * perCharacter, MinLimit, int.MaxValue);
 
     /// <summary>
-    /// Append one run of text as unshaped codepoints. Ill-formed UTF-16 yields U+FFFD
-    /// (the <see cref="MemoryExtensions.EnumerateRunes(ReadOnlySpan{char})"/> convention —
-    /// the same the pre-seam renderers used). <paramref name="clusterOffset"/> biases the
-    /// recorded cluster values: pass the run's start offset within the full line so
-    /// clusters index the line, not the run.
+    /// Append code points for raw shaping. Ill-formed UTF-16 yields U+FFFD.
+    /// Pass the run's start in the line as <paramref name="clusterOffset"/> to give clusters line offsets.
     /// </summary>
     public void AddText(ReadOnlySpan<char> text, int clusterOffset = 0)
     {
@@ -245,9 +236,13 @@ internal sealed class ShapeBuffer
         }
 
         _clusters[_length] = cluster;
-        _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
+        _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks
         _classes[_length] = 0;
         _inputs[_length] = input;
+        if (_ligatures is not null)
+        {
+            _ligatures[_length] = default;
+        }
         _advDeltas[_length] = 0;
         _xOffsets[_length] = 0;
         _yOffsets[_length] = 0;
@@ -270,10 +265,15 @@ internal sealed class ShapeBuffer
     /// <summary>Add positioning deltas (font units) to the glyph at <paramref name="index"/> (GPOS).</summary>
     internal void AddPosition(int index, int xAdvance, int xOffset, int yOffset)
     {
-        _advDeltas[index] += xAdvance;
-        _xOffsets[index] += xOffset;
-        _yOffsets[index] += yOffset;
+        _advDeltas[index] = Position((long)_advDeltas[index] + xAdvance);
+        _xOffsets[index] = Position((long)_xOffsets[index] + xOffset);
+        _yOffsets[index] = Position((long)_yOffsets[index] + yOffset);
     }
+
+    // A value record contains 16-bit fields. Repeated lookups or long attachment chains can exceed 32 bits.
+    internal static int Position(long value)
+        => value is >= int.MinValue and <= int.MaxValue ? (int)value
+            : throw FontError.TooLarge("The font places a glyph outside the supported range.");
 
     /// <summary>
     /// Record a GPOS mark attachment (types 4/5/6): the mark at <paramref name="markIndex"/>
@@ -368,6 +368,7 @@ internal sealed class ShapeBuffer
         var cluster = _clusters[index];
         var mask = _masks[index];
         var input = _inputs[index];
+        var part = _ligatures?[index] ?? default;
         for (var t = 0; t < n; t++)
         {
             var at = index + t;
@@ -376,6 +377,12 @@ internal sealed class ShapeBuffer
             _masks[at] = mask;
             _classes[at] = classes[t];
             _inputs[at] = input;
+            if (_ligatures is not null)
+            {
+                // Copies of a mark stay on the same component. Splitting a ligature removes its identity.
+                _ligatures[at] = n == 1 || (part.Component != 0 && (GlyphClass)classes[t] == GlyphClass.Mark)
+                    ? part : default;
+            }
             _advDeltas[at] = 0;
             _xOffsets[at] = 0;
             _yOffsets[at] = 0;
@@ -400,6 +407,10 @@ internal sealed class ShapeBuffer
         (_masks[a], _masks[b]) = (_masks[b], _masks[a]);
         (_classes[a], _classes[b]) = (_classes[b], _classes[a]);
         (_inputs[a], _inputs[b]) = (_inputs[b], _inputs[a]);
+        if (_ligatures is not null)
+        {
+            (_ligatures[a], _ligatures[b]) = (_ligatures[b], _ligatures[a]);
+        }
         (_advDeltas[a], _advDeltas[b]) = (_advDeltas[b], _advDeltas[a]);
         (_xOffsets[a], _xOffsets[b]) = (_xOffsets[b], _xOffsets[a]);
         (_yOffsets[a], _yOffsets[b]) = (_yOffsets[b], _yOffsets[a]);
@@ -413,8 +424,8 @@ internal sealed class ShapeBuffer
     /// non-contiguous); <paramref name="componentIndices"/>[0] receives the ligature glyph and
     /// the remaining component slots are removed. Glyphs <em>between</em> components that were
     /// skipped (marks) are preserved, shifting left to close the gaps. Clusters across the whole
-    /// span [first..last] merge to their minimum — the HarfBuzz cluster-level-0 rule A4's caret
-    /// mapping expects. The rest of the last cluster, such as a mark on the last component, merges too.
+    /// span [first..last] merge to their minimum. The rest of the last cluster, such as a mark on
+    /// the last component, merges too.
     /// Without a class from the font, a glyph joined only with marks keeps its class, so that joined marks stay a mark.
     /// </summary>
     internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph, GlyphClass? glyphClass)
@@ -452,6 +463,12 @@ internal sealed class ShapeBuffer
             }
         }
 
+        // Joining marks on a letter, or joining marks to one another, keeps the first slot's association.
+        if (!joinsOnlyMarks)
+        {
+            RecordLigature(componentIndices);
+        }
+
         _glyphs[first] = ligatureGlyph;
         _classes[first] = (byte)(glyphClass ?? (joinsOnlyMarks ? (GlyphClass)_classes[first] : GlyphClass.Ligature));
         for (var k = first; k <= last; k++)
@@ -484,6 +501,68 @@ internal sealed class ShapeBuffer
         _length -= removed;
     }
 
+    // The gap is just after the last component. Count the letters of nested ligatures before
+    // compacting the run, while the marks between components still follow their original letters.
+    private void RecordLigature(ReadOnlySpan<int> indices)
+    {
+        // Most runs are short. Allocate just the occupied span and any open gap on the first join.
+        var parts = _ligatures ??= new LigaturePart[_length + _gapLength];
+        var id = ++_lastLigature;
+        var count = 0;
+        for (var i = 0; i < indices.Length; i++)
+        {
+            var at = indices[i];
+            var inner = parts[at];
+            var before = count;
+            // GPOS can address at most 65,535 components.
+            count = Math.Min(ushort.MaxValue, count + Math.Max(1, inner.Count));
+            if (i + 1 < indices.Length)
+            {
+                var end = indices[i + 1];
+                Spend(end - at - 1);
+                for (var k = at + 1; k < end; k++)
+                {
+                    if ((GlyphClass)_classes[k] == GlyphClass.Mark)
+                    {
+                        var mark = parts[k];
+                        var component = mark.Id == inner.Id && mark.Component != 0
+                            ? Math.Min(count, before + mark.Component) : count;
+                        parts[k] = new(id, Component: component);
+                    }
+                }
+            }
+            else if (inner.Count != 0)
+            {
+                // If the last input was itself a ligature, its attached marks are beyond the gap.
+                // Repeated joins can visit these marks many times, so charge each visit.
+                for (var k = _gapStart + _gapLength; k < _length + _gapLength && parts[k].Id == inner.Id; k++)
+                {
+                    Spend(1);
+                    parts[k] = new(id, Component: Math.Min(count, before + parts[k].Component));
+                }
+            }
+        }
+
+        parts[indices[0]] = new(id, Count: count);
+    }
+
+    /// <summary>Whether two marks may combine or stack, including during substitution while the gap is open.</summary>
+    internal bool OnSameComponent(int first, int second)
+    {
+        if (_ligatures is null)
+        {
+            return true;
+        }
+
+        var parts = new Slots<LigaturePart>(_ligatures, _gapStart, _gapLength);
+        return parts[first] == parts[second];
+    }
+
+    /// <summary>The one-based component after substitution, or zero for a mark with no recorded association.</summary>
+    internal int LigatureComponent(int ligature, int mark)
+        => _ligatures is { } parts && parts[ligature].Count != 0 && parts[ligature].Id == parts[mark].Id
+            ? parts[mark].Component : 0;
+
     private void CopySlot(int from, int to)
     {
         _glyphs[to] = _glyphs[from];
@@ -491,6 +570,10 @@ internal sealed class ShapeBuffer
         _masks[to] = _masks[from];
         _classes[to] = _classes[from];
         _inputs[to] = _inputs[from];
+        if (_ligatures is not null)
+        {
+            _ligatures[to] = _ligatures[from];
+        }
         _advDeltas[to] = _advDeltas[from];
         _xOffsets[to] = _xOffsets[from];
         _yOffsets[to] = _yOffsets[from];
@@ -506,6 +589,10 @@ internal sealed class ShapeBuffer
         Array.Reverse(_masks, 0, _length);
         Array.Reverse(_classes, 0, _length);
         Array.Reverse(_inputs, 0, _length);
+        if (_ligatures is not null)
+        {
+            Array.Reverse(_ligatures, 0, _length);
+        }
         Array.Reverse(_advDeltas, 0, _length);
         Array.Reverse(_xOffsets, 0, _length);
         Array.Reverse(_yOffsets, 0, _length);
@@ -534,11 +621,11 @@ internal sealed class ShapeBuffer
         _gapStart = start;
     }
 
-    // Gives the gap all the free capacity, so that it seldom has to grow again.
+    // Give the gap all the free capacity shared by the slot arrays.
     private void GrowGap(int needed)
     {
         EnsureCapacity(_length + needed);
-        var length = _glyphs.Length - _length;
+        var length = (_ligatures?.Length ?? _glyphs.Length) - _length;
         CopySlots(_gapStart + _gapLength, _gapStart + length, _length - _gapStart);
         _gapLength = length;
     }
@@ -555,6 +642,10 @@ internal sealed class ShapeBuffer
         Array.Copy(_masks, from, _masks, to, count);
         Array.Copy(_classes, from, _classes, to, count);
         Array.Copy(_inputs, from, _inputs, to, count);
+        if (_ligatures is not null)
+        {
+            Array.Copy(_ligatures, from, _ligatures, to, count);
+        }
         Array.Copy(_advDeltas, from, _advDeltas, to, count);
         Array.Copy(_xOffsets, from, _xOffsets, to, count);
         Array.Copy(_yOffsets, from, _yOffsets, to, count);
@@ -566,6 +657,11 @@ internal sealed class ShapeBuffer
     {
         if (needed <= _glyphs.Length)
         {
+            if (_ligatures is not null && needed > _ligatures.Length)
+            {
+                Array.Resize(ref _ligatures, _glyphs.Length);
+            }
+
             return;
         }
 
@@ -575,6 +671,10 @@ internal sealed class ShapeBuffer
         Array.Resize(ref _masks, newSize);
         Array.Resize(ref _classes, newSize);
         Array.Resize(ref _inputs, newSize);
+        if (_ligatures is not null)
+        {
+            Array.Resize(ref _ligatures, newSize);
+        }
         Array.Resize(ref _advDeltas, newSize);
         Array.Resize(ref _xOffsets, newSize);
         Array.Resize(ref _yOffsets, newSize);

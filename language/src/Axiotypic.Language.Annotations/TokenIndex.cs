@@ -12,9 +12,12 @@ namespace Axiotypic.Language.Annotations;
 // Copyright (c) 2021 Arthur. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// Identifies the position of a token in a sentence. Supports single tokens, multi-word
-/// token ranges (e.g. <c>1-2</c>) and empty nodes (e.g. <c>1.2</c>).
+/// Identifies a word (<c>1</c>), a multiword token (<c>1-2</c>) or an empty node (<c>1.2</c>) in a sentence.
 /// </summary>
+/// <remarks>
+/// Parsing accepts leading zeros and ranges with equal endpoints. Formatting omits leading zeros and writes a
+/// single number for a range with equal endpoints.
+/// </remarks>
 [JsonConverter(typeof(JsonStringTokenIdentifierConverter))]
 public readonly struct TokenIndex
     : IComparable<TokenIndex>,
@@ -34,9 +37,9 @@ public readonly struct TokenIndex
     /// <summary>
     /// Initializes a new <see cref="TokenIndex"/>.
     /// </summary>
-    /// <param name="start">The index, starting at 1, of the token (or the start of a multi-word range). For empty
+    /// <param name="start">The index, starting at 1, of the token (or the start of a multiword range). For empty
     /// nodes, the index of the word before it, or 0 at the start of the sentence.</param>
-    /// <param name="end">The end of a multi-word range; equal to <paramref name="start"/> for single tokens.</param>
+    /// <param name="end">The end of a multiword range. Defaults to <paramref name="start"/>.</param>
     /// <param name="emptyId">For empty nodes, the second number in the ID.</param>
     public TokenIndex(int start, int? end = null, int? emptyId = null)
     {
@@ -81,7 +84,7 @@ public readonly struct TokenIndex
     public int? EmptyId { get; }
 
     /// <summary>
-    /// <see langword="true"/> if this is a multi-word token index (i.e. <see cref="End"/> is greater than <see cref="Start"/>).
+    /// <see langword="true"/> if <see cref="End"/> is greater than <see cref="Start"/>.
     /// </summary>
     public bool IsMultiwordIndex => End > Start;
 

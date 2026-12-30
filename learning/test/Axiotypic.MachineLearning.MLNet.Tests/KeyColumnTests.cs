@@ -129,6 +129,37 @@ public sealed class KeyColumnTests
     }
 
     [Fact]
+    public void RepeatedLabelsAreRejectedBeforeReadingRows()
+    {
+        var repeated = new VBuffer<ReadOnlyMemory<char>>(2, ["a".AsMemory(), "a".AsMemory()]);
+        var omitted = new VBuffer<ReadOnlyMemory<char>>(3, 1, ["a".AsMemory()], [1]);
+        foreach (var labels in new[] { repeated, omitted })
+        {
+            var view = WithLabels(labels, (int _, ref uint _) => throw new InvalidOperationException("Unexpected read."));
+            Assert.Throws<ArgumentException>("column", () => KeyColumn.Read(view, "Key", Token));
+        }
+    }
+
+    [Fact]
+    public void OneOmittedLabelIsTheEmptyString()
+    {
+        var labels = new VBuffer<ReadOnlyMemory<char>>(2, 1, ["a".AsMemory()], [1]);
+        var view = WithLabels(labels, (int _, ref uint value) => value = 1);
+        var keys = KeyColumn.Read(view, "Key", Token);
+        Assert.Equal(["", "a"], keys.Labels);
+        Assert.Equal([0], keys.Rows);
+    }
+
+    private static ArrayDataView WithLabels(VBuffer<ReadOnlyMemory<char>> labels, RowGetter<uint> getter)
+    {
+        var annotations = new DataViewSchema.Annotations.Builder();
+        annotations.Add("KeyValues", new VectorDataViewType(TextDataViewType.Instance, labels.Length),
+            (ref VBuffer<ReadOnlyMemory<char>> value) => labels.CopyTo(ref value));
+        return new ArrayDataView(1, [ArrayColumn.Create("Key", new KeyDataViewType(typeof(uint), labels.Length),
+            getter, annotations.ToAnnotations())]);
+    }
+
+    [Fact]
     public void ACancelledReadStopsBeforeTheNextRow()
     {
         using var source = new CancellationTokenSource();

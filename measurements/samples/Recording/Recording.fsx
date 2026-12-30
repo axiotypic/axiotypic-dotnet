@@ -6,6 +6,7 @@
 #load "../References.fsx"
 
 open System
+open Axiotypic.Content
 open Axiotypic.Measurements
 open Axiotypic.Observations
 open Axiotypic.Values.Units
@@ -31,7 +32,6 @@ let context =
 let first = Observation.RecordQuantity(practice, context, DecimalQuantity(90M, KnownUnits.Second))
 let absent = Observation.Missing(practice, ObservationContext("case-8"), MissingReason.NotCollected)
 let durations = ObservationBatch.Create(practice, [| first; absent |])
-printfn $"Practice: {first.Value} minutes, {durations.Count} rows"
 
 // Record the answer to a survey question, and a respondent who declined to answer.
 let item =
@@ -49,7 +49,12 @@ let answer = Observation.RecordStored(item, asked, 10uy)
 let skipped = Observation.Missing(item, ObservationContext("case-8"), MissingReason.Declined)
 let responses = ObservationBatch.Create(item, [| answer; skipped |])
 
-for row in responses do
-    match row.TryGetValue() with
-    | true, code -> printfn $"Code {code}"
-    | false, _ -> printfn $"Missing ({row.Reason})"
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"Practice: {first.Value} minutes, {durations.Count} rows"
+    page.WriteTable(
+        responses,
+        ContentColumn("Case", _.Context.CaseKey),
+        ContentColumn("Code", fun row -> if row.HasValue then box row.Value else null),
+        ContentColumn("Missing reason", _.Reason)
+    )

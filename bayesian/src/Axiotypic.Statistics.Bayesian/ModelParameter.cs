@@ -37,6 +37,10 @@ public sealed record ModelParameter(string Name, int Offset, int Length, Dimensi
     /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
     public double? UpperBoundAt(int element) => SupportAt(element).Bounds?.Upper;
 
+    // The name of the element in a summary of draws.
+    internal string ElementName(int element) =>
+        VariableDraws.ElementLabel(Schema, Dimension, Length, element) is { } label ? $"{Name}[{label}]" : Name;
+
     internal Support SupportAt(int element)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(element);

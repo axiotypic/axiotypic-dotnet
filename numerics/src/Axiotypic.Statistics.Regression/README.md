@@ -417,6 +417,93 @@ The other scheme of `RegressionPermutationTest` permutes the responses themselve
 With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if the
 rounding of the coefficients could move the fitted values of the smaller model by more than that limit.
 
+## Plan a test of a term
+
+`PlannedTermTest` helps you to choose the number of rows before you collect data. **Power** is the chance that the test
+of a term is significant if its effect is the one that you assume. The plan is a specification whose response holds the
+mean that you expect in each row. For two equal groups and nothing else,
+[`PlannedTTest`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size)
+gives the same power with less code. That page also covers the choice of an effect, which matters just as much here.
+
+Suppose that one pupil in three will get a new lesson. Each pupil has an earlier score, and 10 more points in it go with
+6 more points now. A gain of 5 points from the lesson would matter. Among pupils with the same earlier score and lesson,
+scores have a standard deviation of 8.
+
+```csharp
+// One copy of the plan has nine pupils.
+double[] scores = [40, 50, 60, 40, 50, 60, 40, 50, 60];
+double[] lessons = [1, 1, 1, 0, 0, 0, 0, 0, 0];
+double[] means = [.. scores.Zip(lessons, (score, lesson) => 20 + (0.6 * score) + (5 * lesson))];
+
+var earlier = Series.Create(scores, name: "earlier");
+var lesson = Series.Create(lessons, name: "lesson");
+var plan = Gaussian(Series.Create(means, name: "score")).On(Intercept + earlier + lesson);
+
+var planned = PlannedTermTest.Create(plan, plan.Design.Schema.Term("lesson"), standardDeviation: 8);
+double power = planned.GetPower(size: 5);          // 0.489 with 45 pupils
+int? copies = planned.FindSize(target: 0.8).Size;  // 11, which is 99 pupils
+PlannedTermTestResult result = planned.GetResult(size: 11);
+double reached = result.Power;                     // 0.827
+double share = result.ExplainedShare;              // 0.080
+```
+
+```fsharp
+// One copy of the plan has nine pupils.
+let scores = [| 40.; 50.; 60.; 40.; 50.; 60.; 40.; 50.; 60. |]
+let lessons = [| 1.; 1.; 1.; 0.; 0.; 0.; 0.; 0.; 0. |]
+let means = Array.map2 (fun score lesson -> 20. + 0.6 * score + 5. * lesson) scores lessons
+
+let earlier = Series.Create(scores, name = "earlier")
+let lesson = Series.Create(lessons, name = "lesson")
+let plan = Gaussian(Series.Create(means, name = "score")).On(Intercept + Effect earlier + Effect lesson)
+
+let planned = PlannedTermTest.Create(plan, plan.Design.Schema.Term "lesson", standardDeviation = 8.0)
+let power = planned.GetPower 5            // 0.489 with 45 pupils
+let copies = planned.FindSize(0.8).Size   // 11, which is 99 pupils
+let result = planned.GetResult 11         // Power 0.827, ExplainedShare 0.080
+```
+
+A size is a number of copies of the planned rows, so the groups keep their ratio and the scores keep their mix. When the
+real scores arrive, analyze them with `CompareNested`, or with `WaldTest` for all the coefficients of the term. Both are
+the test that the plan describes.
+
+- **The standard deviation is the one around the mean of a row.** It is smaller than that of all the outcomes together,
+  because the predictors explain some of the differences between pupils. The answer depends on it a lot. With 99 pupils,
+  the power is 91% if it is 7, and 64% if it is 10.
+- **Overlap between predictors costs rows.** Above, pupils with and without the lesson have the same mix of earlier
+  scores. Suppose instead that each copy gives the lesson to one pupil with 50 points and two with 60, out of the same
+  nine. The test then has to separate the lesson from the earlier score. It needs 144 pupils for the same gain.
+- **Expected means can come from coefficients.** Create the specification with any numbers as its response, then replace
+  them. The coefficients are in the order of the columns.
+
+  ```csharp
+  // These numbers are only a placeholder with one value for each pupil.
+  var rows = Gaussian(Series.Create(new double[9], name: "score")).On(Intercept + earlier + lesson);
+  var coefficients = rows.Design.Schema.BindCoefficients([20, 0.6, 5]);
+  var fromCoefficients = rows.WithResponse(Response.Gaussian(rows.PredictMean(coefficients)));
+  ```
+
+  ```fsharp
+  // These numbers are only a placeholder with one value for each pupil.
+  let blank = Series.Create(Array.zeroCreate<float> 9, name = "score")
+  let rows = Gaussian(blank).On(Intercept + Effect earlier + Effect lesson)
+  let coefficients = rows.Design.Schema.BindCoefficients(ReadOnlySpan [| 20.; 0.6; 5. |])
+  let fromCoefficients = rows.WithResponse(Response.Gaussian(ReadOnlySpan(rows.PredictMean coefficients)))
+  ```
+
+- **The model must be able to give the means.** `Create` throws an `ArgumentException` if it cannot, for example if the
+  gain depends on the earlier score but the model has no interaction. The test would count the difference as noise.
+- **A term with one coefficient has two more results.** `WrongSignRate` and `Exaggeration` describe [what a small study
+  can get wrong](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#what-a-small-study-can-get-wrong).
+
+`ExplainedShare` is the share of the variation that the term explains, out of what the other terms leave. Other names
+are partial η² and partial R². Cohen's f² is the share divided by one minus the share. `Create` does not take f² as an
+input, because it hides the rows, the standard deviation and the effect that it was calculated from.
+
+The power is exact for independent normal errors with one standard deviation, and for the values of the predictors that
+you plan. If you cannot choose those values, the real ones will differ and so will the power. Try several plausible
+sets.
+
 ## Choose standard errors
 
 A standard error estimates how much an estimate would vary across repeated samples. The usual calculation assumes
@@ -1648,6 +1735,7 @@ var population = fit.Coefficients[0];     // 4
 var schools = fit.Varying[0];
 var variance = schools.Covariance[0, 0];  // 19 / 3
 var deviation = schools.Modes[0, 0];      // -2.85
+var error = schools.ModeErrors[0, 0];     // 0.56
 var conditional = fit.FittedValues[0];    // 1.15
 ```
 
@@ -1662,12 +1750,33 @@ let school = Series.Create(ids, name = "school", categories = levels)
 let spec = Gaussian(score).On(Intercept + Varying(Intercept, school))
 let fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow()
 let population = fit.Coefficients[0] // 4
+let deviation = fit.Varying[0].Modes[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About -2.85
+let error = fit.Varying[0].ModeErrors[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About 0.56
 let conditional = fit.FittedValues[0] // About 1.15
 let interceptTest = fit.GetCoefficientTest 0 // About 3 degrees of freedom
 ```
 
 The first school's scores average 1. Its fitted mean is 4 − 2.85 = 1.15. Sharing information across schools moves
 the estimate toward the overall mean of 4. This is called *partial pooling*.
+
+`ModeErrors` says how sure the model is about each deviation in `Modes`. It gives the standard deviation of a group's
+deviation given the responses.
+
+- **What lowers it.** The deviation of the first school has an error of 0.56, from three pupils. With 30 pupils and the
+  same variances it would be 0.18. More rows do not always help. For example, rows with an age of 0 say nothing about how
+  a slope for age deviates. A group without rows has the standard deviation between the groups, here 2.52, because the
+  data say nothing about it.
+- **What it leaves out.** It takes the estimated coefficients and variances as known, as `lme4` does. The true uncertainty
+  is larger, above all with few groups. In a Poisson fit with 16 groups, one error was 0.126. The R package `glmmTMB`
+  includes that uncertainty and gave 0.203. If a group variance is estimated as zero, the errors are zero too.
+- **Counts.** The error comes from the curvature, at the mode, of the log density of the deviations given the responses.
+  That density is the likelihood times the normal density of the deviations, so the variance between groups counts too.
+  Take one varying intercept with the variance v, and let p be the probability of each yes or no answer in the group.
+  The error is then `1/√(1/v + Σ p(1 − p))`. This differs from the standard deviation of all plausible values if a group
+  has few observations. In a test of four questions, a person with two right answers had an error of 0.848, and that
+  standard deviation was 0.874.
+- **Older files.** `HasModeErrors` is false for a fit from a file of version 0.26.0 or earlier, and `ModeErrors` then
+  throws. Fit the model again to get them.
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated intercept and slope.
 Supply `Covariance.Diagonal` as the third argument for independent deviations. Use a local slope without an intercept
@@ -2108,6 +2217,7 @@ results have the same bits as those of the original.
 | Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
 | Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
+| Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |
 | Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
 
 A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
@@ -2117,16 +2227,19 @@ If a fit has no small-sample tests of a kind, a loaded copy gives the same error
 adjustment for a singular fit, so a file from that version cannot give one. Fit the model again.
 
 - **Older files.** A fit of counts from version 0.25.0 or earlier keeps the standard errors that it was saved with. Its
-  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present ones](#standard-errors-for-counts).
+  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present ones](#standard-errors-for-counts). A mixed
+  fit from version 0.26.0 or earlier has no `ModeErrors`, even after you save it again.
 - **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
   In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
   file had 8.8 KB with the adjustment and 8.1 KB without it.
 - **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
-  key can name a person. If a group has only one row, its mode describes that row. In a count model with one group for
-  each row, someone with the file and the other inputs (predictors, offsets and trial counts) may recover every
-  response, although `fit.TrainingData` is `None`. For a Gaussian fit it is `Derived`, because the matrices for the
-  tests are sums over the rows. See [the fields of a mixed
+  key can name a person. For a Poisson model with one varying intercept, the file alone gives the total of the responses
+  in each group. It also does for a binomial or Gaussian model with one varying intercept and no predictors. If a group
+  has only one row, the total is its response. In other count models with one group for each row, someone with the file
+  and the other inputs (predictors, offsets and trial counts) may recover every response. `fit.TrainingData` is `None`
+  for counts all the same. For a Gaussian fit it is `Derived`, because the matrices for the tests are sums over the rows.
+  See [the fields of a mixed
   fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
 - **Errors and limits** are those of [other fits](#save-and-load-a-fit). Also, `Save` throws `NotSupportedException`
   with a message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154.
@@ -2240,6 +2353,10 @@ with residuals 1e-8 times as large as the group effects.
 For crossed groups, rounding error grows with the number of observations per group and the square of the ratio between
 the standard deviations of the group effects and the residuals. In tests, fits with 60 crossed with 16 groups converged
 at a ratio of 100,000. More than half returned `NotConverged` at a ratio of a million.
+
+The same ratio limits `ModeErrors` for a group whose rows cannot separate its deviations, such as an intercept and a slope
+from one row. In a test with nine groups, the relative error from rounding was at most 1e-7 at a ratio of 40,000 and 0.002
+at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
 
 - Missing rows, rank failures, separation and non-convergence give
   [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.

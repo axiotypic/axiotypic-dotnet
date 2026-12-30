@@ -60,6 +60,7 @@ internal sealed partial class ScalePreparation
 
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
+        var tickScale = group.FirstOrDefault(scale => scale._ticks is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
             : null;
@@ -88,6 +89,10 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(marginScale, PlotDiagnosticCode.InvalidData, "the same margin");
             }
+            else if (scale._ticks is not null && tickScale is not null && scale._ticks != tickScale._ticks)
+            {
+                scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
+            }
 
             // Both fixed limits have the same type. As for equal data limits, one binary float
             // is enough to use short text, regardless of which panel comes first.
@@ -115,6 +120,7 @@ internal sealed partial class ScalePreparation
             scale._categories = first._categories;
             scale._reversed = first._reversed;
             scale._limits = limits;
+            scale._ticks = tickScale?._ticks;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;
         }

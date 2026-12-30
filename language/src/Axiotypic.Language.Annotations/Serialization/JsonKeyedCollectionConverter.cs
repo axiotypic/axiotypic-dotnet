@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Axiotypic.Language.Annotations.Serialization;
 
-// Read-only types build a new value from the array. The public converter also serves mutable collections.
+// Build from the entire array when adding items individually is unsupported or requires repeated scans.
 internal interface IKeyedCollectionFactory<TCollection, TItem>
 {
     TCollection FromItems(IEnumerable<TItem> items);
@@ -32,7 +32,7 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
 
         var collection = new TCollection();
         var factory = collection as IKeyedCollectionFactory<TCollection, TItem>;
-        var items = factory is null ? null : new List<TItem>();
+        List<TItem>? items = null;
 
         while (reader.Read())
         {
@@ -40,9 +40,9 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
             {
                 try
                 {
-                    return factory is null ? collection : factory.FromItems(items!);
+                    return factory is null || items is null ? collection : factory.FromItems(items);
                 }
-                catch (ArgumentException)
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException)
                 {
                     throw InvalidItem();
                 }
@@ -50,8 +50,9 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
 
             var item = s_itemConverter.Read(ref reader, typeof(TItem), options)!;
 
-            if (items is not null)
+            if (factory is not null)
             {
+                items ??= [];
                 items.Add(item);
                 continue;
             }
@@ -60,7 +61,7 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
             {
                 collection.Add(item);
             }
-            catch (ArgumentException)
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException)
             {
                 throw InvalidItem();
             }
@@ -68,7 +69,7 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
 
         throw new JsonException($"Expected the end of the array of {typeof(TItem).Name} values.");
 
-        // The dictionary exception can include an entire attribute name from the input.
+        // A duplicate key error can include a name from the input.
         static JsonException InvalidItem() => new($"Could not add a {typeof(TItem).Name} value.");
     }
 

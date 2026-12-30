@@ -55,6 +55,8 @@ public static class SpssFrames
         var buffer = new SavBuffer(stream, settings.MaxBytes);
         while (buffer.Add(await stream.ReadAsync(buffer.Free, cancellationToken).ConfigureAwait(false)))
         {
+            // A stream may return data even after cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         return SavFile.Read(buffer.Written, settings, cancellationToken);

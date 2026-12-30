@@ -20,7 +20,7 @@ public enum OnnxPrecision
     /// both round to 1,000,000,000 as floats. Standardizing those inputs in the graph cannot recover the difference.
     /// <para>Export fails if a stored mean, scale, slope or intercept becomes nonfinite or a nonzero one
     /// rounds to zero. Scales must also be normal floats, excluding the very small values with reduced precision
-    /// called subnormal numbers. Smaller corrections to the means can still round to zero.</para>
+    /// called subnormal numbers. Corrections to the means must stay finite but can round to zero.</para>
     /// </remarks>
     Single,
 }

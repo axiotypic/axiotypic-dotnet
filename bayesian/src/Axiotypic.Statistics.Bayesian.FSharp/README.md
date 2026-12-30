@@ -330,8 +330,8 @@ shows the group keys. See [Name the elements in a summary][core-names].
 
 - If an input has the same element names as the new parameter in another order, building the model throws an
   `ArgumentException`. Group keys count as names. To change the order, look up the elements in the new order, as in
-  `level[order]`. `coefficients` pairs inputs with the columns by position and compares no names. See
-  [Pair the inputs of a distribution][core-pairs].
+  `level[order]`. `coefficients` checks the order of prior inputs against one another and pairs them with design
+  columns by position, without checking column names. See [Pair the inputs of a distribution][core-pairs].
 - To choose between two kinds of prior, give the result a common type, as in
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
 - The sampler needs continuous parameters. Use count distributions such as `BetaBinomial` for observations and

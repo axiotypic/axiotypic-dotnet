@@ -54,7 +54,7 @@ let fit (rows: seq<int>) =
 let splitsOf (split: ValidationSplit) = Splits.Repeat(split, 1).Draw(inputs.Length, seed = 1UL)
 let byGroup folds (groups: float[]) = splitsOf (Splits.GroupKFold(folds, groups, shuffle = false))
 
-// Predict every run twice: once without any run at its setting, and once without any run at its time.
+// Hold out each row twice, first with all rows at its setting and then with all rows at its time.
 let settings = [| for row in 0 .. inputs.Length - 1 -> float (row / GrowthStudy.days.Length + 1) |]
 let days = [| for row in inputs -> row[6] |]
 
@@ -107,7 +107,7 @@ let baseline =
     |> Array.average
     |> sqrt
 
-// A prediction without an interval cannot miss.
+// The baseline has no intervals, so its width and miss count are absent.
 let scores =
     [
         compare "Held-out settings" (fun _ -> true) bySetting
@@ -217,11 +217,11 @@ let count = fields.Length * plants
 do
     use page = new ConsoleContentWriter(Console.Out)
     page.WriteLineFormat
-        $"The design has {inputs.Length} runs: {design.Length} settings at {GrowthStudy.days.Length} times."
+        $"The design has {inputs.Length} rows from {design.Length} settings at {GrowthStudy.days.Length} times."
     page.WriteTable(
         scores,
         ContentColumn("Test", _.Name),
-        ContentColumn("Error", _.Error, Format = "F4"),
+        ContentColumn("RMSE", _.Error, Format = "F4"),
         ContentColumn("Interval width", _.IntervalWidth, Format = "F4"),
         ContentColumn("Missed", _.Missed),
         ContentColumn("Predictions", _.Count)

@@ -232,6 +232,18 @@ public sealed class GroupCoordinatesTests
         }
     }
 
+    // The effects of the groups can make up for any scale, so the observations settle no scale in either form.
+    [Theory]
+    [InlineData(1, false, GroupCoordinates.StandardNormal)]
+    [InlineData(1, false, GroupCoordinates.GroupMeans)]
+    [InlineData(2, true, GroupCoordinates.StandardNormal)]
+    [InlineData(2, true, GroupCoordinates.GroupMeans)]
+    public void NeitherFormHasASingleBestFit(int columns, bool correlated, GroupCoordinates coordinates)
+    {
+        var result = Declare(columns, correlated, coordinates).Model.FindBestFit(new BestFitOptions(1), cancellationToken: Token);
+        Assert.IsType<FlatLikelihood>(result.Value);
+    }
+
     [Theory]
     [InlineData(GroupCoordinates.StandardNormal, GroupCoordinates.GroupMeans, "'school.intercept.mean' where the file has 'school.intercept.z'")]
     [InlineData(GroupCoordinates.GroupMeans, GroupCoordinates.StandardNormal, "'school.intercept.z' where the file has 'school.intercept.mean'")]

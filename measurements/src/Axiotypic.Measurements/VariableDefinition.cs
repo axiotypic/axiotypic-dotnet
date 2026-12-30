@@ -70,4 +70,8 @@ public sealed class VariableDefinition<T> : ICatalogEntry where T : notnull
     }
 
     bool ICatalogEntry.CodesEqual(object left, object right) => EqualityComparer<T>.Default.Equals((T)left, (T)right);
+
+    bool ICatalogEntry.HasCategory(CategoryDescription category) =>
+        Domain is CategoryDomain<T> domain && domain.TryGetCategory((T)category.Code, out var match)
+        && match.Key == category.Key;
 }

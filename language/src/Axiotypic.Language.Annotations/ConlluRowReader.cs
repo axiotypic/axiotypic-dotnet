@@ -73,16 +73,16 @@ internal ref struct ConlluRowReader(ReadOnlySpan<char> row)
     }
 
     /// <summary>
-    /// Reads a collection. It is empty for <c>_</c>.
+    /// Uses the shared empty collection for a missing field.
     /// </summary>
-    public bool TryReadItems<T>([MaybeNullWhen(false)] out T items)
-        where T : class, ISpanParsable<T>, new()
+    public bool TryReadItems<T>(T empty, [MaybeNullWhen(false)] out T items)
+        where T : class, ISpanParsable<T>
     {
         var text = Read();
 
-        if (text is "_")
+        if (text is "" or "_")
         {
-            items = new();
+            items = empty;
             return true;
         }
 

@@ -39,25 +39,66 @@ module MeasuredPlot =
     let lineDecimal (x: decimal<'X> array) (y: decimal<'Y> array) : MeasuredPanel<'X, 'Y> =
         Plots.line (plainDecimal x) (plainDecimal y) |> start
 
+    let private limits previous range =
+        let axis = Axis.linearBetween range
+
+        match previous with
+        | ValueNone -> ValueSome axis
+        | ValueSome source -> ValueSome(axis.WithTicksFrom source)
+
     let withXLimits (lower: float<'X>) (upper: float<'X>) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        { panel with X = ValueSome(Axis.linearBetween (Range<float>(float lower, float upper))) }
+        { panel with X = limits panel.X (Range<float>(float lower, float upper)) }
 
     let withYLimits (lower: float<'Y>) (upper: float<'Y>) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        { panel with Y = ValueSome(Axis.linearBetween (Range<float>(float lower, float upper))) }
+        { panel with Y = limits panel.Y (Range<float>(float lower, float upper)) }
 
     let withXLimitsDecimal
         (lower: decimal<'X>)
         (upper: decimal<'X>)
         (panel: MeasuredPanel<'X, 'Y>)
         : MeasuredPanel<'X, 'Y> =
-        { panel with X = ValueSome(Axis.linearBetween (Range<decimal>(decimal lower, decimal upper))) }
+        { panel with X = limits panel.X (Range<decimal>(decimal lower, decimal upper)) }
 
     let withYLimitsDecimal
         (lower: decimal<'Y>)
         (upper: decimal<'Y>)
         (panel: MeasuredPanel<'X, 'Y>)
         : MeasuredPanel<'X, 'Y> =
-        { panel with Y = ValueSome(Axis.linearBetween (Range<decimal>(decimal lower, decimal upper))) }
+        { panel with Y = limits panel.Y (Range<decimal>(decimal lower, decimal upper)) }
+
+    let private change setting axis = ValueSome(setting (ValueOption.defaultValue Axis.linear axis))
+
+    let withXTicks (values: float<'X> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with X = change (Axis.withTicks (plain values)) panel.X }
+
+    let withYTicks (values: float<'Y> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with Y = change (Axis.withTicks (plain values)) panel.Y }
+
+    let withXTickLabels (values: float<'X> array) labels (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with X = change (Axis.withTickLabels (plain values) labels) panel.X }
+
+    let withYTickLabels (values: float<'Y> array) labels (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with Y = change (Axis.withTickLabels (plain values) labels) panel.Y }
+
+    let withXTicksDecimal (values: decimal<'X> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with X = change (Axis.withTicks (plainDecimal values)) panel.X }
+
+    let withYTicksDecimal (values: decimal<'Y> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with Y = change (Axis.withTicks (plainDecimal values)) panel.Y }
+
+    let withXTickLabelsDecimal (values: decimal<'X> array) labels (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with X = change (Axis.withTickLabels (plainDecimal values) labels) panel.X }
+
+    let withYTickLabelsDecimal (values: decimal<'Y> array) labels (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with Y = change (Axis.withTickLabels (plainDecimal values) labels) panel.Y }
+
+    // An axis with neither limits nor ticks must still be able to inherit a shared scale.
+    let private automatic axis =
+        axis |> ValueOption.map Axis.withAutomaticTicks |> ValueOption.filter ((<>) Axis.linear)
+
+    let withAutomaticXTicks (panel: MeasuredPanel<'X, 'Y>) = { panel with X = automatic panel.X }
+
+    let withAutomaticYTicks (panel: MeasuredPanel<'X, 'Y>) = { panel with Y = automatic panel.Y }
 
     let withTitles (x: string) (y: string) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
         ArgumentNullException.ThrowIfNull(x, nameof x)

@@ -521,9 +521,12 @@ public sealed partial class VariableDraws
         return row;
     }
 
-    internal string? ElementLabel(int element) => Schema is not null ? Schema.Columns[element].DisplayName
-        : Length == 1 && Dimension is null ? null
-        : Dimension?.ElementLabel(element) ?? $"{element}";
+    internal string? ElementLabel(int element) => ElementLabel(Schema, Dimension, Length, element);
+
+    internal static string? ElementLabel(DesignSchema? schema, Dimension? dimension, int length, int element) =>
+        schema is not null ? schema.Columns[element].DisplayName
+        : length == 1 && dimension is null ? null
+        : dimension?.ElementLabel(element) ?? $"{element}";
 
     internal string ElementName(int element) => ElementLabel(element) is { } label ? $"{Name}[{label}]" : Name;
 

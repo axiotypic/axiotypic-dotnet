@@ -11,7 +11,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
 | `count_mixtures.py` | `count_mixtures.json` | [Fish per trip](#fish-per-trip): exact results for three laws of counts, by numerical integration, and the maximum of one likelihood. [`CatchModelTests`](../CatchModelTests.cs) and the test of the sample programs read them. |
 | `CheckHunters.cs` and `count_mixtures.py --hunters` | No file | Check the [published hunter counts](#published-hunter-counts) in `hunters.csv` and compare two posterior means with Table 13.6. |
-| `best_fit.py` | `best_fit.json` | [Best-fit estimates](#best-fit-estimates) of two models with their standard errors, at 40 digits. [`BestFitTests`](../BestFitTests.cs) and [`BestFitTrialTests`](../BestFitTrialTests.cs) read them. |
+| `best_fit.py` | `best_fit.json` | [Best-fit estimates](#best-fit-estimates) of two models with their standard errors, at 40 digits. [`BestFitTests`](../BestFitTests.cs) and [`FindBestFitTests`](../FindBestFitTests.cs) read them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
@@ -307,6 +307,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
 | `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
+| `repeatedCounts` | Log probability and derivatives for the log mean and the precision, by the method that looks up what depends only on the count | Counts from 0 to 65,536, precisions from 2e-8 to 9e7 and log means of ±300 |
 | `negativeBinomialRanges` | Log of a sum of negative binomial probabilities, and its derivatives | Both limits included, ranges that start at zero, means from 1e-300 to 1e300, precisions from 1e-100 to 1e100 and log means of ±1000 |
 
 The beta and log-normal densities include the change of variables from the value to its coordinate. For observed values
@@ -385,6 +386,12 @@ The same factor of 16 × ε applies to these distributions:
   For positive counts it also includes 1 and the logs of r and k + 1. The log mean derivative scale is
   `(k + μ) r / (r + μ)`. Divide by μ for a mean. The precision derivative scale is
   `k / (r (k + r)) + d(r, (r + k) r / (r + μ)) / r`. Both terms tend to zero as r grows.
+- A model with many rows and few different counts looks up the terms of the negative binomial that depend only on the
+  count. This is faster and less accurate, because the terms are larger than their sum. Write `e` for `μ / r`, `p` for
+  `e / (1 + e)` and `a` for `1 + |ln μ| + |ln r|`, which allows for the rounding of `ln μ - ln r`. The log probability
+  scale is `a + k (1 + |ln μ|) + ln k! + (k + r) (ln(1 + k/r) + ln(1 + e) + p a)`. The log mean derivative scale is
+  `(k + r e) / (1 + e) + (k + r) p a / (1 + e)`. The precision derivative scale is
+  `ψ(r + k) - ψ(r) + ln(1 + e) + (k + r e) / (r (1 + e)) + p a (1 + (k + r) / (r (1 + e)))`.
 - For a negative binomial range, sum the masses and their derivatives at 700 digits. Use the upper limit for k in the
   log probability scale and average the derivative scales over the counts conditional on the range. For a range from
   zero, use the absolute log probability and absolute derivatives so that losing a small tail fails the check.

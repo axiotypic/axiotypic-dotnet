@@ -158,6 +158,10 @@ let ``Observing X in the fork informs about Y but setting it does not`` () =
     joint changed |> covarianceOf "Y" "Y" |> close 10.
 
 [<Fact>]
+let ``An intervention must name an existing variable`` () =
+    Assert.Throws<ArgumentException>("name", fun () -> fork |> set "x" 3. |> ignore) |> ignore
+
+[<Fact>]
 let ``Observing and setting the start of the chain agree`` () =
     // X has no arrow to remove. Y = 3(2 * 3 - 1) + 2 + 3v + w.
     for joint in [ joint chain |> given "X" 3.; chain |> set "X" 3. |> joint ] do

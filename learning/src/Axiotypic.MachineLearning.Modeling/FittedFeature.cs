@@ -6,6 +6,9 @@ using Axiotypic.DataFrames;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>Holds the rules learned for one predictor by <see cref="FeaturePlan.Fit"/>.</summary>
+/// <remarks>Inspect <see cref="FittedNumericFeature"/> for the replacement value and scaling rule,
+/// or <see cref="FittedTreatmentFeature"/> for the category keys. To prepare all predictors in
+/// the fitted order, call <see cref="FittedFeaturePlan.Transform"/>.</remarks>
 public abstract class FittedFeature
 {
     internal FittedFeature(ColumnRef source) => Source = source;

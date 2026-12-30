@@ -113,8 +113,9 @@ The example uses four chains with 500 warmup iterations and 1,000 retained draws
 
 `Summary` gives the posterior means in that order. The difference row also carries the central 95% credible
 interval. The posterior mean difference is about 0.128, or 12.8 percentage points. Using the mean coefficients
-in a single prediction would change the estimate because the inverse link is nonlinear. A small difference can
-survive even when the two reported probabilities round to the same value.
+in a single prediction would change the estimate because the inverse link is nonlinear. Use `difference` for the
+change. The model computes it from the treatment and interaction terms before averaging over students, so a small
+change can survive even when the two probabilities round to the same value.
 
 Use `Posterior.GetDraw(chain, draw)` to inspect coefficients and predictions together. Check `SamplerDiagnostics`
 for divergences and trajectories reaching the depth limit. Check the rank-normalized R-hat and effective sample

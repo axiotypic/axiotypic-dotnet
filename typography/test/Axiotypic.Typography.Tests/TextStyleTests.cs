@@ -100,6 +100,17 @@ public class TextStyleTests
     }
 
     [Fact]
+    public void InvalidTagsAreNotCopiedIntoErrorMessages()
+    {
+        const string Tag = "a\nbc";
+        var feature = Assert.Throws<ArgumentException>("tag", () => new FontFeature(Tag));
+        var language = Assert.Throws<ArgumentException>("value", () => new TextStyle(s_face, 1) { Language = Tag });
+
+        Assert.DoesNotContain(Tag, feature.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Tag, language.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AFeatureHasATagAndAValue()
     {
         Assert.Equal(new FontFeature("tnum", 1), new FontFeature("tnum"));

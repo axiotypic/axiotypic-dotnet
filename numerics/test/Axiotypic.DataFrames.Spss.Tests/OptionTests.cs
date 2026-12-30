@@ -189,6 +189,24 @@ public class OptionTests
     }
 
     [Fact]
+    public async Task StopsAfterTheCurrentReadEvenWhenTheStreamIgnoresCancellation()
+    {
+        using var source = new CancellationTokenSource();
+        using var stream = new CancelingStream(source);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpssFrames.ReadAsync(stream, source.Token));
+        Assert.Equal(1, stream.Position);
+    }
+
+    private sealed class CancelingStream(CancellationTokenSource source) : MemoryStream(Sav.Fixture("survey.sav"))
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await source.CancelAsync().ConfigureAwait(false);
+            return await base.ReadAsync(buffer[..1], CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    [Fact]
     public async Task ChecksTheArgumentsAndTheToken()
     {
         using var stream = new MemoryStream(Sav.Fixture("survey.sav"));

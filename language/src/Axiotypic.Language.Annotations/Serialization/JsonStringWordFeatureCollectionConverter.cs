@@ -19,7 +19,6 @@ public class JsonStringWordFeatureCollectionConverter
     /// <inheritdoc/>
     protected override int GetMaxCharCountToWrite(WordFeatureCollection value)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        return value.Sum(v => v.GetCharCount() + 1);
+        return WordFeatureSerializer.GetCharCount(value);
     }
 }

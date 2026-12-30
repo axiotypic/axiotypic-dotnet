@@ -6,6 +6,19 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>Builds typed settings for comparing plans on the same partitions.</summary>
+/// <example>
+/// In F#, combine two lists to get one setting for each pair. The second list changes fastest. This grid tries
+/// both choices for penalizing the intercept at each ridge penalty. Drawing the grid fits no models.
+/// <code language="fsharp">
+/// open Axiotypic.MachineLearning
+///
+/// let penalties = SearchSpace.Grid [ 0.1; 1.; 10. ]
+/// let grid = penalties.Cross([ false; true ], fun penalty includeIntercept -&gt; penalty, includeIntercept)
+/// let settings = grid.Draw 42UL
+/// let first = settings[0] // (0.1, false)
+/// let second = settings[1] // (0.1, true)
+/// </code>
+/// </example>
 public static class SearchSpace
 {
     /// <summary>Starts a grid with a copy of the values in the supplied order, including duplicates.</summary>

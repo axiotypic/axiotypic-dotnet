@@ -8,10 +8,23 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>A fitted encoder and a binary logistic classifier for named columns.</summary>
-/// <remarks>Prediction requires only the predictors. The fitted rules determine how to fill missing
-/// values, scale numbers and handle unseen categories. The target and split key are unnecessary.
-/// Through <see cref="IFramePredictor"/> the result is the probability of the positive label
-/// (<see cref="PredictionScale.Probability"/>). For the linear predictor, use <see cref="PredictLogOdds"/>.</remarks>
+/// <remarks>
+/// <para>
+/// The fitted rules determine how to fill missing values, scale numbers and handle unseen
+/// categories. Supply the original predictors in any order. The target and split key are unnecessary.
+/// </para>
+/// <para>
+/// Choose the result you need. For example, if <see cref="PredictLogOdds"/> gives <c>ln(3)</c>,
+/// the odds are 3 to 1. Then <see cref="PredictProbabilities(IReadOnlyDataFrame)"/> gives <c>3 / (3 + 1) = 0.75</c>.
+/// With the default rule <see cref="PredictLabels"/> gives 1. A threshold of 0.8 would give 0
+/// for the same probability. A call through <see cref="IFramePredictor"/> always returns the
+/// positive label's probability (<see cref="PredictionScale.Probability"/>).
+/// </para>
+/// <para>
+/// The methods ending in <c>Into</c> let you reuse an output buffer. They prepare and score
+/// the whole frame in temporary storage before copying results, so a failure leaves the buffer unchanged.
+/// </para>
+/// </remarks>
 public sealed class FittedFrameLogistic : IFramePredictor
 {
     internal FittedFrameLogistic(FittedFeaturePlan encoder, LogisticClassificationModel model) =>
@@ -26,7 +39,7 @@ public sealed class FittedFrameLogistic : IFramePredictor
     /// <summary>Gets the classifier for the encoded columns, including its intercept and slopes.</summary>
     public LogisticClassificationModel Model { get; }
 
-    /// <summary>Gets the labels, threshold and decision at a tie used during prediction.</summary>
+    /// <summary>Gets the labels, probability threshold and decision at a tie. Saving preserves all three.</summary>
     public LabelRule LabelRule => Model.LabelRule;
 
     /// <summary>Gets what the file keeps from training. It contains fitted results only.</summary>
@@ -63,6 +76,8 @@ public sealed class FittedFrameLogistic : IFramePredictor
     /// <summary>Predicts the log odds of the positive label for each row.</summary>
     /// <param name="data">A frame with the original predictors in any order. Extra columns are ignored.</param>
     /// <returns>One value per row in input order, or an empty array for a compatible frame with no rows.</returns>
+    /// <remarks>Zero means equal odds. A positive value means a probability above one half.
+    /// The decision threshold affects the predicted label alone.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">A predictor is incompatible or the matrix is too large.</exception>
     /// <exception cref="OverflowException">Scaling or prediction exceeds the numeric range.</exception>
@@ -135,9 +150,13 @@ public sealed class FittedFrameLogistic : IFramePredictor
         Predict(frame, output, destination).CopyTo(destination);
     }
 
-    private double[] Predict(FrameColumnIndex frame, Output output, ReadOnlySpan<double> destination)
+    internal double[] PredictProbabilities(IReadOnlyDataFrame data, int[] sourceRows) =>
+        Predict(new FrameColumnIndex(data), Output.Probabilities, default, sourceRows);
+
+    private double[] Predict(FrameColumnIndex frame, Output output, ReadOnlySpan<double> destination,
+        int[]? sourceRows = null)
     {
-        var (matrix, predictions) = Encoder.Encode(frame, null, destination);
+        var (matrix, predictions) = Encoder.Encode(frame, sourceRows, destination);
         var features = matrix.AsTensorSpan();
         switch (output)
         {

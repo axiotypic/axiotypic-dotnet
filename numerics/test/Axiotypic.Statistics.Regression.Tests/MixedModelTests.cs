@@ -49,6 +49,12 @@ public sealed partial class MixedModelTests
         var shrinkage = variance / (variance + 1.0 / 3);
         Assert.Equal(-3 * shrinkage, block.Modes[2, 0], 8);
         Assert.Equal(0, block.Modes[4, 0]);
+
+        // A school's mean has the variance 1/3 around its level. Nothing is known about the unused one.
+        var known = block.Covariance[0, 0] * (fit.Dispersion / 3) / (block.Covariance[0, 0] + fit.Dispersion / 3);
+        Assert.Equal(1, block.ModeErrors[2, 0] / Math.Sqrt(known), 1e-10);
+        Assert.Equal(Math.Sqrt(variance / 3 / (variance + 1.0 / 3)), block.ModeErrors[2, 0], 1e-8);
+        Assert.Equal(Math.Sqrt(block.Covariance[0, 0]), block.ModeErrors[4, 0]);
         Assert.Equal(-fit.FittedValues[0], fit.Residuals[0]);
         var rows = spec.SelectRows([9, 1, 0]).Design;
         var local = block.ForRows(rows, school.Map([4, 1, 5]));
@@ -83,6 +89,7 @@ public sealed partial class MixedModelTests
             var effects = fit.Varying[0];
             reference.CheckMatrix("groupCovariance", effects.Covariance, 5e-7);
             reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1]], 5e-7);
+            reference.CheckVector("firstGroupErrors", [effects.ModeErrors[0, 0], effects.ModeErrors[0, 1]], 5e-7);
             reference.Check("firstFittedValue", fit.FittedValues[0], 5e-7);
             Assert.Throws<ArgumentException>(() => fit.PredictPopulationMean(spec.Design));
             var other = spec.SelectRows([1, 0]);
@@ -114,6 +121,7 @@ public sealed partial class MixedModelTests
         var effects = fit.Varying[0];
         reference.CheckMatrix("groupCovariance", effects.Covariance, 5e-7, units);
         reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1] * scale], 5e-7);
+        reference.CheckVector("firstGroupErrors", [effects.ModeErrors[0, 0], effects.ModeErrors[0, 1] * scale], 5e-7);
         reference.Check("firstFittedValue", fit.FittedValues[0], 5e-7);
         // Every school has the same design, so the slope is the mean of 16 independent school slopes. That gives
         // exactly 16 degrees of freedom for maximum likelihood.
@@ -174,6 +182,7 @@ public sealed partial class MixedModelTests
             var effects = fit.Varying[0];
             reference.CheckMatrix("groupCovariance", effects.Covariance, Tolerance);
             reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1]], Tolerance);
+            reference.CheckVector("firstGroupErrors", [effects.ModeErrors[0, 0], effects.ModeErrors[0, 1]], Tolerance);
             reference.Check("firstFittedValue", fit.FittedValues[0], Tolerance);
             var observed = spec.Response is BinomialResponse counts
                 ? counts.Successes[0] / 20.0 : ((PoissonResponse)spec.Response).Counts[0];
@@ -792,6 +801,8 @@ public sealed partial class MixedModelTests
         Success(fit);
         var kr = fit.KenwardRoger;
         var reference = ModelReference.Mixed("kenwardRogerCrossed");
+        reference.CheckVector("firstGroupErrors",
+            [fit.Varying[0].ModeErrors[0, 0], fit.Varying[0].ModeErrors[0, 1], fit.Varying[1].ModeErrors[0, 0]], 5e-7);
         reference.CheckMatrix("covariance", kr.Covariance, 5e-7);
         reference.Check("covariance.1.2", kr.Covariance[1, 2], 5e-9);
         reference.Check("covariance.2.2", kr.Covariance[2, 2], 5e-9);
