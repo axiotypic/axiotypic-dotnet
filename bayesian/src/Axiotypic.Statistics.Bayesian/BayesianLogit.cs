@@ -128,10 +128,7 @@ public static class BayesianLogit
     {
         ArgumentNullException.ThrowIfNull(bound);
         ArgumentNullException.ThrowIfNull(methodId);
-        if (maxDegreeOfParallelism is not (-1 or > 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(maxDegreeOfParallelism), maxDegreeOfParallelism, "Use -1 or a positive number.");
-        }
+        CheckWorkers(maxDegreeOfParallelism);
 
         var block = bound.FindBlock(methodId);
         var (method, prior, recipe, level) = Read(bound.Plan, methodId);
@@ -141,7 +138,90 @@ public static class BayesianLogit
         }
 
         var options = recipe.ToOptions(bound.Request.Seed, maxDegreeOfParallelism);
-        if (CheckDrawCount(bound, method, options) is { } failure)
+        return Sample(bound, method, prior, recipe, level, target => NutsSampler.SampleRecorded(target, options, null, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Repeats the sampling of an earlier run from its own sampling record.</summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Run"/> also repeats the draws of a replay, from the plan and the seed alone. Use this method if you have the file
+    /// of the sampling record and want to know that it belongs to the run. Another target can have the same number of coefficients
+    /// and the same random starts, so those do not show it.
+    /// </para>
+    /// <para>
+    /// The target comes from <paramref name="bound"/>, which has the plan and the rows of the original run. The sampling record must
+    /// have the seed and the settings of that run, and the fingerprint in the detail <c>samplingRecordSha256</c> of its outcome.
+    /// If not, the outcome is <see cref="MethodStatus.Blocked"/>, its reason says what differs, and the sampler never starts. A
+    /// run from before this library saved the fingerprint cannot be verified, so it is blocked too. In other cases the outcome is
+    /// like that of <see cref="Run"/>, and a run that failed fails again.
+    /// </para>
+    /// The fingerprint finds a file from another run, or one that was changed by accident. It cannot show who made the two files.
+    /// </remarks>
+    /// <param name="bound">The study, bound with <see cref="RunRequest.Replay"/> of the original record.</param>
+    /// <param name="original">The record of the original run.</param>
+    /// <param name="methodId">The name of the method in the plan.</param>
+    /// <param name="sampling">The sampling record of the original run, from <see cref="BayesianLogitResult.Sampling"/>.</param>
+    /// <param name="maxDegreeOfParallelism">The most workers to use, or -1 to let the scheduler decide. It does not change the draws.</param>
+    /// <param name="cancellationToken">Stops the sampler.</param>
+    /// <exception cref="ArgumentException">The study is not bound as a replay of the original record. Or the plan has no such method, or
+    /// the method is of another kind.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of workers is neither -1 nor positive.</exception>
+    /// <exception cref="NotSupportedException">The method has a version or settings that this library does not know, or it is not
+    /// blocked and its random streams are not those of its chains.</exception>
+    public static BayesianLogitResult Replay(BoundAnalysis bound, RunRecord original, string methodId, SamplingRecord sampling,
+        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bound);
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(methodId);
+        ArgumentNullException.ThrowIfNull(sampling);
+        CheckWorkers(maxDegreeOfParallelism);
+        if (!IsReplayOf(bound, original))
+        {
+            throw new ArgumentException("The study is not a replay of this record. Bind it with RunRequest.Replay and the same record.", nameof(original));
+        }
+
+        if (bound.FindBlock(methodId) is { } block)
+        {
+            _ = ReadSettings(bound.Plan, methodId);
+            return new(MethodOutcome.Blocked(bound, methodId, block));
+        }
+
+        var (method, prior, recipe, level) = Read(bound.Plan, methodId);
+        return FindMismatch(bound, original, method, recipe, sampling) is { } mismatch ? new(MethodOutcome.Blocked(bound, methodId, mismatch))
+            : Sample(bound, method, prior, recipe, level, target => sampling.Replay(target, maxDegreeOfParallelism, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Gets whether a study is bound as a replay of a record. The binding has compared its plan and rows with those of the replay.</summary>
+    private static bool IsReplayOf(BoundAnalysis bound, RunRecord original) =>
+        bound.Request.Replayed is { } replayed && replayed.StudyId == original.StudyId && replayed.Revision == original.Revision &&
+        replayed.Fingerprint == original.Fingerprint && bound.Request.Seed == original.Request.Seed && PlanDifference.Find(replayed.Plan, original.Plan).Count == 0;
+
+    /// <summary>Says why a sampling record is not that of a run, or gives null if it is.</summary>
+    private static string? FindMismatch(BoundAnalysis bound, RunRecord original, MethodSpec method, NutsRecipe recipe, SamplingRecord sampling)
+    {
+        var details = original.Outcomes.First(outcome => outcome.MethodId == method.Id).Details;
+        return !details.TryGetText(SamplingFingerprint.Detail, out var expected)
+            ? "The original run has no fingerprint of its sampling record, so nothing shows that this one belongs to it."
+            : sampling.Options with { MaxDegreeOfParallelism = -1 } != recipe.ToOptions(bound.Request.Seed, -1) ||
+              sampling.Initialization != SamplingData.Generated || sampling.CoordinateCount != bound.Specification.Design.ColumnCount
+            ? "The sampling record has another seed, other settings or another number of coefficients than the original run."
+            : expected != SamplingFingerprint.Compute(sampling)
+            ? "The sampling record is not that of the original run. A start or a warm-up differs, so its target can be another one." : null;
+    }
+
+    private static void CheckWorkers(int maxDegreeOfParallelism)
+    {
+        if (maxDegreeOfParallelism is not (-1 or > 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxDegreeOfParallelism), maxDegreeOfParallelism, "Use -1 or a positive number.");
+        }
+    }
+
+    private static BayesianLogitResult Sample(BoundAnalysis bound, MethodSpec method, CoefficientPrior prior, NutsRecipe recipe, double level,
+        Func<ILogDensity, SamplingRun> sample, CancellationToken cancellationToken)
+    {
+        if (CheckDrawCount(bound, method, recipe.ToOptions(bound.Request.Seed, -1)) is { } failure)
         {
             return new(failure);
         }
@@ -149,15 +229,18 @@ public static class BayesianLogit
         var estimands = method.EstimandIds.Select(bound.Resolve).ToArray();
         try
         {
-            var run = NutsSampler.SampleRecorded(Build(bound.Specification, estimands, prior).Compile(), options, null, cancellationToken);
-            return run.Succeeded ? Report(bound, methodId, estimands, prior, recipe.Checks, level, run.Record, run.Sample.ToPosterior(cancellationToken))
-                : new(MethodOutcome.Failed(bound, methodId, Explain(run)), run.Record);
+            var run = sample(Build(bound.Specification, estimands, prior).Compile());
+            return run.Succeeded ? Report(bound, method.Id, estimands, prior, recipe.Checks, level, run.Record, run.Sample.ToPosterior(cancellationToken))
+                : new(MethodOutcome.Failed(bound, method.Id, Explain(run), Identify(run.Record)), run.Record);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return new(MethodOutcome.Canceled(bound, methodId));
+            return new(MethodOutcome.Canceled(bound, method.Id));
         }
     }
+
+    private static MethodValues Identify(SamplingRecord sampling) =>
+        MethodValues.Empty.With(SamplingFingerprint.Detail, SamplingFingerprint.Compute(sampling));
 
     // The sampler checks each chain separately. A plan from someone else can ask for more draws than fit together.
     internal static MethodOutcome? CheckDrawCount(BoundAnalysis bound, MethodSpec method, NutsOptions options)
@@ -184,7 +267,7 @@ public static class BayesianLogit
         SamplingCheckOptions limits, double level, SamplingRecord sampling, Posterior posterior)
     {
         var check = posterior.CheckSampling(limits);
-        var details = MethodValues.Empty
+        var details = Identify(sampling)
             .With(SamplingStatus, check.Passed ? Passed : "failed")
             .With("divergences", posterior.Divergences)
             .With("maximumDepthHits", posterior.MaximumDepthHits)

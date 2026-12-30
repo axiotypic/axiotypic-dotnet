@@ -70,8 +70,10 @@ partial draws.
 starts in order. Warm-up can begin only after every chain has a valid start. Loading cannot verify the target or its
 evaluations. Check the cost of the settings before replaying a record from someone else.
 
-`record.Replay(compiled)` requires the same target. It regenerates random starts so that warm-up continues at the same
-point in the stream. It copies supplied positions without drawing any random numbers for them.
+`record.Replay(compiled)` requires the same target. It checks only the number of coordinates, and another target can have
+the same number. For a run of an analysis plan, [`BayesianLogit.Replay`](Analysis-plans.md#replay-a-saved-sampling-record)
+checks the target first. A replay regenerates random starts so that warm-up continues at the same point in the stream. It
+copies supplied positions without drawing any random numbers for them.
 Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
 starting positions leaves the assignment unchanged.
 

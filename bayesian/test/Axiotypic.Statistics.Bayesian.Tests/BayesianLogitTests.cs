@@ -3,6 +3,7 @@
 
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
 using static Axiotypic.Statistics.Modeling.ReplicationStudy;
@@ -338,11 +339,212 @@ public sealed class BayesianLogitTests
     }
 
     [Fact]
+    public void AReplayFromTheSavedSamplingRecordGivesTheDrawsOfTheRun()
+    {
+        var bound = Bind(Method(warmup: 50, draws: 50));
+        var first = Run(bound, 1);
+        var original = Save(bound, first.Outcome);
+        var again = original.Plan.Bind(Data(Original, "original"), RunRequest.Replay(original));
+        var replay = Replay(again, original, Load(first.Sampling!), 4);
+        Assert.Equal(first.Posterior![BayesianLogit.Coefficients].Draws(3), replay.Posterior![BayesianLogit.Coefficients].Draws(3));
+        Assert.Equal(first.Sampling!.Chains.Select(chain => chain.Warmup!.StepSize), replay.Sampling!.Chains.Select(chain => chain.Warmup!.StepSize));
+
+        // The details have both fingerprints, so the replay made the same starts, warm-up and draws.
+        Assert.Equal(first.Outcome.Details.ToString(), replay.Outcome.Details.ToString());
+        Assert.Equal(ReplayResult.Match, ReplayComparison.Compare(original, Save(again, replay.Outcome)).Result);
+    }
+
+    [Fact]
+    public void AFailedRunFailsAgainFromItsSamplingRecord()
+    {
+        var bound = Bind(BayesianLogit.Plan(Nuts, CoefficientPrior.IndependentNormal(1e200, 1), new() { Warmup = 10, Draws = 10 }, 0.95, Effect));
+        var first = Run(bound);
+        var original = Save(bound, first.Outcome);
+        var replay = Replay(original.Plan.Bind(Data(Original, "original"), RunRequest.Replay(original)), original, Load(first.Sampling!));
+        AssertNoDraws(replay);
+        Assert.Equal((MethodStatus.Failed, first.Outcome.Reason), (replay.Outcome.Status, replay.Outcome.Reason));
+        Assert.Equal(100, replay.Sampling!.Chains[0].Attempts.Length);
+    }
+
+    [Fact]
+    public void TheSamplingRecordOfAnotherTargetBlocksTheReplay()
+    {
+        const string Elsewhere = "The sampling record is not that of the original run.";
+        const string Settings = "The sampling record has another seed, other settings or another number of coefficients";
+        var recipe = new NutsRecipe { Warmup = 50, Draws = 50 };
+        var bound = Bind(Method(warmup: 50, draws: 50));
+        var first = Run(bound);
+        var original = Save(bound, first.Outcome);
+
+        // Each of these targets has the same number of coefficients. Its record has the same settings and the same accepted starts.
+        var otherRows = Original.Select((cell, i) => i == 0 ? cell with { Successes = cell.Successes + 1 } : cell).ToArray();
+        foreach (var other in new[]
+        {
+            Run(Bind(Method(warmup: 50, draws: 50), otherRows, OriginalRequest)),
+            Run(Bind(BayesianLogit.Plan(Nuts, CoefficientPrior.IndependentNormal(0, 1.5), recipe, 0.95, Effect))),
+        })
+        {
+            Assert.Equal(first.Sampling!.Options, other.Sampling!.Options);
+            Assert.Equal(first.Sampling.Chains.Select(chain => chain.Attempts.Single().Position.ToArray()),
+                other.Sampling.Chains.Select(chain => chain.Attempts.Single().Position.ToArray()));
+            AssertBlocked(Elsewhere, other.Sampling);
+        }
+
+        // One number of one chain differs in its last bit.
+        var chains = first.Sampling!.Chains;
+        var warmup = chains[2].Warmup!;
+        foreach (var changed in new[]
+        {
+            warmup with { InitialStepSize = Math.BitIncrement(warmup.InitialStepSize) },
+            warmup with { StepSize = Math.BitIncrement(warmup.StepSize) },
+            warmup with { InverseMass = warmup.InverseMass.SetItem(5, Math.BitIncrement(warmup.InverseMass[5])) },
+            warmup with { MassUpdates = warmup.MassUpdates + 1 },
+            warmup with { MeanAcceptance = Math.BitDecrement(warmup.MeanAcceptance) },
+            warmup with { Divergences = warmup.Divergences + 1 },
+            warmup with { MaximumDepthHits = warmup.MaximumDepthHits + 1 },
+            warmup with { LeapfrogSteps = warmup.LeapfrogSteps + 1 },
+        })
+        {
+            AssertBlocked(Elsewhere, Copy(chains.SetItem(2, chains[2] with { Warmup = changed })));
+        }
+
+        var start = chains[3].Attempts[0];
+        foreach (var attempts in new StartAttempt[][]
+        {
+            [start with { Position = start.Position.SetItem(0, Math.BitIncrement(start.Position[0])) }],
+            [start with { Status = StartStatus.NonfiniteDensity }],
+            [start, start],
+        })
+        {
+            AssertBlocked(Elsewhere, Copy(chains.SetItem(3, chains[3] with { Attempts = [.. attempts] })));
+        }
+
+        AssertBlocked(Elsewhere, Copy(chains.SetItem(0, chains[1]).SetItem(1, chains[0])));
+        Assert.Equal(MethodStatus.Succeeded, Replay(Again(), original, Copy(chains)).Outcome.Status);
+
+        AssertBlocked(Settings, Run(Bind(Method(warmup: 50, draws: 50), Original, OriginalRequestWith(4102))).Sampling!);
+        AssertBlocked(Settings, Run(Bind(Method(warmup: 50, draws: 51))).Sampling!);
+
+        // The number of workers changes no draw.
+        Assert.Equal(MethodStatus.Succeeded, Replay(Again(), original, Run(bound, 2).Sampling!).Outcome.Status);
+
+        BoundAnalysis Again() => original.Plan.Bind(Data(Original, "original"), RunRequest.Replay(original));
+
+        SamplingRecord Copy(System.Collections.Immutable.ImmutableArray<SamplingChainRecord> changed) =>
+            new(new SamplingData(first.Sampling!.Options, 1, 6, InferenceStreams.Scheme, InferenceOperation.Fit, 0, 0, 4, SamplingData.Generated, [], changed, true));
+
+        void AssertBlocked(string reason, SamplingRecord sampling)
+        {
+            // It does not even look at a token that is canceled already.
+            var study = Again();
+            var result = BayesianLogit.Replay(study, original, Nuts, sampling, cancellationToken: new CancellationToken(canceled: true));
+            AssertNoDraws(result);
+            Assert.Null(result.Sampling);
+            var saved = Save(study, result.Outcome);
+            Assert.Equal(MethodStatus.Blocked, saved.Outcomes[0].Status);
+            Assert.StartsWith(reason, saved.Outcomes[0].Reason, StringComparison.Ordinal);
+            Assert.Equal(ReplayResult.Inconclusive, ReplayComparison.Compare(original, saved).Result);
+        }
+    }
+
+    [Fact]
+    public void ASamplingRecordThatTheRunCannotVerifyBlocksTheReplay()
+    {
+        var bound = Bind(Method(warmup: 20, draws: 20));
+        var first = Run(bound);
+
+        // An older library saved the draws' fingerprint only, and another program can save what it likes.
+        const string Missing = "The original run has no fingerprint of its sampling record";
+        AssertBlocked(Missing, first.Sampling!, Estimated(MethodValues.Empty));
+        AssertBlocked(Missing, first.Sampling!, MethodOutcome.Canceled(bound, Nuts));
+
+        // The plan says how each chain starts, and how many coefficients it has.
+        const string Settings = "The sampling record has another seed, other settings or another number of coefficients";
+        var token = TestContext.Current.CancellationToken;
+        var options = first.Sampling!.Options;
+        var supplied = NutsSampler.SampleRecorded(new StandardNormalDensity(6), options, [new double[6], new double[6], new double[6], new double[6]], token).Record;
+        var narrow = NutsSampler.SampleRecorded(new StandardNormalDensity(5), options, cancellationToken: token).Record;
+        foreach (var other in new[] { supplied, narrow })
+        {
+            AssertBlocked(Settings, other, Estimated(MethodValues.Empty.With("samplingRecordSha256", SamplingFingerprint.Compute(other))));
+        }
+
+        MethodOutcome Estimated(MethodValues details) => MethodOutcome.Succeeded(bound, Nuts, [.. first.Outcome.Effects], details);
+
+        void AssertBlocked(string reason, SamplingRecord sampling, MethodOutcome outcome)
+        {
+            var original = Save(bound, outcome);
+            var result = Replay(bound.Plan.Bind(bound.Data, RunRequest.Replay(original)), original, sampling);
+            Assert.Equal(MethodStatus.Blocked, result.Outcome.Status);
+            Assert.StartsWith(reason, result.Outcome.Reason, StringComparison.Ordinal);
+            Assert.Null(result.Sampling);
+        }
+    }
+
+    [Fact]
+    public void AReplayNeedsTheRecordThatTheStudyWasBoundWith()
+    {
+        var method = Method(warmup: 20, draws: 20);
+        var bound = Bind(method);
+        var first = Run(bound);
+        var original = Save(bound, first.Outcome);
+        var sampling = first.Sampling!;
+        var again = original.Plan.Bind(Data(Original, "original"), RunRequest.Replay(original));
+
+        Assert.Throws<ArgumentException>("original", () => Replay(bound, original, sampling));
+        foreach (var other in new[]
+        {
+            Bind(method, Original, OriginalRequest), Bind(method, request: OriginalRequestWith(4102)), Bind(Method(warmup: 20, draws: 21)),
+            PlanWith(method).Bind(Data([Original[0] with { Successes = 3 }, .. Original[1..]], "original"), OriginalRequest),
+        })
+        {
+            Assert.Throws<ArgumentException>("original", () => Replay(again, Save(other, MethodOutcome.Failed(other, Nuts, "x")), sampling));
+        }
+
+        Assert.Throws<ArgumentNullException>("bound", () => Replay(null!, original, sampling));
+        Assert.Throws<ArgumentNullException>("original", () => Replay(again, null!, sampling));
+        Assert.Throws<ArgumentNullException>("sampling", () => Replay(again, original, null!));
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism", () => Replay(again, original, sampling, 0));
+        var token = TestContext.Current.CancellationToken;
+        Assert.Throws<ArgumentNullException>("methodId", () => BayesianLogit.Replay(again, original, null!, sampling, cancellationToken: token));
+        Assert.Throws<ArgumentException>("methodId", () => BayesianLogit.Replay(again, original, "x", sampling, cancellationToken: token));
+        Assert.Equal(MethodStatus.Canceled, BayesianLogit.Replay(again, original, Nuts, sampling,
+            cancellationToken: new CancellationToken(canceled: true)).Outcome.Status);
+    }
+
+    [Fact]
+    public void AReplayOfABlockedMethodStaysBlocked()
+    {
+        var method = Method(warmup: 20, draws: 20);
+        var first = Bind(method);
+        var result = Run(first);
+        var bound = Bind(method, Replication, RunRequest.Replicate(Save(first, result.Outcome), 4101, "Other schools").WithExpectedGrid(ReplicationRequest.ExpectedGrid!));
+        var record = Save(bound, Run(bound).Outcome);
+        var replay = Replay(record.Plan.Bind(Data(Replication, "other"), RunRequest.Replay(record)), record, result.Sampling!);
+        Assert.Equal((MethodStatus.Blocked, record.Outcomes[0].Reason), (replay.Outcome.Status, replay.Outcome.Reason));
+        Assert.StartsWith("StreamOverlap: ", replay.Outcome.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void APlanThatAsksForTooManyDrawsFailsBeforeItMakesRoomForThem()
     {
-        var result = Run(Bind(Method(draws: int.MaxValue)));
-        Assert.Equal((MethodStatus.Failed, "The plan asks for more draws than an array can hold."), (result.Outcome.Status, result.Outcome.Reason));
-        Assert.Null(result.Sampling);
+        var bound = Bind(Method(draws: int.MaxValue));
+        AssertTooMany(Run(bound));
+
+        // No sampler can make this record, but a program can put its fingerprint in a run.
+        var options = BayesianLogit.Read(bound.Plan, Nuts).Recipe.ToOptions(4101, -1);
+        var chain = new SamplingChainRecord([new([0, 0, 0, 0, 0, 0], StartStatus.Accepted)], null);
+        var sampling = new SamplingRecord(new SamplingData(options, 1, 6, InferenceStreams.Scheme, InferenceOperation.Fit, 0, 0, 4,
+            SamplingData.Generated, [], [chain, chain, chain, chain], false));
+        var details = MethodValues.Empty.With("samplingRecordSha256", SamplingFingerprint.Compute(sampling));
+        var original = Save(bound, MethodOutcome.Failed(bound, Nuts, "x", details));
+        AssertTooMany(Replay(bound.Plan.Bind(bound.Data, RunRequest.Replay(original)), original, sampling));
+
+        static void AssertTooMany(BayesianLogitResult result)
+        {
+            Assert.Equal((MethodStatus.Failed, "The plan asks for more draws than an array can hold."), (result.Outcome.Status, result.Outcome.Reason));
+            Assert.Null(result.Sampling);
+        }
     }
 
     [Fact]
@@ -408,6 +610,17 @@ public sealed class BayesianLogitTests
 
     private static BayesianLogitResult Run(BoundAnalysis bound, int workers = -1) =>
         BayesianLogit.Run(bound, Nuts, workers, TestContext.Current.CancellationToken);
+
+    private static BayesianLogitResult Replay(BoundAnalysis bound, RunRecord original, SamplingRecord sampling, int workers = -1) =>
+        BayesianLogit.Replay(bound, original, Nuts, sampling, workers, TestContext.Current.CancellationToken);
+
+    private static SamplingRecord Load(SamplingRecord sampling)
+    {
+        using var stream = new MemoryStream();
+        sampling.Save(stream);
+        stream.Position = 0;
+        return SamplingRecord.Load(stream);
+    }
 
     private static MethodSpec Load(MethodSpec method)
     {

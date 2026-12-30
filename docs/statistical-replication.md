@@ -444,7 +444,8 @@ methods. The record holds both plans, and `PlanChanged` holds back each comparis
 `PlanDifference.Find` lists what changed.
 `RunRequest.Replay(record)` restores the original grid and seed. Binding then stops if the plan, the study, its version
 or its ordered rows differ from those of the record. `ReplayComparison.Compare(original, replay, tolerance)` compares
-the new estimates. Prespecify the seed schedule or its derivation before examining outcomes.
+the new estimates. `BayesianLogit.Replay` also takes the private sampling record of the original run. It blocks the method
+if that file does not belong to the run. Prespecify the seed schedule or its derivation before examining outcomes.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second

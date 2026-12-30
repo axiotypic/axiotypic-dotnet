@@ -273,9 +273,11 @@ fits does not give a joint distribution for their difference.
 
 Keep this record separate from the posterior format. A [saved posterior][save] omits the training data, and
 [`SamplingRecord.Replay`][replay] checks the dimension without verifying target identity. Protect the private starts.
-Check the original inputs and target before replay. Distinguish replay, a revised analysis after seeing the data and
-an independent replication. A script plus the [proposed run record](statistical-replication.md) should suffice until
-examples demonstrate a need for more infrastructure.
+Check the original inputs and target before replay. For a run of an analysis plan,
+[`BayesianLogit.Replay`](../bayesian/Analysis-plans.md#replay-a-saved-sampling-record) does this. Distinguish replay, a
+revised analysis after seeing the data and an independent replication. A script plus the
+[proposed run record](statistical-replication.md) should suffice until examples demonstrate a need for more
+infrastructure.
 
 ## Repeat the comparison
 

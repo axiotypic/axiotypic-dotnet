@@ -26,6 +26,9 @@ public sealed class SamplingRecord
 
     private SamplingData Data { get; }
 
+    /// <summary>Gets the number of coordinates of the recorded target.</summary>
+    internal int CoordinateCount => Data.Coordinates;
+
     /// <summary>Gets all requested settings including the worker limit.</summary>
     public NutsOptions Options => Data.Options;
     /// <summary>Gets the resolved worker budget for sharing work within chains.</summary>
@@ -43,12 +46,14 @@ public sealed class SamplingRecord
     /// <remarks>
     /// Only the execution limit can be overridden. Check the target and the cost of the recorded settings before
     /// replay. Loading checks the file structure and limits, but cannot verify the target or bound the work of a fit.
+    /// This method checks only the number of coordinates, and another target can have the same number. For a run of an
+    /// analysis plan, <see cref="BayesianLogit.Replay"/> checks the target first.
     /// </remarks>
     public SamplingRun Replay(ILogDensity target, int? maxDegreeOfParallelism = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (target.CoordinateCount != Data.Coordinates)
+        if (target.CoordinateCount != CoordinateCount)
         {
             throw new ArgumentException("The dimension differs from the recorded target.", nameof(target));
         }
