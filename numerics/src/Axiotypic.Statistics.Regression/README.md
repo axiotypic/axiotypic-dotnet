@@ -2210,9 +2210,10 @@ Some results still need smaller offsets:
 To get these results, subtract a common number from every offset and fit the model again. With an intercept, that changes
 only the intercept. Without one, subtract a multiple of a predictor.
 
-Smaller offsets do not help if the groups differ by very much. From about 3e7 residual standard deviations, the fit can
-return `NotConverged`. From about 1e8, a fit can also have a `Dispersion` that is too large. Both happen without offsets
-too.
+Smaller offsets do not help if the groups differ by very much. The responses then have few digits left for the residuals,
+and the fit can return `NotConverged`. With one grouping, this starts when the groups differ by about 1e13 residual
+standard deviations, or by about 1e10 if each group also has its own slope. With two groupings, it starts at about 1e6,
+and `LogLikelihood` can have an error of a few tenths. This happens without offsets too.
 
 ### Save and load a mixed-effects fit
 
@@ -2349,6 +2350,27 @@ derivative that large.
 
 Each of these restarts counts as an iteration. They find a better value near the point where a search stopped. If the
 likelihood has more than one maximum, the result can still depend on the order of the columns.
+
+The likelihood of a Gaussian model can have several maxima. This is most likely with few groups, or if a predictor
+differs more between the groups than within them. At a lower maximum, the residuals can hold most of the variation
+between the groups, and `Dispersion` is then far too large. So after the first search, the solver compares the residual
+variance with the variance within the groups. That takes one more evaluation of the likelihood. The solver searches
+again if the residual variance is the larger one. It also does this if fewer than 10 rows are left after subtracting
+the numbers of coefficients and group deviations, because the variance within the groups is then too uncertain.
+
+To search again, it evaluates the likelihood for group deviations of 12 sizes, from 0.03 to 10,000 residual standard
+deviations. It starts a search from each size that is better than the sizes next to it. If there are several varying
+terms, it also does this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of
+its own. The new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits
+the search from each point, and `Iterations` counts the steps from the point that gave the result.
+
+This does not find the highest maximum in every case. In tests with 94,000 random models, many of them chosen to be
+difficult, the first search stopped at a lower maximum in 892 fits, and in 42 the final result was still at one. The
+largest error in the log likelihood fell from 920 to 15.
+
+A likelihood can also have no maximum. If the coefficients and the group deviations can match every response, it can
+grow without limit as the residual variance goes to zero. Maximum likelihood is more prone to this than REML. The
+searches usually find it, and the fit then returns `NotConverged`.
 
 For the [standard errors of counts](#standard-errors-for-counts), the solver takes central differences of the exact
 gradient at the estimates, as in section 3.3 of [Stringer (2024)](https://doi.org/10.48550/arXiv.2310.01589). It first

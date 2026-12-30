@@ -13,6 +13,7 @@
     <SampleLibrary Include="../../../numerics/src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj" />
     <Content Include="../../samples/BuildTrees.fsx;../../samples/TreeReferences.fsx;../../samples/LearningReferences.fsx"
              Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../../plot/test/Axiotypic.Plot.Tests/AxisClearance.cs" Link="AxisClearance.cs" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
