@@ -40,9 +40,24 @@ public sealed partial class CompiledModel
         }
 
         var workspace = new RankWorkspace(source.Chains, source.Draws);
-        var (rHat, quantity, separated, settled) = CompareQuantities(source, workspace, cancellationToken);
+        var (rHat, quantity, separated) = CompareQuantities(source, workspace, cancellationToken);
+        if (quantity is null)
+        {
+            return new(double.NaN, null, null, false, means, deviation, [], [], moved: false);
+        }
+
         var totals = new double[_observations.Length == 0 ? 0 : source.Chains];
-        var rows = Array.ConvertAll(_observations, observed => CompareRows(source, inputs, observed, totals, workspace, cancellationToken));
+        var rows = new RowComparison[_observations.Length];
+        var (largest, settled) = (0.0, false);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            (rows[i], var rowSettled) = CompareRows(source, inputs, _observations[i], totals, workspace, cancellationToken);
+            if (rows[i].RHat > largest)
+            {
+                (largest, settled) = (rows[i].RHat, rowSettled);
+            }
+        }
+
         return new(rHat, quantity, separated, settled, means, deviation, totals, rows);
     }
 
@@ -59,46 +74,36 @@ public sealed partial class CompiledModel
         return (mean, records.Length < 2 ? 0 : Math.Sqrt(squares / (records.Length - 1)));
     }
 
-    private static (double RHat, ElementDraws? Quantity, ElementDraws? Separated, bool Settled) CompareQuantities(Posterior source,
+    // The quantity is null if no R-hat is defined, which means that every draw is the same.
+    private static (double RHat, ElementDraws? Quantity, ElementDraws? Separated) CompareQuantities(Posterior source,
         RankWorkspace workspace, CancellationToken token)
     {
         var values = new TensorSpan<double>(workspace.Values, [source.Chains, source.Draws]);
         var (rHat, separatedRHat) = (0.0, 0.0);
         ElementDraws? quantity = null, separated = null;
-        var settled = false;
         foreach (var candidate in source.Quantities)
         {
             token.ThrowIfCancellationRequested();
             candidate.Variable.CopyDrawsTo(candidate.Element, values);
+
+            // An undefined value fails both tests.
             var value = MeasureRHat(workspace, source);
             if (value > rHat)
             {
                 (rHat, quantity) = (value, candidate);
             }
 
-            if (value <= ChainComparison.MaxRHat)
-            {
-                continue;
-            }
-
-            if (value > separatedRHat && Separates(workspace.Values, source.Draws))
+            if (value > ChainComparison.MaxRHat && value > separatedRHat && Separates(workspace.Values, source.Draws))
             {
                 (separatedRHat, separated) = (value, candidate);
             }
-
-            settled = settled || EachChainSettled(workspace.Values, source.Draws);
         }
 
-        return (rHat, quantity, separated, settled);
+        return (rHat, quantity, separated);
     }
 
-    // All values are finite, so R-hat is undefined only if they are all equal. Then the chains agree.
-    private static double MeasureRHat(RankWorkspace workspace, Posterior source)
-    {
-        var rHat = ChainDiagnostics.RankNormalizedRHat(
-            new ReadOnlyTensorSpan<double>(workspace.Values, [source.Chains, source.Draws]), default, workspace);
-        return double.IsNaN(rHat) ? 1 : rHat;
-    }
+    private static double MeasureRHat(RankWorkspace workspace, Posterior source) => ChainDiagnostics.RankNormalizedRHat(
+        new ReadOnlyTensorSpan<double>(workspace.Values, [source.Chains, source.Draws]), default, workspace);
 
     /// <summary>Whether the chains form two groups, with every draw of one below every draw of the other.</summary>
     private static bool Separates(ReadOnlySpan<double> values, int draws)
@@ -141,18 +146,27 @@ public sealed partial class CompiledModel
         return true;
     }
 
-    private RowComparison CompareRows(Posterior source, VariableDraws[] inputs, ObservedFactor observed, double[] totals,
-        RankWorkspace workspace, CancellationToken token)
+    private (RowComparison Rows, bool Settled) CompareRows(Posterior source, VariableDraws[] inputs, ObservedFactor observed,
+        double[] totals, RankWorkspace workspace, CancellationToken token)
     {
-        // Both arrays can be large, so the first is out of use before the second starts.
-        var (rHat, row) = FindLargest(EvaluateRows(source, inputs, observed, totals, token), workspace, source, token);
+        var (rHat, row, settled) = CompareLogLikelihoods(source, inputs, observed, totals, workspace, token);
         if (EvaluateExpectedValues(source, inputs, observed.Name, token) is not { } expected)
         {
-            return new(observed.Name, rHat, row, null, null);
+            return (new(observed.Name, rHat, row, null, null), settled);
         }
 
         var (expectedRHat, expectedRow) = FindLargest(expected, workspace, source, token);
-        return new(observed.Name, rHat, row, expectedRHat, expectedRow);
+        return (new(observed.Name, rHat, row, expectedRHat, expectedRow), settled);
+    }
+
+    // The array can be large, so it goes out of use here, before the one for the expected values starts.
+    private (double RHat, int Row, bool Settled) CompareLogLikelihoods(Posterior source, VariableDraws[] inputs,
+        ObservedFactor observed, double[] totals, RankWorkspace workspace, CancellationToken token)
+    {
+        var values = EvaluateRows(source, inputs, observed, totals, token);
+        var (rHat, row) = FindLargest(values, workspace, source, token);
+        CopyElement(values, row, workspace);
+        return (rHat, row, EachChainSettled(workspace.Values, source.Draws));
     }
 
     /// <summary>Evaluates the log likelihood of each row at each draw, and adds the mean of each chain to its total.</summary>
@@ -169,21 +183,18 @@ public sealed partial class CompiledModel
         return values;
     }
 
-    // The values hold all elements of one draw together.
     private static (double RHat, int Element) FindLargest(double[] values, RankWorkspace workspace, Posterior source,
         CancellationToken token)
     {
         var (largest, element) = (0.0, 0);
-        var width = values.Length / workspace.Values.Length;
-        for (var i = 0; i < width; i++)
+        for (var i = 0; i < values.Length / workspace.Values.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            for (var draw = 0; draw < workspace.Values.Length; draw++)
-            {
-                workspace.Values[draw] = values[draw * width + i];
-            }
+            CopyElement(values, i, workspace);
 
+            // The values are finite, so R-hat is undefined only if they are all equal. Then the chains agree about them.
             var rHat = MeasureRHat(workspace, source);
+            rHat = double.IsNaN(rHat) ? 1 : rHat;
             if (rHat > largest)
             {
                 (largest, element) = (rHat, i);
@@ -191,6 +202,16 @@ public sealed partial class CompiledModel
         }
 
         return (largest, element);
+    }
+
+    // The values hold all elements of one draw together.
+    private static void CopyElement(double[] values, int element, RankWorkspace workspace)
+    {
+        var width = values.Length / workspace.Values.Length;
+        for (var draw = 0; draw < workspace.Values.Length; draw++)
+        {
+            workspace.Values[draw] = values[draw * width + element];
+        }
     }
 
     /// <summary>Evaluates the mean of each row at each draw, or returns null if a row has none.</summary>

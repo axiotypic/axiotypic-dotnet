@@ -8,7 +8,7 @@ public enum ChainDisagreement
 {
     /// <summary>The largest R-hat is at most <see cref="ChainComparison.MaxRHat"/>, so there is no disagreement to explain.</summary>
     None,
-    /// <summary>The chains disagree, or could not be compared, and the measures do not show why.</summary>
+    /// <summary>The chains could not be compared, or they disagree and the measures conflict or do not show why.</summary>
     Unknown,
     /// <summary>The chains stayed in separate regions that fit every observed row equally well.</summary>
     RowsAgree,

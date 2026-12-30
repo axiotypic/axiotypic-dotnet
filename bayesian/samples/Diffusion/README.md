@@ -84,7 +84,7 @@ Divergences: 0
 
 The sampling check did not pass. It found 9 problems.
 
-Warning: drift: rank R-hat 1.7331608223891455 (maximum 1.01). Run longer first. If R-hat stays high, compare the chains and their starting points. Model.CompareChains can help to say why they disagree.
+Warning: drift: rank R-hat 1.7331608223891455 (maximum 1.01). Run longer first. If R-hat stays high, compare the chains and their starting points.
 
 Warning: drift: bulk ESS 6.129293816250825 (minimum 400). Run longer and inspect the chains for slow movement.
 

@@ -67,23 +67,22 @@ printfn "%O" comparison.Disagreement // RowsAgree
 printfn "%O" comparison              // The measures, their limits and the advice
 ```
 
-The name is the first of these that applies:
-
 | `Disagreement` | What the measures show | What to do |
 | --- | --- | --- |
 | `None` | The largest R-hat is at most 1.1 | Read the warnings from `CheckSampling`, whose limit is stricter |
 | `RowsAgree` | The chains stayed in separate regions that fit every observed row equally well | See below |
 | `Stuck` | At least one chain stayed in a region that fits far worse | Start from better points, or use a prior that rules the region out |
 | `RowsDiffer` | Each chain settled, and the regions explain the rows differently | Report each answer, or add what the model leaves out |
-| `Unknown` | None of these | Check for slow movement first. Run longer, or write the model in another form |
+| `Unknown` | The measures do not show why, or they conflict | Check for slow movement first. Run longer, or write the model in another form |
 
-**When the rows agree**, look at `ExpectedRHat`. It compares the value that each chain expects for each row.
+**When the rows agree, do not assume that the regions mean the same.** Put parts in order or fix a sign only if you know
+that this does not change what the model means. `ExpectedRHat` can rule it out. It compares the mean that each chain
+expects for each row.
 
-- Below 1.05, the chains also expect the same new data. The regions probably describe one model with the names of its
-  parts swapped or its signs flipped. If so, put the parts in order or fix a sign.
-- At 1.05 or above, the chains expect different new data. Do not fix a sign, because that would discard an answer.
-- If it is null, the model gives only log likelihoods or has no finite mean. Fix an order or a sign only if you know that
-  this does not change what the model means.
+- At 1.05 or above, the chains expect different new data. A fixed sign would discard an answer.
+- Below 1.05, they expect the same means. They can still disagree about other features of new data, such as how two
+  measurements vary together.
+- If it is null, the model gives only log likelihoods, or a row has no finite mean.
 
 **The result holds the numbers behind the name**, so that you can judge a value near a limit.
 
@@ -94,19 +93,21 @@ The name is the first of these that applies:
 | `RowRHat` | The largest R-hat over the log likelihoods of the observed rows | 1.05 |
 | `ExpectedRHat` | The largest R-hat over the expected values of those rows | 1.05 |
 
-`LogDensityGapLimit` is 10, or five times the largest standard deviation of the log density within a chain if that is
-larger. `Rows` gives both R-hats for each named observation. A model that has only `AddLogDensity` has no rows, so the
-gap decides alone. With 4,000 draws, the call took about a second for each 1,000 rows on one computer.
+A gap above 10 is too large for `RowsAgree` and `RowsDiffer`. `Stuck` needs a gap above `LogDensityGapLimit`, which is
+10, or five times the largest standard deviation of the log density within a chain if that is larger. The result is
+`Unknown` between the two, and also if the rows agree in spite of a larger gap. `Rows` gives both R-hats for each named
+observation. A model that has only `AddLogDensity` has no rows, so the gap decides alone. With 4,000 draws, the call
+took about a second for each 1,000 rows on one computer.
 
 Four cautions apply:
 
 - **Chains that agree can all be wrong.** They can all have missed another answer. No comparison between chains can show
   this.
-- **The name does not say how probable a region is.** Neither does the number of chains in it. The chain with the highest
-  log density is not always right, because a narrow region can have a high density and hold little probability.
-- **A large model can hide a stuck chain.** The log density varies more with more parameters, so the limit for the gap
-  rises. In a [test with an item-response model][chain-test] of 80 parameters, 8 of 20 fits had a chain in a region with
-  less than 1/10,000 of the probability of the best one, by an approximation. The result was `RowsDiffer` in all 8.
+- **The name does not say how probable a region is.** Neither does the number of chains in it. The chain with the
+  highest log density is not always right, because a narrow region can have a high density and hold little probability.
+- **A large model can hide a stuck chain.** The log density varies more with more parameters, so the limit for `Stuck`
+  rises. In our [test on models from other people][chain-test], an item-response model with 80 parameters had such
+  chains in 8 of 20 fits, by an approximation. None was called `Stuck`.
 - **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
 
 ## Record starts and tuning

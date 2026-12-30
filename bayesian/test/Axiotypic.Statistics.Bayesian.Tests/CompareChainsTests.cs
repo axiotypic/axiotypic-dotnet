@@ -43,7 +43,7 @@ public sealed class CompareChainsTests
         Assert.True(comparison.ExpectedRHat < ChainComparison.MaxRowRHat);
         Assert.NotNull(comparison.SeparatedQuantity);
         Assert.Equal(fit.Chains, fit["a"].Draws().Chunk(fit.Draws).Count(chain => chain.All(v => v > 0) || chain.All(v => v < 0)));
-        Assert.Contains("put the parts in order or fix a sign", comparison.Advice, StringComparison.Ordinal);
+        Assert.Contains("fix a sign only if you know", comparison.Advice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public sealed class CompareChainsTests
         Assert.True(fit.CheckSampling().Passed);
         Assert.Equal(ChainDisagreement.None, comparison.Disagreement);
         Assert.Null(comparison.SeparatedQuantity);
-        Assert.False(comparison.ChainsSettled);
+        Assert.True(comparison.ChainsSettled);
         Assert.Contains("missed another answer", comparison.Advice, StringComparison.Ordinal);
     }
 
@@ -201,7 +201,8 @@ public sealed class CompareChainsTests
 
     [Theory]
     [InlineData(1.1, 50, 1.5, true, true, -9, ChainDisagreement.None)]
-    [InlineData(1.6, 50, 1.049, true, true, -9, ChainDisagreement.RowsAgree)]
+    [InlineData(1.6, 10, 1.049, true, true, -9, ChainDisagreement.RowsAgree)]
+    [InlineData(1.6, 50, 1.049, true, true, -9, ChainDisagreement.Unknown)]
     [InlineData(1.6, 0, 1.049, false, true, -9, ChainDisagreement.Unknown)]
     [InlineData(1.6, 50, 1.05, true, true, -9, ChainDisagreement.Stuck)]
     [InlineData(1.6, 10, 1.05, true, true, -9, ChainDisagreement.RowsDiffer)]
@@ -209,7 +210,7 @@ public sealed class CompareChainsTests
     [InlineData(1.6, 50, 1.05, true, false, 9, ChainDisagreement.Unknown)]
     [InlineData(double.PositiveInfinity, 50, double.PositiveInfinity, true, false, -9, ChainDisagreement.Stuck)]
     [InlineData(double.NaN, 50, 1.5, true, true, -9, ChainDisagreement.Unknown)]
-    public void TheFirstReasonThatAppliesWins(double rHat, double gap, double rowRHat, bool separate, bool settled, double fitOfLowest,
+    public void TheMeasuresDecideTheName(double rHat, double gap, double rowRHat, bool separate, bool settled, double fitOfLowest,
         ChainDisagreement expected)
     {
         var quantity = Sample(TwoPeaks(1), [0], [0]).Quantities[0];
@@ -226,10 +227,80 @@ public sealed class CompareChainsTests
     public void TheLimitForTheGapGrowsWithTheVariationWithinAChain(double deviation, double limit, ChainDisagreement expected)
     {
         var quantity = Sample(TwoPeaks(1), [0], [0]).Quantities[0];
-        var comparison = new ChainComparison(1.6, quantity, quantity, false, [0, -30], deviation, [0, -9], [new("y", 1.5, 0, null, null)]);
+        var comparison = new ChainComparison(1.6, quantity, quantity, true, [0, -30], deviation, [0, -9], [new("y", 1.5, 0, null, null)]);
 
         Assert.Equal(limit, comparison.LogDensityGapLimit);
         Assert.Equal(expected, comparison.Disagreement);
+        Assert.Equal(expected == ChainDisagreement.Unknown, comparison.Advice.Contains("far less probable", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EqualMeansDoNotShowThatASignHasNoMeaning()
+    {
+        // The covariance of the two measurements is b, so its sign says whether they rise together. Both means are always zero.
+        var model = new Model();
+        var b = model.Parameter("b", Peaks(0.5));
+        model.Observe("y", MultivariateNormal.FromFactors(Expr.Constant([0.0, 0.0]), [[Expr.Constant(1.0)], [b]], 1),
+            new ReadOnlyTensorSpan<double>([1.0, 0.0], [1, 2]));
+        var comparison = Compare(model, Sample(model, [4], [4], [-4], [-4]));
+
+        Assert.Equal(ChainDisagreement.RowsAgree, comparison.Disagreement);
+        Assert.Equal(1, comparison.ExpectedRHat);
+        Assert.Contains("They can still disagree", comparison.Advice, StringComparison.Ordinal);
+        Assert.Contains("fix a sign only if you know", comparison.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChainsThatNeverMovedAreNotCompared()
+    {
+        var model = new Model();
+        model.Observe("y", new Normal(model.Parameter("x", new Normal(0, 1)), 1), [1.0]);
+        var options = new NutsOptions(1546) { Warmup = 1, InitialStepSize = 1e-18, Draws = 500 };
+        var fit = NutsSampler.Sample(model.Compile(), options, [[1.0], [1.0], [1.0], [1.0]],
+            TestContext.Current.CancellationToken).ToPosterior(TestContext.Current.CancellationToken);
+        var comparison = Compare(model, fit);
+
+        Assert.Single(fit["x"].Draws().Distinct());
+        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+        Assert.True(double.IsNaN(comparison.RHat));
+        Assert.Null(comparison.Quantity);
+        Assert.StartsWith("Every draw is the same", comparison.ToString(), StringComparison.Ordinal);
+        Assert.Contains("never moved", comparison.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnrelatedParameterDoesNotMakeADriftingFitLookSettled()
+    {
+        // The two peaks of a have settled, but only b explains the row. It has one wide peak, and these settings move too slowly.
+        var model = new Model();
+        model.Parameter("a", Peaks(0.5));
+        model.Observe("y", new Normal(model.Parameter("b", new Normal(0, 1000)), 1000), [100.0]);
+        var options = new NutsOptions(1546) { Warmup = 300, Draws = 500, AdaptMass = false, MaxDepth = 4, InitialStepSize = 0.1 };
+        var fit = NutsSampler.Sample(model.Compile(), options, [[4, 500], [4, -500], [-4, 500], [-4, -500]],
+            TestContext.Current.CancellationToken).ToPosterior(TestContext.Current.CancellationToken);
+        var comparison = Compare(model, fit);
+
+        Assert.True(comparison.RowRHat > 1.5);
+        Assert.False(comparison.ChainsSettled);
+        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+    }
+
+    [Fact]
+    public void SmallDifferencesThatAddUpAcrossRowsRuleOutAgreement()
+    {
+        // Each row barely favors the upper peak. Together the 300 rows favor it by odds of about exp(96).
+        const int rows = 300;
+        var model = new Model();
+        var x = model.Parameter("x", Peaks(0.125));
+        var effects = model.Parameter("b", new Normal(0, 1), new Dimension("row", rows));
+        model.Observe("y", new Normal(0.04 * x + effects, 1), [.. Enumerable.Repeat(2.0, rows)]);
+        var none = new double[rows];
+        var comparison = Compare(model, Sample(model, [4, .. none], [4, .. none], [-4, .. none], [-4, .. none]));
+
+        Assert.True(comparison.RowRHat < ChainComparison.MaxRowRHat);
+        Assert.True(comparison.LogDensityGap > comparison.LogDensityGapLimit);
+        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+        Assert.DoesNotContain("sign", comparison.Advice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -294,10 +365,16 @@ public sealed class CompareChainsTests
     private static Model TwoPeaks(double y)
     {
         var model = new Model();
-        var peaks = new CustomDistribution("Two peaks", DistributionSupport.Real, [],
-            (x, _) => LogAddExp(-2 * (x + 4) * (x + 4), -2 * (x - 4) * (x - 4)));
-        model.Observe("y", new Normal(model.Parameter("mu", peaks), 2), [y]);
+        model.Observe("y", new Normal(model.Parameter("mu", Peaks(0.5)), 2), [y]);
         return model;
+    }
+
+    // An equal mixture of two normal distributions, centered at -4 and 4.
+    private static CustomDistribution Peaks(double deviation)
+    {
+        var scale = -0.5 / (deviation * deviation);
+        return new("Two peaks", DistributionSupport.Real, [],
+            (x, _) => LogAddExp(scale * (x + 4) * (x + 4), scale * (x - 4) * (x - 4)));
     }
 
     // Each start is one chain.
