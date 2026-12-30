@@ -16,7 +16,7 @@ let ``The signed-rank test takes pairs and differences`` () =
     let test = WilcoxonSignedRankTest.Paired(ReadOnlySpan after, ReadOnlySpan before)
     Assert.Equal((13., 2., 5), (test.PositiveRankSum, test.NegativeRankSum, test.NonzeroCount))
     Assert.Equal(6. / 32., test.PValue)
-    Assert.Equal(PValueMethod.Exact, test.Method)
+    Assert.Equal(RankTestMethod.Exact, test.Method)
     Assert.Equal(test, WilcoxonSignedRankTest.Paired(Series.Create after, Series.Create before))
     Assert.Equal(test, WilcoxonSignedRankTest.Differences(ReadOnlySpan [| 1; 3; 0; 5; -2; 4 |]))
 
@@ -28,12 +28,11 @@ let ``The signed-rank test names its alternative and method`` () =
         WilcoxonSignedRankTest.Differences(
             differences,
             alternative = AlternativeHypothesis.Greater,
-            method = PValueMethod.Approximate,
-            continuityCorrection = false
+            method = RankTestMethod.NormalWithoutContinuityCorrection
         )
 
     Assert.Equal(0.05440471502027284, test.PValue, 1e-14)
-    Assert.Equal(PValueMethod.Approximate, test.Method)
+    Assert.Equal(RankTestMethod.NormalWithoutContinuityCorrection, test.Method)
 
 [<Fact>]
 let ``The signed-rank test refuses a missing value`` () =

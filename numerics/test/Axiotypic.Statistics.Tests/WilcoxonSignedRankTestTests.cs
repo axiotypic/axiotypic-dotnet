@@ -18,6 +18,10 @@ public sealed class WilcoxonSignedRankTestTests
     // A rounding error in the standardized distance changes a small probability by many times as much.
     private const double ApproximateTolerance = 1e-11;
 
+    private const RankTestMethod Corrected = RankTestMethod.NormalWithContinuityCorrection;
+
+    private const RankTestMethod Uncorrected = RankTestMethod.NormalWithoutContinuityCorrection;
+
     private static readonly AlternativeHypothesis[] s_alternatives =
         [AlternativeHypothesis.Greater, AlternativeHypothesis.Less, AlternativeHypothesis.TwoSided];
 
@@ -33,7 +37,7 @@ public sealed class WilcoxonSignedRankTestTests
         Assert.Equal((6.0, 0.0), (test.PositiveRankSum, test.NegativeRankSum));
         Assert.Equal(0.25, test.PValue);
         Assert.Equal(3, test.NonzeroCount);
-        Assert.Equal(PValueMethod.Exact, test.Method);
+        Assert.Equal(RankTestMethod.Exact, test.Method);
         Assert.Equal(AlternativeHypothesis.TwoSided, test.Alternative);
     }
 
@@ -95,9 +99,9 @@ public sealed class WilcoxonSignedRankTestTests
 
         foreach (var (alternative, key) in s_alternatives.Zip(["greater", "less", "two-sided"]))
         {
-            var exact = WilcoxonSignedRankTest.Differences(differences, alternative, PValueMethod.Exact);
+            var exact = WilcoxonSignedRankTest.Differences(differences, alternative, RankTestMethod.Exact);
             AssertClose(entry.GetProperty("exact").GetProperty(key).GetDouble(), exact.PValue, ExactTolerance);
-            Assert.Equal(PValueMethod.Exact, exact.Method);
+            Assert.Equal(RankTestMethod.Exact, exact.Method);
             Assert.Equal(entry.GetProperty("nonzeroCount").GetInt32(), exact.NonzeroCount);
             Assert.Equal(entry.GetProperty("positiveRankSum").GetDouble(), exact.PositiveRankSum);
             Assert.Equal(entry.GetProperty("negativeRankSum").GetDouble(), exact.NegativeRankSum);
@@ -105,10 +109,10 @@ public sealed class WilcoxonSignedRankTestTests
             foreach (var isCorrected in new[] { true, false })
             {
                 var test = WilcoxonSignedRankTest.Differences(
-                    differences, alternative, PValueMethod.Approximate, isCorrected);
+                    differences, alternative, isCorrected ? Corrected : Uncorrected);
                 var expected = entry.GetProperty(isCorrected ? "corrected" : "uncorrected").GetProperty(key).GetDouble();
                 AssertClose(expected, test.PValue, ApproximateTolerance);
-                Assert.Equal(PValueMethod.Approximate, test.Method);
+                Assert.Equal(isCorrected ? Corrected : Uncorrected, test.Method);
             }
         }
     }
@@ -119,18 +123,18 @@ public sealed class WilcoxonSignedRankTestTests
         double[] zeros = [0, 0, 0];
         double[] most = [.. zeros, .. Enumerable.Range(1, 200).Select(i => i % 5 < 2 ? -i : i)];
         var small = WilcoxonSignedRankTest.Differences(most);
-        Assert.Equal(PValueMethod.Exact, small.Method);
-        Assert.Equal(WilcoxonSignedRankTest.Differences(most, method: PValueMethod.Exact), small);
+        Assert.Equal(RankTestMethod.Exact, small.Method);
+        Assert.Equal(WilcoxonSignedRankTest.Differences(most, method: RankTestMethod.Exact), small);
 
         double[] more = [.. most, 201];
         var large = WilcoxonSignedRankTest.Differences(more);
-        Assert.Equal(PValueMethod.Approximate, large.Method);
-        Assert.Equal(WilcoxonSignedRankTest.Differences(more, method: PValueMethod.Approximate), large);
+        Assert.Equal(Corrected, large.Method);
+        Assert.Equal(WilcoxonSignedRankTest.Differences(more, method: Corrected), large);
 
         // Near 0.01 the two methods nearly agree at the change. A continuity correction is the default.
         Assert.InRange(large.PValue, 0.005, 0.02);
-        AssertClose(WilcoxonSignedRankTest.Differences(more, method: PValueMethod.Exact).PValue, large.PValue, 0.05);
-        Assert.NotEqual(WilcoxonSignedRankTest.Differences(more, continuityCorrection: false).PValue, large.PValue);
+        AssertClose(WilcoxonSignedRankTest.Differences(more, method: RankTestMethod.Exact).PValue, large.PValue, 0.05);
+        Assert.True(WilcoxonSignedRankTest.Differences(more, method: Uncorrected).PValue < large.PValue);
     }
 
     [Fact]
@@ -138,13 +142,13 @@ public sealed class WilcoxonSignedRankTestTests
     {
         // Every rank is 151, so the sum depends only on how many of the 301 fair signs are positive.
         double[] differences = [.. Enumerable.Repeat(2.5, 173), .. Enumerable.Repeat(-2.5, 128)];
-        var exact = WilcoxonSignedRankTest.Differences(differences, method: PValueMethod.Exact);
+        var exact = WilcoxonSignedRankTest.Differences(differences, method: RankTestMethod.Exact);
         Assert.Equal(173 * 151.0, exact.PositiveRankSum);
         AssertClose(2.0 * new BinomialDistribution(301, 0.5).CumulativeProbability(128), exact.PValue, ExactTolerance);
 
         // The steps between the sums are 151 units, so the normal approximation is poor.
         var approximate = WilcoxonSignedRankTest.Differences(differences);
-        Assert.Equal(PValueMethod.Approximate, approximate.Method);
+        Assert.Equal(Corrected, approximate.Method);
         Assert.InRange(exact.PValue, 0.005, 0.02);
         Assert.InRange(approximate.PValue / exact.PValue, 0.8, 0.95);
     }
@@ -153,13 +157,13 @@ public sealed class WilcoxonSignedRankTestTests
     public void AnExactCalculationThatIsTooLargeIsRefused()
     {
         double[] most = [0, .. Enumerable.Range(1, 1000)];
-        var test = WilcoxonSignedRankTest.Differences(most, AlternativeHypothesis.Greater, PValueMethod.Exact);
+        var test = WilcoxonSignedRankTest.Differences(most, AlternativeHypothesis.Greater, RankTestMethod.Exact);
         Assert.Equal(Math.ScaleB(1.0, -1000), test.PValue);
-        Assert.Equal(1.0, WilcoxonSignedRankTest.Differences(most, AlternativeHypothesis.Less, PValueMethod.Exact).PValue);
+        Assert.Equal(1.0, WilcoxonSignedRankTest.Differences(most, AlternativeHypothesis.Less, RankTestMethod.Exact).PValue);
 
         double[] tooMany = [.. most, 1001];
-        Assert.Throws<ArgumentOutOfRangeException>(
-            "method", () => WilcoxonSignedRankTest.Differences(tooMany, method: PValueMethod.Exact));
+        Assert.Throws<NumericsArgumentException>(
+            "method", () => WilcoxonSignedRankTest.Differences(tooMany, method: RankTestMethod.Exact));
     }
 
     [Fact]
@@ -168,7 +172,7 @@ public sealed class WilcoxonSignedRankTestTests
         double[] x = [10, 12, 9, 11, 14, 10, 8];
         double[] y = [11, 15, 9, 16, 12, 14, 11];
 
-        foreach (var method in new[] { PValueMethod.Exact, PValueMethod.Approximate })
+        foreach (var method in new[] { RankTestMethod.Exact, Corrected, Uncorrected })
         {
             var greater = WilcoxonSignedRankTest.Paired(x, y, AlternativeHypothesis.Greater, method);
             var less = WilcoxonSignedRankTest.Paired(y, x, AlternativeHypothesis.Less, method);
@@ -245,19 +249,17 @@ public sealed class WilcoxonSignedRankTestTests
     }
 
     [Fact]
-    public void WithOnlyZerosTheExactPValueIsOneAndTheApproximateOneIsUndefined()
+    public void WithOnlyZerosEveryPValueIsOne()
     {
         foreach (var alternative in s_alternatives)
         {
-            var exact = WilcoxonSignedRankTest.Differences<double>([0.0, -0.0], alternative);
-            Assert.Equal((0.0, 0.0, 0), (exact.PositiveRankSum, exact.NegativeRankSum, exact.NonzeroCount));
-            Assert.Equal((1.0, PValueMethod.Exact), (exact.PValue, exact.Method));
+            var automatic = WilcoxonSignedRankTest.Differences<double>([0.0, -0.0], alternative);
+            Assert.Equal((0.0, 0.0, 0), (automatic.PositiveRankSum, automatic.NegativeRankSum, automatic.NonzeroCount));
+            Assert.Equal(RankTestMethod.Exact, automatic.Method);
 
-            foreach (var isCorrected in new[] { true, false })
+            foreach (var method in Enum.GetValues<RankTestMethod>())
             {
-                var approximate = WilcoxonSignedRankTest.Paired<int, int>(
-                    [3, 4], [3, 4], alternative, PValueMethod.Approximate, isCorrected);
-                Assert.True(double.IsNaN(approximate.PValue));
+                Assert.Equal(1.0, WilcoxonSignedRankTest.Paired<int, int>([3, 4], [3, 4], alternative, method).PValue);
             }
         }
     }
@@ -285,7 +287,7 @@ public sealed class WilcoxonSignedRankTestTests
         Assert.Throws<ArgumentOutOfRangeException>(
             "alternative", () => WilcoxonSignedRankTest.Differences<double>([1], (AlternativeHypothesis)3));
         Assert.Throws<ArgumentOutOfRangeException>(
-            "method", () => WilcoxonSignedRankTest.Differences<double>([1], method: (PValueMethod)3));
+            "method", () => WilcoxonSignedRankTest.Differences<double>([1], method: (RankTestMethod)4));
 
         IReadOnlySeries<double> missing = null!;
         Assert.Throws<ArgumentNullException>("differences", () => WilcoxonSignedRankTest.Differences(missing));

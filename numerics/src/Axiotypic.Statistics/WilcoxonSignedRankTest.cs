@@ -23,14 +23,14 @@ namespace Axiotypic.Statistics;
 /// leans to one side, the test can reject although their median is zero. The pairs must be independent of each other.
 /// </para>
 /// <para>
-/// <see cref="PValueMethod.Exact"/> counts every way to give the ranks a sign, also with ties. It takes at most 1,000
-/// differences that are not zero. <see cref="PValueMethod.Approximate"/> uses a normal distribution whose variance allows
-/// for ties. <see cref="PValueMethod.Automatic"/> is exact for up to 200 differences that are not zero.
+/// <see cref="RankTestMethod.Exact"/> counts every way to give the ranks a sign, also with ties. It takes at most 1,000
+/// differences that are not zero. <see cref="RankTestMethod.Automatic"/> is exact for up to 200 of them, and otherwise
+/// uses the normal approximation with the continuity correction.
 /// </para>
 /// <para>
 /// For 200 differences of varied sizes, the approximation is within about 4% of an exact p-value near 0.01, and further
 /// from a smaller one. If nearly all have the same size, it can be 18% from it. Ask for
-/// <see cref="PValueMethod.Exact"/> then.
+/// <see cref="RankTestMethod.Exact"/> then.
 /// </para>
 /// <para>
 /// Differences are compared as <see cref="double"/> values. Subtracting measurements that a <see cref="double"/> rounds
@@ -61,20 +61,14 @@ public static class WilcoxonSignedRankTest
     /// The alternative hypothesis. <see cref="AlternativeHypothesis.Greater"/> looks for x above y.
     /// </param>
     /// <param name="method">How to calculate the p-value.</param>
-    /// <param name="continuityCorrection">
-    /// Whether the approximation adds half a unit to the rank sum in the tail, to allow for its steps. The exact
-    /// calculation ignores this.
-    /// </param>
     /// <returns>
-    /// The rank sums and the p-value. If every difference is zero, the exact p-value is 1 and the approximate one is NaN.
+    /// The rank sums, the p-value and the calculation that gave it. If every difference is zero, the p-value is 1.
     /// </returns>
     /// <exception cref="NumericsArgumentException">
-    /// The samples differ in length, there are no pairs, or a value is missing or infinite.
+    /// The samples differ in length, there are no pairs, or a value is missing or infinite. Or the method is
+    /// <see cref="RankTestMethod.Exact"/>, and more than 1,000 differences are not zero.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// The alternative or the method is not a named one, or the exact calculation has more than 1,000 differences that are
-    /// not zero.
-    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The alternative or the method is not a named one.</exception>
     /// <example>
     /// <code>
     /// using Axiotypic.Statistics;
@@ -92,8 +86,7 @@ public static class WilcoxonSignedRankTest
         ReadOnlySpan<TX> x,
         ReadOnlySpan<TY> y,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
-        PValueMethod method = PValueMethod.Automatic,
-        bool continuityCorrection = true)
+        RankTestMethod method = RankTestMethod.Automatic)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
@@ -120,39 +113,37 @@ public static class WilcoxonSignedRankTest
             _ = TrySubtract(x, y, 0.5, differences);
         }
 
-        return Test(differences, alternative, method, continuityCorrection);
+        return Test(differences, alternative, method);
     }
 
     /// <summary>Tests paired observations from two rank-one tensors.</summary>
-    /// <inheritdoc cref="Paired{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, AlternativeHypothesis, PValueMethod, bool)"/>
+    /// <inheritdoc cref="Paired{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, AlternativeHypothesis, RankTestMethod)"/>
     [OverloadResolutionPriority(-1)]
     public static WilcoxonSignedRankTestResult Paired<TX, TY>(
         ReadOnlyTensorSpan<TX> x,
         ReadOnlyTensorSpan<TY> y,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
-        PValueMethod method = PValueMethod.Automatic,
-        bool continuityCorrection = true)
+        RankTestMethod method = RankTestMethod.Automatic)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
-        return Paired(first.Values, second.Values, alternative, method, continuityCorrection);
+        return Paired(first.Values, second.Values, alternative, method);
     }
 
-    /// <inheritdoc cref="Paired{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, AlternativeHypothesis, PValueMethod, bool)"/>
+    /// <inheritdoc cref="Paired{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, AlternativeHypothesis, RankTestMethod)"/>
     public static WilcoxonSignedRankTestResult Paired<TX, TY>(
         IReadOnlySeries<TX> x,
         IReadOnlySeries<TY> y,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
-        PValueMethod method = PValueMethod.Automatic,
-        bool continuityCorrection = true)
+        RankTestMethod method = RankTestMethod.Automatic)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return Paired(x.AsReadOnlySpan(), y.AsReadOnlySpan(), alternative, method, continuityCorrection);
+        return Paired(x.AsReadOnlySpan(), y.AsReadOnlySpan(), alternative, method);
     }
 
     /// <summary>Tests whether differences that you have already calculated are symmetric about zero.</summary>
@@ -161,18 +152,14 @@ public static class WilcoxonSignedRankTest
     /// The alternative hypothesis. <see cref="AlternativeHypothesis.Greater"/> looks for differences above zero.
     /// </param>
     /// <param name="method">How to calculate the p-value.</param>
-    /// <param name="continuityCorrection">
-    /// Whether the approximation adds half a unit to the rank sum in the tail, to allow for its steps. The exact
-    /// calculation ignores this.
-    /// </param>
     /// <returns>
-    /// The rank sums and the p-value. If every difference is zero, the exact p-value is 1 and the approximate one is NaN.
+    /// The rank sums, the p-value and the calculation that gave it. If every difference is zero, the p-value is 1.
     /// </returns>
-    /// <exception cref="NumericsArgumentException">There are no differences, or one is missing or infinite.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// The alternative or the method is not a named one, or the exact calculation has more than 1,000 differences that are
-    /// not zero.
+    /// <exception cref="NumericsArgumentException">
+    /// There are no differences, or one is missing, infinite or too large for a <see cref="double"/>. Or the method is
+    /// <see cref="RankTestMethod.Exact"/>, and more than 1,000 differences are not zero.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The alternative or the method is not a named one.</exception>
     /// <example>
     /// <code>
     /// using Axiotypic.Statistics;
@@ -185,8 +172,7 @@ public static class WilcoxonSignedRankTest
     public static WilcoxonSignedRankTestResult Differences<T>(
         ReadOnlySpan<T> differences,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
-        PValueMethod method = PValueMethod.Automatic,
-        bool continuityCorrection = true)
+        RankTestMethod method = RankTestMethod.Automatic)
         where T : struct, INumberBase<T>
     {
         Validate(alternative, method);
@@ -210,42 +196,40 @@ public static class WilcoxonSignedRankTest
             }
         }
 
-        return Test(values, alternative, method, continuityCorrection);
+        return Test(values, alternative, method);
     }
 
     /// <summary>Tests differences in a rank-one tensor.</summary>
-    /// <inheritdoc cref="Differences{T}(ReadOnlySpan{T}, AlternativeHypothesis, PValueMethod, bool)"/>
+    /// <inheritdoc cref="Differences{T}(ReadOnlySpan{T}, AlternativeHypothesis, RankTestMethod)"/>
     [OverloadResolutionPriority(-1)]
     public static WilcoxonSignedRankTestResult Differences<T>(
         ReadOnlyTensorSpan<T> differences,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
-        PValueMethod method = PValueMethod.Automatic,
-        bool continuityCorrection = true)
+        RankTestMethod method = RankTestMethod.Automatic)
         where T : struct, INumberBase<T>
     {
         using var values = new TensorSample<T>(differences);
-        return Differences(values.Values, alternative, method, continuityCorrection);
+        return Differences(values.Values, alternative, method);
     }
 
-    /// <inheritdoc cref="Differences{T}(ReadOnlySpan{T}, AlternativeHypothesis, PValueMethod, bool)"/>
+    /// <inheritdoc cref="Differences{T}(ReadOnlySpan{T}, AlternativeHypothesis, RankTestMethod)"/>
     public static WilcoxonSignedRankTestResult Differences<T>(
         IReadOnlySeries<T> differences,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
-        PValueMethod method = PValueMethod.Automatic,
-        bool continuityCorrection = true)
+        RankTestMethod method = RankTestMethod.Automatic)
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(differences);
-        return Differences(differences.AsReadOnlySpan(), alternative, method, continuityCorrection);
+        return Differences(differences.AsReadOnlySpan(), alternative, method);
     }
 
 #pragma warning restore RS0026
 
-    private static void Validate(AlternativeHypothesis alternative, PValueMethod method)
+    private static void Validate(AlternativeHypothesis alternative, RankTestMethod method)
     {
         StudentTInference.Validate(alternative);
 
-        if (method is not (PValueMethod.Automatic or PValueMethod.Exact or PValueMethod.Approximate))
+        if (method is < RankTestMethod.Automatic or > RankTestMethod.NormalWithoutContinuityCorrection)
         {
             throw new ArgumentOutOfRangeException(nameof(method), method, "The method is not known.");
         }
@@ -294,7 +278,7 @@ public static class WilcoxonSignedRankTest
     }
 
     private static WilcoxonSignedRankTestResult Test(
-        Span<double> differences, AlternativeHypothesis alternative, PValueMethod method, bool continuityCorrection)
+        Span<double> differences, AlternativeHypothesis alternative, RankTestMethod method)
     {
         var count = 0;
         foreach (var difference in differences)
@@ -305,10 +289,17 @@ public static class WilcoxonSignedRankTest
             }
         }
 
-        if (method == PValueMethod.Exact && count > LargestExactCount)
+        if (method == RankTestMethod.Exact && count > LargestExactCount)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(method), method, $"The exact test takes at most {LargestExactCount} differences that are not zero.");
+            throw new NumericsArgumentException(
+                $"The exact test takes at most {LargestExactCount} differences that are not zero.", nameof(method));
+        }
+
+        if (method == RankTestMethod.Automatic)
+        {
+            method = count <= LargestAutomaticCount
+                ? RankTestMethod.Exact
+                : RankTestMethod.NormalWithContinuityCorrection;
         }
 
         using var sizeBuffer = new PooledBuffer<double>(count);
@@ -338,8 +329,6 @@ public static class WilcoxonSignedRankTest
             }
         }
 
-        var isExact = method == PValueMethod.Exact || (method == PValueMethod.Automatic && count <= LargestAutomaticCount);
-
         // Exchanging all signs exchanges the sums, so a large positive sum is as likely as a small negative one.
         var smaller = alternative switch
         {
@@ -347,9 +336,11 @@ public static class WilcoxonSignedRankTest
             AlternativeHypothesis.Less => positive,
             _ => Math.Min(positive, negative),
         };
-        var tail = isExact
+        var tail = method == RankTestMethod.Exact
             ? GetExactTail(ranks, smaller, positive + negative)
-            : GetNormalTail(count, ties, (smaller - ((positive + negative) / 2)) / 2.0, continuityCorrection);
+            : GetNormalTail(
+                count, ties, (smaller - ((positive + negative) / 2)) / 2.0,
+                method == RankTestMethod.NormalWithContinuityCorrection);
 
         return new WilcoxonSignedRankTestResult
         {
@@ -357,7 +348,7 @@ public static class WilcoxonSignedRankTest
             NegativeRankSum = negative / 2.0,
             NonzeroCount = count,
             Alternative = alternative,
-            Method = isExact ? PValueMethod.Exact : PValueMethod.Approximate,
+            Method = method,
             PValue = alternative == AlternativeHypothesis.TwoSided ? Math.Min(1.0, 2.0 * tail) : tail,
         };
     }
@@ -411,17 +402,18 @@ public static class WilcoxonSignedRankTest
     }
 
     /// <summary>Gets the normal approximation of the probability of a rank sum, from its distance to the mean.</summary>
-    private static double GetNormalTail(int count, UInt128 ties, double distance, bool continuityCorrection)
+    private static double GetNormalTail(int count, UInt128 ties, double distance, bool isCorrected)
     {
+        // Without ranks, the only possible sum is zero.
         if (count == 0)
         {
-            return double.NaN;
+            return 1.0;
         }
 
         // Without ties, the variance is n (n + 1) (2 n + 1) / 24. Each group of t equal sizes takes (t³ − t) / 48 from it.
         double n = count;
         var variance = ((n * (n + 1.0) * ((2.0 * n) + 1.0)) - ((double)ties / 2.0)) / 24.0;
-        var corrected = continuityCorrection ? distance + 0.5 : distance;
+        var corrected = isCorrected ? distance + 0.5 : distance;
         return NormalDistribution.Standard.CumulativeProbability(corrected / Math.Sqrt(variance));
     }
 }

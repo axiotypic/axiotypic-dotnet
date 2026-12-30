@@ -22,10 +22,9 @@ public readonly record struct WilcoxonSignedRankTestResult
     public required AlternativeHypothesis Alternative { get; init; }
 
     /// <summary>
-    /// Gets how the p-value was calculated, which is <see cref="PValueMethod.Exact"/> or
-    /// <see cref="PValueMethod.Approximate"/>.
+    /// Gets the calculation that gave the p-value, which is never <see cref="RankTestMethod.Automatic"/>.
     /// </summary>
-    public required PValueMethod Method { get; init; }
+    public required RankTestMethod Method { get; init; }
 
     /// <summary>
     /// Gets the probability of rank sums at least this far in the direction of <see cref="Alternative"/> if the null
