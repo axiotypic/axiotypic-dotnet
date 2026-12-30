@@ -4,6 +4,8 @@
 using System.Net;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot;
 
 namespace Axiotypic.Guides;
 
@@ -71,6 +73,39 @@ internal sealed class GuideExamples(TextWriter output)
               <path d="M5 45 95 5" stroke="black"/>
             </svg>
             """u8);
+    }
+
+    public void WriteACallout()
+    {
+        using var page = new MarkdownContentWriter(Console.Out) { Callouts = CalloutForm.Quarto };
+        page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+    }
+
+    public static void SavePngImages()
+    {
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+            {
+                var image = (ImageBlock)figure.ToContent(inner).Blocks[0];
+                var png = ImageSource.Png(stream => PngWriter.Write(figure.Layout().Picture, stream, scale: 2));
+                return RichContent.Create(new ImageBlock(image.Description, png) { Title = image.Title, Data = image.Data });
+            }),
+        };
+
+        var panel = Plots.Points([5, 10, 20], [9.5, 23.7, 41.25]);
+        var chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription("The response rises with the dose.");
+
+        MarkdownContentWriter.Save(
+            "report.qmd",
+            page =>
+            {
+                page.Write(chart);
+                page.WriteBlock(new CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."));
+            },
+            new ImageFolder("images", "images"),
+            options,
+            CalloutForm.Quarto);
     }
 
     public void ShowAFigure(ImageBlock figure)

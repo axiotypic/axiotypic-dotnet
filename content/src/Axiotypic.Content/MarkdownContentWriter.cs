@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Globalization;
 
 namespace Axiotypic.Content;
@@ -14,6 +15,13 @@ namespace Axiotypic.Content;
 /// </para>
 /// <para>
 /// <b>Images</b> become files in the directory of <see cref="Images"/>. Without one, an image shows its title and description.
+/// </para>
+/// <para>
+/// <b>Callouts</b> are quotations, unless <see cref="Callouts"/> chooses the form of GitHub or of Quarto.
+/// </para>
+/// <para>
+/// <b>Tables.</b> If a line of a table is longer than 72 characters, the number of dashes under each heading depends on the text of
+/// the column. Pandoc and Quarto read the widths of the columns from them. GitHub ignores the number.
 /// </para>
 /// <para>
 /// <b>Markup.</b> A <see cref="RawBlock"/> of the type <c>text/markdown</c> is written without escaping. Use only trusted markup.
@@ -38,6 +46,20 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// </summary>
     public ImageFolder? Images { get; init; }
 
+    /// <summary>
+    /// The form of each note and warning. The default is <see cref="CalloutForm.Quotation"/>, which GitHub and Quarto both show.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of those of <see cref="CalloutForm"/>.</exception>
+    public CalloutForm Callouts
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)value, (uint)CalloutForm.Quarto, nameof(value));
+            field = value;
+        }
+    }
+
     /// <summary>Where the images wait until the document is complete, or <see langword="null"/> to save each at once.</summary>
     private PendingFiles? Files { get; init; }
 
@@ -49,15 +71,34 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// <param name="write">Writes the document. The writer is of no use after it returns.</param>
     /// <param name="images">Where the images go, or <see langword="null"/> to write descriptions in their place.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <param name="callouts">The form of each note and warning.</param>
     /// <remarks>
     /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
     /// old one.
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
     /// <exception cref="IOException">The directory does not exist, or a file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or a file cannot be replaced.</exception>
-    public static void Save(string path, Action<MarkdownContentWriter> write, ImageFolder? images = null, ContentOptions? options = null) =>
-        SavedDocument.Save(path, write, (output, files) => new MarkdownContentWriter(output, options) { Images = images, Files = files });
+    public static void Save(
+        string path,
+        Action<MarkdownContentWriter> write,
+        ImageFolder? images = null,
+        ContentOptions? options = null,
+        CalloutForm callouts = CalloutForm.Quotation)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)callouts, (uint)CalloutForm.Quarto, nameof(callouts));
+        SavedDocument.Save(
+            path,
+            write,
+            (output, files) => new MarkdownContentWriter(output, options) { Images = images, Callouts = callouts, Files = files });
+    }
+
+    /// <inheritdoc cref="Save(string, Action{MarkdownContentWriter}, ImageFolder?, ContentOptions?, CalloutForm)"/>
+    /// <remarks>This is for programs that were compiled before the form of a callout could be chosen.</remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Save(string path, Action<MarkdownContentWriter> write, ImageFolder? images, ContentOptions? options) =>
+        Save(path, write, images, options, CalloutForm.Quotation);
 
     /// <summary>Writes one value as Markdown. An image shows its title and description.</summary>
     /// <param name="value">The value. A <see langword="null"/> gives no text.</param>
@@ -94,8 +135,7 @@ public sealed class MarkdownContentWriter : ContentWriter
                 WriteCode(code);
                 break;
             case CalloutBlock callout:
-                StartBlock();
-                Output.WriteLine($"> {Text(RichText.Strong(callout.Kind + ":") + " " + callout.Text)}");
+                WriteCallout(callout);
                 break;
             case TableBlock table:
                 WriteTable(table);
@@ -217,6 +257,28 @@ public sealed class MarkdownContentWriter : ContentWriter
         return longest;
     }
 
+    private void WriteCallout(CalloutBlock callout)
+    {
+        StartBlock();
+        var isNote = callout.Kind is CalloutKind.Note;
+        switch (Callouts)
+        {
+            case CalloutForm.GitHub:
+                Output.WriteLine(isNote ? "> [!NOTE]" : "> [!WARNING]");
+                Output.WriteLine($"> {Text(callout.Text)}".TrimEnd());
+                break;
+            case CalloutForm.Quarto:
+                // The text is one line, and a colon at its start has a backslash. So it cannot be the line that ends the callout.
+                Output.WriteLine(isNote ? "::: {.callout-note}" : "::: {.callout-warning}");
+                Output.WriteLine(Text(callout.Text));
+                Output.WriteLine(":::");
+                break;
+            default:
+                Output.WriteLine($"> {Text(RichText.Strong(callout.Kind + ":") + " " + callout.Text)}");
+                break;
+        }
+    }
+
     private void WriteTable(TableBlock whole)
     {
         var (table, notes) = TableLimit.Apply(whole, Options);
@@ -232,27 +294,39 @@ public sealed class MarkdownContentWriter : ContentWriter
         else
         {
             StartBlock();
-            WriteRow(table.Columns.Select(column => column.Text));
-            Output.WriteLine($"| {string.Join(" | ", table.Columns.Select(column => column.Alignment is CellAlignment.End ? "---:" : "---"))} |");
-            for (var row = 0; row <= table.Rows.Length; row++)
-            {
-                if (table.Omitted is { } omitted && omitted.Index == row)
-                {
-                    WriteRow([RichText.Emphasis(TableNotes.Omitted(omitted, Options).ToString()), .. Enumerable.Repeat(RichText.Empty, table.Columns.Length - 1)]);
-                }
-
-                if (row < table.Rows.Length)
-                {
-                    WriteRow(table.Rows[row]);
-                }
-            }
+            WriteRows(table);
         }
 
         WriteParagraphs(notes);
     }
 
-    private void WriteRow(IEnumerable<RichText> cells) =>
-        Output.WriteLine($"| {string.Join(" | ", cells.Select(cell => MarkdownText.Of(cell, Output.Encoding, MarkdownPlace.Cell)))} |");
+    private void WriteRows(TableBlock table)
+    {
+        List<IEnumerable<RichText>> rows = [table.Columns.Select(column => column.Text), .. table.Rows];
+        if (table.Omitted is { } omitted)
+        {
+            var text = RichText.Emphasis(TableNotes.Omitted(omitted, Options).ToString());
+            rows.Insert(omitted.Index + 1, [text, .. Enumerable.Repeat(RichText.Empty, table.Columns.Length - 1)]);
+        }
+
+        // The dashes depend on every row and come before all but the headings.
+        string[] lines = [.. rows.Select(row => Line(row.Select(cell => MarkdownText.Of(cell, Output.Encoding, MarkdownPlace.Cell))))];
+        var dashes = ColumnDashes.Matter(lines)
+            ? ColumnDashes.Count(rows.Select(row => row.Select(cell => MarkdownText.Visible(cell, Output.Encoding))), table.Columns.Length)
+            : new int[table.Columns.Length];
+        Output.WriteLine(lines[0]);
+        Output.WriteLine(Line(table.Columns.Select((column, index) => Dashes(column.Alignment, dashes[index]))));
+        foreach (var line in lines.AsSpan(1))
+        {
+            Output.WriteLine(line);
+        }
+
+        static string Line(IEnumerable<string> cells) => $"| {string.Join(" | ", cells)} |";
+
+        // Pandoc counts the colon as a dash. GitHub asks for three dashes or more, although it reads fewer.
+        static string Dashes(CellAlignment alignment, int count) =>
+            alignment is CellAlignment.End ? new string('-', Math.Max(3, count - 1)) + ":" : new string('-', Math.Max(3, count));
+    }
 
     private void WriteImage(ImageBlock image)
     {

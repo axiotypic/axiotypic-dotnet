@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Axiotypic.Content;
@@ -65,6 +66,8 @@ public sealed class GuideTests
             Written(examples => examples.PrintAFrame()),
             Written(examples => examples.WriteAReport(trial)),
             Saved("docs/report.md", GuideExamples.SaveImages),
+            Written(examples => examples.WriteACallout()),
+            Saved("report.qmd", GuideExamples.SavePngImages),
             Written(examples => examples.ShowAFigure(figure)).Replace(
                 Path.GetFullPath("figures/response-by-dose.html"), "/home/ann/figures/response-by-dose.html", StringComparison.Ordinal),
             Written(examples => examples.DescribeAType()),
@@ -79,6 +82,11 @@ public sealed class GuideTests
             GuidePage.Blocks.Where(block => s_outputFences.Contains(block.Fence) && !IsForInteractive(block)).Select(block => block.Text),
             written);
         Assert.StartsWith("<svg ", File.ReadAllText("docs/images/response-by-dose.svg"), StringComparison.Ordinal);
+
+        // A PNG file starts with 8 bytes that name the format. Its width is at byte 16. See https://www.w3.org/TR/png-3/.
+        var png = File.ReadAllBytes("images/response-by-dose.png");
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], png[..8]);
+        Assert.Equal(1280, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
         Assert.Equal("Response by dose\nThe response rises with the dose.\n", Written(examples => examples.SaveNoFigure(figure)));
     });
 

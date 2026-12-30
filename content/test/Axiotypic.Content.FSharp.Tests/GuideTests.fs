@@ -47,6 +47,7 @@ let ``The guide shows what each F# example writes`` () =
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
+        assertShown "markdown" (written writeACallout)
         assertShown "html" (written writeMarkup)
 
         let path = Path.GetFullPath "figures/response-by-dose.html"
@@ -57,7 +58,14 @@ let ``The guide shows what each F# example writes`` () =
         Directory.CreateDirectory "docs" |> ignore
         saveImages ()
         assertShown "markdown" (File.ReadAllText("docs/report.md").ReplaceLineEndings "\n")
-        Assert.StartsWith("<svg ", File.ReadAllText "docs/images/response-by-dose.svg"))
+        Assert.StartsWith("<svg ", File.ReadAllText "docs/images/response-by-dose.svg")
+
+        savePngImages ()
+        assertShown "markdown" (File.ReadAllText("report.qmd").ReplaceLineEndings "\n")
+        Assert.Equal<byte>(
+            [| 0x89uy; 0x50uy; 0x4Euy; 0x47uy |],
+            (File.ReadAllBytes "images/response-by-dose.png")[..3]
+        ))
 
 [<Fact>]
 let ``The README shows what its F# example writes`` () =
