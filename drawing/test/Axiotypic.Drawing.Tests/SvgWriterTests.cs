@@ -916,6 +916,17 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void AReadOnlyStreamIsRejected()
+    {
+        using var stream = new MemoryStream([], writable: false);
+        var picture = Icon();
+
+        _ = Assert.Throws<ArgumentException>("stream", () => SvgWriter.Write(picture, stream));
+        _ = Assert.Throws<ArgumentException>("stream", () => SvgWriter.Write(picture, stream, new SvgOptions()));
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
     public void MissingArgumentsAreRejected()
     {
         var picture = new PictureBuilder(s_page).Build();
