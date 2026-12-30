@@ -129,7 +129,7 @@ public static class Functions
             if (step.Operation == Operation.Gather)
             {
                 // The original lookup already checked and copied the indices.
-                input = new Expr(Operation.Gather, step.Length, input, indices: step.Indices);
+                input = new Expr(Operation.Gather, step.Length, input, indices: step.Indices, dimension: step.GroupDimension);
             }
             else if (link is Operation.InverseCloglog or Operation.CloglogSurvival)
             {

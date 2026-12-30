@@ -305,6 +305,8 @@ public sealed class GroupAverageTests
         { "twoGroups", "Row 0 of 'y' depends on more than one value of 'effect'" },
         { "coefficients", "Row 0 of 'y' depends on more than one value of 'beta'" },
         { "otherEffect", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
+        { "shares", "'y' also depends on 'p', which has separate values for the groups of 'effect'" },
+        { "shareScores", "'y' also depends on 'p', which has separate values for the groups of 'effect'" },
         { "nested", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
         { "correlated", "'person.slope.effect' has several values for each group: 'person.intercept.z', 'person.slope.z'" },
         { "correlatedMeans", "'y' also depends on 'person.intercept.mean', which has separate values for the groups of 'person.slope.effect'" },
@@ -365,6 +367,14 @@ public sealed class GroupAverageTests
                     break;
                 case "otherEffect":
                     rows += x * model.ParameterBy("slope", new Normal(0, 1), people)[people];
+                    break;
+                case "shares":
+                    rows += model.ProportionsBy("p", new Dirichlet(1, 1), people)[0][people];
+                    break;
+                case "shareScores":
+                    var p = model.ProportionsBy("p", new Dirichlet(1, 1, 1), people);
+                    var counts = Response.Multinomial([[1, 2, 0], [0, 1, 0], [0, 1, 2], [1, 1, 0], [0, 0, 1], [0, 1, 1]]);
+                    rows += new Multinomial(p, people).LogProbabilities(counts);
                     break;
                 case "nested":
                     // Two classes in each of groups 2 and 0.
@@ -479,6 +489,34 @@ public sealed class GroupAverageTests
     }
 
     [Fact]
+    public void EachSplitAffectsOnlyItsOwnAndLaterSharesOfOneGroup()
+    {
+        var splits = new Expr(Operation.Parameter, 4);
+        var shares = new Expr(Operation.LogProportions, 6, splits);
+        var order = CompiledModel.Order([shares]);
+        const int many = ElementDependencies.Several;
+        const int none = ElementDependencies.None;
+        Assert.Equal([0, many, many, 2, many, many], ElementDependencies.Sources(order, 0)[shares]);
+
+        // Group 0 uses its first share. Group 1 uses its second share, which also depends on its first split.
+        var users = ElementDependencies.Users(order, shares, [0, none, none, none, 1, none]);
+        Assert.Equal([0, none, 1, 1], users[splits]);
+    }
+
+    [Fact]
+    public void EachMultinomialRowReadsItsOwnSharesWithPositiveCounts()
+    {
+        var shares = new Expr(Operation.Parameter, 4);
+        var rows = new Expr(Operation.MultinomialOfLog, 2, shares, data: [0, 0], indices: [0, 3, 2, 0]);
+        var order = CompiledModel.Order([rows]);
+        const int none = ElementDependencies.None;
+        Assert.Equal([1, 2], ElementDependencies.Sources(order, 0)[rows]);
+        Assert.Equal([none, 0, 1, none], ElementDependencies.Users(order, rows, [0, 1])[shares]);
+        Assert.False(ElementDependencies.ReadsInfinity(rows, 0, [double.NegativeInfinity, 0, double.NegativeInfinity, 0], []));
+        Assert.True(ElementDependencies.ReadsInfinity(rows, 1, [double.NegativeInfinity, 0, double.NegativeInfinity, 0], []));
+    }
+
+    [Fact]
     public void EveryOperationSaysHowItReadsItsOperands()
     {
         var parameter = new Expr(Operation.Parameter, 1);
@@ -486,7 +524,12 @@ public sealed class GroupAverageTests
         foreach (var operation in Enum.GetValues<Operation>())
         {
             var right = Expr.Join(one, Expr.Join(one, one));
-            var length = operation == Operation.Concat ? 4 : 1;
+            var length = operation switch
+            {
+                Operation.Concat => 4,
+                Operation.LogProportions => 2,
+                _ => 1,
+            };
             // The indices of a multinomial are counts.
             int[] indices = operation is Operation.Multinomial or Operation.MultinomialOfLog ? [1] : [0, 0, 0];
             var node = operation is Operation.Parameter or Operation.Fitted or Operation.Constant or Operation.PredictiveNormal
@@ -528,7 +571,9 @@ public sealed class GroupAverageTests
             new(Operation.Dot, 3, three, data: [1, 0, 2, 0, 0, 3, 4, 5, 0]),
             new(Operation.Multinomial, 2, three, data: [0, 0], indices: [0, 3, 1, 2, 0, 0]),
             new(Operation.MultinomialOfLog, 2, three, data: [0, 0], indices: [0, 3, 1, 2, 0, 0]),
-            new(Operation.LogProportions, 3, two), new(Operation.Gather, 2, three, indices: [2, 0]), new(Operation.CumulativeSum, 3, three), Expr.Join(two, three),
+            new(Operation.MultinomialOfLog, 2, four, data: [0, 0], indices: [0, 3, 2, 0]),
+            new(Operation.LogProportions, 3, two), new(Operation.LogProportions, 6, four),
+            new(Operation.Gather, 2, three, indices: [2, 0]), new(Operation.CumulativeSum, 3, three), Expr.Join(two, three),
             new(Operation.Thresholds, 6, two, four),
             new(Operation.OrderedLogistic, 2, two, three, indices: [-1, 0, 1, -1, 2, -1]),
             new(Operation.MultivariateNormal, 2, four, three, indices: [0, -1, 1, 3]),

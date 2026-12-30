@@ -63,7 +63,8 @@ leaves out several to keep the example short.
 ## Read a record
 
 Another program can read the answers without the data. Printing a record leaves out both fingerprints. Keep the report
-private because a reason or a note can quote numbers from the study.
+private because a reason or a note can quote numbers from the study. To share the answers, [make a public
+report](share-a-report.qmd) from the record.
 
 - **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of
   the record is `Succeeded` only if every method succeeded, and `Partial` if some did.

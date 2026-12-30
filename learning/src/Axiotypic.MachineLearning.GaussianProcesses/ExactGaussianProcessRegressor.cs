@@ -80,7 +80,14 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     protected override ExactGaussianProcessModel FitCore(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets, FitOptions options, CancellationToken cancellationToken)
     {
-        var n = targets.Length;
+        var responses = PrepareResponses(features, targets);
+        var matrix = new double[checked(targets.Length * targets.Length)];
+        return Condition(features, responses, matrix, out _, cancellationToken);
+    }
+
+    // Checks the size of the fit and returns the responses less the prior mean.
+    internal ReadOnlySpan<double> PrepareResponses(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets)
+    {
         var width = checked((int)features.Lengths[1]);
         if (Trend is not null && Trend.FeatureCount != width)
         {
@@ -88,9 +95,17 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
                 $"The trend has {Trend.FeatureCount} slopes, but the features have {width} columns.", nameof(features));
         }
 
-        GaussianProcessRegressors.EstimateExactFitBytes(n, width);
-        var responses = Trend is null ? targets : Trend.Residuals(features, targets);
-        var matrix = new double[checked(n * n)];
+        GaussianProcessRegressors.EstimateExactFitBytes(targets.Length, width);
+        return Trend is null ? targets : Trend.Residuals(features, targets);
+    }
+
+    // Fits prepared responses. The matrix has room for the training covariance. It belongs to the refined system if the
+    // fit needed one, and is scratch otherwise. A search over the parameters can use it again for the next fit.
+    internal ExactGaussianProcessModel Condition(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> responses,
+        double[] matrix, out RefinedSystem? refined, CancellationToken cancellationToken)
+    {
+        var n = responses.Length;
+        var width = checked((int)features.Lengths[1]);
         _covariance.Symmetric(features, matrix);
         cancellationToken.ThrowIfCancellationRequested();
         var tolerance = AddNoise(features, matrix, n);
@@ -115,7 +130,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
 
         var system = new TrainingSystem(_covariance, NoiseVariance, training, width, factor);
         var weights = factor.SolveScaled(orderedTargets);
-        var likelihood = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation,
+        var likelihood = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation, out refined,
             cancellationToken);
         return new ExactGaussianProcessModel(Kernel, Trend, width, system, weights, likelihood, condition, orderedTargets);
     }
@@ -184,9 +199,9 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     // In the normal log density, HalfQuadratic = yᵀA⁻¹y / 2 measures the size of the responses
     // relative to their covariance. Prediction also uses it because 2 × HalfQuadratic = ‖L⁻¹y‖².
     // The original matrix and permutation are now available as scratch space.
-    private LikelihoodTerms LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
+    private static LikelihoodTerms LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
         double[] targets, GaussianProcessCondition condition, double[] matrix, int[] permutation,
-        CancellationToken cancellationToken)
+        out RefinedSystem? refined, CancellationToken cancellationToken)
     {
         // The unhalved quadratic can overflow even for a finite log density.
         var halfQuadratic = weights.DotOrInfinity(targets, 0.5);
@@ -194,11 +209,12 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         // If even a quarter of the quadratic overflows, the likelihood cannot fit.
         var withinRetryRange = double.IsFinite(halfQuadratic)
             || double.IsFinite(weights.DotOrInfinity(targets, 0.25));
+        refined = null;
         if (withinRetryRange && condition.RequiresRefinement)
         {
             // Recover the precision lost at subnormal or poorly resolved pivots.
-            (halfQuadratic, logDeterminant) = ScaledLikelihoodTerms(system.Rows, targets, matrix, permutation,
-                cancellationToken);
+            refined = new RefinedSystem(system, targets, matrix, permutation, cancellationToken);
+            (halfQuadratic, logDeterminant) = (refined.HalfQuadratic, refined.LogDeterminant);
         }
 
         var logNormalization = -0.5 * (logDeterminant + targets.Length * Math.Log(2 * Math.PI));
@@ -215,111 +231,5 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         return double.IsFinite(likelihood)
             ? new LikelihoodTerms(likelihood, logNormalization, halfQuadratic)
             : throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
-    }
-
-    // Rounding can perturb a small pivot or eigenvalue substantially before
-    // factorization, even when all entries remain in the normal range.
-    // Rebuild B = S⁻¹ A S⁻¹ from the original kernel terms in pivot order.
-    // Each Sᵢᵢ = 2^eᵢ brings Bᵢᵢ into [1, 4), even for mixed row scales.
-    // The discarded covariance and permutation supply the scratch storage.
-    private (double HalfQuadratic, double LogDeterminant) ScaledLikelihoodTerms(
-        in ReadOnlyTensorSpan<double> training, ReadOnlySpan<double> targets, Span<double> matrix,
-        Span<int> exponents, CancellationToken cancellationToken)
-    {
-        var n = targets.Length;
-        var diagonalTails = new double[n];
-        var z = new (double High, double Low)[n];
-        var halfQuadratic = new ExactProductSum();
-        var logDeterminant = new ExactProductSum();
-        var exponentSum = 0;
-        for (var i = 0; i < n; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var diagonal = _covariance.ExactCovariance(training, i, training, i);
-            diagonal.AddProduct(NoiseVariance, 1);
-            var exponent = diagonal.MagnitudeExponent >> 1;
-            exponents[i] = exponent;
-            exponentSum += exponent;
-            diagonal.Multiply(1, -2 * exponent);
-
-            // Store B = L Lᵀ. Keep each L entry's leading double in the lower
-            // triangle and its rounding remainder in the upper triangle.
-            // Rounding even one multiplier can erase bits of the next pivot
-            // when the training rows are almost parallel.
-            var response = new ExactProductSum();
-            response.AddProduct(targets[i], 1, -exponent);
-            var row = matrix.Slice(i * n, n);
-            var tails = Tails(matrix, n, i);
-            for (var j = 0; j < i; j++)
-            {
-                var entry = _covariance.ExactCovariance(training, i, training, j);
-                entry.Multiply(1, -exponent - exponents[j]);
-                var other = matrix.Slice(j * n, j);
-                var otherTails = Tails(matrix, n, j);
-                SubtractDot(ref entry, row[..j], other);
-                SubtractDot(ref entry, row[..j], otherTails);
-                SubtractDot(ref entry, tails[..j], other);
-                SubtractDot(ref entry, tails[..j], otherTails);
-
-                var (high, low) = Divide(entry, matrix[j * n + j], diagonalTails[j]);
-                row[j] = high;
-                tails[j] = low;
-                SubtractProduct(ref diagonal, high, low, high, low);
-                SubtractProduct(ref response, high, low, z[j].High, z[j].Low);
-            }
-
-            var pivot = diagonal.GetSum();
-            if (!(pivot > 0))
-            {
-                throw new InvalidOperationException("The scaled training covariance must be positive definite.");
-            }
-
-            logDeterminant.AddProduct(Math.Log(pivot), 1);
-            var root = Math.Sqrt(pivot);
-            row[i] = root;
-            diagonal.AddProduct(-root, root);
-            diagonalTails[i] = diagonal.GetSum(2 * root);
-
-            // Solve L z = S⁻¹ y and accumulate zᵀz / 2 without first rounding z.
-            z[i] = Divide(response, root, diagonalTails[i]);
-            var (leading, remainder) = z[i];
-            halfQuadratic.AddProduct(leading, leading, -1);
-            halfQuadratic.AddProduct(leading, remainder);
-            halfQuadratic.AddProduct(remainder, remainder, -1);
-        }
-
-        logDeterminant.AddProduct(2 * exponentSum, Math.Log(2));
-        return (halfQuadratic.GetSum(), logDeterminant.GetSum());
-
-        static (double High, double Low) Divide(ExactProductSum value, double divisor, double tail)
-        {
-            var high = value.GetSum(divisor);
-            if (!double.IsFinite(high))
-            {
-                throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
-            }
-
-            value.AddProduct(-high, divisor);
-            value.AddProduct(-high, tail);
-            return (high, value.GetSum(divisor));
-        }
-
-        // The remainders of row i fill the part of row n - 1 - i above the diagonal, so that they are contiguous.
-        static Span<double> Tails(Span<double> matrix, int n, int i) => matrix.Slice((n - 1 - i) * n + n - i, i);
-
-        static void SubtractDot(ref ExactProductSum sum, ReadOnlySpan<double> a, ReadOnlySpan<double> b)
-        {
-            var product = ExactDotProduct.Compute(a, b);
-            product.Multiply(-1);
-            sum.Add(product);
-        }
-
-        static void SubtractProduct(ref ExactProductSum sum, double a, double aTail, double b, double bTail)
-        {
-            sum.AddProduct(-a, b);
-            sum.AddProduct(-a, bTail);
-            sum.AddProduct(-aTail, b);
-            sum.AddProduct(-aTail, bTail);
-        }
     }
 }

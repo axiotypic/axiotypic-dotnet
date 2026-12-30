@@ -1349,6 +1349,15 @@ what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A 
 back. Each draw changes what is left, so the draws are not independent. It takes the number of items, the number of them
 that are successes and the number drawn. `Support` gives the smallest and the largest possible count.
 
+`NegativeBinomialDistribution` describes a count that varies more than a Poisson count with the same mean. It takes the
+mean μ, from 0 to `int.MaxValue`, and the precision r, which is any positive finite number. The variance is μ + μ² / r,
+so a smaller precision gives more variation. As the precision grows, the distribution approaches the Poisson
+distribution. With a mean of zero the count is always zero.
+
+If r is an integer, a negative binomial count is also the number of failures before success number r, in independent
+trials that each succeed with probability r / (r + μ). With r = 1 this is a geometric distribution that starts at 0. For
+the same distribution in SciPy, use `nbinom` with `n` = r, `p` = r / (r + μ) and `loc` = 0.
+
 | Method | SciPy name | Result |
 | --- | --- | --- |
 | `Probability(k)` | `pmf` | The probability of exactly `k` |
@@ -1376,6 +1385,12 @@ var limit = faults.UpperQuantile(0.01);                                // 11, so
 var hearts = new HypergeometricDistribution(population: 52, successes: 13, draws: 5); // Hearts in a hand of five.
 var allFive = hearts.Probability(5);                                                  // 0.000495
 var threeOrMore = hearts.UpperProbability(2);                                         // 0.093
+
+var visits = new NegativeBinomialDistribution(mean: 6, precision: 3); // Visits in a year, which differ between people.
+var variance = visits.Variance;                                       // 18, and 6 for a Poisson count.
+var none = visits.Probability(0);                                     // 1/27, about 0.037
+var moreThanTenVisits = visits.UpperProbability(10);                  // 0.139
+var most = visits.UpperQuantile(0.01);                                // 19, so at most 1% of people make more than 19.
 ```
 
 ```fsharp
@@ -1396,6 +1411,12 @@ let limit = faults.UpperQuantile 0.01                               // 11, so at
 let hearts = HypergeometricDistribution(population = 52, successes = 13, draws = 5) // Hearts in a hand of five.
 let allFive = hearts.Probability 5                                                  // 0.000495
 let threeOrMore = hearts.UpperProbability 2                                         // 0.093
+
+let visits = NegativeBinomialDistribution(mean = 6., precision = 3.) // Visits in a year, which differ between people.
+let variance = visits.Variance                                       // 18, and 6 for a Poisson count.
+let none = visits.Probability 0                                      // 1/27, about 0.037
+let moreThanTenVisits = visits.UpperProbability 10                   // 0.139
+let most = visits.UpperQuantile 0.01                                 // 19, so at most 1% of people make more than 19.
 ```
 
 For positive `k`, use `UpperProbability(k)` for more than `k` and `UpperProbability(k - 1)` for at least `k`.
@@ -1405,14 +1426,17 @@ To compare how well distributions fit some counts, add up `LogProbability` for e
 for a count that is not possible, such as one below zero.
 
 By convention, `Quantile(0)` and `UpperQuantile(1)` are 0. The smallest possible hypergeometric count can be larger, and
-`Support.Lower` gives it. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)` throw
-`OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that limit
-has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. For a hypergeometric count, both
-are the largest possible count. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+`Support.Lower` gives it. A Poisson or negative binomial count has no upper limit, so `Quantile(1)` and
+`UpperQuantile(0)` throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`. A Poisson
+count has one only if its mean is near that limit. A negative binomial count can have one with a much smaller mean, if
+the precision is small. For a binomial count, `Quantile(1)` and `UpperQuantile(0)` are the number of trials, or 0 if no
+trial can succeed. For a hypergeometric count, both are the largest possible count. A probability that is NaN or outside
+0 to 1 throws `ArgumentOutOfRangeException`.
 
 `Sample` draws the same Poisson and binomial counts as `NextPoisson` and `NextBinomial` from the same source. It does not
-apply `Quantile` to a uniform draw. The time that a hypergeometric tail or draw takes grows with the standard deviation,
-which is at most about 11,600.
+apply `Quantile` to a uniform draw. For a negative binomial count, it draws a mean from a gamma distribution and then a
+Poisson count with that mean. It throws `OverflowException` if either is above `int.MaxValue`. The time that a
+hypergeometric tail or draw takes grows with the standard deviation, which is at most about 11,600.
 
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
@@ -1550,6 +1574,95 @@ Use `PoissonDispersion` for independent counts with equal exposure and a common 
 The index is the sample variance divided by the sample mean. Conditional on the total, the expected counts are
 equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
 counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
+
+## Growth of a running total
+
+`GrowthRate` estimates how fast a running total grows, such as the number of words that a child knows. Give it the gain
+between each visit and the one before, and the time between them.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] months = [0, 1, 2.5, 3, 5, 6, 7.5];
+int[] words = [120, 124, 135, 137, 150, 158, 163];
+
+int[] gains = [.. words.Zip(words.Skip(1), (earlier, later) => later - earlier)];
+double[] times = [.. months.Zip(months.Skip(1), (earlier, later) => later - earlier)];
+
+var growth = GrowthRate.Estimate(gains, times);
+double rate = growth.Rate;                           // 5.7 new words a month
+var (lower, upper) = growth.GetConfidenceInterval(); // 3.5 to 8.0
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let months = [| 0.; 1.; 2.5; 3.; 5.; 6.; 7.5 |]
+let words = [| 120; 124; 135; 137; 150; 158; 163 |]
+let gains = words |> Array.pairwise |> Array.map (fun (earlier, later) -> later - earlier)
+let times = months |> Array.pairwise |> Array.map (fun (earlier, later) -> later - earlier)
+
+let growth = GrowthRate.Estimate(ReadOnlySpan gains, ReadOnlySpan times)
+let struct (lower, upper) = growth.GetConfidenceInterval()
+```
+
+**The first total is a starting point and not a gain.** It holds every word that the child knew before the first visit.
+The code above uses it only to work out the first gain. As a gain of its own, it would make the rate far too high.
+
+The rate is the sum of the gains divided by the sum of the times. It is an average over the whole period, so it does not
+show whether the growth speeds up or slows down.
+
+### Why not fit a line through the totals
+
+[`LinearRegression`](#simple-linear-regression) assumes that the points are independent, and totals are not. Each one
+contains all the earlier ones. If a child learns more words than usual in one month, every later total is higher too. The
+interval for the slope is then far too narrow, and more visits make it worse.
+
+This table shows how often a 95% interval held the true rate in a simulation. Each cell has 20,000 people, who learn six
+new words a month on average and have visits half a month to two months apart. The variance of an uneven gain is three
+times its mean. The line goes through the total after each gain.
+
+| Method | Gains | 6 gains | 12 gains | 24 gains |
+| --- | --- | --- | --- | --- |
+| Line through the totals | Steady | 63% | 39% | 27% |
+| Line through the totals | Uneven | 61% | 39% | 26% |
+| `GrowthRate` | Steady | 99% | 98% | 97% |
+| `GrowthRate` | Uneven | 94% | 94% | 94% |
+
+### What the interval allows for
+
+The method assumes that the gains are independent, that the true rate stays the same, and that the variance of a gain is
+a fixed multiple of its mean. It estimates that multiple from the gains and returns it as `Dispersion`. Poisson counts
+have a multiple of 1. A few gains can look steadier than that by chance, so `Dispersion` is never less than 1.
+
+A reported dispersion of 1 means that the observed spread was at or below that of Poisson counts. It does not show that
+the gains are independent or that the rate is constant. Those are assumptions of the method.
+
+**The interval is approximate, and it can miss the true rate too often when the gains add up to only a few.** This can
+happen even when growth is steady. The next table shows how often a 95% interval holds the true rate for steady gains
+over equal periods. The shares are calculated and not simulated. They leave out people without any gain, who have no
+interval.
+
+| Gains | Average sum of the gains | Intervals that hold the true rate |
+| --- | --- | --- |
+| 7 | 3.5 | 89% |
+| 24 | 3.1 | 85% |
+| 24 | 10 | 94% |
+
+Uneven gains need a larger sum. In the simulation above with one new word a month and 12 uneven gains, which add up to 15
+on average, the interval held the true rate 88% of the time. In all these cases, most of the intervals that missed were
+too low.
+
+| Case | Result |
+| --- | --- |
+| The lower limit is below zero | It becomes zero, because a total that never falls cannot have a negative rate. The interval still holds the true rate just as often. |
+| Every gain is zero | The rate is zero. `Dispersion`, `StandardError` and both limits are NaN, because these gains say nothing about how much a gain varies. |
+| There are fewer than two gains, or not one time for each gain | `Estimate` throws `NumericsArgumentException`. |
+| A gain is negative, or a time is not positive and finite | `Estimate` throws `ArgumentOutOfRangeException`. If a total can fall, this method does not suit it. Leaving out the falls would make the rate too high. |
+
+This is a Poisson regression with only an intercept, an offset for time and an estimated dispersion. Apart from the two
+rules for `Dispersion` and the lower limit, it gives the results of R's `glm` with the `quasipoisson` family.
 
 ## Hypothesis tests
 
@@ -1871,6 +1984,9 @@ You decide what a size means. Here it is the number of pupils who start in each 
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
+- **Plan a Bayesian study in the same way.** A goal can be a high enough probability of a gain. The
+  [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
+  shows how, and keeps what you expect apart from the prior of the analysis.
 
 A study fails if its analysis throws. The other studies go on, and `Outcomes` keeps the exception. The run never tries
 again with other random numbers, because leaving out difficult data sets could make a plan look better than it is. For the

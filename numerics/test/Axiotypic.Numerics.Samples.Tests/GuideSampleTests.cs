@@ -17,6 +17,7 @@ public sealed class GuideSampleTests
     [InlineData("AnalysisPlans")]
     [InlineData("RecordedRuns")]
     [InlineData("Replications")]
+    [InlineData("SharedReports")]
     [InlineData("Contrasts")]
     [InlineData("SuccessCounts")]
     [InlineData("EventCounts")]

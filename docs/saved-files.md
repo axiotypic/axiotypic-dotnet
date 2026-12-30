@@ -16,9 +16,11 @@ Some words used below:
 The rules start from the [Measurements catalog format](../site/guides/measurements/exchange-data.qmd#catalog-format).
 They keep its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
-Modeling also saves two files that hold no model. An analysis plan states a question. It follows these rules but not the
+Modeling also saves three files that hold no model. An analysis plan states a question. It follows these rules but not the
 layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains. A [run record](#the-fields-of-a-run-record)
-says what each method of a plan answered for one study, and it follows the layout too.
+says what each method of a plan answered for one study, and it follows the layout too. A
+[public report](#the-fields-of-a-public-report) has the parts of a record that its authors share. It is plain JSON, as a
+plan is.
 
 ## The file
 
@@ -74,7 +76,8 @@ The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fi
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
 `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
-`axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.analysis-plan` and an `axiotypic.public-report` are [plain JSON](#the-fields-of-an-analysis-plan) and do not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -352,12 +355,12 @@ let loadPlan (file: Stream) =
 | Property | Value |
 | --- | --- |
 | `Format`, `Version` | The name and version of the saved object, as the file gives them |
-| `TrainingData` | The [training data](#training-data) value, or `null` for a file that does not have one, such as an analysis plan |
-| `Length` | The length of the whole file in bytes, as the header gives it. A plan has no header, so for a plan it is the number of bytes read. |
+| `TrainingData` | The [training data](#training-data) value, or `null` for a file that does not have one, which is an analysis plan or a public report |
+| `Length` | The length of the whole file in bytes, as the header gives it. A plan and a public report have no header, so for these it is the number of bytes read. |
 
 - **It reads only the header and the manifest,** with the limits, strict parsing and errors of a loader. It leaves the
-  stream open just after the manifest. A plan is all manifest, so the call reads it to the end. Go back to the start of
-  the file before loading. If the stream cannot seek, copy it to memory or to a file first.
+  stream open just after the manifest. A plan or a public report is all manifest, so the call reads it to the end. Go
+  back to the start of the file before loading. If the stream cannot seek, copy it to memory or to a file first.
 - **It describes a format, or a version of a format, that the library does not know.** A version above the one that a
   loader reads means that a newer library wrote the file. The name is text from the file, so check it before you put it
   in a log or a page.
@@ -370,7 +373,9 @@ let loadPlan (file: Stream) =
 
 ## Training data
 
-A file holds no training data unless the model needs it. The `trainingData` field always says which case applies.
+A file holds no training data unless the model needs it. The `trainingData` field says which case applies. A file that is
+plain JSON has no such field. A plan has nothing from a study. A public report has rounded results, and what its authors
+release.
 
 | Value | The file holds |
 | --- | --- |
@@ -845,9 +850,10 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Version 1 of
-each format saves the rules for preparing named columns and a fitted model. Each reader checks the format
-name and the kind of the final step. The ridge format and its version stay unchanged.
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Each format saves
+the rules for preparing named columns and a fitted model. Each reader checks the format name and the kind of the
+final step. Version 2 of both adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`, and changes nothing else.
+The library writes version 2 and reads both.
 
 | Field | Content |
 | --- | --- |
@@ -861,10 +867,20 @@ name and the kind of the final step. The ridge format and its version stay uncha
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
 corresponding schema input. The encoded column names must be distinct and match the coding order.
 
-- `imputeMean` replaces NaN with the finite `fill`. The optional `scaler` holds a one-column `standardizer` with any mean
-  remainder and multiplier. Array names start with the zero-based input position, as in `input0.means`. The schema
-  takes the prepared doubles with center 0 and divisor 1. The reader checks that the mean and scale are finite in
-  the original units, the scale is positive and the standardized fill is finite.
+- `imputeMean` replaces NaN with the finite `fill`. From version 2, `imputeMedian` does the same. The two names record
+  where the number came from. The schema takes the prepared doubles with center 0 and divisor 1.
+- Either of them can have a `scaler`, which applies after filling. The reader checks that the center and scale are finite
+  in the original units, the scale is positive and the scaled fill is finite. A constant column has scale 1. The `kind`
+  of the scaler is one of these:
+  - `standardizer` for one column, with any mean remainder and multiplier. Array names start with the zero-based input
+    position, as in `input0.means`.
+  - `rangeScaler`, from version 2. It subtracts `center`, the training minimum, and divides by `scale`, the maximum
+    minus the minimum.
+  - `interquartileRangeScaler`, from version 2. It subtracts `center`, the training median, and divides by `scale`, the
+    distance between the quartiles. Optional: `centerRemainder`, the part of the median that rounding lost, which it
+    subtracts after `center`, and `multiplier`, which it applies to the value first. With a `multiplier`, the other
+    three numbers are in multiplied units. The writer adds one of 2^96 when the distance is too small for a double to
+    hold with full precision.
 - `trimTreatment` trims text and matches keys using `ordinal` or `ordinalIgnoreCase`. The schema holds the reference
   position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
   unseen key fails. A missing string always fails.
@@ -1296,7 +1312,7 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
-| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. The parameter can also have a `dimension` and a `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
@@ -1311,10 +1327,14 @@ parameter itself.
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
 
-For `stickBreaking`, the parameter's `length` counts the K − 1 coordinates. Each is the log odds of taking a fraction
-of the remaining total. The required `dimension` describes the K values in category order. Each is between zero and one,
-and the sum must be within 1e-12 of one. The last axis of `values` has length K and that of `coordinates` has length
-K − 1. This transform takes no bounds or design schema.
+For `stickBreaking`, each set of K proportions has K − 1 coordinates. Each coordinate is the log odds of taking a
+fraction of the remaining total. The required `dimension` describes the shares in category order. Each share is between
+zero and one. The shares in each set must sum to one within 1e-12. This transform takes no bounds or design schema.
+
+Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns.
+With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
+Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
+G × (K − 1) coordinates. The last axis of `values` has length G × K.
 
 Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
 prediction must have the same bounds.
@@ -1776,6 +1796,82 @@ A changed plan adds this to `parent`:
 - **The file has no estimate from the earlier run.** A comparison checks the earlier study, revision, plan, seed,
   fingerprints and methods that started. These can match more than one run.
 
+## The fields of a public report
+
+`axiotypic.public-report` has the parts of a [run record](#the-fields-of-a-run-record) that the authors of a study share.
+People read it before they publish it, so it is one JSON object in UTF-8 with no container and no checksum, as
+[an analysis plan](#the-fields-of-an-analysis-plan) is. Modeling owns the format. This is the report of the record above,
+without most of its plan:
+
+```json
+{
+  "format": "axiotypic.public-report",
+  "version": 1,
+  "kind": "planned",
+  "code": "https://example.org/task-success, commit 4f2a9c1",
+  "dataAccess": "Write to data@example.org. A committee decides within a month.",
+  "remarks": ["No pupil had used the material before."],
+  "study": { "id": "original", "revision": "v1", "rows": 9 },
+  "seed": "4101",
+  "environment": {
+    "library": "0.25.0",
+    "runtime": ".NET 11.0.1",
+    "operatingSystem": "Ubuntu 24.04.5 LTS",
+    "architecture": "x64",
+    "vectorBits": 256
+  },
+  "notes": [],
+  "significantDigits": 3,
+  "outcomes": [
+    {
+      "method": "wald",
+      "status": "succeeded",
+      "effects": [
+        {
+          "estimand": "B-A-at-12",
+          "kind": "maximumLikelihood",
+          "estimate": 1.24,
+          "level": 0.95,
+          "lower": -0.452,
+          "upper": 2.93,
+          "details": [{ "name": "standardError", "value": 0.863 }]
+        }
+      ],
+      "details": [],
+      "withheldDetails": 0
+    },
+    { "method": "nuts", "status": "failed", "effects": [], "details": [], "withheldDetails": 0 }
+  ],
+  "plan": { "format": "axiotypic.analysis-plan", "version": 2, "id": "task-success-v1" }
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `kind` | `planned` if the authors say that the plan was fixed before anyone saw an outcome, or else `exploratory` |
+| `registration` | Optional. Where the plan was registered. |
+| `code`, `dataAccess`, `remarks` | What the authors say about the code, about how to get the rows, and about anything else |
+| `study`, `seed`, `environment` | As in the record, without the fingerprints |
+| `grid` | Optional, because the authors have to release it |
+| `parent` | Present only if the study replicates an earlier one. It has the `study`, `revision`, `seed` and `startedMethods` of the record. `evidence` is optional, because the authors have to release it. |
+| `planChange` | Part of `parent`, and present only if the two plans differ. It has the `kind` of the change, the whole earlier `plan`, and a `reason` if the authors release it. |
+| `replay` | `true` if the run repeats an earlier one on the same rows, and absent if not |
+| `notes` | The notes of the record with their `code`, `column`, `estimand` and `method`. They have no `message`, because that can quote the study. |
+| `significantDigits` | How many digits each number from a method has, from 1 to 17. The `level` of an interval has all of its digits. |
+| `outcomes` | As in the record, with rounded numbers. A method that failed or was blocked has a `reason` only if the authors release it. |
+| `withheldDetails` | How many other values the record has from the method. Their names are not in the file, because a name can describe the study too. |
+| `plan` | The object that [the plan's own file](#the-fields-of-an-analysis-plan) has |
+
+- **The file does not list what the report leaves out.** The library makes that list from the fields that are there, so
+  the two cannot disagree. Only `withheldDetails` is saved, because nothing else shows it.
+- **The reader checks each part against the plan, as it does for a record.** It also refuses a number with more digits than
+  `significantDigits`, and a planned analysis whose plan was changed after someone saw an outcome.
+- **The reader compares the two runs again where it can.** Both seeds and the methods that started give the notes on random
+  streams. Without the fingerprints, the reader cannot tell whether `suspectedReuse` is absent by mistake.
+- **A report cannot start a replication or a replay.** Both need the fingerprints in the record.
+- **A report is not anonymous.** The estimates come from the rows, and in a small study they can reveal the counts. The
+  [guide to reports](../site/guides/modeling/share-a-report.qmd#protect-a-small-study) gives an example.
+
 ## The rules in each format
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
@@ -1790,7 +1886,7 @@ A changed plan adds this to `parent`:
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:

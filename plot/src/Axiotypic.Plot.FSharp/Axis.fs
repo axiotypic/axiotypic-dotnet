@@ -39,6 +39,8 @@ module Axis =
 
     let withAutomaticTicks (axis: Axis) : Axis = axis.WithAutomaticTicks()
 
+    let withTickFormat (format: TickFormat) (axis: Axis) : Axis = axis.WithTickFormat format
+
     let withGridLines (show: bool) (axis: Axis) : Axis = axis.WithGridLines show
 
     let category: Axis = Axis.Category()
