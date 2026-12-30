@@ -56,9 +56,9 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     private double Covariance(double squaredDistance)
     {
         var decay = Decay(squaredDistance);
-        // Split the exponential when it would lose precision or round to zero before
-        // multiplication by a large variance.
-        if (decay > 700 && variance > 1)
+        // Scale before the exponential loses precision. Even a variance below one can
+        // change which way a subnormal result rounds.
+        if (decay > 700)
         {
             var half = Math.Exp(-0.5 * decay);
             return variance * half * half;
@@ -154,7 +154,7 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         for (var k = 0; k < x.Length;)
         {
             double block = 0;
-            for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+            for (var end = k + Math.Min(BlockSize, x.Length - k); k < end; k++)
             {
                 var scaled = LengthScaling.Difference(x[k], y[k], lengthScale);
                 block = Math.FusedMultiplyAdd(scaled, scaled, block);
@@ -185,7 +185,7 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
             for (var k = 0; k < x.Length;)
             {
                 var block = TLanes.Zero;
-                for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+                for (var end = k + Math.Min(BlockSize, x.Length - k); k < end; k++)
                 {
                     var entries = TLanes.Gather(rows, j * x.Length + k, x.Length);
                     var scaled = TLanes.Divide(TLanes.Subtract(TLanes.Create(x[k]), entries), scale);

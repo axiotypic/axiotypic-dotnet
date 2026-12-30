@@ -182,20 +182,22 @@ internal sealed class AffineKernel : Kernel
         }
 
         const int shift = CompensatedSum.ScaledPower;
+        // A sum of slope variances can round to 1 with a nonzero error. Its error still needs scaling.
+        var unitSlope = variance == 1 && _linearError == 0;
         for (var k = 0; k < x.Length; k++)
         {
             var a = x[k];
             var b = y[k];
             // Shrink the larger factor or enlarge the smaller one before multiplying.
             // The unscaled product can overflow or underflow even for a normal covariance.
-            if (variance != 1 && (variance < 1) == (Math.Abs(a) < Math.Abs(b)))
+            if (!unitSlope && (variance < 1) == (Math.Abs(a) < Math.Abs(b)))
             {
                 (a, b) = (b, a);
             }
 
             var (scale, scaleError) = (variance, _linearError);
             var scaled = scale * a;
-            if (scale != 1 && scaled != 0 && Math.Abs(scaled) < ExactErrorLimit && Math.Abs(b) > 1)
+            if (!unitSlope && scaled != 0 && Math.Abs(scaled) < ExactErrorLimit && Math.Abs(b) > 1)
             {
                 // A small intermediate, or its rounding error, can lose significant bits
                 // before multiplication by a large b. Transfer an exact power of two

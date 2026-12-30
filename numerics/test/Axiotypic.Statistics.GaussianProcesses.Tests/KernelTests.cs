@@ -75,6 +75,45 @@ public sealed class KernelTests
         Assert.Equal<double[]>([actual[3], actual[0]], diagonal);
     }
 
+    [Theory]
+    [InlineData(0.5, 2)]
+    [InlineData(-0.5, 0)]
+    public void HalfASubnormalUnitRoundsWithTheRestOfTheSum(double slope, double units)
+    {
+        // In units of the smallest double, the nearest even neighbors of 1 ± 1/2 are 2 and 0.
+        var kernel = Kernels.Constant(double.Epsilon) + Kernels.Linear(1);
+        var result = new double[1];
+        kernel.Cross(new([slope], [1, 1]), new([double.Epsilon], [1, 1]), result);
+        Assert.Equal(units * double.Epsilon, result[0]);
+    }
+
+    [Fact]
+    public void AProductErrorAndAConstantTogetherRoundANormalSumUp()
+    {
+        // In units of 2^-980 the square contributes 1 + 2^-26 + 2^-54 and the constant adds 2^-53.
+        var x = Math.ScaleB(1 + Math.ScaleB(1, -27), -490);
+        var kernel = Kernels.Constant(Math.ScaleB(1, -1033)) + Kernels.Linear(1);
+        var result = new double[1];
+        kernel.Diagonal(new([x], [1, 1]), result);
+        Assert.Equal(Math.BitIncrement(Math.ScaleB(1 + Math.ScaleB(1, -26), -980)), result[0]);
+    }
+
+    [Fact]
+    public void ASlopeThatRoundsToOneKeepsItsErrorInBothRowOrders()
+    {
+        // The dot product is −2^-51. The slope is halfway between 1 and its next neighbor.
+        var slope = Kernels.Linear(1) + Kernels.Linear(Math.ScaleB(1, -53));
+        var kernel = slope + Kernels.Constant(Math.ScaleB(1, -51) + Math.ScaleB(1, -75));
+        var x = new ReadOnlyTensorSpan<double>([double.Epsilon], [1, 1]);
+        var y = new ReadOnlyTensorSpan<double>([-Math.ScaleB(1, 1023)], [1, 1]);
+        var expected = Math.ScaleB(1, -75) - Math.ScaleB(1, -104);
+        var result = new double[1];
+        kernel.Cross(x, y, result);
+        Assert.Equal(expected, result[0]);
+        kernel.Cross(y, x, result);
+        Assert.Equal(expected, result[0]);
+    }
+
     [Fact]
     public void TermsBelowTheDoubleRangeSurviveSummationAndCancellation()
     {
