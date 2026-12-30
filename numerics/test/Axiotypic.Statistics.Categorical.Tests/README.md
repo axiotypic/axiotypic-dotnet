@@ -369,6 +369,21 @@ possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹�
 A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
 rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
 
+## Maps of several factors
+
+[MultipleCorrespondenceAnalysisTests](MultipleCorrespondenceAnalysisTests.cs) and
+[CompleteIndicatorTests](CompleteIndicatorTests.cs) use the same tolerances. One method checks every number of a map
+against the counts. A category point times its inertia is the average, over the factors, of the points that its two-way
+tables give. Each row is at the average of its categories, and each category at the average of its rows. All distances
+follow from the totals and the two-way tables. The inertias add up to (J − Q)/Q, so no dimension is missing.
+
+| Case | Independent reference |
+| --- | --- |
+| C50 | Sixteen observations have three and four levels, with totals of 6, 6, 4 and 3, 5, 4, 4. The matrix is 16 × 7 with two ones in each row, and its cross-products have the two-way table and the totals. The squared singular values of that table are 19/80 and 1/9. Each one s² gives inertias of (1 + s)/2 and (1 − s)/2, and the extra level gives 1/2. The total is 2.5. |
+| C50, two factors | The same relation holds for the four tables of [ExactMap](ExactMap.cs). The category points are then the points of the two-way map, with the factors on opposite sides for (1 − s)/2. |
+| C50, pairs of factors | Three factors with two levels each have all combinations with an even number of ones, all with an odd number, or all eight. The pairs have equal tables, and every inertia is 1/3. A second pair of tables has related factors. |
+| Repeated rows | For 91 observations of 24 combinations, the expanded and merged matrices give the same points. |
+
 ## Forced zeros
 
 [SupportAnalysisTests](SupportAnalysisTests.cs), [IntegerSimplexTests](IntegerSimplexTests.cs) and
@@ -459,5 +474,6 @@ two independent readings by key and have another reviewer check the measurements
 - C48 needs the original counts of Table 14.6. The test uses other counts with the same six weights.
 - C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
   [worked check](../../../docs/categorical-models-checks.md#c49).
+- C50 needs the original 16 rows of §15.4. The test has the same column totals, with its own two-way table.
 
 Boundary estimates remain separate from the regular fit.

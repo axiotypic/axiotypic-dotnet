@@ -1026,8 +1026,84 @@ which gives the residual of 7.76.
 - **Order.** Row *i* of each result is level *i* of its axis. A row or column with no counts has no percentages, so a table
   that has one is refused. With `OmitEmptyLevels`, it keeps its position and its coordinates are undefined (`NaN`).
 - **Impossible cells.** Independence expects some counts in every cell. A table with an impossible cell is refused.
-- **More than two axes.** Use `Project` to add up the table over the others. The map then describes that sum, which can
-  hide or reverse a pattern within them.
+- **More than two axes.** `MultipleCorrespondenceAnalysis` maps the levels of all axes. Or use `Project` to add up the
+  table over the others. The map then describes that sum, which can hide or reverse a pattern within them.
+
+### Map several factors
+
+`MultipleCorrespondenceAnalysis` maps three or more factors at once. It gives a point to every category of every factor,
+and to every combination of categories in the data. This example has how 240 people travel to work, where they live and
+their hours. The counts are invented.
+
+```csharp
+var transport = TableAxis.Create<string>("transport", ["car", "bicycle", "train"]);
+var home = TableAxis.Create<string>("home", ["city", "suburb", "country"]);
+var hours = TableAxis.Create<string>("hours", ["full time", "part time"]);
+var workers = CountTable.Create([transport, home, hours],
+    [4, 2, 30, 12, 38, 14, 26, 18, 8, 10, 3, 5, 22, 4, 28, 6, 8, 2]);
+
+var indicator = CompleteIndicator.FromTable(workers);
+var plane = MultipleCorrespondenceAnalysis.Fit(indicator, new MapOptions { MaxDimensions = 2 });
+foreach (var value in plane.SingularValues)
+    Console.Write($"{value * value:F2} "); // 0.52 0.42 0.33 0.24 0.15
+Console.WriteLine();
+var places = plane.Categories.Principal;
+for (var column = 0; column < indicator.ColumnCount; column++)
+{
+    var axis = indicator.Axes[indicator.AxisByColumn[column]];
+    var level = axis.Levels<string>().Keys[indicator.LevelByColumn[column]];
+    Console.WriteLine($"{level}: {places[column, 0]:F2} {places[column, 1]:F2}");
+}
+// car: -0.95 -0.40
+// bicycle: 1.16 -0.66
+// train: 0.20 1.23
+// city: 1.18 -0.02
+// suburb: -0.24 0.55
+// country: -0.96 -0.71
+// full time: -0.16 0.40
+// part time: 0.37 -0.92
+```
+
+```fsharp
+let transport = TableAxis.Create("transport", [| "car"; "bicycle"; "train" |])
+let home = TableAxis.Create("home", [| "city"; "suburb"; "country" |])
+let hours = TableAxis.Create("hours", [| "full time"; "part time" |])
+let journeys = [| 4L; 2L; 30L; 12L; 38L; 14L; 26L; 18L; 8L; 10L; 3L; 5L; 22L; 4L; 28L; 6L; 8L; 2L |]
+let indicator = CompleteIndicator.FromTable(CountTable.Create([| transport; home; hours |], journeys))
+
+let plane = MultipleCorrespondenceAnalysis.Fit(indicator, MapOptions(MaxDimensions = Nullable 2))
+
+for value in plane.SingularValues do
+    printf $"%.2f{value * value} " // 0.52 0.42 0.33 0.24 0.15
+
+printfn ""
+let places = plane.Categories.Principal
+
+for column in 0 .. indicator.ColumnCount - 1 do
+    let axis = indicator.Axes[indicator.AxisByColumn[column]]
+    let level = axis.Levels<string>().Keys[indicator.LevelByColumn[column]]
+    printfn $"{level}: %.2f{places[column, 0]} %.2f{places[column, 1]}" // The same points as in C#
+```
+
+The first dimension has cars and the country at one end, and bicycles and the city at the other. The second has trains,
+suburbs and full-time hours at one end.
+
+- **How much is a lot.** With three factors that are not related at all, every dimension would have an inertia of 1/3.
+  Look at the dimensions above that, which are the first two here. The total is always (J − Q)/Q for J categories of Q
+  factors, so it says nothing about the data.
+- **Rare categories.** A category that n of N people have is at a squared distance of N/n − 1 from the center. So a rare
+  one is always far out. Check its `Contributions` before you read much into a dimension.
+- **Only pairs count.** The category points depend on the two-way tables alone, which `CrossProducts` returns. Suppose
+  that people answer three yes-or-no questions, and each person says yes to none or two of them. Two answers then decide
+  the third. Yet if the four possible sets of answers are equally common, every two-way table has equal counts, as for
+  answers at random. The category points are the same too. To look for a relation between three factors, fit a
+  log-linear model.
+- **Rows of data.** `CompleteIndicator.FromRows` takes the position of each level, with −1 for a missing one.
+  `MissingLevels` says whether to refuse it, leave out the row, or give the factor a category for missing levels.
+  Leaving out rows can change the picture if the missing answers have a pattern.
+- **Repeated rows.** Rows with the same categories have the same point. `Merge` puts them together, which takes less
+  time and memory. `RowByInput` finds the row of each person.
+- **Unused levels.** A level that nobody has is refused, unless `OmitEmptyLevels` leaves it out.
 
 ## Workspace
 
