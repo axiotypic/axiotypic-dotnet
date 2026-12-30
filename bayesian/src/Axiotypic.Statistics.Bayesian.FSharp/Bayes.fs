@@ -148,6 +148,9 @@ module ModelProgram =
     let correlationMatrix name order prior = Step(fun context -> context.CorrelationMatrix(name, order, prior))
     let groupEffects name block prior = Step(fun context -> context.GroupEffects(name, block, prior))
 
+    let groupEffectsWith name block prior (coefficients: CoefficientExpr) (coordinates: GroupCoordinates) =
+        Step(fun context -> context.GroupEffects(name, block, prior, coefficients, coordinates))
+
     let observe name (spec: RegressionSpec) beta = Step(fun context -> context.Observe(name, spec, beta))
 
     let observeWithEffects name spec beta delta =

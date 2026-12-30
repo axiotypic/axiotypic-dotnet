@@ -81,19 +81,22 @@ public sealed class GroupAverageTests
     [InlineData("scaled")]
     [InlineData("matrix")]
     [InlineData("groupEffects")]
+    [InlineData("groupMeans")]
     public void ANormalModelMatchesItsClosedForm(string form)
     {
         var people = People(s_codes, 4);
         var model = new Model();
-        var mean = model.Parameter("mean", new Normal(0, 1));
+        var design = new DesignMatrixBuilder(s_y.Length).Intercept().Build();
+        var beta = model.Coefficients("mean", design.Schema, new Normal(0, 1));
+        var mean = beta.Values[0];
         var sigma = model.Parameter("sigma", new HalfNormal(1));
         var name = form;
         var scaleName = "tau";
-        if (form == "groupEffects")
+        if (form is "groupEffects" or "groupMeans")
         {
-            var design = new DesignMatrixBuilder(s_y.Length).Intercept().Build();
             var spec = new RegressionSpec(design, Response.Gaussian(s_y), Link.Identity).WithVarying(people, design);
-            var effects = model.GroupEffects("person", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+            var effects = model.GroupEffects("person", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)), beta,
+                form == "groupMeans" ? GroupCoordinates.GroupMeans : GroupCoordinates.StandardNormal);
             model.Observe("y", new Normal(mean + effects.Contribution, sigma), s_y);
             (name, scaleName) = ("person.intercept.effect", "person.intercept.scale");
         }
@@ -273,6 +276,7 @@ public sealed class GroupAverageTests
         { "otherEffect", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
         { "nested", "'y' also depends on 'slope', which has separate values for the groups of 'effect'" },
         { "correlated", "'person.slope.effect' has several values for each group: 'person.intercept.z', 'person.slope.z'" },
+        { "correlatedMeans", "'y' also depends on 'person.intercept.mean', which has separate values for the groups of 'person.slope.effect'" },
         { "calculation", "'same' does not have a value of its own for each group" },
         { "otherResponse", "Another response, prior or factor of the density also depends on 'effect'" },
         { "otherPrior", "Another response, prior or factor of the density also depends on 'effect'" },
@@ -294,7 +298,7 @@ public sealed class GroupAverageTests
             "single" => "mean",
             "unused" => "spare",
             "coefficients" => "beta",
-            "correlated" => "person.slope.effect",
+            "correlated" or "correlatedMeans" => "person.slope.effect",
             "calculation" => "same",
             _ => "effect",
         };
@@ -304,12 +308,14 @@ public sealed class GroupAverageTests
             var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
             rows = Functions.Dot(design, model.Coefficients("beta", design.Schema, new Normal(0, 1)));
         }
-        else if (reason == "correlated")
+        else if (reason is "correlated" or "correlatedMeans")
         {
             var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
             var spec = new RegressionSpec(design, Response.Gaussian(s_y), Link.Identity).WithVarying(people, design);
-            rows = model.GroupEffects("person", spec.Varying[0],
-                GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(1)], CorrelationPrior.Lkj(2))).Contribution;
+            var groupPrior = GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(1)], CorrelationPrior.Lkj(2));
+            var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+            rows = model.GroupEffects("person", spec.Varying[0], groupPrior, beta,
+                reason == "correlated" ? GroupCoordinates.StandardNormal : GroupCoordinates.GroupMeans).Contribution;
         }
         else
         {
