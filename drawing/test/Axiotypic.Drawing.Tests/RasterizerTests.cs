@@ -412,9 +412,7 @@ public class RasterizerTests
                 var pixel = row.Slice(x * 4, 4);
                 var alpha = pixel[3] / 255f;
                 var actual = new Vector4(pixel[0] / 255f, pixel[1] / 255f, pixel[2] / 255f, 1) * alpha;
-                var error = Vector4.Abs(expected[x, y] - actual);
-                Assert.True(Math.Max(Math.Max(error.X, error.Y), Math.Max(error.Z, error.W)) <= tolerance,
-                    $"Expected {expected[x, y]} at ({x}, {y}), found {actual}.");
+                expected.AssertPixel(x, y, actual, tolerance);
             }
         }
     }
