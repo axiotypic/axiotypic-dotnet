@@ -7,22 +7,75 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The marks that share one legend sample. The first layer supplies its title and style.</summary>
-internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, bool Pattern, bool Lines, bool Points)
+/// <summary>The marks that share one legend sample.</summary>
+/// <param name="Layer">The first layer, which supplies the title and the color.</param>
+/// <param name="Fills">Whether any layer has a fill.</param>
+/// <param name="Patterned">The first layer whose fill can have a pattern, or null.</param>
+/// <param name="Lined">The first layer with a stroke, or null.</param>
+/// <param name="Pointed">The first layer with points, or null.</param>
+internal sealed record LegendEntry(
+    PreparedLayer Layer, bool Fills, PreparedLayer? Patterned, PreparedLayer? Lined, PreparedLayer? Pointed)
 {
     // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
-    public double MinimumHeight => Points ? Marker.MaxHeight : Lines ? Layer.Style.LineWidth : 0;
+    public double MinimumHeight => Math.Max(
+        Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)), Lined?.Style.LineWidth ?? 0);
 
+    /// <summary>Joins the titled layers of a series that look the same wherever two of them have the same kind of ink.</summary>
+    /// <remarks>
+    /// A line has no marker and points have no dashes, so a choice of one cannot part them. A layer joins the first entry that it
+    /// agrees with.
+    /// </remarks>
     public static ImmutableArray<LegendEntry> Group(ImmutableArray<PreparedLayer> layers)
     {
-        return [.. layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title))
-            .GroupBy(layer => (layer.Series, layer.Style))
-            .Select(group => new LegendEntry(
-                group.First(),
-                group.Any(layer => layer.UsesFill),
-                group.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles),
-                group.Any(layer => layer.UsesStroke),
-                group.Any(layer => layer.UsesPoints)))];
+        var entries = new List<LegendEntry>();
+        var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
+        foreach (var layer in layers)
+        {
+            if (string.IsNullOrWhiteSpace(layer.Title))
+            {
+                continue;
+            }
+
+            var own = new LegendEntry(
+                layer,
+                layer.UsesFill,
+                layer.Kind is MarkKind.Bars or MarkKind.Rectangles ? layer : null,
+                layer.UsesStroke ? layer : null,
+                layer.UsesPoints ? layer : null);
+            var key = (layer.Series, layer.Style.TakeCommon());
+            if (!places.TryGetValue(key, out var candidates))
+            {
+                places.Add(key, candidates = []);
+            }
+
+            var place = candidates.FindIndex(i => entries[i].Agrees(own));
+            if (place < 0)
+            {
+                candidates.Add(entries.Count);
+                entries.Add(own);
+                continue;
+            }
+
+            var entry = entries[candidates[place]];
+            entries[candidates[place]] = entry with
+            {
+                Fills = entry.Fills || own.Fills,
+                Patterned = entry.Patterned ?? own.Patterned,
+                Lined = entry.Lined ?? own.Lined,
+                Pointed = entry.Pointed ?? own.Pointed,
+            };
+        }
+
+        return [.. entries];
+    }
+
+    private bool Agrees(LegendEntry other)
+    {
+        return (Patterned is null || other.Patterned is null || PanelPainter.Pattern(Patterned) == PanelPainter.Pattern(other.Patterned))
+            && (Lined is null || other.Lined is null || PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined))
+            && (Pointed is null || other.Pointed is null
+                || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
+                    && PanelPainter.MarkerSize(Pointed) == PanelPainter.MarkerSize(other.Pointed)));
     }
 }
 
@@ -88,13 +141,22 @@ internal static partial class PanelPainter
         return builder;
     }
 
-    /// <summary>Returns the number of the dashes, the marker and the fill pattern of a layer. All marks of its series share it.</summary>
+    /// <summary>Returns the number of the default dashes, marker and fill pattern of a layer. All marks of its series share it.</summary>
     /// <remarks>
     /// The colors start again after six series. The style then moves on by one, so that 36 series differ in color or in style.
     /// Only the first six differ in style alone. A layer without a series has the first style, which is solid and plain.
     /// </remarks>
-    public static int Style(PreparedLayer layer) =>
+    private static int Style(PreparedLayer layer) =>
         layer.Series is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
+
+    // The members of each enumeration are in the order of the six styles.
+    public static MarkerShape Shape(PreparedLayer layer) => layer.Style.Marker ?? (MarkerShape)Style(layer);
+
+    public static double MarkerSize(PreparedLayer layer) => layer.Style.MarkerSize ?? Marker.DefaultDiameter;
+
+    public static LineDashes Dashes(PreparedLayer layer) => layer.Style.Dashes ?? (LineDashes)Style(layer);
+
+    public static FillPattern Pattern(PreparedLayer layer) => layer.Style.Pattern ?? (FillPattern)Style(layer);
 
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
 
@@ -121,8 +183,7 @@ internal static partial class PanelPainter
 
     public static void Sample(PictureBuilder builder, LegendEntry entry, PlotTheme theme, RectD row)
     {
-        var first = entry.Layer;
-        var color = Color(first, theme);
+        var color = Color(entry.Layer, theme);
         if (color.A == 0)
         {
             return;
@@ -135,20 +196,20 @@ internal static partial class PanelPainter
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (entry.Pattern)
+            if (entry.Patterned is { } patterned)
             {
-                PaintPattern(builder, first, box, [box], theme, color, CancellationToken.None);
+                PaintPattern(builder, patterned, box, [box], theme, color, CancellationToken.None);
             }
         }
 
-        if (entry.Lines)
+        if (entry.Lined is { } lined)
         {
-            builder.DrawLine(new(left, y), new(left + width, y), Stroke(first, color));
+            builder.DrawLine(new(left, y), new(left + width, y), Stroke(lined, color));
         }
 
-        if (entry.Points)
+        if (entry.Pointed is { } pointed)
         {
-            PaintOutlined(builder, first, [new(left + (width / 2), y)], color, theme);
+            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, theme);
         }
     }
 
@@ -168,19 +229,19 @@ internal static partial class PanelPainter
         {
             Cap = LineCap.Round,
             Join = LineJoin.Round,
-            Dashes = Style(layer) switch
+            Dashes = Dashes(layer) switch
             {
-                1 => [6, gap],
-                2 => [1, gap],
-                3 => [14, gap + 1],
-                4 => [8, gap, 1, gap],
-                5 => [8, gap, 1, gap, 1, gap],
+                LineDashes.Dashed => [6, gap],
+                LineDashes.Dotted => [1, gap],
+                LineDashes.LongDashed => [14, gap + 1],
+                LineDashes.DashDot => [8, gap, 1, gap],
+                LineDashes.DashDotDot => [8, gap, 1, gap, 1, gap],
                 _ => [],
             },
         };
     }
 
-    private static Marker Symbol(PreparedLayer layer) => Marker.Defaults[Style(layer)];
+    private static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
 
     private static Path2D MakeAxes(
         RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)

@@ -31,8 +31,8 @@ internal static partial class PanelPainter
         PictureBuilder builder, PreparedLayer layer, RectD area, ReadOnlySpan<RectD> boxes, PlotTheme theme, Rgba32 color,
         CancellationToken cancellationToken)
     {
-        var style = Style(layer);
-        if (style == 0)
+        var pattern = Pattern(layer);
+        if (pattern == FillPattern.Plain)
         {
             return;
         }
@@ -49,8 +49,8 @@ internal static partial class PanelPainter
 
         // A page can be so large that lines or dots at the usual distance would never end, or would need too many edges in a bitmap.
         var gap = Math.Max(PatternGap, (width + height) / MaxPatternLines);
-        gap = style == 3 ? Math.Max(gap, Math.Sqrt(width / MaxPatternDots) * Math.Sqrt(height)) : gap;
-        var pen = style == 3
+        gap = pattern == FillPattern.Dots ? Math.Max(gap, Math.Sqrt(width / MaxPatternDots) * Math.Sqrt(height)) : gap;
+        var pen = pattern == FillPattern.Dots
             ? new Pen(ink, 2 * PatternWidth) { Cap = LineCap.Round, Dashes = [0, gap] }
             : new Pen(ink, PatternWidth);
         for (var next = 0; next < boxes.Length;)
@@ -62,29 +62,29 @@ internal static partial class PanelPainter
             var (left, right) = (Math.Max(0, bounds.X - area.X - PatternWidth), Math.Min(width, bounds.Right - area.X + PatternWidth));
             var (top, bottom) = (Math.Max(0, bounds.Y - area.Y - PatternWidth), Math.Min(height, bounds.Bottom - area.Y + PatternWidth));
             var path = new PathBuilder();
-            if (style is 1 or 4)
+            if (pattern is FillPattern.RisingLines or FillPattern.CrossedLines)
             {
                 AddDiagonals(left, right, falling: false);
             }
 
-            if (style is 2 or 4)
+            if (pattern is FillPattern.FallingLines or FillPattern.CrossedLines)
             {
                 AddDiagonals(width - right, width - left, falling: true);
             }
 
-            if (style is 3 or 5)
+            if (pattern is FillPattern.Dots or FillPattern.HorizontalLines)
             {
                 // The dots of a dashed line are whole gaps apart, counted from the left of the area.
-                var start = style == 3 ? Math.Ceiling(left / gap) * gap : left;
+                var start = pattern == FillPattern.Dots ? Math.Ceiling(left / gap) * gap : left;
                 for (var i = FirstLine(top); (i + 0.5) * gap < bottom && start < right; i++)
                 {
                     AddLine(start, (i + 0.5) * gap, right, (i + 0.5) * gap);
                 }
             }
 
-            var pattern = new PictureBuilder(default);
-            pattern.DrawPath(path.Build(), pen);
-            var picture = pattern.Build();
+            var lines = new PictureBuilder(default);
+            lines.DrawPath(path.Build(), pen);
+            var picture = lines.Build();
             foreach (var box in boxes[first..next])
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -118,7 +118,7 @@ internal static partial class PanelPainter
         {
             var bounds = boxes[next++];
             var smallest = bounds.Width + bounds.Height;
-            for (; style != 3 && next < boxes.Length; next++)
+            for (; pattern != FillPattern.Dots && next < boxes.Length; next++)
             {
                 var box = boxes[next];
                 var wider = RectD.FromCorners(

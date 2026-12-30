@@ -30,6 +30,36 @@ public class MarkerTests
     }
 
     [Theory]
+    [InlineData(3)]
+    [InlineData(10)]
+    [InlineData(16)]
+    public void EachMarkerHasTheAreaOfADiscOfItsDiameter(double diameter)
+    {
+        var expected = Math.PI * diameter * diameter / 4;
+        foreach (var shape in Enum.GetValues<MarkerShape>())
+        {
+            Layer Set(Layer points) => points.WithMarker(shape).WithMarkerSize(diameter);
+            var untitled = MeasureAreas(0, titled: false, PlotTheme.Light, Set).Mark;
+            var (titled, sample) = MeasureAreas(0, titled: true, PlotTheme.Light, Set);
+            Assert.All([untitled, titled, sample], area => Assert.Equal(expected, area, 0.05 * expected));
+        }
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(1e-200)]
+    [InlineData(1e-9)]
+    public void ATinyMarkerDraws(double diameter)
+    {
+        foreach (var shape in Enum.GetValues<MarkerShape>())
+        {
+            var points = Mark.Points(Column.Copy([5]), Column.Copy([5])).WithTitle("Group").WithMarker(shape).WithMarkerSize(diameter);
+            using var bitmap = Draw(Panel.Create(points), PlotTheme.Light).ToBitmap(1, TestContext.Current.CancellationToken);
+            Assert.Equal(100, bitmap.Width);
+        }
+    }
+
+    [Theory]
     [InlineData(PlotTheme.Light)]
     [InlineData(PlotTheme.Dark)]
     public void AnOutlineSeparatesAMarkerFromALineOfItsOwnColor(PlotTheme theme)
@@ -50,11 +80,12 @@ public class MarkerTests
         Rgba32 Pixel(double right) => Read(bitmap, new(center.X + right, center.Y));
     }
 
-    private static (double Mark, double Sample) MeasureAreas(int style, bool titled, PlotTheme theme)
+    private static (double Mark, double Sample) MeasureAreas(int style, bool titled, PlotTheme theme, Func<Layer, Layer>? set = null)
     {
         // The empty layers before the mark give it a later place, and draw nothing.
         var empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
         var points = Mark.Points(Column.Copy([5]), Column.Copy([5]));
+        points = set?.Invoke(points) ?? points;
         var layout = Draw(Panel.Create([.. Enumerable.Repeat(empty, style), titled ? points.WithTitle("Group") : points]), theme);
         using var bitmap = layout.ToBitmap(PixelsPerUnit, TestContext.Current.CancellationToken);
 
@@ -68,7 +99,7 @@ public class MarkerTests
     /// <summary>Adds up how far each pixel around a marker is from the background, as a share of the color at its center.</summary>
     private static double Measure(RasterBitmap bitmap, PointD center, PlotTheme theme)
     {
-        const int Reach = 8 * PixelsPerUnit;
+        const int Reach = 12 * PixelsPerUnit;
         var background = PanelPainter.Background(theme);
         var full = Difference(Read(bitmap, center));
         var total = 0.0;

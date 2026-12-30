@@ -2,11 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The shape of a point, centered on the origin. Every marker covers the same area.</summary>
+/// <summary>The shape of a point, centered on the origin. Every marker of one size covers the same area.</summary>
 /// <param name="Shape">What the reader sees.</param>
 /// <param name="Surround">
 /// The shape grown by half of <see cref="OutlineWidth"/>. An outline of that width around it ends where the marker starts, so it
@@ -17,27 +18,46 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
 {
     public const double OutlineWidth = 1.5;
 
-    private const double DiscRadius = 3;
+    /// <summary>The diameter of the disc, and of the disc with the area of any other marker.</summary>
+    public const double DefaultDiameter = 6;
 
-    /// <summary>Gets the markers of the six styles, in order.</summary>
-    public static ImmutableArray<Marker> Defaults { get; } =
-    [
-        new(MakeDisc(DiscRadius), MakeDisc(DiscRadius + (OutlineWidth / 2)), DiscRadius),
-        FromPolygon(new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)),
-        FromPolygon(new(0, -4), new(3, 3), new(-3, 3)),
-        FromPolygon(new(0, -1), new(1, 0), new(0, 1), new(-1, 0)),
-        FromPolygon(new(-3, -3), new(3, -3), new(0, 4)),
-        FromPolygon(
-            new(-1, -3), new(1, -3), new(1, -1), new(3, -1), new(3, 1), new(1, 1),
-            new(1, 3), new(-1, 3), new(-1, 1), new(-3, 1), new(-3, -1), new(-1, -1)),
-    ];
+    private const double DiscRadius = DefaultDiameter / 2;
 
-    /// <summary>Gets the height that holds any marker with its outline.</summary>
-    public static double MaxHeight { get; } = 2 * (Defaults.Max(marker => marker.Reach) + OutlineWidth);
+    private static readonly ImmutableArray<Marker> _defaults =
+        [.. Enum.GetValues<MarkerShape>().Select(shape => Make(shape, DefaultDiameter))];
+
+    private static readonly double _maxReach = _defaults.Max(marker => marker.Reach);
+
+    /// <summary>Gets a marker with the area of a disc of this diameter.</summary>
+    public static Marker Create(MarkerShape shape, double diameter) =>
+        diameter == DefaultDiameter ? _defaults[(int)shape] : Make(shape, diameter);
+
+    /// <summary>Gets the height that holds a marker of any shape with its outline.</summary>
+    public static double MaxHeight(double diameter) => 2 * ((_maxReach * (diameter / DefaultDiameter)) + OutlineWidth);
+
+    private static Marker Make(MarkerShape shape, double diameter)
+    {
+        var scale = diameter / DefaultDiameter;
+        return shape switch
+        {
+            MarkerShape.Disc => new(
+                MakeDisc(DiscRadius * scale), MakeDisc((DiscRadius * scale) + (OutlineWidth / 2)), DiscRadius * scale),
+            MarkerShape.Square => FromPolygon(scale, new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)),
+            MarkerShape.Triangle => FromPolygon(scale, new(0, -4), new(3, 3), new(-3, 3)),
+            MarkerShape.Diamond => FromPolygon(scale, new(0, -1), new(1, 0), new(0, 1), new(-1, 0)),
+            MarkerShape.InvertedTriangle => FromPolygon(scale, new(-3, -3), new(3, -3), new(0, 4)),
+            MarkerShape.Cross => FromPolygon(
+                scale,
+                new(-1, -3), new(1, -3), new(1, -1), new(3, -1), new(3, 1), new(1, 1),
+                new(1, 3), new(-1, 3), new(-1, 1), new(-3, 1), new(-3, -1), new(-1, -1)),
+            _ => throw new UnreachableException($"No marker for {shape}."),
+        };
+    }
 
     /// <summary>Gives a polygon the area of the disc.</summary>
+    /// <param name="factor">What to multiply each length of the default size by.</param>
     /// <param name="corners">The corners, clockwise on the page. Only their proportions matter.</param>
-    private static Marker FromPolygon(params ReadOnlySpan<PointD> corners)
+    private static Marker FromPolygon(double factor, params ReadOnlySpan<PointD> corners)
     {
         var twiceArea = 0.0;
         for (var i = 0; i < corners.Length; i++)
@@ -54,18 +74,19 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
             reach = Math.Max(reach, Math.Sqrt(Dot(scaled[i], scaled[i])));
         }
 
-        return new(MakePolygon(scaled), Grow(scaled, OutlineWidth / 2), reach);
+        return new(MakePolygon(scaled, factor), Grow(scaled, factor, OutlineWidth / 2), reach * factor);
     }
 
     /// <summary>Makes the outline of all points within a distance of a polygon, so its outer corners are round.</summary>
-    private static Path2D Grow(ReadOnlySpan<PointD> corners, double distance)
+    /// <remarks>The directions come from the corners before the factor. The edges of a tiny marker can be too short to have one.</remarks>
+    private static Path2D Grow(ReadOnlySpan<PointD> corners, double factor, double distance)
     {
         var path = new PathBuilder();
         for (var i = 0; i < corners.Length; i++)
         {
-            var corner = corners[i];
-            var before = Direction(corners[(i + corners.Length - 1) % corners.Length], corner);
-            var after = Direction(corner, corners[(i + 1) % corners.Length]);
+            var before = Direction(corners[(i + corners.Length - 1) % corners.Length], corners[i]);
+            var after = Direction(corners[i], corners[(i + 1) % corners.Length]);
+            var corner = Scale(corners[i], factor);
             var cosine = Dot(before, after);
 
             // The outside is on the left of a clockwise edge. Both formulas need only square roots, which every machine rounds
@@ -105,13 +126,13 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
         return path.Build();
     }
 
-    private static Path2D MakePolygon(ReadOnlySpan<PointD> corners)
+    private static Path2D MakePolygon(ReadOnlySpan<PointD> corners, double factor)
     {
         var path = new PathBuilder();
-        path.MoveTo(corners[0]);
+        path.MoveTo(Scale(corners[0], factor));
         foreach (var corner in corners[1..])
         {
-            path.LineTo(corner);
+            path.LineTo(Scale(corner, factor));
         }
 
         path.Close();
@@ -131,6 +152,8 @@ internal sealed record Marker(Path2D Shape, Path2D Surround, double Reach)
         var length = Math.Sqrt((x * x) + (y * y));
         return new(x / length, y / length);
     }
+
+    private static PointD Scale(PointD point, double factor) => new(point.X * factor, point.Y * factor);
 
     private static double Dot(PointD a, PointD b) => (a.X * b.X) + (a.Y * b.Y);
 

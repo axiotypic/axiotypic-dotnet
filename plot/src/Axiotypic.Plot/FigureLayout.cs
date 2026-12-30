@@ -557,17 +557,22 @@ internal sealed partial class FigureLayout
         }
     }
 
-    // Two series look alike without color when they have the same style and the same kinds of marks. Report the first such pair.
+    // Two series look alike without color when they have the same kinds of marks with the same pattern, dashes and marker. Widths and
+    // sizes do not count, because a small difference is hard to see. Report the first such pair.
     private static void CheckStyles(
         ImmutableArray<LegendEntry> legend, Func<PreparedLayer, string> panel, ImmutableArray<PlotDiagnostic>.Builder problems)
     {
-        var seen = new Dictionary<(int Style, bool Fills, bool Lines, bool Points), PreparedLayer>();
+        var seen = new Dictionary<(bool Fills, FillPattern Pattern, LineDashes? Dashes, MarkerShape? Marker), PreparedLayer>();
         foreach (var entry in legend)
         {
             var layer = entry.Layer;
             // A band uses a solid fill in every series. Another mark in the legend can supply a noncolor cue.
-            var onlyBands = entry.Fills && !entry.Pattern && !entry.Lines && !entry.Points;
-            var look = (onlyBands ? 0 : PanelPainter.Style(layer), entry.Fills, entry.Lines, entry.Points);
+            var onlyBands = entry is { Fills: true, Patterned: null, Lined: null, Pointed: null };
+            var look = (
+                entry.Fills,
+                entry.Patterned is { } patterned ? PanelPainter.Pattern(patterned) : FillPattern.Plain,
+                entry.Lined is { } lined ? PanelPainter.Dashes(lined) : (LineDashes?)null,
+                entry.Pointed is { } pointed ? PanelPainter.Shape(pointed) : (MarkerShape?)null);
             if (!seen.TryAdd(look, layer) && seen[look].Series != layer.Series)
             {
                 problems.Add(new(
@@ -575,7 +580,7 @@ internal sealed partial class FigureLayout
                     $"The series '{MessageText.Describe(layer.Title!)}' looks like '{MessageText.Describe(seen[look].Title!)}' without color. "
                         + (onlyBands || seen[look].Kind == MarkKind.Band
                             ? "Pair a solid band with a line or points to distinguish it."
-                            : "Only the first six series have styles of their own."),
+                            : "Choose another marker, dashes or fill pattern for one of them."),
                     panel(layer),
                     layer.Key,
                     "legend"));
