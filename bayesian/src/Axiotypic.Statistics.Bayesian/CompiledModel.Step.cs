@@ -13,7 +13,7 @@ public sealed partial class CompiledModel
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
+        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool IsLogSumTerm)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -60,7 +60,7 @@ public sealed partial class CompiledModel
                     break;
             }
 
-            if (AllowsLogOfZero)
+            if (IsLogSumTerm)
             {
                 RefuseOverflow(Node, x, y, output);
             }

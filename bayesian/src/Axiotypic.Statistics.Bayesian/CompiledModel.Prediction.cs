@@ -631,7 +631,8 @@ public sealed partial class CompiledModel
         internal void Generate(ReadOnlySpan<double> position, Span<double> workspace, Span<double> values,
             IRandomSource? rng, int chain, int draw, ReadOnlySpan<double> innovations = default)
         {
-            // After a rejected value, finish the plan to find out whether the mean is finite.
+            // After a rejected value, go on only as far as the mean, to find out whether it is finite.
+            var end = _mean is { } index ? _offsets[index] : 0;
             Expr? rejected = null;
             foreach (var step in _plan)
             {
@@ -652,11 +653,11 @@ public sealed partial class CompiledModel
                 {
                     rejected = step.Node;
                 }
-            }
 
-            if (rejected is not null)
-            {
-                throw Rejected(rejected, workspace, chain, draw);
+                if (rejected is not null && (step.Start >= end || rejected.Process is not null))
+                {
+                    throw Rejected(rejected, workspace, chain, draw);
+                }
             }
 
             if (_spec.Multivariate is { } normal)

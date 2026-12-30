@@ -323,6 +323,64 @@ public sealed class CalculationTests
         Assert.True(double.IsNaN(model.Calculate(possible, "huge", huge, cancellationToken: Token).Draws()[first]));
     }
 
+    // A log-sum ignores minus infinity, the log of zero. An overflow in one of its terms must not pass as one.
+    [Fact]
+    public void AnOverflowInATermOfALogSumIsRefusedWhateverElseUsesTheTerm()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(1, 1.1));
+        var draws = model.SamplePrior(2, 42, Token);
+
+        // The term is exactly 0, so the log-sum should be log(2). But -2e308 is too large for a double.
+        var a = 1e308 * x;
+        var large = -a - a;
+        var total = Functions.LogAddExp(large + a + a, 0);
+        foreach (var value in (Expr[])[total, Functions.Concat(total, Functions.Exp(large))])
+        {
+            Assert.Throws<ArithmeticException>(() => model.Calculate(draws, "x", value, cancellationToken: Token));
+        }
+
+        // Named calculations share their terms in the same way.
+        model.Deterministic("total", total);
+        model.Deterministic("share", Functions.Exp(large));
+        Assert.Throws<ArithmeticException>(() => model.SamplePrior(2, 42, Token));
+
+        // A probability of exactly zero still adds nothing.
+        var impossible = Functions.Log(0 * x) + x;
+        var pair = model.Calculate(draws, "x", Functions.Concat(Functions.LogAddExp(impossible, 1), Functions.Exp(impossible)),
+            cancellationToken: Token);
+        Assert.Equal([1, 1], pair.Draws(0));
+        Assert.Equal([0, 0], pair.Draws(1));
+    }
+
+    // A file has no identity for the density, so a call compares each saved curve with the one in the model.
+    [Fact]
+    public void AReloadedCurveIsCheckedWithoutTheOtherCalculations()
+    {
+        const int Draws = 200, Unrelated = 100_000;
+        var (model, mu, sd) = Curve(1);
+        var loaded = Reload(model.SamplePrior(Draws, 1, Token));
+        model.Deterministic("unrelated", mu + new double[Unrelated]);
+        var compiled = model.Compile();
+        var token = Token;
+        AssertRatio(loaded, compiled.Calculate(loaded, "ratio", sd / mu, cancellationToken: token));
+        var allocated = AllocationCounter.Allocated(() => compiled.Calculate(loaded, "ratio", sd / mu, cancellationToken: token));
+        Assert.InRange(allocated, Draws * sizeof(double), Unrelated);
+
+        var (other, m, s) = Curve(1.5);
+        var error = Assert.Throws<ArgumentException>(() => other.Calculate(loaded, "ratio", s / m, cancellationToken: token));
+        Assert.Contains("The curve 'curve' has other values in the file.", error.Message, StringComparison.Ordinal);
+
+        // The calculation before the curve gives the two different positions among the outputs.
+        static (Model Model, Expr Mu, Expr Sd) Curve(double end)
+        {
+            var (model, mu, sd) = Declare((_, _, _) => { });
+            model.Deterministic("twice", 2 * mu);
+            model.GaussianProcess("curve", [0, end], model.Parameter("length", new HalfNormal(1)), 1);
+            return (model, mu, sd);
+        }
+    }
+
     [Fact]
     public void ALargeModelAllocatesLittle()
     {
