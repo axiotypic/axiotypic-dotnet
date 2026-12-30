@@ -12,11 +12,15 @@ namespace Axiotypic.MachineLearning;
 internal static class SparsePipelineFormat
 {
     public const string WordsKind = "wordCounter";
+    public const string PairsKind = "wordAndPairCounter";
     public const string ScalerKind = "sparseScaler";
     private const string RidgeKind = "sparseRidge";
 
     private static readonly SavedFormat s_format = new("axiotypic.sparse-pipeline", 1, SavedElementType.Float64);
     private static readonly SavedFormat s_textFormat = new("axiotypic.text-pipeline", 1, SavedElementType.Float64);
+
+    // Version 2 counts pairs of words too. A counter without pairs still gives a file of version 1, which older code can read.
+    private static readonly SavedFormat s_pairFormat = new("axiotypic.text-pipeline", 2, SavedElementType.Float64);
 
     public static SavedTrainingData TrainingDataOf(ISparseRegressionModel model) => model is SparseRidgeRegressionModel
         ? SavedTrainingData.None
@@ -39,20 +43,21 @@ internal static class SparsePipelineFormat
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
-        PipelineFormat.WriteFile(destination, words is null ? s_format : s_textFormat, trainingData, limits, model.FeatureCount,
-            null, words is null ? null : writer => Write(writer, words), scaler is null ? null : writer => Write(writer, scaler),
+        var format = words switch
+        {
+            null => s_format,
+            { IncludesPairs: true } => s_pairFormat,
+            _ => s_textFormat,
+        };
+        PipelineFormat.WriteFile(destination, format, trainingData, limits, model.FeatureCount, null,
+            words is null ? null : writer => Write(writer, words), scaler is null ? null : writer => Write(writer, scaler),
             writer => Write(writer, (SparseRidgeRegressionModel)model));
     }
 
     public static void Write(StepWriter writer, FittedWordCounter words)
     {
-        if (words.IncludesPairs)
-        {
-            throw SavedFileError.Save(SavedFileError.UnknownStep, "A word counter that includes pairs has no saved form.");
-        }
-
         var json = writer.Json;
-        json.WriteString("kind", WordsKind);
+        json.WriteString("kind", words.IncludesPairs ? PairsKind : WordsKind);
         json.WriteString("unicodeVersion", words.UnicodeVersion.ToString());
         json.WriteStartArray("words");
         foreach (var word in words.Words)
@@ -76,7 +81,7 @@ internal static class SparsePipelineFormat
     public static FittedTextPipeline<TModel> LoadTextPipeline<TModel>(Stream source, SavedFileLimits limits)
         where TModel : ISparseRegressionModel
     {
-        var (words, scaler, model) = Load(source, s_textFormat, limits);
+        var (words, scaler, model) = Load(source, s_pairFormat, limits);
         return new FittedTextPipeline<TModel>(words!, scaler, PipelineFormat.As<TModel>(model));
     }
 
@@ -94,13 +99,14 @@ internal static class SparsePipelineFormat
         Stream source, SavedFormat format, SavedFileLimits limits)
     {
         var file = SavedFile.Read(source, format, limits);
-        var hasWords = format == s_textFormat;
+        var hasWords = format == s_pairFormat;
+        var wordsKind = hasWords ? WordsKindOf(format.Check(file.Content)) : null;
         var (features, steps) = PipelineFormat.ReadStart(file.Content);
         var kinds = hasWords
-            ? PipelineFormat.ReadKinds(steps, 3, WordsKind, ScalerKind, RidgeKind)
+            ? PipelineFormat.ReadKinds(steps, 3, WordsKind, PairsKind, ScalerKind, RidgeKind)
             : PipelineFormat.ReadKinds(steps, 2, ScalerKind, RidgeKind);
         var first = hasWords ? 1 : 0;
-        if (hasWords && (kinds.Length == 0 || kinds[0] != WordsKind))
+        if (hasWords && (kinds.Length == 0 || kinds[0] != wordsKind))
         {
             throw Unsupported();
         }
@@ -118,12 +124,16 @@ internal static class SparsePipelineFormat
         return (words, scaler, model);
 
         FormatException Unsupported() => SavedFileError.Load(SavedFileError.UnsupportedContent, hasWords
-            ? $"This library reads one word counter, then perhaps one scaler, and then one model at {steps.Path}."
+            ? $"This library reads one '{wordsKind}', then perhaps one scaler, and then one model at {steps.Path}."
             : $"This library reads one model, or one scaler and then one model, at {steps.Path}.");
     }
 
+    /// <summary>Gets the only first step that a version of a text format has.</summary>
+    public static string WordsKindOf(int version) => version == 1 ? WordsKind : PairsKind;
+
     public static FittedWordCounter ReadWords(SavedField step, int features)
     {
+        var includesPairs = PipelineFormat.KindOf(step) == PairsKind;
         step.CheckObject("kind", "unicodeVersion", "words");
         var versionField = step.Required("unicodeVersion");
         var versionText = versionField.Text();
@@ -141,8 +151,10 @@ internal static class SparsePipelineFormat
             throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"Expected {features} words at {field.Path}.");
         }
 
-        // No text could match a word in another form, so its slope would have no effect.
-        var words = field.Items(item => item.Text() is var word && WordReader.IsFoldedWord(word)
+        // No text could match a word in another form, so its slope would have no effect. The pairs come last, because their
+        // check needs the whole list.
+        var words = field.Items(item => item.Text() is var word &&
+            ((includesPairs && IsPair(word)) || WordReader.IsFoldedWord(word))
             ? word
             : throw item.Invalid(version == WordCounter.CurrentUnicodeVersion ? "one word in lower case"
                 : $"one word in lower case by the rules of Unicode {WordCounter.CurrentUnicodeVersion}, not {version} as in the file,"));
@@ -154,7 +166,30 @@ internal static class SparsePipelineFormat
             }
         }
 
-        return new FittedWordCounter(words, version);
+        if (includesPairs)
+        {
+            CheckPairs(field, words);
+        }
+
+        return new FittedWordCounter(words, version, includesPairs);
+    }
+
+    private static bool IsPair(string text) => text.Contains(FittedWordCounter.PairSeparator, StringComparison.Ordinal);
+
+    // A fit keeps a pair only with both of its words, and the counter finds it through their columns.
+    private static void CheckPairs(SavedField field, string[] words)
+    {
+        var singleWords = words.Where(word => !IsPair(word)).ToHashSet(StringComparer.Ordinal)
+            .GetAlternateLookup<ReadOnlySpan<char>>();
+        for (var i = 0; i < words.Length; i++)
+        {
+            var separator = words[i].IndexOf(FittedWordCounter.PairSeparator, StringComparison.Ordinal);
+            if (separator >= 0 && !(singleWords.Contains(words[i].AsSpan(0, separator)) &&
+                singleWords.Contains(words[i].AsSpan(separator + 1))))
+            {
+                throw field.At(i).Invalid("two words of this list with one space between them");
+            }
+        }
     }
 
     public static void Write(StepWriter writer, FittedSparseScaler scaler)

@@ -121,7 +121,8 @@ optionally scales the columns before fitting a sparse regressor. A separate clas
 * **Pairs of words.** `Transforms.CountWordsAndPairs(minDocuments)` also counts
   [adjacent pairs](../learning/src/Axiotypic.MachineLearning/README.md#count-pairs-of-adjacent-words). It has no default
   minimum, because keeping every pair costs much more memory. During a fit, a pair is the numbers of its two words. Only
-  the pairs that the fit keeps get a text. A saved file has no form for pairs yet.
+  the pairs that the fit keeps get a text. A saved file
+  [lists them among the words](saved-files.md#the-fields-of-a-text-pipeline).
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
