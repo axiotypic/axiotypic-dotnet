@@ -3,7 +3,9 @@
 
 module Axiotypic.Statistics.Categorical.FSharp.Tests.IpfTests
 
+open System
 open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Tables
 open Xunit
 
@@ -52,4 +54,30 @@ let ``a forced stop keeps its errors and a conflict names both totals`` () =
         match failure.Conflict with
         | null -> failwith "Expected the conflict"
         | conflict -> Assert.Equal((118L, 119L), (conflict.FirstTotal, conflict.SecondTotal))
+    | _ -> failwith "Expected a failure"
+
+[<Fact>]
+let ``column totals and exposures give fitted counts without observations`` () =
+    let design =
+        DesignMatrixBuilder(3).Intercept().Continuous<float>("score", ReadOnlySpan [| -1.0; 0.0; 1.0 |]).Build()
+
+    let offset = Offset.LogExposure(ReadOnlySpan [| 1.0; 2.0; 1.0 |])
+    let problem = SufficientStatistics.Create(design, ReadOnlySpan [| 9.0; 3.0 |], offset)
+
+    match MatrixIpf.Fit(problem, IpfOptions(), cancellationToken = TestContext.Current.CancellationToken) with
+    | :? MatrixFitResult.Regular as fit ->
+        Assert.Equal(MatrixIpfMethod.CoordinateSolve, fit.Method)
+        Assert.Equal(2, fit.Rank)
+        Array.iter2 (fun p q -> Assert.Equal(float p, float q, 1e-9)) [| 1.0; 4.0; 4.0 |] (fit.FittedCounts.ToArray())
+    | _ -> failwith "Expected a regular fit"
+
+[<Fact>]
+let ``a zero indicator total refuses a finite fit`` () =
+    let problem = SufficientStatistics.Create(DesignMatrixBuilder(2).Intercept().Build(), ReadOnlySpan [| 0.0 |])
+
+    match MatrixIpf.Fit problem with
+    | :? MatrixFitResult.Failure as failure ->
+        Assert.Equal(MatrixIpfMethod.IndicatorUpdates, failure.Method)
+        Assert.Equal(MatrixFitError.BoundaryTarget, failure.Error)
+        Assert.Equal(Nullable 0, failure.Column)
     | _ -> failwith "Expected a failure"
