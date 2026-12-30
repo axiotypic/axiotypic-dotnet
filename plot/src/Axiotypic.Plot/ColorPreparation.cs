@@ -19,10 +19,32 @@ internal sealed class ColorPreparation(
     // The limits, their type checks and their ticks follow a linear axis.
     private readonly ScalePreparation _scale = new(Channel, axis.WithMargin(0), panel, faults);
 
-    /// <summary>Uses the range of all the panels together for each of them. They must have the same middle.</summary>
-    public static void Share(ImmutableArray<ColorPreparation> group) => ScalePreparation.Share([.. group.Select(color => color._scale)]);
+    private ExactNumber? MiddleValue => middle;
 
-    public void CheckLimits() => _scale.CheckLimits();
+    /// <summary>Uses the range of all the panels together for each of them, and reports settings that one color bar cannot show.</summary>
+    public static void Share(ImmutableArray<ColorPreparation> group)
+    {
+        // Two middles would give one number two colors, and so would a scale from low to high beside one with a middle.
+        var first = group[0];
+        foreach (var other in group.Where(color => color.MiddleValue != first.MiddleValue))
+        {
+            other._scale.Conflict(first._scale, PlotDiagnosticCode.InvalidData, "the same middle value");
+        }
+
+        // A panel with limits of its own has checked them already.
+        ImmutableArray<ColorPreparation> inheriting = [.. group.Where(color => color._scale.FixedLimits is null)];
+        ScalePreparation.Share([.. group.Select(color => color._scale)]);
+        foreach (var color in inheriting)
+        {
+            color.CheckMiddle();
+        }
+    }
+
+    public void CheckLimits()
+    {
+        _scale.CheckLimits();
+        CheckMiddle();
+    }
 
     /// <summary>Takes the numbers of one layer into the range.</summary>
     /// <param name="layer">The key of the layer.</param>
@@ -40,6 +62,20 @@ internal sealed class ColorPreparation(
         return column;
     }
 
+    // With the middle outside the limits, the numbers inside can all get one color. A middle on a limit leaves out only one side.
+    private void CheckMiddle()
+    {
+        if (middle is { } value && _scale.FixedLimits is { } limits
+            && (value.CompareTo(limits.Start) < 0 || value.CompareTo(limits.End) > 0))
+        {
+            faults.Add(new(
+                PlotDiagnosticCode.InvalidData,
+                $"The limits {limits.Describe()} of the color scale of panel '{panel}' leave out its middle value {value}.",
+                panel,
+                channel: Channel));
+        }
+    }
+
     /// <summary>Returns the scale, or null when there are neither numbers nor fixed limits. It never makes up a range.</summary>
     public PreparedColorScale? Finish()
     {
@@ -52,7 +88,11 @@ internal sealed class ColorPreparation(
 internal sealed class PreparedColorScale
 {
     private readonly PlotScale _limits;
-    private readonly PlotScale _levels;
+
+    // The side above the middle. A number below it has a negative share.
+    private readonly PlotScale _side;
+    private readonly ExactNumber _center;
+    private readonly ExactNumber _reach;
 
     /// <param name="limits">The smallest and the largest number that the color bar shows.</param>
     /// <param name="middle">The value with the neutral color, or null for a scale from low to high.</param>
@@ -65,18 +105,12 @@ internal sealed class PreparedColorScale
         _limits = new(limits, 0, 1);
 
         // Both sides of the middle change color at the rate of the longer side, so equal distances from it look equally strong.
-        var span = limits;
-        if (middle is { } value)
-        {
-            var (below, above) = (value - limits.Start, limits.End - value);
-            var reach = below.CompareTo(above) > 0 ? below : above;
-            span = new(value - reach, value + reach);
-        }
-
-        // Counting from the middle level rounds the two sides alike.
-        _levels = new(span, -ColorLevels.Middle, ColorLevels.Middle);
-        LowestLevel = LevelAt(_levels.ToPosition(limits.Start));
-        HighestLevel = LevelAt(_levels.ToPosition(limits.End));
+        _center = middle ?? ((limits.Start + limits.End) / ExactNumber.FromInteger(2));
+        var (below, above) = (_center - limits.Start, limits.End - _center);
+        _reach = below.CompareTo(above) > 0 ? below : above;
+        _side = new(new(_center, _center + _reach), 0, 1);
+        LowestLevel = LevelAt(limits.Start.ToShare(_center, _reach));
+        HighestLevel = LevelAt(limits.End.ToShare(_center, _reach));
     }
 
     public PreparedDomain Limits { get; }
@@ -112,9 +146,13 @@ internal sealed class PreparedColorScale
             return side < 0 ? LowestLevel : HighestLevel;
         }
 
-        _ = _levels.Place(column, row, out var position);
-        return LevelAt(position);
+        return LevelAt(_side.TryToShare(column.ReadShort(row), out var share, out _)
+            ? share
+            : column.ReadExact(row).ToShare(_center, _reach));
     }
 
-    private static int LevelAt(double position) => ColorLevels.Middle + (int)Math.Round(position, MidpointRounding.AwayFromZero);
+    // The share is the distance from the middle, rounded once and then given its sign. Two numbers equally far from the middle
+    // therefore always get levels equally far from the middle level. A share measured from the lower limit would not do that.
+    private static int LevelAt(double share) =>
+        ColorLevels.Middle + (int)Math.Round(share * ColorLevels.Middle, MidpointRounding.AwayFromZero);
 }

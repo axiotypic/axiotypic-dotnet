@@ -46,6 +46,9 @@ internal sealed partial class ScalePreparation
 
     private string PanelKey => panel;
 
+    /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
+    public PreparedDomain? FixedLimits => _limits;
+
     private bool Specified => axis is not null || _numeric || IsCategorical;
 
     /// <summary>Unites observations before single-value padding or margins. A panel with no data or axis can inherit any scale.</summary>
@@ -138,6 +141,7 @@ internal sealed partial class ScalePreparation
         return _kind == other._kind;
     }
 
-    private void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
+    /// <summary>Reports a setting in which this panel differs from an earlier one that shares the scale.</summary>
+    public void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
         Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {Place}.");
 }

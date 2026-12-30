@@ -81,8 +81,16 @@ internal static class ColorMath
     /// </remarks>
     public static double Contrast(int first, int second)
     {
-        var (a, b) = (Multiply(_toXyz, ToLight(first))[1], Multiply(_toXyz, ToLight(second))[1]);
+        var (a, b) = (Luminance(first), Luminance(second));
         return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+
+        // WCAG rounds the coefficients to four decimals, which can decide a ratio close to 3. The formula is in
+        // https://github.com/w3c/wcag/blob/main/guidelines/terms/20/relative-luminance.html.
+        static double Luminance(int color)
+        {
+            var light = ToLight(color);
+            return (0.2126 * light[0]) + (0.7152 * light[1]) + (0.0722 * light[2]);
+        }
     }
 
     /// <summary>Finds the CIEDE2000 difference between two colors.</summary>

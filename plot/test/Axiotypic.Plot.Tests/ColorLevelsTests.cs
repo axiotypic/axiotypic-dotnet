@@ -89,6 +89,17 @@ public class ColorLevelsTests
     }
 
     [Fact]
+    public void ContrastUsesTheCoefficientsOfWcag()
+    {
+        // WCAG gives 2.999862 for this blue on white. The matrix that CIELAB needs differs in the fifth decimal and gives 3.000007.
+        var contrast = ColorMath.Contrast(0x089cee, 0xffffff);
+
+        Assert.Equal(2.999862, contrast, 1e-6);
+        Assert.True(contrast < ColorScaleMeasures.MinContrast);
+        Assert.Equal(21, ColorMath.Contrast(0x000000, 0xffffff), 1e-12);
+    }
+
+    [Fact]
     public void LevelsBetweenTwoStopsMixThemInWholeNumbers()
     {
         var levels = ColorLevels.Get(hasMiddle: false, PlotTheme.Light);
