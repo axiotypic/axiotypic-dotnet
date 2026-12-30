@@ -34,6 +34,7 @@ public static class Backtest
     /// test.
     /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="method"/> or <paramref name="series"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="horizon"/>, <paramref name="origins"/> or
     /// <paramref name="season"/> is less than one, or <paramref name="level"/> is not between 0 and 1.</exception>
     /// <exception cref="ArgumentException">The series holds an infinite value, is shorter than the season, the horizon and
@@ -61,8 +62,7 @@ public static class Backtest
                 nameof(series));
         }
 
-        // Each overall score holds one array of all the single-period predictions. Check its length before
-        // allocating the smaller arrays for the individual periods.
+        // Each method keeps its single-period predictions in one array, grouped by periods ahead.
         if ((long)horizon * origins > Array.MaxLength)
         {
             throw new OverflowException("The overall score needs more predictions than one array can hold.");
@@ -94,16 +94,11 @@ public static class Backtest
             }
         }
 
-        var periods = new BacktestPrediction[methods.Length][][];
+        var periods = new BacktestPrediction[methods.Length][];
         var totals = new BacktestPrediction[methods.Length][];
         for (var m = 0; m < methods.Length; m++)
         {
-            periods[m] = new BacktestPrediction[horizon][];
-            for (var ahead = 0; ahead < horizon; ahead++)
-            {
-                periods[m][ahead] = new BacktestPrediction[origins];
-            }
-
+            periods[m] = new BacktestPrediction[horizon * origins];
             totals[m] = new BacktestPrediction[origins];
         }
 
@@ -123,7 +118,7 @@ public static class Backtest
                 var forecast = methods[m].Fit(history).Forecast(horizon);
                 for (var ahead = 0; ahead < horizon; ahead++)
                 {
-                    periods[m][ahead][origin] =
+                    periods[m][(ahead * origins) + origin] =
                         Predict(length, ahead + 1, forecast.Periods[ahead], outcomes[ahead], change);
                 }
 
