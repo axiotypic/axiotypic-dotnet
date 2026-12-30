@@ -47,7 +47,7 @@ public sealed class KMeansModel
     /// <remarks>It compares squared distances after rounding to double precision. If several are equal, the lowest number
     /// wins.</remarks>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
-    /// <param name="cancellationToken">Stops between blocks of rows.</param>
+    /// <param name="cancellationToken">Stops the call before it reads the features, or between blocks of rows.</param>
     /// <exception cref="ArgumentException">The number of columns differs from the training data, or a value is not
     /// finite.</exception>
     /// <exception cref="OverflowException">A row is so far from every center that no squared distance is a finite
@@ -55,6 +55,7 @@ public sealed class KMeansModel
     public int[] Assign(Tensor<double> features, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
         var view = features.AsReadOnlyTensorSpan();
         var output = new int[DenseData.CheckWidth(view, FeatureCount)];
         DenseData.CheckFeatures(view);
@@ -63,24 +64,26 @@ public sealed class KMeansModel
     }
 
     /// <summary>Writes the zero-based number of the closest center for each row.</summary>
-    /// <remarks>It checks the features before it writes. After an <see cref="OverflowException"/> or a cancellation, the
-    /// destination can hold some of the results.</remarks>
+    /// <remarks>It checks the arguments before it writes. After an <see cref="OverflowException"/>, or a cancellation
+    /// between blocks, the destination can hold results for some rows and values without meaning for others.</remarks>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
-    /// <param name="destination">A buffer with exactly one element per row.</param>
-    /// <param name="cancellationToken">Stops between blocks of rows.</param>
+    /// <param name="destination">A buffer with exactly one element per row. It must not overlap the features, but it can use
+    /// padding between them.</param>
+    /// <param name="cancellationToken">Stops the call before it reads the features, or between blocks of rows.</param>
     /// <exception cref="ArgumentException">The number of columns differs from the training data, a value is not finite, or
-    /// the destination has the wrong length.</exception>
+    /// the destination has the wrong length or overlaps the features.</exception>
     /// <exception cref="OverflowException">A row is so far from every center that no squared distance is a finite
     /// double.</exception>
     public void AssignInto(in ReadOnlyTensorSpan<double> features, Span<int> destination,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (DenseData.CheckWidth(features, FeatureCount) != destination.Length)
         {
             throw new ArgumentException("Supply one destination element per row.", nameof(destination));
         }
 
-        DenseData.CheckFeatures(features);
+        DenseData.CheckFeatures(features, destination);
         AssignChecked(features, destination, cancellationToken);
     }
 
@@ -90,7 +93,12 @@ public sealed class KMeansModel
     /// <inheritdoc cref="Assign"/>
     public int[] AssignNumeric<T>(Tensor<T> features, CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
-        => Assign(PredictionFeatures.Prepare(features, FeatureCount, acceptsMissingFeatures: false), cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Assign(PredictionFeatures.Prepare(features, FeatureCount, acceptsMissingFeatures: false, cancellationToken),
+            cancellationToken);
+    }
 
     private void AssignChecked(in ReadOnlyTensorSpan<double> features, Span<int> destination,
         CancellationToken cancellationToken)

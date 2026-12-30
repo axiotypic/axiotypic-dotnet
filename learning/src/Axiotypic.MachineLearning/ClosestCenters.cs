@@ -23,18 +23,20 @@ internal static class ClosestCenters
     // long for it.
     internal static int BlockRows(int columns) => Math.Clamp(BlockValues / columns, FewestRows, MostRows);
 
-    // Writes the zero-based number of the closest center of each row, and the squared distance to it. The first of
+    // Writes the zero-based number of the closest center of each row, and the squared distance to it. The lowest of
     // several equally close centers wins. If every squared distance of a row overflows, its result is infinity.
     internal static void Find(in ReadOnlyTensorSpan<double> rows, in ReadOnlyTensorSpan<double> centers,
         Span<int> labels, Span<double> squares, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         labels.Clear();
         squares.Fill(double.PositiveInfinity);
         Lower(rows, centers, 0, labels, squares, cancellationToken);
     }
 
-    // Moves each row that is strictly closer to one of these centers than its squared distance so far. The centers have
-    // consecutive numbers from the first.
+    // Moves each row that is closer to one of these centers than its squared distance so far, or as close if the number of
+    // the center is lower. The centers have consecutive numbers from the first. Adding centers in any order therefore gives
+    // the same result as Find with all of them, because the distance of a pair does not depend on its block.
     internal static void Lower(in ReadOnlyTensorSpan<double> rows, in ReadOnlyTensorSpan<double> centers, int first,
         Span<int> labels, Span<double> squares, CancellationToken cancellationToken)
     {
@@ -56,18 +58,23 @@ internal static class ClosestCenters
                     DistanceMetric.SquaredEuclidean);
                 for (var i = 0; i < closest.Length; i++)
                 {
-                    var best = smallest[i];
                     var candidates = distances.Slice(i * width, width);
-                    for (var j = 0; j < candidates.Length; j++)
+                    var best = candidates[0];
+                    var number = first + center;
+                    for (var j = 1; j < candidates.Length; j++)
                     {
                         if (candidates[j] < best)
                         {
                             best = candidates[j];
-                            closest[i] = first + center + j;
+                            number = first + center + j;
                         }
                     }
 
-                    smallest[i] = best;
+                    if (best < smallest[i] || (best == smallest[i] && number < closest[i]))
+                    {
+                        smallest[i] = best;
+                        closest[i] = number;
+                    }
                 }
             }
         }

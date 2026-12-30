@@ -1109,9 +1109,9 @@ zero-based cluster numbers as `int[]`. These rules decide each result:
   Leave out a start that reaches `maxIterations`. The smallest sum wins, then the earliest start. If every start reaches
   the limit, throw.
 * **Empty clusters.** Move the center to the training row that is farthest from its own center, and take the first of
-  several. Rows that are closer to the new center move with it. Repeat until every cluster has a row. An iteration that
-  moves a center this way is never the last. If all rows already sit on centers, there are fewer different rows than
-  clusters, so reject the features.
+  several. Rows that are closer to the new center move with it, and the rule for ties applies. Repeat until every cluster
+  has a row. An iteration that moves a center this way is never the last. If all rows already sit on centers, there are
+  fewer different rows than clusters, so reject the features.
 * **Workers.** The numbers of rows, columns and clusters alone fix the blocks and the order of every sum. The worker
   limit cannot change a bit of the result.
 

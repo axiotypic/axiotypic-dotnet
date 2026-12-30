@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
@@ -206,6 +207,24 @@ public sealed class KMeansTests
         Assert.Equal(2, model.SumOfSquaredDistances);
     }
 
+    // No row is closest to the first center. It moves to the row 2, and the row 1 is then equally far from both centers. The
+    // lowest number wins, as it does when a fit starts from those centers.
+    [Fact]
+    public void ARowEquallyCloseToAFilledClusterGoesToTheLowestNumber()
+    {
+        var rows = Rows([0, 0, 1, 2], 1);
+        foreach (var first in (double[])[100, 2])
+        {
+            var model = Clusterers.KMeansFrom(Rows([first, 0], 1)).Fit(rows, cancellationToken: Token);
+            Assert.Equal([1.5, 0], Centers(model));
+            Assert.Equal(0.5, model.SumOfSquaredDistances);
+        }
+
+        // With the numbers exchanged, the row 1 stays with the center 0.
+        var exchanged = Clusterers.KMeansFrom(Rows([0, 100], 1)).Fit(rows, cancellationToken: Token);
+        Assert.Equal([1.0 / 3, 2], Centers(exchanged));
+    }
+
     // The center 60 has only the row 50, the farthest one. The empty cluster takes it, so 60 loses its last row and moves to
     // the row 1.
     [Fact]
@@ -398,6 +417,25 @@ public sealed class KMeansTests
             () => Clusterers.KMeansFrom(Rows([0, 0], 1)).Fit(rows, cancellationToken: Token));
     }
 
+    // The squared difference is zero as a double. One cluster never needs it, but two clusters need a second row that is
+    // farther from the first center than zero.
+    [Fact]
+    public void SquaresThatVanishAreReportedOnlyIfTheyPreventAChoice()
+    {
+        var rows = Rows([0, 1e-200], 1);
+        foreach (var plan in (KMeansClusterer[])[Clusterers.KMeans(1), Clusterers.KMeansFrom(Rows([0], 1))])
+        {
+            var model = plan.Fit(rows, cancellationToken: Token);
+            Assert.Equal([5e-201], Centers(model));
+            Assert.Equal(0, model.SumOfSquaredDistances);
+        }
+
+        foreach (var plan in (KMeansClusterer[])[Clusterers.KMeans(2), Clusterers.KMeansFrom(Rows([0, 1], 1))])
+        {
+            _ = Assert.Throws<OverflowException>(() => plan.Fit(rows, cancellationToken: Token));
+        }
+    }
+
     [Fact]
     public void ARowTooFarFromEveryCenterIsReported()
     {
@@ -460,6 +498,53 @@ public sealed class KMeansTests
             () => model.AssignInto(Rows([1, 2], 1).AsReadOnlyTensorSpan(), new int[1], Token));
     }
 
+    // The labels are half as wide as the features, so they can also share half of a value.
+    [Fact]
+    public void LabelsCannotReplaceTheFeaturesThatTheyComeFrom()
+    {
+        var model = Clusterers.KMeansFrom(Rows([1, 9], 1)).Fit(Rows([1, 9], 1), cancellationToken: Token);
+        double[] values = [9, 9, 9, 9, 0, 0];
+        foreach (var start in (int[])[0, 3, 7])
+        {
+            _ = Assert.Throws<ArgumentException>("destination", () => model.AssignInto(
+                new ReadOnlyTensorSpan<double>(values.AsSpan(0, 4), [4, 1]), Labels(values, start, 4), Token));
+            Assert.Equal([9, 9, 9, 9, 0, 0], values);
+        }
+
+        model.AssignInto(new ReadOnlyTensorSpan<double>(values.AsSpan(0, 4), [4, 1]), Labels(values, 8, 4), Token);
+        Assert.Equal([1, 1, 1, 1], Labels(values, 8, 4));
+    }
+
+    [Fact]
+    public void LabelsCanFillThePaddingBetweenFeatures()
+    {
+        var model = Clusterers.KMeansFrom(Rows([1, 1, 9, 9], 2)).Fit(Rows([1, 1, 9, 9], 2), cancellationToken: Token);
+
+        // The values of a row are adjacent, with two of padding after them.
+        double[] rows = [9, 9, 0, 0, 1, 1, 0, 0, 9, 9, 0, 0];
+        foreach (var start in (int[])[2, 3, 6])
+        {
+            _ = Assert.Throws<ArgumentException>("destination", () => model.AssignInto(
+                new ReadOnlyTensorSpan<double>(rows, [3, 2], [4, 1]), Labels(rows, start, 3), Token));
+            Assert.Equal([9, 9, 0, 0, 1, 1, 0, 0, 9, 9, 0, 0], rows);
+        }
+
+        model.AssignInto(new ReadOnlyTensorSpan<double>(rows, [3, 2], [4, 1]), Labels(rows, 4, 3), Token);
+        Assert.Equal([1, 0, 1], Labels(rows, 4, 3));
+
+        // One value of padding follows each value of a row.
+        double[] columns = [9, 0, 9, 0, 1, 0, 1, 0];
+        foreach (var start in (int[])[1, 3])
+        {
+            _ = Assert.Throws<ArgumentException>("destination", () => model.AssignInto(
+                new ReadOnlyTensorSpan<double>(columns, [2, 2], [4, 2]), Labels(columns, start, 2), Token));
+            Assert.Equal([9, 0, 9, 0, 1, 0, 1, 0], columns);
+        }
+
+        model.AssignInto(new ReadOnlyTensorSpan<double>(columns, [2, 2], [4, 2]), Labels(columns, 2, 2), Token);
+        Assert.Equal([1, 0], Labels(columns, 2, 2));
+    }
+
     [Fact]
     public void ACanceledCallDoesNoWork()
     {
@@ -474,11 +559,24 @@ public sealed class KMeansTests
                 () => plan.FitSpan(rows.AsReadOnlyTensorSpan(), cancellationToken: source.Token),
                 () => plan.FitNumeric(rows, cancellationToken: source.Token),
                 () => model.Assign(rows, source.Token),
+                () => model.Assign(Rows([], 1), source.Token),
+                () => model.AssignInto(Rows([], 1).AsReadOnlyTensorSpan(), [], source.Token),
+                () => model.AssignNumeric(Matrix<int>([], 1), source.Token),
+
+                // The call stops before it finds that these values are not finite.
+                () => model.Assign(Rows([double.NaN], 1), source.Token),
+                () => model.AssignInto(Rows([double.NaN], 1).AsReadOnlyTensorSpan(), new int[1], source.Token),
+                () => model.AssignNumeric(Matrix<float>([float.NaN], 1), source.Token),
             ])
         {
             var error = Assert.ThrowsAny<OperationCanceledException>(call);
             Assert.Equal(source.Token, error.CancellationToken);
         }
+
+        int[] labels = [-1, -1, -1, -1];
+        _ = Assert.ThrowsAny<OperationCanceledException>(
+            () => model.AssignInto(rows.AsReadOnlyTensorSpan(), labels, source.Token));
+        Assert.Equal([-1, -1, -1, -1], labels);
     }
 
     [Theory]
@@ -495,6 +593,16 @@ public sealed class KMeansTests
                 () => plan.Fit(rows, new FitOptions { Seed = 4, MaxDegreeOfParallelism = workers }, token));
             Assert.Equal(token, error.CancellationToken);
         });
+    }
+
+    // Uses the memory of the values for labels, and counts the start in labels.
+    private static Span<int> Labels(double[] values, int start, int count)
+    {
+        // SAFETY: Both types can hold any bits, a double is aligned for two integers, and the view keeps the bounds.
+        unsafe
+        {
+            return MemoryMarshal.Cast<double, int>(values.AsSpan()).Slice(start, count);
+        }
     }
 
     private static Tensor<double> Rows(double[] values, int columns) => Matrix(values, columns);

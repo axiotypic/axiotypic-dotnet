@@ -150,7 +150,8 @@ internal sealed class KMeansSolver
         return result;
     }
 
-    // Puts a center on a row, and moves the rows that are now closer to it than to their own center.
+    // Puts a center on a row, and moves the rows that are now closer to it than to their own center. If both are equally
+    // close, the lower number wins.
     private void PlaceCenter(int cluster, int row)
     {
         Row(row).CopyTo(Center(cluster));

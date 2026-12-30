@@ -66,6 +66,50 @@ public sealed class ClosestCentersTests
         Assert.Equal([10, 10], labels);
     }
 
+    // A fit can add a center with a lower number than the ones that a row already knows. Few different values make many
+    // centers equally close.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(17)]
+    public void CentersInAnyOrderGiveTheSameResultAsAllAtOnce(int columns)
+    {
+        const int Rows = 300;
+        const int Centers = 40;
+        var random = new Philox(23);
+        double[] x = [.. Enumerable.Range(0, Rows * columns).Select(_ => random.NextInt32(4) / 10.0)];
+        double[] y = [.. Enumerable.Range(0, Centers * columns).Select(_ => random.NextInt32(4) / 10.0)];
+        var rows = new ReadOnlyTensorSpan<double>(x, [Rows, columns]);
+        var expected = new int[Rows];
+        var expectedSquares = new double[Rows];
+        ClosestCenters.Find(rows, new ReadOnlyTensorSpan<double>(y, [Centers, columns]), expected, expectedSquares, Token);
+
+        var labels = new int[Rows];
+        var squares = new double[Rows];
+        Array.Fill(squares, double.PositiveInfinity);
+        foreach (var center in Enumerable.Range(0, Centers).OrderBy(_ => random.NextDouble()).ToArray())
+        {
+            ClosestCenters.Lower(rows, new ReadOnlyTensorSpan<double>(y.AsSpan(center * columns, columns), [1, columns]),
+                center, labels, squares, Token);
+        }
+
+        Assert.Equal(expected, labels);
+        Assert.Equal(expectedSquares, squares);
+    }
+
+    [Fact]
+    public void ARequestToCancelLeavesTheResultsOfABlockAlone()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        int[] labels = [-1, -1];
+        double[] squares = [-1, -1];
+        _ = Assert.ThrowsAny<OperationCanceledException>(() => ClosestCenters.Find(
+            new ReadOnlyTensorSpan<double>([3, 4], [2, 1]), new ReadOnlyTensorSpan<double>([3], [1, 1]), labels, squares,
+            source.Token));
+        Assert.Equal([-1, -1], labels);
+        Assert.Equal([-1, -1], squares);
+    }
+
     // The distances of all the pairs would take 9.6 MB. A full block of them takes 512 KiB.
     [Fact]
     public void TheMemoryForDistancesDoesNotGrowWithTheRows()

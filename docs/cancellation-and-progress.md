@@ -300,7 +300,8 @@ A merge update already in progress can finish. Neither call returns a partial tr
 A [k-means fit][k-means] checks before it compares each block of rows with centers. A block has at most 256 rows and 256
 centers, and fewer when there are more than 256 features. The fit also checks before it averages each part of the rows.
 A pass that counts the rows of every cluster can finish. A canceled fit returns no centers. `Assign` and `AssignInto`
-check before each block too, so the destination of `AssignInto` can hold some results after a request.
+check before they read the features and before each block. If the request comes before the call, the destination of
+`AssignInto` does not change. After a later request, it can hold some results.
 
 ### Differential equation solvers
 

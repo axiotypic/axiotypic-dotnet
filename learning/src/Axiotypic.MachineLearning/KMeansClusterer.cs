@@ -16,8 +16,8 @@ namespace Axiotypic.MachineLearning;
 /// allows. The fit compares the starts that end within <see cref="MaxIterations"/> and keeps the smallest sum. If two are
 /// equal, it keeps the earlier one.</para>
 /// <para>A center can lose all its rows. It then moves to the training row that is farthest from its own center, or to
-/// the first of them if several are equally far. A fitted model therefore has at least one training row in every
-/// cluster.</para>
+/// the first of them if several are equally far. Rows that are now closer to it join its cluster, and so do rows that are
+/// as close if its number is lower. A fitted model therefore has at least one training row in every cluster.</para>
 /// <para>The memory for distances does not grow with the number of rows or clusters. Each worker holds at most 65,536 at
 /// a time (512 KiB). A fit also keeps the closest center of each row and its distance.</para>
 /// </remarks>
@@ -73,8 +73,9 @@ public sealed class KMeansClusterer
     /// <exception cref="ArgumentException">There are no rows or no columns, a value is not finite, there are fewer
     /// different rows than clusters, or the columns do not match the initial centers.</exception>
     /// <exception cref="InvalidOperationException">No start ended within the largest number of iterations.</exception>
-    /// <exception cref="OverflowException">The sum of squared distances is outside the finite double range, or two rows
-    /// differ by too little to square the difference.</exception>
+    /// <exception cref="OverflowException">The sum of squared distances is outside the finite double range. Or a cluster
+    /// still needs a row for its center, but the other rows differ from their centers by so little that every squared
+    /// distance is zero.</exception>
     public KMeansModel Fit(Tensor<double> features, FitOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(features);
