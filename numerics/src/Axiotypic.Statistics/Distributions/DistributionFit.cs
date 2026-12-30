@@ -71,9 +71,9 @@ public sealed class DistributionFit<TDistribution> where TDistribution : class
     /// </summary>
     /// <remarks>
     /// Of two continuous distributions for the same values, or two distributions of the same counts, the one with the higher
-    /// value fits more closely. A family with more parameters can follow any sample more closely, so a small difference in its
-    /// favor means little. A density depends on the units, so do not compare it with a probability or with values in other
-    /// units.
+    /// value fits more closely. If one family includes the other, as the gamma family includes the exponential, its highest
+    /// value is at least as high. A small gain may only reflect the extra freedom to fit this sample. A density depends on the
+    /// units, so do not compare it with a probability or with values in other units.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The fit did not succeed. The message gives the reason.</exception>
     public double LogLikelihood => _distribution is null ? throw NoResult() : _logLikelihood;

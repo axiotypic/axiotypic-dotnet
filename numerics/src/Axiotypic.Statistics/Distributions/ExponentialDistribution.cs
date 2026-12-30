@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Distributions;
@@ -64,7 +65,10 @@ public sealed class ExponentialDistribution : ContinuousDistribution
             return new(DistributionFitStatus.NoMaximum, values.Length);
         }
 
-        var rate = 1.0 / Stats.Mean(values);
+        var mean = Stats.Mean(values);
+
+        // A mean below the normal range has fewer digits. Its reciprocal can be too large when the rate is not.
+        var rate = double.IsNormal(mean) ? 1.0 / mean : GetExactRate(values);
 
         if (double.IsInfinity(rate))
         {
@@ -137,6 +141,20 @@ public sealed class ExponentialDistribution : ContinuousDistribution
     private protected override double GetQuantile(double probability, bool upper)
     {
         return -(upper ? Math.Log(probability) : GammaFunctions.LogOnePlus(-probability)) / Rate;
+    }
+
+    /// <summary>Divides the number of values by their exact total, and rounds once.</summary>
+    private static double GetExactRate(ReadOnlySpan<double> values)
+    {
+        var units = new ExactUnits<double>(values);
+        var total = BigInteger.Zero;
+
+        foreach (var value in values)
+        {
+            total += units.Count(value);
+        }
+
+        return ExactUnits.Divide(values.Length * units.PerOne, total);
     }
 
     /// <summary>Gets <c>exp(-λx)</c> times a factor, and corrects for the rounding of the product.</summary>

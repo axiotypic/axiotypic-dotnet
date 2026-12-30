@@ -163,7 +163,9 @@ public sealed class PoissonDistribution : DiscreteDistribution
             return new(isPossible ? DistributionFitStatus.OutOfRange : DistributionFitStatus.OutsideSupport, counts.Length);
         }
 
-        var distribution = new PoissonDistribution((double)total / counts.Length);
+        // A double rounds a larger total. The mean of the largest counts could then be above the largest that is allowed.
+        var mean = total <= 1L << 53 ? (double)total / counts.Length : ExactUnits.Divide(total, counts.Length);
+        var distribution = new PoissonDistribution(mean);
         var logLikelihood = new NeumaierSum<double>();
 
         foreach (var count in counts)

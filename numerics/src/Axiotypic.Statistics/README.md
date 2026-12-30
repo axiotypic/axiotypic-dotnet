@@ -1424,9 +1424,10 @@ sample throws `EmptySequenceException`, and a value that is NaN or infinite thro
 A fitted Poisson mean of zero says that an event can never happen. The sample shows only that events are rare.
 
 `LogLikelihood` is the sum of the [log densities](#log-densities) or log probabilities of the values. A higher sum is a
-closer fit to the same values, but it does not show that the family suits them. A family with more parameters can follow
-any sample more closely, so a small difference in its favor means little. Do not compare a sum of log densities with one
-of log probabilities, or with one for values in other units.
+closer fit to the same values, but it does not show that the family suits them. If one family includes the other, as the
+gamma family includes the exponential, its best log likelihood is at least as high. A small gain may only reflect the
+extra freedom to fit this sample. Do not compare a sum of log densities with one of log probabilities, or with one for
+values in other units.
 
 Small differences between large values keep their digits, so the spread of values near 1e15 is still right. Their mean is
 rounded to a `double`, which there is a multiple of 0.125.

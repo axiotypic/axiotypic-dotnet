@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Distributions;
 
@@ -262,6 +263,33 @@ public sealed class DistributionFitTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void AnExponentialFitMatchesTheExactAnswer(SampleKind kind)
+    {
+        for (var seed = 0; seed < GeneratedCount; seed++)
+        {
+            AssertExactRate([.. GeneratedSamples.Create(kind, seed).Select(Math.Abs)], $"{kind} {seed}");
+        }
+    }
+
+    [Fact]
+    public void AnExponentialFitOfVeryShortTimesMatchesTheExactAnswer()
+    {
+        // These means lie on both sides of 2 to the power of -1022, below which a double has fewer digits, and of -1024,
+        // below which the rate is too large.
+        var random = new Philox(1617);
+        var outcomes = new HashSet<DistributionFitStatus>();
+        for (var i = 0; i < GeneratedCount; i++)
+        {
+            double[] waits = [.. Enumerable.Range(0, 1 + (i % 20)).Select(_ =>
+                Math.ScaleB(random.NextDouble(), -1025 + (i % 7)))];
+            outcomes.Add(AssertExactRate(waits, $"sample {i}"));
+        }
+
+        Assert.Equal([DistributionFitStatus.Success, DistributionFitStatus.OutOfRange], outcomes.Order());
+    }
+
     [Fact]
     public void ManyValuesFarFromZeroKeepTheirSmallDifferences()
     {
@@ -378,6 +406,31 @@ public sealed class DistributionFitTests
         Assert.True(ExponentialDistribution.Fit([5.7e-309]).Succeeded);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(128)]
+    [InlineData(1_000)]
+    public void ShortWaitingTimesKeepARateThatFits(int count)
+    {
+        // Below 2.2e-308 a double has fewer digits, so a rounded mean can have a reciprocal that is too large when the rate
+        // is not. This wait is the shortest whose rate fits.
+        var shortest = Math.BitIncrement(Math.ScaleB(1.0, -1024));
+        double[] waits = [.. Enumerable.Repeat(shortest, count)];
+        var fit = ExponentialDistribution.Fit(waits);
+        Assert.Equal(DistributionFitStatus.Success, fit.Status);
+        Assert.Equal(1.0 / shortest, fit.Distribution.Rate);
+        Assert.Equal(count * (Math.Log(1.0 / shortest) - 1.0), fit.LogLikelihood, count * 710 * WideLogDensityLimit);
+
+        Array.Fill(waits, Math.BitDecrement(shortest));
+        AssertFailed(DistributionFitStatus.OutOfRange, count, ExponentialDistribution.Fit(waits));
+
+        // Half of this wait is not a double, so the mean cannot be exact.
+        var wait = Math.BitIncrement(Math.ScaleB(1.0, -1023));
+        double[] pairs = [.. Enumerable.Repeat<double[]>([0.0, wait], count).SelectMany(p => p)];
+        Assert.Equal(2.0 / wait, ExponentialDistribution.Fit(pairs).Distribution.Rate);
+    }
+
     [Fact]
     public void EqualWaitingTimesHaveAnExponentialFit()
     {
@@ -411,6 +464,26 @@ public sealed class DistributionFitTests
     }
 
     [Fact]
+    public void ManyOfTheLargestCountHaveThatMean()
+    {
+        // This is the smallest number of them whose total rounds up when it becomes a double.
+        const int Count = (1 << 22) + 1;
+        var counts = new int[Count];
+        Array.Fill(counts, int.MaxValue);
+        AssertFit(PoissonDistribution.Fit(counts));
+        AssertFit(PoissonDistribution.Fit(Array.ConvertAll(counts, c => (double)c)));
+
+        static void AssertFit(DistributionFit<PoissonDistribution> fit)
+        {
+            Assert.Equal(DistributionFitStatus.Success, fit.Status);
+            Assert.Equal(Count, fit.Count);
+            Assert.Equal(int.MaxValue, fit.Distribution.Mean);
+            var expected = Count * fit.Distribution.LogProbability(int.MaxValue);
+            Assert.Equal(expected, fit.LogLikelihood, 4 * Step * Math.Abs(expected));
+        }
+    }
+
+    [Fact]
     public void CountsOfZeroGiveAPoissonMeanAtItsBoundary()
     {
         DistributionFit<PoissonDistribution>[] fits =
@@ -439,6 +512,27 @@ public sealed class DistributionFitTests
     private static void AssertEstimate(double expected, double actual)
     {
         Assert.Equal(expected, actual, (EstimateLimit * expected) + double.Epsilon);
+    }
+
+    private static DistributionFitStatus AssertExactRate(double[] waits, string name)
+    {
+        var rate = (ExactFraction)(long)waits.Length / waits.Aggregate(ExactFraction.Zero, (sum, wait) => sum + wait);
+        var fit = ExponentialDistribution.Fit(waits);
+
+        // From halfway between the largest double and the next power of two, a number rounds to infinity.
+        if (!(rate < (ExactFraction)double.MaxValue + Math.ScaleB(1.0, 970)))
+        {
+            AssertFailed(DistributionFitStatus.OutOfRange, waits.Length, fit);
+            return fit.Status;
+        }
+
+        // For the shortest times the rate is the nearest double. For others each addition and the two divisions can round,
+        // and a rate can be too small to have all its digits.
+        Assert.True(fit.Succeeded, $"{name}: {fit.Status}");
+        var steps = rate > (ExactFraction)Math.ScaleB(1.1, 1022) ? 1 : waits.Length + 2;
+        var error = ExactFraction.Abs((ExactFraction)fit.Distribution.Rate - rate);
+        Assert.False(error > (rate * (steps * Step)) + double.Epsilon, $"{name}: the rate is {fit.Distribution.Rate:R}.");
+        return fit.Status;
     }
 
     private static double GetDensityLimit(double[] values)
