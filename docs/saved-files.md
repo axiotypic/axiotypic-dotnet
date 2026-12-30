@@ -655,8 +655,8 @@ This is the content of a Poisson regression of visits in two sites, with the hou
 
 A predictor comes from one of two sources. An **estimate** has one set of coefficients, from a fit by least squares or
 maximum likelihood. A **posterior** has one set for each draw of a Bayesian fit. Version 1 describes both, so that a
-program needs one format. Package version 0.26.0 refuses a posterior with the word `UnsupportedContent`, and later
-versions read both.
+program needs one format. Package versions 0.26.0 and 0.27.0 refuse a posterior with the word `UnsupportedContent`, and
+later versions read both.
 
 These fields are the same for both sources:
 
