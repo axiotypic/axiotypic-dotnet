@@ -258,7 +258,8 @@ internal static class ElementDependencies
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
             case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                Operation.MultivariateNormal or Operation.SpectralWeights:
+                Operation.MultivariateNormal or Operation.SpectralWeights or Operation.LogProportions or
+                Operation.Multinomial or Operation.MultinomialOfLog:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
