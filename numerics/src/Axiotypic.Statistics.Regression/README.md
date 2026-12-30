@@ -23,7 +23,7 @@ For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-m
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
 later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
-schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
+schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html)
 can encode the same values, but a fit accepts only rows from its own schema.
 For a program that only predicts, [make a small file](#make-a-small-file-for-predictions).
 
@@ -121,7 +121,7 @@ var throughZero = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(x3)).GetFit
 ```
 
 The second line must pass through zero at x = 0, so its slope is different. See [how to translate a formula from R or
-Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula).
+Patsy](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/write-a-formula.html).
 
 ## Print a fit
 
@@ -764,7 +764,7 @@ Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and lik
 
 ## Run logistic regression from an analysis plan
 
-An [analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies)
+An [analysis plan](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/plan-an-analysis.html)
 says what to estimate before anyone sees the data. `WaldLogit.Plan` adds logistic regression to a plan, with each
 setting that can change the result. `WaldLogit.Run` fits one study with those settings. This uses the `plan`, `data`
 and `request` from that section.
@@ -837,7 +837,7 @@ is 1. It has these settings:
 
 ### Compare a study with its replication
 
-A [replication](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#replicate-a-study)
+A [replication](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/replicate-a-study.html)
 asks the same question of new, independent data. `FrequentistComparison.Independent` says how much the estimate changed.
 It needs only the two saved records, and no rows.
 
@@ -1056,6 +1056,56 @@ The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/
 compare frequencies with repeated rows, and precisions with rows multiplied by a square root.
 [Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
 compares seven weighted fits with a calculation to 50 digits.
+
+## Fit correlated observations
+
+Use `GeneralizedLeastSquares.Fit` when you have a covariance matrix for Gaussian errors. Give the observations and
+the covariance their own row identifiers in order. They must match exactly. The matrix must be symmetric and positive
+definite. You can reuse it for another model on the same observations.
+
+Here the first two errors share a component of variance one. Subtracting the first row from the second leaves three
+independent errors of variance one. The slope changes from 1.5 for ordinary least squares to 7/3.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+
+var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2]).Build();
+var spec = new RegressionSpec(design, Response.Gaussian([1d, 5, 4]), Link.Identity);
+var matrix = new NumericMatrix<double>([1, 1, 0, 1, 2, 0, 0, 0, 1], 3, 3);
+var errors = new ObservationCovariance([4, 6, 9], matrix.AsReadOnlyTensorSpan());
+var fit = GeneralizedLeastSquares.Fit(spec, [4, 6, 9], errors, CovarianceScale.Known).GetFitOrThrow();
+var means = fit.MeanCovariance(design);
+var predictions = fit.PredictiveCovariance(design, [4, 6, 9], errors);
+Console.WriteLine($"{means[1, 1]:F1} {predictions[1, 1]:F1}"); // 0.5 2.5
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1.; 2. |]).Build()
+let spec = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 1.; 5.; 4. |]), Link.Identity)
+let matrix = NumericMatrix<float>([| 1.; 1.; 0.; 1.; 2.; 0.; 0.; 0.; 1. |], 3, 3)
+let errors = ObservationCovariance(ReadOnlySpan [| 4; 6; 9 |], matrix.AsReadOnlyTensorSpan())
+let ids = [| 4; 6; 9 |]
+let fit = GeneralizedLeastSquares.Fit(spec, ReadOnlySpan ids, errors, CovarianceScale.Known).GetFitOrThrow()
+let means = fit.MeanCovariance(design)
+let predictions = fit.PredictiveCovariance(design, ReadOnlySpan ids, errors)
+printfn $"%.1f{means[1, 1]} %.1f{predictions[1, 1]}" // 0.5 2.5
+```
+
+`Residuals` are in the original units. `WhitenedResiduals` use the same Cholesky solve as the adjusted response and
+design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`,
+the fit estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6.
+That needs more observations than coefficients.
+
+`MeanCovariance` accounts for estimating the coefficients. `PredictiveCovariance` adds the error covariance of a new
+sample independent of the training sample, here a repeat at the same predictor values. Supply the new covariance
+under the same scale convention. A fixed offset adds no uncertainty.
 
 ## Bootstrap a nested test
 
@@ -1638,7 +1688,7 @@ let countResiduals (fit: RegressionFit) =
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
 - **Errors.** `Save` throws `NotSupportedException` and writes nothing if the schema has no saved form. `Load` throws
   `FormatException` for a file that is damaged, inconsistent, from a newer version or too large. The types,
-  comparers and limits are those of a [saved schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema).
+  comparers and limits are those of a [saved schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html).
 
 The
 [saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
@@ -1648,7 +1698,7 @@ show the exact text of version 1.
 
 A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
 what predictions need. The
-[Modeling package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+[Modeling package](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/predict-from-a-saved-regression.html)
 loads the file and predicts from a data frame.
 
 ```csharp
@@ -2300,6 +2350,27 @@ derivative that large.
 
 Each of these restarts counts as an iteration. They find a better value near the point where a search stopped. If the
 likelihood has more than one maximum, the result can still depend on the order of the columns.
+
+The likelihood of a Gaussian model can have several maxima. This is most likely with few groups, or if a predictor
+differs more between the groups than within them. At a lower maximum, the residuals can hold most of the variation
+between the groups, and `Dispersion` is then far too large. So after the first search, the solver compares the residual
+variance with the variance within the groups. That takes one more evaluation of the likelihood. The solver searches
+again if the residual variance is the larger one. It also does this if fewer than 10 rows are left after subtracting
+the numbers of coefficients and group deviations, because the variance within the groups is then too uncertain.
+
+To search again, it evaluates the likelihood for group deviations of 12 sizes, from 0.03 to 10,000 residual standard
+deviations. It starts a search from each size that is better than the sizes next to it. If there are several varying
+terms, it also does this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of
+its own. The new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits
+the search from each point, and `Iterations` counts the steps from the point that gave the result.
+
+This does not find the highest maximum in every case. In tests with 94,000 random models, many of them chosen to be
+difficult, the first search stopped at a lower maximum in 892 fits, and in 42 the final result was still at one. The
+largest error in the log likelihood fell from 920 to 15.
+
+A likelihood can also have no maximum. If the coefficients and the group deviations can match every response, it can
+grow without limit as the residual variance goes to zero. Maximum likelihood is more prone to this than REML. The
+searches usually find it, and the fit then returns `NotConverged`.
 
 For the [standard errors of counts](#standard-errors-for-counts), the solver takes central differences of the exact
 gradient at the estimates, as in section 3.3 of [Stringer (2024)](https://doi.org/10.48550/arXiv.2310.01589). It first

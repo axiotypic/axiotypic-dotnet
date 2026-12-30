@@ -705,6 +705,7 @@ The join counts all output rows against `maxRows` before allocating the result.
 | `JoinKind.Inner` | Matching pairs in left order, then right order within each left row |
 | `JoinKind.Left` | The same pairs, with each unmatched left row once in its original place |
 | `JoinKind.Full` | The left join rows, then each unmatched right row once in right input order |
+| `JoinKind.Right` | Each right row in order, once per matching left row in left order or once on its own if unmatched |
 
 The result keeps the left frame name and columns, followed by the right non-key columns.
 Resolve any name collision with `RenameColumn` or `DropColumns`.
@@ -758,6 +759,17 @@ var full = twoVisits.JoinWithPositions(siteFees, site, code,
 A has no fee record. B has a fee record at position 0. C has no visit, so its site comes from the fee file.
 A position of -1 marks the absent side. Exclude it before passing positions to a `RowSelection`.
 
+**Keep every fee record.** Use a right join to follow the fee file and omit visits that have no fee record.
+
+```csharp
+var byFee = twoVisits.JoinWithPositions(siteFees, site, code,
+    JoinKind.Right, JoinRelationship.ManyToOne, maxRows: 2);
+```
+
+The result lists B and C. `LeftRows` holds 1, -1 and `RightRows` holds 0, 1. B still has a fee record at
+position 0. If two visits match B, both appear in visit order before C. Allow three rows in that case.
+`ManyToOne` still requires the fee file to have at most one row per present site.
+
 A match keeps the left spelling. For a right-only row the join copies each right key part into the
 corresponding left key column, even when another part is missing. Only when the join copies right keys
 must the two columns in each pair also agree on categories, unused levels, order and labels as for `AppendRows`.
@@ -794,10 +806,10 @@ The two columns in a pair must agree on type and comparison rules. Different pai
 All three methods check every pair before reading values. They test uniqueness on the whole key. A missing part
 prevents a match and excludes the row from the uniqueness check. A join keeps the left keys and omits the right keys.
 
-**Prepare for a missing match.** Joins keep the original column types. An unmatched left row leaves a gap in
-each right non-key column. In a full join, an unmatched right row also leaves gaps in the left non-key columns.
-Plain text, whole numbers and Booleans work when the column has no gap. Use `WithColumn` with `AllowMissing()`
-on each column that needs it. Check `region[i].IsNa` before reading the text in `region[i].Value`.
+**Prepare for a missing match.** Joins keep the original column types. Left and full joins leave gaps in
+right non-key columns for unmatched left rows. Right and full joins leave gaps in left non-key columns for
+unmatched right rows. Plain text, whole numbers and Booleans work when the column has no gap. Use `WithColumn`
+with `AllowMissing()` on each column that needs it. Check `region[i].IsNa` before reading the text in `region[i].Value`.
 
 `AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
 become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.
@@ -901,7 +913,7 @@ int position = lookup.IndexOf("b"); // 1
 ```
 
 `IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
-the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md)
+the two cases. The [Modeling builder](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/build-a-design.html)
 uses this distinction to preserve missing rows and reject previously unseen levels.
 
 ## Tensor spans

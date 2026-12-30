@@ -76,6 +76,7 @@ words:
   - Aràndiga
   - ascontiguousarray
   - asymptotics
+  - atleast
   - autocorrelations
   - autocovariance
   - autocovariances
@@ -124,6 +125,7 @@ words:
   - brms
   - Brodlie
   - broyden
+  - Brynjarsdóttir
   - Butland
   - Bürkner
   - Businger
@@ -187,6 +189,7 @@ words:
   - discordants
   - dismissable
   - DLMF
+  - dlogp
   - docfx
   - dois
   - Dongarra
@@ -342,6 +345,7 @@ words:
   - indelvi
   - independences
   - indptr
+  - inferencedata
   - INLA
   - inlines
   - inspectable
@@ -411,6 +415,7 @@ words:
   - leggauss
   - levenberg
   - Lewandowski
+  - Lewandowsky
   - lfilter
   - liang
   - libjpeg
@@ -433,6 +438,7 @@ words:
   - logloss
   - lognorm
   - lognormal
+  - logp
   - logpdf
   - logpmf
   - longley
@@ -541,6 +547,7 @@ words:
   - nonfinite
   - nonhorizontal
   - nonid
+  - nonincreasing
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -568,6 +575,7 @@ words:
   - nullness
   - Nutpie
   - Nychka
+  - O'Hagan
   - Ogita
   - Oijen
   - oleary
@@ -636,6 +644,7 @@ words:
   - ptgp
   - pvalue
   - pwrss
+  - PyMC
   - pyreadstat
   - pytensor
   - pytestmark
@@ -789,7 +798,9 @@ words:
   - tobytes
   - tocsr
   - toeplitz
+  - tofile
   - treebank
+  - treedepth
   - triang
   - tridiagonal
   - tril

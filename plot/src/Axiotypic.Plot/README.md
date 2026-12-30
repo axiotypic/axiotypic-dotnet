@@ -231,10 +231,12 @@ several set it, they must agree. A fixed range on any panel applies to the group
 fixed ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
 same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
 
-`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has
-an explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points
-in one sample. The title, color override, opacity and line width must agree. Untitled layers keep separate styles and
-have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to restore local legends.
+`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
+explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
+sample. The title, color override, opacity and line width must agree. A marker, its size, dashes and a pattern must
+agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
+layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
+restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -1113,25 +1115,74 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
 | `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
+| `WithMarker` | Points, residuals, Q–Q plots and the outliers of box plots | A `MarkerShape`: `Disc`, `Square`, `Triangle`, `Diamond`, `InvertedTriangle` or `Cross`. |
+| `WithMarkerSize` | The same marks as `WithMarker` | The diameter in logical page units of a disc with the same area, greater than 0 and at most 16, default 6. |
+| `WithFillPattern` | Bars, counts, histograms and rectangles | A `FillPattern`: `Plain`, `RisingLines`, `FallingLines`, `Dots`, `CrossedLines` or `HorizontalLines`. Bands and areas are always plain and reject a pattern. |
+
+By default the place of a series in the panel chooses its marker, dashes and pattern. Each list above is in the order of
+these six styles. To keep a style when you add or remove a layer, set it. This tells a plan from its measurements
+without color:
+
+```csharp
+using Axiotypic.Plot;
+
+var day = Column.Copy([1, 2, 3]);
+var output = Column.Copy([11, 15, 14]);
+var planned = Mark.Line(day, Column.Copy([10, 12, 14])).WithTitle("Planned").WithDashes(LineDashes.LongDashed);
+var measured = Mark.Line(day, output).WithTitle("Measured").WithDashes(LineDashes.Solid);
+var readings = Mark.Points(day, output).WithTitle("Measured").WithMarker(MarkerShape.Diamond).WithMarkerSize(10);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let day = Column.ofArray [| 1; 2; 3 |]
+let output = Column.ofArray [| 11; 15; 14 |]
+
+let planned =
+    Mark.lineColumns day (Column.ofArray [| 10; 12; 14 |])
+    |> Mark.withTitle "Planned"
+    |> Mark.withDashes LineDashes.LongDashed
+
+let measured = Mark.lineColumns day output |> Mark.withTitle "Measured" |> Mark.withDashes LineDashes.Solid
+
+let readings =
+    Mark.pointsColumns day output
+    |> Mark.withTitle "Measured"
+    |> Mark.withMarker MarkerShape.Diamond
+    |> Mark.withMarkerSize 10.
+```
+
+The [complete example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/MarkersAndDashes) adds a
+rectangle with a pattern. In a heat map made of rectangle layers, use `FillPattern.Plain` so that no pattern hides a cell.
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
 raster output use the same recorded picture.
 
 The six default markers are a disc, a square, a triangle, a diamond, an inverted triangle and a cross, in that order.
-They cover the same area, that of a disc with a radius of 3 units. Titled points and the outliers of a box plot also get
-an outline 1.5 units wide in the background color, which separates them from lines and other markers. The outline covers
-none of an opaque marker. In a translucent layer some color shows through the inner half of the outline.
+They cover the same area, that of a disc with a radius of 3 units, unless you set another size. Titled points and the
+outliers of a box plot also get an outline 1.5 units wide in the background color, which separates them from lines and
+other markers. The outline covers none of an opaque marker. In a translucent layer some color shows through the inner
+half of the outline.
+
+A line and its points share a legend sample 24 units wide. A marker above the default size widens the samples, so that as
+much of the dashes shows beside it as in a sample without a marker. A large marker also keeps the plot area further from
+the edges of the page or grid cell, so that a point on a limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
-it keep the styles that they would have without it. `WithColor`, `WithOpacity` and `WithLineWidth` each change only that
-part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
+it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each
+change only that part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
 
-In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an entry.
-Different settings get separate samples under the same title. Line dashes, point shapes and fill patterns still
-distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
-the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers other than rules count toward
-the six but are not checked.
+In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an
+entry. Different settings get separate samples under the same title. A marker, dashes or a pattern part two layers only
+if both can use it, so a line with dashes and points with a marker share a sample. Line dashes, point shapes and fill
+patterns still distinguish series without color. There are six such styles by default. If two titled series with the
+same kinds of marks have the same one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once.
+Line widths and marker sizes do not count as a difference. Untitled layers other than rules count toward the six but are
+not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses

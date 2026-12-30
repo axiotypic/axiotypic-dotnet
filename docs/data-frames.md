@@ -5,7 +5,8 @@
 
 **Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
+The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results, and
+presents a frame as a reader that a database driver can save.
 The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
 The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
@@ -356,7 +357,7 @@ to get the same selections in an F# pipeline.
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
 | `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
-| `Join`, `JoinWithPositions` | Choose an inner, left or full join, one or more typed key pairs, the relationship and a row limit. Missing keys never match. Keep left order, then right order within a match. A full join adds unmatched right rows last in right input order. |
+| `Join`, `JoinWithPositions` | Choose an inner, left, full or right join, typed key pairs, the relationship and a row limit. Missing keys never match. Right joins follow right order, then left order within a match. Other joins follow left order, then right order. Full joins add unmatched right rows last. |
 | `AppendRows` | Match columns by name, type, labels and category rules. Copy the first frame's rows followed by the second frame's rows. |
 | `PivotLonger`, `PivotWider` | Stack like columns or spread a text column into headings. Specify a width limit when widening. Repeated cells require a combining function. |
 
@@ -378,6 +379,10 @@ each list rows once in their own source order. Use `JoinWithPositions` to identi
 To keep all visits and fees together, pass `JoinKind.Full` directly to the join. A fee without a visit
 supplies its site for the left key column. Its left position is -1. A visit without a fee record has a
 right position of -1. Only an absent record gives a negative position.
+
+Use `JoinKind.Right` to keep every fee record in fee file order. Each fee appears once per matching visit,
+in visit order, or once with a left position of -1 if no visit matches. The relationship still refers to the
+original inputs. For example, `ManyToOne` requires the fee file to have unique present keys.
 
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
 reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.
@@ -592,4 +597,4 @@ and load in the other. A reader can make predictions without opening the origina
 [compose]: https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html
 [leak]: https://scikit-learn.org/stable/common_pitfalls.html#data-leakage
 [learn]: ../learning/src/Axiotypic.MachineLearning/README.md
-[model]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-on-new-rows
+[model]: ../site/guides/modeling/build-a-design.qmd#predict-on-new-rows

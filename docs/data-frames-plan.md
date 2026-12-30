@@ -14,7 +14,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 | --- | --- | --- |
 | `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations, decimals and calendar dates | Existing dependencies. Keep provider and MachineLearning references out. |
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
-| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
+| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` in both directions and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
 | [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
@@ -42,6 +42,7 @@ DataFrames independent of both consumers and avoids implicit conversions in F#.
 | 10. Combine and reshape frames | 3, 6 | Key reconciliation, checked joins, append, pivots and row mappings | Find unmatched rows on both sides. A repeated lookup key fails before multiplying visits. |
 | 11. Stream batches | 4, 5, 8 for prediction | Owned frames from asynchronous records, a result set or CSV | A fitted predictor gives the same scores across batch sizes. |
 | 12. Read SPSS surveys | 4 for limits and errors | Typed columns, questions, labels, and a reason for each missing answer | The values, labels and missing answers match those of pyreadstat. A shortened file never looks complete. |
+| 13. Write to a database | 4 for the types and tests | A frame as a `DbDataReader` for a driver's own bulk loader | The five visits survive a round trip through SQLite, PostgreSQL and SQL Server. A missing value becomes null. |
 
 Changes 1 and 2 are independent. Build 3 and 4 against the same field definitions. Changes 1 to 6 cover the first
 release and 7 to 9 cover the second. Schedule 10 and 11 according to demand from analyses. Split any row of this table
@@ -111,6 +112,13 @@ every build, because it needs no server. Put drivers that need a server in
 tests unless a variable [names the server](development.md#tests-that-need-a-database-server). Keep DuckDB out of the
 solution because of its size. Check it with [a script](data-frames-sources.cs). Every source must give the five visits
 and the grouped results of the worked example. The [guide to sources](data-frames-sources.md) has a recipe for each one.
+
+**Write to a database.** Present the frame as a `DbDataReader`, because `SqlBulkCopy` and `DataTable.Load` read one and
+the loops for other drivers can too. Do not copy the columns. Widen a type that one of the three databases lacks to one
+that holds every value exactly, and reject a 128-bit integer, which has no such type. Turn a missing value into null.
+Turn NaN into null too unless the caller asks to keep it, because SQL Server and SQLite cannot store it. Check the names
+and types before the first row. Test every type of column through `ReadFrame`, with no gaps, some gaps, only gaps and no
+rows. Leave the creation of tables, updates and SQL text to the caller, and add no package for a single database.
 
 **5. Choose a CSV parser.** Compare existing .NET parsers on quoted newlines, doubled quotes, empty final fields,
 UTF-8 split across buffers, duplicate headers, length limits, cancellation and a non-seekable stream. Check licensing,
@@ -254,12 +262,16 @@ files must still load. Keep a compatibility fixture under the rules for each for
 
 ## Stage 4. Combine sources and grow beyond one frame
 
-**10. Combine and reshape.** Support inner, left and full joins on one or more pairs of typed columns. Check types
+**10. Combine and reshape.** Support inner, left, full and right joins on one or more pairs of typed columns. Check types
 and comparison rules within each pair before reading any values. Match and check uniqueness on the whole key,
 including unmatched keys in the uniqueness check. A row with any missing part neither matches nor counts as
 a duplicate. Keep the left key names. Count all output rows with checked arithmetic and stop at the caller's
-row limit. Keep left order, then right order within a match. A full join adds unmatched right rows in right
-input order after the left join rows. Return both source positions on request. Use -1 for the absent side.
+row limit. Inner, left and full joins follow left order, then right order within a match. A full join adds
+unmatched right rows in right input order after the left join rows.
+
+A right join follows right order, then left order within a match. Keep each unmatched right row once in place.
+Count matching pairs and unmatched right rows against the limit. Keep relationship checks, errors and both
+source positions relative to the original inputs. Return positions on request. Use -1 for the absent side.
 
 Keep the left spelling for matches. When a row occurs only on the right, copy each right key part into
 the corresponding left column, including missing parts. In that case apply the append checks to each pair,

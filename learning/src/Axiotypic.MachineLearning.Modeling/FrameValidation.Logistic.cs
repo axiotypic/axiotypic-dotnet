@@ -90,12 +90,25 @@ public static partial class FrameValidation
     {
         ArgumentNullException.ThrowIfNull(classifier);
         ArgumentNullException.ThrowIfNull(target);
+        var predictors = BindPredictors(classifier, data, target, splitKey, cancellationToken, out var response);
+        var labels = response.ToArray();
+        return (classifier.LabelRule, labels, FoldFits(classifier, predictors, labels, cancellationToken));
+    }
+
+    private static ReadOnlyDataFrame BindPredictors(FrameLogisticPlan classifier, IReadOnlyDataFrame data,
+        ColumnRef<double> target, ColumnRef? splitKey, CancellationToken cancellationToken,
+        out ReadOnlySpan<double> response)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         var columns = new ReadOnlySeries[classifier.Features.Inputs.Fields.Count];
-        classifier.Features.Bind(data, target, splitKey, nameof(data), out var response, columns);
-        var predictors = ReadOnlyDataFrame.Create(columns);
-        var labels = response.ToArray();
-        return (classifier.LabelRule, labels, Fit);
+        classifier.Features.Bind(data, target, splitKey, nameof(data), out response, columns);
+        return ReadOnlyDataFrame.Create(columns);
+    }
+
+    private static Func<int?, Validation.FoldFit<FittedFrameLogistic>> FoldFits(FrameLogisticPlan classifier,
+        ReadOnlyDataFrame predictors, double[] labels, CancellationToken cancellationToken)
+    {
+        return Fit;
 
         Validation.FoldFit<FittedFrameLogistic> Fit(int? repetition) => (fold, trainRows, _, testRows, options, measurements) =>
         {
