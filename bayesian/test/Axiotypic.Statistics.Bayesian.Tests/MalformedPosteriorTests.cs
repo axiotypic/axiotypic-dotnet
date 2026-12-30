@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
@@ -296,15 +295,21 @@ public sealed class MalformedPosteriorTests
     public void KeysThatShareAHashCodeDoNotSlowALoad()
     {
         // A hash table for this many keys has as many buckets. The default hash code of a number is the number itself, so
-        // it puts all of these keys in one bucket, and the load takes a minute. It takes about a second with a random seed.
+        // it puts all of the shared keys in one bucket, and each of the separate keys in a bucket of its own. With a
+        // random seed, both files take about as long.
         const int Length = 43_627;
-        var keys = Enumerable.Range(0, Length).Select(i => i * Length).ToArray();
         var fit = Mixed().Sample(new NutsOptions(7) { Chains = 1, Warmup = 2, Draws = 1 }, cancellationToken: Token);
-        var bytes = Save(fit.WithLogLikelihoods([.. Enumerable.Range(0, 40).Select(i =>
-            new PointwiseLogLikelihood(fit, $"y{i}", "Normal", LikelihoodKind.Density, new double[Length], Length, keys))]));
-        var watch = Stopwatch.StartNew();
-        _ = Load<Posterior>(bytes);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        var shared = File(Length);
+        var separate = File(Length + 1);
+        Assert.Equal(separate.Length, shared.Length);
+        TimeRatio.AssertAtMost(10, () => Load<Posterior>(shared), () => Load<Posterior>(separate));
+
+        byte[] File(int step)
+        {
+            var keys = Enumerable.Range(0, Length).Select(i => i * step).ToArray();
+            return Save(fit.WithLogLikelihoods([.. Enumerable.Range(0, 5).Select(i =>
+                new PointwiseLogLikelihood(fit, $"y{i}", "Normal", LikelihoodKind.Density, new double[Length], Length, keys))]));
+        }
     }
 
     [Fact]

@@ -16,7 +16,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
-| [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#result) says why we wrote our own reader. |
+| [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
 | `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | MachineLearning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 

@@ -1,0 +1,13 @@
+[project]
+name = "axiotypic-bayesian-sample-reference-values"
+version = "0"
+description = "Writes the values that the tests of the Bayesian samples compare with."
+# One minor version, so that everyone regenerates the same values.
+requires-python = "==3.14.*"
+dependencies = [
+    "mpmath==1.4.1",
+]
+
+[tool.uv]
+# A script to run, not a package to build.
+package = false

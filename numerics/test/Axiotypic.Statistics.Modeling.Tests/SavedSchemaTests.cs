@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -11,6 +10,7 @@ using System.Text.Json;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Statistics.Modeling;
 
@@ -31,6 +31,10 @@ public sealed class SavedSchemaTests
         ""","designs":[{"intercept":false,"inputs":[""" +
         """{"name":"z","kind":"continuous","type":"float64","center":0.5,"divisor":1}],"terms":[[0]],"columns":["z"]}]""" +
         ""","varying":[{"group":0,"covariance":"unstructured"},{"group":0,"design":0,"covariance":"diagonal"}]}""";
+
+    // Reading or looking up this name again for each use takes seconds. Doing so once takes milliseconds.
+    private const int LongName = 4_000_000;
+    private const int ManyUses = 2_000;
 
     [Fact]
     public void AFileHasTheDocumentedText()
@@ -394,37 +398,49 @@ public sealed class SavedSchemaTests
         Assert.Equal(name + ":b7", schema.Interaction(name, "b7").Name);
     }
 
-    // Reading a long name again for each use takes at least 20 seconds. Reading it once takes less than one.
+    // A long name with many uses takes about as long as a long name with few uses and a short name with many.
     [Theory]
     [InlineData("blocks")]
     [InlineData("terms")]
     [InlineData("groups")]
     public void TheTimeToReadALongNameDoesNotDependOnItsUses(string example)
     {
-        const int Uses = 10_000;
-        var name = new string('n', 8_000_000);
-        var continuous = Enumerable.Range(0, Uses).Select(i => Continuous("b" + i));
-        var content = example switch
+        var name = new string('n', LongName);
+        var both = File(name, ManyUses);
+        var longName = File(name, 2);
+        var manyUses = File("n", ManyUses);
+        TimeRatio.AssertAtMost(10, () => Read(both, ManyUses), () =>
         {
-            // Many blocks of one group. Only one can have the intercept, so the reader must also find the second.
-            "blocks" => Design(true, "", "", 1) + Varying(Group(name), Enumerable.Repeat(0, Uses)),
-            "terms" => Design(true, string.Join(",", continuous), string.Join(",", Enumerable.Range(0, Uses).Select(i => $"[{i}]")), Uses + 1)
-                + Varying(Group(name), [0]),
-            _ => Design(false, Continuous(name), "[0]", 1)
-                + Varying(string.Join(",", Enumerable.Range(0, Uses).Select(i => Group("g" + i))), Enumerable.Range(0, Uses)),
-        };
-        var bytes = Wrap($$"""{"format":"axiotypic.design-schema","version":1,{{content}}}""");
-        var watch = Stopwatch.StartNew();
-        if (example == "blocks")
+            Read(longName, 2);
+            Read(manyUses, ManyUses);
+        });
+
+        void Read(byte[] bytes, int uses)
         {
-            AssertWord("InvalidValue", () => LoadModel(bytes));
-        }
-        else
-        {
-            Assert.Equal(example == "terms" ? 1 : Uses, LoadModel(bytes).Varying.Count);
+            if (example == "blocks")
+            {
+                AssertWord("InvalidValue", () => LoadModel(bytes));
+            }
+            else
+            {
+                Assert.Equal(example == "terms" ? 1 : uses, LoadModel(bytes).Varying.Count);
+            }
         }
 
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        byte[] File(string name, int uses)
+        {
+            var positions = Enumerable.Range(0, uses);
+            var content = example switch
+            {
+                // Many blocks of one group. Only one can have the intercept, so the reader must also find the second.
+                "blocks" => Design(true, "", "", 1) + Varying(Group(name), Enumerable.Repeat(0, uses)),
+                "terms" => Design(true, string.Join(",", positions.Select(i => Continuous("b" + i))),
+                    string.Join(",", positions.Select(i => $"[{i}]")), uses + 1) + Varying(Group(name), [0]),
+                _ => Design(false, Continuous(name), "[0]", 1)
+                    + Varying(string.Join(",", positions.Select(i => Group("g" + i))), positions),
+            };
+            return Wrap($$"""{"format":"axiotypic.design-schema","version":1,{{content}}}""");
+        }
 
         static string Group(string name) => $$"""{"name":"{{name}}","type":"bool","comparer":"default","keys":[true]}""";
         static string Varying(string groups, IEnumerable<int> blocks) =>
@@ -434,12 +450,24 @@ public sealed class SavedSchemaTests
     [Fact]
     public void TheTimeToSaveALongNameDoesNotDependOnItsUses()
     {
-        // Looking the name up again for each interaction takes at least 20 seconds.
-        var bytes = Wrap(ManyInteractions(new string('n', 8_000_000), 10_000));
-        var schema = LoadBytes(bytes);
-        var watch = Stopwatch.StartNew();
-        Assert.Equal(bytes, Save(schema));
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        // As above. Here the name would be looked up again for each interaction.
+        var name = new string('n', LongName);
+        var both = Schema(name, ManyUses);
+        var longName = Schema(name, 1);
+        var manyUses = Schema("n", ManyUses);
+        TimeRatio.AssertAtMost(10, () => Check(both), () =>
+        {
+            Check(longName);
+            Check(manyUses);
+        });
+
+        static void Check((byte[] Bytes, DesignSchema Schema) file) => Assert.Equal(file.Bytes, Save(file.Schema));
+
+        static (byte[] Bytes, DesignSchema Schema) Schema(string name, int uses)
+        {
+            var bytes = Wrap(ManyInteractions(name, uses));
+            return (bytes, LoadBytes(bytes));
+        }
     }
 
     [Fact]

@@ -3,6 +3,7 @@
 Read application records or the current result of a database query into a `ReadOnlyDataFrame`. The package brings in no
 database driver. It uses the one that the application already has. To read files and streams with the same schema and
 reports, add the [CSV package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Csv/README.md).
+For SPSS surveys, add the [SPSS package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Spss/README.md).
 
 ```shell
 dotnet add package Axiotypic.DataFrames.Import

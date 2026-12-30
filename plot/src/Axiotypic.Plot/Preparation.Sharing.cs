@@ -99,12 +99,16 @@ internal sealed partial class ScalePreparation
         // The margin belongs to the united range, so add it once here. Finish uses the limits of a shared axis as they are.
         first._margin = marginScale?._margin;
         var limits = fixedScale?._limits ?? first.FindTypedLimits();
+        var hasCounts = group.Any(scale => scale._hasCounts);
+        var hasOtherLayers = group.Any(scale => scale._hasOtherLayers);
         foreach (var scale in group)
         {
             scale._kind = first._kind;
             scale._categories = first._categories;
             scale._reversed = first._reversed;
             scale._limits = limits;
+            scale._hasCounts = hasCounts;
+            scale._hasOtherLayers = hasOtherLayers;
         }
     }
 

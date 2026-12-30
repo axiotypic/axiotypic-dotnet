@@ -91,6 +91,31 @@ public sealed class PredictorExportTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnOffsetThatCancelsTheRestGivesTheSameBits(bool intercept)
+    {
+        // The slope of 1.1 comes from the numbers 1, 2, 4 and 4, and the line has the value 1.1 at zero. If the
+        // prediction were rounded before the offset is added, the first two means would be 0.
+        double[] y = [1, 2, 4, 4];
+        double[] x = [0, 1, 2, 3];
+        var design = intercept ? new DesignMatrixBuilder().Intercept().Continuous("x", x).Build()
+            : new DesignMatrixBuilder().Continuous("one", [1d, 1, 1, 1]).Continuous("x", x).Build();
+        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity,
+            Offset.Fixed(ReadOnlySeries.Create([1e18, 1e18, 1e18, 1e18], name: "shift"))), TestContext.Current.CancellationToken).GetFitOrThrow();
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create([1d, 1, 1, 1, 1], name: "one"),
+            ReadOnlySeries.Create([1.5, 5, 1.5, double.NaN, 1.5], name: "x"),
+            ReadOnlySeries.Create([1e18, 1e18, 0, 1e18, double.NaN], name: "shift"),
+        ];
+        var means = fit.PredictMean(fit.Schema.Transform(frame), Offset.Fixed(frame.Column<double>("shift")));
+        Assert.Equal(2.75, means[0], 1e-12);
+        Assert.Equal(6.6, means[1], 1e-12);
+        CheckBits(means, frame, fit.ToPredictor());
+    }
+
     [Fact]
     public void TheFilesReachEveryBranchOfTheFormat()
     {

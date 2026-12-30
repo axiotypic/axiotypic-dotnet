@@ -22,16 +22,69 @@ public static partial class BayesPlots
     /// <para>
     /// Chain and draw indices start at zero. Initialization and warmup are excluded. A chain with only one retained
     /// draw appears as a point. Look for long periods with little movement, a steady drift or chains that stay in
-    /// different ranges.
+    /// different ranges. Because the panels use the same vertical scale, you can compare the typical value and
+    /// spread across chains directly. Similar-looking traces alone cannot establish convergence.
     /// </para>
     /// <para>
     /// A divergence indicates numerical trouble during a sampling step. The point shows the retained state, which may
     /// differ from the point where the trouble occurred. The plot marks divergences even when energy or termination
     /// information is missing. The description also reports the broader sampling check, including unavailable
-    /// diagnostics.
+    /// diagnostics. Inspect <see cref="SamplingTrace.Check"/> for the findings behind that description.
+    /// </para>
+    /// <para>
+    /// Each chain needs room for its own axis labels. If the panels do not fit the default 640 by 480 page,
+    /// use <c>Layout</c> to increase the page height before writing the SVG.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="trace"/> is null.</exception>
+    /// <example>
+    /// Trace the expected number of successes in ten trials. At each draw of the success probability p, the expected
+    /// count is 10p. It can be fractional. A simulated count would add trial-to-trial variation to the trace.
+    /// Give the four panels a taller page and write it to <c>hits.svg</c>, replacing any existing file.
+    /// <code language="csharp">
+    /// using System.IO;
+    /// using Axiotypic.Drawing;
+    /// using Axiotypic.Plot;
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Bayesian.Plot;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var model = new Model();
+    /// var p = model.Parameter("p", new Beta(2, 2));
+    /// model.Observe("hits", new Binomial(p), Response.Binomial([7], 10));
+    /// var fit = model.Sample(new NutsOptions(42));
+    /// var expected = model.PredictExpectedResponse(fit).Quantities[0];
+    /// var trace = fit.Trace(expected);
+    /// var figure = BayesPlots.Trace(trace);
+    /// var layout = figure.Layout(new SizeD(800, 720), Figure.DefaultTextStyle());
+    /// using var file = File.Create("hits.svg");
+    /// layout.WriteSvg(file);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open System.IO
+    /// open Axiotypic.Drawing
+    /// open Axiotypic.Plot
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.Plot
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model = Model()
+    /// let p = model.Parameter("p", Beta(2., 2.))
+    /// model.Observe("hits", Binomial(p), Response.Binomial(ReadOnlySpan [| 7 |], 10))
+    /// let fit = model.Sample(NutsOptions(42UL))
+    /// let expected = model.PredictExpectedResponse(fit).Quantities[0]
+    /// let trace = fit.Trace(expected)
+    /// let figure = BayesPlots.Trace(trace)
+    /// let layout = figure.Layout(SizeD(800., 720.), Figure.DefaultTextStyle())
+    ///
+    /// let save () =
+    ///     use file = File.Create "hits.svg"
+    ///     layout.WriteSvg(file)
+    ///
+    /// save ()
+    /// </code>
+    /// </example>
     public static Figure Trace(SamplingTrace trace)
     {
         ArgumentNullException.ThrowIfNull(trace);

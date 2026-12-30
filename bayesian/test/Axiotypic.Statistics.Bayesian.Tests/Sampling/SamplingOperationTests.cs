@@ -158,25 +158,27 @@ public sealed class SamplingOperationTests
     {
         var token = TestContext.Current.CancellationToken;
         using var release = new ManualResetEventSlim();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<SamplingSnapshot>? read = null;
+        SamplingSnapshot? before = null;
         var target = new Density
         {
             BeforeSetup = () =>
             {
-                entered.TrySetResult();
                 Assert.True(release.Wait(TimeSpan.FromSeconds(30), token));
+                before ??= ReadOnAnotherThread(read!);
             },
         };
         double[][] starts = [[1], [2]];
-        var (completion, read) = Start(operation, target, Options, starts, token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
-        var before = read();
+
+        // Setup holds a thread of the pool until these changes are made, so do not await anything before then.
+        (var completion, read) = Start(operation, target, Options, starts, token);
         starts[0][0] = 99;
         starts[1] = [100];
         release.Set();
 
         var result = await completion.ConfigureAwait(true);
         Assert.True(result.Succeeded);
+        Assert.NotNull(before);
         Assert.Equal(SamplingStatus.Running, before.Status);
         Assert.All(before.Chains, chain => Assert.Equal(ChainPhase.Waiting, chain.Phase));
         Assert.Equal(1, result.Record.Chains[0].Attempts.Single().Position[0]);
@@ -296,38 +298,51 @@ public sealed class SamplingOperationTests
     {
         var token = TestContext.Current.CancellationToken;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var release = new ManualResetEventSlim();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var launched = new ManualResetEventSlim();
+        Task<SamplingRun>? completion = null;
+        Func<SamplingSnapshot>? read = null;
+        SamplingSnapshot? during = null;
+        var completed = true;
         var options = Options with { MaxDegreeOfParallelism = 2 };
         var target = new Density
         {
             At = options.Chains + 4,
             Interrupt = () =>
             {
-                entered.SetResult();
-                Assert.True(release.Wait(TimeSpan.FromSeconds(30), token));
+                // Hold this evaluation while another thread cancels and reads.
+                Assert.True(launched.Wait(TimeSpan.FromSeconds(30), token));
+                during = ReadOnAnotherThread(() =>
+                {
+                    stop.Cancel();
+                    completed = completion!.IsCompleted;
+                    return read!();
+                });
             },
         };
-        var (completion, read) = Start(operation, target, options, [[1], [2]], stop.Token);
-        try
-        {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
-            await stop.CancelAsync().ConfigureAwait(true);
-            Assert.True(target.Active > 0);
-            Assert.False(completion.IsCompleted);
-            Assert.Equal(SamplingStatus.Running, read().Status);
-        }
-        finally
-        {
-            release.Set();
-        }
+
+        // The evaluation holds a thread of the pool until the launch returns, so do not await anything before then.
+        (completion, read) = Start(operation, target, options, [[1], [2]], stop.Token);
+        launched.Set();
 
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => completion).ConfigureAwait(true);
         Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.False(completed);
+        Assert.NotNull(during);
+        Assert.Equal(SamplingStatus.Running, during.Status);
         Assert.Equal(0, target.Active);
         var final = read();
         Assert.Equal(SamplingStatus.Canceled, final.Status);
         Assert.Contains(final.Chains, chain => chain.Phase == ChainPhase.Warmup);
+    }
+
+    // Does not take the thread from the pool, which can be busy.
+    private static SamplingSnapshot? ReadOnAnotherThread(Func<SamplingSnapshot> read)
+    {
+        SamplingSnapshot? snapshot = null;
+        var reader = new Thread(() => snapshot = read()) { IsBackground = true };
+        reader.Start();
+        Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
+        return snapshot;
     }
 
     private sealed class Density : ILogDensity

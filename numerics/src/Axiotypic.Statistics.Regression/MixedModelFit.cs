@@ -14,6 +14,10 @@ internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<dou
     ReadOnlyMemory<double> CovarianceFactor, double Dispersion, double LogLikelihood,
     IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization, MixedCovarianceMethod CovarianceMethod);
 
+// The population part of the means of the training rows, in two parts. Row i has the mean Known[i] + x_i'Rest. A fit with very
+// large offsets needs this, because one coefficient would lose the digits that the offsets do not cancel.
+internal sealed record PopulationMeans(double[] Known, double[] Rest);
+
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
 /// <remarks>
 /// The population coefficients describe the shared part of the linear predictor. Each varying block
@@ -52,7 +56,7 @@ public sealed partial class MixedModelFit : IContentSource
     private readonly ModelSchema? _modelSchema;
 
     internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int order, int iterations, double gradient,
-        MixedEstimates estimates, double[] factors)
+        MixedEstimates estimates, double[] factors, PopulationMeans? means = null)
     {
         _specification = spec;
         _factors = factors;
@@ -72,7 +76,9 @@ public sealed partial class MixedModelFit : IContentSource
         }
 
         var training = Varying.Select(e => e.ForRows(e.Block.Design, e.Block.Groups)).ToArray();
-        _fitted = Predict(spec.Design, training, spec.Offset);
+        _fitted = means is null
+            ? Predict(spec.Design, training, spec.Offset is { } offset ? offset.Values : default, Coefficients.AsReadOnlySpan())
+            : Predict(spec.Design, training, means.Known, means.Rest);
         _residuals = new double[ObservationCount];
         for (var i = 0; i < ObservationCount; i++)
         {
@@ -104,7 +110,7 @@ public sealed partial class MixedModelFit : IContentSource
         }
     }
 
-    internal FitSummary Summary { get; }
+    internal FitSummary Summary { get; private set; }
     internal ModelSchema ModelSchema => _modelSchema ?? ModelSchema.From(Specification);
     internal ReadOnlySpan<double> Factors => _factors ?? throw FitSummary.TrainingDataRequired();
     internal ReadOnlyMemory<double> CovarianceMemory => Estimates.Covariance;
@@ -223,6 +229,10 @@ public sealed partial class MixedModelFit : IContentSource
     }
 
     /// <summary>Gets conditional fitted means, probabilities per trial for binomial data.</summary>
+    /// <remarks>
+    /// A Gaussian fit with very large offsets calculates these with more digits than <see cref="Coefficients"/> has. They can
+    /// then be more precise than the means that <see cref="PredictMean"/> gives for the same rows.
+    /// </remarks>
     /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> FittedValues => _fitted ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets observed responses minus conditional fitted means. Binomial responses are proportions.</summary>
@@ -302,12 +312,14 @@ public sealed partial class MixedModelFit : IContentSource
     /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
     /// <returns>One mean per row, expressed as a probability per trial for binomial data.</returns>
     /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model almost cancel, with its offset or with each
+    /// other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
     public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
-        return Predict(rows, [], offset);
+        return Predict(rows, [], offset is null ? default : offset.Values, Coefficients.AsReadOnlySpan(), ResidualScale);
     }
 
     /// <summary>Predicts conditional means given a mapped local design for every fitted block in order.</summary>
@@ -317,6 +329,8 @@ public sealed partial class MixedModelFit : IContentSource
     /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
     /// <returns>Means including the fitted group deviations, on the response scale.</returns>
     /// <exception cref="ArgumentException">Schemas, groups, shared inputs, row counts or offsets disagree.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model almost cancel, with its offset or with each
+    /// other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
     /// <example>
     /// Compare the predictions for schools 1 and 4 with the shared population mean.
@@ -369,19 +383,28 @@ public sealed partial class MixedModelFit : IContentSource
             }
         }
 
-        return Predict(rows, varying, offset);
+        return Predict(rows, varying, offset is null ? default : offset.Values, Coefficients.AsReadOnlySpan(), ResidualScale);
     }
 
-    private double[] Predict(DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, Offset? offset)
+    // A second search can confirm this fit. Its iterations count too.
+    internal void SetIterations(int iterations) => Summary = Summary with { Iterations = iterations };
+
+    // Counts have no residual variance, so their predictions accept every offset.
+    private double ResidualScale => Summary.Link == Link.Identity ? Math.Sqrt(Dispersion) : double.PositiveInfinity;
+
+    // Without offsets, the span is empty.
+    private double[] Predict(DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, ReadOnlySpan<double> offsets,
+        ReadOnlySpan<double> beta, double residualScale = double.PositiveInfinity)
     {
-        var beta = Coefficients.AsReadOnlySpan();
         var result = new double[rows.RowCount];
         for (var i = 0; i < result.Length; i++)
         {
             var eta = PinnedPrimitives.Dot(rows.RowSpan(i), beta);
-            if (offset is not null)
+            var loses = false;
+            if (!offsets.IsEmpty)
             {
-                eta += offset.Values[i];
+                eta += offsets[i];
+                loses = RegressionSpec.LosesDigits(rows.RowSpan(i), beta, eta, residualScale);
             }
 
             foreach (var block in varying)
@@ -396,13 +419,18 @@ public sealed partial class MixedModelFit : IContentSource
 
             if (!double.IsFinite(eta))
             {
-                if (!HasMissingInput(i, rows, varying, offset))
+                if (!HasMissingInput(i, rows, varying, offsets))
                 {
                     throw new OverflowException($"The predictor overflowed at row {i}.");
                 }
 
                 result[i] = double.NaN;
                 continue;
+            }
+
+            if (loses)
+            {
+                throw RegressionSpec.LostDigits(i);
             }
 
             result[i] = RegressionSpec.Mean(Summary.Link, eta);
@@ -415,9 +443,9 @@ public sealed partial class MixedModelFit : IContentSource
         return result;
     }
 
-    private static bool HasMissingInput(int i, DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, Offset? offset)
+    private static bool HasMissingInput(int i, DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, ReadOnlySpan<double> offsets)
     {
-        if (rows.RowSpan(i).Contains(double.NaN) || (offset is not null && double.IsNaN(offset.Values[i])))
+        if (rows.RowSpan(i).Contains(double.NaN) || (!offsets.IsEmpty && double.IsNaN(offsets[i])))
         {
             return true;
         }

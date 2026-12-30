@@ -6,22 +6,63 @@ using Microsoft.ML.Data;
 
 namespace Axiotypic.MachineLearning.MLNet;
 
-/// <summary>An ML.NET estimator that fits an Axiotypic regressor. It uses only the public API of ML.NET.</summary>
-/// <param name="regressor">The regressor, such as a pipeline.</param>
-/// <param name="features">A column of Single or Double vectors with a fixed length.</param>
-/// <param name="label">A column of Single or Double numbers.</param>
+/// <summary>Wraps an Axiotypic regression plan as an ML.NET estimator.</summary>
+/// <typeparam name="TModel">The model produced by the Axiotypic plan, including any fitted pipeline steps.</typeparam>
+/// <param name="regressor">The plan to fit each time ML.NET calls <see cref="Fit"/>.</param>
+/// <param name="features">Name of a fixed-length Single or Double vector column.</param>
+/// <param name="label">Name of a scalar Single or Double column holding the target to predict.</param>
+/// <remarks>
+/// Use this stage when ML.NET should train the model, for example once per training fold in cross-validation.
+/// If the model is already fitted, wrap it in <see cref="FittedRegressionStage"/> instead.
+/// Fitting accepts Single or Double labels. The fitted stage adds a Single <c>Score</c> and leaves
+/// the label type unchanged. ML.NET's regression evaluator requires Single labels as well as Single
+/// scores, including when evaluating each fold in cross-validation.
+/// </remarks>
+/// <example>
+/// A mean regressor predicts the average training target for every row. Here that is <c>(2 + 6) / 2 = 4</c>.
+/// Only the training view needs a label.
+/// <code>
+/// using System.Linq;
+/// using System.Numerics.Tensors;
+/// using Axiotypic.MachineLearning;
+/// using Axiotypic.MachineLearning.MLNet;
+/// using Microsoft.ML;
+/// using Microsoft.ML.Data;
+///
+/// var training = DataViews.FromMatrix(Tensor.Create&lt;double&gt;([1, 3], [2, 1]), [2, 6]);
+/// var stage = new RegressionStage&lt;MeanRegressionModel&gt;(Regressors.Mean());
+/// var fitted = stage.Fit(training);
+/// var query = DataViews.FromMatrix(Tensor.Create&lt;double&gt;([5], [1, 1]));
+/// var score = fitted.Transform(query).GetColumn&lt;float&gt;("Score").Single(); // 4
+/// </code>
+/// </example>
+/// <exception cref="ArgumentNullException"><paramref name="regressor"/> is null.</exception>
 public sealed class RegressionStage<TModel>(IRegressor<TModel> regressor, string features = "Features", string label = "Label")
     : IEstimator<FittedRegressionStage> where TModel : IRegressionModel
 {
     private readonly IRegressor<TModel> _regressor = regressor ?? throw new ArgumentNullException(nameof(regressor));
 
-    /// <inheritdoc/>
+    /// <summary>Trains a fresh regression model and wraps it for use in an ML.NET pipeline.</summary>
+    /// <param name="input">Training rows with both the configured feature and label columns.</param>
+    /// <returns>A transformer that uses the fitted model and the same feature column name for scoring.</returns>
+    /// <remarks>Like <see cref="DataViews.Fit{TModel}"/>, this reads the view once and holds all training
+    /// rows in memory. It expands sparse vectors and requires finite features and targets.
+    /// Exceptions from the underlying regressor propagate to the caller.</remarks>
+    /// <exception cref="ArgumentNullException">The input or a configured column name is null.</exception>
+    /// <exception cref="ArgumentException">A required column is missing or has the wrong type.</exception>
+    /// <exception cref="InvalidOperationException">For example, ordinary least squares cannot estimate
+    /// unique coefficients because the design matrix is rank deficient.</exception>
+    /// <exception cref="InvalidDataException">A feature or label is nonfinite, or a vector differs in
+    /// length from its schema.</exception>
     public FittedRegressionStage Fit(IDataView input) => new(_regressor.Fit(input, features, label), features);
 
-    /// <summary>Adds the score to the columns of the stage before.</summary>
-    /// <remarks>ML.NET has no public way to describe a new column here. This asks a mapping of its own that adds the
-    /// same column.</remarks>
-    /// <exception cref="ArgumentException">A column is absent, or <see cref="Fit"/> would refuse its type.</exception>
+    /// <summary>Checks the training column types and describes the output before fitting.</summary>
+    /// <param name="inputSchema">Column names and types provided by the preceding stage.</param>
+    /// <returns>The input shape with a scalar Single column named <c>Score</c>.</returns>
+    /// <remarks>This checks that the feature vectors have a fixed size. It does not inspect individual rows.
+    /// The adapter uses ML.NET's custom mapping to describe the score column without reading data.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="inputSchema"/> is null.</exception>
+    /// <exception cref="ArgumentException">A required column is missing, holds keys or has the wrong type.</exception>
     public SchemaShape GetOutputSchema(SchemaShape inputSchema)
     {
         ArgumentNullException.ThrowIfNull(inputSchema);
