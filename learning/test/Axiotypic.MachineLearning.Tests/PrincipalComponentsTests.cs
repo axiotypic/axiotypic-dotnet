@@ -441,6 +441,20 @@ public sealed class PrincipalComponentsTests
         AssertClose([left], restored.AsSpan(0, 1), 0, relative: Math.ScaleB(1, -26));
     }
 
+    // The axis is 1 and the mean is distance + 1, which rounds to the distance. Adding the mean leaves only the 1.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ASumThatTheMeanCancelsKeepsTheDigitsThatRoundingTheMeanDrops(int sign)
+    {
+        var distance = Math.ScaleB(sign, 55);
+        double[] rows = [distance, distance, distance, distance, distance, distance, distance, distance + (8 * sign)];
+        var fitted = Transforms.PrincipalComponents(1).Fit(Matrix(rows, 1), Token);
+        var components = fitted.Transform(Matrix([sign], 1));
+        Assert.Equal([-distance], Values(components));
+        Assert.Equal([sign], Values(fitted.Reconstruct(components)));
+    }
+
     [Fact]
     public void FitsThatKeepAWholeTieReconstructTheSameRows()
     {

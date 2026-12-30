@@ -205,16 +205,20 @@ public sealed class FittedPrincipalComponents
         var limit = SmallestReliableSum(components);
         for (var j = 0; j < output.Length; j++)
         {
-            // Add the mean last, because it can be much larger than the rest.
+            // Add the mean last, because it can be much larger than the rest. It can also cancel the sum.
             var value = output[j] + _meanRemainders[j] + _means[j];
-            output[j] = Math.Abs(output[j]) > limit && double.IsFinite(value) ? value : ReconstructAgain(components, j);
+            var reliable = Math.Abs(output[j]) > limit && Math.Abs(value) > Math.Abs(_means[j]) * SmallestReliableShare;
+            output[j] = reliable && double.IsFinite(value) ? value : ReconstructAgain(components, j);
         }
     }
 
-    // The values are multiplied by axis entries, which are at most 1, and added. If the sum is tiny next to the values, large
-    // terms may have canceled, and what remains can be their rounding errors. This limit keeps about half of the digits.
+    // If a sum is tiny next to its terms, large terms may have canceled, and what remains can be their rounding errors. This
+    // limit keeps about half of the digits.
+    private const double SmallestReliableShare = 1.0 / (1 << 26);
+
+    // The values are multiplied by axis entries, which are at most 1, and added.
     private static double SmallestReliableSum(ReadOnlySpan<double> values) =>
-        PinnedPrimitives.SumOfMagnitudes(values) / (1 << 26);
+        PinnedPrimitives.SumOfMagnitudes(values) * SmallestReliableShare;
 
     // Starts from the original row, because centering rounds too.
     private double ProjectAgain(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<double> axis)
