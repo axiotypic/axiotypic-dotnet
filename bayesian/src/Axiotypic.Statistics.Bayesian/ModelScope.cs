@@ -74,6 +74,12 @@ public sealed partial class ModelScope
     public CorrelationExpr CorrelationMatrix(string name, int order, CorrelationPrior prior) =>
         _model.CorrelationMatrix(Qualify(name), order, prior);
 
+    /// <summary>Declares increasing thresholds between ordered answers in this scope.</summary>
+    /// <inheritdoc cref="Model.Thresholds" path="/param|/returns|/remarks|/exception"/>
+    public ThresholdsExpr Thresholds(string name, IReadOnlyList<string> labels, RealDistribution first,
+        RealDistribution? gaps = null, GroupIndex? groups = null) =>
+        _model.Thresholds(Qualify(name), labels, first, gaps, groups);
+
     /// <summary>Declares a block of non-centered deviations in this scope.</summary>
     public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
         _model.GroupEffects(Qualify(name), block, prior);
@@ -126,6 +132,11 @@ public sealed partial class ModelScope
     public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
+    /// <summary>Adds one log probability per row of ordered answers in this scope.</summary>
+    /// <inheritdoc cref="Model.Observe(string, OrderedLogistic, OrderedAnswers)" path="/remarks|/exception"/>
+    public void Observe(string name, OrderedLogistic distribution, OrderedAnswers answers) =>
+        _model.Observe(Qualify(name), distribution, answers);
+
     /// <summary>Adds the likelihood of a regression in this scope.</summary>
     /// <param name="name">The name of the observations.</param>
     /// <param name="spec">The design, response, link and offset.</param>
@@ -158,6 +169,11 @@ public sealed partial class ModelScope
 
     /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
+    /// <summary>Declares future ordered answers in this scope without adding evidence.</summary>
+    /// <inheritdoc cref="Model.Outcome(string, OrderedLogistic, int)" path="/param|/remarks|/exception"/>
+    public void Outcome(string name, OrderedLogistic distribution, int count) =>
         _model.Outcome(Qualify(name), distribution, count);
 
     /// <summary>Declares regression predictions for new rows in this scope without adding evidence.</summary>
