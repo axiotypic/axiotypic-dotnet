@@ -23,6 +23,11 @@ internal sealed partial class MixedModelSolver
     // diagonal of the factor. This allows for a diagonal of 0.01, so only a nearly singular covariance can exceed it.
     private const double HiddenTolerance = 100;
 
+    // The imbalance of the projected columns bounds an error in the derivatives with respect to a relative change of a factor.
+    // Refinement leaves some for two groupings with very large effects. Limit it to a small part of the 0.1 at which TryRescale
+    // stops, because the search can otherwise end far from the peak.
+    private const double LargestImbalance = 0.01;
+
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
     private readonly MixedModelMethod _method;
@@ -87,8 +92,7 @@ internal sealed partial class MixedModelSolver
             _response = new double[_n];
             for (var i = 0; i < _n; i++)
             {
-                _response[i] = start is null ? response.Values[i] - _spec.OffsetAt(i)
-                    : LeastSquares.Difference(response.Values[i], spec.Design.RowSpan(i), start.AsReadOnlySpan(), -_spec.OffsetAt(i));
+                _response[i] = Remainder(response, i);
             }
 
             _length = PinnedPrimitives.Norm<double>(_response);
@@ -222,6 +226,16 @@ internal sealed partial class MixedModelSolver
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
                 }
 
+                if (!_counts)
+                {
+                    if (_population.GetImbalance(_design) > LargestImbalance)
+                    {
+                        return new NotConverged(iterations) { ProjectedGradientNorm = norm };
+                    }
+
+                    UpdateModes(system, beta);
+                }
+
                 var effects = _design.Effects(parameters, _u, _dispersion, system);
                 var factors = _design.RestoreFactors(parameters);
                 PopulationMeans? means = null;
@@ -291,11 +305,16 @@ internal sealed partial class MixedModelSolver
         var early = false;
         for (var j = 0; j < units.Length; j++)
         {
-            // Only the diagonal has a bound, so its units can become smaller than those of the rest of its row.
-            var k = _design.Diagonal(j);
-            var diagonal = point[k] * (scales[j] / scales[k]);
-            var steep = diagonal * Math.Abs(gradient[j]) > 0.1;
-            var unit = 20 * tolerance * diagonal;
+            // A relative change of a column of L changes each entry by a multiple of the entries before it in its row, or of
+            // itself. Effects that are nearly collinear have a small diagonal entry, so take the largest entry from this one on.
+            var size = 0.0;
+            for (var k = j; k <= _design.Diagonal(j); k++)
+            {
+                size = Math.Max(size, Math.Abs(point[k]) * (scales[j] / scales[k]));
+            }
+
+            var steep = size * Math.Abs(gradient[j]) > 0.1;
+            var unit = 20 * tolerance * size;
             units[j] = steep ? unit : Math.Max(1, unit);
             early |= steep;
         }
@@ -751,6 +770,26 @@ internal sealed partial class MixedModelSolver
         }
 
         return new(known, rest);
+    }
+
+    // What the offset and the known means leave of a response.
+    private double Remainder(GaussianResponse response, int i) => _start is null ? response.Values[i] - _spec.OffsetAt(i)
+        : LeastSquares.Difference(response.Values[i], _spec.Design.RowSpan(i), _start.AsReadOnlySpan(), -_spec.OffsetAt(i));
+
+    // The modes at the coefficients that the fit reports. Those of the search belong to coefficients with other rounding errors,
+    // and large group effects multiply the difference until it exceeds the residuals.
+    private void UpdateModes(MixedSystem system, ReadOnlySpan<double> coefficients)
+    {
+        var response = (GaussianResponse)_spec.Response;
+        var rest = new double[_n];
+        for (var i = 0; i < _n; i++)
+        {
+            rest[i] = Remainder(response, i) - PinnedPrimitives.Dot(_spec.Design.RowSpan(i), coefficients);
+        }
+
+        var projected = new double[_d + _n];
+        _design.Project(system, rest, default, projected);
+        projected.AsSpan(0, _d).CopyTo(_u);
     }
 
     private double[] Coefficients()
