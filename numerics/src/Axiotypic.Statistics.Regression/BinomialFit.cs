@@ -31,9 +31,50 @@ namespace Axiotypic.Statistics.Regression;
 /// </example>
 public sealed class BinomialFit : CountFit
 {
-    internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
+    private readonly double[]? _predictors;
+    private bool[]? _singletonRows;
+
+    internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) =>
+        _predictors = solution.Predictors;
 
     internal BinomialFit(FitSummary summary, CountState state) : base(summary, state) { }
+
+    // The solver evaluates Xβ in a rotated basis before undoing the column scaling and rounding β.
+    internal ReadOnlySpan<double> Predictors => _predictors ?? throw TrainingDataRequired;
+
+    // Deleting the sole nonzero entry of any column necessarily loses rank. Check the design
+    // once, and only if a deletion or residual needs a rank check near unit leverage.
+    internal bool HasSingletonColumn(int row)
+    {
+        var rows = Volatile.Read(ref _singletonRows) ?? LazyInitializer.EnsureInitialized(ref _singletonRows, FindSingletonRows);
+        return rows[row];
+    }
+
+    private bool[] FindSingletonRows()
+    {
+        var design = Specification.Design;
+        var singletons = new bool[design.RowCount];
+        for (var j = 0; j < design.ColumnCount; j++)
+        {
+            var first = NextNonzero(j, 0);
+            if (first < design.RowCount && NextNonzero(j, first + 1) == design.RowCount)
+            {
+                singletons[first] = true;
+            }
+        }
+
+        return singletons;
+
+        int NextNonzero(int column, int start)
+        {
+            while (start < design.RowCount && design[start, column] == 0)
+            {
+                start++;
+            }
+
+            return start;
+        }
+    }
 
     /// <summary>Predicts the population quantity and gives its delta-method standard error.</summary>
     /// <remarks>

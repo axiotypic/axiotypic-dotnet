@@ -42,8 +42,8 @@ public sealed class Beta : RealDistribution
     /// <remarks>
     /// Each input can be a scalar or a vector. For a beta parameter or a <see cref="Functions.Logistic"/> expression,
     /// both shapes use the log odds, even through a complement or <see cref="Functions.Gather"/>. For a
-    /// <see cref="Functions.Phi"/> expression, both use its argument in the same way. A fit rejects a position where a
-    /// shape rounds to zero or the sum of the shapes overflows.
+    /// <see cref="Functions.Phi"/> or <see cref="Functions.InverseCloglog"/> expression, both use its argument in the
+    /// same way. A fit rejects a position where a shape rounds to zero or the sum of the shapes overflows.
     /// </remarks>
     /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
