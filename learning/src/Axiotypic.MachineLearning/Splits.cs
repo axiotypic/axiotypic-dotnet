@@ -7,20 +7,32 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Creates reusable plans for dividing rows into those that train a model and those that test it.</summary>
 /// <remarks>
-/// <para>
-/// Every random choice uses the seed of the run, so the same <see cref="FitOptions.Seed"/> gives the same split again.
-/// </para>
-/// <para>
-/// A group or class label can be a string, a number or any other value that implements <see cref="IEquatable{T}"/>.
-/// Two rows belong together if their labels are equal. The labels of a series with declared categories are compared
-/// by the rules of its category set, and a category without rows is ignored. A split does not keep the labels, so you
-/// can change them later.
-/// </para>
+/// <para>Choose a split that represents the intended prediction. For unrelated observations, <see cref="KFold"/> holds
+/// out each row once. For repeated measurements of the same person, use <c>GroupKFold</c> to test on people absent from
+/// training. To predict later observations from earlier ones, use <c>Forward</c>.</para>
+/// <para>Stratification aims to keep class proportions similar across folds. A group keeps rows together, while a class
+/// tells the splitter which rows to distribute across folds. Use <c>StratifiedGroupKFold</c> when both matter. Group
+/// boundaries can prevent exact balance.</para>
+/// <para>Use the same <see cref="FitOptions.Seed"/> to repeat a random split on the same input. Group and class labels
+/// can be strings, numbers or other values implementing <see cref="IEquatable{T}"/>. A series with declared categories
+/// uses the equality rules of its category set and ignores unused categories. The split does not retain the
+/// labels.</para>
 /// </remarks>
+/// <example>
+/// For a single test on the last two rows, mark the first three as training only. The zero in each test position is the
+/// index of the only fold.
+/// <code>
+/// using Axiotypic.MachineLearning;
+///
+/// var holdout = Splits.FromAssignments([-1, -1, -1, 0, 0]);
+/// </code>
+/// </example>
 public static class Splits
 {
     /// <summary>Draws the same rule once per repetition. Each draw has its own replayable fit and split seed.</summary>
     /// <remarks>A fixed rule repeats the same row indices. The first draw matches ordinary validation.</remarks>
+    /// <param name="split">Rule for assigning training and test rows.</param>
+    /// <param name="repetitions">Positive number of times to run the split sequence.</param>
     /// <exception cref="ArgumentOutOfRangeException">The repetition count is not positive or there are too many splits.</exception>
     public static SplitSequence Repeat(ValidationSplit split, int repetitions)
     {
@@ -30,6 +42,8 @@ public static class Splits
 
     /// <summary>Copies a sequence of explicit splits of one source. A row can be tested in several splits.</summary>
     /// <remarks>Each repetition uses the same immutable rows and its own fit seed.</remarks>
+    /// <param name="splits">Training and test indices for each split, in the order to evaluate them.</param>
+    /// <param name="repetitions">Positive number of times to run the split sequence.</param>
     /// <exception cref="ArgumentException">The list is empty, a split is null, the row counts differ or
     /// the repetition count is invalid.</exception>
     public static SplitSequence FromRows(IReadOnlyList<RowSplit> splits, int repetitions = 1)
@@ -74,6 +88,8 @@ public static class Splits
     /// Divides the rows into at least two folds, shuffling with the run seed by default.
     /// The first folds receive any extra rows. Without shuffling each fold is contiguous.
     /// </summary>
+    /// <param name="folds">Number of test partitions, at least two and at most the row count.</param>
+    /// <param name="shuffle">Whether to shuffle before assigning rows. The default is true.</param>
     public static KFoldSplit KFold(int folds, bool shuffle = true)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(folds, 2);

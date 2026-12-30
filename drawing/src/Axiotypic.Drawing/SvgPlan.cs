@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Runtime.CompilerServices;
-
 namespace Axiotypic.Drawing;
 
 /// <summary>
@@ -20,9 +18,7 @@ internal sealed class SvgPlan
     internal SvgPlan(Picture root, string? idPrefix)
     {
         _idPrefix = idPrefix;
-        var order = new List<Picture>();
-        AddWithChildren(root, order);
-        order.Reverse();
+        var order = OrderPictures(root);
         _pictures[root].Scale = 1;
         _pictures[root].Focus = new(root.Size.Width / 2, root.Size.Height / 2);
 
@@ -173,6 +169,11 @@ internal sealed class SvgPlan
     internal string? TransformOf(PictureCommand.Nested nested, Picture parent)
     {
         var (inner, outer) = (_pictures[nested.Picture], _pictures[parent]);
+        if (nested.Transform == Affine2D.Identity && inner.Origin == outer.Origin)
+        {
+            return null;
+        }
+
         var transform = SvgOrigin.Move(nested.Transform, inner.Origin, outer.Origin);
         var decimals = SvgNumber.TransformDecimals(
             transform, outer.Scale, nested.Picture.InkBounds!.Value, inner.Origin, Depth);
@@ -217,26 +218,35 @@ internal sealed class SvgPlan
         return $"M{left} {top}L{right} {top}L{right} {bottom}L{left} {bottom}Z";
     }
 
-    /// <summary>Lists a picture after all the pictures inside it, each of them once.</summary>
-    private void AddWithChildren(Picture picture, List<Picture> order)
+    /// <summary>Lists each picture once, after all its parents, so every placement contributes to its scale.</summary>
+    private List<Picture> OrderPictures(Picture root)
     {
-        // Running out of stack would end the process. This throws an exception first.
-        RuntimeHelpers.EnsureSufficientExecutionStack();
-        if (!_pictures.TryAdd(picture, new Part()))
+        // Visit siblings backward so reversing the postorder keeps their paint order where dependencies allow.
+        var order = new List<Picture>();
+        var open = new Stack<(Picture Picture, int Next)>();
+        _pictures.Add(root, new Part());
+        open.Push((root, root.Commands.Length));
+        while (open.TryPop(out var place))
         {
-            return;
-        }
-
-        // Go backward, because the caller reverses the list. Each picture then comes before the pictures inside it.
-        for (var i = picture.Commands.Length - 1; i >= 0; i--)
-        {
-            if (picture.Commands[i] is PictureCommand.Nested nested)
+            var (picture, next) = place;
+            while (next > 0)
             {
-                AddWithChildren(nested.Picture, order);
+                next--;
+                if (picture.Commands[next] is PictureCommand.Nested { Picture: var child }
+                    && !_pictures.ContainsKey(child))
+                {
+                    open.Push((picture, next));
+                    _pictures.Add(child, new Part());
+                    picture = child;
+                    next = child.Commands.Length;
+                }
             }
+
+            order.Add(picture);
         }
 
-        order.Add(picture);
+        order.Reverse();
+        return order;
     }
 
     private void AddSymbol(PictureCommand.Symbols symbols, double scale)

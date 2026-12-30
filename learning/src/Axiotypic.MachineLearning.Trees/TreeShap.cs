@@ -6,26 +6,49 @@ using Axiotypic.MachineLearning.Explainability;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Exact Shapley values for fitted regression trees with one input per column.</summary>
+/// <summary>Explains fitted regression trees with one exact Shapley value per feature column.</summary>
 public static class TreeShap
 {
-    /// <summary>Explains each prediction relative to the mean over all supplied reference rows.</summary>
-    /// <param name="model">A <see cref="RegressionTreeModel"/> or <see cref="BoostedTreesRegressionModel"/>.</param>
-    /// <param name="reference">Nonempty reference matrix. Every row has equal weight.</param>
-    /// <param name="rows">Nonempty query matrix with the same columns in the same order.</param>
-    /// <param name="limits">Work and storage limits, or null for the defaults.</param>
-    /// <param name="cancellationToken">Checked during input validation, prediction and traversal.</param>
+    /// <summary>Divides the difference between a prediction and the mean reference prediction among the features.</summary>
+    /// <param name="model">A <see cref="RegressionTreeModel"/> or <see cref="BoostedTreesRegressionModel"/>
+    /// with no columns marked as categorical.</param>
+    /// <param name="reference">A nonempty matrix of comparison rows. Each row gets equal weight.</param>
+    /// <param name="rows">A nonempty matrix of observations to explain. Both matrices must use the same
+    /// feature order and units as training. NaN follows the fitted missing direction.</param>
+    /// <param name="limits">Positive limits on rows, node visits and array storage, or null for the defaults.</param>
+    /// <param name="cancellationToken">A token checked during input validation, prediction and tree traversal.</param>
+    /// <returns>A base value, the predictions and signed contributions in prediction units. For query
+    /// <c>i</c>, adding the entries of <c>GetValues(i)</c> to <c>BaseValue</c> gives <c>Predictions[i]</c>
+    /// up to rounding.</returns>
     /// <remarks>
-    /// The call borrows the matrices. A missing value follows the fitted direction at each cut.
-    /// Each reference and query row counts as one evaluation. Node visits include those predictions and
-    /// every walk that combines a query and a reference row. No batch predictor is called.
-    /// For groups of columns and fitted pipelines, use <see cref="Shap.Exact"/> or <see cref="Shap.Permutation"/>.
+    /// Imagine starting from one reference row and replacing its features with the query values one at a time.
+    /// A feature's contribution is the change when it enters, averaged over all possible orders and reference
+    /// rows. TreeSHAP computes this average by walking the trees. The choice of reference sets the comparison.
+    /// These changes describe model predictions and do not establish cause and effect.
+    /// <para>The method borrows both matrices. Each reference and query row counts as one evaluation.
+    /// Node visits include those predictions and every walk pairing a query with a reference row.
+    /// For groups of columns or fitted pipelines, use <see cref="Shap.Exact"/> or <see cref="Shap.Permutation"/>.</para>
     /// </remarks>
+    /// <example>
+    /// The tree predicts 0 and 10 on the reference rows, so the base value is 5. The only feature
+    /// accounts for the entire difference between 5 and the query prediction of 10.
+    /// <code>
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.Trees;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([1, 2], [2, 1]);
+    /// var model = TreeRegressors.RegressionTree(maxLeaves: 2).Fit(x, [0, 10]);
+    /// var query = Tensor.Create&lt;double&gt;([2], [1, 1]);
+    /// var result = TreeShap.Exact(model, x, query);
+    /// var contribution = result.GetValues(0)[0]; // 5
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The model or a matrix is null.</exception>
-    /// <exception cref="ArgumentException">A matrix shape is invalid, a feature is infinite or a limit is invalid.</exception>
-    /// <exception cref="NotSupportedException">The model is unsupported, one of its columns is marked as a category, or a
-    /// limit is exceeded.</exception>
-    /// <exception cref="OverflowException">A prediction or contribution is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is zero or negative.</exception>
+    /// <exception cref="ArgumentException">A matrix shape is invalid or a feature is infinite.</exception>
+    /// <exception cref="NotSupportedException">The model is unsupported, a column is marked as categorical,
+    /// or the calculation exceeds a work or storage limit.</exception>
+    /// <exception cref="OverflowException">A prediction or contribution is nonfinite.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult Exact(IRegressionModel model, Tensor<double> reference, Tensor<double> rows,
         TreeShapLimits? limits = null, CancellationToken cancellationToken = default)

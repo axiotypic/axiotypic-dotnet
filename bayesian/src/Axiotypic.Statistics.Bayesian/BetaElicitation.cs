@@ -8,11 +8,29 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A beta distribution fitted to what someone believes about a probability.</summary>
 /// <remarks>
-/// Ask for values and not for shapes. For example, a doctor may think that a patient's chance of survival is as likely to
-/// be above 0.3 as below it, and that there is one chance in ten that it is above 0.6. These are the quantiles 0.3 at
-/// level 0.5 and 0.6 at level 0.9. Two quantiles fix both shapes. With three, compare each entry of
-/// <see cref="Quantiles"/> with what was stated, and ask again if a difference matters.
+/// A quantile describes a belief about an unknown probability p. For example, a median of 0.3 means that
+/// p is as likely to be above 0.3 as below it. Supply the level first and the value second, here (0.5, 0.3).
+/// Two quantiles determine the two shape parameters. With three, compare each entry of
+/// <see cref="Quantiles"/> with what was stated to see where the fitted distribution falls short.
 /// </remarks>
+/// <example>
+/// Suppose there is a 25% chance that p is at most 0.5 and a 64% chance that p is at most 0.8.
+/// The result is Beta(2, 1). Its probability below x is x², which gives both stated levels.
+/// <code language="csharp">
+/// using Axiotypic.Statistics.Bayesian;
+///
+/// var prior = BetaElicitation.FromQuantiles((0.25, 0.5), (0.64, 0.8));
+/// var alpha = prior.Distribution.Alpha; // About 2
+/// var beta = prior.Distribution.Beta;   // About 1
+/// </code>
+/// <code language="fsharp">
+/// open Axiotypic.Statistics.Bayesian
+///
+/// let prior = BetaElicitation.FromQuantiles(struct (0.25, 0.5), struct (0.64, 0.8))
+/// let alpha = prior.Distribution.Alpha  // About 2
+/// let beta = prior.Distribution.Beta    // About 1
+/// </code>
+/// </example>
 public sealed class BetaElicitation
 {
     private readonly ElicitedQuantile[] _quantiles;
@@ -44,7 +62,7 @@ public sealed class BetaElicitation
     /// <param name="first">A level and the value there, such as (0.5, 0.3) for a median of 0.3.</param>
     /// <param name="second">A higher level and the higher value there.</param>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// A level or a value is not between 0 and 1, the second is not above the first, or no shapes from 0.005 to 5e14 fit.
+    /// A level or value is outside the open interval (0, 1), the second is not above the first, or no shapes from 0.005 to 5e14 fit.
     /// </exception>
     public static BetaElicitation FromQuantiles((double Level, double Value) first, (double Level, double Value) second)
     {
@@ -56,17 +74,18 @@ public sealed class BetaElicitation
                 "No shapes from 0.005 to 5e14 give both quantiles. The values are too close together or too far apart.");
     }
 
-    /// <summary>Finds the beta distribution that comes closest to three stated quantiles.</summary>
+    /// <summary>Fits a beta distribution to three stated quantiles by minimizing the chosen loss locally.</summary>
     /// <remarks>
     /// The two losses usually give different shapes, because a level that is wrong by 0.01 moves a value by more where the
-    /// density is low. The search is local. It starts from the exact fit to each pair of quantiles and keeps the best result.
+    /// density is low. Each pair of quantiles gives a starting point, using an approximation if an exact fit fails.
+    /// The method keeps the best successful result. A better fit may exist elsewhere.
     /// </remarks>
     /// <param name="first">A level and the value there, such as (0.1, 0.2).</param>
     /// <param name="second">A higher level and the higher value there.</param>
     /// <param name="third">The highest level and value.</param>
     /// <param name="loss">What to make small.</param>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// A level or a value is not between 0 and 1, the quantiles do not increase, or the loss is not defined.
+    /// A level or value is outside the open interval (0, 1), the quantiles do not increase, or the loss is not defined.
     /// </exception>
     /// <exception cref="ArithmeticException">
     /// The search did not converge to shapes from 0.005 to 5e14. The stated values may be too close together, too far

@@ -15,6 +15,41 @@ namespace Axiotypic.Statistics.Bayesian;
 /// exposure, or a binomial probability per trial. For a binomial response, <see cref="Model.PredictExpectedResponse"/>
 /// gives the expected number of successes at each draw and <see cref="Model.Simulate"/> draws a count.
 /// </remarks>
+/// <example>
+/// A Gaussian model with an intercept and slope predicts a change of twice the slope
+/// from x = 1 to x = 3. Record the change on each draw to keep its uncertainty.
+/// <code language="csharp">
+/// using System;
+/// using Axiotypic.Statistics.Bayesian;
+/// using Axiotypic.Statistics.Modeling;
+///
+/// double[] x = [1, 2, 3];
+/// var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+/// var spec = new RegressionSpec(design, Response.Gaussian([2d, 3, 5]), Link.Identity);
+/// var model = new Model();
+/// var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
+/// model.Observe("y", spec, beta, standardDeviation: 1);
+/// model.Deterministic("change", Contrast.Difference(design, 2, 0).Evaluate(beta));
+/// var fit = model.Sample(new NutsOptions(42));
+/// var change = fit["change"].Summary();
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Bayesian
+/// open Axiotypic.Statistics.Modeling
+///
+/// let x = [| 1.; 2.; 3. |]
+/// let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan x).Build()
+/// let spec = RegressionSpec(design, Response.Gaussian([| 2.; 3.; 5. |]), Link.Identity)
+/// let model = Model()
+/// let beta = model.Coefficients("beta", design.Schema, Normal(0., 2.))
+/// model.Observe("y", spec, beta, standardDeviation = Expr.FromDouble 1.)
+/// let contrast = Contrast.Difference(design, 2, 0)
+/// model.Deterministic("change", contrast.Evaluate beta) |&gt; ignore
+/// let fit = model.Sample(NutsOptions 42UL)
+/// let change = fit["change"].Summary()
+/// </code>
+/// </example>
 public static class RegressionExpressions
 {
     /// <summary>Predicts the population quantity at each joint draw of the study coefficients.</summary>

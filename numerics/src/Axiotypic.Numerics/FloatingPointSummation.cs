@@ -65,17 +65,15 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
             return;
         }
 
-        var nextSum = checked(_sum + value);
-        // Compensation formulas contain infinity - infinity. Preserve ordinary IEEE
-        // non-finite arithmetic instead of introducing NaN for a lone infinity.
-        if (!T.IsFinite(nextSum))
-        {
-            _sum = nextSum;
-            _correction = T.Zero;
-            return;
-        }
-        _correction += RoundingError(_sum, value, nextSum);
-        _sum = nextSum;
+        AddNeumaier(ref _sum, ref _correction, value);
+    }
+
+    internal static void AddNeumaier(ref T sum, ref T correction, T value)
+    {
+        var next = checked(sum + value);
+        // Compensation would subtract infinity from itself and turn a lone infinity into NaN.
+        correction = T.IsFinite(next) ? correction + RoundingError(sum, value, next) : T.Zero;
+        sum = next;
     }
 
     /// <summary>Gets a + b less its rounded value, exactly, when nothing overflows.</summary>
@@ -100,4 +98,15 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
         // that a value is missing.
         return T.IsFinite(result) ? result : _unbounded.Total;
     }
+}
+
+// Callers that always use Neumaier compensation need only two values to copy a running sum.
+internal struct NeumaierSum<T>() where T : struct, IFloatingPointIeee754<T>
+{
+    private T _sum = T.Zero;
+    private T _correction = T.Zero;
+
+    public void Add(T value) => FloatingPointSummation<T>.AddNeumaier(ref _sum, ref _correction, value);
+
+    public readonly T GetSum() => _sum + _correction;
 }

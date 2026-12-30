@@ -6,6 +6,11 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Log prior densities on the declared scales, without sampler Jacobians.</summary>
+/// <remarks>
+/// For a positive parameter x sampled using z = ln(x), the sampler adds z to the
+/// log density to account for the change of variable. These values describe the prior
+/// on x itself. A conditional prior uses the other parameters from the same draw.
+/// </remarks>
 public sealed class LogPriorDraws
 {
     private readonly Dictionary<string, double[]> _values;

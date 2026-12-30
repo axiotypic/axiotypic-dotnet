@@ -3,12 +3,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Modeling;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var fitted = args switch
 {
     ["save", var path] => Save(path),
@@ -23,9 +22,13 @@ ReadOnlyDataFrame visits =
     ReadOnlySeries.Create([" A ", "B"], "site"),
     ReadOnlySeries.Create([double.NaN, 2d], "hours"),
 ];
-var predictions = fitted.Predict(visits);
-Console.WriteLine($"Site A, hours missing {predictions[0]:R}");
-Console.WriteLine($"Site B, two hours {predictions[1]:R}");
+string[] names = ["Site A, hours missing", "Site B, two hours"];
+
+// Show every digit, so that a prediction from the file can be compared exactly with one from the original fit.
+using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { MaxDigits = null });
+page.WriteTable(names.Zip(fitted.Predict(visits)),
+    new("Visit", row => row.First),
+    new("Predicted score", row => row.Second));
 
 static FittedFrameRidge Fit()
 {

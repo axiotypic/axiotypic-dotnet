@@ -209,15 +209,15 @@ public sealed class DagDiagram
 
     /// <summary>Chooses the page size, and returns the picture, geometry and text summary.</summary>
     /// <remarks>
-    /// The page has the smallest whole width and height that hold the variables, including the pinned ones, and their arrows.
-    /// If the view has a caption, the page also has room for it at its normal size. Views with different captions can have
-    /// different pages, which moves the variables. To keep them in place, pass the same page size to each view.
+    /// The layout looks for a small page with whole dimensions that holds the variables, pins and arrows. The search
+    /// has a limit, so a smaller page may also work. A caption gets room above or below the visible graph at its normal
+    /// size. To keep the variables in place across views, pass the same page size to each view.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The text style is null.</exception>
     /// <exception cref="TypographyException">A label cannot be set in this style.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The pins overlap or conflict with the layers on a page of any size, or this font leaves too little room in an outline
-    /// for the treatment or outcome label.
+    /// The pins overlap or conflict with the layers, the page cannot grow enough to fit the caption at this scale,
+    /// or this font leaves too little room in an outline for the treatment or outcome label.
     /// </exception>
     public DiagramLayout Layout(TextStyle textStyle)
     {
@@ -230,7 +230,7 @@ public sealed class DagDiagram
     /// <exception cref="TypographyException">A label cannot be set in this style.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page is too small, the pins overlap or conflict with the layers, or this font leaves too little room in an outline
-    /// for the treatment or outcome label. If a larger page would help, the message gives a width and height that work.
+    /// for the treatment or outcome label. If the layout finds a larger page that works, the message gives its size.
     /// </exception>
     public DiagramLayout Layout(SizeD size, TextStyle textStyle)
     {

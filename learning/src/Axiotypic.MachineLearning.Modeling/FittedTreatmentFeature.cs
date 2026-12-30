@@ -17,7 +17,9 @@ public sealed class FittedTreatmentFeature : FittedFeature
     public CategoryLookup<string> Levels { get; }
 
     /// <summary>Gets the final key for unseen text, or null if an unseen value causes an error.</summary>
-    /// <remarks>New rows must use compatible key comparisons. A null string always causes an error.</remarks>
+    /// <remarks>New rows must use compatible key comparisons. A null string always causes an error.
+    /// A reserved indicator is zero throughout training. Ridge therefore fits a zero slope for it.
+    /// With other inputs fixed, a new level gets the same prediction as the reference level.</remarks>
     public string? UnknownLevel { get; }
 
     internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)

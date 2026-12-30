@@ -21,11 +21,13 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [Save and load a schema][schema] keeps the columns for another program. Regression can also
   [save a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#save-and-load-a-fit),
   which includes its schema and groups.
+- [Predict from a saved regression][predictor] loads a small file, without the package that fitted the model.
 - [State a question in an analysis plan][plan] asks one question of several studies, and checks each of them.
 - [Record a run and repeat it][run] saves what each method answered.
 - [Replicate a study][replicate] asks the question again with new data.
 - [Predict means and compare profiles][profiles] covers offsets, contrasts and reduced models.
-- [Model successes and events][counts] covers binomial, multinomial and Poisson responses, and the scales of a prediction.
+- [Model successes and events][counts] covers binomial, multinomial and Poisson responses, weights for
+  rows, and the scales of a prediction.
 - [Work with tables of counts][tables] covers labeled tables and log-linear models.
 
 [design]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/build-a-design.html
@@ -33,6 +35,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 [reference]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/choose-a-reference-level.html
 [varying]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/vary-by-group.html
 [schema]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html
+[predictor]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/predict-from-a-saved-regression.html
 [plan]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/plan-an-analysis.html
 [run]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/record-a-run.html
 [replicate]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/replicate-a-study.html

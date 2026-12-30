@@ -10,7 +10,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public enum SummaryInterval
 {
-    /// <summary>Leave equal probabilities in the two tails.</summary>
+    /// <summary>Use matching percentile cutoffs in the two tails. Ties can give unequal tail probabilities.</summary>
     Central,
 
     /// <summary>Find the shortest contiguous interval containing at least the requested probability.</summary>

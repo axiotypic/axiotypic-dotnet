@@ -9,7 +9,8 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>The C# half of a check that a fit saved in one language gives the same results in the other.</summary>
 /// <remarks>
 /// The F# test project starts each test here in a new process, and gives both languages one folder. The files in it are
-/// <c>*.fit</c>, and <c>*.bits</c> for the predictions, intervals and tests of the fit before it was saved.
+/// <c>*.fit</c>, and <c>*.bits</c> for the predictions, intervals and tests of the fit before it was saved. Each fit also
+/// gives a small predictor, <c>*.predictor</c>, and <c>*.means</c> for what the fit predicts.
 /// Run alone, each test uses its own folder and <see cref="Load"/> writes the files before reading them.
 /// </remarks>
 public sealed class FitExchangeTests
@@ -20,7 +21,7 @@ public sealed class FitExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(10, Directory.GetFiles(folder).Length);
+        Assert.Equal(20, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -36,6 +37,13 @@ public sealed class FitExchangeTests
         Check<PoissonFit>("poisson", CountBits);
         CheckMixed("mixedGaussian");
         CheckMixed("mixedPoisson");
+
+        foreach (var name in (ReadOnlySpan<string>)["gaussian", "binomial", "poisson", "mixedGaussian", "mixedPoisson"])
+        {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".predictor"));
+            var predictor = RegressionPredictor.Load(file);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".means")), Bytes(predictor.Predict(NewRows)));
+        }
 
         void CheckMixed(string name)
         {
@@ -89,6 +97,9 @@ public sealed class FitExchangeTests
             File.WriteAllBytes(Path.Combine(folder, name + ".bits"), MixedBits(fit));
             using var file = File.Create(Path.Combine(folder, name + ".fit"));
             fit.Save(file, includeKenwardRoger: includeKenwardRoger);
+            var schools = fit.Varying[0];
+            var mapped = schools.ForRows(schools.Schema.Transform(NewRows), ((GroupIndex<string>)schools.Groups).Map(NewRows.Column<string>("school").AsReadOnlySpan()));
+            WritePredictor(name, fit.ToPredictor(), fit.PredictMean(fit.Schema.Transform(NewRows), [mapped]));
         }
 
         void Write<TFit>(string name, FitResult<TFit> result, Func<TFit, byte[]> bits) where TFit : RegressionFit
@@ -97,19 +108,31 @@ public sealed class FitExchangeTests
             File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits(fit));
             using var file = File.Create(Path.Combine(folder, name + ".fit"));
             fit.Save(file);
+            var offset = fit is PoissonFit ? Offset.LogExposure(NewRows.Column<double>("exposure")) : null;
+            WritePredictor(name, fit.ToPredictor(), fit.PredictMean(fit.Schema.Transform(NewRows), offset));
+        }
+
+        void WritePredictor(string name, RegressionPredictor predictor, double[] means)
+        {
+            File.WriteAllBytes(Path.Combine(folder, name + ".means"), Bytes(means));
+            using var file = File.Create(Path.Combine(folder, name + ".predictor"));
+            predictor.Save(file);
         }
     }
 
-    private static DesignMatrix NewRows(RegressionFit fit) => fit.Schema.Transform(new ReadOnlyDataFrame(
+    private static ReadOnlyDataFrame NewRows { get; } =
     [
         ReadOnlySeries.Create([1 / 3d, -0.0, double.NaN, 40], name: "x"),
         ReadOnlySeries.Create(["C", "b", "a", "A"], name: "k"),
-    ]));
+        ReadOnlySeries.Create([1d, 2, 3, 0.5], name: "exposure"),
+        ReadOnlySeries.Create([1 / 3d, 40, double.NaN, 2], name: "time"),
+        ReadOnlySeries.Create(["s7", "s0", "s1", "s8"], name: "school"),
+    ];
 
     // Predictions, then the test of each coefficient, then the joint test of the category.
     private static byte[] GaussianBits(GaussianFit fit)
     {
-        var rows = NewRows(fit);
+        var rows = fit.Schema.Transform(NewRows);
         FittedInterval[] intervals = [.. fit.GetConfidenceIntervals(rows), .. fit.GetPredictionIntervals(rows, level: 0.8)];
         var tests = Enumerable.Range(0, fit.Rank).Select(fit.GetCoefficientTest);
         return Bytes([.. fit.PredictMean(rows), .. intervals.SelectMany(item => new[] { item.Mean, item.Lower, item.Upper }),
@@ -120,7 +143,7 @@ public sealed class FitExchangeTests
     {
         var offset = fit is PoissonFit ? Offset.LogExposure([1d, 2, 3, 0.5]) : null;
         var tests = Enumerable.Range(0, fit.Rank).Select(fit.GetCoefficientTest);
-        return Bytes([.. fit.PredictMean(NewRows(fit), offset), .. tests.SelectMany(test =>
+        return Bytes([.. fit.PredictMean(fit.Schema.Transform(NewRows), offset), .. tests.SelectMany(test =>
         {
             var (lower, upper) = test.GetConfidenceInterval();
             return new[] { test.Estimate, test.StandardError, test.Statistic, test.PValue, lower, upper };

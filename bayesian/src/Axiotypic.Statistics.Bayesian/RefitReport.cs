@@ -6,6 +6,11 @@ using Axiotypic.Content;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A LOO score before and after refitting, with every scheduled attempt in original score order.</summary>
+/// <remarks>
+/// A large importance weight can make an approximate leave-one-out (LOO) score unstable.
+/// A refit trains without that unit and evaluates its predictive density directly. Check
+/// the individual attempts because an unsuccessful refit leaves the original score in place.
+/// </remarks>
 public sealed class RefitReport : IContentSource
 {
     internal RefitReport(PredictiveScore original, RefitAttempt[] attempts)

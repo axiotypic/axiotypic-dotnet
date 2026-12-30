@@ -9,6 +9,12 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Additional observations and conditional priors evaluated against an immutable set of joint draws.</summary>
 /// <remarks>
+/// <para>
+/// An update reuses the original draws. A draw that predicts the new data well gains
+/// weight relative to one that predicts them poorly. Including an old observation again
+/// would count its likelihood twice. If the new data favor a region that the original
+/// draws barely covered, fit the combined data from scratch.
+/// </para>
 /// Use <see cref="Fitted"/> to read an existing quantity and <see cref="Retain"/> to include it in the result.
 /// Declare only new evidence. For the next batch begin another update on the returned posterior.
 /// <para>
@@ -37,6 +43,10 @@ public sealed partial class UpdateModel
     }
 
     /// <summary>Reads an existing variable on its declared scale in the current joint draw.</summary>
+    /// <remarks>
+    /// Reading a variable lets it contribute to the new calculation. Call <see cref="Retain"/>
+    /// if you also need that variable in the returned draws, for example for a later update.
+    /// </remarks>
     public Expr Fitted(string name)
     {
         if (!_inputs.TryGetValue(name, out var input))

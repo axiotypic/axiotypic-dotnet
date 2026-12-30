@@ -38,7 +38,7 @@ internal static class Iso639
         "za zh zu";
 
     private static readonly LetterCodeIndex s_officiallyAssignedAlpha2 =
-        LetterCodeIndex.Create(LetterCodeIndex.ParseAlpha2(OfficiallyAssignedAlpha2));
+        LetterCodeIndex.Create(LetterCodeIndex.Parse<AsciiChar2>(OfficiallyAssignedAlpha2));
 
     /// <summary>Returns whether a code is officially assigned, in either case.</summary>
     public static bool IsOfficiallyAssigned(AsciiChar2 code)

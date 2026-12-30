@@ -3,7 +3,7 @@
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-/// <summary>Independent draws of every query together.</summary>
+/// <summary>Independent draws, each containing the predictions for all queries together.</summary>
 /// <remarks>Each draw uses one kernel and one variance scale for all queries, so a difference, a sum or an average within a
 /// draw has the right uncertainty. Do not mix queries from different draws.</remarks>
 public sealed class JointPredictionDraws
@@ -22,14 +22,21 @@ public sealed class JointPredictionDraws
     /// <summary>Number of draws.</summary>
     public int Count => _candidates.Length;
 
-    /// <summary>Kernel that each draw used, as an index into
+    /// <summary>Kernel that each draw used, as a zero-based index into
     /// <see cref="UnknownScaleGaussianProcessModel.Candidates"/>.</summary>
     public ReadOnlySpan<int> Candidates => _candidates;
 
-    /// <summary>Common variance scale that each draw used.</summary>
+    /// <summary>The sampled variance multiplier for each draw.</summary>
+    /// <remarks>For draw i, <c>VarianceScales[i]</c> is the sampled variance, while the candidate's
+    /// <see cref="KernelCandidate.VarianceScale"/> is a parameter of its distribution. Multiply
+    /// the sampled value by <see cref="UnknownScaleGaussianProcessModel.RelativeNoiseVariance"/>
+    /// for the measurement noise variance in that draw.</remarks>
     public ReadOnlySpan<double> VarianceScales => _varianceScales;
 
     /// <summary>Returns one draw, with one value per query row.</summary>
+    /// <param name="index">Zero-based draw number, less than <see cref="Count"/>.</param>
+    /// <returns>A read-only view in query order. For example, <c>draws.Draw(3)[0]</c> is the value
+    /// for the first query in the fourth draw. The view does not copy the values.</returns>
     /// <exception cref="ArgumentOutOfRangeException">There is no such draw.</exception>
     public ReadOnlySpan<double> Draw(int index)
     {

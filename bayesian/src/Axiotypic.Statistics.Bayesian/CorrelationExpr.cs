@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A correlation matrix and its lower Cholesky factor on the graph.</summary>
+/// <remarks>
+/// The diagonal entries of a correlation matrix are one, and the matrix is symmetric.
+/// Only the entries below the diagonal need to be stored. For three variables the order
+/// of the pairs is (1, 0), (2, 0), (2, 1), using zero-based indices.
+/// </remarks>
 public sealed class CorrelationExpr
 {
     internal CorrelationExpr(Expr[][] lower, Expr correlations) =>

@@ -164,6 +164,12 @@ Axiotypic.Statistics.Distributions.HalfStudentTDistribution
 Axiotypic.Statistics.Distributions.HalfStudentTDistribution.DegreesOfFreedom.get -> double
 Axiotypic.Statistics.Distributions.HalfStudentTDistribution.HalfStudentTDistribution(double degreesOfFreedom, double scale) -> void
 Axiotypic.Statistics.Distributions.HalfStudentTDistribution.Scale.get -> double
+Axiotypic.Statistics.Distributions.HypergeometricDistribution
+Axiotypic.Statistics.Distributions.HypergeometricDistribution.Draws.get -> int
+Axiotypic.Statistics.Distributions.HypergeometricDistribution.HypergeometricDistribution(int population, int successes, int draws) -> void
+Axiotypic.Statistics.Distributions.HypergeometricDistribution.Population.get -> int
+Axiotypic.Statistics.Distributions.HypergeometricDistribution.Successes.get -> int
+Axiotypic.Statistics.Distributions.HypergeometricDistribution.Support.get -> (int Lower, int Upper)
 Axiotypic.Statistics.Distributions.LkjCorrelationDistribution
 Axiotypic.Statistics.Distributions.LkjCorrelationDistribution.Eta.get -> double
 Axiotypic.Statistics.Distributions.LkjCorrelationDistribution.LkjCorrelationDistribution(int order, double eta) -> void
@@ -220,6 +226,21 @@ Axiotypic.Statistics.EmpiricalDistribution
 Axiotypic.Statistics.EmpiricalDistribution.CumulativeProbability(double x) -> double
 Axiotypic.Statistics.EmpiricalDistribution.Points.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.EmpiricalDistribution.Probabilities.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.ExactTail
+Axiotypic.Statistics.ExactTail.Doubled = 2 -> Axiotypic.Statistics.ExactTail
+Axiotypic.Statistics.ExactTail.Lower = 0 -> Axiotypic.Statistics.ExactTail
+Axiotypic.Statistics.ExactTail.ProbabilityOrder = 3 -> Axiotypic.Statistics.ExactTail
+Axiotypic.Statistics.ExactTail.Upper = 1 -> Axiotypic.Statistics.ExactTail
+Axiotypic.Statistics.ExactTestResult
+Axiotypic.Statistics.ExactTestResult.Equals(Axiotypic.Statistics.ExactTestResult other) -> bool
+Axiotypic.Statistics.ExactTestResult.ExactTestResult() -> void
+Axiotypic.Statistics.ExactTestResult.Observed.get -> int
+Axiotypic.Statistics.ExactTestResult.ObservedProbability.get -> double
+Axiotypic.Statistics.ExactTestResult.PValue.get -> double
+Axiotypic.Statistics.ExactTestResult.Support.get -> (int Lower, int Upper)
+Axiotypic.Statistics.ExactTestResult.Tail.get -> Axiotypic.Statistics.ExactTail
+Axiotypic.Statistics.FisherExact
+Axiotypic.Statistics.GroupStatistics
 Axiotypic.Statistics.HierarchicalClustering
 Axiotypic.Statistics.IntraclassCorrelationForm
 Axiotypic.Statistics.IntraclassCorrelationForm.AgreementAverage = 4 -> Axiotypic.Statistics.IntraclassCorrelationForm
@@ -297,6 +318,7 @@ Axiotypic.Statistics.LinkageMethod.Complete = 1 -> Axiotypic.Statistics.LinkageM
 Axiotypic.Statistics.LinkageMethod.Single = 0 -> Axiotypic.Statistics.LinkageMethod
 Axiotypic.Statistics.LinkageMethod.Ward = 4 -> Axiotypic.Statistics.LinkageMethod
 Axiotypic.Statistics.LinkageMethod.Weighted = 3 -> Axiotypic.Statistics.LinkageMethod
+Axiotypic.Statistics.McNemar
 Axiotypic.Statistics.MedianMethod
 Axiotypic.Statistics.MedianMethod.LargerOfMiddleTwo = 2 -> Axiotypic.Statistics.MedianMethod
 Axiotypic.Statistics.MedianMethod.MeanOfMiddleTwo = 0 -> Axiotypic.Statistics.MedianMethod
@@ -324,6 +346,7 @@ Axiotypic.Statistics.MultipleLinearRegressionResult.RSquared.get -> double
 Axiotypic.Statistics.MultipleLinearRegressionResult.Slopes.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.MultipleLinearRegressionResult.StandardErrors.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.MultipleLinearRegressionResult.TotalSumOfSquares.get -> double
+Axiotypic.Statistics.PairedTable
 Axiotypic.Statistics.PermutationTest
 Axiotypic.Statistics.PermutationTestResult
 Axiotypic.Statistics.PermutationTestResult.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
@@ -338,6 +361,12 @@ Axiotypic.Statistics.PermutationTestResult.PValue.get -> double
 Axiotypic.Statistics.PermutationTestResult.PValue.init -> void
 Axiotypic.Statistics.PermutationTestResult.Statistic.get -> double
 Axiotypic.Statistics.PermutationTestResult.Statistic.init -> void
+Axiotypic.Statistics.ProportionDifference
+Axiotypic.Statistics.ProportionDifference.Difference.get -> double
+Axiotypic.Statistics.ProportionDifference.Interval.get -> (double Lower, double Upper)
+Axiotypic.Statistics.ProportionDifference.PValue.get -> double
+Axiotypic.Statistics.ProportionDifference.StandardError.get -> double
+Axiotypic.Statistics.ProportionDifference.Z.get -> double
 Axiotypic.Statistics.ProportionInterval
 Axiotypic.Statistics.QuantileMethod
 Axiotypic.Statistics.QuantileMethod.AveragedInvertedCdf = 2 -> Axiotypic.Statistics.QuantileMethod
@@ -388,6 +417,19 @@ Axiotypic.Statistics.ShapiroWilkTestResult.ShapiroWilkTestResult() -> void
 Axiotypic.Statistics.ShapiroWilkTestResult.Statistic.get -> double
 Axiotypic.Statistics.ShapiroWilkTestResult.Statistic.init -> void
 Axiotypic.Statistics.Stats
+Axiotypic.Statistics.StratifiedTable
+Axiotypic.Statistics.TableOdds
+Axiotypic.Statistics.TableOdds.LogInterval.get -> (double Lower, double Upper)
+Axiotypic.Statistics.TableOdds.LogOddsRatio.get -> double
+Axiotypic.Statistics.TableOdds.LogStandardError.get -> double
+Axiotypic.Statistics.TableOdds.OddsRatio.get -> double
+Axiotypic.Statistics.TableOdds.YulesQ.get -> double
+Axiotypic.Statistics.TableTestResult
+Axiotypic.Statistics.TableTestResult.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.TableTestResult.Equals(Axiotypic.Statistics.TableTestResult other) -> bool
+Axiotypic.Statistics.TableTestResult.PValue.get -> double
+Axiotypic.Statistics.TableTestResult.Statistic.get -> double
+Axiotypic.Statistics.TableTestResult.TableTestResult() -> void
 Axiotypic.Statistics.TensorStatistics
 Axiotypic.Statistics.TTest
 Axiotypic.Statistics.TTestResult
@@ -406,6 +448,18 @@ Axiotypic.Statistics.TTestResult.StandardError.init -> void
 Axiotypic.Statistics.TTestResult.Statistic.get -> double
 Axiotypic.Statistics.TTestResult.Statistic.init -> void
 Axiotypic.Statistics.TTestResult.TTestResult() -> void
+Axiotypic.Statistics.TwoWayTable
+Axiotypic.Statistics.TwoWayTable.Cell(int row, int column) -> (int Observed, double Expected, double PearsonResidual, double AdjustedResidual)
+Axiotypic.Statistics.TwoWayTable.ColumnCount.get -> int
+Axiotypic.Statistics.TwoWayTable.CompareProportions(bool pooled, double level = 0.95) -> Axiotypic.Statistics.ProportionDifference!
+Axiotypic.Statistics.TwoWayTable.CramersV.get -> double
+Axiotypic.Statistics.TwoWayTable.Independence(bool continuityCorrection) -> Axiotypic.Statistics.ChiSquaredTestResult
+Axiotypic.Statistics.TwoWayTable.LocalOdds(int row, int column, int otherRow, int otherColumn, double level = 0.95) -> Axiotypic.Statistics.TableOdds!
+Axiotypic.Statistics.TwoWayTable.MutualInformation.get -> double
+Axiotypic.Statistics.TwoWayTable.Partition() -> Axiotypic.Statistics.TableTestResult[]!
+Axiotypic.Statistics.TwoWayTable.PowerDivergence(double power) -> Axiotypic.Statistics.TableTestResult
+Axiotypic.Statistics.TwoWayTable.RowCount.get -> int
+Axiotypic.Statistics.TwoWayTable.Total.get -> long
 Axiotypic.Statistics.UniformityTest
 Axiotypic.Statistics.UniformityTestResult
 Axiotypic.Statistics.UniformityTestResult.Contributions.get -> System.ReadOnlySpan<double>
@@ -451,6 +505,9 @@ override Axiotypic.Statistics.Distributions.HalfStudentTDistribution.Mean.get ->
 override Axiotypic.Statistics.Distributions.HalfStudentTDistribution.Minimum.get -> double
 override Axiotypic.Statistics.Distributions.HalfStudentTDistribution.StandardDeviation.get -> double
 override Axiotypic.Statistics.Distributions.HalfStudentTDistribution.Variance.get -> double
+override Axiotypic.Statistics.Distributions.HypergeometricDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.HypergeometricDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
+override Axiotypic.Statistics.Distributions.HypergeometricDistribution.Variance.get -> double
 override Axiotypic.Statistics.Distributions.LogNormalDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.LogNormalDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.LogNormalDistribution.Minimum.get -> double
@@ -474,6 +531,7 @@ override Axiotypic.Statistics.Distributions.TriangularDistribution.Mean.get -> d
 override Axiotypic.Statistics.Distributions.TriangularDistribution.Minimum.get -> double
 override Axiotypic.Statistics.Distributions.TriangularDistribution.StandardDeviation.get -> double
 override Axiotypic.Statistics.Distributions.TriangularDistribution.Variance.get -> double
+override Axiotypic.Statistics.ExactTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.IntraclassCorrelationResult.GetHashCode() -> int
 override Axiotypic.Statistics.JackknifeResult.GetHashCode() -> int
 override Axiotypic.Statistics.KernelDensityOptions.Equals(object? obj) -> bool
@@ -483,6 +541,7 @@ override Axiotypic.Statistics.LinearRegressionResult.GetHashCode() -> int
 override Axiotypic.Statistics.PermutationTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.ResamplingSnapshot.GetHashCode() -> int
 override Axiotypic.Statistics.ShapiroWilkTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.TableTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.TTestResult.GetHashCode() -> int
 static Axiotypic.Statistics.Bootstrap.ConfidenceInterval<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.Statistics.ResamplingProgress? progress, int iterations, ulong seed, int maxDegreeOfParallelism, double level = 0.95, Axiotypic.Statistics.BootstrapIntervalMethod method = Axiotypic.Statistics.BootstrapIntervalMethod.Percentile, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.BootstrapResult
 static Axiotypic.Statistics.Bootstrap.ConfidenceInterval<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, double level = 0.95, Axiotypic.Statistics.BootstrapIntervalMethod method = Axiotypic.Statistics.BootstrapIntervalMethod.Percentile, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided) -> Axiotypic.Statistics.BootstrapResult
@@ -583,6 +642,17 @@ static Axiotypic.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tens
 static Axiotypic.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights) -> Axiotypic.Statistics.EmpiricalDistribution!
 static Axiotypic.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample) -> Axiotypic.Statistics.EmpiricalDistribution!
 static Axiotypic.Statistics.EmpiricalDistribution.Create<T>(System.ReadOnlySpan<T> sample, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.EmpiricalDistribution!
+static Axiotypic.Statistics.ExactTestResult.operator !=(Axiotypic.Statistics.ExactTestResult left, Axiotypic.Statistics.ExactTestResult right) -> bool
+static Axiotypic.Statistics.ExactTestResult.operator ==(Axiotypic.Statistics.ExactTestResult left, Axiotypic.Statistics.ExactTestResult right) -> bool
+static Axiotypic.Statistics.FisherExact.Test(Axiotypic.Statistics.TwoWayTable! table, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.ExactTestResult
+static Axiotypic.Statistics.GroupStatistics.Median(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Median<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Quantile(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, double probability, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Quantile<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, double probability, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.StandardDeviation(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.StandardDeviation<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Variance(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Variance<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.Statistics.HierarchicalClustering.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Statistics.LinkageMethod method = Axiotypic.Statistics.LinkageMethod.Single, Axiotypic.Statistics.DistanceMetric metric = Axiotypic.Statistics.DistanceMetric.Euclidean) -> Axiotypic.Statistics.Dendrogram!
 static Axiotypic.Statistics.HierarchicalClustering.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Statistics.LinkageMethod method, Axiotypic.Statistics.DistanceMetric metric, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Dendrogram!
 static Axiotypic.Statistics.HierarchicalClustering.FromDistances(System.ReadOnlySpan<double> distances, Axiotypic.Statistics.LinkageMethod method = Axiotypic.Statistics.LinkageMethod.Single) -> Axiotypic.Statistics.Dendrogram!
@@ -612,12 +682,16 @@ static Axiotypic.Statistics.LinearRegression.Fit<TX, TY>(System.Numerics.Tensors
 static Axiotypic.Statistics.LinearRegression.Fit<TX, TY>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, bool includeIntercept = true) -> Axiotypic.Statistics.LinearRegressionResult
 static Axiotypic.Statistics.LinearRegressionResult.operator !=(Axiotypic.Statistics.LinearRegressionResult left, Axiotypic.Statistics.LinearRegressionResult right) -> bool
 static Axiotypic.Statistics.LinearRegressionResult.operator ==(Axiotypic.Statistics.LinearRegressionResult left, Axiotypic.Statistics.LinearRegressionResult right) -> bool
+static Axiotypic.Statistics.McNemar.Exact(Axiotypic.Statistics.TwoWayTable! table, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.ExactTestResult
 static Axiotypic.Statistics.MultipleLinearRegression.Fit<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, in System.Numerics.Tensors.ReadOnlyTensorSpan<TY> response, bool includeIntercept = true) -> Axiotypic.Statistics.MultipleLinearRegressionResult!
 static Axiotypic.Statistics.MultipleLinearRegression.Fit<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, System.ReadOnlySpan<TY> response, bool includeIntercept = true) -> Axiotypic.Statistics.MultipleLinearRegressionResult!
 static Axiotypic.Statistics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, in System.Numerics.Tensors.ReadOnlyTensorSpan<TY> response) -> Axiotypic.Statistics.MultipleLinearRegressionPredictor!
 static Axiotypic.Statistics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, in System.Numerics.Tensors.ReadOnlyTensorSpan<TY> response, bool includeIntercept) -> Axiotypic.Statistics.MultipleLinearRegressionPredictor!
 static Axiotypic.Statistics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, System.ReadOnlySpan<TY> response) -> Axiotypic.Statistics.MultipleLinearRegressionPredictor!
 static Axiotypic.Statistics.MultipleLinearRegression.FitPredictor<TX, TY>(in System.Numerics.Tensors.ReadOnlyTensorSpan<TX> predictors, System.ReadOnlySpan<TY> response, bool includeIntercept) -> Axiotypic.Statistics.MultipleLinearRegressionPredictor!
+static Axiotypic.Statistics.PairedTable.MarginalHomogeneity(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult
+static Axiotypic.Statistics.PairedTable.McNemar(Axiotypic.Statistics.TwoWayTable! table, bool continuityCorrection) -> Axiotypic.Statistics.TableTestResult
+static Axiotypic.Statistics.PairedTable.Symmetry(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.PermutationTest.Paired<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, Axiotypic.Statistics.ResamplingProgress? progress, int iterations, ulong seed, int maxDegreeOfParallelism, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.PermutationTestResult
 static Axiotypic.Statistics.PermutationTest.Paired<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided) -> Axiotypic.Statistics.PermutationTestResult
 static Axiotypic.Statistics.PermutationTest.Paired<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, ulong seed, int maxDegreeOfParallelism, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.PermutationTestResult
@@ -871,6 +945,10 @@ static Axiotypic.Statistics.Stats.Variance<T, TResult>(this System.ReadOnlySpan<
 static Axiotypic.Statistics.Stats.Variance<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, T? mean = null) -> T
 static Axiotypic.Statistics.Stats.Variance<T>(this System.ReadOnlySpan<T> span, T? mean = null) -> T
 static Axiotypic.Statistics.Stats.VarianceAsDouble<T>(this System.ReadOnlySpan<T> span, double? mean = null) -> double
+static Axiotypic.Statistics.StratifiedTable.GeneralAssociation(System.ReadOnlySpan<Axiotypic.Statistics.TwoWayTable!> strata) -> Axiotypic.Statistics.TableTestResult
+static Axiotypic.Statistics.StratifiedTable.MantelHaenszel(System.ReadOnlySpan<Axiotypic.Statistics.TwoWayTable!> strata, bool continuityCorrection) -> (double OddsRatio, double Difference, double Variance, Axiotypic.Statistics.TableTestResult Test)
+static Axiotypic.Statistics.TableTestResult.operator !=(Axiotypic.Statistics.TableTestResult left, Axiotypic.Statistics.TableTestResult right) -> bool
+static Axiotypic.Statistics.TableTestResult.operator ==(Axiotypic.Statistics.TableTestResult left, Axiotypic.Statistics.TableTestResult right) -> bool
 static Axiotypic.Statistics.TensorStatistics.Kurtosis<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, int dimension, System.Span<double> destination) -> void
 static Axiotypic.Statistics.TensorStatistics.Mean<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, int dimension, System.Span<double> destination) -> void
 static Axiotypic.Statistics.TensorStatistics.PopulationKurtosis<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, int dimension, System.Span<double> destination) -> void
@@ -892,6 +970,7 @@ static Axiotypic.Statistics.TTest.TwoSample<TX, TY>(System.Numerics.Tensors.Read
 static Axiotypic.Statistics.TTest.TwoSample<TX, TY>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, double difference = 0, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, bool equalVariances = false) -> Axiotypic.Statistics.TTestResult
 static Axiotypic.Statistics.TTestResult.operator !=(Axiotypic.Statistics.TTestResult left, Axiotypic.Statistics.TTestResult right) -> bool
 static Axiotypic.Statistics.TTestResult.operator ==(Axiotypic.Statistics.TTestResult left, Axiotypic.Statistics.TTestResult right) -> bool
+static Axiotypic.Statistics.TwoWayTable.Analyze(System.ReadOnlySpan<int> counts, int rows, int columns) -> Axiotypic.Statistics.TwoWayTable!
 static Axiotypic.Statistics.UniformityTest.PitValues(Axiotypic.DataFrames.IReadOnlySeries<double>! values) -> Axiotypic.Statistics.UniformityTestResult!
 static Axiotypic.Statistics.UniformityTest.PitValues(System.Numerics.Tensors.ReadOnlyTensorSpan<double> values) -> Axiotypic.Statistics.UniformityTestResult!
 static Axiotypic.Statistics.UniformityTest.PitValues(System.ReadOnlySpan<double> values) -> Axiotypic.Statistics.UniformityTestResult!
@@ -904,6 +983,8 @@ virtual Axiotypic.Statistics.Distributions.DiscreteDistribution.StandardDeviatio
 ~override Axiotypic.Statistics.ClusterMerge.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.ClusterMerge.ToString() -> string
 ~override Axiotypic.Statistics.DescriptiveStatistics<T>.Equals(object obj) -> bool
+~override Axiotypic.Statistics.ExactTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.ExactTestResult.ToString() -> string
 ~override Axiotypic.Statistics.IntraclassCorrelationResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.IntraclassCorrelationResult.ToString() -> string
 ~override Axiotypic.Statistics.JackknifeResult.Equals(object obj) -> bool
@@ -916,5 +997,7 @@ virtual Axiotypic.Statistics.Distributions.DiscreteDistribution.StandardDeviatio
 ~override Axiotypic.Statistics.ResamplingSnapshot.ToString() -> string
 ~override Axiotypic.Statistics.ShapiroWilkTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.ShapiroWilkTestResult.ToString() -> string
+~override Axiotypic.Statistics.TableTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.TableTestResult.ToString() -> string
 ~override Axiotypic.Statistics.TTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.TTestResult.ToString() -> string

@@ -8,6 +8,7 @@ Give them a common way to read typed columns, apply rules and explain which obse
 The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
 The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
+The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
 The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
 
@@ -162,6 +163,46 @@ Use either result as `train` in the examples below. Appending the two frames wou
 An adapter resolves column positions and types before reading. It may have to read fields in source order, even
 when the output columns follow a different order. Read the source once. Validate a record before adding its values
 to the column buffers. A zero-row result still has typed columns.
+
+### Read an SPSS survey
+
+Reference the [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) and import `Axiotypic.DataFrames.Spss`.
+A `.sav` file gives the name and type of each column, so the reader needs no schema. Bind the columns that the analysis
+needs, so that a file without them fails at once. The examples use the
+[survey of the sample](../numerics/samples/SpssSurvey/README.md).
+
+```csharp
+var clinic = Col.Named<string>("clinic");
+var satisfaction = Col.Named<double>("satisfaction");
+
+var survey = await SpssFrames.ReadAsync(stream, ct);
+var columns = survey.Frame.Bind(FrameSchema.Create(clinic, satisfaction));
+var question = survey.Variable(satisfaction).Label; // How satisfied were you with your visit?
+var answered = columns.Column(satisfaction).Count(value => !double.IsNaN(value)); // 4 of 7
+var means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")); // 3 and 3.5
+```
+
+```fsharp
+let clinic = Col.Named<string>("clinic")
+let satisfaction = Col.Named<float>("satisfaction")
+
+let readSurvey (stream: System.IO.Stream) (ct: System.Threading.CancellationToken) =
+    task {
+        let! survey = SpssFrames.ReadAsync(stream, ct)
+        let columns = survey.Frame.Bind(FrameSchema.Create(clinic, satisfaction))
+        let question = survey.Variable(satisfaction).Label // How satisfied were you with your visit?
+        let answered = columns.Column(satisfaction) |> Seq.filter (System.Double.IsNaN >> not) |> Seq.length // 4 of 7
+        let means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")) // 3 and 3.5
+        return question, answered, means
+    }
+```
+
+A survey can declare that some codes are not answers, such as 98 for "Don't know". The reader makes these missing, so
+they do not change the mean. It puts the reason in a second column, `satisfaction_reason`. The package guide shows how to
+[leave out the reasons or keep the codes](../numerics/src/Axiotypic.DataFrames.Spss/README.md#codes-and-labels).
+
+The questions, codes and measurement levels are in `survey.Variables` and not in the frame. Keep the survey as well as
+the frame if a later step needs them.
 
 ### Records and column buffers
 

@@ -9529,6 +9529,3886 @@
      "logProbability": -1169554198.342783
     }
    ]
+  },
+  {
+   "name": "Hypergeometric 2 1 1",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 0,
+     "probabilityOfCount": 0.5,
+     "logProbability": -0.6931471805599453,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -0.6931471805599453
+    },
+    {
+     "count": 1,
+     "logProbability": -0.6931471805599453
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 13 10 5",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 2,
+     "probabilityOfCount": 0.03496503496503497,
+     "logProbability": -3.353406717825807,
+     "lowerTail": 0.03496503496503497,
+     "upperTail": 0.965034965034965
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 2,
+     "probabilityOfCount": 0.03496503496503497,
+     "logProbability": -3.353406717825807,
+     "lowerTail": 0.03496503496503497,
+     "upperTail": 0.965034965034965
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 2,
+     "probabilityOfCount": 0.03496503496503497,
+     "logProbability": -3.353406717825807,
+     "lowerTail": 0.03496503496503497,
+     "upperTail": 0.965034965034965
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 2,
+     "probabilityOfCount": 0.03496503496503497,
+     "logProbability": -3.353406717825807,
+     "lowerTail": 0.03496503496503497,
+     "upperTail": 0.965034965034965
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 2,
+     "probabilityOfCount": 0.03496503496503497,
+     "logProbability": -3.353406717825807,
+     "lowerTail": 0.03496503496503497,
+     "upperTail": 0.965034965034965
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 2,
+     "probabilityOfCount": 0.03496503496503497,
+     "logProbability": -3.353406717825807,
+     "lowerTail": 0.03496503496503497,
+     "upperTail": 0.965034965034965
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 3,
+     "probabilityOfCount": 0.27972027972027974,
+     "logProbability": -1.273965176145971,
+     "lowerTail": 0.3146853146853147,
+     "upperTail": 0.6853146853146853
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 4,
+     "probabilityOfCount": 0.48951048951048953,
+     "logProbability": -0.7143493882105483,
+     "lowerTail": 0.8041958041958042,
+     "upperTail": 0.1958041958041958
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 4,
+     "probabilityOfCount": 0.48951048951048953,
+     "logProbability": -0.7143493882105483,
+     "lowerTail": 0.8041958041958042,
+     "upperTail": 0.1958041958041958
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.1958041958041958,
+     "logProbability": -1.6306401200847034,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.1958041958041958,
+     "logProbability": -1.6306401200847034,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.1958041958041958,
+     "logProbability": -1.6306401200847034,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.1958041958041958,
+     "logProbability": -1.6306401200847034,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.1958041958041958,
+     "logProbability": -1.6306401200847034,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.1958041958041958,
+     "logProbability": -1.6306401200847034,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 4,
+     "probabilityOfCount": 0.48951048951048953,
+     "logProbability": -0.7143493882105483,
+     "lowerTail": 0.8041958041958042,
+     "upperTail": 0.1958041958041958
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 4,
+     "probabilityOfCount": 0.48951048951048953,
+     "logProbability": -0.7143493882105483,
+     "lowerTail": 0.8041958041958042,
+     "upperTail": 0.1958041958041958
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 4,
+     "probabilityOfCount": 0.48951048951048953,
+     "logProbability": -0.7143493882105483,
+     "lowerTail": 0.8041958041958042,
+     "upperTail": 0.1958041958041958
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 2,
+     "logProbability": -3.353406717825807
+    },
+    {
+     "count": 4,
+     "logProbability": -0.7143493882105483
+    },
+    {
+     "count": 5,
+     "logProbability": -1.6306401200847034
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 52 13 13",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.012790948037576362,
+     "logProbability": -4.359017542793869,
+     "lowerTail": 0.012790948037576362,
+     "upperTail": 0.9872090519624236
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.012790948037576362,
+     "logProbability": -4.359017542793869,
+     "lowerTail": 0.012790948037576362,
+     "upperTail": 0.9872090519624236
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.012790948037576362,
+     "logProbability": -4.359017542793869,
+     "lowerTail": 0.012790948037576362,
+     "upperTail": 0.9872090519624236
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.012790948037576362,
+     "logProbability": -4.359017542793869,
+     "lowerTail": 0.012790948037576362,
+     "upperTail": 0.9872090519624236
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.012790948037576362,
+     "logProbability": -4.359017542793869,
+     "lowerTail": 0.012790948037576362,
+     "upperTail": 0.9872090519624236
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.0800618599389039,
+     "logProbability": -2.5249556938751243,
+     "lowerTail": 0.09285280797648025,
+     "upperTail": 0.9071471920235198
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 2,
+     "probabilityOfCount": 0.20587335412861002,
+     "logProbability": -1.5804940850342732,
+     "lowerTail": 0.2987261621050903,
+     "upperTail": 0.7012738378949097
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 3,
+     "probabilityOfCount": 0.2863296074662277,
+     "logProbability": -1.2506116580921158,
+     "lowerTail": 0.585055769571318,
+     "upperTail": 0.414944230428682
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 3,
+     "probabilityOfCount": 0.2863296074662277,
+     "logProbability": -1.2506116580921158,
+     "lowerTail": 0.585055769571318,
+     "upperTail": 0.414944230428682
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 13,
+     "probabilityOfCount": 1.5747695224491078e-12,
+     "logProbability": -27.176912189311903,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 13,
+     "probabilityOfCount": 1.5747695224491078e-12,
+     "logProbability": -27.176912189311903,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 13,
+     "probabilityOfCount": 1.5747695224491078e-12,
+     "logProbability": -27.176912189311903,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 11,
+     "probabilityOfCount": 9.101852885851352e-08,
+     "logProbability": -16.212202737326226,
+     "lowerTail": 0.999999999200017,
+     "upperTail": 7.999829174041467e-10
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 8,
+     "probabilityOfCount": 0.0011669030492305727,
+     "logProbability": -6.753402006052042,
+     "lowerTail": 0.9999031807682363,
+     "upperTail": 9.681923176369288e-05
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 6,
+     "probabilityOfCount": 0.041563975277355635,
+     "logProbability": -3.180521465800988,
+     "lowerTail": 0.989919676902597,
+     "upperTail": 0.010080323097403037
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 4,
+     "probabilityOfCount": 0.23860800622185643,
+     "logProbability": -1.4329332148860705,
+     "lowerTail": 0.8236637757931744,
+     "upperTail": 0.17633622420682557
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 4,
+     "probabilityOfCount": 0.23860800622185643,
+     "logProbability": -1.4329332148860705,
+     "lowerTail": 0.8236637757931744,
+     "upperTail": 0.17633622420682557
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.2863296074662277,
+     "logProbability": -1.2506116580921158,
+     "lowerTail": 0.585055769571318,
+     "upperTail": 0.414944230428682
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -4.359017542793869
+    },
+    {
+     "count": 1,
+     "logProbability": -2.5249556938751243
+    },
+    {
+     "count": 2,
+     "logProbability": -1.5804940850342732
+    },
+    {
+     "count": 10,
+     "logProbability": -12.400614129219848
+    },
+    {
+     "count": 12,
+     "logProbability": -20.94840118572072
+    },
+    {
+     "count": 13,
+     "logProbability": -27.176912189311903
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 100 50 50",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 9.911653021418339e-30,
+     "logProbability": -66.78384165201743,
+     "lowerTail": 9.911653021418339e-30,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 9.911653021418339e-30,
+     "logProbability": -66.78384165201743,
+     "lowerTail": 9.911653021418339e-30,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 4,
+     "probabilityOfCount": 5.256951449987578e-19,
+     "logProbability": -42.08956548039987,
+     "lowerTail": 5.295177040868253e-19,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 11,
+     "probabilityOfCount": 1.382974732494009e-08,
+     "logProbability": -18.09644396150605,
+     "lowerTail": 1.49407977323557e-08,
+     "upperTail": 0.9999999850592023
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 17,
+     "probabilityOfCount": 0.000961141724396904,
+     "logProbability": -6.947388683908175,
+     "lowerTail": 0.0012617688977815279,
+     "upperTail": 0.9987382311022185
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 20,
+     "probabilityOfCount": 0.0220153934585847,
+     "logProbability": -3.8160133676386607,
+     "lowerTail": 0.03567120174410516,
+     "upperTail": 0.9643287982558948
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 23,
+     "probabilityOfCount": 0.11570214125307213,
+     "logProbability": -2.156736138012771,
+     "lowerTail": 0.2743721468959154,
+     "upperTail": 0.7256278531040846
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 24,
+     "probabilityOfCount": 0.1464355225234194,
+     "logProbability": -1.9211700667000042,
+     "lowerTail": 0.4208076694193348,
+     "upperTail": 0.5791923305806652
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 25,
+     "probabilityOfCount": 0.15838466116133043,
+     "logProbability": -1.8427286403934415,
+     "lowerTail": 0.5791923305806652,
+     "upperTail": 0.4208076694193348
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 50,
+     "probabilityOfCount": 9.911653021418339e-30,
+     "logProbability": -66.78384165201743,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 50,
+     "probabilityOfCount": 9.911653021418339e-30,
+     "logProbability": -66.78384165201743,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 46,
+     "probabilityOfCount": 5.256951449987578e-19,
+     "logProbability": -42.08956548039987,
+     "lowerTail": 1.0,
+     "upperTail": 3.8225590880675416e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 39,
+     "probabilityOfCount": 1.382974732494009e-08,
+     "logProbability": -18.09644396150605,
+     "lowerTail": 0.9999999988889496,
+     "upperTail": 1.1110504074156081e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 33,
+     "probabilityOfCount": 0.000961141724396904,
+     "logProbability": -6.947388683908175,
+     "lowerTail": 0.9996993728266154,
+     "upperTail": 0.0003006271733846239
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 30,
+     "probabilityOfCount": 0.0220153934585847,
+     "logProbability": -3.8160133676386607,
+     "lowerTail": 0.9863441917144795,
+     "upperTail": 0.01365580828552046
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 27,
+     "probabilityOfCount": 0.11570214125307213,
+     "logProbability": -2.156736138012771,
+     "lowerTail": 0.8413299943571567,
+     "upperTail": 0.15867000564284325
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 26,
+     "probabilityOfCount": 0.1464355225234194,
+     "logProbability": -1.9211700667000042,
+     "lowerTail": 0.7256278531040846,
+     "upperTail": 0.2743721468959154
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 25,
+     "probabilityOfCount": 0.15838466116133043,
+     "logProbability": -1.8427286403934415,
+     "lowerTail": 0.5791923305806652,
+     "upperTail": 0.4208076694193348
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -66.78384165201743
+    },
+    {
+     "count": 1,
+     "logProbability": -58.959795641161136
+    },
+    {
+     "count": 2,
+     "logProbability": -52.56244940605977
+    },
+    {
+     "count": 10,
+     "logProbability": -20.678412324137184
+    },
+    {
+     "count": 49,
+     "logProbability": -58.959795641161136
+    },
+    {
+     "count": 50,
+     "logProbability": -66.78384165201743
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 112 56 56",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 2.560229102328765e-33,
+     "logProbability": -75.04521132121913,
+     "lowerTail": 2.560229102328765e-33,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 2.560229102328765e-33,
+     "logProbability": -75.04521132121913,
+     "lowerTail": 2.560229102328765e-33,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 5,
+     "probabilityOfCount": 3.7356288171838494e-20,
+     "logProbability": -44.73378569745233,
+     "lowerTail": 3.770364141090068e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 13,
+     "probabilityOfCount": 9.144549849240334e-09,
+     "logProbability": -18.51010778001764,
+     "lowerTail": 1.0002971926417864e-08,
+     "upperTail": 0.9999999899970281
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 20,
+     "probabilityOfCount": 0.0015801443921424584,
+     "logProbability": -6.450239048686903,
+     "lowerTail": 0.0021870615453386468,
+     "upperTail": 0.9978129384546613
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 23,
+     "probabilityOfCount": 0.02568361051703688,
+     "logProbability": -3.66190221358531,
+     "lowerTail": 0.04426750181143483,
+     "upperTail": 0.9557324981885652
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 26,
+     "probabilityOfCount": 0.11309882753255633,
+     "logProbability": -2.1794932625578607,
+     "lowerTail": 0.28548195741533744,
+     "upperTail": 0.7145180425846626
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 27,
+     "probabilityOfCount": 0.13962818213895845,
+     "logProbability": -1.968772231242208,
+     "lowerTail": 0.4251101395542959,
+     "upperTail": 0.5748898604457041
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 28,
+     "probabilityOfCount": 0.14977972089140823,
+     "logProbability": -1.8985895916196678,
+     "lowerTail": 0.5748898604457041,
+     "upperTail": 0.4251101395542959
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 56,
+     "probabilityOfCount": 2.560229102328765e-33,
+     "logProbability": -75.04521132121913,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 56,
+     "probabilityOfCount": 2.560229102328765e-33,
+     "logProbability": -75.04521132121913,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 51,
+     "probabilityOfCount": 3.7356288171838494e-20,
+     "logProbability": -44.73378569745233,
+     "lowerTail": 1.0,
+     "upperTail": 3.4735323906218887e-22
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 43,
+     "probabilityOfCount": 9.144549849240334e-09,
+     "logProbability": -18.51010778001764,
+     "lowerTail": 0.9999999991415779,
+     "upperTail": 8.584220771775293e-10
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 36,
+     "probabilityOfCount": 0.0015801443921424584,
+     "logProbability": -6.450239048686903,
+     "lowerTail": 0.9993930828468038,
+     "upperTail": 0.0006069171531961883
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 33,
+     "probabilityOfCount": 0.02568361051703688,
+     "logProbability": -3.66190221358531,
+     "lowerTail": 0.981416108705602,
+     "upperTail": 0.01858389129439795
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 30,
+     "probabilityOfCount": 0.11309882753255633,
+     "logProbability": -2.1794932625578607,
+     "lowerTail": 0.8276168701172189,
+     "upperTail": 0.17238312988278112
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 29,
+     "probabilityOfCount": 0.13962818213895845,
+     "logProbability": -1.968772231242208,
+     "lowerTail": 0.7145180425846626,
+     "upperTail": 0.28548195741533744
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 28,
+     "probabilityOfCount": 0.14977972089140823,
+     "logProbability": -1.8985895916196678,
+     "lowerTail": 0.5748898604457041,
+     "upperTail": 0.4251101395542959
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -75.04521132121913
+    },
+    {
+     "count": 1,
+     "logProbability": -66.99450793974883
+    },
+    {
+     "count": 2,
+     "logProbability": -60.36613593040378
+    },
+    {
+     "count": 10,
+     "logProbability": -26.45359226027718
+    },
+    {
+     "count": 55,
+     "logProbability": -66.99450793974883
+    },
+    {
+     "count": 56,
+     "logProbability": -75.04521132121913
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 1000 3 500",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.8753753753753754,
+     "upperTail": 0.12462462462462462
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.8753753753753754,
+     "upperTail": 0.12462462462462462
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -2.082449062743791
+    },
+    {
+     "count": 1,
+     "logProbability": -0.9798287526781427
+    },
+    {
+     "count": 2,
+     "logProbability": -0.9798287526781427
+    },
+    {
+     "count": 3,
+     "logProbability": -2.082449062743791
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 1000 997 500",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 497,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 497,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 497,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 497,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 497,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 497,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 0.12462462462462462,
+     "upperTail": 0.8753753753753754
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 498,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 498,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 498,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 500,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 500,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 500,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 500,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 500,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 500,
+     "probabilityOfCount": 0.12462462462462462,
+     "logProbability": -2.082449062743791,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 499,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.8753753753753754,
+     "upperTail": 0.12462462462462462
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 499,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.8753753753753754,
+     "upperTail": 0.12462462462462462
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 498,
+     "probabilityOfCount": 0.37537537537537535,
+     "logProbability": -0.9798287526781427,
+     "lowerTail": 0.5,
+     "upperTail": 0.5
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 497,
+     "logProbability": -2.082449062743791
+    },
+    {
+     "count": 499,
+     "logProbability": -0.9798287526781427
+    },
+    {
+     "count": 500,
+     "logProbability": -2.082449062743791
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 2147483647 2 1000000000",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.28551785953402364,
+     "logProbability": -1.2534506965570256,
+     "lowerTail": 0.28551785953402364,
+     "upperTail": 0.7144821404659764
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.28551785953402364,
+     "logProbability": -1.2534506965570256,
+     "lowerTail": 0.28551785953402364,
+     "upperTail": 0.7144821404659764
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.28551785953402364,
+     "logProbability": -1.2534506965570256,
+     "lowerTail": 0.28551785953402364,
+     "upperTail": 0.7144821404659764
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.28551785953402364,
+     "logProbability": -1.2534506965570256,
+     "lowerTail": 0.28551785953402364,
+     "upperTail": 0.7144821404659764
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.28551785953402364,
+     "logProbability": -1.2534506965570256,
+     "lowerTail": 0.28551785953402364,
+     "upperTail": 0.7144821404659764
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.28551785953402364,
+     "logProbability": -1.2534506965570256,
+     "lowerTail": 0.28551785953402364,
+     "upperTail": 0.7144821404659764
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.28551785953402364,
+     "logProbability": -1.2534506965570256,
+     "lowerTail": 0.28551785953402364,
+     "upperTail": 0.7144821404659764
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.49764170588279333,
+     "logProbability": -0.6978749269962329,
+     "lowerTail": 0.783159565416817,
+     "upperTail": 0.21684043458318303
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.49764170588279333,
+     "logProbability": -0.6978749269962329,
+     "lowerTail": 0.783159565416817,
+     "upperTail": 0.21684043458318303
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.21684043458318303,
+     "logProbability": -1.528593520426803,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.21684043458318303,
+     "logProbability": -1.528593520426803,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.21684043458318303,
+     "logProbability": -1.528593520426803,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.21684043458318303,
+     "logProbability": -1.528593520426803,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.21684043458318303,
+     "logProbability": -1.528593520426803,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.21684043458318303,
+     "logProbability": -1.528593520426803,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.21684043458318303,
+     "logProbability": -1.528593520426803,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.49764170588279333,
+     "logProbability": -0.6978749269962329,
+     "lowerTail": 0.783159565416817,
+     "upperTail": 0.21684043458318303
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.49764170588279333,
+     "logProbability": -0.6978749269962329,
+     "lowerTail": 0.783159565416817,
+     "upperTail": 0.21684043458318303
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -1.2534506965570256
+    },
+    {
+     "count": 1,
+     "logProbability": -0.6978749269962329
+    },
+    {
+     "count": 2,
+     "logProbability": -1.528593520426803
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 150 75 40",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 6.674262901548026e-16,
+     "logProbability": -34.94310271645028,
+     "lowerTail": 6.674262901548026e-16,
+     "upperTail": 0.9999999999999993
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 6.674262901548026e-16,
+     "logProbability": -34.94310271645028,
+     "lowerTail": 6.674262901548026e-16,
+     "upperTail": 0.9999999999999993
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 6.674262901548026e-16,
+     "logProbability": -34.94310271645028,
+     "lowerTail": 6.674262901548026e-16,
+     "upperTail": 0.9999999999999993
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 5,
+     "probabilityOfCount": 1.1519370638034899e-08,
+     "logProbability": -18.279235815286082,
+     "lowerTail": 1.2475737560395508e-08,
+     "upperTail": 0.9999999875242624
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 12,
+     "probabilityOfCount": 0.001864277206702216,
+     "logProbability": -6.284881857733911,
+     "lowerTail": 0.0026171425230384596,
+     "upperTail": 0.9973828574769615
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 15,
+     "probabilityOfCount": 0.027195543240741443,
+     "logProbability": -3.604702170548629,
+     "lowerTail": 0.04794329376302673,
+     "upperTail": 0.9520567062369732
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 18,
+     "probabilityOfCount": 0.11197402303466422,
+     "logProbability": -2.1894883717791305,
+     "lowerTail": 0.2899864990194298,
+     "upperTail": 0.7100135009805703
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 19,
+     "probabilityOfCount": 0.1368571392645896,
+     "logProbability": -1.9888176763169794,
+     "lowerTail": 0.4268436382840194,
+     "upperTail": 0.5731563617159806
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 20,
+     "probabilityOfCount": 0.14631272343196125,
+     "logProbability": -1.922009006644869,
+     "lowerTail": 0.5731563617159806,
+     "upperTail": 0.4268436382840194
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 40,
+     "probabilityOfCount": 6.674262901548026e-16,
+     "logProbability": -34.94310271645028,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 40,
+     "probabilityOfCount": 6.674262901548026e-16,
+     "logProbability": -34.94310271645028,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 40,
+     "probabilityOfCount": 6.674262901548026e-16,
+     "logProbability": -34.94310271645028,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 35,
+     "probabilityOfCount": 1.1519370638034899e-08,
+     "logProbability": -18.279235815286082,
+     "lowerTail": 0.9999999990436331,
+     "upperTail": 9.563669223606095e-10
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 28,
+     "probabilityOfCount": 0.001864277206702216,
+     "logProbability": -6.284881857733911,
+     "lowerTail": 0.9992471346836638,
+     "upperTail": 0.0007528653163362435
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 25,
+     "probabilityOfCount": 0.027195543240741443,
+     "logProbability": -3.604702170548629,
+     "lowerTail": 0.9792522494777147,
+     "upperTail": 0.020747750522285287
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 22,
+     "probabilityOfCount": 0.11197402303466422,
+     "logProbability": -2.1894883717791305,
+     "lowerTail": 0.8219875240152344,
+     "upperTail": 0.17801247598476555
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 21,
+     "probabilityOfCount": 0.1368571392645896,
+     "logProbability": -1.9888176763169794,
+     "lowerTail": 0.7100135009805703,
+     "upperTail": 0.2899864990194298
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 20,
+     "probabilityOfCount": 0.14631272343196125,
+     "logProbability": -1.922009006644869,
+     "lowerTail": 0.5731563617159806,
+     "upperTail": 0.4268436382840194
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -34.94310271645028
+    },
+    {
+     "count": 1,
+     "logProbability": -30.52025408725614
+    },
+    {
+     "count": 2,
+     "logProbability": -26.856692441126494
+    },
+    {
+     "count": 10,
+     "logProbability": -8.825054501852325
+    },
+    {
+     "count": 39,
+     "logProbability": -30.52025408725614
+    },
+    {
+     "count": 40,
+     "logProbability": -34.94310271645028
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 151 75 75",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 4.120788021903308e-43,
+     "logProbability": -97.59511458621955,
+     "lowerTail": 4.120788021903308e-43,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 4.120788021903308e-43,
+     "logProbability": -97.59511458621955,
+     "lowerTail": 4.120788021903308e-43,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 10,
+     "probabilityOfCount": 2.5740943643399226e-20,
+     "logProbability": -45.10620409079624,
+     "lowerTail": 2.640420513922682e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 20,
+     "probabilityOfCount": 1.2658253007270944e-08,
+     "logProbability": -18.184956422858868,
+     "lowerTail": 1.4573908855382603e-08,
+     "upperTail": 0.9999999854260911
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 28,
+     "probabilityOfCount": 0.001406659484001478,
+     "logProbability": -6.566537545775449,
+     "lowerTail": 0.002116296592839596,
+     "upperTail": 0.9978837034071604
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 31,
+     "probabilityOfCount": 0.01658866787420416,
+     "logProbability": -4.099035474917307,
+     "lowerTail": 0.03040298535109408,
+     "upperTail": 0.9695970146489059
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 35,
+     "probabilityOfCount": 0.09911646143386632,
+     "logProbability": -2.3114597421182546,
+     "lowerTail": 0.28434350581873563,
+     "upperTail": 0.7156564941812644
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 36,
+     "probabilityOfCount": 0.11905881253317276,
+     "logProbability": -2.1281376849907163,
+     "lowerTail": 0.4034023183519084,
+     "upperTail": 0.5965976816480916
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 37,
+     "probabilityOfCount": 0.12879690886412218,
+     "logProbability": -2.0495184651020337,
+     "lowerTail": 0.5321992272160305,
+     "upperTail": 0.4678007727839695
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 75,
+     "probabilityOfCount": 5.4220895025043526e-45,
+     "logProbability": -101.9258479265059,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 75,
+     "probabilityOfCount": 5.4220895025043526e-45,
+     "logProbability": -101.9258479265059,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 64,
+     "probabilityOfCount": 1.521055760746318e-19,
+     "logProbability": -43.32971209369897,
+     "lowerTail": 1.0,
+     "upperTail": 4.388924391582744e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 54,
+     "probabilityOfCount": 3.315256739999533e-08,
+     "logProbability": -17.222145675349818,
+     "lowerTail": 0.999999994586669,
+     "upperTail": 5.413331021173367e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 47,
+     "probabilityOfCount": 0.0008498567715842264,
+     "logProbability": -7.070442726696866,
+     "lowerTail": 0.999603468017535,
+     "upperTail": 0.000396531982464982
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 43,
+     "probabilityOfCount": 0.022809418327030716,
+     "logProbability": -3.780581743798772,
+     "lowerTail": 0.9792009802602872,
+     "upperTail": 0.020799019739712727
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 40,
+     "probabilityOfCount": 0.08702908808827287,
+     "logProbability": -2.441512870366452,
+     "lowerTail": 0.8548521409189406,
+     "upperTail": 0.14514785908105943
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 38,
+     "probabilityOfCount": 0.12549442402145236,
+     "logProbability": -2.0754939515052944,
+     "lowerTail": 0.6576936512374829,
+     "upperTail": 0.3423063487625171
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 37,
+     "probabilityOfCount": 0.12879690886412218,
+     "logProbability": -2.0495184651020337,
+     "lowerTail": 0.5321992272160305,
+     "upperTail": 0.4678007727839695
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -97.59511458621955
+    },
+    {
+     "count": 1,
+     "logProbability": -89.65328553970689
+    },
+    {
+     "count": 2,
+     "logProbability": -82.8369148225266
+    },
+    {
+     "count": 10,
+     "logProbability": -45.10620409079624
+    },
+    {
+     "count": 58,
+     "logProbability": -25.814577346040206
+    },
+    {
+     "count": 59,
+     "logProbability": -28.320032664055596
+    },
+    {
+     "count": 60,
+     "logProbability": -30.980073645971444
+    },
+    {
+     "count": 74,
+     "logProbability": -93.27762647268325
+    },
+    {
+     "count": 75,
+     "logProbability": -101.9258479265059
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 1000 400 300",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 2.488977862868433e-85,
+     "logProbability": -194.80786077513415,
+     "lowerTail": 2.488977862868433e-85,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 2.488977862868433e-85,
+     "logProbability": -194.80786077513415,
+     "lowerTail": 2.488977862868433e-85,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 56,
+     "probabilityOfCount": 8.818976798742742e-21,
+     "logProbability": -46.17738109879869,
+     "lowerTail": 1.1511745998094152e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 81,
+     "probabilityOfCount": 1.0431079645332306e-08,
+     "logProbability": -18.3784760598362,
+     "lowerTail": 1.8338487563226943e-08,
+     "upperTail": 0.9999999816615124
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 98,
+     "probabilityOfCount": 0.00044307678848668055,
+     "logProbability": -7.72176746549862,
+     "lowerTail": 0.0011506861541997096,
+     "upperTail": 0.9988493138458003
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 106,
+     "probabilityOfCount": 0.008031389159171384,
+     "logProbability": -4.824397769824757,
+     "lowerTail": 0.028234844316826286,
+     "upperTail": 0.9717651556831737
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 114,
+     "probabilityOfCount": 0.039460083684973384,
+     "logProbability": -3.232465657635396,
+     "lowerTail": 0.2194889695471417,
+     "upperTail": 0.7805110304528583
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 118,
+     "probabilityOfCount": 0.05404428720870297,
+     "logProbability": -2.9179514350490714,
+     "lowerTail": 0.41704578816821986,
+     "upperTail": 0.5829542118317801
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 120,
+     "probabilityOfCount": 0.05613886960557166,
+     "logProbability": -2.879926843527718,
+     "lowerTail": 0.5288146891951323,
+     "upperTail": 0.4711853108048677
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 300,
+     "probabilityOfCount": 4.1299770135655287e-168,
+     "logProbability": -385.41602378176486,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 266,
+     "probabilityOfCount": 1.7280110629697123e-99,
+     "logProbability": -227.4089531338676,
+     "lowerTail": 1.0,
+     "upperTail": 5.354580172286872e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 186,
+     "probabilityOfCount": 1.4768584913056303e-20,
+     "logProbability": -45.66178466911004,
+     "lowerTail": 1.0,
+     "upperTail": 5.349674699780409e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 160,
+     "probabilityOfCount": 8.677965908300642e-09,
+     "logProbability": -18.56247867809829,
+     "lowerTail": 0.9999999930174434,
+     "upperTail": 6.9825566614451056e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 142,
+     "probabilityOfCount": 0.00047881952203643417,
+     "logProbability": -7.644186812270305,
+     "lowerTail": 0.9992029360490504,
+     "upperTail": 0.0007970639509495401
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 134,
+     "probabilityOfCount": 0.008083887156406394,
+     "logProbability": -4.817882438419139,
+     "lowerTail": 0.9792035364782372,
+     "upperTail": 0.020796463521762752
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 126,
+     "probabilityOfCount": 0.039175081142146795,
+     "logProbability": -3.239714419468508,
+     "lowerTail": 0.8201323362324728,
+     "upperTail": 0.1798676637675272
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 122,
+     "probabilityOfCount": 0.05387802735921559,
+     "logProbability": -2.9210325398545285,
+     "lowerTail": 0.6382353841133046,
+     "upperTail": 0.36176461588669545
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 120,
+     "probabilityOfCount": 0.05613886960557166,
+     "logProbability": -2.879926843527718,
+     "lowerTail": 0.5288146891951323,
+     "upperTail": 0.4711853108048677
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -194.80786077513415
+    },
+    {
+     "count": 1,
+     "logProbability": -188.81972401811885
+    },
+    {
+     "count": 2,
+     "logProbability": -183.5338932257731
+    },
+    {
+     "count": 10,
+     "logProbability": -150.443869043864
+    },
+    {
+     "count": 58,
+     "logProbability": -43.37054237218691
+    },
+    {
+     "count": 59,
+     "logProbability": -42.007653741361615
+    },
+    {
+     "count": 60,
+     "logProbability": -40.6714229242597
+    },
+    {
+     "count": 299,
+     "logProbability": -377.9304321687338
+    },
+    {
+     "count": 300,
+     "logProbability": -385.41602378176486
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 10000 100 100",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.36419451523959157,
+     "logProbability": -1.0100671715505416,
+     "lowerTail": 0.36419451523959157,
+     "upperTail": 0.6358054847604084
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.36419451523959157,
+     "logProbability": -1.0100671715505416,
+     "lowerTail": 0.36419451523959157,
+     "upperTail": 0.6358054847604084
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.36419451523959157,
+     "logProbability": -1.0100671715505416,
+     "lowerTail": 0.36419451523959157,
+     "upperTail": 0.6358054847604084
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.36419451523959157,
+     "logProbability": -1.0100671715505416,
+     "lowerTail": 0.36419451523959157,
+     "upperTail": 0.6358054847604084
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.36419451523959157,
+     "logProbability": -1.0100671715505416,
+     "lowerTail": 0.36419451523959157,
+     "upperTail": 0.6358054847604084
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.36419451523959157,
+     "logProbability": -1.0100671715505416,
+     "lowerTail": 0.36419451523959157,
+     "upperTail": 0.6358054847604084
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.36419451523959157,
+     "logProbability": -1.0100671715505416,
+     "lowerTail": 0.36419451523959157,
+     "upperTail": 0.6358054847604084
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.37158913910783753,
+     "logProbability": -0.9899664998435387,
+     "lowerTail": 0.7357836543474291,
+     "upperTail": 0.2642163456525709
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.37158913910783753,
+     "logProbability": -0.9899664998435387,
+     "lowerTail": 0.7357836543474291,
+     "upperTail": 0.2642163456525709
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 100,
+     "probabilityOfCount": 1.5335431295520405e-242,
+     "logProbability": -556.7980116754707,
+     "lowerTail": 1.0,
+     "upperTail": 0.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 59,
+     "probabilityOfCount": 5.621343959992524e-100,
+     "logProbability": -228.53193852529938,
+     "lowerTail": 1.0,
+     "upperTail": 1.6015342733276106e-102
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 19,
+     "probabilityOfCount": 1.1171481031109312e-19,
+     "logProbability": -43.63833766551664,
+     "lowerTail": 1.0,
+     "upperTail": 3.851226751692719e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 10,
+     "probabilityOfCount": 4.819576117907782e-08,
+     "logProbability": -16.847994762099795,
+     "lowerTail": 0.9999999961236942,
+     "upperTail": 3.876305831004935e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.002736312154747008,
+     "logProbability": -5.901144194082492,
+     "lowerTail": 0.999519667649641,
+     "upperTail": 0.00048033235035903625
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 3,
+     "probabilityOfCount": 0.06066812895606804,
+     "logProbability": -2.802336777192489,
+     "lowerTail": 0.9822273980961882,
+     "upperTail": 0.01777260190381178
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.18577561479269106,
+     "logProbability": -1.683215705603797,
+     "lowerTail": 0.9215592691401202,
+     "upperTail": 0.07844073085987982
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.37158913910783753,
+     "logProbability": -0.9899664998435387,
+     "lowerTail": 0.7357836543474291,
+     "upperTail": 0.2642163456525709
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.37158913910783753,
+     "logProbability": -0.9899664998435387,
+     "lowerTail": 0.7357836543474291,
+     "upperTail": 0.2642163456525709
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -1.0100671715505416
+    },
+    {
+     "count": 1,
+     "logProbability": -0.9899664998435387
+    },
+    {
+     "count": 2,
+     "logProbability": -1.683215705603797
+    },
+    {
+     "count": 10,
+     "logProbability": -16.847994762099795
+    },
+    {
+     "count": 58,
+     "logProbability": -222.73360029538537
+    },
+    {
+     "count": 59,
+     "logProbability": -228.53193852529938
+    },
+    {
+     "count": 60,
+     "logProbability": -234.39538040170956
+    },
+    {
+     "count": 99,
+     "logProbability": -542.99255145336
+    },
+    {
+     "count": 100,
+     "logProbability": -556.7980116754707
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 12345 6789 9012",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 4077,
+     "probabilityOfCount": 1.0572200150866506e-300,
+     "logProbability": -690.7198850624782,
+     "lowerTail": 1.3035308310409545e-300,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 4441,
+     "probabilityOfCount": 9.30833902298631e-101,
+     "logProbability": -230.3301837248687,
+     "lowerTail": 1.5691423167421063e-100,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 4730,
+     "probabilityOfCount": 4.372842617600569e-21,
+     "logProbability": -46.87887367066406,
+     "lowerTail": 1.368791980975391e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 4819,
+     "probabilityOfCount": 2.5834033258036873e-09,
+     "logProbability": -19.774158188756804,
+     "lowerTail": 1.2285111971516545e-08,
+     "upperTail": 0.9999999877148881
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 4880,
+     "probabilityOfCount": 0.00013260913970952789,
+     "logProbability": -8.928104555668346,
+     "lowerTail": 0.001028869129271229,
+     "upperTail": 0.9989711308707288
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 4908,
+     "probabilityOfCount": 0.0023894525800367754,
+     "logProbability": -6.036690985283479,
+     "lowerTail": 0.02626970652593401,
+     "upperTail": 0.973730293474066
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 4935,
+     "probabilityOfCount": 0.011258648296701786,
+     "logProbability": -4.486618708174421,
+     "lowerTail": 0.2011807901160435,
+     "upperTail": 0.7988192098839565
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 4950,
+     "probabilityOfCount": 0.01577214025395186,
+     "logProbability": -4.149510170414876,
+     "lowerTail": 0.41061506103527456,
+     "upperTail": 0.5893849389647254
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 4956,
+     "probabilityOfCount": 0.016255412800317576,
+     "logProbability": -4.11932933026619,
+     "lowerTail": 0.5073989976247507,
+     "upperTail": 0.4926010023752493
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 5858,
+     "probabilityOfCount": 1.5479692945263107e-300,
+     "logProbability": -690.3385839588202,
+     "lowerTail": 1.0,
+     "upperTail": 4.076560257076347e-301
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 5478,
+     "probabilityOfCount": 1.1084430594417728e-100,
+     "logProbability": -230.15555291786504,
+     "lowerTail": 1.0,
+     "upperTail": 7.944044021977559e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 5184,
+     "probabilityOfCount": 3.456999286284726e-21,
+     "logProbability": -47.11388599839059,
+     "lowerTail": 1.0,
+     "upperTail": 7.445887631430497e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 5094,
+     "probabilityOfCount": 2.3259924696076494e-09,
+     "logProbability": -19.879119020341143,
+     "lowerTail": 0.9999999912248481,
+     "upperTail": 8.775151993122939e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 5032,
+     "probabilityOfCount": 0.00013610256741787178,
+     "logProbability": -8.90210178428293,
+     "lowerTail": 0.9990736655233391,
+     "upperTail": 0.0009263344766609313
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 5004,
+     "probabilityOfCount": 0.0024119581712795045,
+     "logProbability": -6.027316342191491,
+     "lowerTail": 0.9757749910554874,
+     "upperTail": 0.02422500894451262
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 4977,
+     "probabilityOfCount": 0.011286255223912078,
+     "logProbability": -4.484169645486378,
+     "lowerTail": 0.8089545799733128,
+     "upperTail": 0.19104542002668728
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 4962,
+     "probabilityOfCount": 0.015781561574209596,
+     "logProbability": -4.148913009385149,
+     "lowerTail": 0.6037328369966365,
+     "upperTail": 0.3962671630033635
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 4956,
+     "probabilityOfCount": 0.016255412800317576,
+     "logProbability": -4.11932933026619,
+     "lowerTail": 0.5073989976247507,
+     "upperTail": 0.4926010023752493
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 3456,
+     "logProbability": -2495.3390249099075
+    },
+    {
+     "count": 6788,
+     "logProbability": -3451.156949683972
+    },
+    {
+     "count": 6789,
+     "logProbability": -3460.3845740412107
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 1000000 500 1000",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 141,
+     "probabilityOfCount": 1.3544384761198467e-300,
+     "logProbability": -690.4721409385407,
+     "lowerTail": 1.0,
+     "upperTail": 2.951779005516187e-303
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 58,
+     "probabilityOfCount": 5.788573540748544e-99,
+     "logProbability": -226.20003831119797,
+     "lowerTail": 1.0,
+     "upperTail": 4.119429740087787e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 16,
+     "probabilityOfCount": 3.149565572032175e-19,
+     "logProbability": -42.601852237200866,
+     "lowerTail": 1.0,
+     "upperTail": 9.076027014385738e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 8,
+     "probabilityOfCount": 5.463807529277407e-08,
+     "logProbability": -16.722534847546356,
+     "lowerTail": 0.9999999968813309,
+     "upperTail": 3.118669073618186e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 4,
+     "probabilityOfCount": 0.0015600174766621845,
+     "logProbability": -6.4630582547948645,
+     "lowerTail": 0.9998319947711423,
+     "upperTail": 0.00016800522885770917
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 2,
+     "probabilityOfCount": 0.07578765364886013,
+     "logProbability": -2.5798198802221983,
+     "lowerTail": 0.9856975643936682,
+     "upperTail": 0.014302435606331768
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 1,
+     "probabilityOfCount": 0.3036067078850158,
+     "logProbability": -1.1920221392218175,
+     "lowerTail": 0.9099099107448081,
+     "upperTail": 0.0900900892551919
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 0,
+     "probabilityOfCount": 0.6063032028597923,
+     "logProbability": -0.5003750832863875,
+     "lowerTail": 0.6063032028597923,
+     "upperTail": 0.39369679714020767
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -0.5003750832863875
+    },
+    {
+     "count": 1,
+     "logProbability": -1.1920221392218175
+    },
+    {
+     "count": 2,
+     "logProbability": -2.5798198802221983
+    },
+    {
+     "count": 10,
+     "logProbability": -22.657021924102988
+    },
+    {
+     "count": 58,
+     "logProbability": -226.20003831119797
+    },
+    {
+     "count": 59,
+     "logProbability": -231.1523291171749
+    },
+    {
+     "count": 60,
+     "logProbability": -236.12475518453266
+    },
+    {
+     "count": 499,
+     "logProbability": -3593.0202761230976
+    },
+    {
+     "count": 500,
+     "logProbability": -3606.8327881780656
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 1000000 500000 500000",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 240739,
+     "probabilityOfCount": 1.4234841153094243e-301,
+     "logProbability": -692.7250055224315,
+     "lowerTail": 1.0324670414822652e-300,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 244682,
+     "probabilityOfCount": 8.650991392328334e-102,
+     "logProbability": -232.70600555918645,
+     "lowerTail": 1.0581959858072455e-100,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 247684,
+     "probabilityOfCount": 3.6880426446234863e-22,
+     "logProbability": -49.351776177165725,
+     "lowerTail": 1.0025761580819962e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 248597,
+     "probabilityOfCount": 2.3120337858763778e-10,
+     "logProbability": -22.18772336596877,
+     "lowerTail": 1.0115498030014791e-08,
+     "upperTail": 0.999999989884502
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 249227,
+     "probabilityOfCount": 1.3394983892467942e-05,
+     "logProbability": -11.220630257471752,
+     "lowerTail": 0.0010007750598746998,
+     "upperTail": 0.9989992249401253
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 249510,
+     "probabilityOfCount": 0.00023376421255003722,
+     "logProbability": -8.361197589290766,
+     "lowerTail": 0.02511497921915734,
+     "upperTail": 0.9748850207808426
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 249790,
+     "probabilityOfCount": 0.0011213751470435852,
+     "logProbability": -6.7931995369569025,
+     "lowerTail": 0.20101535758853298,
+     "upperTail": 0.798984642411467
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 249937,
+     "probabilityOfCount": 0.0015458951707132125,
+     "logProbability": -6.472152137899065,
+     "lowerTail": 0.40129368186924785,
+     "upperTail": 0.5987063181307521
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 250000,
+     "probabilityOfCount": 0.0015957679247793383,
+     "logProbability": -6.440400201066919,
+     "lowerTail": 0.5007978839623897,
+     "upperTail": 0.49920211603761033
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 259261,
+     "probabilityOfCount": 1.4234841153094243e-301,
+     "logProbability": -692.7250055224315,
+     "lowerTail": 1.0,
+     "upperTail": 8.901186299513228e-301
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 255318,
+     "probabilityOfCount": 8.650991392328334e-102,
+     "logProbability": -232.70600555918645,
+     "lowerTail": 1.0,
+     "upperTail": 9.716860718839622e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 252316,
+     "probabilityOfCount": 3.6880426446234863e-22,
+     "logProbability": -49.351776177165725,
+     "lowerTail": 1.0,
+     "upperTail": 9.656957316357613e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 251403,
+     "probabilityOfCount": 2.3120337858763778e-10,
+     "logProbability": -22.18772336596877,
+     "lowerTail": 0.9999999901157054,
+     "upperTail": 9.884294651427153e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 250773,
+     "probabilityOfCount": 1.3394983892467942e-05,
+     "logProbability": -11.220630257471752,
+     "lowerTail": 0.9990126199240178,
+     "upperTail": 0.0009873800759822317
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 250490,
+     "probabilityOfCount": 0.00023376421255003722,
+     "logProbability": -8.361197589290766,
+     "lowerTail": 0.9751187849933927,
+     "upperTail": 0.024881215006607303
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 250210,
+     "probabilityOfCount": 0.0011213751470435852,
+     "logProbability": -6.7931995369569025,
+     "lowerTail": 0.8001060175585106,
+     "upperTail": 0.1998939824414894
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 250063,
+     "probabilityOfCount": 0.0015458951707132125,
+     "logProbability": -6.472152137899065,
+     "lowerTail": 0.6002522133014654,
+     "upperTail": 0.39974778669853467
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 250000,
+     "probabilityOfCount": 0.0015957679247793383,
+     "logProbability": -6.440400201066919,
+     "lowerTail": 0.5007978839623897,
+     "upperTail": 0.49920211603761033
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -693140.0470130637
+    },
+    {
+     "count": 1,
+     "logProbability": -693113.8022863088
+    },
+    {
+     "count": 2,
+     "logProbability": -693088.9438579152
+    },
+    {
+     "count": 10,
+     "logProbability": -692907.8087506628
+    },
+    {
+     "count": 58,
+     "logProbability": -691978.7720563733
+    },
+    {
+     "count": 59,
+     "logProbability": -691960.6826365198
+    },
+    {
+     "count": 60,
+     "logProbability": -691942.6268349034
+    },
+    {
+     "count": 1000,
+     "logProbability": -678721.5759478976
+    },
+    {
+     "count": 499999,
+     "logProbability": -693113.8022863088
+    },
+    {
+     "count": 500000,
+     "logProbability": -693140.0470130637
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 100000000 10000 30000000",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 1418,
+     "probabilityOfCount": 1.2252201637685828e-300,
+     "logProbability": -690.5724073448404,
+     "lowerTail": 1.9930813446373104e-300,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 2060,
+     "probabilityOfCount": 6.192801229831305e-101,
+     "logProbability": -230.73770686689977,
+     "lowerTail": 1.5666308648340558e-100,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 2582,
+     "probabilityOfCount": 2.3100589831562933e-21,
+     "logProbability": -47.51701389483335,
+     "lowerTail": 1.2174545481031798e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 2745,
+     "probabilityOfCount": 1.2929217478838727e-09,
+     "logProbability": -20.466361258799477,
+     "lowerTail": 1.0735423343066379e-08,
+     "upperTail": 0.9999999892645767
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 2859,
+     "probabilityOfCount": 7.429687198088699e-05,
+     "logProbability": -9.507441706980257,
+     "lowerTail": 0.001039516246529596,
+     "upperTail": 0.9989604837534704
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 2910,
+     "probabilityOfCount": 0.0012621577788134762,
+     "logProbability": -6.6749324998462205,
+     "lowerTail": 0.025154670783180743,
+     "upperTail": 0.9748453292168192
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 2961,
+     "probabilityOfCount": 0.006077962267778643,
+     "logProbability": -5.103085792506371,
+     "lowerTail": 0.20052362983853797,
+     "upperTail": 0.799476370161462
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 2988,
+     "probabilityOfCount": 0.008421779505290211,
+     "logProbability": -4.7769341303865716,
+     "lowerTail": 0.40144924710221835,
+     "upperTail": 0.5985507528977817
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 3000,
+     "probabilityOfCount": 0.008705796665780407,
+     "logProbability": -4.7437661917668175,
+     "lowerTail": 0.5049331144124134,
+     "upperTail": 0.49506688558758666
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 4768,
+     "probabilityOfCount": 9.127940215498377e-301,
+     "logProbability": -690.8667729282423,
+     "lowerTail": 1.0,
+     "upperTail": 8.093709124134898e-301
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 4001,
+     "probabilityOfCount": 4.3077844807595465e-101,
+     "logProbability": -231.10067066203473,
+     "lowerTail": 1.0,
+     "upperTail": 7.722441679819834e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 3430,
+     "probabilityOfCount": 1.902374764249749e-21,
+     "logProbability": -47.71118397122631,
+     "lowerTail": 1.0,
+     "upperTail": 8.609497996983312e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 3259,
+     "probabilityOfCount": 1.2611269666820263e-09,
+     "logProbability": -20.491260097734852,
+     "lowerTail": 0.999999990461099,
+     "upperTail": 9.538900961368598e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 3142,
+     "probabilityOfCount": 7.365574577360413e-05,
+     "logProbability": -9.516108403521503,
+     "lowerTail": 0.999024253942129,
+     "upperTail": 0.0009757460578709522
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 3090,
+     "probabilityOfCount": 0.0012683572577998346,
+     "logProbability": -6.670032713597417,
+     "lowerTail": 0.9756286081354951,
+     "upperTail": 0.0243713918645049
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 3039,
+     "probabilityOfCount": 0.006043813276555372,
+     "logProbability": -5.108720129066847,
+     "lowerTail": 0.8057600340705636,
+     "upperTail": 0.19423996592943632
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 3012,
+     "probabilityOfCount": 0.008402993991079247,
+     "logProbability": -4.77916720912863,
+     "lowerTail": 0.608007578517636,
+     "upperTail": 0.391992421482364
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 3000,
+     "probabilityOfCount": 0.008705796665780407,
+     "logProbability": -4.7437661917668175,
+     "lowerTail": 0.5049331144124134,
+     "upperTail": 0.49506688558758666
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -3566.963721018971
+    },
+    {
+     "count": 1,
+     "logProbability": -3558.600535654322
+    },
+    {
+     "count": 2,
+     "logProbability": -3550.930597522854
+    },
+    {
+     "count": 10,
+     "logProbability": -3498.4407835141797
+    },
+    {
+     "count": 58,
+     "logProbability": -3262.52095774351
+    },
+    {
+     "count": 59,
+     "logProbability": -3258.241129470113
+    },
+    {
+     "count": 60,
+     "logProbability": -3253.9782089510954
+    },
+    {
+     "count": 1000,
+     "logProbability": -1167.6330014903158
+    },
+    {
+     "count": 9999,
+     "logProbability": -12030.836790194713
+    },
+    {
+     "count": 10000,
+     "logProbability": -12040.894761782632
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 2147483647 100000 100000",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.009496521300053856,
+     "logProbability": -4.656829726377221,
+     "lowerTail": 0.009496521300053856,
+     "upperTail": 0.9905034786999461
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.009496521300053856,
+     "logProbability": -4.656829726377221,
+     "lowerTail": 0.009496521300053856,
+     "upperTail": 0.9905034786999461
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.009496521300053856,
+     "logProbability": -4.656829726377221,
+     "lowerTail": 0.009496521300053856,
+     "upperTail": 0.9905034786999461
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.009496521300053856,
+     "logProbability": -4.656829726377221,
+     "lowerTail": 0.009496521300053856,
+     "upperTail": 0.9905034786999461
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 0,
+     "probabilityOfCount": 0.009496521300053856,
+     "logProbability": -4.656829726377221,
+     "lowerTail": 0.009496521300053856,
+     "upperTail": 0.9905034786999461
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 1,
+     "probabilityOfCount": 0.044225742178491435,
+     "logProbability": -3.118448257200529,
+     "lowerTail": 0.05372226347854529,
+     "upperTail": 0.9462777365214547
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 3,
+     "probabilityOfCount": 0.15985233598567739,
+     "logProbability": -1.8335047899723207,
+     "lowerTail": 0.31655321081039056,
+     "upperTail": 0.6834467891896094
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 4,
+     "probabilityOfCount": 0.1860987775356854,
+     "logProbability": -1.6814776842126515,
+     "lowerTail": 0.5026519883460759,
+     "upperTail": 0.497348011653924
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 4,
+     "probabilityOfCount": 0.1860987775356854,
+     "logProbability": -1.6814776842126515,
+     "lowerTail": 0.5026519883460759,
+     "upperTail": 0.497348011653924
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 233,
+     "probabilityOfCount": 2.6677309880159433e-299,
+     "logProbability": -687.4917145113294,
+     "lowerTail": 1.0,
+     "upperTail": 5.390904987987167e-301
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 105,
+     "probabilityOfCount": 1.1162156864661524e-100,
+     "logProbability": -230.1485651866764,
+     "lowerTail": 1.0,
+     "upperTail": 5.1158286120396416e-102
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 36,
+     "probabilityOfCount": 2.8414335531739354e-20,
+     "logProbability": -45.00739316281811,
+     "lowerTail": 1.0,
+     "upperTail": 4.070562607865869e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 21,
+     "probabilityOfCount": 1.9848087998008564e-08,
+     "logProbability": -17.735158156970982,
+     "lowerTail": 0.9999999947480634,
+     "upperTail": 5.251936562107092e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 13,
+     "probabilityOfCount": 0.0007379794483375391,
+     "logProbability": -7.211594581532671,
+     "lowerTail": 0.999648098381088,
+     "upperTail": 0.00035190161891197506
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 9,
+     "probabilityOfCount": 0.026945363936770328,
+     "logProbability": -3.6139440210346967,
+     "lowerTail": 0.9789926073274069,
+     "upperTail": 0.021007392672593148
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 6,
+     "probabilityOfCount": 0.13451330864352404,
+     "logProbability": -2.0060921358128914,
+     "lowerTail": 0.8104855658398941,
+     "upperTail": 0.18951443416010597
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 5,
+     "probabilityOfCount": 0.17332026885029403,
+     "logProbability": -1.7526141309329215,
+     "lowerTail": 0.67597225719637,
+     "upperTail": 0.32402774280363
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 4,
+     "probabilityOfCount": 0.1860987775356854,
+     "logProbability": -1.6814776842126515,
+     "lowerTail": 0.5026519883460759,
+     "upperTail": 0.497348011653924
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 0,
+     "logProbability": -4.656829726377221
+    },
+    {
+     "count": 1,
+     "logProbability": -3.118448257200529
+    },
+    {
+     "count": 2,
+     "logProbability": -2.273233969149488
+    },
+    {
+     "count": 10,
+     "logProbability": -4.3783276571438785
+    },
+    {
+     "count": 58,
+     "logProbability": -95.9200630398049
+    },
+    {
+     "count": 59,
+     "logProbability": -98.46037937807493
+    },
+    {
+     "count": 60,
+     "logProbability": -101.0175228468339
+    },
+    {
+     "count": 1000,
+     "logProbability": -4388.427222344986
+    },
+    {
+     "count": 99999,
+     "logProbability": -1097421.709029353
+    },
+    {
+     "count": 100000,
+     "logProbability": -1097454.7094708476
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 2147483646 1073741823 1073741824",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 536441713,
+     "probabilityOfCount": 3.2040695884219156e-303,
+     "logProbability": -696.5188614289928,
+     "lowerTail": 1.002840542069742e-300,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 536624454,
+     "probabilityOfCount": 1.8403209980018223e-103,
+     "logProbability": -236.5563245665456,
+     "lowerTail": 1.0009345298222382e-100,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 536763606,
+     "probabilityOfCount": 8.088733094031467e-24,
+     "logProbability": -53.17157011452941,
+     "lowerTail": 1.0007355921432857e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 536805896,
+     "probabilityOfCount": 4.990292564944449e-12,
+     "logProbability": -26.023526577634417,
+     "lowerTail": 1.0004327588489456e-08,
+     "upperTail": 0.9999999899956724
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 536835111,
+     "probabilityOfCount": 2.9064208744669893e-07,
+     "logProbability": -15.051173266817656,
+     "lowerTail": 0.0010001671803265921,
+     "upperTail": 0.9989998328196734
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 536848205,
+     "probabilityOfCount": 5.04448803540486e-06,
+     "logProbability": -12.197214388910709,
+     "lowerTail": 0.025000747874352202,
+     "upperTail": 0.9749992521256478
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 536861162,
+     "probabilityOfCount": 2.4166072297400727e-05,
+     "logProbability": -10.630560879664522,
+     "lowerTail": 0.20002131152340724,
+     "upperTail": 0.7999786884765928
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 536867977,
+     "probabilityOfCount": 3.334789321810619e-05,
+     "logProbability": -10.308515959468947,
+     "lowerTail": 0.4000195539342613,
+     "upperTail": 0.5999804460657386
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 536870912,
+     "probabilityOfCount": 3.4435399390468544e-05,
+     "logProbability": -10.276425470647519,
+     "lowerTail": 0.5000172176996952,
+     "upperTail": 0.49998278230030474
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 537300111,
+     "probabilityOfCount": 3.2040695884219156e-303,
+     "logProbability": -696.5188614289928,
+     "lowerTail": 1.0,
+     "upperTail": 9.9963647248132e-301
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 537117370,
+     "probabilityOfCount": 1.8403209980018223e-103,
+     "logProbability": -236.5563245665456,
+     "lowerTail": 1.0,
+     "upperTail": 9.990942088242365e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 536978218,
+     "probabilityOfCount": 8.088733094031467e-24,
+     "logProbability": -53.17157011452941,
+     "lowerTail": 1.0,
+     "upperTail": 9.999267188338826e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 536935928,
+     "probabilityOfCount": 4.990292564944449e-12,
+     "logProbability": -26.023526577634417,
+     "lowerTail": 0.9999999900006628,
+     "upperTail": 9.999337295924512e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 536906713,
+     "probabilityOfCount": 2.9064208744669893e-07,
+     "logProbability": -15.051173266817656,
+     "lowerTail": 0.9990001234617608,
+     "upperTail": 0.0009998765382391455
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 536893619,
+     "probabilityOfCount": 5.04448803540486e-06,
+     "logProbability": -12.197214388910709,
+     "lowerTail": 0.9750042966136832,
+     "upperTail": 0.0249957033863168
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 536880662,
+     "probabilityOfCount": 2.4166072297400727e-05,
+     "logProbability": -10.630560879664522,
+     "lowerTail": 0.8000028545488902,
+     "upperTail": 0.19999714545110983
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 536873847,
+     "probabilityOfCount": 3.334789321810619e-05,
+     "logProbability": -10.308515959468947,
+     "lowerTail": 0.6000137939589568,
+     "upperTail": 0.39998620604104324
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 536870912,
+     "probabilityOfCount": 3.4435399390468544e-05,
+     "logProbability": -10.276425470647519,
+     "lowerTail": 0.5000172176996952,
+     "upperTail": 0.49998278230030474
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 1,
+     "logProbability": -1488522202.7595036
+    },
+    {
+     "count": 2,
+     "logProbability": -1488522161.8638198
+    },
+    {
+     "count": 10,
+     "logProbability": -1488521856.3662663
+    },
+    {
+     "count": 58,
+     "logProbability": -1488520189.048289
+    },
+    {
+     "count": 59,
+     "logProbability": -1488520155.5974388
+    },
+    {
+     "count": 60,
+     "logProbability": -1488520122.18049
+    },
+    {
+     "count": 1000,
+     "logProbability": -1488492472.867034
+    },
+    {
+     "count": 1000000,
+     "logProbability": -1472565368.0803733
+    },
+    {
+     "count": 1000000000,
+     "logProbability": -951212509.8222783
+    },
+    {
+     "count": 1073741822,
+     "logProbability": -1488522161.8638198
+    },
+    {
+     "count": 1073741823,
+     "logProbability": -1488522202.7595036
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 2147483647 1500000000 1000000000",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 698098925,
+     "probabilityOfCount": 3.494859154414148e-303,
+     "logProbability": -696.4319901014883,
+     "lowerTail": 1.0017756287964346e-300,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 698266258,
+     "probabilityOfCount": 2.0103272541741468e-103,
+     "logProbability": -236.46796705654637,
+     "lowerTail": 1.0012841316951208e-100,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 698393675,
+     "probabilityOfCount": 8.831806957799489e-24,
+     "logProbability": -53.083682599694434,
+     "lowerTail": 1.000553914757385e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 698432398,
+     "probabilityOfCount": 5.447924131755072e-12,
+     "logProbability": -25.93578647306761,
+     "lowerTail": 1.000077782216985e-08,
+     "upperTail": 0.9999999899992221
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 698459150,
+     "probabilityOfCount": 3.1743480753296824e-07,
+     "logProbability": -14.962993370301703,
+     "lowerTail": 0.0010002576972772258,
+     "upperTail": 0.9989997423027228
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 698471140,
+     "probabilityOfCount": 5.50972220791203e-06,
+     "logProbability": -12.108996352057307,
+     "lowerTail": 0.02500419938789096,
+     "upperTail": 0.974995800612109
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 698483003,
+     "probabilityOfCount": 2.6390701510261603e-05,
+     "logProbability": -10.542498825374853,
+     "lowerTail": 0.2000061261273673,
+     "upperTail": 0.7999938738726327
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 698489244,
+     "probabilityOfCount": 3.641971069128957e-05,
+     "logProbability": -10.220400427373201,
+     "lowerTail": 0.4000271595412516,
+     "upperTail": 0.5999728404587483
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 698491931,
+     "probabilityOfCount": 3.760725019112699e-05,
+     "logProbability": -10.188313701924526,
+     "lowerTail": 0.5000078443643143,
+     "upperTail": 0.49999215563568566
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 698884925,
+     "probabilityOfCount": 3.4964207181727645e-303,
+     "logProbability": -696.4315433839164,
+     "lowerTail": 1.0,
+     "upperTail": 9.98663593432664e-301
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 698717601,
+     "probabilityOfCount": 2.0082648290296266e-103,
+     "logProbability": -236.4689934982866,
+     "lowerTail": 1.0,
+     "upperTail": 9.982098759034289e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 698590187,
+     "probabilityOfCount": 8.830429352348605e-24,
+     "logProbability": -53.08383859414831,
+     "lowerTail": 1.0,
+     "upperTail": 9.994969749404754e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 698551464,
+     "probabilityOfCount": 5.448831441008166e-12,
+     "logProbability": -25.935619944737383,
+     "lowerTail": 0.9999999900030545,
+     "upperTail": 9.996945456461771e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 698524713,
+     "probabilityOfCount": 3.173898898384576e-07,
+     "logProbability": -14.963134882422363,
+     "lowerTail": 0.9990002196776601,
+     "upperTail": 0.0009997803223399857
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 698512723,
+     "probabilityOfCount": 5.509280516725516e-06,
+     "logProbability": -12.10907652105223,
+     "lowerTail": 0.9750038008698845,
+     "upperTail": 0.024996199130115478
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 698500859,
+     "probabilityOfCount": 2.639194642108625e-05,
+     "logProbability": -10.542451654159551,
+     "lowerTail": 0.8000050535061162,
+     "upperTail": 0.19999494649388386
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 698494619,
+     "probabilityOfCount": 3.641936314706149e-05,
+     "logProbability": -10.220409970169664,
+     "lowerTail": 0.6000244744855949,
+     "upperTail": 0.3999755255144051
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 698491931,
+     "probabilityOfCount": 3.760725019112699e-05,
+     "logProbability": -10.188313701924526,
+     "lowerTail": 0.5000078443643143,
+     "upperTail": 0.49999215563568566
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 352516353,
+     "logProbability": -665563041.4682616
+    },
+    {
+     "count": 999999999,
+     "logProbability": -528682574.3634605
+    },
+    {
+     "count": 1000000000,
+     "logProbability": -528682595.34521174
+    }
+   ]
+  },
+  {
+   "name": "Hypergeometric 2147483647 2146483647 2146483647",
+   "values": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "quantile": 2145483647,
+     "probabilityOfCount": 4.6951410425944524e-203,
+     "logProbability": -465.8782457245611,
+     "lowerTail": 4.6951410425944524e-203,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "quantile": 2145483738,
+     "probabilityOfCount": 2.335176147184733e-100,
+     "logProbability": -229.4104219733625,
+     "lowerTail": 2.8999637254762373e-100,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "quantile": 2145483928,
+     "probabilityOfCount": 6.3912401473238e-21,
+     "logProbability": -46.49935862705237,
+     "lowerTail": 1.5979608094971888e-20,
+     "upperTail": 1.0
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "quantile": 2145483997,
+     "probabilityOfCount": 3.110166995751021e-09,
+     "logProbability": -19.588589415813903,
+     "lowerTail": 1.2213127517729026e-08,
+     "upperTail": 0.9999999877868725
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "quantile": 2145484047,
+     "probabilityOfCount": 0.00015339532861869307,
+     "logProbability": -8.782492121784935,
+     "lowerTail": 0.0010076060111024613,
+     "upperTail": 0.9989923939888975
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "quantile": 2145484071,
+     "probabilityOfCount": 0.002830859153272444,
+     "logProbability": -5.867175025671642,
+     "lowerTail": 0.026822963146353927,
+     "upperTail": 0.9731770368536461
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "quantile": 2145484094,
+     "probabilityOfCount": 0.012915502473636646,
+     "logProbability": -4.349326946986232,
+     "lowerTail": 0.20051126308135317,
+     "upperTail": 0.7994887369186469
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "quantile": 2145484107,
+     "probabilityOfCount": 0.01797346396324985,
+     "logProbability": -4.018858833087638,
+     "lowerTail": 0.4082670507131555,
+     "upperTail": 0.5917329492868445
+    },
+    {
+     "probability": 0.5,
+     "upper": false,
+     "quantile": 2145484112,
+     "probabilityOfCount": 0.018497095710768123,
+     "logProbability": -3.990141547828988,
+     "lowerTail": 0.5000945429572926,
+     "upperTail": 0.4999054570427074
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "quantile": 2145485117,
+     "probabilityOfCount": 7.32348669792456e-301,
+     "logProbability": -691.0870264517881,
+     "lowerTail": 1.0,
+     "upperTail": 3.380638887115531e-301
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "quantile": 2145484642,
+     "probabilityOfCount": 5.825045107378808e-101,
+     "logProbability": -230.79892764922081,
+     "lowerTail": 1.0,
+     "upperTail": 5.0961017892552055e-101
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "quantile": 2145484326,
+     "probabilityOfCount": 3.956449922411182e-21,
+     "logProbability": -46.978939813930495,
+     "lowerTail": 1.0,
+     "upperTail": 8.499903308966625e-21
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "quantile": 2145484239,
+     "probabilityOfCount": 2.2870892990391404e-09,
+     "logProbability": -19.895985876302014,
+     "lowerTail": 0.9999999918663272,
+     "upperTail": 8.133672851962062e-09
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "quantile": 2145484181,
+     "probabilityOfCount": 0.00014348955751332862,
+     "logProbability": -8.84924829535442,
+     "lowerTail": 0.9991109439821413,
+     "upperTail": 0.0008890560178586794
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "quantile": 2145484155,
+     "probabilityOfCount": 0.0027269698021841005,
+     "logProbability": -5.9045642488198595,
+     "lowerTail": 0.9752580510972965,
+     "upperTail": 0.02474194890270353
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "quantile": 2145484131,
+     "probabilityOfCount": 0.012696044920853492,
+     "logProbability": -4.36646475757482,
+     "lowerTail": 0.8092912115725087,
+     "upperTail": 0.19070878842749128
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "quantile": 2145484118,
+     "probabilityOfCount": 0.0178350570519939,
+     "logProbability": -4.026589261298131,
+     "lowerTail": 0.6094300595486685,
+     "upperTail": 0.39056994045133153
+    },
+    {
+     "probability": 0.5,
+     "upper": true,
+     "quantile": 2145484112,
+     "probabilityOfCount": 0.018497095710768123,
+     "logProbability": -3.990141547828988,
+     "lowerTail": 0.5000945429572926,
+     "upperTail": 0.4999054570427074
+    }
+   ],
+   "logProbabilities": [
+    {
+     "count": 2145483647,
+     "logProbability": -465.8782457245611
+    },
+    {
+     "count": 2146483646,
+     "logProbability": -8671776.043067722
+    },
+    {
+     "count": 2146483647,
+     "logProbability": -8671811.345675107
+    }
+   ]
   }
  ],
  "poissonPoints": [
@@ -9875,6 +13755,78 @@
    "probability": 0.5,
    "upper": true,
    "quantile": 501
+  }
+ ],
+ "hypergeometricPoints": [
+  {
+   "population": 5000,
+   "successes": 1000,
+   "draws": 2000,
+   "count": 250,
+   "probability": 6.497654205187157e-29,
+   "logProbability": -64.90352647657241,
+   "lowerTail": 1.1315406693197994e-28,
+   "upperTail": 1.0
+  },
+  {
+   "population": 5000,
+   "successes": 1000,
+   "draws": 2000,
+   "count": 560,
+   "probability": 1.0844702437791154e-30,
+   "logProbability": -68.99646117664548,
+   "lowerTail": 1.0,
+   "upperTail": 8.494981083118624e-31
+  },
+  {
+   "population": 40000,
+   "successes": 20000,
+   "draws": 30000,
+   "count": 14000,
+   "probability": 3.567418852491521e-119,
+   "logProbability": -272.7357837425046,
+   "lowerTail": 8.549885817789939e-119,
+   "upperTail": 1.0
+  },
+  {
+   "population": 1000000,
+   "successes": 2000,
+   "draws": 3000,
+   "count": 80,
+   "probability": 6.32117834306808e-61,
+   "logProbability": -138.61378503516906,
+   "lowerTail": 1.0,
+   "upperTail": 4.720577306977794e-62
+  },
+  {
+   "population": 1000000,
+   "successes": 100000,
+   "draws": 100000,
+   "count": 7000,
+   "probability": 5.894372205351277e-267,
+   "logProbability": -613.0162217972156,
+   "lowerTail": 1.6982835255487187e-266,
+   "upperTail": 1.0
+  },
+  {
+   "population": 1000000,
+   "successes": 100000,
+   "draws": 100000,
+   "count": 13500,
+   "probability": 8.901664344062939e-306,
+   "logProbability": -702.4048001919722,
+   "lowerTail": 1.0,
+   "upperTail": 1.901282725952269e-305
+  },
+  {
+   "population": 3000,
+   "successes": 1500,
+   "draws": 1500,
+   "count": 1010,
+   "probability": 3.822401212634106e-82,
+   "logProbability": -187.47109881067823,
+   "lowerTail": 1.0,
+   "upperTail": 1.1707455707391382e-82
   }
  ]
 }

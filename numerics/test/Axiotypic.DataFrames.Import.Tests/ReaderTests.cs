@@ -119,6 +119,29 @@ public sealed class ReaderTests
     }
 
     [Fact]
+    public async Task StrictAndBatchedReadsReportThePositionOfTheReservedInteger()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var count = Col.Named<NaInt<short>>("count");
+        var schema = FrameSchema.Create(count.Import().ConvertFrom<int>(n => checked((short)n)));
+        using var reader = new SequentialReader([("count", typeof(int))], [1], [32767], [2]);
+        var strict = Assert.Throws<FrameImportException>(() => reader.ReadFrame(schema));
+
+        using var source = new SequentialReader([("count", typeof(int))], [1], [32767], [2]) { ExpectedToken = token };
+        await using var batches = source.ReadBatchesAsync(schema, 1, token).GetAsyncEnumerator(token);
+        Assert.True(await batches.MoveNextAsync());
+        var batched = await Assert.ThrowsAsync<FrameImportException>(() => batches.MoveNextAsync().AsTask());
+
+        foreach (var failure in new[] { strict, batched })
+        {
+            Assert.Equal(1, failure.Issue.RecordIndex);
+            Assert.Equal(0, failure.Issue.InputColumn);
+            Assert.Equal("count", failure.Issue.Column);
+            Assert.Equal(FrameImportReason.OutOfRange, failure.Issue.Reason);
+        }
+    }
+
+    [Fact]
     public void NullSkipsTheConverterAndStrictErrorsOmitTheRawFieldAndException()
     {
         using var reader = new SequentialReader([("source", typeof(string))], [null], ["sensitive"]);

@@ -5,10 +5,13 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System.Globalization
 open System.IO
 open Axiotypic.Measurements
 open Axiotypic.Observations
 open Axiotypic.Values.Units
+
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let practice =
     Variable.Quantity(

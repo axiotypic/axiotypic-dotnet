@@ -4,7 +4,13 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>One reported quantity or expected response paired with the transitions of its original fit.</summary>
-/// <remarks>Holds references to the fit and quantity. Reading rows does not copy the chains.</remarks>
+/// <remarks>
+/// <para>
+/// Use a trace to ask where warnings occur. For example, if divergent transitions
+/// cluster at very small values of a scale parameter, inspect how the model behaves
+/// near zero. Dropping the flagged draws can distort the distribution.
+/// </para>
+/// Holds references to the fit and quantity. Reading rows does not copy the chains.</remarks>
 public sealed class SamplingTrace
 {
     internal SamplingTrace(ParameterDraws source, ElementDraws quantity, SamplingCheckOptions options)

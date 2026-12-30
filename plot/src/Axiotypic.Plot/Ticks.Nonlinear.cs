@@ -8,28 +8,34 @@ namespace Axiotypic.Plot;
 
 internal static partial class Ticks
 {
-    private static ImmutableArray<Tick> ChooseNonlinear(PreparedDomain domain, int maxIntervals, ScaleKind kind)
+    private static ImmutableArray<Tick> ChooseNonlinear(
+        PreparedDomain domain, int maxIntervals, ScaleKind kind, bool wholeNumbers)
     {
         var scale = new NonlinearScale(domain, kind);
         var ticks = kind == ScaleKind.Log10
-            ? Powers(domain, maxIntervals, scale)
-            : Squares(domain, maxIntervals, scale);
+            ? Powers(domain, maxIntervals, scale, wholeNumbers)
+            : Squares(domain, maxIntervals, scale, wholeNumbers);
         if (ticks.Length >= 2)
         {
             return ticks;
         }
 
         // Between powers of ten, or when two limits have the same rounded root, choose steps in data units.
-        return ImmutableArray.CreateRange(Choose(domain, maxIntervals), tick => tick with { Fraction = scale.Share(tick.Value) });
+        return ImmutableArray.CreateRange(
+            Choose(domain, maxIntervals, wholeNumbers: wholeNumbers), tick => tick with { Fraction = scale.Share(tick.Value) });
     }
 
-    private static ImmutableArray<Tick> Powers(PreparedDomain domain, int maxIntervals, NonlinearScale scale)
+    private static ImmutableArray<Tick> Powers(
+        PreparedDomain domain, int maxIntervals, NonlinearScale scale, bool wholeNumbers)
     {
         var first = domain.Start.FloorLog10();
         if (ExactNumber.PowerOfTen(first) != domain.Start)
         {
             first++;
         }
+
+        // A power of ten below 1 is a fraction.
+        first = wholeNumbers ? Math.Max(first, 0) : first;
 
         var last = domain.End.FloorLog10();
         var step = Math.Max(1, (last - first + maxIntervals - 1) / maxIntervals);
@@ -43,7 +49,8 @@ internal static partial class Ticks
         return ticks.DrainToImmutable();
     }
 
-    private static ImmutableArray<Tick> Squares(PreparedDomain domain, int maxIntervals, NonlinearScale scale)
+    private static ImmutableArray<Tick> Squares(
+        PreparedDomain domain, int maxIntervals, NonlinearScale scale, bool wholeNumbers)
     {
         var roots = new PreparedDomain(NonlinearScale.Root(domain.Start), NonlinearScale.Root(domain.End));
         if (roots.Start.CompareTo(roots.End) >= 0)
@@ -51,7 +58,8 @@ internal static partial class Ticks
             return [];
         }
 
-        var step = TickStep.AtLeast((roots.End - roots.Start) / ExactNumber.FromInteger(maxIntervals));
+        // The square of a whole root is whole.
+        var step = FirstStep(roots, maxIntervals, wholeNumbers);
         var (first, count) = Find(roots, step);
         if (count < 2)
         {

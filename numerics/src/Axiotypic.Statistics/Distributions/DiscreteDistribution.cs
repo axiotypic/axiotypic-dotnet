@@ -25,7 +25,7 @@ public abstract class DiscreteDistribution
     /// What two tails add up to until the last step, which is 2⁵¹². It keeps every digit of a tail too small for a normal
     /// number.
     /// </summary>
-    private protected const double TailScale = 1.3407807929942597E+154;
+    internal const double TailScale = 1.3407807929942597E+154;
 
     private protected DiscreteDistribution()
     {
@@ -181,9 +181,21 @@ public abstract class DiscreteDistribution
     private protected abstract double GetLogProbability(int k);
 
     /// <summary>
-    /// Gets the probability of a count or less, and of more, for a count from 0 to one below <see cref="LargestCount"/>.
+    /// Gets <see cref="TailScale"/> times the probability of any count or less, and of more. Add or double tails before
+    /// removing the scale. Otherwise each could round to zero when the result does not.
     /// </summary>
-    private protected abstract (double Lower, double Upper) GetTails(int k);
+    internal (double Lower, double Upper) GetScaledTailsAt(int k)
+    {
+        return k < 0 ? (0.0, TailScale)
+            : k >= LargestCount ? (TailScale, 0.0)
+            : GetScaledTails(k);
+    }
+
+    /// <summary>
+    /// Gets <see cref="TailScale"/> times the probability of a count or less, and of more, for a count from 0 to one
+    /// below <see cref="LargestCount"/>.
+    /// </summary>
+    private protected abstract (double Lower, double Upper) GetScaledTails(int k);
 
     /// <summary>Gets 1 minus a probability, from the probability and its negative logarithm.</summary>
     private protected static double GetComplement(double probability, double rate)
@@ -207,9 +219,8 @@ public abstract class DiscreteDistribution
 
     private (double Lower, double Upper) GetTailsAt(int k)
     {
-        return k < 0 ? (0.0, 1.0)
-            : k >= LargestCount ? (1.0, 0.0)
-            : GetTails(k);
+        var (lower, upper) = GetScaledTailsAt(k);
+        return (lower / TailScale, upper / TailScale);
     }
 
     private int GetLargestCount()

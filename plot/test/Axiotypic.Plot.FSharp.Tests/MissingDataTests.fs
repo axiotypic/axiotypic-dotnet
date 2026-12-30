@@ -50,6 +50,19 @@ let ``Every kind of missing value gives equal columns`` () =
     Assert.Equal(expected, Column.ofMasked [| true; false; true |] [| 1.; 2.; 3. |])
 
 [<Fact>]
+let ``Option columns copy values and preserve missing rows with or without a mask`` () =
+    for values in [ [||]; [| Some 0.; Some nan |]; [| Some 0.; None; Some nan; None |] ] do
+        let valueOptions = Array.map ValueOption.ofOption values
+        let expected = Column.ofArray (Array.map (Option.defaultValue nan) values)
+        let first = Column.ofOptions values
+        let second = Column.ofValueOptions valueOptions
+        Array.fill values 0 values.Length (Some 1.)
+        Array.fill valueOptions 0 valueOptions.Length (ValueSome 1.)
+
+        Assert.Equal(expected, first)
+        Assert.Equal(expected, second)
+
+[<Fact>]
 let ``Options can hold text`` () =
     let column = Column.ofOptions [| Some "low"; None |]
 

@@ -7,8 +7,7 @@ using System.Runtime.InteropServices;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-// The categories that a model learned, by column. Before a row goes through the trees, the encoder replaces each category by its
-// bin, and a new or pooled one by NaN. Every tree can then look up a bin in the set of a split.
+// Keep every marked column for validation and counts, even if no tree split on it.
 internal sealed class CategoryEncoder
 {
     private readonly TrainingCategories[] _columns;
@@ -30,19 +29,22 @@ internal sealed class CategoryEncoder
 
     internal IReadOnlyList<TrainingCategories> Categories { get; }
 
+    internal TrainingCategories ColumnAt(int column) => _columns[Array.BinarySearch(_positions, column)];
+
+    internal TrainingCategories[] UsedBy(int[] splitCounts) =>
+        Array.FindAll(_columns, column => splitCounts[column.Column] != 0);
+
     internal void Check(in ReadOnlyTensorSpan<double> features) => CategoryColumns.CheckValues(features, _positions);
 
-    // The categories of the row are checked. The row becomes one for the trees.
-    internal void Encode(Span<double> row)
+    // Early stopping needs every column because the next tree may split on any of them.
+    internal void Encode(Span<double> row) => Encode(row, row, _columns);
+
+    // A fitted ensemble needs only the columns that at least one tree uses.
+    internal static void Encode(ReadOnlySpan<double> source, Span<double> row, ReadOnlySpan<TrainingCategories> columns)
     {
-        foreach (var column in _columns)
+        foreach (var column in columns)
         {
-            ref var value = ref row[column.Column];
-            if (!double.IsNaN(value))
-            {
-                var bin = column.GetBin((int)value);
-                value = bin < BinnedColumn.Missing ? bin : double.NaN;
-            }
+            row[column.Column] = column.Encode(source[column.Column]);
         }
     }
 
@@ -82,12 +84,14 @@ internal sealed class CategoryEncoder
     }
 }
 
-// The bins that a split on categories sends to the left. It has a bit for each bin of the column, including those that had no
-// rows in the node or too few. They go the same way as the missing values.
+// The bins that a categorical split sends left. The last two bits are for missing (including pooled)
+// and unseen categories. Both follow the learned missing direction.
 [InlineArray(4)]
 internal struct CategoryBins
 {
     private ulong _bits;
+
+    internal void IncludeAll() => this[..].Fill(ulong.MaxValue);
 
     internal readonly bool Contains(int bin) => ((this[bin >> 6] >> bin) & 1) != 0;
 

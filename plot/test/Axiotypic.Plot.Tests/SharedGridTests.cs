@@ -14,6 +14,21 @@ public class SharedGridTests
     private static readonly TextStyle _style = new(DejaVuSans.Regular, 12);
 
     [Fact]
+    public void TheTextOfSharedFixedLimitsDoesNotDependOnPanelOrder()
+    {
+        const long end = 1L << 60;
+        var counts = Panel.Create(Mark.Counts(Column.Copy(["A"])));
+        var integers = counts.WithY(Axis.Linear(new Range<long>(0, end)));
+        var doubles = counts.WithY(Axis.Linear(new Range<double>(0, end)));
+        var first = Figure.Grid(1, 2, integers, doubles).WithSharedY().Prepare();
+        var second = Figure.Grid(1, 2, doubles, integers).WithSharedY().Prepare();
+
+        Assert.Equal(first.Summary, second.Summary);
+        Assert.Contains("Y from 0 to 1.152921504606847E+18.", first.Summary, StringComparison.Ordinal);
+        Assert.All(first.Panels.Concat(second.Panels), panel => Assert.True(panel.Y.WholeNumbers));
+    }
+
+    [Fact]
     public void SharedXUsesTheUnionAndReservesTheWidestVerticalLabels()
     {
         var left = Plots.Line([0, 2], [2, 3]).WithoutMargins();

@@ -24,7 +24,8 @@ public static class TextDrawing
     /// a clip hides the label in a visible picture. It replaces characters that XML forbids with U+FFFD.
     /// </para>
     /// <para>
-    /// An SVG file defines each glyph once per <see cref="FontFace"/> object and glyph ID, across all sizes and calls.
+    /// An SVG file defines each visible glyph once per <see cref="FontFace"/> object and glyph ID, across all sizes
+    /// and calls. Spaces and hidden glyphs remain in the original text.
     /// </para>
     /// </remarks>
     /// <param name="picture">The builder to draw into.</param>
@@ -60,10 +61,13 @@ public static class TextDrawing
         // A glyph stays in font units, and the picture around it is scaled. One shape then serves every size.
         foreach (var runs in line.Runs.GroupBy(ScaleOf))
         {
-            // Keep the order of first use for the SVG definitions. Only the origins need to survive this pass.
-            var copies = new OrderedDictionary<(FontFace Face, int GlyphId), List<PointD>>();
+            // Each face and glyph ID has one shared path. Keep first-use order for the SVG definitions.
+            var copies = new OrderedDictionary<Path2D, List<PointD>>();
             foreach (var run in runs)
             {
+                // A repeated glyph, including a run of spaces, needs just one lookup in both caches.
+                var previousId = -1;
+                List<PointD>? origins = null;
                 foreach (var glyph in run.Glyphs)
                 {
                     if (glyph.IsHidden)
@@ -71,23 +75,31 @@ public static class TextDrawing
                         continue;
                     }
 
-                    var key = (run.Face, glyph.GlyphId);
-                    if (!copies.TryGetValue(key, out var origins))
+                    if (glyph.GlyphId != previousId)
                     {
-                        origins = [];
-                        copies.Add(key, origins);
+                        previousId = glyph.GlyphId;
+                        var shape = GlyphShapes.Of(run.Face, previousId);
+                        if (shape.Commands.IsEmpty)
+                        {
+                            origins = null;
+                        }
+                        else if (!copies.TryGetValue(shape, out origins))
+                        {
+                            origins = [];
+                            copies.Add(shape, origins);
+                        }
                     }
 
-                    origins.Add(new(
+                    origins?.Add(new(
                         (glyph.OriginX + glyph.OffsetX) / runs.Key,
                         (glyph.OriginY + glyph.OffsetY) / runs.Key));
                 }
             }
 
             var glyphs = new PictureBuilder(default);
-            foreach (var (key, origins) in copies)
+            foreach (var (shape, origins) in copies)
             {
-                glyphs.DrawSymbols(GlyphShapes.Of(key.Face, key.GlyphId), CollectionsMarshal.AsSpan(origins), color);
+                glyphs.DrawSymbols(shape, CollectionsMarshal.AsSpan(origins), color);
             }
 
             label.DrawPicture(glyphs.Build(), Affine2D.Scaling(runs.Key));

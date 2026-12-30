@@ -42,6 +42,11 @@ public sealed partial class Model
     }
 
     /// <summary>Draws deviations for new groups and returns conditional means without observation noise.</summary>
+    /// <remarks>
+    /// The result for a new group can change with the seed. Each mean conditions on a
+    /// simulated group effect. Use repeated draws to average over groups. For a nonlinear
+    /// link, setting the deviation to zero generally gives a different prediction.
+    /// </remarks>
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>

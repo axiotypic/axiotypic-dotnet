@@ -37,10 +37,13 @@ The writer prints predictions from the original model and the reader prints pred
 Both print enough digits to recover the exact values. An input equal to the cut at 2.5 goes to the left.
 
 ```text
-Trees 2
-Input 1.5 predicts 1.25
-Input 2.5 predicts 1.25
-Input 3.5 predicts 8.75
+The model has 2 trees.
+
+Input  Prediction
+-----  ----------
+  1.5        1.25
+  2.5        1.25
+  3.5        8.75
 ```
 
 The [file](../../../docs/saved-files.md#the-fields-of-boosted-trees) omits the training rows. Its cuts, leaf

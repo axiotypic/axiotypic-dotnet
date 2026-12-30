@@ -7,20 +7,20 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>How often a whole procedure scores at least as well after outcomes exchange places.</summary>
 /// <remarks>
-/// <para>A small p-value is evidence against the hypothesis that the outcomes could exchange places under
-/// <see cref="Exchange"/>. It is not the probability that the hypothesis is true.</para>
-/// <para>It does not estimate the error on new data. The p-value depends on the number of rows as well as on how well the
-/// model predicts, so a model that predicts badly can still have a small one. If a search chose the plan on the same rows
-/// that give <see cref="ObservedScore"/>, that score is also too good. The test allows for this because every permutation
-/// makes the same kind of choice, but the score itself stays too good. Use <c>Validation.EvaluateSelection</c> or
-/// untouched rows to estimate the error.</para>
+/// <para>The test compares the observed score with scores obtained by reassigning outcomes according to
+/// <see cref="Exchange"/>. A small p-value is evidence against the hypothesis that these arrangements were equally
+/// likely. It does not give the probability that the hypothesis is true.</para>
+/// <para>Even a weak predictor can give a small p-value with enough observations. If the procedure chooses a plan using
+/// the same rows that give <see cref="ObservedScore"/>, the score can be optimistic. Repeating selection for each
+/// permutation accounts for the search in the test. To estimate prediction error on new rows, use
+/// <c>Validation.EvaluateSelection</c> or a separate test set.</para>
 /// </remarks>
 public sealed class OutcomePermutationTest
 {
     private readonly ExchangeUnits _units;
 
     internal OutcomePermutationTest(ValidationScore score, double observed, OutcomeExchange exchange, ExchangeUnits units,
-        ulong seed, bool exact, double[] scores, PermutationFailure[] failures)
+        ulong seed, bool exact, double[] scores, PermutationFailure[] failures, OutcomeCancellation cancellation)
     {
         _units = units;
         Score = score;
@@ -30,7 +30,7 @@ public sealed class OutcomePermutationTest
         IsExact = exact;
         PermutedScores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
         Failures = ImmutableCollectionsMarshal.AsImmutableArray(failures);
-        AsFavorable = CountAsFavorable(scores, observed, score.Best);
+        AsFavorable = CountAsFavorable(scores, observed, score.Best, cancellation);
     }
 
     /// <summary>Gets the score that was tested, with its name and direction.</summary>
@@ -100,12 +100,14 @@ public sealed class OutcomePermutationTest
 
     // These are the ties of PermutationTest in Statistics, which explains the two allowances. A score can be infinite,
     // such as the log loss of a certain prediction that is wrong. It has an order but no rounding error.
-    private static int CountAsFavorable(double[] scores, double observed, BestScore best)
+    private static int CountAsFavorable(double[] scores, double observed, BestScore best, OutcomeCancellation cancellation)
     {
         var size = Math.Abs(observed);
         var (lowest, highest) = (observed, observed);
-        foreach (var score in scores)
+        for (var i = 0; i < scores.Length; i++)
         {
+            cancellation.Check(i);
+            var score = scores[i];
             if (double.IsFinite(score))
             {
                 (lowest, highest) = (Math.Min(lowest, score), Math.Max(highest, score));
@@ -114,8 +116,19 @@ public sealed class OutcomePermutationTest
 
         var rounding = 100.0 / (1L << 52) * size;
         var decimals = 1e-10 * Math.Min(size, highest - lowest);
-        return scores.Count(score => best == BestScore.Smallest && score <= observed
-            || best == BestScore.Largest && score >= observed || IsTie(score));
+        var count = 0;
+        for (var i = 0; i < scores.Length; i++)
+        {
+            cancellation.Check(i);
+            var score = scores[i];
+            if (best == BestScore.Smallest && score <= observed || best == BestScore.Largest && score >= observed
+                || IsTie(score))
+            {
+                count++;
+            }
+        }
+
+        return count;
 
         bool IsTie(double score)
         {

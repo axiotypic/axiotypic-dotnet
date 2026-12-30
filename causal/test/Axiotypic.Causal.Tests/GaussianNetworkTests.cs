@@ -226,6 +226,25 @@ public sealed class GaussianNetworkTests
     }
 
     [Fact]
+    public void AnInterventionMustNameAnExistingVariable()
+    {
+        Assert.Throws<ArgumentException>("name", () => Network.Fork.Set("x", 3));
+    }
+
+    [Fact]
+    public void TheNetworkKeepsTheEquationsThatDeclaredItsArrows()
+    {
+        (string Parent, double Slope)[] terms = [("X", 2)];
+        Equation[] equations = [new("X", 1), new("Y", 0, terms)];
+        var network = new Network(equations);
+        equations[0] = new("X", 10);
+        terms[0] = ("X", 3);
+
+        Assert.Equal(2, network.Joint().MeanOf("Y"), Tolerance);
+        Assert.Equal(8, network.Set("X", 4).Joint().MeanOf("Y"), Tolerance);
+    }
+
+    [Fact]
     public void ObservingAndSettingTheStartOfTheChainAgree()
     {
         // X has no arrow to remove. Y = 3(2 * 3 - 1) + 2 + 3v + w.

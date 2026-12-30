@@ -49,7 +49,7 @@ internal sealed class LayeredLayout
     // Allow a trillionth of an em so the tolerance stays small compared with the gaps on any page.
     internal static double FitTolerance(double em) => 1e-12 * em;
 
-    /// <summary>Draws the diagram on this page, or on the smallest one that works if the page is null.</summary>
+    /// <summary>Draws the diagram on this page, or chooses a page if it is null.</summary>
     internal static DiagramLayout Draw(DagLayout layout, DiagramLabels labels, DiagramView view, SizeD? page, TextStyle style)
     {
         var drawing = new LayeredLayout(layout, labels, view, style);
@@ -61,8 +61,14 @@ internal sealed class LayeredLayout
         var plan = Fit(page, out string problem) ?? throw TooSmall(problem);
         plan.Arrange(_layout.Direction.Turn(page));
         var nodes = GetNodes(plan);
-        var caption = _view.Caption is null ? null : DiagramDrawing.SetCaption(_view.Caption, _style, page, nodes)
-            ?? throw TooSmall("The page has too little room for the caption.");
+        (TextLine Line, double Center)? caption = null;
+        if (_view.Caption is { } text)
+        {
+            var (height, center) = plan.CaptionSpace(page.Height, _layout.Direction, _view);
+            var line = DiagramDrawing.SetCaption(text, _style, page.Width, height)
+                ?? throw TooSmall("The page has too little room for the caption.");
+            caption = (line, center);
+        }
 
         // Route the full graph so hidden arrows still reserve their ports and lanes.
         var arrows = ArrowRouting.Route(_layout.Graph, _view.Path, plan, _layout.Direction, _style.Size);
@@ -114,7 +120,7 @@ internal sealed class LayeredLayout
         return new(FormattableString.Invariant($"{problem} A page {page.Width} units wide and {page.Height} units high works."));
     }
 
-    // Finds the smallest page with whole units that holds the diagram.
+    // Finds a page with whole dimensions, starting with the smallest plan the search found.
     private SizeD SmallestPage()
     {
         // The layers can differ in both width and height. Take the page with the smaller area, then the shorter arrows.
@@ -135,7 +141,14 @@ internal sealed class LayeredLayout
         while (missing > 0)
         {
             double before = page.Height;
-            page = new(page.Width, Math.Ceiling(before + step));
+            // At large pin coordinates a caption can be smaller than the distance between representable heights.
+            double height = Math.Ceiling(before + Math.Max(1, step));
+            if (height <= before || !double.IsFinite(height))
+            {
+                throw new InvalidOperationException("The page is too tall to place the caption at this scale.");
+            }
+
+            page = new(page.Width, height);
             double left = Missing();
             double rate = (missing - left) / (page.Height - before);
             step = rate > 0 ? Math.Min(left / rate, page.Height) : 2 * (page.Height - before);
@@ -153,7 +166,7 @@ internal sealed class LayeredLayout
                 plan.Arrange(_layout.Direction.Turn(page));
             }
 
-            return caption.Height - DiagramDrawing.CaptionSpace(page, GetNodes(plan), out _);
+            return caption.Height - plan.CaptionSpace(page.Height, _layout.Direction, _view).Height;
         }
     }
 }

@@ -30,8 +30,10 @@ let posterior =
     | null -> failwith (messages result.Report)
     | fit -> fit
 
-check (result.Report.Passed && posterior.CheckSampling().Passed) (posterior.CheckSampling().ToString())
-check (posterior.Divergences = 0 && posterior.MaximumDepthHits = 0) "The sampler had no difficulty."
+check result.Report.Passed (messages result.Report)
+let sampling = posterior.CheckSampling()
+check sampling.Passed (sampling.ToString())
+check (posterior.Divergences = 0 && posterior.MaximumDepthHits = 0) "Expected no divergences or depth limit hits."
 
 let moment name (chains: float array seq) expected =
     // Two comparisons share a false alarm rate of 0.001. The integration is accurate to 1e-12.

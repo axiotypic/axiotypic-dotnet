@@ -9,6 +9,7 @@ namespace Axiotypic.MachineLearning;
 public abstract class RegressionModel : IRegressionModel
 {
     /// <summary>Records the positive width of the training inputs.</summary>
+    /// <param name="featureCount">Number of training columns, excluding the intercept.</param>
     protected RegressionModel(int featureCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(featureCount);
@@ -44,6 +45,7 @@ public abstract class RegressionModel : IRegressionModel
     }
 
     /// <summary>Checks the prediction shape and input values and returns the observation count.</summary>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     protected int ValidateFeatures(in ReadOnlyTensorSpan<double> features)
     {
         var rows = DenseData.CheckWidth(features, FeatureCount);
@@ -64,5 +66,7 @@ public abstract class RegressionModel : IRegressionModel
     }
 
     /// <summary>Predicts from a nonempty matrix of validated features into a disjoint buffer.</summary>
+    /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
+    /// <param name="destination">A separate buffer with exactly one element per row, in input order.</param>
     protected abstract void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination);
 }

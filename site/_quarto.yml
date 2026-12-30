@@ -22,6 +22,7 @@ book:
         - guides/modeling/choose-a-reference-level.qmd
         - guides/modeling/vary-by-group.qmd
         - guides/modeling/save-a-schema.qmd
+        - guides/modeling/predict-from-a-saved-regression.qmd
         - guides/modeling/plan-an-analysis.qmd
         - guides/modeling/record-a-run.qmd
         - guides/modeling/replicate-a-study.qmd

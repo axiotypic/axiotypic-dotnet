@@ -7,11 +7,9 @@
 #r "../bin/Axiotypic.Core.dll"
 
 open System
-open System.Globalization
 open Axiotypic
+open Axiotypic.Content
 open Axiotypic.DataFrames
-
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 // Each visit has two scores. The second batch arrives in a different order.
 let before =
@@ -38,19 +36,15 @@ let site = Col.Named<string>("site")
 let code = Col.Named<string>("code")
 let joined = visits.JoinWithPositions(fees, site, code, JoinKind.Left, JoinRelationship.ManyToOne, maxRows = 3)
 let matched = visits.Join(fees, site, code, JoinKind.Inner, JoinRelationship.ManyToOne, maxRows = 3)
-printfn $"Visits with a fee {matched.RowCount} of {joined.Frame.RowCount}"
-
 let rows = joined.Frame.PivotLonger("stage", "score", Col.Named<float>("before"), Col.Named<float>("after"))
-let ids = rows.Column<int>("visit")
-let stages = rows.Column(stage)
-let scores = rows.Column(score)
-let charges = rows.Column<float>("fee")
-for i in 0 .. rows.RowCount - 1 do
-    let fee = if Double.IsNaN charges[i] then "unknown" else charges[i].ToString("F2", CultureInfo.InvariantCulture)
-    printfn $"{ids[i]} {stages[i]} {scores[i]} fee {fee}"
 
-let positions = String.Join(", ", joined.RightRows)
-printfn $"Fee source rows {positions}"
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"{matched.RowCount} of the {joined.Frame.RowCount} visits have a fee."
+    page.Write rows
+    let source = joined.RightRows
+    page.WriteLineFormat
+        $"The rows of the fee table for visits 101, 102 and 103 are {source[0]}, {source[1]} and {source[2]}."
 
 // Each site numbers its own visits. The report for visit 102 at A does not belong to visit 102 at B.
 let reports =

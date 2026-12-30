@@ -10,6 +10,19 @@ namespace Axiotypic.Language.Annotations;
 /// </summary>
 public static class WordFeatureSerializer
 {
+    internal static int GetCharCount(IEnumerable<WordFeature> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var count = 0;
+        foreach (var feature in value)
+        {
+            var separator = count == 0 ? 0 : 1;
+            count = checked(count + separator + feature.GetCharCount());
+        }
+
+        return count;
+    }
+
     /// <summary>
     /// Writes <paramref name="features"/> to <paramref name="destination"/>
     /// as a pipe-delimited sequence.

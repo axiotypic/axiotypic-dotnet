@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Why a regular table fit did not produce estimates.</summary>
+/// <summary>Why a table fit did not produce estimates.</summary>
 public enum TableFitError
 {
     /// <summary>The estimated buffers exceed the request or an array length limit.</summary>

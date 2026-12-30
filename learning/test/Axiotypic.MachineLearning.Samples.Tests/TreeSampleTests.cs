@@ -10,34 +10,37 @@ public sealed class TreeSampleTests
     public async Task OneTreeSendsTheCutToTheLeftAndMissingInputsToTheRight()
     {
         Assert.Equal([
-            "Leaves 2",
-            "Input 1 predicts 0",
-            "Input 2.5 predicts 0",
-            "Input 4 predicts 10",
-            "Missing input predicts 10"
-        ], await BothLanguagesAsync("RegressionTree"));
+            "The tree has 2 leaves.",
+            "Input | Prediction",
+            "1 | 0",
+            "2.5 | 0",
+            "4 | 10",
+            "NaN | 10"
+        ], await SampleOutput.BothLanguagesAsync("RegressionTree"));
     }
 
     [Fact]
     public async Task EachTreeCorrectsHalfTheRemainingError()
     {
         Assert.Equal([
-            "Starting value 5",
-            "Input 1 after one tree 2.5, after two trees 1.25",
-            "Input 2 after one tree 2.5, after two trees 1.25",
-            "Input 3 after one tree 7.5, after two trees 8.75",
-            "Input 4 after one tree 7.5, after two trees 8.75"
-        ], await BothLanguagesAsync("BoostedTrees"));
+            "The starting value is 5.",
+            "Input | After one tree | After two trees",
+            "1 | 2.5 | 1.25",
+            "2 | 2.5 | 1.25",
+            "3 | 7.5 | 8.75",
+            "4 | 7.5 | 8.75"
+        ], await SampleOutput.BothLanguagesAsync("BoostedTrees"));
     }
 
     [Fact]
     public async Task TreeShapExplainsTheDifferenceFromTheMeanOfTheFourPredictions()
     {
         Assert.Equal([
-            "Reference mean 5",
-            "Input 1 contributes -3.75, prediction 1.25",
-            "Input 4 contributes +3.75, prediction 8.75"
-        ], await BothLanguagesAsync("TreeShap"));
+            "The reference mean is 5.",
+            "Input | Contribution | Prediction",
+            "1 | -3.75 | 1.25",
+            "4 | +3.75 | 8.75"
+        ], await SampleOutput.BothLanguagesAsync("TreeShap"));
     }
 
     [Theory]
@@ -47,11 +50,12 @@ public sealed class TreeSampleTests
     {
         var expected = await SampleProgram.OutputAsync(writer);
         Assert.Equal([
-            "Trees 2",
-            "Input 1.5 predicts 1.25",
-            "Input 2.5 predicts 1.25",
-            "Input 3.5 predicts 8.75"
-        ], expected);
+            "The model has 2 trees.",
+            "Input | Prediction",
+            "1.5 | 1.25",
+            "2.5 | 1.25",
+            "3.5 | 8.75"
+        ], SampleOutput.Rows(expected));
 
         var root = Directory.CreateTempSubdirectory();
         try
@@ -70,12 +74,5 @@ public sealed class TreeSampleTests
         {
             root.Delete(recursive: true);
         }
-    }
-
-    private static async Task<string[]> BothLanguagesAsync(string name)
-    {
-        var lines = await SampleProgram.OutputAsync(name + ".cs");
-        Assert.Equal(lines, await SampleProgram.OutputAsync(name + ".fsx"));
-        return lines;
     }
 }

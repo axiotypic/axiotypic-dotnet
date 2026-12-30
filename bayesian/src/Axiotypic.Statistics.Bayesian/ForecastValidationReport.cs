@@ -6,6 +6,12 @@ using Axiotypic.Content;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Forecasts from ordered origins with one joint score per window.</summary>
+/// <remarks>
+/// Each forecast uses only the history available at its origin. With a horizon of two,
+/// a forecast after month 6 predicts months 7 and 8 together. The forecast after month 7
+/// also scores month 8. Overlapping windows share data, so treating these scores as
+/// independent would give a misleading standard error.
+/// </remarks>
 public sealed class ForecastValidationReport : IContentSource
 {
     private readonly ScoringTarget _target;

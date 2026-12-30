@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Globalization.Text.Json;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Globalization.Tests;
 
@@ -133,7 +134,7 @@ public class CountryCodeTests
     {
         var text = new string('A', 1 << 20);
         var json = Encoding.UTF8.GetBytes(asPropertyName ? $$"""{"{{text}}":0}""" : $"\"{text}\"");
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         _ = Assert.Throws<JsonException>(() =>
         {
             var reader = new Utf8JsonReader(json);
@@ -185,6 +186,12 @@ public class CountryCodeTests
     }
 
     [Fact]
+    public void FromStringNamesTheNullCode()
+    {
+        Assert.Throws<ArgumentNullException>("code", () => CountryCode.FromString(null!));
+    }
+
+    [Fact]
     public void TryFormat_WithInvalidBuffer_ShouldReturnFalse()
     {
         var countryCode = CountryCode.Australia;
@@ -209,6 +216,30 @@ public class CountryCodeTests
         _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(code));
         Assert.Equal(default, code);
         Assert.NotEqual(CountryCode.UnitedKingdom, code);
+    }
+
+    [Fact]
+    public void AnUninitializedCodeDoesNotMatchItsNulBytesAsText()
+    {
+        var code = default(CountryCode);
+        const string text = "\0\0";
+
+        Assert.False(code.Equals(text));
+        Assert.False(code.Equals(text.AsMemory()));
+        Assert.False(code.Equals(text.AsSpan()));
+    }
+
+    [Fact]
+    public void TextComparisonsIgnoreAsciiCase()
+    {
+        var code = CountryCode.UnitedKingdom;
+        const string text = "gB";
+
+        Assert.True(code.Equals(text));
+        Assert.True(code.Equals(text.AsMemory()));
+        Assert.True(code.Equals(text.AsSpan()));
+        Assert.False(code.Equals((string?)null));
+        Assert.False(code.Equals("GBR"));
     }
 
     [Fact]

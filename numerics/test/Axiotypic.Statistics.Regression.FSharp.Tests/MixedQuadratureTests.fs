@@ -71,3 +71,16 @@ let ``a caller can choose the formula of the standard errors`` () =
     Assert.Equal(known.Coefficients[0], usual.Coefficients[0])
     Assert.Equal(0.78174, easyError usual, 1e-5)
     Assert.Equal(0.64337, easyError known, 1e-5)
+
+[<Fact>]
+let ``a group has an error for its deviation`` () =
+    // The example of the package's guide, with a fifth school that has no pupils. The variances are 19/3 and 1.
+    let score = Series.Create([| 0.; 1.; 2.; 2.; 3.; 4.; 4.; 5.; 6.; 6.; 7.; 8. |], name = "score")
+    let ids = Array.init 12 (fun i -> 1 + i / 3)
+    let school = Series.Create(ids, name = "school", categories = CategorySet<int>([| 1..5 |]))
+    let spec = Gaussian(score).On(Intercept + Varying(Intercept, school))
+    let fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow()
+    let schools = fit.Varying[0]
+    Assert.Equal(-2.85, schools.Modes[ReadOnlySpan<nativeint> [| 0n; 0n |]], 1e-6)
+    Assert.Equal(sqrt (19.0 / 60.0), schools.ModeErrors[ReadOnlySpan<nativeint> [| 0n; 0n |]], 1e-6)
+    Assert.Equal(sqrt (19.0 / 3.0), schools.ModeErrors[ReadOnlySpan<nativeint> [| 4n; 0n |]], 1e-6)

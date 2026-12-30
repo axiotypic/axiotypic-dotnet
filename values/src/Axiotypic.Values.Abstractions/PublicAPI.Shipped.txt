@@ -51,6 +51,8 @@ Axiotypic.Values.ValueAttribute.MaxSerializedCharLength.get -> int
 Axiotypic.Values.ValueAttribute.MaxSerializedCharLength.set -> void
 Axiotypic.Values.ValueAttribute.RejectDefault.get -> bool
 Axiotypic.Values.ValueAttribute.RejectDefault.set -> void
+Axiotypic.Values.ValueAttribute.TryFormatDefault.get -> bool
+Axiotypic.Values.ValueAttribute.TryFormatDefault.set -> void
 Axiotypic.Values.ValueAttribute.ValueAttribute() -> void
 Axiotypic.Values.ValueJson
 Axiotypic.Values.ValueJson.None = 0 -> Axiotypic.Values.ValueJson

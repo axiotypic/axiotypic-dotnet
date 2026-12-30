@@ -6,14 +6,12 @@
 #load "../References.fsx"
 
 open System
-open System.Globalization
 open System.IO
+open Axiotypic.Content
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
-
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let fit () =
     let training =
@@ -55,6 +53,13 @@ let visits =
         ReadOnlySeries.Create([| nan; 2. |], "hours")
     )
 
-let predictions = fitted.Predict(visits)
-printfn $"Site A, hours missing {predictions[0]:R}"
-printfn $"Site B, two hours {predictions[1]:R}"
+let names = [ "Site A, hours missing"; "Site B, two hours" ]
+
+do
+    // Show every digit, so that a prediction from the file can be compared exactly with one from the original fit.
+    use page = new ConsoleContentWriter(Console.Out, ContentOptions(MaxDigits = Nullable()))
+    page.WriteTable(
+        Seq.zip names (fitted.Predict visits),
+        ContentColumn("Visit", fun (visit, _) -> visit),
+        ContentColumn("Predicted score", fun (_, score) -> score)
+    )

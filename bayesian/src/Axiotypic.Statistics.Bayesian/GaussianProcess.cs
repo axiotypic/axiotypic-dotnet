@@ -112,13 +112,25 @@ public sealed class GaussianProcess
     /// <example>
     /// Predict at the midpoint between two readings. The measurement error has standard deviation 0.2,
     /// so a new reading has 0.04 more variance than the underlying curve.
-    /// <code>
+    /// <code language="csharp">
     /// using Axiotypic.Statistics.Bayesian;
     /// var curve = GaussianProcess.Condition([0.0, 1.0], [1.2, 0.8],
     ///     lengthScale: 1, variance: 1, noiseVariance: 0.04);
     /// var latent = curve.PredictLatent([0.5]);
     /// var reading = curve.PredictObservations([0.5]);
     /// System.Console.WriteLine(reading.Variance[0] - latent.Variance[0]);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let curve =
+    ///     GaussianProcess.Condition(
+    ///         ReadOnlySpan [| 0.; 1. |], ReadOnlySpan [| 1.2; 0.8 |],
+    ///         lengthScale = 1., variance = 1., noiseVariance = 0.04)
+    /// let latent = curve.PredictLatent(ReadOnlySpan [| 0.5 |])
+    /// let reading = curve.PredictObservations(ReadOnlySpan [| 0.5 |])
+    /// printfn "%g" (reading.Variance[0] - latent.Variance[0])  // 0.04
     /// </code>
     /// </example>
     public static ConditionedGaussianProcess Condition(ReadOnlySpan<double> inputs, ReadOnlySpan<double> observed,

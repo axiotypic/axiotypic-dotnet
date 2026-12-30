@@ -34,6 +34,16 @@ internal static class ConlluText
         return row.Count('\t') == 9;
     }
 
+    public static bool IsEmptyNode(ReadOnlySpan<char> row, int? afterWord = null)
+    {
+        var id = new ConlluRowReader(row).Next;
+        return id.Contains('.')
+            && HasTenFields(row)
+            && TokenIndex.TryParse(id, CultureInfo.InvariantCulture, out var index)
+            && index.IsEmptyNode
+            && (afterWord is null || index.Start == afterWord);
+    }
+
     /// <summary>
     /// Checks that no field is empty or added a column or a row to <paramref name="row"/>.
     /// </summary>

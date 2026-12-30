@@ -75,14 +75,20 @@ public sealed class ImportField<TSource, T> : ColumnRef, IReaderField where T : 
     }
 
     /// <summary>Replaces the conversion. The reader or selector must supply exactly <typeparamref name="TInput"/>.</summary>
-    /// <remarks>Format and overflow exceptions from this delegate reject the field. Other exceptions stop the read.</remarks>
+    /// <remarks>
+    /// <see cref="FormatException"/> and <see cref="OverflowException"/> from the converter reject the field.
+    /// For a <see cref="Numerics.NaInt{T}"/> column, <see cref="ArgumentOutOfRangeException"/> also rejects the field.
+    /// Other exceptions stop the read.
+    /// </remarks>
     public ImportField<TInput, T> ConvertFrom<TInput>(Func<TInput, T> convert)
     {
         ArgumentNullException.ThrowIfNull(convert);
         return new(_rules, convert, allowScalar: false);
     }
 
-    internal override bool Accepts(IReadOnlySeries series) => _rules.Column.Accepts(series);
+    internal override ColumnRef Destination => _rules.Column;
+
+    internal override bool Accepts(IReadOnlySeries series) => Destination.Accepts(series);
 
     internal FieldInput<TSource, T> CreateInput(int maxFieldLength, int? ordinal = null) => new(new(_rules, ordinal, maxFieldLength), _convert);
 

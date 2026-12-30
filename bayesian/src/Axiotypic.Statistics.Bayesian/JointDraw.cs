@@ -4,7 +4,13 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A joint draw across all retained variables in a draw set.</summary>
-/// <remarks>Use <see cref="DrawSet.GetDraw"/> to obtain a draw. The default value has no draw set.</remarks>
+/// <remarks>
+/// <para>
+/// For example, if the intercept and slope of a line are uncertain, combine their
+/// values from this same draw to predict a point on the line. Doing so across draws
+/// retains the dependence between the two coefficients.
+/// </para>
+/// Use <see cref="DrawSet.GetDraw"/> to obtain a draw. The default value has no draw set.</remarks>
 public readonly record struct JointDraw
 {
     private readonly DrawSet? _posterior;

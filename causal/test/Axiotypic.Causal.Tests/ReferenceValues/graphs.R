@@ -75,6 +75,10 @@ graphs <- list(
   graph("unequalSizes", own, "T A B1 B2 D Y U1 U2",
         c("T <- A -> B1 -> Y", "A -> B2 -> Y", "T <- U1 -> D <- U2 -> Y", "T -> Y"), latent = c("U1", "U2")),
 
+  # A alone separates X and Y, and so do B1 and B2 together. The larger set comes first in the order of the variables, so
+  # that order cannot give the smallest set by chance.
+  graph("unequalSeparators", own, "X B1 B2 A Y", c("X -> A -> B1 -> Y", "A -> B2 -> Y")),
+
   control(1, "good", "X Y Z", c("X <- Z -> Y", "X -> Y")),
   control(2, "good", "X Y Z U", c("X <- Z <- U -> Y", "X -> Y"), latent = "U"),
   control(3, "good", "X Y Z U", c("X <- U -> Z -> Y", "X -> Y"), latent = "U"),

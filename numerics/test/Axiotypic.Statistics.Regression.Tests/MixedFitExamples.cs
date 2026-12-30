@@ -58,6 +58,7 @@ internal static class MixedFitExamples
         {
             Try(() => [.. Values(effects.Covariance), .. Values(effects.Modes), effects.IsSingular ? 1 : 0, (int)effects.Structure,
                 effects.Groups.Count, effects.Schema.ColumnCount]);
+            Try(() => Values(effects.ModeErrors));
         }
 
         // Known keys in other rows, a declared key without training rows, a missing predictor and an unknown key.
@@ -134,14 +135,21 @@ internal static class MixedFitExamples
         })),
     ];
 
-    private static DesignMatrix NewRows(DesignSchema schema, int count) => schema.Inputs.Count == 0
-        ? schema.Transform(count)
-        : schema.Transform(new ReadOnlyDataFrame(
-        [
-            ReadOnlySeries.Create([1 / 3d, -0.0, double.NaN, 40], name: "x"),
-            ReadOnlySeries.Create([0.1, 4, 7, -2], name: "z"),
-            ReadOnlySeries.Create([1d, -1, 1, 1], name: "sign"),
-        ]));
+    /// <summary>Gets the rows of <see cref="Map"/> as columns, with a key of each type.</summary>
+    public static ReadOnlyDataFrame Frame(string[] schools) =>
+    [
+        ReadOnlySeries.Create([1 / 3d, -0.0, double.NaN, 40], name: "x"),
+        ReadOnlySeries.Create([0.1, 4, 7, -2], name: "z"),
+        ReadOnlySeries.Create([1d, -1, 1, 1], name: "sign"),
+        ReadOnlySeries.Create(schools, name: "school"),
+        ReadOnlySeries.Create([3L, 2, 1, 0], name: "rater"),
+        ReadOnlySeries.Create([1, 2, 3, 1], name: "group"),
+        ReadOnlySeries.Create([0.5, 1, 2, -1], name: "offset"),
+        ReadOnlySeries.Create([1d, 2, 3, 0.5], name: "exposure"),
+    ];
+
+    public static DesignMatrix NewRows(DesignSchema schema, int count) =>
+        schema.Inputs.Count == 0 ? schema.Transform(count) : schema.Transform(Frame(["s0", "s0", "s0", "s0"]));
 
     private static double[] Values(ReadOnlyTensorSpan<double> matrix)
     {

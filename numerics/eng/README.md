@@ -22,6 +22,8 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Import.FSharp.Tests | The same example and expected values in F#, with DataFrames.FSharp and text that needs a conversion |
 | Csv.Tests | The same example from CSV, records and a `DataTableReader` in C#. Compare the written file with the expected text and read it back. Skip rows with the wrong width, and stop at broken quotes. |
 | Csv.FSharp.Tests | The CSV example and expected values in F# |
+| Spss.Tests | Read the [survey of the sample][survey] in C#, with and without compression. Compare the values, reasons, labels and means with those of pyreadstat. Then check the codes of text answers, dates, a file in a Windows encoding, and files cut at every length. |
+| Spss.FSharp.Tests | The same survey and expected values in F# |
 | GaussianProcesses.Tests | Each kernel matches known values in C# |
 | GaussianProcesses.FSharp.Tests | The same kernels and expected values in F# |
 | Modeling.Tests | Bind named columns, then compare the builder and formulas for the same columns, matrix, counts and predictions in C#. Print the frame. |
@@ -33,7 +35,7 @@ Each consumer references only the package it is named after, apart from FSharp.C
 Statistics.FSharp in F#. Their graphs show that:
 
 - Import brings in DataFrames, but no CSV parser, database driver or learning library
-- Csv brings in Import and nothing else that Import does not
+- Csv and Spss each bring in Import and nothing else that Import does not
 - Arrow brings in Apache.Arrow and Apache.Arrow.Scalars. DataFrames alone needs neither.
 - the kernels bring in Numerics alone
 - Modeling brings in DataFrames and Statistics but not the kernels
@@ -42,8 +44,8 @@ Statistics.FSharp in F#. Their graphs show that:
 The columns, matrix, counts, imported values and grouped results must match exactly. Covariances, predictions and fitted
 values may differ from the expected value by at most 1e-12.
 
-The second command publishes DataFrames.Tests, Arrow.Tests and the four import consumers as ordinary, trimmed and Native
-AOT programs. The third publishes the consumers listed under `browserConsumers` as ordinary programs and for the browser.
+The second command publishes the consumers listed under `trimmedConsumers` as ordinary, trimmed and Native AOT programs.
+The third publishes the consumers listed under `browserConsumers` as ordinary programs and for the browser.
 It runs the browser builds in Node.js. All forms must print the same lines. They print calculated values to at most six
 decimals because the last bits can differ in the browser.
 
@@ -74,3 +76,4 @@ file holds three rows in two batches. Its timestamps include one tick before the
 
 [attendance]: ../../docs/data-frames-plan.md#stage-2-import-without-losing-information
 [gaussian]: ../../docs/statistical-modelling-plan.md#shared-gaussian-acceptance-test
+[survey]: ../samples/SpssSurvey/README.md

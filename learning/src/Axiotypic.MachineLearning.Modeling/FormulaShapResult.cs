@@ -9,8 +9,19 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>Holds the predictions and Shapley values from <see cref="FormulaShap.Exact"/> in query order.</summary>
-/// <remarks>For each query, the base value plus the sum of the contributions equals the prediction up to
-/// rounding. The result retains neither the fitted model nor the input rows.</remarks>
+/// <remarks>
+/// <para>
+/// For query row i, start with <c>BaseValues[i]</c> and add the signed contributions from
+/// <c>GetValues(i)</c>. Their total with the base value equals <c>Predictions[i]</c> up to
+/// rounding. For example, on the probability scale, <c>0.40 + 0.15 − 0.05 = 0.50</c>.
+/// The first input adds 15 percentage points and the second subtracts 5.
+/// </para>
+/// <para>
+/// Use <see cref="ToContent"/> or <see cref="ToString"/> to see which inputs contribute most
+/// in magnitude across queries. This ranking can differ from the input order used by
+/// <see cref="Values"/>. The result does not retain the fitted model or the input rows.
+/// </para>
+/// </remarks>
 public sealed class FormulaShapResult : IContentSource
 {
     private readonly string[] _names;
@@ -42,10 +53,17 @@ public sealed class FormulaShapResult : IContentSource
 
     /// <summary>Gets the total number of rows scored, including mixtures of query and reference values.</summary>
     /// <remarks>With two inputs and one query, the method scores each reference row three times
-    /// (neither input replaced, first only, second only) and the complete query once.</remarks>
+    /// (neither input replaced, first only, second only) and the complete query once. Nine
+    /// reference rows therefore require 28 evaluations. For another query with a shared base
+    /// value, only 19 more evaluations are needed. An intercept-only formula scores each
+    /// query once and has no input contributions.</remarks>
     public long EvaluationCount { get; }
 
     /// <summary>Gets the number of prediction calls. Each call can score several rows.</summary>
+    /// <remarks>Reducing <see cref="ShapLimits.MaxBatchRows"/> can increase this count
+    /// without changing <see cref="EvaluationCount"/>. With two inputs, nine reference rows,
+    /// one query and a batch size of two, the three sets of nine rows take five calls each,
+    /// and the complete query takes one more. That gives 16 calls for 28 evaluations.</remarks>
     public long BatchCount { get; }
 
     /// <summary>Gets the original predictor names in fitted schema order. For example, a group variable
@@ -54,6 +72,8 @@ public sealed class FormulaShapResult : IContentSource
 
     /// <summary>Gets the mean reference prediction for each query, using that query's offset, exposure
     /// or trial count when applicable. Rates always use unit exposure.</summary>
+    /// <remarks>The model predicts on the chosen scale before averaging. For a binomial fit,
+    /// the average of the log odds can differ from the log odds of the average probability.</remarks>
     public ReadOnlySpan<double> BaseValues => _baseValues;
 
     /// <summary>Gets the prediction for each query on the selected scale.</summary>
@@ -65,7 +85,8 @@ public sealed class FormulaShapResult : IContentSource
 
     /// <summary>Reads a single row of <see cref="Values"/>.</summary>
     /// <param name="row">The zero-based query index.</param>
-    /// <returns>One signed contribution per original input in the order of <see cref="InputNames"/>.</returns>
+    /// <returns>One signed contribution per original input in the order of <see cref="InputNames"/>.
+    /// The span is empty for a formula with only an intercept.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The index is negative or exceeds the last query index.</exception>
     public ReadOnlySpan<double> GetValues(int row)
     {
@@ -78,7 +99,9 @@ public sealed class FormulaShapResult : IContentSource
     /// <param name="options">Display settings. <see cref="ContentOptions.MaxRows"/> limits the inputs shown.</param>
     /// <returns>A table in descending order of mean absolute contribution. Ties keep input order.
     /// A single base value appears only if every query has that value.</returns>
-    /// <remarks>All queries count. Contributions of −0.2 and 0.4 give an average magnitude of 0.3.</remarks>
+    /// <remarks>Every query has equal weight. Contributions of −0.2 and 0.4 give an average
+    /// magnitude of <c>(0.2 + 0.4) / 2 = 0.3</c>. The signed average would be 0.1.
+    /// Use <see cref="GetValues"/> to see the direction for one query.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {

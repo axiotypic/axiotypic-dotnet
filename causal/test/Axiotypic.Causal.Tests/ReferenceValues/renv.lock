@@ -61,6 +61,16 @@
       ],
       "Hash": "d39b147eb7fe9df64a1a55f72346360c"
     },
+    "causaleffect": {
+      "Package": "causaleffect",
+      "Version": "1.4.1",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "R"
+      ],
+      "Hash": "5838ffc6fab51a2235d8eff1f279b1e2"
+    },
     "curl": {
       "Package": "curl",
       "Version": "8.3.0",
