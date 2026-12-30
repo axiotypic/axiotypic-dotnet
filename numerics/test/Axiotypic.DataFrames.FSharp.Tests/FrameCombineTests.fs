@@ -72,6 +72,45 @@ let FullJoinCopiesBothRightKeyPartsIntoTheLeftColumns () =
         Assert.Equal<int>([| 2; 1; 3; 3 |], frame.Column(id))
 
 [<Fact>]
+let RightJoinKeepsFeesWithAndWithoutVisits () =
+    let code = Col.Named<string>("code")
+    let visits = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "A"; "B" |], "site"))
+    let fees =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "B"; "C" |], "code"),
+            ReadOnlySeries.Create([| nan; 5. |], "amount")
+        )
+    let result = visits |> Frame.joinWithPositions JoinKind.Right JoinRelationship.ManyToOne 2 site code fees
+    let joined = visits |> Frame.join JoinKind.Right JoinRelationship.ManyToOne 2 site code fees
+    Assert.Equal<int>([| 1; -1 |], result.LeftRows)
+    Assert.Equal<int>([| 0; 1 |], result.RightRows)
+    for frame in [ result.Frame; joined ] do
+        Assert.Equal<string>([| "B"; "C" |], frame.Column(site))
+        Assert.Equal<float>([| nan; 5. |], frame.Column<float>("amount"))
+
+[<Fact>]
+let RightJoinKeepsUnmatchedPairsInPlaceAndChecksTheOriginalSide () =
+    let code = Col.Named<string>("code")
+    let regions =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "A"; "C"; "A"; "B" |], "code"),
+            ReadOnlySeries.Create([| 1; 4; 1; 2 |], "id")
+        )
+    let keys: (ColumnRef * ColumnRef) list = [ site, code; id, id ]
+    let result = visits |> Frame.joinOnWithPositions JoinKind.Right JoinRelationship.OneToMany 4 keys regions
+    let joined = visits |> Frame.joinOn JoinKind.Right JoinRelationship.OneToMany 4 keys regions
+    Assert.Equal<int>([| 1; -1; 1; 0 |], result.LeftRows)
+    Assert.Equal<int>([| 0; 1; 2; 3 |], result.RightRows)
+    for frame in [ result.Frame; joined ] do
+        Assert.Equal<string>([| "A"; "C"; "A"; "B" |], frame.Column(site))
+        Assert.Equal<int>([| 1; 4; 1; 2 |], frame.Column(id))
+    Assert.Throws<ArgumentException>(
+        "right",
+        fun () -> visits |> Frame.joinOn JoinKind.Right JoinRelationship.ManyToOne 4 keys regions |> ignore
+    )
+    |> ignore
+
+[<Fact>]
 let MatchedSelectionsKeepTheInputOrderOnEachSide () =
     let sites (values: string array) = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "site"))
     let left = sites [| "A"; "B" |]
