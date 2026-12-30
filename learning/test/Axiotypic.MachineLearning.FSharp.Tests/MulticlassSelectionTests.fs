@@ -9,14 +9,12 @@ open System.Threading
 open Axiotypic.MachineLearning
 open Xunit
 
-let private column (data: float[]) =
-    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+let private column (data: float[]) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
 
 let private levels = ClassLabels("below", "expected", "above")
 let private hours = [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |]
 
-let private grades =
-    [| "below"; "below"; "expected"; "below"; "expected"; "expected"; "above"; "expected"; "above" |]
+let private grades = [| "below"; "below"; "expected"; "below"; "expected"; "expected"; "above"; "expected"; "above" |]
 
 let private pipeline classes penalty =
     Pipeline.Start(Transforms.Standardize()).Then(Classifiers.MultinomialLogistic(classes, penalty))
@@ -46,7 +44,7 @@ let ``the best penalty is the one a loop finds`` () =
                     let plan = Classifiers.MultinomialLogistic(levels, penalty)
                     let model = plan.Fit(scaler.Transform others, Array.removeAt row grades)
                     let probabilities = model.PredictProbabilities(scaler.Transform(column [| hours[row] |]))
-                    -log (Seq.item (levels.IndexOf grades[row]) probabilities)
+                    -log(Seq.item (levels.IndexOf grades[row]) probabilities)
             ]
 
     let expected = List.map loss penalties
@@ -91,8 +89,7 @@ let ``other classes, a lost class and a canceled search are errors`` () =
     let select (plans: IMulticlassClassifier<_> list) token =
         Validation.SelectBest(logLoss, plans, column hours, grades, split, FitOptions(), token) |> ignore
 
-    let error =
-        Assert.Throws<ArgumentException>("plans", (fun () -> select [ plan; reordered ] CancellationToken.None))
+    let error = Assert.Throws<ArgumentException>("plans", (fun () -> select [ plan; reordered ] CancellationToken.None))
 
     Assert.StartsWith("The plan at index 1 has other classes", error.Message)
 
