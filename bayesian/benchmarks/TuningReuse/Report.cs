@@ -47,7 +47,8 @@ internal sealed class Report(IReadOnlyList<Row> rows)
 
     private void Decide(TextWriter output)
     {
-        output.WriteLine("| Model | Refits | Gradients saved | Passed now | Passed with reuse | Change in points | Rule |");
+        var met = MeetsRule();
+        output.WriteLine($"| Model | Refits | Gradients saved | Passed now | Passed with reuse | Change in points | Rule{(met is null ? " (provisional)" : "")} |");
         output.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: | --- |");
         foreach (var problem in _problems)
         {
@@ -58,7 +59,7 @@ internal sealed class Report(IReadOnlyList<Row> rows)
             output.WriteLine(Line($"| `{problem}` | {reuse.Sum(row => row.Fits):N0} | {saving.Mean:P1} ({saving.Low:P1} to {saving.High:P1}) | {(Pass(now) + Pass(again)) / 2:P1} | {Pass(reuse):P1} | {100 * change.Mean:+0.0;−0.0} ({100 * change.Low:+0.0;−0.0} to {100 * change.High:+0.0;−0.0}) | {(saves && passes ? "Met" : !saves && !passes ? "Both limits missed" : saves ? "Too few passed" : "Too little saved")} |"));
         }
 
-        output.WriteLine(MeetsRule() switch
+        output.WriteLine(met switch
         {
             true => "\nThe rule is met.\n",
             false => "\nThe rule is not met.\n",
