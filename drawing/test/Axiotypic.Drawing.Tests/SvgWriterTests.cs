@@ -248,6 +248,27 @@ public class SvgWriterTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DifferentCopiesCanNeedANewOriginOnDifferentAxes(bool horizontalFirst)
+    {
+        // Each copy shows one arm of the corner. At a billion, single precision loses the offset of 23.
+        const double far = 1e9;
+        var corner = Build(builder => builder.DrawPolyline(
+            [new(far + 1e7, far + 23), new(far + 23, far + 23), new(far + 23, far + 1e7)],
+            new(Colors.Black, 6)));
+        var horizontal = new Affine2D(1e-6, 0, 0, 1, -1000, -far);
+        var vertical = new Affine2D(1, 0, 0, 1e-6, -far, -1000);
+        var picture = Build(builder =>
+        {
+            builder.DrawPicture(corner, horizontalFirst ? horizontal : vertical);
+            builder.DrawPicture(corner, horizontalFirst ? vertical : horizontal);
+        });
+
+        Assert.Equal(4, CountShownInABrowser(PageMark.Replay(picture), Parse(Write(picture))));
+    }
+
+    [Theory]
     [InlineData(20)]
     [InlineData(28)]
     [InlineData(400)]

@@ -266,7 +266,8 @@ internal sealed class SvgPlan
     private sealed class Part
     {
         private PointD _origin;
-        private double _distance;
+        private double _distanceX;
+        private double _distanceY;
         private double _stretch = 1;
 
         internal double Scale { get; set; }
@@ -303,16 +304,29 @@ internal sealed class SvgPlan
             Depth = Math.Max(Depth, parent.Depth + 1);
             Uses++;
 
-            // Copies of a picture share one origin. The copy that shows furthest from the old origin needs it most.
             var focus = SvgOrigin.FindFocus(nested, parent.Focus);
             var scaleX = parent.Scale * double.Hypot(transform.M11, transform.M12);
             var scaleY = parent.Scale * double.Hypot(transform.M21, transform.M22);
-            var distance = Math.Max(Math.Abs(focus.X) * scaleX, Math.Abs(focus.Y) * scaleY);
-            if (Uses == 1 || distance > _distance)
+            var distanceX = Math.Abs(focus.X) * scaleX;
+            var distanceY = Math.Abs(focus.Y) * scaleY;
+
+            // Pass one actual copy's focus to children. A rotation can mix the coordinates of that point.
+            if (Uses == 1 || Math.Max(distanceX, distanceY) > Math.Max(_distanceX, _distanceY))
             {
-                _distance = distance;
                 Focus = focus;
-                _origin = new(SvgOrigin.Choose(focus.X, scaleX), SvgOrigin.Choose(focus.Y, scaleY));
+            }
+
+            // Copies share an origin, but the copy that stretches X most can compress Y and vice versa.
+            if (distanceX > _distanceX)
+            {
+                _distanceX = distanceX;
+                _origin = new(SvgOrigin.Choose(focus.X, scaleX), _origin.Y);
+            }
+
+            if (distanceY > _distanceY)
+            {
+                _distanceY = distanceY;
+                _origin = new(_origin.X, SvgOrigin.Choose(focus.Y, scaleY));
             }
         }
     }
