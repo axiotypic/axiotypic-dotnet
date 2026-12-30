@@ -40,9 +40,10 @@ internal static class Versions
         var temp = Directory.CreateTempSubdirectory("versions-");
         try
         {
+            var folder = RealPath(temp.FullName);
             Console.Error.WriteLine($"Building {old}.");
-            var program = Build(root, directory, old, temp.FullName);
-            var data = Path.Combine(temp.FullName, "data.json");
+            var program = Build(root, directory, old, folder);
+            var data = Path.Combine(folder, "data.json");
             File.WriteAllText(data, JsonSerializer.Serialize(Datasets.Create(directory)));
 
             output.WriteLine(Invariant($"### {old} and {Machine.Commit(directory)}"));
@@ -89,7 +90,8 @@ internal static class Versions
         // Read the commit from Git and not from the checkout, which can hold edits.
         Run("git", ["-C", root, "-c", "core.autocrlf=false", "archive", "--format=zip", "--output", archive, commit]);
         ZipFile.ExtractToDirectory(archive, tree);
-        var folder = Path.Combine(tree, Path.GetRelativePath(root, directory));
+        // Git gives the path below the root even when the checkout is behind a link.
+        var folder = Path.Combine(tree, Run("git", ["-C", directory, "rev-parse", "--show-prefix"]));
         Directory.CreateDirectory(folder);
         foreach (var file in Directory.EnumerateFiles(directory, "*.cs"))
         {
@@ -99,6 +101,22 @@ internal static class Versions
         // The analyzers do not change the program. The code passed them, or will, in its own checkout.
         Run("dotnet", ["build", Path.Combine(folder, "Compare.cs"), "-c", "Release", "-o", build, "-p:RunAnalyzers=false"]);
         return Path.Combine(build, Path.GetFileName(Environment.ProcessPath!));
+    }
+
+    // On a Mac, the path of the temporary directory goes through a link. A build that meets a folder under two names
+    // loses the references between its projects. The operating system gives the current directory without links.
+    private static string RealPath(string path)
+    {
+        var before = Environment.CurrentDirectory;
+        Environment.CurrentDirectory = path;
+        try
+        {
+            return Environment.CurrentDirectory;
+        }
+        finally
+        {
+            Environment.CurrentDirectory = before;
+        }
     }
 
     private sealed record Ratios(string Name, List<double> Values);
@@ -143,32 +161,10 @@ internal static class Versions
 
     private static double Gradient(WorkerEngine[] order, List<Dictionary<string, double[]>> points, WorkerEngine latest)
     {
-        // A new process can take 40 times as long for a gradient until the JIT has optimized it, which takes seconds.
-        // Continue until the last eight timings of each version are no faster than the ones before.
-        const int Recent = 8;
-        List<double>[] warmup = [[], []];
-        do
-        {
-            Round(warmup);
-        }
-        while (warmup[0].Count < 20 || (warmup[0].Count < 200 && warmup.Any(t => t[^Recent..].Min() < 0.95 * t[..^Recent].Min())));
-
-        List<double>[] timings = [[], []];
-        for (var i = 0; i < 24; i++)
-        {
-            Round(timings);
-        }
-
-        return Quartile(timings[1]) / Quartile(timings[0]);
-
-        void Round(List<double>[] results)
-        {
-            // Change the order in each round, so that a steady drift in the speed of the machine cancels.
-            foreach (var engine in results[0].Count % 2 == 0 ? order : order.Reverse())
-            {
-                results[engine == latest ? 1 : 0].Add(engine.GradientSeconds(points, 0.05));
-            }
-        }
+        var timer = new GradientTimer(order, points);
+        timer.WarmUp();
+        var seconds = timer.Measure();
+        return order[1] == latest ? seconds[1] / seconds[0] : seconds[0] / seconds[1];
     }
 
     /// <summary>Fits both versions with the same seeds. A quick model gets up to ten, so that its total time is not tiny.</summary>
@@ -200,11 +196,8 @@ internal static class Versions
             }
         }
 
-        return (Quartile(times[1]) / Quartile(times[0]), steps[1] / effective[1] / (steps[0] / effective[0]));
+        return (GradientTimer.Quartile(times[1]) / GradientTimer.Quartile(times[0]), steps[1] / effective[1] / (steps[0] / effective[0]));
     }
-
-    // Other work on the machine can only add time, so the median moves with it. The minimum depends on one lucky timing.
-    private static double Quartile(List<double> values) => values.Order().ElementAt(values.Count / 4);
 
     private static string Cell(Judgment? judgment) => judgment is null ? ""
         : Invariant($"{judgment.Median:F2} ({judgment.Low:F2} to {judgment.High:F2})") + judgment.Verdict switch

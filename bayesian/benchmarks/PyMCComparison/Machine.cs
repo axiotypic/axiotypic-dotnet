@@ -35,7 +35,7 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
             RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture.ToString(),
             RuntimeInformation.FrameworkDescription, About("python"), About("packages"), About("blas"), Commit(directory),
             Hash(directory, data, "Models.cs", "models.py"), DescribeSettings(),
-            Hash(directory, "", "Study.cs", "Engines.cs", "Scoring.cs", "fit.py"), repeats);
+            Hash(directory, "", "Study.cs", "Engines.cs", "Timing.cs", "Scoring.cs", "fit.py"), repeats);
     }
 
     /// <summary>Installs the locked Python packages, which takes no time when they are already there.</summary>

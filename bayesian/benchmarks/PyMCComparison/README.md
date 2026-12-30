@@ -59,17 +59,18 @@ Microseconds for one gradient on one thread:
 
 | Model | Axiotypic | nutpie | PyMC |
 | --- | ---: | ---: | ---: |
-| `schools` | 1.09 | 1.17 | 3.90 |
-| `radon` | 12.9 | 3.86 | 6.93 |
-| `logistic` | 214 | 398 | 415 |
-| `items` | 185 | 253 | 257 |
-| `visits` | 40.7 | 173 | 132 |
-| `growth` | 87.9 | 47.6 | 47.3 |
-| `curve` | 1,261 | 2,169 | 2,217 |
-| `volatility` | 88.9 | 21.2 | 24.3 |
+| `schools` | 1.11 | 1.18 | 3.84 |
+| `radon` | 8.46 | 3.78 | 6.46 |
+| `logistic` | 207 | 390 | 395 |
+| `items` | 183 | 248 | 255 |
+| `visits` | 36.9 | 129 | 130 |
+| `growth` | 86.6 | 42.2 | 45.4 |
+| `curve` | 1,082 | 2,138 | 2,195 |
+| `volatility` | 81.3 | 20.9 | 22.4 |
 
-These are medians of nine timings. The first three differed by a factor of up to 2.1, so the gradients of every model
-and engine were timed again in two more runs, and all nine count.
+These are medians of three measurements, which differ by at most 19%. A second run of `radon`, `growth` and `volatility`
+came within 6% of the medians. The gradients have a file of their own, `xeon-2.1ghz-4vcpu-gradients.jsonl`, because they
+were timed after the fits, with a longer warmup and a later commit of the library.
 
 Thousands of steps, summed over four chains, during warmup and for the kept draws:
 
@@ -84,9 +85,9 @@ Thousands of steps, summed over four chains, during warmup and for the kept draw
 | `curve` | 31 | 24 | 29 | 30 | 22 | 25 |
 | `volatility` | 1,401 | 1,091 | 1,065 | 1,532 | 1,018 | 1,020 |
 
-- **The gradient explains most of it.** Axiotypic's gradient takes about a quarter of the time of nutpie's on `visits`,
-  and 54% to 73% of it on `logistic`, `curve` and `items`. It takes 1.8 times as long on `growth`, 3.3 times on `radon`
-  and 4.2 times on `volatility`.
+- **The gradient explains most of it.** Axiotypic's gradient takes 29% of the time of nutpie's on `visits`, and 51% to
+  74% of it on `logistic`, `curve` and `items`. It takes 2.1 times as long on `growth`, 2.2 times on `radon` and 3.9 times
+  on `volatility`.
 - **Warmup explains part of the rest.** Axiotypic takes about twice as many warmup steps as nutpie on `visits`, `growth`
   and `items`, and 2.6 times as many on `radon`.
 
@@ -173,6 +174,9 @@ at ten points for each model, and stops if they differ.
 - **Compilation is left out.** Each engine first fits the model without being recorded: three times for Axiotypic,
   because the .NET compiler keeps improving code over the first few fits, and once for the others. The launch times
   below include compilation.
+- **Gradients.** The engines take turns with timings of about 0.05 seconds, until none of them is still getting faster.
+  Then each measurement is the lower quartile of 24 more timings. Other work on the machine can only add time, so the
+  lower quartile varies less than the median.
 - **Order.** The engines take turns, and the order rotates. No build or test ran at the same time.
 - **The clock.** The time to sample ends when the draws are in memory. The time to convert them into the result that a
   user works with is separate. PyMC and nutpie put each draw on the scale of its parameter while they sample, and
@@ -203,15 +207,16 @@ versions are .NET SDK 11.0.101, Python 3.14.11, PyMC 6.5.1, nutpie 0.16.11 and n
 ## Run it on your machine
 
 You need the .NET SDK that `global.json` names and [uv](https://docs.astral.sh/uv/), which also installs the right
-Python. From this directory, run the comparison and name the file after the machine:
+Python. The path of your checkout must not go through a symbolic link, because the build then fails. From this directory,
+run the comparison and name the file after the machine:
 
 ```bash
 dotnet run --file Compare.cs -c Release -- run results/my-machine.jsonl
 ```
 
 The command installs the locked Python packages, checks that the models match, times everything and adds the rows to the
-file. If you stop it, run it again to continue. It repeats only the part that it had not finished. A full run took
-1 hour and 48 minutes on the machine above.
+file. If you stop it, run it again to continue. It repeats only the part that it had not finished. A full run takes
+about two hours on the machine above.
 
 You can name parts and models to run less. This shows whether everything works, and took a minute and a half after the
 build on a machine with four 2.3 GHz processors:
@@ -221,7 +226,8 @@ dotnet run --file Compare.cs -c Release -- run try.jsonl check matched gradients
 ```
 
 To time Axiotypic alone, add `--no-python`. The run then needs only the .NET SDK, so it works wherever .NET does. It
-leaves out the check that the models match, which needs PyMC. It took 42 of the 100 minutes of timing in the full run.
+leaves out the check that the models match, which needs PyMC. Fits and launches of Axiotypic took 42 of the 100 minutes
+that those of all three engines took.
 
 ```bash
 dotnet run --file Compare.cs -c Release -- run results/my-machine.jsonl --no-python
@@ -319,5 +325,7 @@ To add a runner, such as a larger one, put its label in the list in the workflow
 gh workflow run benchmarks.yml -f runners='["ubuntu-26.04", "my-larger-runner"]'
 ```
 
-GitHub's standard runners are shared, so expect them to find large slowdowns and not small ones. The one with macOS has
+In a first trial with the same code on both sides, the gradients of `schools` and `radon` gave median ratios of 0.98 to
+1.01 on the Linux and Windows runners. The timings of a whole fit vary more. Compare the results of one runner over time
+only through a baseline, because GitHub can give a label to machines with different processors. The runner with macOS has
 three processors for the four chains, so do not compare the time of its fits with the others.

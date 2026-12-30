@@ -1,8 +1,8 @@
 name: Benchmarks
 
 # Times the Bayesian models of bayesian/benchmarks/PyMCComparison on each runner, compares this commit with an older one
-# on the same machine, and gathers the results of every runner in one report. Start it by hand. The runners are shared
-# machines, so expect it to find large slowdowns and not small ones.
+# on the same machine, and gathers the results of every runner in one report. Start it by hand. A label can stand for
+# machines with different processors, so only the comparison on one machine can show a slowdown.
 
 on:
   workflow_dispatch:

@@ -144,17 +144,14 @@ internal sealed class Study(string directory, string dataFile, string part, bool
         var points = ours.Points(8, posterior: true);
         using var nutpie = python ? Python(model, "nutpie", ours) : null;
         using var pymc = python ? Python(model, "pymc", ours) : null;
+        IEngine[] engines = [ours, .. Others(nutpie, pymc)];
+        var timer = new GradientTimer(engines, points);
+        timer.WarmUp();
         for (var repeat = 0; repeat < 3; repeat++)
         {
-            foreach (var engine in new IEngine[] { ours }.Concat(Others(nutpie, pymc)))
+            foreach (var (engine, seconds) in engines.Zip(timer.Measure()))
             {
-                Write(new
-                {
-                    kind = "gradient",
-                    model,
-                    engine = engine.Name,
-                    seconds = engine.GradientSeconds(points, 0.5),
-                });
+                Write(new { kind = "gradient", model, engine = engine.Name, seconds });
             }
         }
     }

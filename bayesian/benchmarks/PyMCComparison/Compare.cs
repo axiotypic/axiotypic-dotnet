@@ -12,6 +12,7 @@
 #:include Report.cs
 #:include Versions.cs
 #:include Judgment.cs
+#:include Timing.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
