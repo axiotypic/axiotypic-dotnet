@@ -123,10 +123,10 @@ at that draw gives the weight of each pair, so the average includes the correlat
 names does not matter. `workers` is the most threads that the call can use. It changes the time but not the result. To
 use several threads for one effect, pass a list with one name.
 
-The score is about −110, with a warning for the last child, whose scores fell. To check it, we fitted the model twelve
-times, each time without one child. Those fits gave −110.5. `ByGroup` with the original draws gives about −86, with a
-warning for each of the twelve children. It uses the level and slope that were fitted to the same scores, so it makes
-the model look better than it is.
+The score is about −110. `Loo` warns about the last child, whose scores fell. With some seeds it also warns about one
+other child. To check the score, we fitted the model twelve times, each time without one child. Those fits gave −110.5.
+`ByGroup` with the original draws gives about −87, with a warning for nearly every child. It uses the level and slope
+that were fitted to the same scores, so it makes the model look better than it is.
 
 ### Check what the average accepts
 
