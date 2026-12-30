@@ -3,8 +3,10 @@
 The Forecasting tests compare their results with four JSON files, which Python scripts write. The .NET build and tests
 only read the files, so they do not need Python.
 
-To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory. With nothing
-changed, each script should leave its file as it was.
+To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory.
+Each script overwrites its JSON file. Use a separate checkout to compare the two sets of results.
+Even with the same package versions and seeds, the last digits can differ between machines. Check the generated
+inputs as well as the results and run the .NET tests against both sets before replacing a reference.
 
 ```shell
 uv run --locked simple_forecasts.py
@@ -38,9 +40,9 @@ license.
 ## Trend and season
 
 `structural.json` holds seven simulated series with a level, and with a trend, a damped trend or a season of 3, 4 or 12.
-One season never changes. Every series has missing months. Some start with a gap, and one never shows a tenth month
-until the third year. `StructuralForecastTests` compares `Forecasters.Structural` with them. `TrendAndSeasonTests`
-compares the state-space filter alone, from the state after the last diffuse reading.
+One season never changes. Every series has gaps. In all three monthly series, the first reading for the tenth month
+comes in year three. `StructuralForecastTests` compares `Forecasters.Structural` with these series.
+`TrendAndSeasonTests` checks the state-space filter from the state after the last diffuse reading.
 
 | Value | Source |
 | --- | --- |
@@ -50,11 +52,13 @@ compares the state-space filter alone, from the state after the last diffuse rea
 
 The state holds the level, the slope and the latest seasonal effects. The slope moves the level before it is damped, and
 the newest seasonal effect is minus the sum of the others plus a change. The script stops if the two calculations differ
-by more than 1e-9, or a relative 1e-9 for values above one. The .NET tests allow the same error, and 1e-12 for the
-series `small_season`. All three limits were set before the comparison. `KFAS` has not checked these values.
+by more than 1e-9, or a relative 1e-9 for magnitudes above one. The .NET tests allow the same error.
+`StructuralForecastTests` tightens the limit to 1e-12 for `small_season`. The limits were set before the comparison.
+`KFAS` has not checked these values.
 
-With a damped slope, each row before the first reading adds minus the log of the damping to the log likelihood. The
-damped series starts with a gap for this reason, and a filter that starts at the first reading differs by that amount.
+For a damped slope, statsmodels adds minus the log of the damping to the log likelihood for each row before the first
+reading. `damped_season_months` starts with two missing rows. The test subtracts both contributions because
+`Forecasters.Structural` starts at the first reading.
 
 ## Changing level
 
@@ -86,7 +90,7 @@ On December 28, 2026, the reference was −633.4645636488787. The test checks th
 that value, then checks the .NET likelihood against the generated reference, both to 1e−9 absolute. It checks
 the .NET result separately against −633.4646 to 0.00005.
 
-The second explicit test estimates both variances. The same command uses SciPy 1.16.3 to solve the two statsmodels
+The second explicit test estimates both variances. The same command uses SciPy 1.18.1 to solve the two statsmodels
 score equations in log variances with complex-step derivatives. Start at the published pair, at (10000, 1000)
 and at (20000, 3000), with measurement variance first. Check convergence and a maximum absolute reference score
 of 1e−8 for each run. The default optimizer can stop early even when the rounded likelihood looks right.
@@ -153,7 +157,7 @@ likelihood alone cannot resolve such small changes in a variance.
 ### Integrate over the level variances
 
 `LocalLevelWeightingTests` uses synthetic histories. Its short and long series use the same integer recurrence
-with seed 17 and gain 0.3. The independent calculation uses SciPy 1.16.3 in the locked LocalLevel environment.
+with seed 17 and gain 0.3. To repeat the independent calculation, use SciPy in the locked LocalLevel environment.
 It works with differences between observed readings. This removes the flat starting level without a filter.
 
 1. Form the difference vector `d`, the diagonal matrix `G` of elapsed months and the tridiagonal matrix `C` with
