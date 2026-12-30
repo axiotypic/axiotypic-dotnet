@@ -32,13 +32,18 @@ internal sealed record Judgment(double Median, double Low, double High, Verdict 
     /// <summary>With fewer pairs, even the smallest ratio is above the true median more than 2% of the time.</summary>
     internal const int FewestPairs = 6;
 
-    /// <param name="ratios">New divided by old, one for each pair.</param>
+    /// <param name="ratios">New divided by old, one for each pair. A ratio that is not a number is an error.</param>
     /// <param name="limit">The largest ratio to accept, such as 1.1 for a tenth slower.</param>
     internal static Judgment Of(IEnumerable<double> ratios, double limit)
     {
         var sorted = ratios.Order().ToArray();
         ArgumentOutOfRangeException.ThrowIfLessThan(sorted.Length, FewestPairs, nameof(ratios));
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        if (!double.IsFinite(limit) || !sorted.All(r => double.IsFinite(r) && r > 0))
+        {
+            throw new ArgumentException("The ratios and the limit must be positive and finite.", nameof(ratios));
+        }
+
         var skip = Skip(sorted.Length);
         var (low, high) = (sorted[skip], sorted[^(skip + 1)]);
         return new((sorted[sorted.Length / 2] + sorted[(sorted.Length - 1) / 2]) / 2, low, high,

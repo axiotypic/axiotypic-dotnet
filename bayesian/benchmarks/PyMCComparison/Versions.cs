@@ -22,8 +22,8 @@ internal static class Versions
     private static readonly Settings s_fit = new(500, 500, 0.9);
 
     /// <summary>
-    /// Writes a table of new divided by old. Returns 1 when a model is slower or its gradients differ, and 2 when there is
-    /// no such commit.
+    /// Writes a table of new divided by old. Returns 1 when a model is slower or cannot be compared, and 2 when
+    /// there is no such commit.
     /// </summary>
     internal static int Compare(string directory, string commit, string[] parts, string[] models, int pairs, double limit,
         TextWriter output)
@@ -57,11 +57,15 @@ internal static class Versions
             var failures = new List<string>();
             foreach (var model in models)
             {
-                var ratios = Measure(model, data, program, parts, pairs);
-                if (ratios is null)
+                Ratios[] ratios;
+                try
                 {
-                    failures.Add($"{model} (different gradients)");
-                    output.WriteLine($"| {model} | different gradients | | |");
+                    ratios = Measure(model, data, program, parts, pairs);
+                }
+                catch (InvalidDataException error)
+                {
+                    failures.Add($"{model} ({error.Message})");
+                    output.WriteLine($"| {model} | failed | | |");
                     continue;
                 }
 
@@ -121,8 +125,9 @@ internal static class Versions
 
     private sealed record Ratios(string Name, List<double> Values);
 
-    /// <summary>Returns the ratios of each column of the table, or null when the two versions disagree on a gradient.</summary>
-    private static Ratios[]? Measure(string model, string data, string program, string[] parts, int pairs)
+    /// <summary>Returns the ratios of each column of the table.</summary>
+    /// <exception cref="InvalidDataException">The two versions disagree on a gradient, or a sampler did not move.</exception>
+    private static Ratios[] Measure(string model, string data, string program, string[] parts, int pairs)
     {
         var reference = new AxiotypicEngine(model, JsonElement.Parse(File.ReadAllText(data)).GetProperty(model));
         var points = reference.Points(8, posterior: false);
@@ -136,7 +141,7 @@ internal static class Versions
             WorkerEngine[] order = pair % 2 == 0 ? [old, latest] : [latest, old];
             if (pair == 0 && old.Evaluate(points).Zip(latest.Evaluate(points), (a, b) => a.GradientGap(b)).Max() > 1e-8)
             {
-                return null;
+                throw new InvalidDataException("different gradients");
             }
 
             if (parts.Contains("gradients"))
@@ -172,9 +177,9 @@ internal static class Versions
     {
         foreach (var engine in order)
         {
-            for (var (seed, seconds) = (1, 0.0); seconds < 1.5; seed++)
+            for (var (warmup, seconds) = (1, 0.0); seconds < 1.5; warmup++)
             {
-                seconds += engine.Fit(seed, new(100, 100, s_fit.Target)).Sampling;
+                seconds += engine.Fit(warmup, new(100, 100, s_fit.Target)).Sampling;
             }
         }
 
@@ -183,16 +188,17 @@ internal static class Versions
         var total = 0.0;
         for (var i = 0; i < 10 && total < 4; i++)
         {
+            var seed = (100 * (pair + 1)) + i;
             foreach (var engine in i % 2 == 0 ? order : order.Reverse())
             {
                 var side = engine == latest ? 1 : 0;
-                var run = engine.Fit((100 * (pair + 1)) + i, s_fit);
+                var run = engine.Fit(seed, s_fit);
                 var tried = run.Steps + run.WarmupSteps;
                 total += run.Sampling;
                 times[side].Add(run.Sampling / tried);
                 steps[side] += tried;
                 // This program scores both, so a change to the diagnostics of the library cannot favor one.
-                effective[side] += Score.Measure(run.Draws).Bulk;
+                effective[side] += Score.Measure(run.Draws).UsableBulk($"the {engine.Name} version with seed {seed}");
             }
         }
 

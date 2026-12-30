@@ -295,7 +295,8 @@ the shape of the noise. The verdict comes from the whole interval:
 - **Faster.** The whole interval is below 1 divided by the limit.
 - **No mark.** The whole interval is at or below the limit. A smaller slowdown can still be there.
 
-The command also exits with 1 if the two versions give different gradients, because their speeds then do not compare.
+The command also exits with 1 if the two versions give different gradients, because their speeds then do not compare, or
+if a sampler never moves, because its draws then have no effective sample size.
 
 Do not compare new timings with a saved file to find a slowdown. The speed of a shared machine changes from hour to
 hour, and here that once made the gradient of `growth` look 1.9 times as slow when the code was not slower at all.

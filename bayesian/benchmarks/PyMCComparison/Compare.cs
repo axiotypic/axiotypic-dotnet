@@ -13,6 +13,7 @@
 #:include Versions.cs
 #:include Judgment.cs
 #:include Timing.cs
+#:include Selection.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -39,21 +40,27 @@ const string Usage = """
     """;
 
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
+if (args is ["run" or "versions", ..] && Machine.IsDebugBuild)
+{
+    Console.Error.WriteLine("This is a Debug build, which can be ten times as slow. Add '-c Release' before the '--'.");
+    return 2;
+}
+
 switch (args)
 {
     case ["run", var file, .. var rest]
-        when Selection.Parse(rest, Study.Parts, ["--repeats"], ["--no-python"]) is { } chosen
-            && chosen.Number("--repeats", 5) is var repeats and >= 1 and <= 1000
+        when Selection.Parse(rest, Study.Parts, Models.Names, ["--repeats"], ["--no-python"]) is { } chosen
+            && chosen.Count("--repeats", 5) is { } repeats and >= 1
             && !(chosen.Has("--no-python") && rest.Contains("check")):
-        return Run(directory, file, chosen, (int)repeats, python: !chosen.Has("--no-python"));
+        return Run(directory, file, chosen, repeats, python: !chosen.Has("--no-python"));
     case ["report", _, ..]:
         Report.Write(args[1..], Console.Out);
         return 0;
     case ["versions", var commit, .. var rest]
-        when Selection.Parse(rest, Versions.Parts, ["--pairs", "--limit"], []) is { } chosen
-            && chosen.Number("--pairs", 9) is var pairs and >= Judgment.FewestPairs and <= 1000
-            && chosen.Number("--limit", 1.1) is var limit and >= 1:
-        return Versions.Compare(directory, commit, chosen.Parts, chosen.ModelNames, (int)pairs, limit, Console.Out);
+        when Selection.Parse(rest, Versions.Parts, Models.Names, ["--pairs", "--limit"], []) is { } chosen
+            && chosen.Count("--pairs", 9) is { } pairs and >= Judgment.FewestPairs
+            && chosen.Ratio("--limit", 1.1) is { } limit and >= 1:
+        return Versions.Compare(directory, commit, chosen.Parts, chosen.ModelNames, pairs, limit, Console.Out);
     case ["serve", var model, var path]:
         // Another build of this program that Versions starts and sends commands to.
         Worker.Serve(model, path);
@@ -159,47 +166,4 @@ static void Save(string file, List<string> lines)
 {
     File.WriteAllLines(file + ".tmp", lines);
     File.Move(file + ".tmp", file, overwrite: true);
-}
-
-/// <summary>What a command runs. When the arguments name no part or no model, it is all of them.</summary>
-internal sealed record Selection(string[] Parts, string[] ModelNames, Dictionary<string, string> Options)
-{
-    /// <summary>Reads parts, models, options with a value and flags in any order. Returns null for anything else.</summary>
-    internal static Selection? Parse(string[] arguments, string[] parts, string[] options, string[] flags)
-    {
-        var words = new HashSet<string>();
-        var values = new Dictionary<string, string>();
-        for (var i = 0; i < arguments.Length; i++)
-        {
-            var argument = arguments[i];
-            if (flags.Contains(argument))
-            {
-                values[argument] = "";
-            }
-            else if (options.Contains(argument) && i + 1 < arguments.Length)
-            {
-                values[argument] = arguments[++i];
-            }
-            else if (parts.Contains(argument) || Models.Names.Contains(argument))
-            {
-                words.Add(argument);
-            }
-            else
-            {
-                return null;
-            }
-        }
-
-        string[] chosen = [.. parts.Intersect(words)];
-        string[] models = [.. Models.Names.Intersect(words)];
-        return new(chosen is [] ? parts : chosen, models is [] ? Models.Names : models, values);
-    }
-
-    internal bool Has(string flag) => Options.ContainsKey(flag);
-
-    /// <summary>The number after an option. Text that is not a number gives NaN, which is in no range.</summary>
-    internal double Number(string option, double absent) =>
-        !Options.TryGetValue(option, out var text) ? absent
-        : double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) ? number
-        : double.NaN;
 }

@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Security.Cryptography;
@@ -23,6 +24,10 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
     string DotNet, string Python, string Packages, string Blas, string Library, string Inputs,
     string Settings, string Harness, int Repeats)
 {
+    /// <summary>Whether the library that this program uses was built without optimization.</summary>
+    internal static bool IsDebugBuild =>
+        typeof(NutsOptions).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true;
+
     internal static Machine Read(string directory, string data, int repeats, bool python)
     {
         var about = python
