@@ -1737,7 +1737,8 @@ let again = predict "model.fit" frame // [| 6.0 |]
 ```
 
 `Load<RegressionFit>` accepts any of the three types. The loaded fit has a new schema, so build its rows and contrasts
-from `loaded.Schema`. On the same kind of processor, its results have the same bits as those of the original.
+from `loaded.Schema`. It calculates its results from exactly the same numbers as the original. The last digits can still
+depend on the processor, the operating system and the version of .NET, as they do without a file.
 
 The file holds no training rows. An operation that needs them throws `InvalidOperationException` with a message that
 starts with `TrainingDataRequired`. Fit the model again to use one. Code that accepts both kinds of fit can check first:

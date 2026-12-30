@@ -80,7 +80,7 @@ public sealed class SavedPosteriorTests
               "trainingData": "none",
               "content": {
                 "format": "axiotypic.posterior",
-                "version": 3,
+                "version": 4,
                 "kind": "posterior",
                 "chains": 2,
                 "draws": 3,
@@ -263,7 +263,7 @@ public sealed class SavedPosteriorTests
 
         // Saving again changes nothing else.
         var (newManifest, newArrays) = Parts(Save(loaded));
-        manifest["content"]!["version"] = 3;
+        manifest["content"]!["version"] = 4;
         Assert.True(JsonNode.DeepEquals(manifest, newManifest));
         Assert.Equal(arrays.Keys, newArrays.Keys);
         Assert.All(arrays, array => Assert.Equal(array.Value.Bytes, newArrays[array.Key].Bytes));
