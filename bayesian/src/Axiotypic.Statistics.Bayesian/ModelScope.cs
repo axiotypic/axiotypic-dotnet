@@ -79,6 +79,11 @@ public sealed partial class ModelScope
         GroupCoordinates coordinates) =>
         _model.GroupEffects(Qualify(name), block, prior, coefficients, coordinates);
 
+    /// <summary>Declares one effect per group in this scope, with all the effects adding up to zero.</summary>
+    /// <inheritdoc cref="Model.ZeroSumEffects" path="/param|/returns|/remarks|/exception"/>
+    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension) =>
+        _model.ZeroSumEffects(Qualify(name), scale, dimension);
+
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>

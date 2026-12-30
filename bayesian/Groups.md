@@ -24,6 +24,9 @@ standard normal priors. The graph gathers the relevant deviations by key and mul
 summary shows the key, such as `school.slope.effect[C]`. With several slopes the names use `slope1`, `slope2` and so on
 in local column order. Corresponding `.scale` and `.z` draws are available.
 
+These groups count as a sample from a wider population, and their deviations do not add up to zero. If the data hold every
+group that you want to describe, you can [make the effects add up to zero](#make-the-effects-add-up-to-zero) instead.
+
 The [LKJ construction][lkj] uses one logit per partial correlation. `school.correlation.logits` stores these coordinates.
 `school.correlation` stores ordinary correlations in strict lower-triangle row order. With three coefficients the pairs
 are (1,0), (2,0), (2,1). The transformed density includes the Jacobian once. Both prior simulation and NUTS use this
@@ -292,6 +295,90 @@ an unused element. For example, let `both` be `z[codes]` with the codes 0 and 1.
 the first lookup, so the check passes even though only `z[0]` contributes to the result. You still need to check that
 the posterior is proper and the model is identifiable.
 
+## Make the effects add up to zero
+
+`ZeroSumEffects` declares one effect per group, and in every draw the effects add up to zero. An intercept is then the
+average over exactly these groups, each with the same weight. In this example a country has three regions. Each region
+has two readings, with a known standard deviation of 0.5.
+
+```csharp
+using Axiotypic.DataFrames;
+
+string[] region = ["North", "South", "East", "North", "South", "East"];
+var regions = GroupIndex.Create(Series.Create(region, name: "region"), levels: ["North", "South", "East"]);
+
+var model = new Model();
+var average = model.Parameter("average", new Normal(0, 5));
+var scale = model.Parameter("scale", new HalfNormal(1));
+var effect = model.ZeroSumEffects("region", scale, Dimension.ForGroups(regions));
+model.Observe("y", new Normal(average + effect[regions], 0.5), [2.1, 3.4, 2.9, 1.8, 3.9, 3.2]);
+model.Outcome("next", new Normal(average + effect[regions.Map(["East", "North"])], 0.5), 2);
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+
+let region = [| "North"; "South"; "East"; "North"; "South"; "East" |]
+let regions = GroupIndex.Create(Series.Create(region, name = "region"), levels = [| "North"; "South"; "East" |])
+let next = regions.Map(ReadOnlySpan [| "East"; "North" |])
+let readings = [| 2.1; 3.4; 2.9; 1.8; 3.9; 3.2 |]
+
+let model =
+    bayes {
+        let! average = parameter "average" (normal 0. 5.)
+        let! scale = parameter "scale" (halfNormal 1.)
+        let! effect = zeroSumEffects "region" (Dimension.ForGroups regions) scale
+        do! observeValues "y" (normal (average + effect[regions]) 0.5) readings
+        do! outcomeValues "next" (normal (average + effect[next]) 0.5) 2
+    }
+    |> build
+```
+
+The draws hold `region[North]`, `region[South]` and `region[East]`, in the order of the levels. The outcome `next`
+predicts one more reading in the East and one in the North. After you [reload a saved posterior](Saved-draws.md),
+declare the same model and predict in the same way. The model samples `region.z`, which has one value fewer than there
+are groups, and calculates the effects from it. No value of `region.z` belongs to one region.
+
+Which effects should you use? It depends on what the intercept should describe.
+
+- **Use `ZeroSumEffects` if the data hold every group that you want to describe,** such as all the regions of a country
+  or all the waves of a survey.
+- **Use `GroupEffects` if the groups are a sample from a wider population,** or if you need predictions for a new group.
+  Its intercept is the average of that population. The interval of the intercept is then usually wider, because these
+  groups can differ from the population by chance.
+
+The scale is the standard deviation of independent normal effects before you subtract their average. The `ZeroSumNormal`
+of PyMC gives it the same meaning. With K groups and scale s, the prior has these standard deviations.
+
+| Quantity | Standard deviation | With three groups and s = 1 |
+| --- | --- | ---: |
+| Difference between two effects | s√2, as for independent effects | 1.414 |
+| One effect | s√(1 − 1/K) | 0.816 |
+
+If your prior describes the standard deviation of one effect, multiply the scale by √(K / (K − 1)).
+
+```csharp
+var effect = model.ZeroSumEffects("region", scale * Math.Sqrt(3d / 2), Dimension.ForGroups(regions));
+```
+
+```fsharp
+let! effect = zeroSumEffects "region" (Dimension.ForGroups regions) (scale * sqrt (3. / 2.))
+```
+
+- **A group without rows counts too.** Each level of the grouping has an effect, and the intercept averages over all of
+  them. Leave out a level that you do not want in the average.
+- **The average is on the scale of the predictor.** With a log link the intercept is the average of the log rates, and
+  its exponential is not the average rate. The same holds for log odds. See
+  [Which group does the rate describe?](#which-group-does-the-rate-describe)
+- **Many rows per group can need a longer run.** We simulated 12 datasets for each of 5 and 30 groups, with 64 rows per
+  group and a standard deviation of 1 both between and within groups. With an estimated scale and the default settings,
+  5 of the 12 fits passed `CheckSampling` with 5 groups, and 2 of the 12 with 30 groups. All 24 passed with
+  `TargetAcceptance` at 0.99, `Warmup` at 1,000 and `Draws` at 4,000. All 24 also passed at the default settings when we
+  fixed the scale at 1.
+
+The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the example and check the standard deviations.
+
 [catch-rates]: samples/CatchRates/README.md
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
 [group-prediction]: samples/QuickStart/GroupPrediction.cs
@@ -306,4 +393,6 @@ the posterior is proper and the model is identifiable.
 [coordinate-tests]: test/Axiotypic.Statistics.Bayesian.Tests/GroupCoordinatesTests.cs
 [hierarchical-tests]: test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs
 [fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
+[zero-sum-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumEffectsTests.cs
+[zero-sum-fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/ZeroSumEffectsTests.fs
 [lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior
