@@ -30,7 +30,8 @@ public sealed class SufficientStatistics
     /// <summary>Gets the known contributions to the log means, or null for all zeros.</summary>
     public Offset? Offset { get; }
 
-    /// <summary>Gets the starting counts, or an empty span to start at the exponential of the offset.</summary>
+    /// <summary>Gets the starting counts, or an empty span to use the offset. The fit can subtract a linear combination
+    /// of design columns from a large offset to preserve small updates.</summary>
     public ReadOnlySpan<double> InitialCounts => _initialCounts;
 
     internal MatrixIpfMethod Method { get; }

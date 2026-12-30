@@ -33,7 +33,8 @@ internal sealed class MatrixCycle
 
     internal ReadOnlyTensorSpan<double> Transpose => new(_transpose, [_targets.Length, _logs.Length]);
 
-    internal ReadOnlySpan<double> Scales => _scales;
+    internal MatrixFitError? PrepareStart(int rank, CancellationToken cancellationToken) =>
+        MatrixConstraints.Prepare(_problem, _scales, rank, _logs, cancellationToken);
 
     internal double[] Means { get; }
 
@@ -147,13 +148,7 @@ internal sealed class MatrixCycle
         for (var column = 0; column < _targets.Length; column++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var values = Column(column);
-            // A signed total can be much smaller than either part of its sum.
-            DoubleDouble difference = -_targets[column];
-            for (var row = 0; row < Means.Length; row++)
-                difference += (DoubleDouble)values[row] * Means[row];
-
-            var error = Math.Abs(difference.High);
+            var error = AbsoluteError(column);
             var share = error / Math.Max(1, Math.Abs(_targets[column]));
             if (share > scaled)
                 worst = column;
@@ -162,5 +157,26 @@ internal sealed class MatrixCycle
         }
 
         return new MarginCheck(absolute, scaled, worst, 0, smallest);
+    }
+
+    // Rounding a score before multiplying by a count can hide a forced zero. Form the residual in the
+    // original equation, using an exact power of two to keep products in range, then change its units.
+    private double AbsoluteError(int column)
+    {
+        var scale = _scales[column];
+        if (double.IsPow2(scale))
+        {
+            var values = Column(column);
+            DoubleDouble residual = -_targets[column];
+            for (var row = 0; row < Means.Length; row++)
+                residual += (DoubleDouble)values[row] * Means[row];
+            return Math.Abs(residual.High);
+        }
+
+        var exponent = -Math.ILogB(scale) - 1;
+        DoubleDouble difference = -Math.ScaleB(_problem.Targets[column], exponent);
+        for (var row = 0; row < Means.Length; row++)
+            difference += (DoubleDouble)Math.ScaleB(_problem.Design[row, column], exponent) * Means[row];
+        return Math.Abs(difference.High) / Math.ScaleB(scale, exponent);
     }
 }

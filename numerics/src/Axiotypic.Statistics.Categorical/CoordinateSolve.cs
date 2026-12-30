@@ -47,7 +47,7 @@ internal static class CoordinateSolve
 
         var (lower, upper) = (Math.Min(end, 0), Math.Max(end, 0));
         var step = 0.0;
-        // Fall back to bisection if the slope vanishes in double precision or Newton would leave the bracket.
+        var previousError = double.PositiveInfinity;
         for (var iteration = 0; iteration < 128; iteration++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -61,7 +61,10 @@ internal static class CoordinateSolve
             else
                 upper = step;
 
-            var next = slope > 0 && double.IsFinite(slope) ? step - (error / slope) : double.NaN;
+            // Different steps can give the same rounded log means. Bisect if Newton stops reducing the error.
+            var improved = Math.Abs(error) < previousError / 2;
+            previousError = Math.Abs(error);
+            var next = improved && slope > 0 && double.IsFinite(slope) ? step - (error / slope) : double.NaN;
             if (next == step)
                 return step;
             if (!(next > lower && next < upper))

@@ -724,17 +724,19 @@ match MatrixIpf.Fit problem with
 - `CoordinateSolve` means some columns need a different step. For each such column x the fit finds a number d so that
   multiplying each mean by exp(dx) gives the required weighted total. It brackets d and solves on the log scale.
   Signed totals can be negative or zero. Indicator columns still use the ratio.
-- The default start has log means equal to the offset, zero if omitted. You can supply positive `initialCounts`. Their
-  logs less the offset must be a linear combination of the columns. Otherwise the result is `InvalidStart`.
+- The default start uses the offset as the log means, zero if omitted. When the offset is large enough to lose small
+  updates, the fit first subtracts a linear combination of the columns. This leaves the model unchanged. If the
+  remaining offset is still too large, the result is `NumericalFailure`. You can supply positive `initialCounts`.
+  Their logs less the offset must be a linear combination of the columns. Otherwise the result is `InvalidStart`.
 - A nonzero column with entries of one sign needs a total of that sign. A zero total gives `BoundaryTarget`. A wrong
   sign or a conflict between dependent columns gives `IncompatibleTargets`. A column of zeros needs a zero total.
 - Each nonzero column and its total are divided by the largest absolute entry of the column. Singular values above
   10⁻¹³ of the largest count toward the rank. A dependent total must agree within 10⁻¹³ times the largest absolute term
   in its own equation. The check of starting counts uses 10⁻¹³ times the larger of one and the largest absolute log
   count. A large offset cannot relax this check.
-- `IpfOptions` controls the sweeps. Each column is one margin in `SweepDiagnostics`, with errors in the scaled units.
-  `WorstMargin` is the column index. A temporary overflow in a fitted count gives an infinite error for that sweep.
-  The next sweep can still use the finite log counts.
+- `IpfOptions` controls the sweeps. The fit checks the original equations and reports errors in the scaled units.
+  Each column is one margin in `SweepDiagnostics`, and `WorstMargin` is the column index. If a fitted count overflows,
+  that sweep has infinite error. The next sweep can still use the finite log counts.
 - `NotConverged` keeps the errors but gives no counts. Slow convergence alone cannot tell you whether the targets are
   possible or a zero is forced. `NumericalFailure` means a calculation exceeded the available range or precision.
 

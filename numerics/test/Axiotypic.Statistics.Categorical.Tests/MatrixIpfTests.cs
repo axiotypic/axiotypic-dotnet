@@ -151,6 +151,56 @@ public sealed class MatrixIpfTests
     }
 
     [Fact]
+    public void ARedundantContrastWithAZeroTotalLeavesTheFitUnchanged()
+    {
+        double[] a = [0, 1, -1];
+        double[] b = [1, 3, -4];
+        var independent = SufficientStatistics.Create(Design([a, b], intercept: true), [3, 0, 0]);
+        var design = Design([a, b, [1, 4, -5]], intercept: true);
+        var redundant = SufficientStatistics.Create(design, [3, 0, 0, 0]);
+        var expected = RegularFit(MatrixIpf.Fit(independent));
+        Check([1, 1, 1], expected.FittedCounts);
+        var fit = RegularFit(MatrixIpf.Fit(redundant));
+        Assert.Equal(3, fit.Rank);
+        Check(expected.FittedCounts, fit.FittedCounts);
+
+        // The last column is a + b. A large intercept total cannot excuse a discrepancy in this relation.
+        var conflicting = SufficientStatistics.Create(design, [1e30, 0, 0, 0.001]);
+        Failure(MatrixIpf.Fit(conflicting), MatrixFitError.IncompatibleTargets);
+    }
+
+    [Theory]
+    [InlineData(62, 56, 3, 59)]
+    [InlineData(62, -56, 59, 3)]
+    [InlineData(34, 32, 1, 33)]
+    public void AStalledNewtonStepStillMatchesTheSumAndDifference(double total, double difference, double first, double second)
+    {
+        var design = Design([[-1, 1]], intercept: true);
+        var problem = SufficientStatistics.Create(design, [total, difference]);
+        Check([first, second], RegularFit(MatrixIpf.Fit(problem)).FittedCounts);
+    }
+
+    [Theory]
+    [InlineData(1e20)]
+    [InlineData(-1e20)]
+    public void ALargeOffsetAlongAColumnPreservesTheRelationBetweenMeans(double shift)
+    {
+        // The offset is a multiple of column two. Both totals are two and the first mean is the product of the others.
+        var design = Design([[1, 1, 0], [1, 0, 1]]);
+        var offset = Offset.Fixed([shift, 0, shift]);
+        var explicitStart = SufficientStatistics.Create(design, [2, 2], offset, [1, 1, 1]);
+        var expected = RegularFit(MatrixIpf.Fit(explicitStart));
+        Check([1, 1, 1], expected.FittedCounts);
+        var problem = SufficientStatistics.Create(design, [2, 2], offset);
+        Check(expected.FittedCounts, RegularFit(MatrixIpf.Fit(problem)).FittedCounts);
+
+        // A component outside the design must survive removal of the large shift.
+        var exposure = Offset.Fixed([shift, Math.Log(2), shift]);
+        var shifted = SufficientStatistics.Create(design, [3, 2], exposure);
+        Check([1, 2, 1], RegularFit(MatrixIpf.Fit(shifted)).FittedCounts);
+    }
+
+    [Fact]
     public void FiniteLogUpdatesRecoverAfterAnIntermediateCountOverflows()
     {
         // Both contrasts force equality. Their sums are zero, so the product of the three means stays one.

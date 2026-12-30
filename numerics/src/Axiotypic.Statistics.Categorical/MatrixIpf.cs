@@ -64,7 +64,7 @@ public static class MatrixIpf
 
         cancellationToken.ThrowIfCancellationRequested();
         var rank = factors.GetRank(DesignRank.DefaultTolerance);
-        if (MatrixConstraints.Check(problem, cycle.Scales, rank, cancellationToken) is { } conflict)
+        if (cycle.PrepareStart(rank, cancellationToken) is { } conflict)
             return Failure(conflict);
 
         // For consistent totals and residual r, the minimum change to the counts has length at most

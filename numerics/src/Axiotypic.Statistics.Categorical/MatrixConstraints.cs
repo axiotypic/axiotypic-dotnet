@@ -5,22 +5,23 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Checks the dependent totals and any supplied starting counts independently of the sweep tolerance.</summary>
+/// <summary>Checks the dependent totals and prepares log means in the model independently of the sweep tolerance.</summary>
 internal static class MatrixConstraints
 {
-    internal static MatrixFitError? Check(SufficientStatistics problem, ReadOnlySpan<double> scales, int rank,
+    internal static MatrixFitError? Prepare(SufficientStatistics problem, ReadOnlySpan<double> scales, int rank, Span<double> logs,
         CancellationToken cancellationToken)
     {
         var design = problem.Design;
         var (rows, columns) = (design.RowCount, design.ColumnCount);
         var checkStart = !problem.InitialCounts.IsEmpty && rank < rows;
-        if (rank == columns && !checkStart)
+        var reduceOffset = problem.InitialCounts.IsEmpty && problem.Offset is not null && NeedsReduction(logs);
+        if (rank == columns && !checkStart && !reduceOffset)
             return null;
 
         // Reduce X to independent columns of the identity. Each remaining column then gives its own relation
         // between totals. Apply the same row operations to the log counts and offset, keeping the two separate
         // so that a large common offset cannot erase a difference between log counts.
-        var work = new DoubleDouble[columns + (checkStart ? 2 : 0)][];
+        var work = new DoubleDouble[columns + (checkStart ? 2 : reduceOffset ? 1 : 0)][];
         var totals = new DoubleDouble[columns];
         for (var j = 0; j < columns; j++)
         {
@@ -32,16 +33,20 @@ internal static class MatrixConstraints
         }
 
         var logScale = 1.0;
-        if (checkStart)
+        if (checkStart || reduceOffset)
         {
             work[columns] = new DoubleDouble[rows];
+            for (var i = 0; i < rows; i++)
+                work[columns][i] = problem.Offset?.Values[i] ?? 0;
+        }
+
+        if (checkStart)
+        {
             work[columns + 1] = new DoubleDouble[rows];
             for (var i = 0; i < rows; i++)
             {
-                var log = Math.Log(problem.InitialCounts[i]);
-                work[columns][i] = log;
-                work[columns + 1][i] = problem.Offset?.Values[i] ?? 0;
-                logScale = Math.Max(logScale, Math.Abs(log));
+                work[columns + 1][i] = logs[i];
+                logScale = Math.Max(logScale, Math.Abs(logs[i]));
             }
         }
 
@@ -73,13 +78,35 @@ internal static class MatrixConstraints
         {
             for (var i = rank; i < rows; i++)
             {
-                var difference = work[columns][row[i]] - work[columns + 1][row[i]];
+                var difference = work[columns + 1][row[i]] - work[columns][row[i]];
                 if (!(Math.Abs(difference.High) <= DesignRank.DefaultTolerance * logScale))
                     return MatrixFitError.InvalidStart;
             }
         }
+        else if (reduceOffset)
+        {
+            // Subtract the combination of columns that agrees with the offset on the pivot rows. The other
+            // rows now hold the remaining offset, so small updates no longer disappear into a large common term.
+            for (var i = 0; i < rows; i++)
+                logs[row[i]] = i < rank ? 0 : work[columns][row[i]].High;
+            if (NeedsReduction(logs))
+                return MatrixFitError.NumericalFailure;
+        }
 
         return null;
+    }
+
+    // At this spacing a single update can lose more than the default tolerance on the log scale.
+    private static bool NeedsReduction(ReadOnlySpan<double> logs)
+    {
+        foreach (var log in logs)
+        {
+            var size = Math.Abs(log);
+            if (!(Math.BitIncrement(size) - size <= IpfOptions.DefaultTolerance))
+                return true;
+        }
+
+        return false;
     }
 
     // Gauss-Jordan elimination with complete pivoting within the design only. The SVD has already determined the rank.
@@ -111,8 +138,15 @@ internal static class MatrixConstraints
             var factor = other[r] / pivot[r];
             for (var i = 0; i < row.Length; i++)
             {
-                if (i != r)
-                    other[i] -= factor * pivot[i];
+                if (i == r)
+                    continue;
+                var entry = other[i];
+                var difference = entry - (factor * pivot[i]);
+                // A canceled coefficient can leave a few units of roundoff in the 106-bit arithmetic.
+                // Compare only with this entry, never with a total or the size of a different column.
+                other[i] = j < totals.Length && Math.Abs(difference.High) <= Math.ScaleB(Math.Abs(entry.High), -100)
+                    ? 0
+                    : difference;
             }
 
             other[r] = factor;

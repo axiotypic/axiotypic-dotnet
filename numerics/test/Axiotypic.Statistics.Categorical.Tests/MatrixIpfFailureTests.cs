@@ -61,6 +61,22 @@ public sealed class MatrixIpfFailureTests
         Check([2, 2], RegularFit(MatrixIpf.Fit(valid)).FittedCounts);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1040)]
+    [InlineData(1021)]
+    public void RoundingAThirdCannotTurnAForcedZeroIntoAPositiveFit(int exponent)
+    {
+        // The equations fix the first mean at six and the first plus three times the second at six.
+        var unit = Math.ScaleB(1, exponent);
+        var design = Design([[1, 0], [unit, 3 * unit]]);
+        var problem = SufficientStatistics.Create(design, [6, 6 * unit], Offset.Fixed([0, -37]));
+        var failure = Failure(MatrixIpf.Fit(problem, new IpfOptions { MaxSweeps = 3 }, Token), MatrixFitError.NotConverged);
+        var last = Assert.IsType<SweepDiagnostics>(failure.Diagnostics);
+        Assert.True(last.SmallestFittedCount > 0);
+        Assert.True(last.LargestCorrection >= last.SmallestFittedCount);
+    }
+
     [Fact]
     public void AScoreAtItsUpperBoundCannotGiveAFiniteFitEvenWhenTheErrorsAreSmall()
     {
@@ -103,6 +119,8 @@ public sealed class MatrixIpfFailureTests
         Failure(MatrixIpf.Fit(problem), MatrixFitError.NumericalFailure);
         problem = SufficientStatistics.Create(design, [2], Offset.Fixed([0, -1000]));
         Failure(MatrixIpf.Fit(problem, new IpfOptions { MaxSweeps = 2 }, Token), MatrixFitError.NotConverged);
+        problem = SufficientStatistics.Create(design, [2], Offset.Fixed([1e20, 1e20]));
+        Failure(MatrixIpf.Fit(problem), MatrixFitError.NumericalFailure);
     }
 
     [Fact]

@@ -317,8 +317,14 @@ With just the column (−1, 1) and an offset along it, the means have product on
 total, so the positive solution follows from a quadratic equation. With an intercept too, a score equal to the grand
 total forces the first mean to zero. Even loose stopping tolerances must refuse this fit.
 
-Four more checks use exact relations between the totals or the log counts.
+Additional checks use exact relations between the totals or the log counts.
 
+- A sum of 62 and a difference of 56 give counts of 3 and 59. A sum of 34 and a difference of 32 give 1 and 33.
+- If two contrasts have zero totals, their sum also has total zero. Adding the sum preserves the fit of three ones.
+- When the first mean and the first plus three times the second both equal six, the second must be zero.
+- Adding a multiple of a design column to the offset leaves the model unchanged. For the columns (1, 1, 0) and
+  (1, 0, 1), totals of two and a shift of ±10²⁰ along the second column still give three ones. Doubling the second
+  exposure and raising the first total to three give (1, 2, 1).
 - A total of 10¹⁴ for one row cannot make 100 and 101 compatible totals for another row.
 - With an intercept and equal offsets, starting counts must be equal even for offsets of 10¹⁴ or −10²⁰.
 - Two contrasts require three equal means. The offsets sum to zero and each update preserves that sum of log means.
