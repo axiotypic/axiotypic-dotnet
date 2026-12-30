@@ -12,9 +12,9 @@ public sealed partial class Dag
     /// <remarks>
     /// The pairs are in declaration order. If several sets are smallest, the statement has the first in declaration order, so
     /// a set with an earlier variable precedes one without it. A pair has no statement if an arrow joins it, or if only a
-    /// latent variable could separate it. The time for each pair is at most quadratic in the size of the graph. The search
-    /// looks for one pair beyond the limit to tell a complete list from one that the limit cut short, but does not find the
-    /// set for that pair. A limit of zero therefore tests whether there is any statement.
+    /// latent variable could separate it. Two linear passes per first endpoint identify all its unconditionally
+    /// independent partners. Other pairs can take quadratic time each in the size of the graph. The search checks for
+    /// one pair beyond the limit without minimizing its set. A limit of zero tests whether there is any statement.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
     public IndependenceReport ImpliedIndependencies(int maxResults) =>
@@ -37,6 +37,7 @@ public sealed partial class Dag
 
         // The search keeps a network of the whole graph. Make it only when a pair needs it.
         SeparatorSearch? search = null;
+        var connected = new bool[Variables.Count];
 
         // For each variable, the last member of a pair that an arrow joins to it.
         var joinedTo = new DagVariable?[Variables.Count];
@@ -45,6 +46,7 @@ public sealed partial class Dag
             var first = observed[i];
             Mark(Parents(first), first);
             Mark(Children(first), first);
+            var markedConnections = false;
             foreach (var second in observed.AsSpan(i + 1))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -53,10 +55,25 @@ public sealed partial class Dag
                     continue;
                 }
 
-                search ??= new(this, expanding, cancellationToken);
-                if (!search.CanSeparate(first, second))
+                // With nothing conditioned on, an open path can only go up and then down, possibly
+                // just one way. One pass in each direction finds every such partner of first.
+                if (!markedConnections)
                 {
-                    continue;
+                    Array.Clear(connected);
+                    connected[first.Index] = true;
+                    MarkAncestors(connected, cancellationToken);
+                    MarkDescendants(connected, cancellationToken);
+                    markedConnections = true;
+                }
+
+                SeparatorSearch? pair = null;
+                if (connected[second.Index])
+                {
+                    pair = search ??= new(this, expanding, cancellationToken);
+                    if (!pair.CanSeparate(first, second))
+                    {
+                        continue;
+                    }
                 }
 
                 // The pair beyond the limit needs no set. Finding the smallest one can take far longer than this check.
@@ -65,7 +82,7 @@ public sealed partial class Dag
                     return new([.. statements], false);
                 }
 
-                statements.Add(new(first, second, search.FindSmallest()));
+                statements.Add(new(first, second, pair?.FindSmallest() ?? []));
             }
         }
 
@@ -76,6 +93,11 @@ public sealed partial class Dag
         {
             for (var i = 0; i < neighbors.Count; i++)
             {
+                if ((i & 255) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 joinedTo[neighbors[i].Index] = first;
             }
         }

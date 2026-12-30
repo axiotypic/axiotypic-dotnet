@@ -1,0 +1,168 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+
+namespace DiagnosisTrial;
+
+/// <summary>Turns the CSV files into the tables of the README.</summary>
+internal static class Tables
+{
+    private static readonly string[] s_faults = ["known.csv", "unseen.csv", "published.csv"];
+
+    internal static void Write(string folder, TextWriter output)
+    {
+        foreach (var file in s_faults)
+        {
+            output.WriteLine($"\n| {file} | Variant | Passed | ESS per 1,000 gradients | Causes named |\n| --- | --- | --- | --- | --- |");
+            foreach (var g in Read(folder, file).GroupBy(r => (r["case"], r["variant"])))
+            {
+                var causes = g.GroupBy(r => r["causes"]).OrderByDescending(c => c.Count()).Select(c => $"{c.Key} {c.Count()}");
+                output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {Passed(g)} | {Median(g, "essPerThousandGradients")} | {string.Join(", ", causes)} |");
+            }
+        }
+
+        // Pairs each change with the original fit of the same dataset. A pass counts as a repair only if the original failed.
+        output.WriteLine("\n| Change | Failed first | Repaired | Passed first | Then failed |\n| --- | --- | --- | --- | --- |");
+        foreach (var file in s_faults)
+        {
+            var rows = Read(folder, file);
+            var before = rows.Where(r => r["variant"] == "original").ToDictionary(r => (r["case"], r["seed"]), r => r["passed"] == "1");
+            var raised = rows.Where(r => r["variant"] == "target-0.99").Select(r => r["case"]).ToHashSet();
+            var changes = rows.Where(r => r["variant"] != "original").ToArray();
+            foreach (var g in changes.GroupBy(r => r["variant"]).Select(g => (Name: g.Key, Rows: g.ToArray()))
+                .Append((Name: "fix, for the cases with target-0.99", Rows: [.. changes.Where(r => r["variant"] == "fix" && raised.Contains(r["case"]))])))
+            {
+                var failed = g.Rows.Where(r => !before[(r["case"], r["seed"])]).ToArray();
+                var passed = g.Rows.Except(failed).ToArray();
+                output.WriteLine($"| {file}: {g.Name} | {failed.Length} | {failed.Count(r => r["passed"] == "1")} | {passed.Length} | {passed.Count(r => r["passed"] == "0")} |");
+            }
+        }
+
+        var allGaps = new List<double>();
+        foreach (var file in new[] { "forms-first.csv", "forms-fresh.csv" })
+        {
+            var pairs = Read(folder, file).GroupBy(r => (r["groups"], r["rowsPerGroup"], r["seed"]))
+                .Select(p => (p.Key, Centered: p.Single(r => r["form"] == "centered"), Other: p.Single(r => r["form"] == "noncentered"))).ToArray();
+            output.WriteLine($"\n| {file}: groups | Rows per group | Data share | Centered passed | Noncentered passed | Centered ESS / noncentered ESS |");
+            output.WriteLine("| --- | --- | --- | --- | --- | --- |");
+            foreach (var g in pairs.GroupBy(p => (p.Key.Item1, p.Key.Item2)))
+            {
+                var ratio = Middle(g.Select(p => Efficiency(p.Centered) / Efficiency(p.Other)));
+                output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {Median(g.Select(p => p.Other), "dataShare")} | {Passed(g.Select(p => p.Centered))} | {Passed(g.Select(p => p.Other))} | {Text(ratio)} |");
+            }
+
+            static bool Pass(Dictionary<string, string> row) => row["passed"] == "1";
+            output.WriteLine($"\n| {file}: center above a share of | Chosen form passed | It failed and the other passed | Faster, of pairs where both passed | Mean efficiency kept | Lowest |");
+            output.WriteLine("| --- | --- | --- | --- | --- | --- |");
+            foreach (var cut in new[] { 0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 1.01 })
+            {
+                var chosen = pairs.Select(p => Value(p.Other, "dataShare") > cut ? (This: p.Centered, That: p.Other) : (This: p.Other, That: p.Centered)).ToArray();
+                var kept = chosen.Where(p => Pass(p.This) && Pass(p.That)).Select(p => Math.Min(1, Efficiency(p.This) / Efficiency(p.That))).ToArray();
+                output.WriteLine($"| {Text(cut)} | {chosen.Count(p => Pass(p.This))} of {chosen.Length} | {chosen.Count(p => !Pass(p.This) && Pass(p.That))} | "
+                    + $"{kept.Count(k => k == 1)} of {kept.Length} | {Text(kept.Average())} | {Text(kept.Min())} |");
+            }
+
+            output.WriteLine($"\n| {file}: data share | Pairs | Centered passed | Noncentered passed |\n| --- | --- | --- | --- |");
+            foreach (var (name, low, high) in new[] { ("Below 0.5", -1.0, 0.5), ("0.5 to 0.9", 0.5, 0.9), ("Above 0.9", 0.9, 1.0) })
+            {
+                var inside = pairs.Where(p => Value(p.Other, "dataShare") > low && Value(p.Other, "dataShare") <= high).ToArray();
+                output.WriteLine($"| {name} | {inside.Length} | {inside.Count(p => Pass(p.Centered))} | {inside.Count(p => Pass(p.Other))} |");
+            }
+
+            output.WriteLine($"\nNeither form passed in {pairs.Count(p => !Pass(p.Centered) && !Pass(p.Other))} pairs.");
+            var gaps = pairs.Where(p => Pass(p.Centered) && Pass(p.Other)).Select(p => (Value(p.Centered, "scaleMean") - Value(p.Other, "scaleMean"))
+                / double.Hypot(Value(p.Centered, "scaleError"), Value(p.Other, "scaleError"))).ToArray();
+            output.WriteLine($"Both passed in {gaps.Length}.");
+            allGaps.AddRange(gaps);
+        }
+
+        output.WriteLine($"Over both files, both forms passed in {allGaps.Count} pairs. Gap in the mean of tau, in standard errors: "
+            + $"root mean square {Text(Math.Sqrt(allGaps.Average(z => z * z)))}, largest {Text(allGaps.Max(Math.Abs))}.");
+
+        output.WriteLine("\n| refits.csv | Failed | Passed on simulated data |\n| --- | --- | --- |");
+        foreach (var g in Read(folder, "refits.csv").Where(r => r["twinPassed"] != "NaN").GroupBy(r => r["form"]).OrderBy(g => g.Key))
+        {
+            output.WriteLine($"| {g.Key} | {g.Count()} | {g.Count(r => r["twinPassed"] == "1")} |");
+        }
+
+        // A pilot raises an alarm for any divergence or depth limit hit, or an R-hat above 1.1. Its few draws rule out the usual limits.
+        var full = s_faults.SelectMany(f => Read(folder, f)).ToDictionary(r => (r["case"], r["variant"], r["seed"]));
+        var joined = Read(folder, "pilot.csv").Select(p => (Pilot: p, Full: full[(p["case"], p["variant"], p["seed"])])).ToArray();
+        output.WriteLine("\n| pilot.csv: full fit | Fits | Pilot raised an alarm | Same causes named |\n| --- | --- | --- | --- |");
+        foreach (var g in joined.GroupBy(p => p.Full["passed"]))
+        {
+            output.WriteLine($"| {(g.Key == "1" ? "Passed" : "Failed")} | {g.Count()} | {g.Count(p => Alarm(p.Pilot))} | {(g.Key == "1" ? "" : g.Count(p => p.Pilot["causes"] == p.Full["causes"]))} |");
+        }
+
+        foreach (var g in joined.Where(p => p.Full["passed"] == "0" && !Alarm(p.Pilot) || p.Full["passed"] == "1" && Alarm(p.Pilot))
+            .GroupBy(p => (p.Full["passed"], p.Full["case"], p.Full["variant"])))
+        {
+            output.WriteLine($"{(g.Key.Item1 == "1" ? "False alarm" : "Missed")}: {g.Key.Item2} {g.Key.Item3} {g.Count()}");
+        }
+
+        output.WriteLine("\n| chains.csv | Failed | R-hat above 1.1 | Names | Lowest and highest gap | Passed on simulated data |\n| --- | --- | --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "chains.csv").GroupBy(r => r["case"]))
+        {
+            var apart = g.Where(r => Value(r, "rhat") >= 1.1).ToArray();
+            var names = apart.GroupBy(r => r["name"]).OrderByDescending(c => c.Count()).Select(c => $"{c.Key} {c.Count()}");
+            var twins = g.Where(r => r["twinPassed"] != "NaN").ToArray();
+            output.WriteLine($"| {g.Key} | {g.Count(r => r["passed"] == "0")} of {g.Count()} | {apart.Length} | {string.Join(", ", names)} | "
+                + (apart.Length == 0 ? "" : $"{Text(apart.Min(r => Value(r, "gap")))} to {Text(apart.Max(r => Value(r, "gap")))}") + $" | {(twins.Length == 0 ? "" : $"{twins.Count(r => r["twinPassed"] == "1")} of {twins.Length}")} |");
+        }
+
+        output.WriteLine("\n| golf.csv | Starts | Passed | Gap above 20 |\n| --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "golf.csv").GroupBy(r => (r["data"], r["starts"])))
+        {
+            output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {Passed(g)} | {g.Count(r => Value(r, "gap") > 20)} |");
+        }
+
+        output.WriteLine("\n| Rows per group | Form | Passed | Steps per draw |\n| --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "library.csv").GroupBy(r => (r["rowsPerGroup"], r["form"])))
+        {
+            output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {Passed(g)} | {Median(g, "stepsPerDraw")} |");
+        }
+
+        output.WriteLine("\n| Candidates | Estimated gain | Gain on new rows | Best beat the baseline | Gain above 2 standard errors | Worse on new rows |");
+        output.WriteLine("| --- | --- | --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "selection.csv").GroupBy(r => r["candidates"]))
+        {
+            output.WriteLine($"| {g.Key} | {Mean(g, "estimatedGain")} | {Mean(g, "gainOnNewRows")} | {g.Count(r => Value(r, "estimatedGain") > 0)} of {g.Count()} | "
+                + $"{g.Count(r => Value(r, "estimatedGain") > 2 * Value(r, "estimatedGainError"))} | {g.Count(r => Value(r, "gainOnNewRows") < 0)} |");
+        }
+    }
+
+    private static Dictionary<string, string>[] Read(string folder, string file)
+    {
+        var lines = File.ReadAllLines(Path.Combine(folder, file));
+        var names = lines[0].Split(',');
+        return [.. lines[1..].Select(l => names.Zip(l.Split(',')).ToDictionary(p => p.First, p => p.Second))];
+    }
+
+    private static bool Alarm(Dictionary<string, string> row) => row["divergences"] != "0" || row["depthHits"] != "0" || Value(row, "rhat") > 1.1;
+
+    private static double Value(Dictionary<string, string> row, string name) => double.Parse(row[name], CultureInfo.InvariantCulture);
+    private static double Efficiency(Dictionary<string, string> row) => Value(row, "essPerThousandGradients");
+    private static string Text(double v) => v.ToString("G3", CultureInfo.InvariantCulture);
+    private static string Passed(IEnumerable<Dictionary<string, string>> rows)
+    {
+        var passed = rows.Select(r => r["passed"] == "1").ToArray();
+        return $"{passed.Count(p => p)} of {passed.Length}";
+    }
+
+    private static string Median(IEnumerable<Dictionary<string, string>> rows, string name) => Text(Middle(rows.Select(r => Value(r, name))));
+
+    private static string Mean(IEnumerable<Dictionary<string, string>> rows, string name)
+    {
+        var v = rows.Select(r => Value(r, name)).ToArray();
+        var mean = v.Average();
+        var error = Math.Sqrt(v.Sum(a => (a - mean) * (a - mean)) / (v.Length - 1) / v.Length);
+        return string.Create(CultureInfo.InvariantCulture, $"{mean:F2} ± {error:F2}");
+    }
+
+    private static double Middle(IEnumerable<double> values)
+    {
+        var v = values.Order().ToArray();
+        return (v[(v.Length - 1) / 2] + v[v.Length / 2]) / 2;
+    }
+}

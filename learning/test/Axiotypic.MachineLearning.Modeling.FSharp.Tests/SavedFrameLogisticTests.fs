@@ -1,0 +1,135 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.MachineLearning.Modeling.FSharp.Tests.SavedFrameLogisticTests
+
+open System
+open System.Diagnostics
+open System.IO
+open Axiotypic.DataFrames
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Modeling
+open Axiotypic.Numerics.Serialization
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Xunit
+
+let private rule = LabelRule(positiveLabel = 0., negativeLabel = 1., threshold = 0.4, tieIsPositive = false)
+
+let private fit () =
+    let visits =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 0.; 2.; nan; 2. |], "hours"),
+            ReadOnlySeries.Create([| "A"; "B"; "A"; "B" |], "site"),
+            ReadOnlySeries.Create([| 0.; 1.; 1.; 0. |], "returned")
+        )
+
+    let inputs =
+        Features.Combine(
+            Col.Named<float>("hours").ImputeMean().Standardize(),
+            Col.Named<string>("site").Trim().Treatment(reference = "A", unknownLevel = "Other")
+        )
+
+    inputs.Then(Classifiers.Logistic(1., labelRule = rule)).Fit(visits, Col.Named<float>("returned"))
+
+let private query =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " C "; "A"; " B " |], "site"),
+        ReadOnlySeries.Create([| nan; 0.; 2. |], "hours")
+    )
+
+let private outputs (model: FittedFrameLogistic) =
+    [| model.PredictLogOdds query; model.PredictProbabilities query; model.PredictLabels query |]
+    |> Array.concat
+    |> Array.collect BitConverter.GetBytes
+
+[<Fact>]
+let TheLoadedPredictorNeedsOnlyTheOriginalInputs () =
+    use stream = new MemoryStream()
+    let original = fit ()
+    stream.WriteByte(42uy)
+    original.Save(stream)
+    stream.Position <- 1L
+    let loaded = FittedFrameLogistic.Load(stream)
+    Assert.Equal(stream.Length, stream.Position)
+    Assert.True(stream.CanRead)
+    Assert.Equal(original.LabelRule, loaded.LabelRule)
+    Assert.Equal(SavedTrainingData.None, loaded.TrainingData)
+    let predictor: IFramePredictor = loaded
+    Assert.Equal<string>([| "hours"; "site" |], predictor.Inputs |> Seq.map _.Name)
+    let buffer = Array.zeroCreate<float> query.RowCount
+    predictor.PredictInto(query, Span buffer)
+    Assert.Equal<float>(original.PredictProbabilities query, buffer)
+    Assert.Equal<float>(buffer, predictor.Predict query)
+
+    let limits = SavedFileLimits(MaxColumns = 2)
+    stream.Position <- 1L
+    Assert.Throws<FormatException>(fun () -> FittedFrameLogistic.Load(stream, limits) |> ignore) |> ignore
+    Assert.Throws<NotSupportedException>(fun () -> loaded.Save(stream, limits)) |> ignore
+
+// A reader sees only the fitted model and the three output arrays produced before saving.
+[<Fact>]
+let Exchange () =
+    match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_READ" with
+    | null ->
+        let original = fit ()
+        let expected = outputs original
+        use stream = new MemoryStream()
+        original.Save(stream)
+        match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
+        | null -> ()
+        | path ->
+            File.WriteAllBytes(path, stream.ToArray())
+            File.WriteAllBytes(path + ".bits", expected)
+
+        stream.Position <- 0L
+        Assert.Equal<byte>(expected, outputs (FittedFrameLogistic.Load stream))
+    | path ->
+        use stream = File.OpenRead path
+        let loaded = FittedFrameLogistic.Load stream
+        Assert.Equal(rule, loaded.LabelRule)
+        Assert.Equal<byte>(File.ReadAllBytes(path + ".bits"), outputs loaded)
+
+let private run (project: string) (variable: string) (path: string) =
+    task {
+        let directory =
+            AppContext.BaseDirectory.Replace(
+                "Axiotypic.MachineLearning.Modeling.FSharp.Tests",
+                project,
+                StringComparison.Ordinal
+            )
+
+        let start =
+            ProcessStartInfo(
+                "dotnet",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        start.Environment[variable] <- path
+        start.ArgumentList.Add(Path.Combine(directory, project + ".dll"))
+        start.ArgumentList.Add "--filter-method"
+        start.ArgumentList.Add "*.SavedFrameLogisticTests.Exchange"
+        use child = nonNull (Process.Start start)
+        let errors = child.StandardError.ReadToEndAsync()
+        let! output = child.StandardOutput.ReadToEndAsync()
+        let! errors = errors
+        do! child.WaitForExitAsync()
+        Assert.True((child.ExitCode = 0), $"{project} {variable} exited with {child.ExitCode}\n{output}\n{errors}")
+    }
+
+[<Theory>]
+[<Trait("Tier", "Functional")>]
+[<InlineData("Axiotypic.MachineLearning.Modeling.Tests", "Axiotypic.MachineLearning.Modeling.FSharp.Tests")>]
+[<InlineData("Axiotypic.MachineLearning.Modeling.FSharp.Tests", "Axiotypic.MachineLearning.Modeling.Tests")>]
+let BothLanguagesPreserveAllThreeOutputsInANewProcess (writer: string) (reader: string) =
+    task {
+        let folder = Directory.CreateTempSubdirectory "axiotypic-frame-"
+        try
+            let path = Path.Combine(folder.FullName, "visits.model")
+            do! run writer "AXIOTYPIC_FRAME_WRITE" path
+            do! run reader "AXIOTYPIC_FRAME_READ" path
+        finally
+            folder.Delete true
+    }

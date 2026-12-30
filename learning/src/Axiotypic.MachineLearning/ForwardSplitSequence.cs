@@ -18,6 +18,7 @@ public sealed class ForwardSplitSequence<T> : SplitSequence where T : notnull, I
     private ForwardSplitSequence(ForwardRows rows) : base(rows, rows.RowCount, 1) => _rows = rows;
 
     /// <summary>Returns the first and last observed times on each side of a zero-based split.</summary>
+    /// <param name="split">Zero-based position of the test window in time order.</param>
     /// <exception cref="ArgumentOutOfRangeException">The split is outside this sequence.</exception>
     public ForwardWindow<T> Window(int split)
     {

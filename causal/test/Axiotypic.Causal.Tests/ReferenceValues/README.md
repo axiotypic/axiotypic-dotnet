@@ -9,7 +9,8 @@
 ## Check the text format
 
 After restoring the locked packages as described [below](#check-the-values), run `Rscript dagitty.R --check` here.
-The script checks both directions of the exchange.
+Use a UTF-8 locale so R reads the Greek letter in one of the quoted IDs correctly. The script checks both
+directions of the exchange.
 
 - `dagitty.json` records how DAGitty reads the texts in `dagitty.R`. A line and column of zero mark a text in the
   supported subset. For the others, the script gives the expected fault location by hand. DAGitty accepts these
@@ -22,7 +23,7 @@ Run `Rscript dagitty.R` to update `dagitty.json` after changing a case. The scri
 If the writer changes, review its output against the saved text in
 [`DagittyReferenceTests`](../DagittyReferenceTests.cs) and check any new text with the R script.
 
-## What the file holds
+## What `graphs.json` holds
 
 The file starts with the command that wrote it and the versions of R and DAGitty. Each graph has a name, a source, its
 variables and its arrows. Latent variables are unobserved. The answers from DAGitty list the members of each set in
@@ -118,15 +119,17 @@ Then compare the files with new results:
 ```shell
 Rscript graphs.R --check
 Rscript identification.R --check
+Rscript dagitty.R --check
 ```
 
-Both checks leave the files unchanged and fail if any line differs. The answers contain only names and flags, so
-rounding cannot change them. Each script stops if R or a package does not have the locked version.
+Each check leaves the files unchanged and compares the generated text line by line. Each script stops if R or a
+package does not have the locked version.
 
 ## Update the values
 
-To add a graph, add it to `graphs` in `graphs.R`, run `Rscript graphs.R`, then run `Rscript identification.R`. The
-oracles list every path, so use at most eight variables.
+To add a graph, add it to `graphs` in `graphs.R`, run `Rscript graphs.R`, then run `Rscript identification.R`. Add the
+graph's `Dagitty.Write` output to `dagitty-written.json` and run `Rscript dagitty.R --check`. The oracles list every
+path, so use at most eight variables.
 
 To move to newer packages, change the date in the repository URL in `renv.lock`, and then run:
 
@@ -135,5 +138,5 @@ Rscript -e 'renv::load()' -e 'renv::update(prompt = FALSE)' -e 'options(renv.loc
   -e 'renv::snapshot(packages = c("causaleffect", "dagitty", "jsonlite", "renv"), prompt = FALSE)'
 ```
 
-Run both checks next. Explain any answer that changed before you write the files. Commit the updated reference files
+Run all three checks next. Explain any answer that changed before you write the files. Commit the updated reference files
 with `renv.lock`.

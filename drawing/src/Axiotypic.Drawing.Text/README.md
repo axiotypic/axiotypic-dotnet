@@ -10,6 +10,8 @@ records the picture and writes the SVG.
 
 ## Draw a line of text
 
+These examples use the separate `Axiotypic.Typography.Fonts.DejaVuSans` package for the font.
+
 Give `DrawText` the starting point on the baseline. Subtract `Advance` from the right margin to put the final pen
 position there. This distance includes trailing spaces. For the visible edges, use `InkBounds`.
 
@@ -82,11 +84,13 @@ let saveChart () =
 
 - **Ink.** If `line.InkBounds` has a value, call `ToRectD` on that value with the same baseline as `DrawText`. It rounds
   the edges outward to cover the ink. A transparent line or a line with no ink records nothing.
+- **Scale.** Each run uses its own font's units per em. If the ratio of size to units per em is too small or too large
+  for `Affine2D.TryInvert`, `DrawText` throws `ArgumentException` even for an invisible line.
 - **Fonts.** Load only fonts you trust. You can close the stream once you load a font. Each SVG file defines a glyph
   once per `FontFace` object and glyph ID, even at several sizes. Reuse the face to share outlines. A picture does
   not keep the font in memory.
-- **Original text.** The outlines cannot be selected as text. The SVG includes the original text as the label's title
-  and lists each distinct label once in the file description. The writer replaces characters that XML forbids, such
-  as an unpaired surrogate, with U+FFFD.
+- **Original text.** The outlines cannot be selected as text. The SVG preserves spaces and hidden characters in the
+  label's title and lists each distinct label once in the file description. The writer replaces characters that XML
+  forbids, such as an unpaired surrogate, with U+FFFD.
 - **Hidden text.** Clipping a picture can leave hidden labels in the SVG, including their titles and descriptions.
   Remove sensitive text before drawing.

@@ -260,7 +260,7 @@ public sealed class RefitTests
     }
 
     [Fact]
-    public void WorkerOrderCannotChangeSlotsStreamsOrReplacements()
+    public async Task WorkerOrderCannotChangeSlotsStreamsOrReplacements()
     {
         var score = Warnings();
         var serial = score.RefitFlagged(Short, NormalFit, checks: SchedulingLimits, cancellationToken: Token);
@@ -275,7 +275,10 @@ public sealed class RefitTests
         Assert.Equal(score.Pointwise[1], serial.Score.Pointwise[1]);
         var events = new List<RefitProgress>();
         using var signal = new ManualResetEventSlim();
-        var parallel = score.RefitFlagged(Short, split =>
+
+        // The second worker needs a thread from the pool. Give it the one that runs this test: run the first worker on
+        // a thread outside the pool, and await the result.
+        var parallel = await Task.Factory.StartNew(() => score.RefitFlagged(Short, split =>
         {
             // Delay the first slot until a second worker finishes another unit.
             if (split.Original.Unit == 31 && !signal.Wait(TimeSpan.FromSeconds(30), Token))
@@ -291,7 +294,8 @@ public sealed class RefitTests
             {
                 signal.Set();
             }
-        }, cancellationToken: Token);
+        }, cancellationToken: Token), Token, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .ConfigureAwait(true);
 
         Assert.True(parallel.IsComplete);
         Assert.Equal(serial.Score.Pointwise, parallel.Score.Pointwise);

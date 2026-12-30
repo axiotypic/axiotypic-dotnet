@@ -9,8 +9,8 @@ namespace Axiotypic.Globalization;
 /// </summary>
 internal static class Iso4217
 {
-    // In alphabetical order, which s_index relies on. A code with no decimal digits is one that ISO 4217 gives no minor
-    // unit, as for precious metals and the codes for testing and for no currency.
+    // Keep entries in alphabetical order for s_index. A null minor unit means ISO 4217 specifies none.
+    // Zero means whole units, as for the yen.
     private static readonly CurrencyInfo[] s_entries =
     [
         new("AED", 784, 2),

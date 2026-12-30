@@ -107,16 +107,15 @@ Log score of the true values: -2290.3
 - **Fitted ability.** `ByGroup(child).Loo()` adds up the rows of each child, but it still uses the ability that was
   fitted to those same answers. The method then has to correct for this, and it warns that it cannot do so for 262 of
   the 400 children. The score is too high by about 68.
-- **Average over ability.** Nobody knows the ability of a new child. The program multiplies the probabilities of all the
-  child's answers at each of 41 abilities from −5 to 5, and averages the products with the weights of the normal prior.
-  No child has a warning.
+- **Average over ability.** Nobody knows the ability of a new child. `LogLikelihood` with `averageOver: "ability"`
+  multiplies the probabilities of all the child's answers at one ability, and averages the products over the normal
+  prior of ability. No child has a warning.
 
 Use the second score. The last line shows why. It gives the score of the true discriminations and difficulties, averaged
-over ability in the same way. A model that has to estimate those values should do a little worse than the values
+over ability on a grid of 41 points. A model that has to estimate those values should do a little worse than the values
 themselves, and the second score does. The first score is better than the truth, so it cannot be right.
 
-To check the grid, use twice as many points. Here the score changes by less than 0.001. [Held-out
-data](../../Held-out-data.md#score-an-entire-new-group) explains the method.
+[Held-out data](../../Held-out-data.md#score-an-entire-new-group) explains the method and says which models it accepts.
 
 ## Look for words that are too alike
 

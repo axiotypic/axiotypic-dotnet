@@ -30,7 +30,7 @@ internal readonly record struct TickStep(int Digits, int Exponent)
         return step;
     }
 
-    /// <summary>Finds the smallest whole step that is not below a positive number. It never has the digits 2.5.</summary>
+    /// <summary>Finds the smallest whole step at least as large as the requested spacing. Skips 2.5 but allows 25.</summary>
     public static TickStep WholeAtLeast(ExactNumber number)
     {
         var one = ExactNumber.FromInteger(1);
@@ -68,7 +68,7 @@ internal static partial class Ticks
     // Plain digits up to this length are easy to read. Longer ones use an exponent if that is shorter.
     private const int MaxPlainLength = 10;
 
-    /// <summary>Returns at least two ticks, and at most one more than <paramref name="maxIntervals"/> unless that is below 4.</summary>
+    /// <summary>Chooses ticks within the limits. With at least four intervals, the result has at most one more tick than intervals.</summary>
     /// <param name="domain">The limits.</param>
     /// <param name="maxIntervals">The number of intervals that have room.</param>
     /// <param name="kind">How the axis spaces its values.</param>

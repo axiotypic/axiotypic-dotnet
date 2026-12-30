@@ -7,13 +7,13 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>How often a whole procedure scores at least as well after outcomes exchange places.</summary>
 /// <remarks>
-/// <para>A small p-value is evidence against the hypothesis that the outcomes could exchange places under
-/// <see cref="Exchange"/>. It is not the probability that the hypothesis is true.</para>
-/// <para>It does not estimate the error on new data. The p-value depends on the number of rows as well as on how well the
-/// model predicts, so a model that predicts badly can still have a small one. If a search chose the plan on the same rows
-/// that give <see cref="ObservedScore"/>, that score is also too good. The test allows for this because every permutation
-/// makes the same kind of choice, but the score itself stays too good. Use <c>Validation.EvaluateSelection</c> or
-/// untouched rows to estimate the error.</para>
+/// <para>The test compares the observed score with scores obtained by reassigning outcomes according to
+/// <see cref="Exchange"/>. A small p-value is evidence against the hypothesis that these arrangements were equally
+/// likely. It does not give the probability that the hypothesis is true.</para>
+/// <para>Even a weak predictor can give a small p-value with enough observations. If the procedure chooses a plan using
+/// the same rows that give <see cref="ObservedScore"/>, the score can be optimistic. Repeating selection for each
+/// permutation accounts for the search in the test. To estimate prediction error on new rows, use
+/// <c>Validation.EvaluateSelection</c> or a separate test set.</para>
 /// </remarks>
 public sealed class OutcomePermutationTest
 {

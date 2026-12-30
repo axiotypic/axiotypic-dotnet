@@ -312,7 +312,8 @@ need it, so `CompareNested` can accept the model as the smaller one.
 An offset can take digits too. The fit subtracts it from the response, and a `double` near 4.5e15 cannot hold a fraction
 that is left. If those digits could move the fitted values by more than 0.01 residual standard deviations, a model with
 an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
-contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
+contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither. A mixed model
+has [a rule of its own](#very-large-offsets).
 
 A large offset can cancel nearly all of a fitted value and leave only its rounding error. So `FittedValues`,
 `PredictMean`, a `RegressionPredictor` and the intervals then round only the sum of the two. With an intercept and a
@@ -327,8 +328,6 @@ models have limits:
   more than about 1e24 times as large as the residuals. They can also be wrong if the model fits the response less the
   offset exactly, but a coefficient is not a `double`. If some of the columns add up to a constant, replace one of them
   with an intercept.
-- **Effects that vary by group.** A mixed model does not keep the lost digits. With offsets of 1e16, its means and its
-  residuals can both be wrong by more than 1. Subtract a common number from all offsets here too.
 
 Decimal numbers such as 0.1 have no exact `double`, so an offset often takes digits from ordinary data too. That matters
 if the model has residual degrees of freedom and fits the response less the offset exactly. The fit then has to guess
@@ -1011,7 +1010,8 @@ Replicate i uses Philox child i with the user seed in the low 64 bits and 0x4253
 
 Use this when the independent sampling units are entire rows. A resampled binomial row carries both successes and
 trials. A Poisson row carries its exposure. All rows keep their predictors, offsets and response together. For repeated
-measurements on a participant, resampling individual visits would break the dependence within participants.
+measurements on a participant, resampling individual visits would break the dependence within participants. For one row
+in each month, use [blocks](#block-bootstrap-intervals).
 
 Consider two groups with 12 independent counts each and equal exposure. The group coefficient
 estimates the log rate ratio.
@@ -1067,6 +1067,42 @@ estimability. Reconsider the design and sample size. If a large-sample approxima
 
 Philox child i uses the seed in the low 64 bits and 0x50414952 in the high 32 bits.
 Use `maxDegreeOfParallelism: 1` for serial replay. Cancellation aborts the calculation.
+
+## Block bootstrap intervals
+
+If each row is a month, a sample of single rows breaks the link between neighbors, and the intervals are too short. The
+block bootstrap draws runs of neighboring rows and refits the model to them. Like the
+[cosine method](#nearby-periods), it takes a Gaussian, logistic or Poisson fit.
+
+```csharp
+var blockIntervals = BlockBootstrap.ConfidenceIntervals(line, months, blockLength: 3, replicates: 1999, seed: 236);
+var slopeInterval = blockIntervals.Intervals[1];
+Console.WriteLine($"{blockIntervals.Method}, {blockIntervals.Failed} failed refits");
+```
+
+```fsharp
+let blocks = BlockBootstrap.ConfidenceIntervals(line, months, blockLength = 3, replicates = 1999, seed = 236UL)
+let slope = blocks.Intervals[1]
+```
+
+- **Blocks.** Each block starts at a random row. After the last row it continues with the first, so every row is equally
+  likely to be drawn. This is called a circular block bootstrap. The last block is cut to give n rows.
+- **Length.** You choose it, and there is no default. A block must be long enough that rows a block apart hardly
+  depend on each other, and short enough to leave many blocks. For a correlation of 0.8 between neighbors, rows
+  10 apart still have a correlation of 0.11. Try a few lengths, and distrust a result that changes with them. At least
+  two blocks must fit.
+- **Intervals.** Percentile is the default, and basic is the other choice. Both are marginal, and use the quantiles of the
+  refits. BCa is refused, because it leaves out single rows.
+- **Result.** In the simulation of [120 dependent months](#choose-standard-errors), blocks of ten held the true slope in
+  87% of 1,000 cases, and the usual errors in 65%. That is still less than 95%. Prefer the cosine method for a
+  coefficient. It is faster, needs no length and did at least as well.
+- **Rounding.** The [checks of the pairs bootstrap](#when-rounding-could-change-a-test) apply here too. A refit gets a more
+  accurate calculation if it needs one, and an interval that rounding could still change is refused.
+- **Order.** `months` is a `PeriodSequence`, so rows that are out of order, or skip or repeat a period, are refused.
+- **Replay.** Philox child i uses the seed in the low 64 bits and 0x424C4F4B in the high 32 bits. In code that is
+  `PhiloxStreams.Create(seed, RandomStreamOperation.RegressionBlockBootstrap, job: i)`. The draws do not depend on the
+  number of threads. Cancellation aborts the calculation. `Failed`, `Replicates` and failed refits work as for the pairs
+  bootstrap.
 
 ## Permutation tests of nested models
 
@@ -1505,7 +1541,7 @@ let countResiduals (fit: RegressionFit) =
 | After a reload | Members |
 | --- | --- |
 | Works | `PredictMean`, `GetConfidenceIntervals`, `GetPredictionIntervals`, `Estimate`, `GetCoefficientTest`, `TTest`, `WaldTest`, `OverallTest`, `Save` and every property that is not listed below |
-| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
+| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap`, `BlockBootstrap` and `RegressionPermutationTest` |
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
@@ -1612,6 +1648,7 @@ var population = fit.Coefficients[0];     // 4
 var schools = fit.Varying[0];
 var variance = schools.Covariance[0, 0];  // 19 / 3
 var deviation = schools.Modes[0, 0];      // -2.85
+var error = schools.ModeErrors[0, 0];     // 0.56
 var conditional = fit.FittedValues[0];    // 1.15
 ```
 
@@ -1626,12 +1663,33 @@ let school = Series.Create(ids, name = "school", categories = levels)
 let spec = Gaussian(score).On(Intercept + Varying(Intercept, school))
 let fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow()
 let population = fit.Coefficients[0] // 4
+let deviation = fit.Varying[0].Modes[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About -2.85
+let error = fit.Varying[0].ModeErrors[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About 0.56
 let conditional = fit.FittedValues[0] // About 1.15
 let interceptTest = fit.GetCoefficientTest 0 // About 3 degrees of freedom
 ```
 
 The first school's scores average 1. Its fitted mean is 4 − 2.85 = 1.15. Sharing information across schools moves
 the estimate toward the overall mean of 4. This is called *partial pooling*.
+
+`ModeErrors` says how sure the model is about each deviation in `Modes`. It gives the standard deviation of a group's
+deviation given the responses.
+
+- **What lowers it.** The deviation of the first school has an error of 0.56, from three pupils. With 30 pupils and the
+  same variances it would be 0.18. More rows do not always help. For example, rows with an age of 0 say nothing about how
+  a slope for age deviates. A group without rows has the standard deviation between the groups, here 2.52, because the
+  data say nothing about it.
+- **What it leaves out.** It takes the estimated coefficients and variances as known, as `lme4` does. The true uncertainty
+  is larger, above all with few groups. In a Poisson fit with 16 groups, one error was 0.126. The R package `glmmTMB`
+  includes that uncertainty and gave 0.203. If a group variance is estimated as zero, the errors are zero too.
+- **Counts.** The error comes from the curvature, at the mode, of the log density of the deviations given the responses.
+  That density is the likelihood times the normal density of the deviations, so the variance between groups counts too.
+  Take one varying intercept with the variance v, and let p be the probability of each yes or no answer in the group.
+  The error is then `1/√(1/v + Σ p(1 − p))`. This differs from the standard deviation of all plausible values if a group
+  has few observations. In a test of four questions, a person with two right answers had an error of 0.848, and that
+  standard deviation was 0.874.
+- **Older files.** `HasModeErrors` is false for a fit from a file of version 0.26.0 or earlier, and `ModeErrors` then
+  throws. Fit the model again to get them.
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated intercept and slope.
 Supply `Covariance.Diagonal` as the third argument for independent deviations. Use a local slope without an intercept
@@ -1721,6 +1779,8 @@ let spread = sqrt better.Varying[0].Covariance[ReadOnlySpan<nativeint> [| 0n; 0n
   [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedQuadratureBenchmarks.cs)
   measures this.
 - **What stays the same.** Group modes are still the most likely deviations.
+- **Questions and people.** The [Rasch model sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/RaschModel)
+  uses quadrature to estimate how hard each question is and how able each person is.
 - **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
   of nodes. `fit.QuadratureOrder` gives that number.
 
@@ -1843,6 +1903,7 @@ smaller one. If the new fit is singular, use the [Kenward-Roger adjustment](#sin
 A steep trend over a predictor that is far from zero, such as a time in Unix seconds, has an intercept and a slope
 whose terms nearly cancel. If those terms are more than about 1e14 times the residual standard deviation, rounding can
 change the fit itself. Every small-sample test then throws. Subtract an origin from the predictor and fit the model again.
+[Very large offsets](#very-large-offsets) give the same exception, because the intercept has to cancel them.
 
 A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest absolute coefficient in the row
@@ -1978,6 +2039,44 @@ proportions. `FittedValues` and `Residuals` condition on the group modes.
 
 A [predictor](#make-a-small-file-for-predictions) does all of this from one data frame.
 
+### Very large offsets
+
+A Gaussian fit subtracts its offsets from the response. Next to an offset of 1e16, a `double` has no room for a response
+such as 4.5. So if an offset is more than about a million times the residual standard deviation, a mixed model does not
+subtract it on its own. It first fits the same model without groups. Then it subtracts the offsets and the means of that
+model together, and rounds only what is left. It fits the groups to that, and adds the means again at the end. It does the
+same if a smaller offset follows a predictor that is far from zero, because the coefficients are then very large too.
+
+The groups can explain most of the variation. The fit then needs a first search to find out that the offsets are too
+large, and a second search to give the result. `Iterations` counts both, and `maxIterations` limits both together.
+
+If you add a number to every offset of a model with an intercept, only the intercept changes. The other coefficients,
+`FittedValues`, `Residuals`, `Dispersion`, `LogLikelihood` and the group effects stay the same, apart from their last
+digits. The same is true if a predictor can cancel what you add.
+
+Some results still need smaller offsets:
+
+- **Predictions.** `Coefficients` has one `double` for each coefficient. If the terms of a row almost cancel, with its
+  offset or with each other, the rounding of the coefficients is left in the mean. A row gives
+  `InvalidOperationException` if this error could be more than 0.01 residual standard deviations and the mean would also
+  have fewer than about ten correct digits. For most models that starts at offsets of about 1e14 residual standard
+  deviations. `PredictMean` and `PredictPopulationMean` do this, and a loaded fit and a predictor refuse the same rows.
+- **Tests.** The [small-sample tests](#small-sample-inference) throw earlier if there are many rows. With 100 rows, they
+  start at offsets of about 1e13 residual standard deviations.
+- **Models without an intercept.** If the offsets are more than about 1e26 residual standard deviations, the rounding of
+  the means of the first model can be too large. The fit then returns `NotConverged`. This starts at smaller offsets if
+  two predictors nearly repeat each other, or if one is far from zero.
+- **Responses that the model fits exactly.** The residuals are then only rounding, so any offset is large next to them.
+  If the offsets are no more than about a million times the smallest difference between two responses, the fit takes
+  their rounding for noise. With larger offsets, the result is the one without offsets, which is often `NotConverged`.
+
+To get these results, subtract a common number from every offset and fit the model again. With an intercept, that changes
+only the intercept. Without one, subtract a multiple of a predictor.
+
+Smaller offsets do not help if the groups differ by very much. From about 3e7 residual standard deviations, the fit can
+return `NotConverged`. From about 1e8, a fit can also have a `Dispersion` that is too large. Both happen without offsets
+too.
+
 ### Save and load a mixed-effects fit
 
 This uses the `fit` from [Fit a mixed-effects model](#fit-a-mixed-effects-model). The file holds the estimates, the group
@@ -2031,6 +2130,7 @@ results have the same bits as those of the original.
 | Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
 | Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
+| Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |
 | Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
 
 A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
@@ -2040,16 +2140,19 @@ If a fit has no small-sample tests of a kind, a loaded copy gives the same error
 adjustment for a singular fit, so a file from that version cannot give one. Fit the model again.
 
 - **Older files.** A fit of counts from version 0.25.0 or earlier keeps the standard errors that it was saved with. Its
-  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present ones](#standard-errors-for-counts).
+  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present ones](#standard-errors-for-counts). A mixed
+  fit from version 0.26.0 or earlier has no `ModeErrors`, even after you save it again.
 - **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
   In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
   file had 8.8 KB with the adjustment and 8.1 KB without it.
 - **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
-  key can name a person. If a group has only one row, its mode describes that row. In a count model with one group for
-  each row, someone with the file and the other inputs (predictors, offsets and trial counts) may recover every
-  response, although `fit.TrainingData` is `None`. For a Gaussian fit it is `Derived`, because the matrices for the
-  tests are sums over the rows. See [the fields of a mixed
+  key can name a person. For a Poisson model with one varying intercept, the file alone gives the total of the responses
+  in each group. It also does for a binomial or Gaussian model with one varying intercept and no predictors. If a group
+  has only one row, the total is its response. In other count models with one group for each row, someone with the file
+  and the other inputs (predictors, offsets and trial counts) may recover every response. `fit.TrainingData` is `None`
+  for counts all the same. For a Gaussian fit it is `Derived`, because the matrices for the tests are sums over the rows.
+  See [the fields of a mixed
   fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
 - **Errors and limits** are those of [other fits](#save-and-load-a-fit). Also, `Save` throws `NotSupportedException`
   with a message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154.
@@ -2163,6 +2266,10 @@ with residuals 1e-8 times as large as the group effects.
 For crossed groups, rounding error grows with the number of observations per group and the square of the ratio between
 the standard deviations of the group effects and the residuals. In tests, fits with 60 crossed with 16 groups converged
 at a ratio of 100,000. More than half returned `NotConverged` at a ratio of a million.
+
+The same ratio limits `ModeErrors` for a group whose rows cannot separate its deviations, such as an intercept and a slope
+from one row. In a test with nine groups, the relative error from rounding was at most 1e-7 at a ratio of 40,000 and 0.002
+at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
 
 - Missing rows, rank failures, separation and non-convergence give
   [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.

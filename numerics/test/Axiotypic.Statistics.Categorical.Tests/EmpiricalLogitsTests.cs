@@ -66,6 +66,23 @@ public sealed class EmpiricalLogitsTests
     }
 
     [Fact]
+    public void NearlyEqualCountsKeepTheSignAndSizeOfTheLogOdds()
+    {
+        // The first row has one more success than failure and the second has one fewer.
+        var design = new DesignMatrixBuilder(2).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Binomial([1_000_000_001, 1_000_000_000], 2_000_000_001), Link.Logit);
+        foreach (var added in new[] { 0d, 0.5, 1e20 })
+        {
+            // For x <= 1e-9, log(1 + x) differs from x - x²/2 by at most x³/3.
+            var x = 1 / (1_000_000_000 + added);
+            var expected = x - x * x / 2;
+            var fit = EmpiricalLogits.Fit(spec, added).GetFitOrThrow();
+            Assert.Equal(expected, fit.Response[0], 1e-14 * expected);
+            Assert.Equal(-expected, fit.Response[1], 1e-14 * expected);
+        }
+    }
+
+    [Fact]
     public void AnOffsetEntersOnce()
     {
         var spec = Severity([9, 29, 19, 37]);

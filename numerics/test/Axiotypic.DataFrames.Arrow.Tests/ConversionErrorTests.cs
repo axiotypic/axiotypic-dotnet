@@ -121,6 +121,28 @@ public class ConversionErrorTests
     }
 
     [Fact]
+    public void RejectsAnInvalidFrameNameBeforeWriting()
+    {
+        var frame = new ReadOnlyDataFrame([new ReadOnlySeries<int>([1], "id")], "\ud800");
+        using var destination = new MemoryStream();
+        Assert.Throws<InvalidDataException>(() => ArrowFrame.WriteStream(frame, destination));
+        Assert.Equal(0, destination.Length);
+    }
+
+    [Theory]
+    [InlineData("id", "true")]
+    [InlineData("id", "false")]
+    [InlineData("", "unknown")]
+    public void AnInvalidUnnamedMarkerCannotEraseAFieldName(string name, string marker)
+    {
+        var metadata = new Dictionary<string, string> { ["axiotypic.unnamed"] = marker };
+        var schema = new Schema([new Field(name, Int32Type.Default, false, metadata)], null);
+        using var batch = new RecordBatch(schema, [new Int32Array.Builder().Append(1).Build()], 1);
+        var error = Assert.Throws<InvalidDataException>(() => ArrowFrame.FromRecordBatch(batch));
+        Assert.Contains("axiotypic.unnamed", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RejectsBadLabelsAndTypeMetadata()
     {
         var array = new Int32Array.Builder().Append(1).Build();

@@ -10,6 +10,7 @@ public enum MissingPolicy
     Reject,
     /// <summary>Exclude missing rows and report their original indices.</summary>
     Omit,
-    /// <summary>Keep the row with a separate validity bit and a domain-valid default placeholder.</summary>
+    /// <summary>Keep the row with a false validity bit and the default value as a placeholder.</summary>
+    /// <remarks>Fails if the domain excludes that default, including null for any string column.</remarks>
     Preserve,
 }

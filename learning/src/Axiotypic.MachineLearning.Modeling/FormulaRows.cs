@@ -57,7 +57,9 @@ internal sealed class FormulaRows
         return design;
     }
 
-    // The complete subset needs one row. Only the empty subset can be common to several queries.
+    // With p > 0 inputs, each of the 2^p − 2 partial subsets uses every reference row.
+    // The full subset needs just the query. A shared base saves all but one pass over the
+    // empty subset. With no inputs the empty and full subsets are the same.
     internal Int128 Evaluations(bool sharedBase) => _columns.Length == 0 ? QueryCount :
         QueryCount + (Int128)ReferenceCount * ((long)QueryCount * ((1 << _columns.Length) - 2) + (sharedBase ? 1 : QueryCount));
 

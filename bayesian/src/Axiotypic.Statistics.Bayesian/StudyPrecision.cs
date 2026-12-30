@@ -113,7 +113,8 @@ public sealed class StudyPrecision
             return new(MethodOutcome.Blocked(bound, methodId, string.Join(" ", reasons)));
         }
 
-        var streams = bound.Plan.FindMethod(methodId)!.FindStreams(seed);
+        var method = bound.Plan.FindMethod(methodId)!;
+        var streams = method.FindStreams(seed);
         if (streams != new PhiloxStreamRange(seed, RandomStreamOperation.BayesianFit, plan.Chains))
         {
             return new(MethodOutcome.Blocked(bound, methodId, nameof(PrecisionFailure.StreamIdentityUnknown)));
@@ -122,11 +123,17 @@ public sealed class StudyPrecision
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var options = plan.Options(seed);
+            if (BayesianLogit.CheckDrawCount(bound, method, options) is { } failure)
+            {
+                return new(failure);
+            }
+
             var model = new Model();
             var beta = model.Coefficients("beta", bound.Specification.Design.Schema, new Normal(0, 1));
             model.Observe("successes", bound.Specification, beta);
             model.Deterministic(Variable, bound.Resolve(plan.EstimandId).Contrast.Evaluate(beta));
-            var posterior = model.Sample(plan.Options(seed), cancellationToken: cancellationToken);
+            var posterior = model.Sample(options, cancellationToken: cancellationToken);
             var theta = posterior[Variable];
             var precision = Measure(theta, plan);
             var details = MethodValues.Empty.With(DrawFingerprint.Detail, DrawFingerprint.Compute(theta))

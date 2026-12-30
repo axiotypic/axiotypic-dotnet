@@ -15,6 +15,61 @@ public sealed class FormulaPredictionTests
 
     private static ReadOnlyDataFrame Rows(params double[] x) => [ReadOnlySeries.Create(x, name: "x")];
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AChangeCanBeSmallerThanTheSpacingBetweenPredictions(int batch)
+    {
+        // Both fitted slopes are one. The query with x = 2 raises the first prediction by two
+        // and leaves the second unchanged. With x = 0 the mean change is minus one instead.
+        var x = Series.Create([-1d, -1, 1, 1], name: "x");
+        var z = Series.Create([-1d, 1, -1, 1], name: "z");
+        var y = Series.Create([-1d, -1, -1, 3], name: "y");
+        var spec = Gaussian(y).On(Intercept + x + z, offset: Offset.Fixed([0d, 0, 0, 0]));
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+        ReadOnlyDataFrame rows =
+        [
+            ReadOnlySeries.Create([0d, 2], name: "x"),
+            ReadOnlySeries.Create([0d, 0], name: "z"),
+        ];
+        const double OffsetValue = 1L << 53;
+        var result = FormulaShap.Exact(fit, rows, rows, PredictionScale.Mean, offsets: [OffsetValue, OffsetValue],
+            limits: new ShapLimits { MaxBatchRows = batch }, cancellationToken: Token);
+
+        Assert.Equal([OffsetValue, OffsetValue + 2], result.Predictions.ToArray());
+        Assert.Equal([-1d, 0], result.GetValues(0).ToArray());
+        Assert.Equal([1d, 0], result.GetValues(1).ToArray());
+    }
+
+    [Fact]
+    public void ExactContributionsFitWithoutStoringEverySubsetMean()
+    {
+        // Each input is one in just one training row. At the two all-zero rows the responses
+        // average to zero, so the fitted intercept is zero and the slopes are one through eight.
+        var columns = new List<ReadOnlySeries>();
+        var terms = Formula.Intercept;
+        for (var i = 0; i < 8; i++)
+        {
+            var values = new double[10];
+            values[i] = 1;
+            var name = $"x{i}";
+            columns.Add(ReadOnlySeries.Create(values, name: name));
+            terms += Formula.Continuous<double>(name);
+        }
+
+        columns.Add(ReadOnlySeries.Create([1d, 2, 3, 4, 5, 6, 7, 8, -1, 1], name: "y"));
+        var rows = ReadOnlyDataFrame.Create([.. columns]);
+        var spec = Formula.Gaussian("y").On(terms).Bind(rows);
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+        // Three KiB covers the 64 running totals and the row buffers, with no extra 2 KiB for 256 means.
+        var result = FormulaShap.Exact(fit, rows.SliceRows(8, 1), rows.SliceRows(0, 1), PredictionScale.Mean,
+            limits: new ShapLimits { MaxBytes = 3072 }, cancellationToken: Token);
+
+        Assert.Equal(256, result.EvaluationCount);
+        Assert.Equal(1, result.Values[0, 0], 1e-12);
+        Assert.All(result.GetValues(0)[1..].ToArray(), value => Assert.Equal(0, value, 1e-12));
+    }
+
     [Fact]
     public void GaussianOffsetsShiftEachBaseAndPredictionByTheSameAmount()
     {
@@ -117,6 +172,8 @@ public sealed class FormulaPredictionTests
         var result = FormulaShap.Exact(fit, Rows(1, 2, 3), Rows(4, 5), PredictionScale.Mean, cancellationToken: Token);
         Assert.True(result.InputNames.IsEmpty);
         Assert.True(result.GetValues(1).IsEmpty);
+        Assert.Equal(2, result.EvaluationCount);
+        Assert.Equal(2, result.BatchCount);
         Assert.Equal(3, result.BaseValues[1], 1e-12);
         Assert.Equal(result.BaseValues[1], result.Predictions[1]);
     }

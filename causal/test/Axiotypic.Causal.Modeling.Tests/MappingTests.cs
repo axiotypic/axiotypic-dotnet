@@ -115,6 +115,35 @@ public sealed class MappingTests
     }
 
     [Fact]
+    public void ACalendarDateCanBeTheReferenceOfAnInteractionEvenWhenTheColumnAllowsMissingValues()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var day = builder.Observed("day");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Arrow(day, y).Build().TotalEffect(t, y);
+        var leapDay = new DateOnly(2024, 2, 29);
+        Check(leapDay.AddDays(-1), leapDay);
+        Check<NaValue<DateOnly>>(leapDay.AddDays(-1), leapDay);
+
+        void Check<T>(T first, T second) where T : notnull, IEquatable<T>
+        {
+            DataFrame frame = [
+                Series.Create([0, 1, 0, 1], name: "t"),
+                Series.Create([first, first, second, second], name: "day"),
+                Series.Create([0, 1, 1, 0], name: "y")
+            ];
+            var dates = Formula.Categorical("day", Coding.Treatment(second), [first, second]);
+            var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t") * dates);
+            var plan = question.BindOutcome(recipe, frame).RequirePlan();
+            var interaction = Assert.Single(plan.Report.Diagnostics, d => d.Code == ModelCode.TreatmentInteraction);
+            var reference = Assert.Single(interaction.References);
+            Assert.Equal(second, reference.Value);
+            Assert.Equal("day = 2024-02-29", reference.Description);
+        }
+    }
+
+    [Fact]
     public void LogitNamesTheTreatmentReferenceAndCenterEvenWithoutAnInteraction()
     {
         var builder = new DagBuilder();

@@ -10,6 +10,8 @@ namespace Axiotypic.MachineLearning;
 public sealed class ValidationScores
 {
     /// <summary>Copies the measures in report order, with the primary measure first.</summary>
+    /// <param name="primary">The first measure in the report and the only one used to choose a plan.</param>
+    /// <param name="additional">Other measures to report in order. They do not affect selection.</param>
     /// <exception cref="ArgumentException">A measure or the array is null, or two names are equal.</exception>
     public ValidationScores(ValidationScore primary, params ValidationScore[] additional)
     {

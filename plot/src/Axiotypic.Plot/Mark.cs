@@ -7,7 +7,7 @@ using Axiotypic.Statistics;
 namespace Axiotypic.Plot;
 
 /// <summary>Makes the layers of a panel.</summary>
-/// <remarks>A method here only describes a layer. It calculates nothing from the data.</remarks>
+/// <remarks>Preparation calculates statistics. A function layer samples its function when you create the layer.</remarks>
 public static partial class Mark
 {
     /// <summary>Draws a point for each row of two columns.</summary>

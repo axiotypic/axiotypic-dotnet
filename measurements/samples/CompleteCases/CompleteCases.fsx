@@ -9,24 +9,25 @@ open Axiotypic.Measurements
 open Axiotypic.Measurements.Numerics
 open Axiotypic.Observations
 
-let count = Variable.Numeric(DefinitionId("count", 1), MeasurementScale.Absolute, NumericDomain(0, 10))
-let record values =
+let record key values =
+    let count = Variable.Numeric(DefinitionId(key, 1), MeasurementScale.Absolute, NumericDomain(0, 10))
     let rows =
         values
-        |> List.mapi (fun index value ->
-            let context = ObservationContext("case-7", recordKey = $"attempt-{index + 1}")
+        |> List.map (fun (attempt, value) ->
+            let context = ObservationContext("case-7", recordKey = attempt)
             match value with
             | Some present -> Observation.RecordStored(count, context, present)
             | None -> Observation.Missing(count, context, MissingReason.Unknown))
     ObservationBatch.Create(count, rows)
-let predictor = record [ Some 1; None; Some 4; Some 9 ]
-let response = record [ Some 2; Some 5; None; Some 10 ]
+let predictor = record "predictor" [ "a", Some 1; "b", None; "c", Some 4; "d", Some 9 ]
+let response = record "response" [ "a", Some 2; "b", Some 5; "c", None; "d", Some 10 ]
 
-// Check that each position holds the same attempt of the same case in both batches. One case has several
-// attempts, so the record key is part of its identity.
+// Match the recorded keys before projection removes rows. One case has several attempts.
 let key (row: Observation<int>) = row.Context.CaseKey, nonNull row.Context.RecordKey
 let keys (batch: ObservationBatch<int>) = batch |> Seq.map key |> Seq.toArray
-if keys predictor <> keys response then invalidOp "Case or attempt order differs."
+let attempts = keys predictor
+if Array.distinct attempts <> attempts || attempts <> keys response then
+    invalidOp "Case and attempt keys must be unique and in the same order."
 
 // Keep the rows with a value in both columns.
 let x = MeasuredColumn.Project(predictor, "x", MissingPolicy.Omit)

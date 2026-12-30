@@ -121,9 +121,13 @@ public sealed record WordFeature
     internal int GetCharCount()
     {
         // Count the brackets around a layer and the equals sign or comma before each value.
-        return Name.Length
-            + (Layer is { } layer ? layer.Length + 2 : 0)
-            + _values.Sum(v => v.Length + 1);
+        var count = Name.Length + (Layer is { } layer ? layer.Length + 2 : 0);
+        foreach (var value in _values)
+        {
+            count = checked(count + 1 + value.Length);
+        }
+
+        return count;
     }
 
     /// <inheritdoc/>

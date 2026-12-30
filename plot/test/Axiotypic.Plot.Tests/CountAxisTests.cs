@@ -33,6 +33,19 @@ public class CountAxisTests
     }
 
     [Fact]
+    public void SharedCountsUseChosenTicksUntilTheCallerRestoresAutomaticTicks()
+    {
+        var counts = Panel.Create(Mark.Counts(Column.Copy(["A", "A", "B"])));
+        var chosen = Axis.Linear().WithTicks([0.5, 1.5], ["low", "high"]);
+
+        Assert.Equal("low high low high", Read(chosen));
+        Assert.Empty(Read(chosen.WithTicks<int>([])));
+        Assert.Equal("0 1 2 0 1 2", Read(chosen.WithAutomaticTicks()));
+
+        string Read(Axis axis) => YTicks(Figure.Grid(1, 2, counts, counts.WithY(axis)).WithSharedY(), _page);
+    }
+
+    [Fact]
     public void LargeCountsKeepTheUsualSpacing()
     {
         var values = Enumerable.Repeat("A", 1200).Concat(Enumerable.Repeat("B", 3400)).ToArray();

@@ -71,7 +71,7 @@ public sealed partial class Posterior : ParameterDraws
     // Keep scores tied to the exact source without retaining the posterior and its draws.
     internal object FitId { get; } = new();
 
-    /// <summary>Gets the sampling settings.</summary>
+    /// <inheritdoc cref="SamplerDiagnostics.Options"/>
     public NutsOptions Options => Sampler!.Options;
     /// <summary>Gets the requested private record. Ordinary and reloaded posteriors have none.</summary>
     public SamplingRecord? Record => Sampler!.Record;

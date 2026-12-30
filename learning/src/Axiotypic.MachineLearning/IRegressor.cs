@@ -14,6 +14,11 @@ public interface IRegressor<out TModel> where TModel : IRegressionModel
     bool AcceptsMissingFeatures => false;
 
     /// <summary>Fits a fresh model from rows of features and one target per row. Inputs are borrowed.</summary>
+    /// <param name="features">A nonempty matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted predictor for rows with the same features.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, or a feature or target is not
     /// valid.</exception>
     TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,

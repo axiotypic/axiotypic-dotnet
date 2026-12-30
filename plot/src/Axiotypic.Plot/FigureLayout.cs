@@ -17,10 +17,10 @@ namespace Axiotypic.Plot;
 /// its own. The labels of the vertical axis end above those of the horizontal axis. Only neighboring labels can then overlap.
 /// </para>
 /// <para>
-/// <b>The rule.</b> A page is refused only when no step for one axis and no step for the other fit together, among those that
-/// give at least two ticks. An axis of counts can have fewer, because it shows only whole numbers. A label counts for the room
-/// that it really takes: one that is well inside the plot area needs none beside it. A larger page can therefore never be refused
-/// when a smaller one is not.
+/// <b>The rule.</b> Try automatic steps that give at least two ticks. Count axes can have fewer because
+/// their automatic ticks fall on whole numbers. Keep every visible tick the caller chose.
+/// A label counts for the room that it really takes: one that is well inside the plot area needs none
+/// beside it. A larger page can therefore never be refused when a smaller one is not.
 /// </para>
 /// </remarks>
 internal sealed partial class FigureLayout
@@ -114,11 +114,11 @@ internal sealed partial class FigureLayout
             valid &= Check(entry.Layer.Title, "legend");
         }
 
-        // The first pass measures the tick labels. A font can put ink outside its usual line height.
         var size = new SizeD(bounds.Width, bounds.Height);
         var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend);
         var margins = aligned?.Margins ?? layout.ChooseMargins();
-        if (aligned is null && layout._lineHeight != text.Ascent + text.Descent)
+        // A new tick step can introduce a taller glyph or a fallback font. The measured height can only grow.
+        while (aligned is null && layout._lineHeight < text.Ascent + text.Descent)
         {
             layout = new FigureLayout(place, title, panel, size, text, legend);
             margins = layout.ChooseMargins();
@@ -152,9 +152,11 @@ internal sealed partial class FigureLayout
         }
     }
 
-    private double BottomStrip => _legendStrip + _xTitleStrip + (_panel.X.Domain is null ? 0 : _lineHeight);
+    private bool HasXTicks => _panel.X.Domain is not null && _panel.X.RequestedTicks is not { IsEmpty: true };
 
-    private double BelowAxis => _panel.X.Domain is null ? 0 : TickLength + Gap;
+    private double BottomStrip => _legendStrip + _xTitleStrip + (HasXTicks ? _lineHeight : 0);
+
+    private double BelowAxis => HasXTicks ? TickLength + Gap : 0;
 
     private Margins ChooseMargins(SharedSpace? space = null)
     {
@@ -173,19 +175,13 @@ internal sealed partial class FigureLayout
             y = FindNarrowest(y);
         }
 
-        var right = _size.Width - Padding;
         var first = Padding + (space?.YTitle ?? _yTitleStrip);
-        var left = StartX(y);
-        var x = Fit(_panel.X, right - left, ticks => FitX(ticks, left), domain => ChooseLeastX(domain, left));
+        var x = FitX(first, StartX(y));
         if (!x.Fits && space is null)
         {
             // Shorter vertical labels also help category axes and axes without ticks.
             y = FindNarrowest(y);
-            left = StartX(y);
-            var ticks = _panel.X.Domain is { } domain && _panel.X.Categories.IsEmpty
-                ? ChooseLeastX(domain, left)
-                : x.Ticks;
-            x = FitX(ticks, left);
+            x = FitX(first, StartX(y), x.Ticks);
         }
 
         // A low label of the vertical axis can reach past the plot area. The horizontal labels go below it.
@@ -197,35 +193,40 @@ internal sealed partial class FigureLayout
             return Stretch(ticks, HalvesY(ticks), RoomY(ticks), top, top, bottom, below);
         }
 
-        AxisFit FitX(ImmutableArray<Tick> ticks, double left)
-        {
-            return Stretch(ticks, HalvesX(ticks), RoomX(ticks), first, left, right, 0);
-        }
-
         double StartX(AxisFit axis)
         {
             return space?.Left is { } margin ? Padding + margin : first + YLabelWidth(axis);
         }
 
-        double NeedX(ImmutableArray<Tick> ticks, double left)
-        {
-            return PageFor(HalvesX(ticks), RoomX(ticks), first, left, 0);
-        }
-
-        ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain, double left)
-        {
-            // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
-            return Sparse(domain, _panel.X).MinBy(ticks => NeedX(ticks, left));
-        }
-
         // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
         AxisFit FindNarrowest(AxisFit axis)
         {
-            return _panel.Y.Domain is not { } domain || !_panel.Y.Categories.IsEmpty
+            return _panel.Y.Domain is not { } domain || !_panel.Y.Categories.IsEmpty || _panel.Y.RequestedTicks is not null
                 ? axis
                 : Sparse(domain, _panel.Y).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
                     .Prepend(axis).MinBy(other => WidthY(other.Ticks))!;
         }
+    }
+
+    private AxisFit FitX(double first, double left, ImmutableArray<Tick>? retry = null)
+    {
+        var right = _size.Width - Padding;
+        if (retry is { } ticks)
+        {
+            // A retry can change automatic ticks only.
+            return Arrange(_panel.X.Domain is { } domain && _panel.X.Categories.IsEmpty && _panel.X.RequestedTicks is null
+                ? ChooseLeastX(domain)
+                : ticks);
+        }
+
+        return Fit(_panel.X, right - left, Arrange, ChooseLeastX);
+
+        AxisFit Arrange(ImmutableArray<Tick> values) =>
+            Stretch(values, HalvesX(values), RoomX(values), first, left, right, 0);
+
+        // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
+        ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain) =>
+            Sparse(domain, _panel.X).MinBy(values => PageFor(HalvesX(values), RoomX(values), first, left, 0));
     }
 
     private double YLabelWidth(AxisFit axis) => axis.Ticks.IsEmpty ? 0 : WidthY(axis.Ticks) + Gap + TickLength;
@@ -260,7 +261,20 @@ internal sealed partial class FigureLayout
 
     private ImmutableArray<Tick> Localize(ImmutableArray<Tick> ticks)
     {
-        return ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
+        var format = _text.Culture.NumberFormat;
+        if (format.NegativeSign == "-" && format.PositiveSign == "+" && format.NumberDecimalSeparator == ".")
+        {
+            return ticks;
+        }
+
+        // A custom sign can disappear or make two different values read alike. Keep the whole axis consistent.
+        if (string.IsNullOrWhiteSpace(format.NegativeSign))
+        {
+            return ticks;
+        }
+
+        var localized = ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
+        return localized.Select(tick => tick.Label).Distinct(StringComparer.Ordinal).Count() == ticks.Length ? localized : ticks;
     }
 
     private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale) =>
@@ -285,6 +299,11 @@ internal sealed partial class FigureLayout
         if (scale.Domain is not { } domain)
         {
             return arrange([]);
+        }
+
+        if (scale.RequestedTicks is { } requested)
+        {
+            return arrange(scale.LiteralTickLabels ? requested : Localize(requested));
         }
 
         if (!scale.Categories.IsEmpty)
@@ -338,7 +357,7 @@ internal sealed partial class FigureLayout
         ImmutableArray<Tick> ticks, (double Share, double Half)[] labels, double required,
         double first, double start, double end, double after)
     {
-        // A single category has no neighbor to constrain the span of its label.
+        // A single tick has no neighbor to constrain the span of its label.
         if (labels.Length == 1 && (2 * labels[0].Half) > end - first + Slack)
         {
             return new(ticks, first, end - first, 2 * labels[0].Half);
@@ -359,11 +378,17 @@ internal sealed partial class FigureLayout
 
         return new(ticks, FindStart(labels, first, start, length), length, required);
 
-        // The product of the length and the share can be at most this room. A share of zero sets no limit, and needs none. Labels that
-        // keep their distance and fit in pairs also fit one at a time.
+        // At an endpoint, shortening the axis cannot make up for missing room beside its label.
         void Limit(double room, double share)
         {
-            length = share > 0 ? Math.Min(length, room / share) : length;
+            if (share > 0)
+            {
+                length = Math.Min(length, room / share);
+            }
+            else if (room < -Slack)
+            {
+                length = Math.Min(length, room);
+            }
         }
     }
 
@@ -389,8 +414,15 @@ internal sealed partial class FigureLayout
         var room = 1.0;
         for (var i = 1; i < ticks.Length; i++)
         {
+            var distance = ticks[i].Fraction - ticks[i - 1].Fraction;
+            if (distance <= 0)
+            {
+                // No axis length can restore the order lost in projection.
+                return double.PositiveInfinity;
+            }
+
             var needed = ((measure(ticks[i - 1]) + measure(ticks[i])) / 2) + gap;
-            room = Math.Max(room, needed / (ticks[i].Fraction - ticks[i - 1].Fraction));
+            room = Math.Max(room, needed / distance);
         }
 
         return room;
@@ -408,7 +440,16 @@ internal sealed partial class FigureLayout
             CheckTitle("legend entry", entry.Layer.Title, false, "legend", "width", TitleRow.Length - SampleWidth - Gap);
         }
 
-        CheckAxis("x", "width", margins.X);
+        // If the vertical labels alone fill the page, check whether x would still fail without them.
+        var x = margins.X;
+        var labelRoom = TitleRow.Length - _yTitleStrip - TickLength - Gap - 1;
+        if (!x.Fits && _panel.Y.RequestedTicks is { IsEmpty: false } && WidthY(margins.Y.Ticks) > labelRoom + Slack)
+        {
+            Report("y", $"The y tick labels of panel '{_panel.Key}'", WidthY(margins.Y.Ticks), "width", labelRoom);
+            x = FitX(XTitleRow.Start, XTitleRow.Start);
+        }
+
+        CheckAxis("x", "width", x);
         CheckAxis("y", "height", margins.Y);
         return faults.DrainToImmutable();
 
@@ -430,6 +471,17 @@ internal sealed partial class FigureLayout
         {
             if (!axis.Fits)
             {
+                for (var i = 1; i < axis.Ticks.Length; i++)
+                {
+                    if (axis.Ticks[i].Fraction <= axis.Ticks[i - 1].Fraction)
+                    {
+                        faults.Add(new(PlotDiagnosticCode.PrecisionLoss,
+                            $"Two ticks of the {channel} axis of panel '{_panel.Key}' coincide or change order after projection.",
+                            _panel.Key, null, channel));
+                        return;
+                    }
+                }
+
                 var reason = axis.Ticks.IsEmpty ? "" : $" to show {axis.Ticks.Length} tick labels";
                 Report(channel, $"The {channel} axis of panel '{_panel.Key}'", axis.Room, $"{direction}{reason}", axis.Length);
             }

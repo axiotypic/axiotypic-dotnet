@@ -88,6 +88,7 @@ words:
   - backtesting
   - backtests
   - Bakirov
+  - Balakrishnan
   - barycenters
   - Bateman
   - baydin
@@ -115,6 +116,7 @@ words:
   - blazor
   - bluestein
   - bobyqa
+  - Boeck
   - bogacki
   - Bolin
   - Bowdler
@@ -135,6 +137,7 @@ words:
   - chisquare
   - chordality
   - chordless
+  - chunksize
   - chwirut
   - Cinelli
   - citeproc
@@ -263,6 +266,7 @@ words:
   - fval
   - gammainc
   - gammaln
+  - gammaprod
   - Garbow
   - gdef
   - gelman
@@ -281,6 +285,7 @@ words:
   - Gneiting
   - golay
   - goldfarb
+  - Gorinova
   - Golub
   - Gosset
   - gough
@@ -378,6 +383,7 @@ words:
   - Kleene
   - Kleiber
   - Koehler
+  - Kotz
   - Kreiner
   - Kristensen
   - krmodcomp
@@ -513,8 +519,10 @@ words:
   - nonadditivity
   - nonbinary
   - nonblank
+  - noncenter
   - noncentered
   - noncentering
+  - noncentrality
   - noncolor
   - nonconstant
   - nonconvergence
@@ -699,6 +707,7 @@ words:
   - savitzky
   - sblrc
   - scanline
+  - scanlines
   - Schaalje
   - Schittkowski
   - Schreiber

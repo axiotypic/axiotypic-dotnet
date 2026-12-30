@@ -13,6 +13,9 @@ particular ISO code. Use `Money` for an amount in a currency. The package target
 
 ## Parse and compare
 
+The C# examples use reflection for JSON. To run one as a file-based app, use
+`dotnet run --file App.cs -p:PublishAot=false --` with a reference to this package.
+
 ```csharp
 using System;
 using System.Text.Json;
@@ -35,10 +38,10 @@ The parser checks syntax and rejects repeated variants and extension singletons,
 `en-a-foo-A-bar`. It accepts private-use tags such as `x-a`. It does not check subtags against a registry. Its
 35-character limit excludes some longer tags.
 
-`GetCultureInfo` depends on the cultures available on the host, and .NET keeps each culture that it returns until the
-process ends. Check a tag that comes from outside against the cultures you support before you call it.
-`FromCultureInfo` throws an `ArgumentOutOfRangeException` if the culture's name is not a language tag. For example, .NET
-on Linux gives the culture `de-u-co-phonebk` the name `de_phoneboo`.
+`GetCultureInfo` depends on the cultures available on the host. .NET caches each culture it returns, so check incoming
+tags against the cultures you support before calling it. `FromCultureInfo` maps the invariant culture to `und`
+(undetermined). It throws `ArgumentOutOfRangeException` for a nonempty name that fails the tag parser, such as a
+name with an underscore.
 
 ## Look up codes
 
@@ -88,8 +91,8 @@ let readCountry (text: string | null) =
 
 ## Money and currencies
 
-`Money` holds a `decimal` amount and a `CurrencyCode`. Adding, subtracting or comparing amounts in different
-currencies throws a `CurrencyMismatchException`. `TryCompare` returns `false` instead.
+`Money` holds a `decimal` amount and a `CurrencyCode`. Amounts in different currencies are unequal. Adding, subtracting
+or ordering them throws `CurrencyMismatchException`. `TryCompare` returns `false` instead.
 
 ```csharp
 using System;
@@ -99,11 +102,12 @@ using Axiotypic.Globalization;
 
 var price = Money.BritishPound(12.345m);
 var total = price + Money.BritishPound(5m);
-Console.WriteLine(total.Amount);                                   // 17.345
-Console.WriteLine(price.RoundToCurrencyPrecision().Amount);        // 12.35
-Console.WriteLine(price.ToString("G", CultureInfo.InvariantCulture)); // GBP 12.345
-Console.WriteLine(price.ToString("C", CultureInfo.InvariantCulture)); // GBP £12.35
-Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":"12.345","currency":"GBP"}
+var culture = CultureInfo.InvariantCulture;
+Console.WriteLine(total.Amount.ToString(culture));                            // 17.345
+Console.WriteLine(price.RoundToCurrencyPrecision().Amount.ToString(culture)); // 12.35
+Console.WriteLine(price.ToString("G", culture));                              // GBP 12.345
+Console.WriteLine(price.ToString("C", culture));                              // GBP £12.35
+Console.WriteLine(JsonSerializer.Serialize(price));                           // {"amount":"12.345","currency":"GBP"}
 ```
 
 - **Totals.** `Money.Sum` takes the currency of the total, so the sum of no values is zero in that currency. To add up a
@@ -113,35 +117,38 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
 - **Minor units.** Many payment services count in cents. `Money.FromMinorUnits(1250, CurrencyCode.UsDollar)` is 12.50 US
   dollars, and `ToMinorUnits` turns it back into 1250. ISO 4217 gives the size of the unit, and the yen has no smaller
   one, so 1250 units of yen are 1250 yen. If a service uses another size, or ISO 4217 gives the currency no minor unit,
-  as for gold and `XXX`, pass the number of decimals. `ToMinorUnits` throws if the amount has more decimals than the
-  unit, so round it first.
+  as for gold and `XXX`, pass the number of decimals. `ToMinorUnits` requires a whole number of units that fits in a
+  `long`. Trailing zeros are fine.
 - **Splitting.** `Split` and `SplitByRatio` give shares in whole minor units that add up to the amount. `Split(3)` turns
   100 US dollars into 33.34, 33.33 and 33.33. `SplitByRatio([70, 30])` cuts each share to whole cents, then gives the
   cents left over to the shares that lost most, the earlier one first if two lost the same. To share a discount between
-  the lines of an order, use their amounts as the ratio. Both throw if the amount has more decimals than the unit, so
-  round it first. They also throw if ISO 4217 gives the currency no minor unit. For such a currency, or a unit of
-  another size, add the number of decimals, as in `Split(3, 4)` or `SplitByRatio([70, 30], 4)`.
+  the lines of an order, use their amounts as the ratio. Each weight must be nonnegative and at least one must be
+  positive. Both methods use `ToMinorUnits`. For a currency with no minor unit or a different unit size, pass the
+  number of decimals, as in `Split(3, 4)` or `SplitByRatio([70, 30], 4)`. Limit the number of shares when it comes from
+  outside your application. Each share takes a slot in the result array.
 - **Rounding.** An amount is a `decimal`, which holds 28 or 29 significant digits. `RoundToCurrencyPrecision` rounds it
-  to the currency's minor unit. `Round` and the constructors that take a number of decimals round it to that number. All
-  of them take midpoints away from zero, so 2.5 becomes 3, unless you name another mode. `Math.Round` gives 2.
+  to the currency's minor unit and leaves it unchanged if there is none. `Round` and the constructors that take a number
+  of decimals round it to that number. The default rule rounds midpoints away from zero, so 2.5 becomes 3.
 - **Text.** The default format and `C` round to the minor unit, or to two decimals if the currency has none. To store or
   exchange an amount as text, use `G` with the invariant culture, which keeps every digit. `N`, `F` and custom formats
-  are for display, and `Money.Parse` cannot always read them back.
+  are for display, and `Money.Parse` cannot always read them back. Use trusted formats. A large precision can produce
+  a very long string.
 - **Parsing.** `Money.Parse` needs a currency code before the number. It accepts thousands separators only where the
   culture writes them, so with the invariant culture it reads `EUR 1,250` as 1250 euros and refuses `EUR 12,50`. A
-  number with separators cannot start with a zero, so it refuses `EUR 0,125` too. Text such as `KWD 1,234` can mean
+  grouped number cannot start with a zero, so it refuses `EUR 0,125` too. Text such as `KWD 1,234` can mean
   either 1234 or 1.234, so give a culture that writes numbers in the same way. A minus sign goes before the number.
   `USD 5-` and `USD (5)` are refused in every culture, because `EUR 5,-` is a usual way to write a whole price.
 - **Separators.** `Money` uses the separators that a culture has for numbers, in every format and when it parses. A few
   cultures have others for currency. In `en-NL`, .NET writes 1250 euros as `€1,250`, but `Money` reads `EUR 1,250` as
   1.25 euros. To read such text, copy the culture's `NumberFormatInfo` and set its number separators to its currency
   ones.
-- **JSON.** The amount is a string, so that a reader that parses numbers as `double` cannot lose precision. To write
-  `"GBP 12.345"` instead, put `JsonStringMoneyConverter` from `Axiotypic.Globalization.Text.Json` on the property. Both
-  converters read both forms. They refuse thousands separators, and text far longer than any they write. The limit is
-  256 characters in the string form, and 256 bytes of JSON for each value in the object form.
+- **JSON.** A string preserves the amount's digits for readers that parse JSON numbers as `double`. To write a single
+  string such as `"GBP 12.345"`, apply `JsonStringMoneyConverter` from `Axiotypic.Globalization.Text.Json` to the
+  property. Both converters read both forms, accept a JSON number for `amount` and refuse thousands separators. The
+  limit is 256 characters for the single string or 256 bytes of JSON each for `amount` and `currency`, excluding quotes.
 - **No currency.** `default(Money)` is zero with no currency code, which `IsDefault` reports. Any other amount needs a
-  code. ISO 4217 has the code `XXX`, `CurrencyCode.NoCurrency`, for an amount that is in no currency.
+  code. The default value round-trips as `{"amount":"0","currency":""}` or `""`. For a transaction without a currency,
+  use `CurrencyCode.NoCurrency` (`XXX`).
 
 `CurrencyInfo` gives a currency's numeric code and minor unit, from the
 [ISO 4217 list](https://www.six-group.com/en/products-services/financial-information/data-standards.html) published on

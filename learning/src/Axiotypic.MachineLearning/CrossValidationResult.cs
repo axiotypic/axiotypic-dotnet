@@ -10,6 +10,14 @@ using Axiotypic.Statistics;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>The predictions and scores from a complete validation run.</summary>
+/// <remarks>
+/// <para>For several named scores, the score properties on this result refer to the primary measure. Use
+/// <see cref="Metrics"/> for the full list.</para>
+/// <para><see cref="MeanFoldScore"/> gives each fold one vote. <see cref="PooledScore"/> applies the metric once to all
+/// test predictions. Even equal-sized folds can give different results. For example, if every error in one fold is 0
+/// and every error in the other is 4, the mean of the two root mean squared errors is 2. The pooled score is √((0² +
+/// 4²) / 2), about 2.83.</para>
+/// </remarks>
 public class CrossValidationResult : IContentSource
 {
     internal ThresholdCurve? Thresholds { get; init; }

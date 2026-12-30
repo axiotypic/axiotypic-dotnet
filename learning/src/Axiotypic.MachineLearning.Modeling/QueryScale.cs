@@ -53,7 +53,9 @@ internal sealed class QueryScale
 
     internal PredictionScale Name { get; }
 
-    // A rate always compares at unit exposure, even when the query exposures differ.
+    // A reference prediction can depend on the query. For instance, a probability of 0.4
+    // gives 4 expected successes in 10 trials and 8 in 20. A rate always compares at unit
+    // exposure, even when the query exposures differ.
     internal bool SharedBase => Name == PredictionScale.Rate || (_offsets is null && _exposure is null && _trials is null);
 
     internal Offset? BatchOffset(int query, int length)

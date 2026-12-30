@@ -251,12 +251,12 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
-**Count axes.** Use only whole-number ticks when every layer on the axis shows counts: a count of categories or a
-histogram on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
+**Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
+on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
 rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the
 axis, so it brings back decimal steps. Limits that are less than 2 apart can contain one whole number or none. Draw
 those ticks and no others. On a square-root axis use whole roots, then whole numbers if fewer than two roots remain.
-Keep decimal steps for densities, shares and ordinary integer columns.
+Keep decimal steps for densities, shares and ordinary integer columns. Honor explicit tick positions on all these axes.
 
 **Histogram bins.** Fill all bins in one operation, from edge to edge. Then draw a line one unit wide in the background
 color at each edge between two bins, from the baseline to the top of the taller one. Leave it out when either bin is
@@ -303,7 +303,9 @@ alpha to each stroke and fill, including point outlines and patterns. Record the
 and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
-titles, labels and guides. Try sparser ticks until the labels fit. When space runs out,
+titles, labels and guides. Try sparser automatic ticks until the labels fit. For [explicit numeric ticks](plotting-api.md#numeric-ticks),
+project the positions within the final limits using the scale of the marks. Keep this single choice through every
+layout attempt, including the pass that aligns shared axes. Localize generated numbers only. When space runs out,
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
 
