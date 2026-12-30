@@ -32,6 +32,7 @@ public sealed class MixedQuadratureTests
             MixedCovarianceTests.CheckBothFormulas(reference, fit, Tolerance);
             reference.CheckMatrix("groupCovariance", fit.Varying[0].Covariance, Tolerance);
             reference.CheckVector("firstGroupEffects", [fit.Varying[0].Modes[0, 0]], Tolerance);
+            reference.CheckVector("firstGroupErrors", [fit.Varying[0].ModeErrors[0, 0]], Tolerance);
             reference.Check("firstFittedValue", fit.FittedValues[0], Tolerance);
             if (order == 25)
             {
