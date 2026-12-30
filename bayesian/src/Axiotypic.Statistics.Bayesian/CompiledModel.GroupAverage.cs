@@ -39,6 +39,13 @@ public sealed partial class CompiledModel
             throw new ArgumentException("The name of an effect is missing.", nameof(averageOver));
         }
 
+        // One name can stand for two parameters, so a repeated name can look like two effects later.
+        if (effects.Length == 2 && effects[0] == effects[1])
+        {
+            throw new ArgumentException($"'{effects[0]}' is named twice. Name it once, or name two different effects.",
+                nameof(averageOver));
+        }
+
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
         return AverageOver(source, name, effects, workers, cancellationToken);
     }
@@ -56,7 +63,7 @@ public sealed partial class CompiledModel
                 "An average over an effect needs one value per row.", nameof(name));
         }
 
-        var effects = FindEffects(observed, averageOver);
+        var effects = FindEffects(observed, averageOver, cancellationToken);
         var inputs = Bind(source, cancellationToken);
         var plan = new GroupPlan(this, observed, effects);
         Func<DrawAverage> create;
@@ -78,7 +85,7 @@ public sealed partial class CompiledModel
 
     // Finds the parameters to average over and the element of each that belongs to each group. A new group has no answers of
     // its own, so its effects must have their declared prior. Refuse any model where something else depends on the effects.
-    private GroupedEffect[] FindEffects(ObservedFactor observed, string[] averageOver)
+    private GroupedEffect[] FindEffects(ObservedFactor observed, string[] averageOver, CancellationToken token)
     {
         var terms = observed.Terms.Unnamed;
         var order = Order([terms]);
@@ -125,11 +132,58 @@ public sealed partial class CompiledModel
             effects[1] = new GroupedEffect(parameters[1].Parameter, parameters[1].Name, map, otherKeys);
         }
 
-        CheckOtherEffects(ElementDependencies.Users(order, terms, map), observed, effects, nameof(averageOver));
+        CheckOtherEffects(ElementDependencies.Users(order, terms, map), observed, effects, nameof(averageOver), ReadsOwnValue);
         CheckPriors(observed, effects, nameof(averageOver));
         CheckOtherFactors(terms, observed, effects, nameof(averageOver));
         return effects;
+
+        // Whether the rows of any group use the value that another parameter has for that same group.
+        bool ReadsOwnValue(Expr node, ModelParameter other, int[] groups)
+        {
+            foreach (var effect in effects)
+            {
+                for (var g = 0; g < effect.Keys.Length; g++)
+                {
+                    var element = FindSameGroup(Parameters[effect.Parameter].Dimension, effect.Keys[g], other.Dimension);
+                    if (element < 0 || (groups[element] != g && groups[element] != ElementDependencies.Several))
+                    {
+                        continue;
+                    }
+
+                    // If several groups use the value, look at the rows of this group alone. In a sum over all groups, for
+                    // example, each group also uses its own value.
+                    token.ThrowIfCancellationRequested();
+                    if (groups[element] == g || ElementDependencies.Users(order, terms,
+                        Array.ConvertAll(map, group => group == g ? g : ElementDependencies.None))[node][element] == g)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
+
+    // Finds the element of another dimension for the same group, or -1. The dimensions need the same name and length. The
+    // keys of the groups can have another order.
+    private static int FindSameGroup(Dimension? dimension, int element, Dimension? other)
+    {
+        if (!HasSameGroups(dimension, other))
+        {
+            return -1;
+        }
+
+        if (dimension!.ElementLabel(element) is not { } label || other!.ElementLabel(element) is not { } same || same == label)
+        {
+            return element;
+        }
+
+        return Enumerable.Range(0, other.Length).FirstOrDefault(i => other.ElementLabel(i) == label, -1);
+    }
+
+    private static bool HasSameGroups(Dimension? first, Dimension? second) =>
+        first is not null && second is not null && first.Name == second.Name && first.Length == second.Length;
 
     // Each name can be a parameter itself or a calculation, such as a standard deviation times a standard normal value.
     // Averaging over the parameters gives the same result for both. A calculation can also need two parameters. If a level
@@ -183,7 +237,8 @@ public sealed partial class CompiledModel
             }
         }
 
-        return parameters.Count == averageOver.Length ? [.. parameters] : throw new ArgumentException(parameters.Count == 1
+        // The first effect gives each group its number. In the order of the model, that does not depend on the order of the names.
+        return parameters.Count == averageOver.Length ? [.. parameters.OrderBy(p => p.Parameter)] : throw new ArgumentException(parameters.Count == 1
             ? $"{Quote(averageOver)} are the same effect. Name it once, or name two different effects."
             : $"{Quote(averageOver)} use more than two values for each group: {Quote(parameters.Select(p => Parameters[p.Parameter].Name))}. " +
                 "The average can use one or two effects with one value for each group.", nameof(averageOver));
@@ -191,17 +246,23 @@ public sealed partial class CompiledModel
         static string Quote(IEnumerable<string> names) => string.Join(", ", names.Select(name => $"'{name}'"));
     }
 
-    // If every value of another parameter also belongs to one group, a new group would need new values of that one too.
+    // A new group would also need a new value of any other parameter that has separate values for the groups. There are two
+    // signs of that. Each value is used by one group only. Or the parameter has the same dimension as an effect. The second
+    // sign also works if just one group has rows, or if a total over all groups makes each group use every value.
     private void CheckOtherEffects(Dictionary<Expr, int[]> users, ObservedFactor observed, GroupedEffect[] effects,
-        string argument)
+        string argument, Func<Expr, ModelParameter, int[], bool> hasSameGroups)
     {
         foreach (var (node, groups) in users)
         {
-            if (node.Operation == Operation.Parameter && !IsEffect(node, effects)
-                && !groups.Contains(ElementDependencies.Several)
-                && groups.Where(group => group >= 0).Distinct().Skip(1).Any())
+            if (node.Operation != Operation.Parameter || IsEffect(node, effects))
             {
-                var other = Parameters.First(block => block.Offset == node.Offset);
+                continue;
+            }
+
+            var other = Parameters.First(block => block.Offset == node.Offset);
+            if ((!groups.Contains(ElementDependencies.Several) && groups.Where(group => group >= 0).Distinct().Skip(1).Any())
+                || hasSameGroups(node, other, groups))
+            {
                 throw new ArgumentException($"'{observed.Name}' also depends on '{other.Name}', which has separate values for the " +
                     $"groups of {Describe(effects)}. " + (effects.Length == 1 ? "Name both effects to average over them together."
                         : "The average can use one or two effects with one value for each group."), argument);
@@ -215,22 +276,30 @@ public sealed partial class CompiledModel
     {
         foreach (var effect in effects)
         {
+            // A group without rows gets a number of its own, after the others. The prior must also be independent for that one.
             var groups = GroupOfElement(effect);
+            var next = effect.Keys.Length;
+            for (var i = 0; i < groups.Length; i++)
+            {
+                groups[i] = groups[i] == ElementDependencies.None ? next++ : groups[i];
+            }
+
             var prior = (Normal)DeclaredPriors[effect.Parameter].Distribution!;
             foreach (var input in (ReadOnlySpan<Expr>)[prior.Mean.Unnamed, prior.StandardDeviation.Unnamed])
             {
                 // An input with one value is common to all groups.
-                int[] labels = input.Length == groups.Length ? groups
-                    : [effect.Keys.Length == 1 ? 0 : ElementDependencies.Several];
+                int[] labels = input.Length == groups.Length ? groups : [ElementDependencies.Several];
                 var users = ElementDependencies.Users(Order([input]), input, labels);
-                CheckOtherEffects(users, observed, effects, argument);
+                CheckOtherEffects(users, observed, effects, argument, (_, other, _) =>
+                    effects.Any(known => HasSameGroups(Parameters[known.Parameter].Dimension, other.Dimension)));
                 foreach (var (node, used) in users.Where(user => IsEffect(user.Key, effects)))
                 {
                     var other = effects.First(other => Parameters[other.Parameter].Offset == node.Offset);
                     var own = GroupOfElement(other);
                     for (var i = 0; i < own.Length; i++)
                     {
-                        if (used[i] != ElementDependencies.None && used[i] != own[i])
+                        var bothWithoutRows = own[i] == ElementDependencies.None && used[i] >= effect.Keys.Length;
+                        if (used[i] != ElementDependencies.None && used[i] != own[i] && !bothWithoutRows)
                         {
                             throw new ArgumentException($"The prior of '{effect.Name}' for one group depends on '{other.Name}[{i}]', " +
                                 "which belongs to another group. The average needs groups that are independent.", argument);

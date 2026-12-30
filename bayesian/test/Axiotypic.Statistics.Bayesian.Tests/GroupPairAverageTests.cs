@@ -531,7 +531,8 @@ public sealed class GroupPairAverageTests
         { "plain", ["level", " "], "The name of an effect is missing" },
         { "plain", ["level", "nothing"], "no parameter or calculation named 'nothing'" },
         { "plain", ["level", "mean"], "'mean' is a single value" },
-        { "plain", ["level", "level"], "'level', 'level' are the same effect" },
+        { "plain", ["level", "level"], "'level' is named twice" },
+        { "slopes", ["person.slope1.effect", "person.slope1.effect"], "'person.slope1.effect' is named twice" },
         { "plain", ["level", "double"], "'level', 'double' are the same effect" },
         { "plain", ["level", "spare"], "No row of 'y' depends on 'spare'" },
         { "plain", ["level"], "'y' also depends on 'slope', which has separate values for the groups of 'level'. Name both effects" },
@@ -613,6 +614,159 @@ public sealed class GroupPairAverageTests
         var fit = model.Sample(new NutsOptions(1608) { Chains = 1, Warmup = 20, Draws = 2 }, cancellationToken: Token);
         var error = Assert.Throws<ArgumentException>("averageOver", () => model.LogLikelihood(fit, "y", "effect", Token));
         Assert.Contains("'y' also depends on 'center'", error.Message, StringComparison.Ordinal);
+    }
+
+    // The calculation of the slope uses both effects. So its name alone stands for two, and must not pass as two names.
+    [Fact]
+    public void ARepeatedNameOfTwoEffectsIsRefused()
+    {
+        var people = People(s_codes, 4);
+        var model = new Model();
+        var first = model.ParameterBy("first", new Normal(0, 1), people);
+        var second = model.ParameterBy("second", new Normal(0, 1), people);
+        var slope = model.Deterministic("slope", (0.5 * first) + (0.8 * second));
+        model.Observe("y", new Normal(first[people] + (s_x * slope[people]), 1), s_y);
+        var fit = model.Sample(new NutsOptions(1611) { Chains = 1, Warmup = 20, Draws = 2 }, cancellationToken: Token);
+        var error = Assert.Throws<ArgumentException>("averageOver", () => model.LogLikelihood(fit, "y", ["slope", "slope"], cancellationToken: Token));
+        Assert.Contains("'slope' is named twice", error.Message, StringComparison.Ordinal);
+        Assert.Equal(Values(model.LogLikelihood(fit, "y", ["first", "second"], cancellationToken: Token)),
+            Values(model.LogLikelihood(fit, "y", ["first", "slope"], cancellationToken: Token)));
+    }
+
+    public static TheoryData<string, int[], string> UnnamedEffects => new()
+    {
+        // A new group needs a new center, even if only one group has rows.
+        { "center", [0, 0, 0], "'y' also depends on 'other'" },
+        { "center", [2, 2, 2], "'y' also depends on 'other'" },
+        { "center", [0, 1, 2], "'y' also depends on 'other'" },
+        { "rows", [0, 0, 0], "'y' also depends on 'other'" },
+        // The keys are the same but have another order.
+        { "reversedRows", [0, 0, 0], "'y' also depends on 'other'" },
+        // The other effect has the same dimension by name, but no keys.
+        { "namedRows", [1, 1, 1], "'y' also depends on 'other'" },
+        // A total over all groups makes each group use every value.
+        { "centerLessMean", [0, 1, 2], "'y' also depends on 'other'" },
+        { "rowsLessMean", [0, 1, 2], "'y' also depends on 'other'" },
+        { "rowsLessFirst", [0, 1, 2], "'y' also depends on 'other'" },
+        { "centerContrast", [0, 1, 2], "'y' also depends on 'other'" },
+        { "rowsContrast", [0, 1, 2], "'y' also depends on 'other'" },
+    };
+
+    // The model has three groups and three rows. One or two effects have names, and 'other' has none.
+    [Theory]
+    [MemberData(nameof(UnnamedEffects))]
+    public void AnUnnamedEffectOfTheGroupsIsRefused(string use, int[] codes, string message)
+    {
+        double[] contrast = [2, -1, -1, -1, 2, -1, -1, -1, 2];
+        foreach (var averageOver in (string[][])[["level"], ["level", "slope"]])
+        {
+            var people = People(codes, 3);
+            var model = new Model();
+            var other = use switch
+            {
+                "reversedRows" => model.ParameterBy("other", new Normal(0, 1),
+                    GroupIndex.Create(Series.Create(codes, name: "person"), [2, 1, 0])),
+                "namedRows" => model.Parameter("other", new Normal(0, 1), new Dimension("person", 3)),
+                _ => model.ParameterBy("other", new Normal(0, 1), people),
+            };
+            var values = use switch
+            {
+                "centerLessMean" or "rowsLessMean" => other - (Functions.Sum(other) / 3),
+                "rowsLessFirst" => other - other[0],
+                "centerContrast" or "rowsContrast" => Functions.Dot(
+                    new System.Numerics.Tensors.ReadOnlyTensorSpan<double>(contrast, [3, 3]), other),
+                _ => other,
+            };
+            var inPrior = use.StartsWith("center", StringComparison.Ordinal);
+            var level = model.ParameterBy("level", inPrior ? new Normal(values, 1) : new Normal(0, 1), people);
+            var rows = level[people];
+            if (averageOver.Length == 2)
+            {
+                rows += new[] { -1.0, 0, 1 } * model.ParameterBy("slope", new Normal(0, 1), people)[people];
+            }
+
+            if (!inPrior)
+            {
+                rows += values[(ReadOnlySpan<int>)[.. codes.Select(code => use == "reversedRows" ? 2 - code : code)]];
+            }
+
+            model.Observe("y", new Normal(rows, 1), [0.2, -0.4, 0.9]);
+            var fit = model.Sample(new NutsOptions(1612) { Chains = 1, Warmup = 20, Draws = 2 }, cancellationToken: Token);
+            var error = Assert.Throws<ArgumentException>(nameof(averageOver),
+                () => model.LogLikelihood(fit, "y", averageOver, cancellationToken: Token));
+            Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // Every slope has the first level as its mean. With one group that has rows, this looks like the level of the same group.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APriorThatUsesOneGroupForAllIsRefused(bool repeat)
+    {
+        var people = People([0, 0], 2);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        var slope = model.ParameterBy("slope", new Normal(repeat ? level[(ReadOnlySpan<int>)[0, 0]] : level[0], 1), people);
+        model.Observe("y", new Normal(level[people] + (new[] { -1.0, 1 } * slope[people]), 1), [0.0, 1]);
+        var fit = model.Sample(new NutsOptions(1613) { Chains = 1, Warmup = 20, Draws = 2 }, cancellationToken: Token);
+        var error = Assert.Throws<ArgumentException>("averageOver",
+            () => model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token));
+        Assert.Contains("The prior of 'slope' for one group depends on 'level[0]'", error.Message, StringComparison.Ordinal);
+    }
+
+    // Each person rates others. The ratings of a new person use the known effects of the people that they rate.
+    [Fact]
+    public void AnotherRoleOfTheSamePeopleIsNotAnEffectOfTheGroup()
+    {
+        var senders = People([0, 0, 1, 1, 2, 2], 3);
+        int[] receiver = [1, 2, 0, 2, 0, 1];
+        double[] y = [0.3, 1.1, -0.4, 0.8, 0.1, -0.9];
+        var model = new Model();
+        var sent = model.ParameterBy("sent", new Normal(0, 0.8), senders);
+        var received = model.Parameter("received", new Normal(0, 1), new Dimension("person", 3));
+        model.Observe("y", new Normal(sent[senders] + received[receiver], 0.7), y);
+        var fit = model.Sample(new NutsOptions(1614) { Chains = 1, Warmup = 50, Draws = 5 }, cancellationToken: Token);
+        var values = Values(model.LogLikelihood(fit, "y", ["sent"], cancellationToken: Token));
+        for (var draw = 0; draw < 5; draw++)
+        {
+            for (var g = 0; g < 3; g++)
+            {
+                int[] rows = [2 * g, (2 * g) + 1];
+                double[] residuals = [.. rows.Select(row => y[row] - fit["received"].Draws(receiver[row])[draw])];
+                Assert.Equal(MultivariateNormal(residuals, [0, 0], 0.8, 0, 0, 0.7), values[(draw * 3) + g], 1e-6);
+            }
+        }
+    }
+
+    // The two effects number the same groups differently, and each has a value for a group without rows. The slope depends on
+    // the level of the same group. Whatever the order of the names, a unit is a position in the effect declared first.
+    [Fact]
+    public void TheOrderOfTheNamesDoesNotChangeTheResult()
+    {
+        int[] first = [2, 2, 0, 0, 1];
+        int[] second = [0, 0, 3, 3, 2];
+        double[] x = [-1, 1, 0.5, 2, 1];
+        double[] y = [0.2, 1.4, -0.7, -2.1, 0.6];
+        var model = new Model();
+        var level = model.Parameter("level", new Normal(0, 0.9), new Dimension("first", 4));
+        var slope = model.Parameter("slope", new Normal(0.4 * level[(ReadOnlySpan<int>)[2, 3, 1, 0]], 0.6), new Dimension("second", 4));
+        model.Observe("y", new Normal(level[first] + (x * slope[second]), 0.5), y);
+        var fit = model.Sample(new NutsOptions(1615) { Chains = 1, Warmup = 50, Draws = 3 }, cancellationToken: Token);
+        var forward = model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token);
+        var backward = model.LogLikelihood(fit, "y", ["slope", "level"], cancellationToken: Token);
+        Assert.Equal([2, 0, 1], forward.Units);
+        Assert.Equal(forward.Units, backward.Units);
+        var values = Values(forward);
+        Assert.Equal(values, Values(backward));
+        var slopeScale = Math.Sqrt((0.4 * 0.4 * 0.9 * 0.9) + (0.6 * 0.6));
+        for (var i = 0; i < values.Length; i++)
+        {
+            var group = forward.Units[i % 3];
+            int[] rows = [.. Enumerable.Range(0, 5).Where(row => first[row] == group)];
+            Assert.Equal(MultivariateNormal([.. rows.Select(row => y[row])], [.. rows.Select(row => x[row])], 0.9, slopeScale,
+                0.4 * 0.9 / slopeScale, 0.5), values[i], 1e-6);
+        }
     }
 
     [Fact]

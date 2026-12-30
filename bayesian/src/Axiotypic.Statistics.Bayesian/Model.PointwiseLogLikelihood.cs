@@ -137,7 +137,10 @@ public sealed partial class Model
     /// number.
     /// </param>
     /// <param name="cancellationToken">Cancels the call. With two effects, it can also stop within a draw.</param>
-    /// <returns>One term for each group with rows, in the order of their first rows.</returns>
+    /// <returns>
+    /// One term for each group with rows, in the order of their first rows. The unit of a term is the position of the group
+    /// in the effect that the model declares first, whatever the order of the names.
+    /// </returns>
     /// <remarks>
     /// <para>
     /// At each draw this multiplies the likelihoods of the group's rows at one value of each effect. It then averages the
@@ -192,8 +195,8 @@ public sealed partial class Model
     /// </code>
     /// </example>
     /// <exception cref="ArgumentException">
-    /// The response or an effect is unknown, or the draws do not match this model. There are no effects or more than two. An
-    /// effect does not have a normal prior and exactly one value for each row, or the two effects have different groups. Or
+    /// The response or an effect is unknown, or the draws do not match this model. There are no effects or more than two, or
+    /// a name is repeated. An effect does not have a normal prior and exactly one value for each row, or the two effects have different groups. Or
     /// something else depends on the groups: another effect with separate values for them, or another response, prior or
     /// factor that uses these effects.
     /// </exception>
