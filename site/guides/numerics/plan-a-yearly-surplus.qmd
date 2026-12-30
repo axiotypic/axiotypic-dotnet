@@ -66,13 +66,14 @@ estimate is one that you could pass, set a higher limit.
 
 ## Read the range
 
-As planned, the surplus averages about 153, and 90% of the simulated years are between −195 and 477. Of the rest, 5% are
-lower and 5% are higher. If every assumption here is right, there is a 90% chance that next year's surplus is in that
-range. About 22% of the simulated years end in a deficit, although the average is a surplus.
+As planned, the surplus averages about 153, and 90% of the simulated years are between −195 and 477. About 5% of all
+simulated years fall below −195 and about 5% exceed 477. If every assumption here is right, there is about a 90% chance
+that next year's surplus is in that range. About 22% of the simulated years end in a deficit, although the average is a
+surplus.
 
-**The average uses the average costs, not the likely ones.** The most likely running costs are 5,000, but their mean is
-5,067, because they can rise further than they can fall. The middle value for repairs is 200, and their mean is 219. A
-plan that uses only the likely figures shows a surplus of about 239, which is 85 too high.
+**The average uses the mean costs.** The most likely running costs are 5,000, but their mean is 5,067, because they can
+rise further than they can fall. The median for repairs is 200, which half of the years exceed, and their mean is 219.
+Using 5,000 for running costs and the median of 200 for repairs gives a surplus of about 239, about 85 above the mean.
 
 **Check the simulation against exact values.** For independent inputs, the mean of the surplus is the mean income less
 the mean costs, and its variance is the sum of the three variances. The first table shows that the simulation comes
@@ -101,10 +102,10 @@ happens when two inputs change together. For that, change both in one call.
 The program draws income, running costs and repairs separately, so a year with low income is as likely as any other to
 have high repairs. The months of income are not treated as independent, as explained above.
 
-Ask whether this suits your plan. If you spend less when income falls, the two offset each other, and the range here is
-too wide. If one event could cut income and raise repairs, such as a flood, the range is too narrow. A link that you can
-describe belongs in the calculation. For example, a cost that is 10% of income can be worked out from the income of each
-simulated year.
+Ask whether this suits your plan. If you spend less when income falls, the two offset each other, and the range here can
+be too wide. If one event could cut income and raise repairs, such as a flood, the range can be too narrow. A rare event
+can also make the worst years worse and leave the 90% range almost as it was. A link that you can describe belongs in the
+calculation. For example, a cost that is 10% of income can be worked out from the income of each simulated year.
 
 ## What the range leaves out
 

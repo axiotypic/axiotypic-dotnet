@@ -79,7 +79,9 @@ public sealed class ForecastingSampleTests
     {
         var lines = await SampleProgram.OutputAsync("YearlySurplus.cs");
 
-        // Generalized least squares on the 48 months, in NumPy, gives the mean and standard deviation of the income.
+        // yearly_surplus.py in the reference values of the Forecasting tests prints the numbers from Python. Run it again after a
+        // change to the history or the costs. Generalized least squares on the 48 months, in NumPy, gives the mean and standard
+        // deviation of the income.
         const double Income = 5438.5800;
         const double IncomeDeviation = 131.3829;
 
