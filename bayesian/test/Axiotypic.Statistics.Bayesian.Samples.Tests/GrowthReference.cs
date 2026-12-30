@@ -29,8 +29,8 @@ internal sealed class GrowthReference
     internal sealed record Grid(double[] Midpoint, double[] Scale, double[] Noise, double[] Size, double[] Length)
     {
         public static Grid WithGap { get; } = new(
-            Axis(14, 70, 0.5), Axis(1.2, 4, 0.056), Axis(-0.4, 1.8, 0.17),
-            Axis(Math.Log(1.5) - 2.1, Math.Log(5) + 2.1, 0.36), Axis(Math.Log(15) - 2.1, Math.Log(15) + 2.1, 0.36));
+            Axis(14, 62, 0.5), Axis(1.2, 3.8, 0.056), Axis(-0.4, 1.8, 0.17),
+            Axis(Math.Log(1.5) - 2.46, Math.Log(5) + 2.46, 0.36), Axis(Math.Log(15) - 2.46, Math.Log(15) + 2.46, 0.36));
 
         public static Grid WithoutGap { get; } = new(
             Axis(22, 42, 0.14), Axis(1.4, 3, 0.017), Axis(-0.4, 2.2, 0.084), [double.NegativeInfinity], [0]);
@@ -56,7 +56,10 @@ internal sealed class GrowthReference
                           At: Enumerable.Range(0, Days).Select(i => Logistic(((4 * i) - m) / scale)).ToArray(),
                           Ahead: s_ahead.Select(day => Logistic((day - m) / scale)).ToArray(),
                           LogPrior: LogNormal(m, 35, 10) + LogNormal(s, Math.Log(10), 0.5))).ToArray();
-        var outer = (from noise in grid.Noise from size in grid.Size from length in grid.Length select (noise, size, length)).ToArray();
+        var outer = (from n in Enumerable.Range(0, grid.Noise.Length)
+                     from s in Enumerable.Range(0, grid.Size.Length)
+                     from l in Enumerable.Range(0, grid.Length.Length)
+                     select (noise: grid.Noise[n], size: grid.Size[s], length: grid.Length[l], At: (n, s, l))).ToArray();
         var totals = new Sums[sizes.Length][];
         for (var p = 0; p < sizes.Length; p++)
         {
@@ -127,7 +130,7 @@ internal sealed class GrowthReference
                 {
                     var prior = double.IsFinite(cell.size)
                         ? LogNormal(cell.size, Math.Log(sizes[p]), 0.5) + LogNormal(cell.length, Math.Log(15), 0.5) : 0;
-                    totals[p][d].Add(local, top + prior, Array.IndexOf(grid.Noise, cell.noise));
+                    totals[p][d].Add(local, top + prior, cell.At);
                 }
             }
         });
@@ -263,6 +266,7 @@ internal sealed class GrowthReference
         private readonly Lock _lock = new();
         private readonly double[] _first = new double[Ahead + 1], _second = new double[Ahead + 1], _below = new double[Ahead + 1];
         private readonly double[] _midpoint = new double[grid.Midpoint.Length], _scale = new double[grid.Scale.Length], _noise = new double[grid.Noise.Length];
+        private readonly double[] _size = new double[grid.Size.Length], _length = new double[grid.Length.Length];
         private double _reference = double.NaN;
 
         public double Highest { get; private set; } = double.NegativeInfinity;
@@ -275,7 +279,7 @@ internal sealed class GrowthReference
             }
         }
 
-        public void Add(Local local, double log, int noise)
+        public void Add(Local local, double log, (int Noise, int Size, int Length) at)
         {
             lock (_lock)
             {
@@ -290,13 +294,21 @@ internal sealed class GrowthReference
 
                 Accumulate(_midpoint, local.Midpoint, weight);
                 Accumulate(_scale, local.Scale, weight);
-                _noise[noise] += weight * local.Mass;
+                _noise[at.Noise] += weight * local.Mass;
+                _size[at.Size] += weight * local.Mass;
+                _length[at.Length] += weight * local.Mass;
             }
         }
 
         public Answer[] Answers()
         {
             var mass = _noise.Sum();
+            foreach (var weights in new[] { _midpoint, _scale, _noise, _size, _length }.Where(weights => weights.Length > 1))
+            {
+                // Mass at an edge means that the grid is too short. An axis with one point has no edges.
+                Assert.True(weights[0] + weights[^1] < 1e-4 * mass, "The grid leaves out part of the posterior.");
+            }
+
             Answer Normal(int i) => new(_first[i] / mass, Math.Sqrt((_second[i] / mass) - Math.Pow(_first[i] / mass, 2)), _below[i] / mass);
             return [Normal(0), Marginal(grid.Midpoint, _midpoint, x => x, Truth[1]),
                 Marginal(grid.Scale, _scale, Math.Exp, Math.Log(Truth[2])), Marginal(grid.Noise, _noise, Math.Exp, Math.Log(Truth[3])),
@@ -314,9 +326,6 @@ internal sealed class GrowthReference
         private static Answer Marginal(double[] points, double[] weights, Func<double, double> value, double truth)
         {
             var mass = weights.Sum();
-
-            // Mass at an edge means that the grid is too short.
-            Assert.True(weights[0] + weights[^1] < 1e-4 * mass, "The grid leaves out part of the posterior.");
             var mean = points.Zip(weights, (x, w) => value(x) * w).Sum() / mass;
             var square = points.Zip(weights, (x, w) => value(x) * value(x) * w).Sum() / mass;
             var step = points[1] - points[0];

@@ -46,12 +46,10 @@ public sealed class GrowthDiscrepancyTests
             for (var q = 0; q < s_quantities.Length; q++)
             {
                 var (row, exact) = (rows[(s_models[m], s_quantities[q])], s_exact.Value[m][0][q]);
-                var limit = exact.Sd / 8;
                 Assert.Equal(GrowthReference.Truth[q], Number(row, "Truth"), Rounding);
-                Assert.Equal(exact.Mean, Number(row, "Mean"), limit + Rounding);
-                Assert.Equal(exact.Sd, Number(row, "SD"), (1.5 * limit) + Rounding);
-                var (least, most) = Hits([exact], 1600);
-                Assert.InRange(row["Contains truth"] == "True" ? 1 : 0, least, most);
+                Assert.Equal(exact.Mean, Number(row, "Mean"), (exact.Sd / 8) + Rounding);
+                Assert.True(AcceptsSd(Number(row, "SD"), exact));
+                Assert.True(AcceptsCount(row["Contains truth"] == "True" ? 1 : 0, [exact], 1600));
             }
         }
     }
@@ -74,20 +72,32 @@ public sealed class GrowthDiscrepancyTests
                 Assert.Equal(GrowthReference.Truth[q], Number(row, "Truth"), Rounding);
                 Assert.Equal(exact.Average(answer => answer.Mean), Number(row, "Average mean"), limit + Rounding);
                 Assert.Equal(sd, Number(row, "Average SD"), (1.5 * limit) + Rounding);
-                var (least, most) = Hits(exact, 400);
-                Assert.InRange(Number(row, "Contain truth"), least, most);
+                Assert.True(AcceptsCount((int)Number(row, "Contain truth"), exact, 400), $"{s_models[m]}, {s_quantities[q]}");
             }
         }
     }
 
     [Fact]
     [Trait("Tier", "Functional")]
-    public async Task TheLimitsRejectASizeUsedAsAVariance()
+    public void TheLimitsRejectASizeUsedAsAVariance()
     {
         // The library takes the variance of the gap. Passing its size instead gives an interval that is far too narrow.
         var wrong = GrowthReference.Integrate([Readings(0)], [5], GrowthReference.Grid.WithGap, squareSize: false)[0][0][0];
-        var row = Rows(await SectionAsync("One dataset"))[("Larger gap", "Final height")];
-        Assert.True(Math.Abs(Number(row, "SD") - wrong.Sd) > (1.5 * wrong.Sd / 8) + Rounding);
+        var exact = s_exact.Value[1][0][0];
+        Assert.True(AcceptsSd(exact.Sd, exact));
+        Assert.False(AcceptsSd(wrong.Sd, exact));
+    }
+
+    // With the larger gap, the final height and the midpoint are each missed in some datasets. The README relies on that.
+    [Theory]
+    [Trait("Tier", "Functional")]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TheLimitsRejectAnIntervalThatAlwaysContainsTheTruth(int quantity)
+    {
+        GrowthReference.Answer[] exact = [.. s_exact.Value[1].Skip(1).Select(answers => answers[quantity])];
+        Assert.True(AcceptsCount(exact.Count(answer => answer.Below is > 0.05 and < 0.95), exact, 400));
+        Assert.False(AcceptsCount(Datasets, exact, 400));
     }
 
     [Fact]
@@ -109,13 +119,38 @@ public sealed class GrowthDiscrepancyTests
         })];
     }
 
-    // A 90% interval contains the truth if more than 5% of the draws are on each side. Five standard errors of that share
-    // separate the datasets that must count from those that may.
-    private static (int Least, int Most) Hits(GrowthReference.Answer[] exact, double ess)
+    private static bool AcceptsSd(double sd, GrowthReference.Answer exact) =>
+        Math.Abs(sd - exact.Sd) <= (1.5 * exact.Sd / 8) + Rounding;
+
+    // A 90% interval contains the truth if more than 5% of the draws are on each side. Independent draws would put a binomial
+    // number of them there. Each dataset then has its own chance to count, and the chances give the distribution of the total.
+    private static bool AcceptsCount(int count, GrowthReference.Answer[] exact, int ess)
     {
-        double[] tails = [.. exact.Select(answer => Math.Clamp(Math.Min(answer.Below, 1 - answer.Below), 0, 0.5))];
-        double Error(double tail) => 5 * Math.Sqrt(tail * (1 - tail) / ess);
-        return (tails.Count(tail => tail - Error(tail) > 0.05), tails.Count(tail => tail + Error(tail) > 0.05));
+        double[] total = [1];
+        foreach (var answer in exact)
+        {
+            var chance = 1 - Binomial(ess / 20, ess, Math.Clamp(Math.Min(answer.Below, 1 - answer.Below), 0, 0.5));
+            total = [.. Enumerable.Range(0, total.Length + 1).Select(n =>
+                (n < total.Length ? total[n] * (1 - chance) : 0) + (n > 0 ? total[n - 1] * chance : 0))];
+        }
+
+        // The two tables have 72 counts with two tails each. Together they have a chance of 0.001 of any false alarm.
+        const double Tail = 0.001 / 144;
+        return total.Take(count + 1).Sum() > Tail && total.Skip(count).Sum() > Tail;
+    }
+
+    // The chance of at most this many successes.
+    private static double Binomial(int most, int trials, double probability)
+    {
+        var term = Math.Pow(1 - probability, trials);
+        var sum = term;
+        for (var k = 1; k <= most; k++)
+        {
+            term *= (trials - k + 1) * probability / (k * (1 - probability));
+            sum += term;
+        }
+
+        return sum;
     }
 
     private static async Task<string[]> SectionAsync(string heading) =>

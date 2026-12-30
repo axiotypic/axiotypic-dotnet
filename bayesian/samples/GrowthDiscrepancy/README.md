@@ -38,9 +38,11 @@ model.ObserveGaussianProcess("height", days, heights, length, gap * gap, noise *
 ```
 
 This follows [Kennedy and O'Hagan (2001)](https://doi.org/10.1111/1467-9868.00294), who add a Gaussian process to a
-model that is known to be imperfect. A Gaussian process is a prior on a whole curve. This one varies around zero.
-`gap` is its typical size and `length` says how many days it takes to change much. The true gap does not come from
-this prior. It falls once and stays there, while a curve from the prior returns toward zero.
+model that is known to be imperfect. A Gaussian process is a prior on a whole curve. `gap` is its typical size on any
+day and `length` says how many days it takes to change much. The average over all curves is zero on every day, but a
+single curve can be far from zero. Far from the readings, the average predicted gap goes back to zero and its
+uncertainty grows back to that of the prior. The true gap does not come from this prior. It is a fixed function that
+falls once and stays there.
 
 | Quantity | Prior | Reason |
 | --- | --- | --- |
@@ -60,6 +62,10 @@ prior.
 ## Are the settings right?
 
 One dataset can mislead, so the program also fits 20 more. The table counts the 90% intervals that contain the truth.
+
+The tables on this page come from one run on Linux x64. Other computers round differently, and a small change at the
+end of an interval can change a count. On macOS arm64, 13 of 20 intervals contained the final height with the larger
+gap, not 12.
 
 | Quantity | No gap | Larger gap | Smaller gap |
 | --- | ---: | ---: | ---: |
@@ -107,15 +113,17 @@ The next table is for days after the last reading, with the average SD in centim
 | 90 | 17 of 20, SD 1.3 | 20 of 20, SD 6.2 | 20 of 20, SD 2.9 |
 
 The formula alone does well here, but for a lucky reason. The plants have stopped growing at about 90 cm, and its
-wrong final height is also about 90. With a gap the predictions grow uncertain, because the gap may return to zero.
-None of the three could foresee a second dry spell.
+wrong final height is also about 90. With a gap the predictions grow uncertain, because readings from before day 60
+say little about a gap on day 90. None of the three could foresee a second dry spell.
 
 These counts are from 20 datasets. If an interval contained the truth 90% of the time, 15 to 20 would be usual.
 
 ## Limits and seeds
 
-The tests compare every mean, SD and count with a separate sum over a grid. The [test notes][notes] give the limits,
-which were set before the first run on these data, and list what changed after a trial on other data.
+The tests compare every mean, SD and count with a separate sum over a grid. The limits for the means, the SDs and the
+number of warnings were set before the first fit to these data. The rule for the counts was made stricter twice after
+that fit, because it could not reject a count that was too high. The [test notes][notes] give every limit and list all
+the changes.
 
 Dataset i uses seed 2826000 + 10i for its readings and the next three for the fits. The two after those draw the gap
 on new days. No fit was repeated with another seed. `stopped` counts fits without draws, and `failed a sampling check`
