@@ -153,9 +153,14 @@ To change the format, change the class:
 
 - **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
   with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
-- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. They take
-  a string and do not know the culture of the writer. So do not call `RichText.Strong($"{mean:F1}")` in C#. On a German
-  machine it gives `24,8`.
+- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. For a bold
+  number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in C#, or `page.Options.Format` in F#.
+- **`RichText` does not know the culture of the writer.** So in C# a number inside its `$"..."` does not compile, and the
+  error says to use `options.Text`. This covers `RichText.Strong($"{mean:F1}")`, a list item, a table heading, a cell, a
+  title and a note.
+- **The compiler cannot check every string.** C# makes `$"..." + "..."` and `known ? $"..." : "..."` into a string first,
+  and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one gives
+  `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
 - **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
   heading, a table or any other block also ends the paragraph.
 - **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
@@ -170,38 +175,42 @@ The [TripTimes sample](samples/TripTimes/README.md) writes a data frame, a figur
 This program saves a complete web page:
 
 ```csharp
-using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page =>
 {
-    CloseOutput = true,
-    Page = new HtmlPage("Dose study"),
-};
-page.WriteHeading(1, "Dose study");
-page.Write(trial);
+    page.WriteHeading(1, "Dose study");
+    page.Write(trial);
+});
 ```
 
 ```fsharp
-open System.IO
-
-do
-    use page =
-        new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
-
-    page.WriteHeading(1, "Dose study")
-    page.Write trial
+HtmlContentWriter.Save(
+    "report.html",
+    HtmlPage "Dose study",
+    fun page ->
+        page.WriteHeading(1, "Dose study")
+        page.Write trial
+)
 ```
 
-**Whoever creates an output closes it.** So by default a writer leaves its output open, and you can go on using
-`Console.Out` or a stream of your own. Here nothing else holds the `StreamWriter`, so nothing else could close it.
-`CloseOutput = true` hands that job to the writer. When you dispose of the writer, it writes the end of the page and
-closes the file. Another program can then open the file at once. Without `CloseOutput`, the file stays open, and on
-Windows another program may not be able to open, change or delete it.
+**An error never leaves half a report.** `Save` writes to a new file, and puts it in the place of `report.html` only after
+your function returns. If something fails before then, `report.html` stays as it was and the error reaches your program.
+`MarkdownContentWriter.Save` and `TextContentWriter.Save` do the same for their formats.
 
-- **`Page` makes a complete page.** Its content security policy blocks scripts and external images. Links can still lead
-  to other pages. Set `Language` on the `HtmlPage` if the content is not in English.
-- **Without `Page`,** the writer gives part of a page, with no stylesheet. Numbers still go to the right. Your stylesheet
-  can use the classes `content-note`, `content-warning` and `content-table-notes`.
+- **`HtmlPage` makes a complete page.** Its content security policy blocks scripts and external images. Links can still
+  lead to other pages. Set `Language` on the `HtmlPage` if the content is not in English.
+- **With `null` in place of the `HtmlPage`,** you get part of a page, with no stylesheet. Numbers still go to the right.
+  Your stylesheet can use the classes `content-note`, `content-warning` and `content-table-notes`.
 - **Images are inside the page,** so it is one file.
-- **Keep the default encoding of `StreamWriter`,** UTF-8, because the page says that it is in UTF-8.
+- **The directory must exist.** If it does not, or if the old file cannot be written, `Save` fails before it calls your
+  function.
+- **While your function runs,** the new file is in the same directory, with a name that ends in `.tmp`. It stays there if
+  the program is stopped from outside.
+- **The file is the same on every system.** It is in UTF-8, and each line ends with `\n`.
+
+**To write anywhere else,** make the writer yourself, as in [Write a report](#write-a-report). Whoever creates an output
+closes it, so a writer leaves its output open and you can go on using `Console.Out` or a stream of your own. If you create
+the output in the same line as the writer, nothing else can close it. Set `CloseOutput = true` to hand that job to the
+writer. A writer that you dispose of after an error still ends the page. So what it wrote can look complete.
 
 ## Save images beside a Markdown file
 
@@ -217,13 +226,14 @@ var figure = new ImageBlock("The response rises with the dose.", ImageSource.Svg
     Title = "Response by dose",
 };
 
-using var page = new MarkdownContentWriter(new StreamWriter("docs/report.md"))
-{
-    CloseOutput = true,
-    Images = new ImageFolder("docs/images", "images"),
-};
-page.WriteHeading(1, "Dose study");
-page.Write(figure);
+MarkdownContentWriter.Save(
+    "docs/report.md",
+    page =>
+    {
+        page.WriteHeading(1, "Dose study");
+        page.Write(figure);
+    },
+    new ImageFolder("docs/images", "images"));
 
 static void DrawResponse(Stream image) => image.Write(
     """
@@ -234,6 +244,8 @@ static void DrawResponse(Stream image) => image.Write(
 ```
 
 ```fsharp
+open System.IO
+
 let drawResponse (image: Stream) =
     image.Write
         """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><path d="M5 45 95 5" stroke="black"/></svg>"""B
@@ -241,16 +253,13 @@ let drawResponse (image: Stream) =
 let figure =
     ImageBlock("The response rises with the dose.", ImageSource.Svg drawResponse, Title = "Response by dose")
 
-do
-    use page =
-        new MarkdownContentWriter(
-            new StreamWriter("docs/report.md"),
-            CloseOutput = true,
-            Images = ImageFolder("docs/images", "images")
-        )
-
-    page.WriteHeading(1, "Dose study")
-    page.Write figure
+MarkdownContentWriter.Save(
+    "docs/report.md",
+    (fun page ->
+        page.WriteHeading(1, "Dose study")
+        page.Write figure),
+    ImageFolder("docs/images", "images")
+)
 ```
 
 The file `docs/report.md` then has this text, and the drawing is in `docs/images/response-by-dose.svg`:
@@ -263,7 +272,9 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
 ![The response rises with the dose.](images/response-by-dose.svg)
 ```
 
-- **The directories.** The writer makes `docs/images` if it does not exist. `StreamWriter` does not make `docs`.
+- **The directories.** The writer makes `docs/images` if it does not exist. It does not make `docs`.
+- **If your function fails,** the old images stay with the old document. Each new image waits beside its place, as the
+  document does. A writer that you make yourself has the property `Images`, and it saves each image at once.
 - **Give each document its own directory for images.** The writer names files from image titles and replaces files with
   the same names. Two images with one title in the same document get two files.
 - **Without `Images`,** the document has only the title and the description of each image.

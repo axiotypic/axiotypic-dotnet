@@ -163,8 +163,8 @@ public sealed partial class ConsoleContentWriterTests
     public void ColumnsThatAreLeftOutHaveAMarkInTheirPlace()
     {
         var table = new TableBlock(
-            [.. Enumerable.Range(1, 6).Select(number => new TableHeading($"column {number}"))],
-            [[.. Enumerable.Range(1, 6).Select(number => (RichText)$"{number}")]])
+            [.. Enumerable.Range(1, 6).Select(number => new TableHeading(ContentOptions.Default.Text($"column {number}")))],
+            [[.. Enumerable.Range(1, 6).Select(number => ContentOptions.Default.Text($"{number}"))]])
         {
             CanDropColumns = true,
             Notes = ["A note."],
@@ -277,8 +277,8 @@ public sealed partial class ConsoleContentWriterTests
     }
 
     private static TableBlock Numbered(int columns) => new(
-        Enumerable.Range(1, columns).Select(number => new TableHeading($"{number}")),
-        [Enumerable.Range(1, columns).Select(number => (RichText)$"{number}")])
+        Enumerable.Range(1, columns).Select(number => new TableHeading(ContentOptions.Default.Text($"{number}"))),
+        [Enumerable.Range(1, columns).Select(number => ContentOptions.Default.Text($"{number}"))])
     {
         CanDropColumns = true,
     };
@@ -446,7 +446,7 @@ public sealed partial class ConsoleContentWriterTests
 
     private static TableBlock RandomTable(Random random, int columns, bool canDropColumns) =>
         new(
-            Enumerable.Range(0, columns).Select(column => new TableHeading($"{column}", (CellAlignment)random.Next(2))),
+            Enumerable.Range(0, columns).Select(column => new TableHeading(ContentOptions.Default.Text($"{column}"), (CellAlignment)random.Next(2))),
             Enumerable.Range(0, 3).Select(_ => Enumerable.Range(0, columns).Select(_ => RandomText(random))))
         {
             Title = "Title " + RandomText(random),
