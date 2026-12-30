@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -116,17 +117,24 @@ internal static partial class OnceOnlySteps
         {
             var step = new StepVisitor(description, startLine);
             fragment.Accept(step);
-            foreach (var id in step.Ids)
+            if (step.Id is not { } id)
             {
-                if (!hashes.TryAdd(id, step.Hash))
-                {
-                    throw DuplicateId(description, id);
-                }
+                continue;
             }
 
-            if (step.Ids.Count > 0 && step.ReturnLine is { } line)
+            if (step.HashCount > 1)
             {
-                earlyReturn ??= $"line {line} of {description} returns from the step {string.Join(", ", step.Ids)}. A return leaves the step's transaction open, " +
+                throw new SqlDeploymentException($"The batch for step '{id}' in {description} declares @step_hash more than once.");
+            }
+
+            if (!hashes.TryAdd(id, step.Hash))
+            {
+                throw DuplicateId(description, id);
+            }
+
+            if (step.ReturnLine is { } line)
+            {
+                earlyReturn ??= $"line {line} of {description} returns from the step {id}. A return leaves the step's transaction open, " +
                     "so the step and everything after it is rolled back without an error when the publish disconnects. Put what must not run in an if block.";
             }
         }
@@ -204,9 +212,11 @@ internal static partial class OnceOnlySteps
 
     private sealed class StepVisitor(string entry, int startLine) : TSqlFragmentVisitor
     {
-        public HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
+        public string? Id { get; private set; }
 
-        /// <summary>The last <c>@step_hash</c> declared, when it is a SHA-256.</summary>
+        public int HashCount { get; private set; }
+
+        /// <summary>The declared <c>@step_hash</c> when it is a SHA-256.</summary>
         public string? Hash { get; private set; }
 
         public int? ReturnLine { get; private set; }
@@ -217,7 +227,11 @@ internal static partial class OnceOnlySteps
         {
             if (node.VariableName.Value.Equals("@step_hash", StringComparison.OrdinalIgnoreCase))
             {
-                Hash = node.Value is StringLiteral { Value: { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit) ? hash : null;
+                HashCount++;
+                // A skipped step records the literal. A running step records the variable, which may truncate it.
+                Hash = node.Value is StringLiteral { Value: { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit) && HoldsHash(node.DataType)
+                    ? hash
+                    : null;
                 return;
             }
 
@@ -244,10 +258,21 @@ internal static partial class OnceOnlySteps
                     $"Line {line} of {entry} declares the step id '{literal.Value}', which is not {IdRule}.");
             }
 
-            if (!Ids.Add(literal.Value))
+            if (Id is not null)
             {
-                throw DuplicateId(entry, literal.Value);
+                throw Id == literal.Value ? DuplicateId(entry, Id)
+                    : new SqlDeploymentException($"Line {line} of {entry} declares a second @step_id. Each step needs its own batch.");
             }
+
+            Id = literal.Value;
         }
+
+        private static bool HoldsHash(DataTypeReference type) =>
+            type is SqlDataTypeReference
+            {
+                SqlDataTypeOption: SqlDataTypeOption.Char or SqlDataTypeOption.VarChar or SqlDataTypeOption.NChar or SqlDataTypeOption.NVarChar,
+                Parameters: var parameters,
+            } && (parameters is [MaxLiteral] || (parameters is [IntegerLiteral length]
+                && int.TryParse(length.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size >= 64));
     }
 }
