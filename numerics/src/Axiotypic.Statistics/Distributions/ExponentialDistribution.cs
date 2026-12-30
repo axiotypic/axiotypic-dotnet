@@ -24,6 +24,57 @@ public sealed class ExponentialDistribution : ContinuousDistribution
         Rate = ValidatePositive(rate, nameof(rate));
     }
 
+    /// <summary>Fits an exponential distribution to independent waiting times by maximum likelihood.</summary>
+    /// <remarks>
+    /// <para>
+    /// This estimates only the rate, which is one over the mean of the values. The distribution always starts at zero. Some
+    /// programs can also estimate where it starts, which they call its location. To compare with them, fix the location at
+    /// zero. In SciPy that is <c>expon.fit(values, floc=0)</c>, and its scale is one over the rate.
+    /// </para>
+    /// <para>
+    /// If a value is negative, the status is <see cref="DistributionFitStatus.OutsideSupport"/>. Zero is a possible value. If
+    /// every value is zero, the likelihood always rises with the rate, and the status is
+    /// <see cref="DistributionFitStatus.NoMaximum"/>. It is <see cref="DistributionFitStatus.OutOfRange"/> if the mean is below
+    /// about 5.6e-309, because the rate is then too large for a <see cref="double"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="values">The waiting times, in any order.</param>
+    /// <exception cref="EmptySequenceException">There are no values.</exception>
+    /// <exception cref="NumericsArgumentException">A value is NaN or infinite.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics.Distributions;
+    ///
+    /// var fit = ExponentialDistribution.Fit([1, 2, 3]);
+    /// double rate = fit.Distribution.Rate; // 1/2
+    /// </code>
+    /// </example>
+    public static DistributionFit<ExponentialDistribution> Fit(ReadOnlySpan<double> values)
+    {
+        ValidateSample(values, nameof(values));
+        var (smallest, largest) = VectorKernels.GetRange(values);
+
+        if (smallest < 0.0)
+        {
+            return new(DistributionFitStatus.OutsideSupport, values.Length);
+        }
+
+        if (largest == 0.0)
+        {
+            return new(DistributionFitStatus.NoMaximum, values.Length);
+        }
+
+        var rate = 1.0 / Stats.Mean(values);
+
+        if (double.IsInfinity(rate))
+        {
+            return new(DistributionFitStatus.OutOfRange, values.Length);
+        }
+
+        var distribution = new ExponentialDistribution(rate);
+        return new(distribution, distribution.SumLogDensities(values), values.Length);
+    }
+
     /// <summary>Gets the rate, which is one over the mean.</summary>
     public double Rate { get; }
 

@@ -62,6 +62,62 @@ public sealed class NormalDistribution : ContinuousDistribution
         return new NormalDistribution(IntervalFit.GetCenter(lower, upper), IntervalFit.GetScale(lower, upper, level));
     }
 
+    /// <summary>Fits a normal distribution to independent values by maximum likelihood.</summary>
+    /// <remarks>
+    /// <para>
+    /// This estimates both parameters and fixes none. The mean is that of the values. The variance is the average of their
+    /// squared distances from it, so it divides by the number of values n and equals
+    /// <see cref="Stats.PopulationVariance{T}(ReadOnlySpan{T}, T?)"/>. On average this is (n − 1)/n times the variance that
+    /// the values came from. <see cref="Stats.Variance{T}(ReadOnlySpan{T}, T?)"/> divides by n − 1 to correct for that.
+    /// </para>
+    /// <para>
+    /// If the values are all the same, or there is only one, the status is
+    /// <see cref="DistributionFitStatus.NoMaximum"/>. It is <see cref="DistributionFitStatus.OutOfRange"/> if values that
+    /// differ are so close to zero that their standard deviation rounds to zero.
+    /// </para>
+    /// <para>
+    /// Small differences between large values keep their digits. The mean itself is rounded to a <see cref="double"/>, and near
+    /// 1e15 two of these are 0.125 apart. <see cref="DistributionFit{TDistribution}.LogLikelihood"/> belongs to the rounded
+    /// mean.
+    /// </para>
+    /// </remarks>
+    /// <param name="values">The values, in any order.</param>
+    /// <exception cref="EmptySequenceException">There are no values.</exception>
+    /// <exception cref="NumericsArgumentException">A value is NaN or infinite.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics.Distributions;
+    ///
+    /// var fit = NormalDistribution.Fit([1, 2, 3]);
+    /// double mean = fit.Distribution.Mean;         // 2
+    /// double variance = fit.Distribution.Variance; // 2/3
+    /// </code>
+    /// </example>
+    public static DistributionFit<NormalDistribution> Fit(ReadOnlySpan<double> values)
+    {
+        ValidateSample(values, nameof(values));
+
+        // This measures values that are close together from the one nearest zero, so the mean rounds only when that is
+        // added back. A plain sum of large values would lose the digits in which they differ.
+        var center = new SampleCenter<double, double>(values);
+
+        if (center.IsConstant)
+        {
+            return new(DistributionFitStatus.NoMaximum, values.Length);
+        }
+
+        var mean = center.Origin + Math.ScaleB(center.MeanOffset, center.Exponent);
+        var standardDeviation = SampleVariance.Create(values, values.Length).GetStandardDeviation();
+
+        if (!(standardDeviation > 0.0 && double.IsFinite(standardDeviation)))
+        {
+            return new(DistributionFitStatus.OutOfRange, values.Length);
+        }
+
+        var distribution = new NormalDistribution(mean, standardDeviation);
+        return new(distribution, distribution.SumLogDensities(values), values.Length);
+    }
+
     /// <inheritdoc/>
     public override double Mean { get; }
 
