@@ -8,6 +8,12 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>A fitted encoder and the ridge coefficients for its columns. Neither keeps the training rows.</summary>
+/// <remarks>
+/// Pass raw predictor columns to <see cref="Predict(IReadOnlyDataFrame)"/> or <see cref="PredictInto"/>.
+/// To inspect the calculation for a row, call <see cref="FittedFeaturePlan.Transform"/> on
+/// <see cref="Encoder"/> and match the resulting columns to the slopes of <see cref="Model"/>
+/// by position. A single input can account for several slopes when it represents a category.
+/// </remarks>
 public sealed class FittedFrameRidge : IFramePredictor
 {
     internal FittedFrameRidge(FittedFeaturePlan encoder, RidgeRegressionModel model) =>
@@ -16,7 +22,8 @@ public sealed class FittedFrameRidge : IFramePredictor
     /// <summary>Gets the learned preparation rules and the schema in coefficient order.</summary>
     public FittedFeaturePlan Encoder { get; }
 
-    /// <summary>Gets the columns that a prediction reads, in the order of the encoder. Each is a predictor.</summary>
+    /// <summary>Gets the original predictor names and types in encoder order. Each predictor appears once,
+    /// even if the encoder turns it into several columns. The response and split key are omitted.</summary>
     public IReadOnlyList<PredictorInput> Inputs => Encoder.PredictorInputs;
 
     /// <summary>Gets the fitted regression. Slope <c>i</c> multiplies column <c>i</c> of the encoded
@@ -24,8 +31,12 @@ public sealed class FittedFrameRidge : IFramePredictor
     public RidgeRegressionModel Model { get; }
 
     /// <summary>Gets what the saved model keeps from training. No file includes the rows themselves.</summary>
-    /// <remarks>Ridge normally keeps derived sums or exact results. These and category keys can reveal
-    /// information about the training observations, especially in small samples.</remarks>
+    /// <remarks>
+    /// <see cref="SavedTrainingData.Derived"/> means the file includes derived information such as
+    /// sums of products. <see cref="SavedTrainingData.None"/> means it needs only the fitted results.
+    /// These can still include means and category names that reveal information about individual rows,
+    /// especially in small samples.
+    /// </remarks>
     public SavedTrainingData TrainingData => PipelineFormat.TrainingDataOf(Model);
 
     /// <summary>Writes the preparation rules, design schema and ridge predictor and leaves the stream open.</summary>
@@ -34,6 +45,34 @@ public sealed class FittedFrameRidge : IFramePredictor
     /// Count each encoded indicator separately toward the column limit.</param>
     /// <remarks>The writer checks support and limits before writing any bytes. Text comparisons must
     /// be ordinal, with or without case sensitivity. Check <see cref="TrainingData"/> before sharing the file.</remarks>
+    /// <example>
+    /// Save a predictor, rewind the stream and score two rows with the restored predictor.
+    /// The missing duration becomes the training mean of one hour.
+    /// <code language="csharp">
+    /// using System.IO;
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Modeling;
+    /// using Axiotypic.Statistics;
+    ///
+    /// ReadOnlyDataFrame train =
+    /// [
+    ///     ReadOnlySeries.Create([0d, 2], "hours"),
+    ///     ReadOnlySeries.Create([2d, 6], "score")
+    /// ];
+    /// var plan = Features.Combine(Col.Named&lt;double&gt;("hours").ImputeMean())
+    ///     .Then(Regressors.Ridge(penalty: 2));
+    /// var fitted = plan.Fit(train, Col.Named&lt;double&gt;("score"));
+    ///
+    /// using var stream = new MemoryStream();
+    /// fitted.Save(stream);
+    /// stream.Position = 0;
+    /// var restored = FittedFrameRidge.Load(stream);
+    /// ReadOnlyDataFrame visits = [ReadOnlySeries.Create([double.NaN, 3d], "hours")];
+    /// double[] scores = new double[2];
+    /// restored.PredictInto(visits, scores); // [4, 6]
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
     /// <exception cref="NotSupportedException">A step, name or comparer cannot be saved, encoded column
     /// names repeat or a limit is exceeded.</exception>
@@ -63,7 +102,8 @@ public sealed class FittedFrameRidge : IFramePredictor
     /// <summary>Writes one prediction per row in input order after all predictions succeed.</summary>
     /// <param name="data">A frame with the original predictor names and types in any order. It may have zero rows.</param>
     /// <param name="destination">Exactly one element per row, separate from the numeric predictor columns.</param>
-    /// <remarks>The method uses temporary storage and leaves the destination unchanged on failure.</remarks>
+    /// <remarks>Use this method to fill an existing output buffer. It still allocates temporary storage
+    /// for the encoded rows and predictions. If any row fails, the entire destination stays unchanged.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">The data cannot be encoded, the destination length is wrong
     /// or the destination overlaps an input predictor.</exception>

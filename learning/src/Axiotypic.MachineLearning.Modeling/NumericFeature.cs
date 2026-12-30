@@ -20,7 +20,10 @@ public sealed class NumericFeature : Feature
     /// The scale is the population standard deviation. Square each distance from the mean, average over
     /// all filled training rows, then take the square root. For 0, 2 and NaN the filled values are 0, 2
     /// and 1, so the mean is 1 and the scale is <c>sqrt(2/3)</c>. A constant column uses scale one.
-    /// New rows use the same center and scale.
+    /// New rows use the same center and scale. In this example a new 2 becomes
+    /// <c>(2 − 1) / sqrt(2/3)</c>, about 1.225. It is that many training standard deviations
+    /// above the mean. Filling the gap reduced the scale because the new value adds zero to
+    /// the sum of squared distances while increasing the count from two to three.
     /// </remarks>
     /// <exception cref="InvalidOperationException">This branch already requests scaling.</exception>
     public NumericFeature Standardize() => _standardize
