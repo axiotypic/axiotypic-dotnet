@@ -13,6 +13,8 @@
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
     <Compile Include="NormalProbabilityTests.fs" />
+    <Compile Include="BinaryLinkTests.fs" />
+    <Compile Include="OrderedLogisticTests.fs" />
     <Compile Include="ModelDistributionTests.fs" />
     <Compile Include="ProbabilityPriorTests.fs" />
     <Compile Include="ModelProgramTests.fs" />
@@ -26,6 +28,7 @@
     <Compile Include="../../samples/ModelAveraging/Growth.fs" Link="Growth.fs" />
     <Compile Include="ModelAveragingTests.fs" />
     <Compile Include="QuantityTests.fs" />
+    <Compile Include="CalculationTests.fs" />
     <Compile Include="RefitTests.fs" />
     <Compile Include="ForecastValidationTests.fs" />
     <Compile Include="CrossValidationTests.fs" />
@@ -39,6 +42,7 @@
     <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/replication.csv"
              Link="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="PosteriorExchangeTests.fs" />
+    <Compile Include="ReplicationExchangeTests.fs" />
     <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/weighted.json" Link="ReferenceValues/netmc/weighted.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json" Link="ReferenceValues/netmc/shifted.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

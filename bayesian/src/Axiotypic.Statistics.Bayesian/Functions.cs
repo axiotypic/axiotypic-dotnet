@@ -77,9 +77,9 @@ public static class Functions
     /// <summary>Computes the natural logarithm of each positive value, undoing <see cref="Exp"/>.</summary>
     /// <remarks>
     /// Multiplication becomes addition on this scale. For example, add log likelihoods for independent observations.
-    /// For an exponential, an inverse logit, a normal probability from <see cref="Phi"/>, or the complement of either
-    /// probability, the logarithm uses the original argument, even through <see cref="Gather"/>. This keeps a finite
-    /// logarithm where a probability rounds to zero.
+    /// For an exponential, <see cref="Logistic"/>, <see cref="Phi"/>, <see cref="InverseCloglog"/> or the complement
+    /// of any of these three probabilities, the logarithm uses the original argument, even through <see cref="Gather"/>.
+    /// This keeps a finite logarithm where a probability rounds to zero.
     /// </remarks>
     public static Expr Log(Expr value)
     {
@@ -90,15 +90,22 @@ public static class Functions
     // Finds the logarithm of a value from the argument that gave the value. Null means that only the value is known.
     internal static Expr? KnownLogarithm(Expr value)
     {
-        var (logit, probit, logarithm) = ProbabilityInputs(value);
-        return logit is not null ? LogLogistic(logit) : probit is not null ? LogPhi(probit) : logarithm;
+        var resolved = ResolveProbability(value);
+        return resolved.Operation switch
+        {
+            Operation.Exp => resolved.Left,
+            Operation.Logistic => LogLogistic(resolved.Left!),
+            Operation.Phi => LogPhi(resolved.Left!),
+            Operation.InverseCloglog => LogInverseCloglog(resolved.Left!),
+            Operation.CloglogSurvival => Expr.Unary(Operation.LogCloglogSurvival, resolved.Left!),
+            _ => null,
+        };
     }
 
-    // Log and the likelihoods of counts can use the argument before an exponential, an inverse logit or a normal
-    // probability rounds. The probit is the argument of the normal probability.
-    // Walk a chain of lookups and complements iteratively, then apply them to the argument in their original order.
-    internal static (Expr? Logit, Expr? Probit, Expr? Logarithm) ProbabilityInputs(Expr value)
+    // Move lookups inside the link so Log, counts and predictions can use the predictor before the probability rounds.
+    internal static Expr ResolveProbability(Expr value)
     {
+        var original = value;
         Stack<Expr>? path = null;
         var hasComplement = false;
         while (value.Operation == Operation.Gather ||
@@ -109,28 +116,33 @@ public static class Functions
             value = value.Operation == Operation.Gather ? value.Left! : value.Right!;
         }
 
-        // A logit and a probit change sign under a complement. A logarithm has no such rule.
-        if (value.Operation is not (Operation.Logistic or Operation.Phi)
-            && (value.Operation != Operation.Exp || hasComplement))
+        var link = value.Operation;
+        if (path is null || (link is not (Operation.Logistic or Operation.Phi or Operation.InverseCloglog)
+            && (link != Operation.Exp || hasComplement)))
         {
-            return default;
+            return original;
         }
 
         var input = value.Left!;
-        while (path is not null && path.TryPop(out var step))
+        while (path.TryPop(out var step))
         {
-            // The original lookup already checked and copied the indices.
-            input = step.Operation == Operation.Gather
-                ? new Expr(Operation.Gather, step.Length, input, indices: step.Indices)
-                : -input;
+            if (step.Operation == Operation.Gather)
+            {
+                // The original lookup already checked and copied the indices.
+                input = new Expr(Operation.Gather, step.Length, input, indices: step.Indices);
+            }
+            else if (link is Operation.InverseCloglog or Operation.CloglogSurvival)
+            {
+                // This link is asymmetric. Negating the predictor would give a different probability.
+                link = link == Operation.InverseCloglog ? Operation.CloglogSurvival : Operation.InverseCloglog;
+            }
+            else
+            {
+                input = -input;
+            }
         }
 
-        return value.Operation switch
-        {
-            Operation.Logistic => (input, null, null),
-            Operation.Phi => (null, input, null),
-            _ => (null, null, input),
-        };
+        return Expr.Unary(link, input);
     }
 
     // Take the exponential after a lookup so that unused rows cannot overflow during prediction.
@@ -179,6 +191,38 @@ public static class Functions
     /// </code>
     /// </example>
     public static Expr Logistic(Expr value) => Expr.Unary(Operation.Logistic, value);
+
+    /// <summary>Inverts the complementary log-log link, returning 1 − exp(−exp(x)) for each x.</summary>
+    /// <remarks>
+    /// The link maps a probability p to ln(−ln(1 − p)). At x = 0 the probability is about 0.632.
+    /// The slope is exp(x − exp(x)). <see cref="Binomial"/> and <see cref="Log"/> use x directly, even through
+    /// <see cref="Gather"/> and a complement. For the log probability of failure use <c>Log(1 - InverseCloglog(x))</c>.
+    /// It equals −exp(x), which overflows above about 710.
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// var model = new Model();
+    /// var x = model.Parameter("x", new Normal(0, 1));
+    /// model.Observe("hits", new Binomial(Functions.InverseCloglog(x)), Response.Binomial([3], 5));
+    /// model.Deterministic("logP", Functions.LogInverseCloglog(x));
+    /// </code>
+    /// <code language="fsharp">
+    /// let model = Model()
+    /// let x = model.Parameter("x", Normal(0., 1.))
+    /// model.Observe("hits", Binomial(Functions.InverseCloglog x), Response.Binomial([| 3 |], 5))
+    /// model.Deterministic("logP", Functions.LogInverseCloglog x) |&gt; ignore
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The expression is null.</exception>
+    public static Expr InverseCloglog(Expr value) => Expr.Unary(Operation.InverseCloglog, value);
+
+    /// <summary>Returns ln(1 − exp(−exp(x))) even where <see cref="InverseCloglog"/> rounds to zero or one.</summary>
+    /// <remarks>
+    /// For small probabilities the result approaches x and its derivative approaches one.
+    /// See <see cref="InverseCloglog"/> for examples.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The expression is null.</exception>
+    public static Expr LogInverseCloglog(Expr value) => Expr.Unary(Operation.LogInverseCloglog, value);
 
     /// <summary>Returns the probability that a standard normal value is below each x.</summary>
     /// <remarks>
@@ -365,13 +409,17 @@ public static class Functions
             throw new ArgumentException("Use an effect on the fitted group dimension.", nameof(effect));
         }
 
+        CheckRows(groups);
+        return Gather(effect, groups.Codes);
+    }
+
+    internal static void CheckRows(GroupIndex groups)
+    {
         if (groups.RowCount == 0)
         {
             throw new InvalidOperationException("TrainingDataRequired. A file does not keep the group of each training row. " +
                 "Use Map to look up the keys of new rows.");
         }
-
-        return Gather(effect, groups.Codes);
     }
 
     /// <summary>Looks up one value for each zero-based index, in the order supplied.</summary>
@@ -387,7 +435,7 @@ public static class Functions
             throw new ArgumentOutOfRangeException(nameof(indices));
         }
 
-        // A single coefficient can be an exponential, inverse logit or normal probability inside a packed vector. Keep
+        // A single coefficient can be an exponential or an inverse link inside a packed vector. Keep
         // its argument available to Log and the count likelihoods even if the value rounded to an endpoint.
         if (copy.Length == 1 && values.Operation == Operation.Concat)
         {
@@ -407,7 +455,8 @@ public static class Functions
                 }
             }
 
-            if (part.Length == 1 && part.Operation is Operation.Exp or Operation.Logistic or Operation.Phi)
+            if (part.Length == 1 && ResolveProbability(part).Operation is Operation.Exp or Operation.Logistic
+                or Operation.Phi or Operation.InverseCloglog or Operation.CloglogSurvival)
             {
                 return part;
             }

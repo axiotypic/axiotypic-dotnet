@@ -51,7 +51,10 @@ internal sealed partial class FigureLayout
     private readonly ImmutableArray<LegendEntry> _legend;
     private readonly double _legendHeight;
     private readonly double _legendStrip;
-    private const double SampleWidth = 24;
+    private readonly double _sampleWidth;
+
+    // The least distance from the plot area to each edge.
+    private readonly double _edge;
 
     // The strips for the three titles, each with the gap after it. A strip without a title has no height.
     private readonly double _titleStrip;
@@ -59,7 +62,8 @@ internal sealed partial class FigureLayout
     private readonly double _yTitleStrip;
 
     private FigureLayout(
-        string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend)
+        string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend,
+        double edge)
     {
         _place = place;
         _title = title;
@@ -69,6 +73,8 @@ internal sealed partial class FigureLayout
         _legend = legend;
         _lineHeight = text.Ascent + text.Descent;
         _legendHeight = legend.IsEmpty ? 0 : Math.Max(_lineHeight, legend.Max(entry => entry.MinimumHeight));
+        _sampleWidth = legend.IsEmpty ? 0 : legend.Max(entry => entry.MinimumWidth);
+        _edge = edge;
         _legendStrip = legend.Length * (_legendHeight + Gap);
         _titleStrip = Strip(title);
         _xTitleStrip = Strip(panel.X.Title);
@@ -115,12 +121,12 @@ internal sealed partial class FigureLayout
         }
 
         var size = new SizeD(bounds.Width, bounds.Height);
-        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend);
+        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend, FindEdge([panel]));
         var margins = aligned?.Margins ?? layout.ChooseMargins();
         // A new tick step can introduce a taller glyph or a fallback font. The measured height can only grow.
         while (aligned is null && layout._lineHeight < text.Ascent + text.Descent)
         {
-            layout = new FigureLayout(place, title, panel, size, text, legend);
+            layout = new FigureLayout(place, title, panel, size, text, legend, FindEdge([panel]));
             margins = layout.ChooseMargins();
         }
 
@@ -152,6 +158,25 @@ internal sealed partial class FigureLayout
         }
     }
 
+    /// <summary>Finds how far from each edge the plot areas must stay, so that a marker on a limit stays on the page or in its cell.</summary>
+    /// <remarks>The padding is enough for a marker of the default size.</remarks>
+    private static double FindEdge(ReadOnlySpan<PreparedPanel> panels)
+    {
+        var edge = Padding;
+        foreach (var panel in panels)
+        {
+            foreach (var layer in panel.Layers)
+            {
+                if (layer.UsesPoints && !layer.Runs.IsEmpty)
+                {
+                    edge = Math.Max(edge, PanelPainter.Symbol(layer).Reach + Marker.OutlineWidth);
+                }
+            }
+        }
+
+        return edge;
+    }
+
     private bool HasXTicks => _panel.X.Domain is not null && _panel.X.RequestedTicks is not { IsEmpty: true };
 
     private double BottomStrip => _legendStrip + _xTitleStrip + (HasXTicks ? _lineHeight : 0);
@@ -161,14 +186,16 @@ internal sealed partial class FigureLayout
     private Margins ChooseMargins(SharedSpace? space = null)
     {
         // The labels of the vertical axis are all one line high, so its ticks can be settled first.
-        var top = Padding + _titleStrip;
-        var bottom = _size.Height - Padding - (space?.Bottom ?? BottomStrip);
-        var below = space?.Below ?? BelowAxis;
+        var highest = Padding + _titleStrip;
+        var top = Math.Max(highest, _edge);
+        var strip = space?.Bottom ?? BottomStrip;
+        var bottom = _size.Height - Padding - strip;
+        var below = Math.Max(space?.Below ?? BelowAxis, _edge - Padding - strip);
         var y = Fit(
             _panel.Y,
             bottom - below - top,
             FitY,
-            domain => Sparse(domain, _panel.Y).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
+            domain => Sparse(domain, _panel.Y).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), highest, top, below)));
 
         if (space?.Narrow == true)
         {
@@ -190,12 +217,12 @@ internal sealed partial class FigureLayout
 
         AxisFit FitY(ImmutableArray<Tick> ticks)
         {
-            return Stretch(ticks, HalvesY(ticks), RoomY(ticks), top, top, bottom, below);
+            return Stretch(ticks, HalvesY(ticks), RoomY(ticks), highest, top, bottom, below);
         }
 
         double StartX(AxisFit axis)
         {
-            return space?.Left is { } margin ? Padding + margin : first + YLabelWidth(axis);
+            return Math.Max(_edge, space?.Left is { } margin ? Padding + margin : first + YLabelWidth(axis));
         }
 
         // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
@@ -211,6 +238,7 @@ internal sealed partial class FigureLayout
     private AxisFit FitX(double first, double left, ImmutableArray<Tick>? retry = null)
     {
         var right = _size.Width - Padding;
+        var after = _edge - Padding;
         if (retry is { } ticks)
         {
             // A retry can change automatic ticks only.
@@ -219,14 +247,14 @@ internal sealed partial class FigureLayout
                 : ticks);
         }
 
-        return Fit(_panel.X, right - left, Arrange, ChooseLeastX);
+        return Fit(_panel.X, right - after - left, Arrange, ChooseLeastX);
 
         AxisFit Arrange(ImmutableArray<Tick> values) =>
-            Stretch(values, HalvesX(values), RoomX(values), first, left, right, 0);
+            Stretch(values, HalvesX(values), RoomX(values), first, left, right, after);
 
         // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
         ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain) =>
-            Sparse(domain, _panel.X).MinBy(values => PageFor(HalvesX(values), RoomX(values), first, left, 0));
+            Sparse(domain, _panel.X).MinBy(values => PageFor(HalvesX(values), RoomX(values), first, left, after));
     }
 
     private double YLabelWidth(AxisFit axis) => axis.Ticks.IsEmpty ? 0 : WidthY(axis.Ticks) + Gap + TickLength;
@@ -444,7 +472,7 @@ internal sealed partial class FigureLayout
         CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _panel.Y.HasColumnTitle, "y", "height", YTitleColumn.Length);
         foreach (var entry in _legend)
         {
-            CheckTitle("legend entry", entry.Layer.Title, false, "legend", "width", TitleRow.Length - SampleWidth - Gap);
+            CheckTitle("legend entry", entry.Layer.Title, false, "legend", "width", TitleRow.Length - _sampleWidth - Gap);
         }
 
         // If the vertical labels alone fill the page, check whether x would still fail without them.
@@ -453,7 +481,7 @@ internal sealed partial class FigureLayout
         if (!x.Fits && _panel.Y.RequestedTicks is { IsEmpty: false } && WidthY(margins.Y.Ticks) > labelRoom + Slack)
         {
             Report("y", $"The y tick labels of panel '{_panel.Key}'", WidthY(margins.Y.Ticks), "width", labelRoom);
-            x = FitX(XTitleRow.Start, XTitleRow.Start);
+            x = FitX(XTitleRow.Start, Math.Max(_edge, XTitleRow.Start));
         }
 
         CheckAxis("x", "width", x);
@@ -541,7 +569,7 @@ internal sealed partial class FigureLayout
         for (var i = 0; i < _legend.Length; i++)
         {
             var box = labels[labels.Length - _legend.Length + i].Box;
-            PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, SampleWidth, box.Height));
+            PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, _sampleWidth, box.Height));
         }
 
         return new(builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), labels, diagnostics.DrainToImmutable());
@@ -557,17 +585,22 @@ internal sealed partial class FigureLayout
         }
     }
 
-    // Two series look alike without color when they have the same style and the same kinds of marks. Report the first such pair.
+    // Two series look alike without color when they have the same kinds of marks with the same pattern, dashes and marker. Widths and
+    // sizes do not count, because a small difference is hard to see. Report the first such pair.
     private static void CheckStyles(
         ImmutableArray<LegendEntry> legend, Func<PreparedLayer, string> panel, ImmutableArray<PlotDiagnostic>.Builder problems)
     {
-        var seen = new Dictionary<(int Style, bool Fills, bool Lines, bool Points), PreparedLayer>();
+        var seen = new Dictionary<(bool Fills, FillPattern Pattern, LineDashes? Dashes, MarkerShape? Marker), PreparedLayer>();
         foreach (var entry in legend)
         {
             var layer = entry.Layer;
             // A band uses a solid fill in every series. Another mark in the legend can supply a noncolor cue.
-            var onlyBands = entry.Fills && !entry.Pattern && !entry.Lines && !entry.Points;
-            var look = (onlyBands ? 0 : PanelPainter.Style(layer), entry.Fills, entry.Lines, entry.Points);
+            var onlyBands = entry is { Fills: true, Patterned: null, Lined: null, Pointed: null };
+            var look = (
+                entry.Fills,
+                entry.Patterned is { } patterned ? PanelPainter.Pattern(patterned) : FillPattern.Plain,
+                entry.Lined is { } lined ? PanelPainter.Dashes(lined) : (LineDashes?)null,
+                entry.Pointed is { } pointed ? PanelPainter.Shape(pointed) : (MarkerShape?)null);
             if (!seen.TryAdd(look, layer) && seen[look].Series != layer.Series)
             {
                 problems.Add(new(
@@ -575,7 +608,7 @@ internal sealed partial class FigureLayout
                     $"The series '{MessageText.Describe(layer.Title!)}' looks like '{MessageText.Describe(seen[look].Title!)}' without color. "
                         + (onlyBands || seen[look].Kind == MarkKind.Band
                             ? "Pair a solid band with a line or points to distinguish it."
-                            : "Only the first six series have styles of their own."),
+                            : "Choose another marker, dashes or fill pattern for one of them."),
                     panel(layer),
                     layer.Key,
                     "legend"));
@@ -678,7 +711,32 @@ internal sealed partial class FigureLayout
             {
                 ArrayPool<Projection>.Shared.Return(buffer, clearArray: true);
             }
+
+            if (name == "y" && panel.Layers.FirstOrDefault(layer => HasFlatShape(layer, scale)) is { } flat)
+            {
+                problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "The shape of a violin has no height on the page.",
+                    panel.Key, flat.Key, name));
+            }
         }
+    }
+
+    /// <summary>Says whether the visible part of a violin has different values at its two ends but only one position.</summary>
+    /// <remarks>The rows of a violin are its quartiles, which can be equal while the shape is not flat.</remarks>
+    private static bool HasFlatShape(PreparedLayer layer, PlotScale scale)
+    {
+        return layer.Source is ViolinSource violins && violins.Outlines.Any(outline =>
+        {
+            if (outline is null)
+            {
+                return false;
+            }
+
+            var points = outline.Curve.Points.Span;
+            var (first, last) = (ExactNumber.FromDouble(points[0]), ExactNumber.FromDouble(points[^1]));
+            first = first.CompareTo(scale.Domain.Start) < 0 ? scale.Domain.Start : first;
+            last = last.CompareTo(scale.Domain.End) > 0 ? scale.Domain.End : last;
+            return first.CompareTo(last) < 0 && scale.ToPosition(first) == scale.ToPosition(last);
+        });
     }
 
     // An unordered axis can spend most of its time here. Use the same sort and tie order for diagnostics.
@@ -771,7 +829,7 @@ internal sealed partial class FigureLayout
         {
             var row = _size.Height - Padding - _legendStrip + Gap + (i * (_legendHeight + Gap));
             var top = row + ((_legendHeight - _lineHeight) / 2);
-            AddLevel(LabelRole.Legend, _legend[i].Layer.Title!, Padding + SampleWidth + Gap, top);
+            AddLevel(LabelRole.Legend, _legend[i].Layer.Title!, Padding + _sampleWidth + Gap, top);
         }
 
         return labels.DrainToImmutable();

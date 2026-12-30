@@ -251,6 +251,11 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
+**Grid lines.** Draw a [grid](plotting-api.md#grid-lines) at the final tick positions, after layout has settled them. A
+grid therefore moves no tick, label or margin. Paint it after the background and before the axes and layers. Record the
+lines of both axes as one path, so that they stay equally faint where they cross. Clip them to the plot area. Use the
+axis color at about a sixth of its opacity in both themes.
+
 **Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
 on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
 rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the
@@ -301,11 +306,16 @@ background color outside the marker, so that it covers none of it. Leave room in
 its outline. Treat a rule without a title as part of the frame. Draw it solid in the axis color, give it no series number
 and let each explicit setting replace only its own default. A rule with a title is a series like any other.
 
-Keep a series' dashes, point shape and fill pattern when the caller supplies a color.
-Give each distinct set of layer settings in a titled series its own legend sample. Resolve the sample and marks
-with the same pen and fill. Multiply straight alpha by the opacity once, rounding ties up to a byte. Apply that
-alpha to each stroke and fill, including point outlines and patterns. Record the marks in layer order so SVG
-and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
+Keep a series' dashes, point shape and fill pattern when the caller supplies a color. Let an explicit marker, dashes or
+pattern replace the one that the place of the series gives. Compare these choices only between layers that can use them,
+so that a line and its points share a sample. Compare what is drawn when looking for series that differ only in color,
+and leave out widths and sizes. Give each distinct set of layer settings in a titled series its own legend sample.
+Resolve the sample and marks with the same pen and fill. Multiply straight alpha by the opacity once, rounding ties up
+to a byte. Apply that alpha to each stroke and fill, including point outlines and patterns. Record the marks in layer
+order so SVG and raster output composite the same drawing commands. See the [units and
+defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Widen a sample for a marker above the default size, so
+that it hides none of the dashes, and keep the plot area far enough from each edge of the page or cell to draw a point
+on a limit whole.
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
 titles, labels and guides. Try sparser automatic ticks until the labels fit. For explicit

@@ -14,7 +14,7 @@ internal static class ElementDependencies
     internal const int None = -1;
     internal const int Several = -2;
 
-    private enum Reading { Element, Whole, Lookup, Product, Part }
+    private enum Reading { Element, Whole, Lookup, Product, Part, Set }
 
     /// <summary>Returns the element of a parameter that each element of each node depends on.</summary>
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
@@ -69,7 +69,21 @@ internal static class ElementDependencies
                     case Reading.Lookup:
                         for (var i = 0; i < own.Length; i++)
                         {
-                            own[i] = Combine(own[i], read[node.Indices![i]]);
+                            if (node.Indices![start + i] is >= 0 and var index)
+                            {
+                                own[i] = Combine(own[i], read[index]);
+                            }
+                        }
+
+                        break;
+                    case Reading.Set:
+                        for (var set = 0; set < start; set++)
+                        {
+                            var used = Combine(Part(read, set, start));
+                            foreach (ref var label in Part(own, set, start))
+                            {
+                                label = Combine(label, used);
+                            }
                         }
 
                         break;
@@ -149,8 +163,21 @@ internal static class ElementDependencies
                     case Reading.Lookup:
                         for (var i = 0; i < own.Length; i++)
                         {
-                            ref var target = ref read[node.Indices![i]];
-                            target = Combine(target, own[i]);
+                            if (node.Indices![start + i] is >= 0 and var index)
+                            {
+                                read[index] = Combine(read[index], own[i]);
+                            }
+                        }
+
+                        break;
+                    case Reading.Set:
+                        for (var set = 0; set < start; set++)
+                        {
+                            var users = Combine(Part(own, set, start));
+                            foreach (ref var label in Part(read, set, start))
+                            {
+                                label = Combine(label, users);
+                            }
                         }
 
                         break;
@@ -195,7 +222,12 @@ internal static class ElementDependencies
         return all;
     }
 
-    // Lists the operands with the way in which the operation reads them. Name every operation here, so that a new one
+    // Several sets of equal size are side by side.
+    private static Span<int> Part(int[] labels, int set, int sets) =>
+        labels.AsSpan(set * (labels.Length / sets), labels.Length / sets);
+
+    // Lists the operands with the way in which the operation reads them. The number is the first element that a part
+    // fills, the first index of a lookup or the number of sets. Name every operation here, so that a new one
     // cannot get a default that is wrong for it. GroupAverageTests checks that none is missing.
     private static IEnumerable<(Expr Operand, Reading Reading, int Start)> Operands(Expr node)
     {
@@ -209,12 +241,25 @@ internal static class ElementDependencies
             case Operation.Dot:
                 yield return (node.Left!, Reading.Product, 0);
                 yield break;
+            // Each set of thresholds has one first threshold and its own gaps.
+            case Operation.Thresholds:
+                yield return (node.Left!, Reading.Set, node.Left!.Length);
+                yield return (node.Right!, Reading.Set, node.Left.Length);
+                yield break;
+            // Each answer reads the threshold below it, the one above it and the gap between them.
+            case Operation.OrderedLogistic:
+                yield return Row(node.Left!);
+                yield return (node.Right!, Reading.Lookup, 0);
+                yield return (node.Right!, Reading.Lookup, node.Length);
+                yield return (node.Right!, Reading.Lookup, 2 * node.Length);
+                yield break;
             case Operation.Concat:
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
             case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                Operation.MultivariateNormal or Operation.SpectralWeights:
+                Operation.MultivariateNormal or Operation.SpectralWeights or Operation.LogProportions or
+                Operation.Multinomial or Operation.MultinomialOfLog:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
@@ -242,7 +287,10 @@ internal static class ElementDependencies
                 Operation.PoissonRange or Operation.LogAddExp or Operation.Max or Operation.Min or Operation.Sqrt or
                 Operation.Expm1 or Operation.Log1mExp or Operation.StudentTMean or Operation.HalfStudentTMean or
                 Operation.NegativeBinomial or Operation.NegativeBinomialLog or Operation.Phi or Operation.LogPhi or
-                Operation.BinomialOfProbit or Operation.NormalPrior or Operation.NormalData:
+                Operation.BinomialOfProbit or Operation.InverseCloglog or Operation.LogInverseCloglog or
+                Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BinomialOfCloglog or
+                Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or
+                Operation.NormalPrior or Operation.NormalData or Operation.ValueRange:
                 yield return Row(node.Left!);
                 if (node.Right is { } right)
                 {

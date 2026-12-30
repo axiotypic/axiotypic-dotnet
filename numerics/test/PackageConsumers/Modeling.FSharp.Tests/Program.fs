@@ -181,13 +181,16 @@ Intercept + Cross(readAge, readGroup) |> specFor |> checkCrossed "read-only seri
 
 spec.Without(spec.Design.Schema.Interaction("age", "group")) |> checkAdditive "interaction removed"
 
-let checkSaved label (resource: string) (expected: float array) (frame: ReadOnlyDataFrame) =
+let load label (resource: string) =
     use file =
         match Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream resource with
         | null -> failwith (label + ": the program has no file with this name.")
         | stream -> stream
 
-    let predictor = RegressionPredictor.Load file
+    RegressionPredictor.Load file
+
+let checkSaved label resource (expected: float array) (frame: ReadOnlyDataFrame) =
+    let predictor = load label resource
     let means = predictor.Predict frame
 
     require
@@ -215,3 +218,36 @@ ReadOnlyDataFrame.Create(
 // The means of the four schools are 1, 3, 5 and 7. Each moves 5% of its distance to their mean, 4.
 ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "West"; "North" |], name = "school"))
 |> checkSaved "saved schools" "schools" [| 6.85; 1.15 |]
+
+// This one has two draws of a Bayesian model, with weights of 1/4 and 3/4. After 0.5 hours the log odds in class b are 0.55 and
+// 0.8. Two hours before the start they are -3.5 and -3 in class a.
+let logistic logOdds = 1. / (1. + exp -logOdds)
+let inDraws = [| [| logistic 0.55; logistic 0.8 |]; [| logistic -3.5; logistic -3. |] |]
+
+let students =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 0.5; -2. |], name = "hours"),
+        ReadOnlySeries.Create([| "b"; "a" |], name = "class"),
+        ReadOnlySeries.Create([| 10; 10 |], name = "sat")
+    )
+
+students |> checkSaved "saved classes" "classes" (inDraws |> Array.map (fun row -> 0.25 * row[0] + 0.75 * row[1]))
+
+let classes = load "draws of the classes" "classes"
+let foundDraws = classes.PredictDraws students
+
+// The model calculated the weights from logs, so they are rounded.
+require
+    (classes.Source = PredictorSource.Posterior
+     && foundDraws.DrawCount = 2
+     && Array.forall2 (fun weight value -> abs (weight - value) <= tolerance) (foundDraws.Weights()) [| 0.25; 0.75 |])
+    "The predictor of the classes must have two draws with weights of 1/4 and 3/4."
+
+inDraws
+|> Array.iteri (fun row expected ->
+    let found = foundDraws.Row(row).ToArray()
+
+    require
+        (found.Length = expected.Length
+         && Array.forall2 (fun mean value -> abs (mean - value) <= fitTolerance) found expected)
+        ("Expected the draws " + list text expected + ", found " + list text found + "."))

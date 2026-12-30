@@ -12,20 +12,26 @@ namespace Axiotypic.Statistics.Bayesian;
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
     int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null, int[]? UpperCounts = null,
-    ObservationTarget? Target = null)
+    ObservationTarget? Target = null, ValueRange[]? Ranges = null)
 {
+    internal Interval[]? Selection => (Continuous as Truncated)?.Selection;
+
     /// <summary>Gets whether the caller supplied the log likelihoods, so that there is no distribution.</summary>
     public bool ScoresOnly { get; init; }
 
     /// <summary>Gets the parts of the regression, or null for any other likelihood.</summary>
     public RegressionParts? Regression { get; init; }
+
+    /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
+    public string[]? Answers { get; init; }
 }
 
 /// <summary>The log likelihood of each observation or group at each posterior draw.</summary>
 /// <remarks>
 /// For counts, each entry is the natural logarithm of the probability of the observed count. For a continuous
-/// response it is the logarithm of a density, which can be positive. Compare densities only for the same
-/// measurement in the same units. <see cref="AsTensorSpan"/> indexes entries by chain, draw and scoring unit.
+/// response each exact row gives a log density, which can be positive. Each censored row gives a log probability.
+/// Compare densities only for the same measurement in the same units. <see cref="AsTensorSpan"/> indexes entries
+/// by chain, draw and scoring unit.
 /// </remarks>
 public sealed partial class PointwiseLogLikelihood
 {
@@ -39,8 +45,7 @@ public sealed partial class PointwiseLogLikelihood
         _values = values;
         // A marginalized Gaussian process is one correlated observation block.
         var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
-        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups,
-            observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1, observed.Target)
+        _target = ScoringTarget.For(observed, groups) with
         {
             DensityId = source.DensityId,
             FitSeed = source.Seed,

@@ -13,6 +13,7 @@ let y =
     Axis.linearBetween (Range<int>(-12, 12))
     |> Axis.withTitle "Residual"
     |> Axis.withTickLabels [| -10; 0; 10 |] [| "−10"; "0"; "10" |]
+    |> Axis.withGridLines true
 
 let figure =
     Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
