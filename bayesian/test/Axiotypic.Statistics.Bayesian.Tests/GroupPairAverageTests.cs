@@ -790,6 +790,16 @@ public sealed class GroupPairAverageTests
         { "rowsLessFirst", [0, 1, 2], "'y' also depends on 'other'" },
         { "centerContrast", [0, 1, 2], "'y' also depends on 'other'" },
         { "rowsContrast", [0, 1, 2], "'y' also depends on 'other'" },
+        // Each person has a set of proportions.
+        { "rowsProportions", [0, 1, 2], "'y' also depends on 'other'" },
+        { "rowsProportions", [1, 1, 1], "'y' also depends on 'other'" },
+        { "rowsProportionsLessMean", [0, 1, 2], "'y' also depends on 'other'" },
+        { "centerProportions", [2, 2, 2], "'y' also depends on 'other'" },
+        { "centerProportionsLessMean", [0, 1, 2], "'y' also depends on 'other'" },
+        // Each person has a share of one total. The last share has no coordinate of its own.
+        { "rowsShares", [0, 1, 2], "'y' also depends on 'other'" },
+        { "rowsShares", [2, 2, 2], "'y' also depends on 'other'" },
+        { "centerShares", [2, 2, 2], "'y' also depends on 'other'" },
     };
 
     // The model has three groups and three rows. One or two effects have names, and 'other' has none.
@@ -797,6 +807,7 @@ public sealed class GroupPairAverageTests
     [MemberData(nameof(UnnamedEffects))]
     public void AnUnnamedEffectOfTheGroupsIsRefused(string use, int[] codes, string message)
     {
+        ArgumentNullException.ThrowIfNull(use);
         double[] contrast = [2, -1, -1, -1, 2, -1, -1, -1, 2];
         foreach (var averageOver in (string[][])[["level"], ["level", "slope"]])
         {
@@ -807,11 +818,14 @@ public sealed class GroupPairAverageTests
                 "reversedRows" => model.ParameterBy("other", new Normal(0, 1),
                     GroupIndex.Create(Series.Create(codes, name: "person"), [2, 1, 0])),
                 "namedRows" => model.Parameter("other", new Normal(0, 1), new Dimension("person", 3)),
+                "rowsShares" or "centerShares" => model.Proportions("other", new Dirichlet(2, 3, 4), new Dimension("person", 3)),
+                _ when use.Contains("Proportions", StringComparison.Ordinal) =>
+                    model.ProportionsBy("other", new Dirichlet(2, 3), people)[1],
                 _ => model.ParameterBy("other", new Normal(0, 1), people),
             };
             var values = use switch
             {
-                "centerLessMean" or "rowsLessMean" => other - (Functions.Sum(other) / 3),
+                _ when use.EndsWith("LessMean", StringComparison.Ordinal) => other - (Functions.Sum(other) / 3),
                 "rowsLessFirst" => other - other[0],
                 "centerContrast" or "rowsContrast" => Functions.Dot(
                     new System.Numerics.Tensors.ReadOnlyTensorSpan<double>(contrast, [3, 3]), other),

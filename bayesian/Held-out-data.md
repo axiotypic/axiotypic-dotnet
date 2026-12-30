@@ -141,8 +141,9 @@ that were fitted to the same scores, so it makes the model look better than it i
   - The prior of an effect depends on a value that belongs to another group, or on another effect that you did not name.
   - Another response, prior or factor uses the same effect.
 - **Effects of the same groups.** Give them the same `GroupIndex`, or dimensions with the same name and length. The call
-  can then tell whether a group uses its own value of an effect that you did not name. Without that, it can miss such an
-  effect if only one group has rows, or if each group also uses the values of the others, such as their mean.
+  can then tell whether a group uses its own value of an effect that you did not name, or its own proportions from
+  `ProportionsBy`. Without that, it can miss such an effect if only one group has rows, or if each group also uses the
+  values of the others, such as their mean.
 - **How it numbers the groups.** `Unit` is the position of a group in the effect that the model declares first. The order
   of the names does not matter.
 - **Three or more effects.** The number of points grows quickly with each effect, so the call takes at most two.

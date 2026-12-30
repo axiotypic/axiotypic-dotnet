@@ -140,21 +140,29 @@ public sealed partial class CompiledModel
         // Whether the rows of any group use the value that another parameter has for that same group.
         bool ReadsOwnValue(Expr node, ModelParameter other, int[] groups)
         {
+            var dimension = GroupsOf(other);
             foreach (var effect in effects)
             {
                 for (var g = 0; g < effect.Keys.Length; g++)
                 {
-                    var element = FindSameGroup(Parameters[effect.Parameter].Dimension, effect.Keys[g], other.Dimension);
-                    if (element < 0 || (groups[element] != g && groups[element] != ElementDependencies.Several))
+                    var element = FindSameGroup(Parameters[effect.Parameter].Dimension, effect.Keys[g], dimension);
+                    if (element < 0)
                     {
                         continue;
+                    }
+
+                    var (start, count) = CoordinatesOf(other, element);
+                    var own = groups.AsSpan(start, count);
+                    if (own.Contains(g))
+                    {
+                        return true;
                     }
 
                     // If several groups use the value, look at the rows of this group alone. In a sum over all groups, for
                     // example, each group also uses its own value.
                     token.ThrowIfCancellationRequested();
-                    if (groups[element] == g || ElementDependencies.Users(order, terms,
-                        Array.ConvertAll(map, group => group == g ? g : ElementDependencies.None))[node][element] == g)
+                    if (own.Contains(ElementDependencies.Several) && ElementDependencies.Users(order, terms,
+                        Array.ConvertAll(map, group => group == g ? g : ElementDependencies.None))[node].AsSpan(start, count).Contains(g))
                     {
                         return true;
                     }
@@ -163,6 +171,23 @@ public sealed partial class CompiledModel
 
             return false;
         }
+    }
+
+    // The dimension of the groups that have separate values. Proportions by group list the categories of each group.
+    private static Dimension? GroupsOf(ModelParameter parameter) =>
+        parameter.ProportionGroups is { } groups ? Dimension.ForGroups(groups) : parameter.Dimension;
+
+    // The coordinates that belong to one group. A set of proportions has one coordinate fewer than it has shares, so the last
+    // share uses the coordinate before it.
+    private static (int Start, int Count) CoordinatesOf(ModelParameter parameter, int group)
+    {
+        if (parameter.ProportionGroups is { } groups)
+        {
+            var width = parameter.Length / groups.Count;
+            return (group * width, width);
+        }
+
+        return (Math.Min(group, parameter.Length - 1), 1);
     }
 
     // Finds the element of another dimension for the same group, or -1. The dimensions need the same name and length. The
@@ -291,7 +316,7 @@ public sealed partial class CompiledModel
                 int[] labels = input.Length == groups.Length ? groups : [ElementDependencies.Several];
                 var users = ElementDependencies.Users(Order([input]), input, labels);
                 CheckOtherEffects(users, observed, effects, argument, (_, other, _) =>
-                    effects.Any(known => HasSameGroups(Parameters[known.Parameter].Dimension, other.Dimension)));
+                    effects.Any(known => HasSameGroups(Parameters[known.Parameter].Dimension, GroupsOf(other))));
                 foreach (var (node, used) in users.Where(user => IsEffect(user.Key, effects)))
                 {
                     var other = effects.First(other => Parameters[other.Parameter].Offset == node.Offset);
