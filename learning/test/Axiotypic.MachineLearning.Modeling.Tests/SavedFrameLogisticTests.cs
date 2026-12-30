@@ -251,30 +251,40 @@ public sealed class SavedFrameLogisticTests
 
     // The F# project runs this test as either writer or reader in a fresh process.
     // Run on its own, the same test checks an in-memory round trip.
-    [Fact]
-    public void Exchange()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Exchange(bool tieIsPositive)
     {
-        var rule = new LabelRule(0, 1, 0.4, false);
-        var path = Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_READ");
-        if (path is not null)
+        var name = tieIsPositive ? ".positive" : ".negative";
+        if (Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_READ") is { } input)
         {
-            using var input = File.OpenRead(path);
-            var loaded = FittedFrameLogistic.Load(input);
-            Assert.Equal(rule, loaded.LabelRule);
-            Assert.Equal(File.ReadAllBytes(path + ".bits"), Outputs(loaded));
+            CheckTie(File.ReadAllBytes(input + name), File.ReadAllBytes(input + name + ".bits"));
             return;
         }
 
-        var fitted = Fit(rule: rule);
+        // The rule does not change the fit, so the first row then lies exactly on the threshold.
+        var threshold = Fit(rule: new LabelRule(0, 1, 0.4)).PredictProbabilities(Query)[0];
+        var fitted = Fit(rule: new LabelRule(0, 1, threshold, tieIsPositive));
         var expected = Outputs(fitted);
         var bytes = Save(fitted);
         if (Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_WRITE") is { } output)
         {
-            File.WriteAllBytes(output, bytes);
-            File.WriteAllBytes(output + ".bits", expected);
+            File.WriteAllBytes(output + name, bytes);
+            File.WriteAllBytes(output + name + ".bits", expected);
         }
 
-        Assert.Equal(expected, Outputs(Load(bytes)));
+        CheckTie(bytes, expected);
+
+        void CheckTie(byte[] file, byte[] outputs)
+        {
+            var loaded = Load(file);
+            var tied = loaded.PredictProbabilities(Query)[0];
+            Assert.Equal(1 - 0.516550, tied, 1e-6);
+            Assert.Equal(new LabelRule(0, 1, tied, tieIsPositive), loaded.LabelRule);
+            Assert.Equal(tieIsPositive ? 0 : 1, loaded.PredictLabels(Query)[0]);
+            Assert.Equal(outputs, Outputs(loaded));
+        }
     }
 
     private static byte[] Outputs(FittedFrameLogistic fit)

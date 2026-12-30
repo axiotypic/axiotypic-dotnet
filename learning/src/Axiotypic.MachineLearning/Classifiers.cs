@@ -3,10 +3,14 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Creates plans for predicting which of two labels a row has.</summary>
-/// <remarks>Call <c>Fit</c> with both labels present. The fitted model can return a probability for the positive label
-/// or use its <see cref="LabelRule"/> to make a decision. Use probabilities to measure how confident the model is and
-/// labels to count false alarms and misses.</remarks>
+/// <summary>Creates plans for predicting which of two labels, or which of several declared classes, a row has.</summary>
+/// <remarks>
+/// <para>For two labels, call <c>Fit</c> with both labels present. The fitted model can return a probability for the
+/// positive label or use its <see cref="LabelRule"/> to make a decision. Use probabilities to measure how confident the
+/// model is and labels to count false alarms and misses.</para>
+/// <para>For several classes, declare them once with <see cref="ClassLabels"/> and call <c>Fit</c> with every class
+/// present. The fitted model returns one probability per class, in the declared order.</para>
+/// </remarks>
 /// <example>
 /// One out of four training rows is positive. The baseline assigns probability 0.25 to every new row, so the default
 /// threshold of 0.5 gives label 0.
@@ -31,6 +35,41 @@ public static class Classifiers
     /// <param name="labelRule">The two labels, the threshold and what happens at a tie, or null for the labels 1 and 0 and
     /// a threshold of 0.5.</param>
     public static PositiveShareClassifier PositiveShare(LabelRule? labelRule = null) => new(labelRule);
+
+    /// <summary>Predicts each declared class's share of the training rows for every row, whatever its features.</summary>
+    /// <remarks>
+    /// Use it as a baseline. A classifier that learns something from the features should score better. It predicts the
+    /// most common class. If several are equally common, it predicts the one declared first.
+    /// </remarks>
+    /// <param name="classes">The classes in the order of the probability columns. Each needs a training row with a
+    /// weight above 0.</param>
+    /// <example>
+    /// Two of the four rows are in class A, so its share is 1/2. The other two classes have 1/4 each.
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    /// using System.Numerics.Tensors;
+    ///
+    /// var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+    /// var plan = Classifiers.ClassShares(new ClassLabels("A", "B", "C"));
+    /// var model = plan.Fit(ages, ["A", "A", "B", "C"]);
+    /// var next = Tensor.Create(new double[] { 9 }, [1, 1]);
+    /// Tensor&lt;double&gt; probabilities = model.PredictProbabilities(next); // 0.5, 0.25, 0.25
+    /// string label = model.PredictLabels(next)[0];                     // "A"
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open System.Numerics.Tensors
+    /// open Axiotypic.MachineLearning
+    ///
+    /// let column (data: double[]) = Tensor.Create(data, ReadOnlySpan&lt;nativeint&gt;([| nativeint data.Length; 1n |]))
+    /// let plan = Classifiers.ClassShares(ClassLabels("A", "B", "C"))
+    /// let model = plan.Fit(column [| 5.; 6.; 7.; 8. |], [| "A"; "A"; "B"; "C" |])
+    /// let next = column [| 9. |]
+    /// let probabilities = model.PredictProbabilities next // 0.5, 0.25, 0.25
+    /// let label = (model.PredictLabels next)[0]           // "A"
+    /// </code>
+    /// </example>
+    public static ClassShareClassifier ClassShares(ClassLabels classes) => new(classes);
 
     /// <summary>Fits logistic regression with a penalty on the squared slopes.</summary>
     /// <remarks>

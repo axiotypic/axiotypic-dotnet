@@ -64,8 +64,6 @@ public sealed class BinomialDistribution : DiscreteDistribution
 
     private protected override double Lean => 1.0 - (2.0 * SuccessProbability);
 
-    private bool IsFair => SuccessProbability == 0.5;
-
     // This is exact from a half up. Below, it can round, and a large number of trials would magnify what it loses.
     private double FailureProbability => 1.0 - SuccessProbability;
 
@@ -129,20 +127,22 @@ public sealed class BinomialDistribution : DiscreteDistribution
             return (TailScale * lowerTail, TailScale * upperTail);
         }
 
-        // At each end one tail is a single probability. For fair trials it is a power of two, which the scale keeps
-        // exact when it is too small for a double. An exact test doubles it.
+        // At each end one tail is a single probability. An exact test can double it or add it to another, so scale it
+        // before it can round to zero.
         if (k == 0)
         {
             var none = GetProbabilityOfNone();
             var some = Trials == 1 ? SuccessProbability : GetComplement(none, GetRateOfNone());
-            return (IsFair ? Math.ScaleB(TailScale, -Trials) : TailScale * none, TailScale * some);
+            var scaledNone = none >= DoubleConstants.SmallestNormal ? TailScale * none : GetScaledProbabilityOfNone();
+            return (scaledNone, TailScale * some);
         }
 
         if (k == Trials - 1)
         {
             var all = Math.Pow(SuccessProbability, Trials);
             var fewer = GetComplement(all, GetRateOfAll());
-            return (TailScale * fewer, IsFair ? Math.ScaleB(TailScale, -Trials) : TailScale * all);
+            var scaledAll = all >= DoubleConstants.SmallestNormal ? TailScale * all : GetScaledPower(SuccessProbability);
+            return (TailScale * fewer, scaledAll);
         }
 
         // With as many counts up to k as above it, fair trials give two halves. Near there, calculate the difference from
@@ -249,6 +249,28 @@ public sealed class BinomialDistribution : DiscreteDistribution
         return Trials == 1 ? failure
             : 1.0 - failure == SuccessProbability ? Math.Pow(failure, Trials)
             : Math.Exp(-GetRateOfNone());
+    }
+
+    /// <summary>
+    /// Gets <see cref="DiscreteDistribution.TailScale"/> times the probability that no trial succeeds, if that is too small
+    /// for a normal number.
+    /// </summary>
+    private double GetScaledProbabilityOfNone()
+    {
+        var failure = FailureProbability;
+        return 1.0 - failure == SuccessProbability
+            ? GetScaledPower(failure)
+            : GammaFunctions.ScaledExp(-GetRateOfNone(), TailScale, 1.0);
+    }
+
+    /// <summary>
+    /// Gets <see cref="DiscreteDistribution.TailScale"/> times a probability to the power of the number of trials. Each half
+    /// of the power is large enough whenever the result is.
+    /// </summary>
+    private double GetScaledPower(double probability)
+    {
+        var half = Trials / 2;
+        return TailScale * Math.Pow(probability, half) * Math.Pow(probability, Trials - half);
     }
 
     /// <summary>Gets the negative logarithm of the probability that no trial succeeds.</summary>

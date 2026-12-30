@@ -21,6 +21,9 @@ internal sealed partial class MixedDesign
     // A smaller diagonal of L contributes almost nothing to the linear predictor, in units of the residuals.
     internal const double SingularFactor = 1e-4;
 
+    // Standard deviations of group effects that few counts need, on the scale of a log or logit link.
+    private static readonly double[] s_largeEffects = [10, 30];
+
     // Standard deviations of the group effects in a ladder, in units of the residuals.
     private static readonly double[] s_rungs = [0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 1e4];
 
@@ -137,6 +140,25 @@ internal sealed partial class MixedDesign
         int[] alone = terms.Length > 1 ? terms : [];
         return alone.Select(term => (int?)term).Prepend(null)
             .Select(term => Array.ConvertAll(s_rungs, size => Uncorrelated(size, term)));
+    }
+
+    // For counts, a likelihood at the usual coefficients says little about a size of the group effects. So search from a few extreme
+    // points: one with small effects, and two for each varying column with large effects of that column alone.
+    internal IEnumerable<double[]> Extremes()
+    {
+        yield return Uncorrelated(s_rungs[0]);
+        for (var j = 0; j < ParameterCount; j++)
+        {
+            if (Diagonal(j) == j)
+            {
+                foreach (var size in s_largeEffects)
+                {
+                    var point = Uncorrelated(s_rungs[0]);
+                    point[j] = size;
+                    yield return point;
+                }
+            }
+        }
     }
 
     // A point whose group effects all have this size, or only those of one term. The others are then small.
