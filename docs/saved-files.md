@@ -847,7 +847,7 @@ name and the kind of the final step. The ridge format and its version stay uncha
 | `elementType` | `float64` |
 | `pipelineVersion` | 2, the version of the [standardizer and ridge fields](#the-fields-of-a-pipeline) |
 | `schema` | An embedded [design schema](#who-owns-the-schema) with one main effect per input in input order. The model supplies the intercept. There are no groups or interactions. |
-| `labelRule` | Required for the classifier and absent for ridge. It gives both labels, the probability threshold and the decision at a tie. |
+| `labelRule` | Required for the classifier and absent for ridge. It gives both labels, the probability threshold and the decision at a tie. A classifier saved from a [threshold selection](machine-learning-api.md#choose-and-test-a-decision-threshold) holds the chosen rule. |
 | `steps` | One preparation step per input in schema order, followed by one `ridge` or `logistic` step matching the format. |
 
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
