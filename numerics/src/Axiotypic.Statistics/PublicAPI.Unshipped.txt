@@ -1,6 +1,11 @@
 #nullable enable
 Axiotypic.Statistics.BootstrapResult.BlockLength.get -> int?
 Axiotypic.Statistics.BootstrapResult.BlockLength.init -> void
+Axiotypic.Statistics.Distributions.NoncentralFDistribution
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.DenominatorDegreesOfFreedom.get -> double
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.NoncentralFDistribution(double numeratorDegreesOfFreedom, double denominatorDegreesOfFreedom, double noncentrality) -> void
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.Noncentrality.get -> double
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.NumeratorDegreesOfFreedom.get -> double
 Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution
 Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.DegreesOfFreedom.get -> double
 Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.NoncentralStudentTDistribution(double degreesOfFreedom, double noncentrality) -> void
@@ -95,6 +100,10 @@ Axiotypic.Statistics.PlannedTTestResult.Test.get -> string!
 Axiotypic.Statistics.PlannedTTestResult.Test.init -> void
 Axiotypic.Statistics.PlannedTTestResult.WrongSignRate.get -> double
 Axiotypic.Statistics.PlannedTTestResult.WrongSignRate.init -> void
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Variance.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Minimum.get -> double

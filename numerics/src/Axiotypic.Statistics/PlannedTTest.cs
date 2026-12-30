@@ -53,12 +53,14 @@ public sealed class PlannedTTest
     // The largest noncentrality that the distribution accepts. Any test here finds so large an effect.
     private const double LargestNoncentrality = 1e15;
 
+    private const int SmallestSize = 2;
+
     private readonly string _name;
     private readonly int _groups;
 
     private PlannedTTest(string name, int groups, double standardDeviation, AlternativeHypothesis alternative, double level)
     {
-        ValidatePositive(standardDeviation, nameof(standardDeviation));
+        PlannedStudy.ValidatePositive(standardDeviation, nameof(standardDeviation));
         StudentTInference.Validate(alternative);
         PlannedStudy.ValidateLevel(level);
         (_name, _groups) = (name, groups);
@@ -164,7 +166,7 @@ public sealed class PlannedTTest
         double level = 0.05)
     {
         ValidateEffect(effect);
-        ValidatePositive(standardError, nameof(standardError));
+        PlannedStudy.ValidatePositive(standardError, nameof(standardError));
 
         if (!(degreesOfFreedom >= 1.0))
         {
@@ -222,7 +224,7 @@ public sealed class PlannedTTest
     public double GetProbabilityOfWidth(int size, double width)
     {
         ValidateSize(size, nameof(size));
-        ValidatePositive(width, nameof(width));
+        PlannedStudy.ValidatePositive(width, nameof(width));
 
         if (Alternative != AlternativeHypothesis.TwoSided)
         {
@@ -290,7 +292,8 @@ public sealed class PlannedTTest
         var isReachable = Alternative == AlternativeHypothesis.TwoSided ? effect != 0.0
             : Alternative == AlternativeHypothesis.Greater ? effect > 0.0
             : effect < 0.0;
-        var (size, probability) = Search(target, isReachable, size => GetPower(size, effect), largestSize);
+        var (size, probability) = PlannedStudy.Search(
+            target, isReachable, size => GetPower(size, effect), SmallestSize, largestSize);
 
         return new PlannedSize
         {
@@ -331,8 +334,8 @@ public sealed class PlannedTTest
         PlannedStudy.ValidateTarget(target, 0.0);
         ValidateSize(largestSize, nameof(largestSize));
         var isReachable = target < ceiling;
-        var (size, probability) = Search(
-            target, isReachable, size => GetAveragePower(size, effects, ceiling), largestSize);
+        var (size, probability) = PlannedStudy.Search(
+            target, isReachable, size => GetAveragePower(size, effects, ceiling), SmallestSize, largestSize);
 
         return new PlannedSize
         {
@@ -423,48 +426,9 @@ public sealed class PlannedTTest
         return string.Create(CultureInfo.InvariantCulture, $"{test}, {direction}, level {level}");
     }
 
-    /// <summary>
-    /// Finds the first size at which a probability that rises with the size reaches the target. If none does, gives the
-    /// probability at the largest one.
-    /// </summary>
-    private static (int? Size, double Probability) Search(
-        double target, bool isReachable, Func<int, double> getProbability, int largestSize)
-    {
-        var (low, high) = (1, 2);
-        var probability = getProbability(isReachable ? high : largestSize);
-
-        while (isReachable && probability < target && high < largestSize)
-        {
-            low = high;
-            high = (int)Math.Min(largestSize, 2L * high);
-            probability = getProbability(high);
-        }
-
-        if (!isReachable || probability < target)
-        {
-            return (null, probability);
-        }
-
-        while (high - low > 1)
-        {
-            var middle = low + ((high - low) / 2);
-            var atMiddle = getProbability(middle);
-            if (atMiddle >= target)
-            {
-                (high, probability) = (middle, atMiddle);
-            }
-            else
-            {
-                low = middle;
-            }
-        }
-
-        return (high, probability);
-    }
-
     private static void ValidateSize(int size, string name)
     {
-        if (size < 2)
+        if (size < SmallestSize)
         {
             throw new ArgumentOutOfRangeException(name, size, "The size must be at least two.");
         }
@@ -475,14 +439,6 @@ public sealed class PlannedTTest
         if (!double.IsFinite(effect))
         {
             throw new ArgumentOutOfRangeException(nameof(effect), effect, "The effect must be finite.");
-        }
-    }
-
-    private static void ValidatePositive(double value, string name)
-    {
-        if (!(value > 0.0 && double.IsFinite(value)))
-        {
-            throw new ArgumentOutOfRangeException(name, value, "The value must be positive and finite.");
         }
     }
 
