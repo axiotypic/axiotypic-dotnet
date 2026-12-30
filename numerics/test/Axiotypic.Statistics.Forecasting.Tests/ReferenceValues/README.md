@@ -13,6 +13,13 @@ uv run --locked extreme_ranges.py
 uv run --locked structural.py
 ```
 
+`yearly_surplus.py` writes no file. It prints the numbers in `YearlySurplusAgreesWithASeparateCalculation`, a test of the
+[YearlySurplus sample](../../../samples/YearlySurplus/README.md). Copy them there after a change to the sample.
+
+```shell
+uv run --locked yearly_surplus.py
+```
+
 ## Forecasts and ranges
 
 `simple_forecasts.json` holds seven simulated series with their forecasts.
