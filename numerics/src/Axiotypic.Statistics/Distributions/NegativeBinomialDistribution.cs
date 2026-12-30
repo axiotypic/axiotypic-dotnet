@@ -64,6 +64,9 @@ public sealed class NegativeBinomialDistribution : DiscreteDistribution
     // The precision, if it is an integer and the probability of a success is exact. Otherwise zero.
     private readonly int _exactSuccesses;
 
+    // The exact sums, if the probability of zero is an integer over a power of two.
+    private readonly NegativeBinomialSums? _sums;
+
     /// <summary>Initializes a negative binomial distribution from its mean and its precision.</summary>
     /// <param name="mean">The mean, which can be a fraction. With a mean of zero the count is always zero.</param>
     /// <param name="precision">
@@ -102,9 +105,12 @@ public sealed class NegativeBinomialDistribution : DiscreteDistribution
         var isExact = total - precision == mean
             && total - mean == precision
             && Math.FusedMultiplyAdd(_success, total, -precision) == 0.0;
-        _exactSuccesses = isExact && mean > 0.0 && precision <= int.MaxValue && double.IsInteger(precision)
-            ? (int)precision
-            : 0;
+
+        if (isExact && mean > 0.0)
+        {
+            _exactSuccesses = double.IsInteger(precision) && precision <= int.MaxValue ? (int)precision : 0;
+            _sums = NegativeBinomialSums.Create(precision, _success);
+        }
     }
 
     /// <inheritdoc/>
@@ -125,6 +131,20 @@ public sealed class NegativeBinomialDistribution : DiscreteDistribution
             // over 1e-16.
             var ratio = Mean / Precision;
             return Mean + (double.IsFinite(ratio) ? Mean * ratio : Mean * Mean / Precision);
+        }
+    }
+
+    /// <summary>
+    /// Gets the square root of the variance. It is finite even when the variance is too large for a <see cref="double"/>.
+    /// </summary>
+    public override double StandardDeviation
+    {
+        get
+        {
+            var variance = Variance;
+            return double.IsFinite(variance)
+                ? Math.Sqrt(variance)
+                : double.Hypot(Math.Sqrt(Mean), Mean / Math.Sqrt(Precision));
         }
     }
 
@@ -159,8 +179,12 @@ public sealed class NegativeBinomialDistribution : DiscreteDistribution
             return _poisson.Sample(rng);
         }
 
+        // A large precision keeps the drawn mean close to the mean. The logarithm of the mean would lose digits, and could
+        // put it over the limit. Below one, the ratio or the exponential can be out of range when their product is not.
         var (center, deviation) = rng.NextLogGamma(Precision);
-        var mean = Math.Exp(Math.Log(Mean) + Math.Log(center) - Math.Log(Precision) + deviation);
+        var mean = Precision >= 1.0
+            ? Mean * (center / Precision) * Math.Exp(deviation)
+            : Math.Exp(Math.Log(Mean) + Math.Log(center) - Math.Log(Precision) + deviation);
         return mean <= int.MaxValue
             ? rng.NextPoisson(mean)
             : throw new OverflowException("The mean drawn for a negative binomial count is too large for an Int32.");
@@ -221,8 +245,20 @@ public sealed class NegativeBinomialDistribution : DiscreteDistribution
             return _poisson.GetScaledTailsAt(k);
         }
 
+        // Before success number r, fewer than r failures are as likely as r or more if each trial is fair. This holds for
+        // more trials than an int can count.
+        if (Mean == Precision && k + 1.0 == Precision)
+        {
+            return (0.5 * TailScale, 0.5 * TailScale);
+        }
+
+        if (_sums?.GetTails(k, TailScale) is { } tails)
+        {
+            return tails;
+        }
+
         // At most k failures come before success number r if the first k + r trials have at least r successes. The binomial
-        // distribution has exact sums for few trials, and finds the median when each trial is fair.
+        // distribution also has exact tails, some of which do not fit in the sums above.
         if (_exactSuccesses > 0 && k <= int.MaxValue - _exactSuccesses)
         {
             var successes = new BinomialDistribution(_exactSuccesses + k, _success);

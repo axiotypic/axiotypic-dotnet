@@ -102,6 +102,10 @@ public sealed class DiscreteDistributionReferenceTests
     [
         (1, 1, 0.5, false), (1, 1, 0.5, true), (1, 1, 0.75, false), (1, 1, 0.25, true), (1, 1, 1.0 / (1 << 20), true),
         (3, 1, 0.4375, false), (3, 1, 0.5625, true), (6, 2, 0.15625, false), (6, 2, 0.84375, true),
+        (1.5, 0.5, 203.0 / 256.0, false), (1.5, 0.5, 53.0 / 256.0, true), (3.75, 0.25, 769793.0 / (1 << 20), false),
+        (3.75, 0.25, 278783.0 / (1 << 20), true), (3.5, 4.5, 215154873.0 / (1 << 29), false),
+        (3.5, 4.5, 321716039.0 / (1 << 29), true), (301.5, 100.5, 2.3764139592332235e-59, false),
+        (2097149, 3, 2.9273395843116796e-17, false),
         (2, 2, 0.5, false), (3, 3, 0.5, true), (10, 10, 0.5, false), (61, 61, 0.5, true), (501, 501, 0.5, false),
         (501, 501, 0.5, true),
     ];
@@ -188,9 +192,12 @@ public sealed class DiscreteDistributionReferenceTests
                 NegativeBinomialDistribution n => CountRoundings.NegativeBinomial(n, k),
                 _ => 0.0,
             };
+            var tailSteps = distribution is NegativeBinomialDistribution b
+                ? CountRoundings.NegativeBinomialTail(b, k)
+                : steps;
             AssertRelative(value.ProbabilityOfCount, distribution.Probability(k), $"{value}, probability", steps);
-            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower", steps);
-            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper", steps);
+            AssertRelative(value.LowerTail, distribution.CumulativeProbability(k), $"{value}, lower", tailSteps);
+            AssertRelative(value.UpperTail, distribution.UpperProbability(k), $"{value}, upper", tailSteps);
         }
     }
 
@@ -288,7 +295,12 @@ public sealed class DiscreteDistributionReferenceTests
         foreach (var (point, (mean, precision, k)) in points.Zip(s_negativeBinomialPoints))
         {
             var distribution = new NegativeBinomialDistribution(mean, precision);
-            AssertPoint(point, distribution, k, CountRoundings.NegativeBinomial(distribution, k));
+            AssertPoint(
+                point,
+                distribution,
+                k,
+                CountRoundings.NegativeBinomial(distribution, k),
+                CountRoundings.NegativeBinomialTail(distribution, k));
         }
     }
 
@@ -350,19 +362,20 @@ public sealed class DiscreteDistributionReferenceTests
         }
     }
 
-    private static void AssertPoint(JsonElement point, DiscreteDistribution distribution, int k, double steps)
+    private static void AssertPoint(
+        JsonElement point, DiscreteDistribution distribution, int k, double steps, double? tailSteps = null)
     {
-        AssertPart("probability", distribution.Probability(k));
-        AssertPart("lowerTail", distribution.CumulativeProbability(k));
-        AssertPart("upperTail", distribution.UpperProbability(k));
+        AssertPart("probability", distribution.Probability(k), steps);
+        AssertPart("lowerTail", distribution.CumulativeProbability(k), tailSteps ?? steps);
+        AssertPart("upperTail", distribution.UpperProbability(k), tailSteps ?? steps);
 
         var logProbability = point.GetProperty("logProbability").GetDouble();
         AssertClose(logProbability, distribution.LogProbability(k), steps * Step, $"{point}, logarithm");
 
-        void AssertPart(string name, double actual)
+        void AssertPart(string name, double actual, double allowed)
         {
             var expected = point.GetProperty(name).GetDouble();
-            AssertClose(expected, actual, steps * Step * expected, $"{point}, {name}");
+            AssertClose(expected, actual, allowed * Step * expected, $"{point}, {name}");
         }
     }
 

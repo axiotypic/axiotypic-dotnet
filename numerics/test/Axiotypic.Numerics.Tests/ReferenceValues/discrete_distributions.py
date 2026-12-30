@@ -13,7 +13,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from fractions import Fraction
 from importlib.metadata import version
-from math import comb
+from math import comb, isqrt
 from pathlib import Path
 
 from mpmath import exp, log, log1p, loggamma, mp, mpf, sqrt, workdps
@@ -124,6 +124,11 @@ NEGATIVE_BINOMIAL_POINTS = [
 NEGATIVE_BINOMIAL_CUTOFFS = [
     (1, 1, 0.5, False), (1, 1, 0.5, True), (1, 1, 0.75, False), (1, 1, 0.25, True), (1, 1, 2**-20, True),
     (3, 1, 7 / 16, False), (3, 1, 9 / 16, True), (6, 2, 5 / 32, False), (6, 2, 27 / 32, True),
+    # The probability of zero can be a fraction when the precision is not an integer. Here it is 1/2, 1/2 and (3/4)^9.
+    (1.5, 0.5, 203 / 256, False), (1.5, 0.5, 53 / 256, True), (3.75, 0.25, 769793 / 2**20, False),
+    (3.75, 0.25, 278783 / 2**20, True), (3.5, 4.5, 215154873 / 2**29, False), (3.5, 4.5, 321716039 / 2**29, True),
+    # The lower tail is so small that one minus it is not a double.
+    (301.5, 100.5, 611 * 2**-204, False), (2097149, 3, 593735004979929 * 2**-104, False),
     # With fair trials, the last count below the number of successes has half of the probability up to it.
     (2, 2, 0.5, False), (3, 3, 0.5, True), (10, 10, 0.5, False), (61, 61, 0.5, True), (501, 501, 0.5, False),
     (501, 501, 0.5, True),
@@ -391,12 +396,26 @@ def binomial_cutoff(trials, probability, p, upper):
     return {"trials": trials, "successProbability": probability, "probability": p, "upper": upper, "quantile": k}
 
 
+def exact_power(base, exponent):
+    """A fraction to the power of another one, whose denominator is a power of two. The answer must be a fraction."""
+    top, bottom, count = base.numerator, base.denominator, exponent.denominator.bit_length() - 1
+    for _ in range(count):
+        roots = isqrt(top), isqrt(bottom)
+        if (roots[0] ** 2, roots[1] ** 2) != (top, bottom):
+            raise ValueError(f"{base} to the power {exponent} is not a fraction.")
+        top, bottom = roots
+    return Fraction(top, bottom) ** exponent.numerator
+
+
 def negative_binomial_cutoff(mean, precision, p, upper):
-    success = Fraction(precision) / (Fraction(precision) + Fraction(mean))
-    lower, k = success**precision, 0
+    r = Fraction(precision)
+    success = r / (r + Fraction(mean))
+    term = exact_power(success, r)
+    lower, k = term, 0
     while (1 - lower > Fraction(p)) if upper else (lower < Fraction(p)):
+        term *= (r + k) * (1 - success) / (k + 1)
         k += 1
-        lower += comb(k + precision - 1, k) * success**precision * (1 - success) ** k
+        lower += term
     return {"mean": mean, "precision": precision, "probability": p, "upper": upper, "quantile": k}
 
 

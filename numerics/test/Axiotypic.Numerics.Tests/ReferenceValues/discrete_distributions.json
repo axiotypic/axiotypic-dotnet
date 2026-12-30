@@ -20151,6 +20151,62 @@
    "quantile": 1
   },
   {
+   "mean": 1.5,
+   "precision": 0.5,
+   "probability": 0.79296875,
+   "upper": false,
+   "quantile": 2
+  },
+  {
+   "mean": 1.5,
+   "precision": 0.5,
+   "probability": 0.20703125,
+   "upper": true,
+   "quantile": 2
+  },
+  {
+   "mean": 3.75,
+   "precision": 0.25,
+   "probability": 0.7341318130493164,
+   "upper": false,
+   "quantile": 3
+  },
+  {
+   "mean": 3.75,
+   "precision": 0.25,
+   "probability": 0.2658681869506836,
+   "upper": true,
+   "quantile": 3
+  },
+  {
+   "mean": 3.5,
+   "precision": 4.5,
+   "probability": 0.4007571805268526,
+   "upper": false,
+   "quantile": 2
+  },
+  {
+   "mean": 3.5,
+   "precision": 4.5,
+   "probability": 0.5992428194731474,
+   "upper": true,
+   "quantile": 2
+  },
+  {
+   "mean": 301.5,
+   "precision": 100.5,
+   "probability": 2.3764139592332235e-59,
+   "upper": false,
+   "quantile": 1
+  },
+  {
+   "mean": 2097149,
+   "precision": 3,
+   "probability": 2.9273395843116796e-17,
+   "upper": false,
+   "quantile": 2
+  },
+  {
    "mean": 2,
    "precision": 2,
    "probability": 0.5,

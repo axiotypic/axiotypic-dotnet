@@ -38,6 +38,18 @@ public sealed class NegativeBinomialDistributionTests
         Assert.Equal(double.PositiveInfinity, new NegativeBinomialDistribution(1.0, double.Epsilon).Variance);
     }
 
+    [Fact]
+    public void TheStandardDeviationIsFiniteWhenTheVarianceIsNot()
+    {
+        // The square of the mean over the precision is 1e310, and the mean adds nothing to it.
+        var distribution = new NegativeBinomialDistribution(1e5, 1e-300);
+        Assert.Equal(double.PositiveInfinity, distribution.Variance);
+        AssertRelative(1e155, distribution.StandardDeviation);
+
+        // The smallest double is 2⁻¹⁰⁷⁴.
+        AssertRelative(Math.ScaleB(1.0, 537), new NegativeBinomialDistribution(1.0, double.Epsilon).StandardDeviation);
+    }
+
     [Theory]
     [InlineData(-1.0)]
     [InlineData(-5e-324)]
@@ -92,19 +104,52 @@ public sealed class NegativeBinomialDistributionTests
     [InlineData(6.0, 2.5)]
     [InlineData(2.0, 0.25)]
     [InlineData(40.0, 7.75)]
+    [InlineData(1.5, 0.5)]
+    [InlineData(3.5, 4.5)]
+    [InlineData(301.5, 100.5)]
+    [InlineData(2.5, 2.5)]
+    [InlineData(0.5, 1.5)]
     public void NeighboringProbabilitiesHaveTheRatioOfTheDefinition(double mean, double precision)
     {
+        // What lies above the last of these is negligible next to the tail at 200.
         var distribution = new NegativeBinomialDistribution(mean, precision);
-        var probability = Math.Pow(precision / (precision + mean), precision);
+        var probabilities = new double[800];
+        probabilities[0] = Math.Pow(precision / (precision + mean), precision);
+
+        for (var k = 1; k < probabilities.Length; k++)
+        {
+            probabilities[k] = probabilities[k - 1] * ((k - 1 + precision) / k * (mean / (precision + mean)));
+        }
+
         var sum = 0.0;
 
         for (var k = 0; k <= 200; k++)
         {
-            // Each step rounds about six times.
-            var allowed = (100.0 + (6.0 * k)) * Step;
+            // Each step here rounds about six times. The upper tail adds later terms, but few of them matter.
+            var rounding = 6.0 * k;
+            sum += probabilities[k];
+            AssertRelative(probabilities[k], distribution.Probability(k), rounding);
+            AssertRelative(sum, distribution.CumulativeProbability(k), rounding);
+            AssertRelative(probabilities[(k + 1)..].Reverse().Sum(), distribution.UpperProbability(k), 2.0 * rounding);
+        }
+    }
+
+    [Theory]
+    [InlineData(510.0, 2.0)]
+    [InlineData(567.0, 9.0)]
+    [InlineData(1530.0, 6.0)]
+    [InlineData(301.5, 100.5)]
+    public void CountsFarBelowTheMeanKeepTheirLowerTail(double mean, double precision)
+    {
+        // The probability of a success is a power of two here, so the class sums integers until they need too many bits.
+        var distribution = new NegativeBinomialDistribution(mean, precision);
+        var probability = Math.Pow(precision / (precision + mean), precision);
+        var sum = 0.0;
+
+        for (var k = 0; k <= 60; k++)
+        {
             sum += probability;
-            Assert.Equal(probability, distribution.Probability(k), allowed * probability);
-            Assert.Equal(sum, distribution.CumulativeProbability(k), allowed * sum);
+            AssertRelative(sum, distribution.CumulativeProbability(k), 6.0 * k);
             probability *= (k + precision) / (k + 1) * (mean / (precision + mean));
         }
     }
@@ -131,10 +176,25 @@ public sealed class NegativeBinomialDistributionTests
     }
 
     [Fact]
+    public void AFairGeometricCountKeepsItsCutoffs()
+    {
+        // More than k failures come before the first success if k + 1 trials fail.
+        var distribution = new NegativeBinomialDistribution(1, 1);
+
+        for (var k = 0; k <= 1073; k++)
+        {
+            var tail = Math.ScaleB(1.0, -(k + 1));
+            Assert.Equal(tail, distribution.UpperProbability(k));
+            Assert.Equal(k, distribution.UpperQuantile(tail));
+        }
+    }
+
+    [Fact]
     public void FairTrialsKeepTheirMedian()
     {
         // Before success number r, fewer than r failures are as likely as r or more. A rounding could move the answer.
-        for (var successes = 1; successes <= 500; successes++)
+        // The last two need more trials than an int can count.
+        foreach (var successes in Enumerable.Range(1, 500).Append((1 << 30) + 1).Append(int.MaxValue))
         {
             var distribution = new NegativeBinomialDistribution(successes, successes);
             Assert.Equal(0.5, distribution.CumulativeProbability(successes - 1));
@@ -486,6 +546,16 @@ public sealed class NegativeBinomialDistributionTests
         Assert.Throws<OverflowException>(() => distribution.Sample(100, new Philox(6)));
     }
 
+    [Fact]
+    public void ADrawBelowTheLargestIntDoesNotThrow()
+    {
+        // A uniform draw of a half gives the middle of each distribution. The first two draws give the mean of the Poisson
+        // distribution, and the other two its count. The mean is within 1e-6 of the limit, so a rounding could pass it.
+        var middle = new ScriptedSource(1UL << 63, 1UL << 63, 1UL << 63, 1UL << 63);
+        Assert.Equal(int.MaxValue, new NegativeBinomialDistribution(2147483646.999999, 1e34).Sample(middle));
+        Assert.Equal(4, middle.Used);
+    }
+
     [Theory]
     [InlineData(0.0)]
     [InlineData(6.0)]
@@ -504,11 +574,12 @@ public sealed class NegativeBinomialDistributionTests
     }
 
     /// <summary>
-    /// Allows the steps that <see cref="DiscreteDistributionReferenceTests"/> allows. A step is 2⁻⁵³ of the value.
+    /// Allows the steps that <see cref="DiscreteDistributionReferenceTests"/> allows, and more for an expected value that
+    /// itself rounds. A step is 2⁻⁵³ of the value.
     /// </summary>
-    private static void AssertRelative(double expected, double actual)
+    private static void AssertRelative(double expected, double actual, double extraSteps = 0.0)
     {
-        var steps = expected == 0.0 ? 0.0 : 64.0 + (4.0 * Math.Abs(Math.Log(expected)));
+        var steps = expected == 0.0 ? 0.0 : 64.0 + (4.0 * Math.Abs(Math.Log(expected))) + extraSteps;
         Assert.Equal(expected, actual, (steps * Step * expected) + (2.0 * double.Epsilon));
     }
 }
