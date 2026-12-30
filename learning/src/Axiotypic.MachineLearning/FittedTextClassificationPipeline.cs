@@ -6,7 +6,8 @@ using Axiotypic.Numerics.LinearAlgebra;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>A binary classifier that accepts documents and uses only the words learned in training.</summary>
-/// <remarks>Unknown words contribute no counts. An empty document and a document with no known words
+/// <remarks>Unknown words contribute no counts. If <see cref="WordCounter"/> includes pairs, an unknown word still
+/// separates its neighbors, so it can change the prediction. An empty document and a document with no known words
 /// give the same prediction. Prediction borrows the document list for the duration of the call.</remarks>
 /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
 public sealed class FittedTextClassificationPipeline<TModel> where TModel : ISparseBinaryClassificationModel

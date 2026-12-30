@@ -419,11 +419,22 @@ still separates its neighbors. `red green blue` does not contain `red blue`.
 **Rare pairs.** `minDocuments` applies to words and to pairs. Most pairs are rare, so a minimum of 1 can give many times
 more columns than there are words. Start with 2.
 
-**Pairs do not always help.** Compare both plans on the same folds. Trained on 7,989 movie reviews, pairs lowered the log
-loss on 19,827 other reviews from 0.326 to 0.308. The fit took three to four times as long, and the peak memory of the
-program rose from 261 to 401 MiB. On 1,989 newsgroup messages, the log loss was 0.097 without pairs and 0.103 with them.
+**Pairs do not always help.** Compare both plans on the same folds. This table is for
+`Classifiers.Logistic(10, tolerance: 1e-4)`, fitted to 7,989 movie reviews and scored on 19,827 others:
 
-**Saving.** A pipeline that counts pairs cannot be saved yet. `Save` throws `NotSupportedException` and writes nothing.
+| Word counter | Columns | Log loss | Peak memory |
+| --- | --- | --- | --- |
+| `CountWords()` | 47,084 | 0.326 | 261 MiB |
+| `CountWords(2)` | 27,373 | 0.327 | 262 MiB |
+| `CountWordsAndPairs(2)` | 177,384 | 0.308 | 401 MiB |
+
+Leaving out rare words did not lower the log loss, so the gain came from the pairs. The fit with pairs took three to four
+times as long. On newsgroup messages, with a penalty of 1, pairs did not help. The log loss was 0.097 with `CountWords()`
+and 0.103 with `CountWordsAndPairs(2)`. [The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496)
+describes the data and how it chose the penalties.
+
+**Saving.** No pipeline that counts pairs can be saved yet. For text regression, `Save` throws `NotSupportedException` and
+writes nothing.
 
 ## Fit and predict with other number types
 

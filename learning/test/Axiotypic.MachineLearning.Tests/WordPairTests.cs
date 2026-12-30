@@ -79,6 +79,22 @@ public sealed class WordPairTests
     }
 
     [Fact]
+    public void AnUnknownWordCanChangeAPrediction()
+    {
+        // Both documents have one "red" and one "blue", so only the pairs have slopes: 1/4 and -1/4 around a mean of 1/2.
+        var model = TextPipeline.Start(Transforms.CountWordsAndPairs(1)).Then(Regressors.SparseRidge(1))
+            .Fit(["red blue", "blue red"], [1, 0], cancellationToken: Token);
+        string[] documents = ["red blue", "red green blue"];
+        var predictions = model.Predict(documents);
+        Assert.Equal(0.75, predictions[0], 1e-6);
+        Assert.Equal(0.5, predictions[1], 1e-6);
+
+        var destination = new double[2];
+        model.PredictInto(documents, destination);
+        Assert.Equal(predictions, destination);
+    }
+
+    [Fact]
     public void RarePairsAreLeftOut()
     {
         // The first document has "a b" twice, which is still one document. Two documents have "b c".
