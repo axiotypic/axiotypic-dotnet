@@ -224,13 +224,17 @@ let weighted (weights: float array) size (random: IRandomSource) =
     )
 // Efraimidis and Spirakis (2006), https://doi.org/10.1016/j.ipl.2005.11.003. The largest values of log(u) / weight win.
 // That division overflows for tiny weights, so compare log(-log(u)) - log(weight) instead. The smallest values win.
+// Here -log(u) comes from the exponential distribution, which never gives zero. A zero would win whatever its weight.
 let weightedWithoutReplacement (weights: float array) size (random: IRandomSource) =
     if weights |> Array.exists (fun weight -> not (Double.IsFinite weight) || weight < 0.) then
         raise (ArgumentOutOfRangeException(nameof weights))
     let positive = weights |> Array.filter (fun weight -> weight > 0.) |> Array.length
     ArgumentOutOfRangeException.ThrowIfNegative size
+    // An empty sample needs a positive weight too, as in the multinomial distribution.
+    ArgumentOutOfRangeException.ThrowIfZero(positive, nameof weights)
     ArgumentOutOfRangeException.ThrowIfGreaterThan(size, positive)
-    let keys = weights |> Array.map (fun weight -> log (-log(1. - random.NextDouble())) - log weight)
+    let exponential = ExponentialDistribution 1.
+    let keys = weights |> Array.map (fun weight -> log (exponential.Sample random) - log weight)
     let rows =
         [| 0 .. weights.Length - 1 |]
         |> Array.filter (fun row -> weights[row] > 0.)
@@ -256,6 +260,9 @@ let rejected values = outcome (fun () -> weighted values 1 (seeded ()))
 show $"negative weight: {rejected [| 1.; -1. |]}"
 show $"all weights zero: {rejected [| 0.; 0. |]}"
 show $"NaN weight: {rejected [| 1.; nan |]}"
+let noRows sample = outcome (fun () -> sample [| 0.; 0. |] 0 (seeded ()))
+show $"no rows: {(weighted weights 0 (seeded ())).Count}, {(weightedWithoutReplacement weights 0 (seeded ())).Count}"
+show $"no rows with all weights zero: {noRows weighted}, {noRows weightedWithoutReplacement}"
 let negative =
     [ withReplacement 5; withoutReplacement 5; weighted weights; weightedWithoutReplacement weights ]
     |> List.map (fun sample -> outcome (fun () -> sample -1 (seeded ())))
@@ -274,6 +281,14 @@ let tiny = weights |> Array.map (fun weight -> weight * 1e-310)
 let sameRows (sample: float array -> int -> IRandomSource -> RowSelection) =
     seq { 0..199 } |> Seq.forall (fun seed -> same (sample tiny 3 (Pcg64Dxsm seed)) (sample weights 3 (Pcg64Dxsm seed)))
 show $"weights times 1e-310, same rows: {sameRows weighted}, {sameRows weightedWithoutReplacement}"
+// The rarest draw, a word of zero, followed by words that give one half.
+let zeroThenHalf () =
+    let words = System.Collections.Generic.Queue [ 0UL ]
+    { new RandomSource() with
+        member _.NextUInt64() = if words.Count > 0 then words.Dequeue() else 1UL <<< 63
+    }
+let winner = (weightedWithoutReplacement [| Double.Epsilon; 1. |] 1 (zeroThenHalf ())).Indices[0]
+show $"a random word of zero: row {winner} wins"
 show "== Draws with seed 1660, recorded and not worked out by hand"
 show $"with replacement: {list drawn.Indices}"
 show $"without replacement: {list three.Indices}"

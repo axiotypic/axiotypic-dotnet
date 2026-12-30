@@ -148,11 +148,12 @@ The multinomial draw says how often to take each row. Repeat each position that 
 For sampling without replacement, both examples include about ten lines that follow
 [Efraimidis and Spirakis](https://doi.org/10.1016/j.ipl.2005.11.003). The usual rule, the largest `log(u) / weight`,
 overflows for tiny weights and then favors the first row. The examples compare logarithms instead, so weights of 1e-310
-give the same rows as weights of 1. The method picks each next row with a probability in proportion to its weight among
-the rows that are left. The chance that a row is in the final sample is then not in proportion to its weight. Survey
-methods often need that, and they use other algorithms. We therefore do not propose an API until someone needs a
-particular one. Its first check should be that weights 1, 3, 2, 0, 4 never select position 3, and that asking for five
-rows fails.
+give the same rows as weights of 1. They draw from `ExponentialDistribution`, which never returns zero. With
+`NextDouble`, a rare draw of zero would let a row win whatever its weight. The method picks each next row with a
+probability in proportion to its weight among the rows that are left. The chance that a row is in the final sample is
+then not in proportion to its weight. Survey methods often need that, and they use other algorithms. We therefore do not
+propose an API until someone needs a particular one. Its first check should be that weights 1, 3, 2, 0, 4 never select
+position 3, and that asking for five rows fails.
 
 In 20,000 draws with a fixed seed, each row's share was within 0.02 of its weight. This held for the multinomial draw
 and for the first row that the other method picks.

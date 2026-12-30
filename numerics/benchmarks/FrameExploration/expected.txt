@@ -44,12 +44,15 @@ largest gap from the expected share: below 0.02
 negative weight: rejected
 all weights zero: rejected
 NaN weight: rejected
+no rows: 0, 0
+no rows with all weights zero: rejected, rejected
 a sample of -1 rows: rejected, rejected, rejected, rejected
 without replacement, distinct: True
 without replacement, the row of zero weight: absent
 without replacement, more rows than positive weights: rejected
 without replacement, largest gap of the first row: below 0.02
 weights times 1e-310, same rows: True, True
+a random word of zero: row 1 wins
 == Draws with seed 1660, recorded and not worked out by hand
 with replacement: 3, 2, 0, 3, 3, 4, 3, 1
 without replacement: 4, 1, 0

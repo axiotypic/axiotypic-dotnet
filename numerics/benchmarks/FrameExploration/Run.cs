@@ -126,6 +126,8 @@ Show($"largest gap from the expected share: {Gap(byRow)}");
 Show($"negative weight: {Outcome(() => Weighted([1, -1], 1, new Pcg64Dxsm(1660)))}");
 Show($"all weights zero: {Outcome(() => Weighted([0, 0], 1, new Pcg64Dxsm(1660)))}");
 Show($"NaN weight: {Outcome(() => Weighted([1, double.NaN], 1, new Pcg64Dxsm(1660)))}");
+Show($"no rows: {Weighted(weights, 0, new Pcg64Dxsm(1660)).Count}, {WeightedWithoutReplacement(weights, 0, new Pcg64Dxsm(1660)).Count}");
+Show($"no rows with all weights zero: {Outcome(() => Weighted([0, 0], 0, new Pcg64Dxsm(1660)))}, {Outcome(() => WeightedWithoutReplacement([0, 0], 0, new Pcg64Dxsm(1660)))}");
 Show($"a sample of -1 rows: {Outcome(() => WithReplacement(5, -1, new Pcg64Dxsm(1660)))}, {Outcome(() => WithoutReplacement(5, -1, new Pcg64Dxsm(1660)))}, "
     + $"{Outcome(() => Weighted(weights, -1, new Pcg64Dxsm(1660)))}, {Outcome(() => WeightedWithoutReplacement(weights, -1, new Pcg64Dxsm(1660)))}");
 var distinct = WeightedWithoutReplacement(weights, 4, new Pcg64Dxsm(1660));
@@ -148,6 +150,7 @@ var tiny = weights.Select(weight => weight * 1e-310).ToArray();
 Show($"weights times 1e-310, same rows: {Same(Weighted)}, {Same(WeightedWithoutReplacement)}");
 bool Same(Func<double[], int, IRandomSource, RowSelection> sample) => Enumerable.Range(0, 200).All(seed =>
     sample(tiny, 3, new Pcg64Dxsm(seed)).Indices.SequenceEqual(sample(weights, 3, new Pcg64Dxsm(seed)).Indices));
+Show($"a random word of zero: row {WeightedWithoutReplacement([double.Epsilon, 1], 1, new ZeroThenHalf()).Indices[0]} wins");
 Show("== Draws with seed 1660, recorded and not worked out by hand");
 Show($"with replacement: {List(drawn.Indices)}");
 Show($"without replacement: {List(three.Indices)}");
@@ -223,6 +226,7 @@ static RowSelection Weighted(double[] weights, int count, IRandomSource random)
 
 // Efraimidis and Spirakis (2006), https://doi.org/10.1016/j.ipl.2005.11.003. The largest values of log(u) / weight win.
 // That division overflows for tiny weights, so compare log(-log(u)) - log(weight) instead. The smallest values win.
+// Here -log(u) comes from the exponential distribution, which never gives zero. A zero would win whatever its weight.
 static RowSelection WeightedWithoutReplacement(double[] weights, int count, IRandomSource random)
 {
     if (weights.Any(weight => !double.IsFinite(weight) || weight < 0))
@@ -231,8 +235,12 @@ static RowSelection WeightedWithoutReplacement(double[] weights, int count, IRan
     }
 
     ArgumentOutOfRangeException.ThrowIfNegative(count);
-    ArgumentOutOfRangeException.ThrowIfGreaterThan(count, weights.Count(weight => weight > 0));
-    var keys = weights.Select(weight => Math.Log(-Math.Log(1 - random.NextDouble())) - Math.Log(weight)).ToArray();
+    int positive = weights.Count(weight => weight > 0);
+    // An empty sample needs a positive weight too, as in the multinomial distribution.
+    ArgumentOutOfRangeException.ThrowIfZero(positive, nameof(weights));
+    ArgumentOutOfRangeException.ThrowIfGreaterThan(count, positive);
+    var exponential = new ExponentialDistribution(1);
+    var keys = weights.Select(weight => Math.Log(exponential.Sample(random)) - Math.Log(weight)).ToArray();
     return RowSelection.Create(weights.Length, [.. Enumerable.Range(0, weights.Length).Where(row => weights[row] > 0)
         .OrderBy(row => keys[row]).Take(count)]);
 }
@@ -265,6 +273,19 @@ static string Outcome(Action action)
     catch (ArgumentException)
     {
         return "rejected";
+    }
+}
+
+/// <summary>The rarest draw, a word of zero, followed by words that give one half.</summary>
+internal sealed class ZeroThenHalf : RandomSource
+{
+    private bool _started;
+
+    public override ulong NextUInt64()
+    {
+        ulong word = _started ? 1UL << 63 : 0;
+        _started = true;
+        return word;
     }
 }
 
