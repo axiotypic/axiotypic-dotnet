@@ -1,0 +1,84 @@
+---
+title: Share a report of a run
+description: Make a file for other people from the private record of a run, and see what they can no longer check.
+---
+
+A [record](record-a-run.qmd) stays private. `PublicReport` takes from it what others can read. The report has the whole
+plan, the names and size of the study, the seed, the status of every method, the rounded estimates and a general
+description of each issue. It leaves out the rest unless you release it. It also lists what it leaves out, and what a
+reader cannot check without that.
+
+{{< include _examples.qmd >}}
+
+## Make a report from a record
+
+A `Disclosure` has what only you can say: whether you planned the analysis, where the code is, and how to get the rows.
+It also names each private part that you decide to release. The program makes a report, saves it and reads the file.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/SharedReports/SharedReports.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/SharedReports/SharedReports.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SharedReports/SharedReports.txt >}}
+```
+
+The saved file is JSON that people can read. `MarkdownContentWriter` and `HtmlContentWriter` in Axiotypic.Content write
+the same report for a paper or a web page. [Rules for saved
+files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-public-report) lists
+its fields.
+
+- **Read the whole report before you save it.** `ToString` shows everything that the file has. The names of the study, of
+  the version of its data and of the levels in the plan are in every report. A name can identify a person or a school.
+- **Making a report publishes nothing.** Only `Save` writes a file, and nothing sends it anywhere.
+- **`Planned` is your statement.** Use it only if the plan was fixed before anyone saw an outcome. `Create` refuses it if
+  the record says that the plan was changed after that. Nothing else checks it. If you registered the plan, name the
+  place with `WithRegistration`.
+
+## Release more of the record
+
+| A report leaves out | To release it |
+| --- | --- |
+| The rows and their keys | You cannot. The record does not have them. |
+| The fingerprints of the rows, for this study and an earlier one | You cannot. |
+| The later digits of each number from a method | `WithSignificantDigits`. The default is 3, and 17 gives every number exactly. |
+| The planned grid, with the number of trials in each cell | `ReleaseExpectedGrid` |
+| Why a method failed or was blocked | `ReleaseReason`, for one method |
+| Other values from a method, such as diagnostics | `ReleaseDetails`, for one method and by name. Without that, the report gives only their number. |
+| Why a replication is independent, and why its plan was changed | `ReleaseEvidence` and `ReleasePlanChangeReason` |
+| The words of each note in the record | You cannot. The report has a general description of each. Use `WithRemark` to say more. |
+
+**A hash is refused in a text from the study or its results.** A method can keep a SHA-256 hash of its draws, and a
+version can be named after one of a data file. Someone could test guesses about the rows against it. If anyone can get
+the rows, call `AllowHashes`. Nothing checks the plan for a hash, because a plan should have nothing from a study.
+
+## Protect a small study
+
+**A report is not anonymous, and rounding does not make it so.** Someone who knows the number of trials in each cell can
+try every possible set of counts. In the example, about 1.6 million sets of counts for groups A and B have an estimate.
+Only 40 of them give the estimate and the limits in the report, and all the digits would leave the same 40. With a small
+study, ask who could be recognized before you share even the estimates.
+
+## Check a report against its record
+
+If you have the record, make the report again with `PublicReport.Create(original, loaded.Disclosure)`, where `loaded` is
+the report from the file, and save it. The two files are equal if nothing from the record changed.
+
+- **Read again what the authors said themselves.** It is only in the report, so this check cannot find a change there.
+- **Keep the new file private until you have compared the two.** A changed report can ask for more digits or for a
+  private part, and `loaded.Disclosure` then releases it.
+- **A reader without the record cannot make this check.** The file has no checksum and no signature.
