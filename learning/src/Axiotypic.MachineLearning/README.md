@@ -1958,9 +1958,12 @@ let laterNotes = loadedNotes.PredictProbabilities [ "green"; "Red!" ] // About 0
 let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
 ```
 
-The loaded model makes the same decisions as `fit`, also for a probability that equals the threshold. The file holds the
-words but no training document. The advice on [privacy, Unicode versions and size](#save-a-model-for-documents) applies
-here too.
+The loaded model has exactly the fitted values of `fit` and its decision rule, which says what happens to a probability
+that equals the threshold. The last digits of a probability can still depend on the processor, the version of .NET and
+the other documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+
+The file holds the words but no training document. The advice on
+[privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
 
 ## Data and ownership
 

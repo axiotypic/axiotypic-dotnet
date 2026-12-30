@@ -72,9 +72,9 @@ The top level has exactly two fields:
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
-`axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.boosted-trees`,
-`axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` is
-[plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
+`axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
+`axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.

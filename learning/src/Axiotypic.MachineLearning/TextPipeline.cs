@@ -84,12 +84,15 @@ public sealed class TextPipeline
 
     /// <summary>Reads one saved pipeline that ends in a classifier, and leaves the stream open.</summary>
     /// <remarks>
-    /// It reads to the end of the stream. The new pipeline has the same words, labels and threshold. It gives exactly the
-    /// predictions of the original, if <see cref="FittedWordCounter.UnicodeVersion"/> is equal to
-    /// <see cref="WordCounter.CurrentUnicodeVersion"/>. Another version can have other rules for some characters. The load
-    /// fails if a saved word is not a word by the current rules. Otherwise it succeeds, and a document with such a character
-    /// can have another prediction, so compare the two versions if it matters. The new pipeline cannot continue training.
-    /// Use <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a classifier that takes counts.
+    /// It reads to the end of the stream. The new pipeline has exactly the fitted values and the decision rule of the
+    /// original. The last digits of a probability can still depend on the processor, the version of .NET and the other
+    /// documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+    /// <para>If <see cref="FittedWordCounter.UnicodeVersion"/> differs from
+    /// <see cref="WordCounter.CurrentUnicodeVersion"/>, some characters can have other rules. The load fails if a saved
+    /// word is not a word by the current rules. Otherwise it succeeds, and a document with such a character can have
+    /// another prediction, so compare the two versions if it matters.</para>
+    /// <para>The new pipeline cannot continue training. Use <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a
+    /// classifier that takes counts.</para>
     /// </remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseBinaryClassificationModel"/> to accept any
     /// of them.</typeparam>

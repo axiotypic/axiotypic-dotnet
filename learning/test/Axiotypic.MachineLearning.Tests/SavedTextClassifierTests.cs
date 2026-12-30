@@ -121,7 +121,9 @@ public sealed class SavedTextClassifierTests
             loaded = Load<LogisticClassificationModel>(Save(tied));
             Assert.Equal(probability, loaded.PredictProbabilities(queries)[0]);
             Assert.Equal(new LabelRule(1, 0, probability, tieIsPositive), loaded.LabelRule);
-            Assert.Equal(tieIsPositive ? [1, 1] : [0d, 0], loaded.PredictLabels(["green", ""]));
+
+            // A probability can differ in its last digit in a batch of another size, so score the same batch.
+            Assert.Equal(tieIsPositive ? [1, 1] : [0d, 0], loaded.PredictLabels(queries)[..2]);
             AssertSamePredictions(tied, loaded, queries);
         }
 
