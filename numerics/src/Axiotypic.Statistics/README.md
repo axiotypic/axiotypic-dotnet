@@ -98,7 +98,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [intervals and rates from counts](#proportion-intervals-and-count-mixtures), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [intervals and rates from counts](#proportion-intervals-and-count-mixtures), [pooled estimates](#pool-estimates-from-several-studies), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
 
 ## Tensor spans
@@ -1631,6 +1631,57 @@ let adjusted = MultipleComparisons.Holm(ReadOnlySpan [| 0.01; 0.04; 0.03 |]) // 
 All three p-values are below 0.05, but only the first still is after the adjustment. The results are in the order of the
 input. The method holds however the tests depend on each other. Pass the p-value of every test that you ran, and not only
 the small ones. A missing p-value throws `ArgumentOutOfRangeException`, because leaving it out would change the others.
+
+## Pool estimates from several studies
+
+Four studies measured the same difference. What is the average, and do the studies agree? `PooledEstimate` needs only the
+estimate and standard error of each study. For a ratio, pass its logarithm.
+
+```csharp
+using Axiotypic.Statistics;
+
+var pooled = PooledEstimate.DerSimonianLaird(
+    estimates: [2.0, 3.0, 7.0, 4.0], standardErrors: [1.0, 1.0, 1.0, 1.0]);
+double average = pooled.Estimate;                      // 4
+var (lower, upper) = pooled.GetConfidenceInterval();   // 1.88 to 6.12
+double q = pooled.Q;                                   // 14, where 3 is typical of studies that agree
+double share = pooled.ISquared;                        // 0.79
+double spread = pooled.BetweenStudyStandardDeviation;  // 1.91
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let pooled =
+    PooledEstimate.DerSimonianLaird(
+        estimates = ReadOnlySpan [| 2.; 3.; 7.; 4. |],
+        standardErrors = ReadOnlySpan [| 1.; 1.; 1.; 1. |]
+    )
+let average = pooled.Estimate
+let struct (lower, upper) = pooled.GetConfidenceInterval()
+let spread = pooled.BetweenStudyStandardDeviation
+```
+
+If the true effects were equal, a Q of 14 or more would occur in only 0.3% of such sets of four studies, so chance is an
+unlikely explanation for the differences. The method allows the true effect to differ between studies.
+`BetweenStudyStandardDeviation` estimates how much, in the units of the estimates. `ISquared` is the share of the
+variation that chance does not explain. It says nothing about the size of the differences, because larger studies would
+raise it.
+
+**With few studies, the interval is too narrow.** It treats the estimated spread between the studies as the true one. In
+[simulations with five trials that differed](https://doi.org/10.1186/1471-2288-14-25), the 95% interval missed the true
+average 6% to 15% of the time instead of 5%. With two trials, it could miss more than 30% of the time.
+
+Fit a [Bayesian hierarchical model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
+instead in any of these cases:
+
+- There are few studies. The data then say little about the spread, and a prior can add what you know about it. The result
+  allows for the spread being uncertain.
+- You need the effect to expect in a new study, or a better estimate for each study.
+- Events are rare. The estimates and their standard errors are then unreliable, and a model of the counts avoids them.
+
+No method can correct a bias that the studies share, or make up for studies that were never published.
 
 ## Power and sample size
 
