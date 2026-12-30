@@ -302,6 +302,7 @@ public sealed class SqlProjectFilesTests
 
     [Theory]
     [InlineData("deploy-steps/**/*.sql", "", 0)]
+    [InlineData("deploy-steps/*/*.sql", "", 0)]
     [InlineData("deploy-steps\\post\\*.sql", "", 0)]
     [InlineData("**/????????_*", "", 0)]
     [InlineData("deploy-steps/*.sql", "", 3)]
@@ -327,6 +328,27 @@ public sealed class SqlProjectFilesTests
     }
 
     [Fact]
+    public async Task Items_in_a_build_target_do_not_change_the_project_items()
+    {
+        using var project = await ProjectAsync();
+        var file = await project.WriteAsync("shop.sqlproj", """
+            <Project>
+              <ItemGroup>
+                <None Include="deploy.sql" />
+              </ItemGroup>
+              <Target Name="Cleanup" AfterTargets="Build">
+                <ItemGroup>
+                  <None Remove="deploy.sql" />
+                  <None Include="temporary.sql" />
+                </ItemGroup>
+              </Target>
+            </Project>
+            """);
+
+        Assert.Equal(["deploy.sql"], MsBuildProject.ReadItems(file, "None"));
+    }
+
+    [Fact]
     public async Task A_remove_applies_only_to_earlier_items_of_the_same_type()
     {
         using var project = await ProjectAsync();
@@ -338,7 +360,7 @@ public sealed class SqlProjectFilesTests
                 <RefactorLog Include="shop.refactorlog" />
                 <None Remove="**/*.seed.sql;**/*.assert.sql;PostDeployment.sql" />
                 <None Include="deploy-steps\post\*.assert.sql" />
-                <RefactorLog Remove="./shop.refactorlog" />
+                <refactorlog Remove="./shop.refactorlog" />
               </ItemGroup>
             </Project>
             """);

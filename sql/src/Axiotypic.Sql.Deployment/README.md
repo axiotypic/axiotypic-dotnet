@@ -184,7 +184,7 @@ there. If you publish with sqlpackage yourself, nothing records it, and the next
 
 `SqlProjectFiles.CheckAsync` checks the generated wrappers, script includes, step fixtures and refactor log. It reads
 explicit project items in order, including wildcards, `Exclude` and `Remove`. It does not evaluate MSBuild properties,
-conditions or imports. Pass the built DACPAC to check its model and refactor log too.
+conditions, targets or imports. Pass the built DACPAC to check its model and refactor log too.
 
 ## Check an upgrade
 

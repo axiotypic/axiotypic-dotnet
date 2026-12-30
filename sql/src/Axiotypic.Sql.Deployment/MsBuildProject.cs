@@ -9,7 +9,7 @@ namespace Axiotypic.Sql.Deployment;
 
 /// <summary>
 /// Reads the items of a <c>.sqlproj</c> file without evaluating it. It expands wildcards, and leaves properties,
-/// conditions and imported files alone.
+/// conditions, targets and imported files alone.
 /// </summary>
 internal static class MsBuildProject
 {
@@ -36,18 +36,21 @@ internal static class MsBuildProject
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(projectFile))!;
         var items = new List<string>();
-        foreach (var item in document.Descendants().Where(element => element.Name.LocalName == itemType))
+        // A target can create or remove items when it runs, even after the build is over.
+        var groups = document.Descendants().Where(element => element.Name.LocalName == "ItemGroup"
+            && !element.Ancestors().Any(parent => parent.Name.LocalName == "Target"));
+        foreach (var item in groups.Elements().Where(element => element.Name.LocalName.Equals(itemType, StringComparison.OrdinalIgnoreCase)))
         {
             // Exclude applies to this Include alone. Remove applies to all earlier items of this type.
             foreach (var remove in Paths(item, "Remove").Select(Pattern))
             {
-                _ = items.RemoveAll(path => remove.IsMatch(path));
+                _ = items.RemoveAll(remove);
             }
 
             var excludes = Paths(item, "Exclude").Select(Pattern).ToList();
             items.AddRange(Paths(item, "Include")
                 .SelectMany(include => Expand(directory, include))
-                .Where(include => !excludes.Any(exclude => exclude.IsMatch(include))));
+                .Where(include => !excludes.Any(exclude => exclude(include))));
         }
 
         return items;
@@ -67,22 +70,37 @@ internal static class MsBuildProject
         // Only the directory before the first wildcard can hold a match.
         var start = Path.Combine(projectDirectory, include[..(include[..wildcard].LastIndexOf('/', StringComparison.Ordinal) + 1)]);
         var pattern = Pattern(include);
+        var depth = include.Contains("**", StringComparison.Ordinal) ? int.MaxValue : include.AsSpan(wildcard).Count('/');
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = depth > 0,
+            MaxRecursionDepth = depth,
+            IgnoreInaccessible = true,
+            AttributesToSkip = 0,
+        };
         return !Directory.Exists(start)
             ? []
-            : Directory.EnumerateFiles(start, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })
+            : Directory.EnumerateFiles(start, "*", options)
                 .Select(file => Path.GetRelativePath(projectDirectory, file).Replace('\\', '/'))
-                .Where(file => pattern.IsMatch(file))
+                .Where(file => pattern(file))
                 .Order(StringComparer.Ordinal);
     }
 
     // As MSBuild reads them: ** is any number of directories, and * and ? stay within one name.
-    private static Regex Pattern(string path) => new(
-        "^" + Regex.Escape(path)
+    private static Predicate<string> Pattern(string path)
+    {
+        if (path.IndexOfAny(s_wildcards) < 0)
+        {
+            return candidate => path.Equals(candidate, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var expression = Regex.Escape(path)
             .Replace(@"\*\*/", "(?:.*/)?", StringComparison.Ordinal)
             .Replace(@"\*\*", ".*", StringComparison.Ordinal)
             .Replace(@"\*", "[^/]*", StringComparison.Ordinal)
-            .Replace(@"\?", "[^/]", StringComparison.Ordinal) + "$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            .Replace(@"\?", "[^/]", StringComparison.Ordinal);
+        return new Regex(@"\A" + expression + @"\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking).IsMatch;
+    }
 
     public static string NormalizeRelativePath(string path)
     {

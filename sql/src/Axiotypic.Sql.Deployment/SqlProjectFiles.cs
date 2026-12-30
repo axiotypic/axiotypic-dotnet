@@ -19,7 +19,7 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
     /// </summary>
     /// <remarks>
     /// Reads explicit project items in order, including wildcards, exclusions and removals. It does not evaluate
-    /// MSBuild properties, conditions or imports.
+    /// MSBuild properties, conditions, targets or imports.
     /// </remarks>
     /// <param name="projectFile">The <c>.sqlproj</c> file.</param>
     /// <param name="dacpacPath">The DACPAC built from it, or <see langword="null"/>.</param>
