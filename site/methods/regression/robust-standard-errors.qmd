@@ -103,9 +103,9 @@ $$ a_j = \sqrt{\frac{2}{n}} \sum_{t=1}^{n} \cos\!\left( \frac{\pi j (t - \frac12
 The sums $a_j$ are those of @lazarus2018 [equation 10]. The factor $n$ is there because $\hat M$ estimates the covariance
 of the sum of the $s_t$.
 
-The number of waves is $0.4 \, n^{2/3}$, rounded down [@lazarus2018, equation 4 and footnote 3]. For 120 months, $v$
-is 9. The $t$ distribution with $v$ degrees of freedom, used below, comes from the same page of that paper. The name of this
-method in the results is `Equal-weighted cosine`.
+The number of waves is $0.4 \, n^{2/3}$, rounded down [@lazarus2018, equation 4 and footnote 3]. With 120 months, there
+are 9 waves. The $t$ distribution with $v$ degrees of freedom, used below, comes from the same page of that paper. The
+name of this method in the results is `Equal-weighted cosine`.
 
 ### Tests and intervals
 
