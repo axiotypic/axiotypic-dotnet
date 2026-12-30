@@ -7,7 +7,9 @@ namespace Axiotypic.Statistics.Regression;
 /// <remarks>
 /// The solver could not establish convergence. Check the scale of the predictors and, for counts, whether
 /// a predictor separates the outcomes. More iterations can help if the search was still improving when
-/// it reached its limit.
+/// it reached its limit. A Gaussian mixed model also gives this if its offsets are so large that rounding would change the
+/// fitted means. Subtract a multiple of a predictor from them, or a common number if there is an intercept. That changes only
+/// one coefficient.
 /// </remarks>
 /// <param name="Iterations">
 /// The number of iterations before the solver stopped. A mixed model starts from a fixed-effects fit. If that fit

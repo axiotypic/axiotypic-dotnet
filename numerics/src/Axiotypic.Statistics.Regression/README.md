@@ -312,7 +312,8 @@ need it, so `CompareNested` can accept the model as the smaller one.
 An offset can take digits too. The fit subtracts it from the response, and a `double` near 4.5e15 cannot hold a fraction
 that is left. If those digits could move the fitted values by more than 0.01 residual standard deviations, a model with
 an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
-contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
+contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither. A mixed model
+has [a rule of its own](#very-large-offsets).
 
 A large offset can cancel nearly all of a fitted value and leave only its rounding error. So `FittedValues`,
 `PredictMean`, a `RegressionPredictor` and the intervals then round only the sum of the two. With an intercept and a
@@ -327,8 +328,6 @@ models have limits:
   more than about 1e24 times as large as the residuals. They can also be wrong if the model fits the response less the
   offset exactly, but a coefficient is not a `double`. If some of the columns add up to a constant, replace one of them
   with an intercept.
-- **Effects that vary by group.** A mixed model does not keep the lost digits. With offsets of 1e16, its means and its
-  residuals can both be wrong by more than 1. Subtract a common number from all offsets here too.
 
 Decimal numbers such as 0.1 have no exact `double`, so an offset often takes digits from ordinary data too. That matters
 if the model has residual degrees of freedom and fits the response less the offset exactly. The fit then has to guess
@@ -1882,6 +1881,7 @@ smaller one. If the new fit is singular, use the [Kenward-Roger adjustment](#sin
 A steep trend over a predictor that is far from zero, such as a time in Unix seconds, has an intercept and a slope
 whose terms nearly cancel. If those terms are more than about 1e14 times the residual standard deviation, rounding can
 change the fit itself. Every small-sample test then throws. Subtract an origin from the predictor and fit the model again.
+[Very large offsets](#very-large-offsets) give the same exception, because the intercept has to cancel them.
 
 A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest absolute coefficient in the row
@@ -2016,6 +2016,44 @@ have zero conditional mode. Supply fresh offsets when the specification has an o
 proportions. `FittedValues` and `Residuals` condition on the group modes.
 
 A [predictor](#make-a-small-file-for-predictions) does all of this from one data frame.
+
+### Very large offsets
+
+A Gaussian fit subtracts its offsets from the response. Next to an offset of 1e16, a `double` has no room for a response
+such as 4.5. So if an offset is more than about a million times the residual standard deviation, a mixed model does not
+subtract it on its own. It first fits the same model without groups. Then it subtracts the offsets and the means of that
+model together, and rounds only what is left. It fits the groups to that, and adds the means again at the end. It does the
+same if a smaller offset follows a predictor that is far from zero, because the coefficients are then very large too.
+
+The groups can explain most of the variation. The fit then needs a first search to find out that the offsets are too
+large, and a second search to give the result. `Iterations` counts both, and `maxIterations` limits both together.
+
+If you add a number to every offset of a model with an intercept, only the intercept changes. The other coefficients,
+`FittedValues`, `Residuals`, `Dispersion`, `LogLikelihood` and the group effects stay the same, apart from their last
+digits. The same is true if a predictor can cancel what you add.
+
+Some results still need smaller offsets:
+
+- **Predictions.** `Coefficients` has one `double` for each coefficient. If the terms of a row almost cancel, with its
+  offset or with each other, the rounding of the coefficients is left in the mean. A row gives
+  `InvalidOperationException` if this error could be more than 0.01 residual standard deviations and the mean would also
+  have fewer than about ten correct digits. For most models that starts at offsets of about 1e14 residual standard
+  deviations. `PredictMean` and `PredictPopulationMean` do this, and a loaded fit and a predictor refuse the same rows.
+- **Tests.** The [small-sample tests](#small-sample-inference) throw earlier if there are many rows. With 100 rows, they
+  start at offsets of about 1e13 residual standard deviations.
+- **Models without an intercept.** If the offsets are more than about 1e26 residual standard deviations, the rounding of
+  the means of the first model can be too large. The fit then returns `NotConverged`. This starts at smaller offsets if
+  two predictors nearly repeat each other, or if one is far from zero.
+- **Responses that the model fits exactly.** The residuals are then only rounding, so any offset is large next to them.
+  If the offsets are no more than about a million times the smallest difference between two responses, the fit takes
+  their rounding for noise. With larger offsets, the result is the one without offsets, which is often `NotConverged`.
+
+To get these results, subtract a common number from every offset and fit the model again. With an intercept, that changes
+only the intercept. Without one, subtract a multiple of a predictor.
+
+Smaller offsets do not help if the groups differ by very much. From about 3e7 residual standard deviations, the fit can
+return `NotConverged`. From about 1e8, a fit can also have a `Dispersion` that is too large. Both happen without offsets
+too.
 
 ### Save and load a mixed-effects fit
 
