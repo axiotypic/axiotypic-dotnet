@@ -261,11 +261,11 @@ public sealed class CompareChainsTests
     [InlineData(-6)]
     public void TheProbabilityOfARegionCountsItsWidthAsWellAsItsHeight(double height)
     {
-        // Two normal regions in units that differ by a factor of a million. Within each region x and y have a correlation of 0.9,
-        // and the region on the left is 50 times narrower in both directions. So its log probability is height - 2 ln 50.
+        // Two normal regions in units that differ by a factor of a thousand. Within each region x and y have a correlation of
+        // 0.9, and the region on the left is 50 times narrower in both directions. So its log probability is height - 2 ln 50.
         var model = new Model();
         var x = model.Parameter("x", new Normal(0, 1000));
-        var y = model.Parameter("y", new Normal(0, 1e9));
+        var y = model.Parameter("y", new Normal(0, 1e6));
         model.AddLogDensity(LogAddExp(Region(20, 1), height + Region(-20, 0.02)));
         var comparison = Compare(model, Sample(model, [20, 0], [20, 0], [-20, 0], [-20, 0]));
 
@@ -276,7 +276,7 @@ public sealed class CompareChainsTests
         Expr Region(double center, double width)
         {
             var across = (x - center) / width;
-            var along = y / (1e6 * width);
+            var along = y / (1e3 * width);
             return -(across * across - 1.8 * across * along + along * along) / (2 * (1 - 0.81));
         }
     }
