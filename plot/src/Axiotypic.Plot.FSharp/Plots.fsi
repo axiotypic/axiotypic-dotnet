@@ -94,5 +94,30 @@ module Plots =
         missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Panel
             when 'Key: not null and 'T: not null
 
+    /// Copies a numeric sample for a vertical violin plot with equal areas and the default density.
+    /// Fewer than ten values, or equal values only, are drawn as points.
+    val violin: values: 'T array -> Panel when 'T: not null
+
+    /// Copies a numeric sample for a vertical violin plot with this scale and density.
+    /// Raises ArgumentException for invalid options.
+    val violinWith: options: ViolinOptions -> values: 'T array -> Panel when 'T: not null
+
+    /// Draws a vertical violin plot, optionally omitting missing values.
+    val violinColumn: options: ViolinOptions -> missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+
+    /// Copies numeric observations for a violin per category with equal areas and the default density.
+    val violinBy: categories: 'Key array -> values: 'T array -> Panel when 'Key: not null and 'T: not null
+
+    /// Copies numeric observations for a violin per category with this scale and density.
+    /// Raises ArgumentException for invalid options.
+    val violinByWith:
+        options: ViolinOptions -> categories: 'Key array -> values: 'T array -> Panel
+            when 'Key: not null and 'T: not null
+
+    /// Draws a violin per observed category, optionally omitting incomplete rows.
+    val violinByColumns:
+        options: ViolinOptions -> missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Panel
+            when 'Key: not null and 'T: not null
+
     /// Draws a bar from zero for each complete row. A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Panel when 'T: not null and 'Y: not null

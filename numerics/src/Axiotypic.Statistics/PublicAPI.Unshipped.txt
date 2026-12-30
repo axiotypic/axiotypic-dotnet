@@ -1,4 +1,14 @@
 #nullable enable
+Axiotypic.Statistics.BinomialTest
+Axiotypic.Statistics.BinomialTestResult
+Axiotypic.Statistics.BinomialTestResult.BinomialTestResult() -> void
+Axiotypic.Statistics.BinomialTestResult.Equals(Axiotypic.Statistics.BinomialTestResult other) -> bool
+Axiotypic.Statistics.BinomialTestResult.NullProbability.get -> double
+Axiotypic.Statistics.BinomialTestResult.PValue.get -> double
+Axiotypic.Statistics.BinomialTestResult.Proportion.get -> double
+Axiotypic.Statistics.BinomialTestResult.Successes.get -> int
+Axiotypic.Statistics.BinomialTestResult.Tail.get -> Axiotypic.Statistics.ExactTail
+Axiotypic.Statistics.BinomialTestResult.Trials.get -> int
 Axiotypic.Statistics.Distributions.WeibullDistribution
 Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
@@ -35,6 +45,7 @@ Axiotypic.Statistics.StudySimulationReport<TResult>.GetCoverage(System.Func<TRes
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
+override Axiotypic.Statistics.BinomialTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double
@@ -42,6 +53,9 @@ override Axiotypic.Statistics.Distributions.WeibullDistribution.StandardDeviatio
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Variance.get -> double
 override Axiotypic.Statistics.MannWhitneyTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
+static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
+static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
+static Axiotypic.Statistics.BinomialTestResult.operator ==(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
@@ -49,6 +63,8 @@ static Axiotypic.Statistics.MannWhitneyTestResult.operator !=(Axiotypic.Statisti
 static Axiotypic.Statistics.MannWhitneyTestResult.operator ==(Axiotypic.Statistics.MannWhitneyTestResult left, Axiotypic.Statistics.MannWhitneyTestResult right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
+~override Axiotypic.Statistics.BinomialTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.BinomialTestResult.ToString() -> string
 ~override Axiotypic.Statistics.MannWhitneyTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.MannWhitneyTestResult.ToString() -> string
 ~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool

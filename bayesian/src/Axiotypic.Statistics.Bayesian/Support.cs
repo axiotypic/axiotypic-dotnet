@@ -13,11 +13,16 @@ internal readonly record struct Support(ParameterTransform Transform, Interval? 
     // The endpoints of a bounded prior have zero probability, even if rounding can produce one.
     internal bool IsPositive => Transform is ParameterTransform.Log or ParameterTransform.Logit || Bounds is { Lower: >= 0 };
 
+    internal double? LowerBound => Transform == ParameterTransform.UpperLog ? null : Bounds?.Lower;
+    internal double? UpperBound => Transform == ParameterTransform.LowerLog ? null : Bounds?.Upper;
+
     internal Expr Values(Expr coordinates) => Transform switch
     {
         ParameterTransform.Identity => coordinates,
         ParameterTransform.Log => Functions.Exp(coordinates),
         ParameterTransform.Logit => Functions.Logistic(coordinates),
+        ParameterTransform.LowerLog => Bounds!.Value.Lower + Functions.Exp(coordinates),
+        ParameterTransform.UpperLog => Bounds!.Value.Upper - Functions.Exp(-coordinates),
         ParameterTransform.ScaledLogit => new Expr(Operation.ScaledLogistic, coordinates.Length, coordinates,
             data: [Bounds!.Value.Lower, Bounds.Value.Upper], dimension: coordinates.GroupDimension),
         _ => throw new InvalidOperationException("Unknown support."),
