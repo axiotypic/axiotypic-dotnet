@@ -231,8 +231,9 @@ counts must still be whole numbers.
   centering and categories as the observations.
 - **Center the predictors.** The prior means the same with or without centering, but uncentered predictors usually make
   the intercept and slope strongly correlated, and the sampler then learns less from each draw.
-- **Use the logit link.** With `InducedPrior.Logit`, the probability of success at each profile has the stated beta
-  distribution. Another link gives different probabilities for the same coefficients.
+- **Match the link.** Use `InducedPrior.Logit` with `Link.Logit` or `Functions.Logistic`, `InducedPrior.Probit` with
+  `Functions.Phi`, and `InducedPrior.Cloglog` with `Functions.InverseCloglog`. The probability of success at each profile
+  then has the stated beta distribution. Another link gives different probabilities for the same coefficients.
 - **Check the prior for the coefficients.** `prior.Solve([0.3, 0.8])` gives the intercept and slope at which the chances
   are 0.3 and 0.8. `model.SamplePrior` draws from the prior, and `prior.LogDensity` gives its log density.
 

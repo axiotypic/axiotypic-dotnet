@@ -253,6 +253,12 @@ The predictive variances are 10 and 25. At equal prior odds the exact probabilit
 `LogEvidenceStandardError` on each result. They use natural logarithms. For a small likelihood a log estimate
 can remain finite even when the likelihood rounds to zero.
 
+The evidence depends on the prior, so give each model priors that state the same belief. The library compares the
+observations of two models and cannot compare their beliefs. For regressions with different links, the same prior for a
+slope states different beliefs. Put the prior on [chances at a few profiles](Priors.md) instead. The
+[LaunchRisk sample](samples/LaunchRisk/README.md) compares three links this way, and shows how one observation changes
+the answer.
+
 ### Add a batch without counting earlier observations twice
 
 Declare each batch with its own `Observe` call and identify its rows with keys unique across all batches.

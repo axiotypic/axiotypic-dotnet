@@ -95,9 +95,34 @@ internal static class NormalKernels
     private static double CountSlope(double x, double hits, double failures) =>
         (hits == 0 ? 0 : WeightedLogSlope(x, hits)) - (failures == 0 ? 0 : WeightedLogSlope(-x, failures));
 
+    /// <summary>Gets the standard normal quantile of the probability with these log odds.</summary>
+    internal static double QuantileAtLogOdds(double logOdds)
+    {
+        // The two tails have the same shape, so work below the median. There the probability keeps its digits.
+        if (logOdds > 0)
+        {
+            return -QuantileAtLogOdds(-logOdds);
+        }
+
+        if (logOdds > -700 || double.IsNegativeInfinity(logOdds))
+        {
+            return NormalFunctions.Quantile(VariableDraws.Logistic(logOdds));
+        }
+
+        // The probability is too small for a double, but its logarithm rounds to the log odds. Solve for that logarithm.
+        // Its curve bends down, so each step of Newton's method moves up and stops short of the root.
+        var x = -Math.Sqrt(-2 * logOdds);
+        for (var i = 0; i < 4; i++)
+        {
+            x += (logOdds - LogProbability(x)) / WeightedLogSlope(x, 1);
+        }
+
+        return x;
+    }
+
     // Below zero, take exp(-x² / 2) out of the tail before the logarithm. The tail alone rounds to zero near -38.5.
     // Halve x before multiplying, because its square can overflow when half of it does not.
-    private static double LogProbability(double x) => x < 0
+    internal static double LogProbability(double x) => x < 0
         ? Math.Log(NormalFunctions.ScaledTail(-x)) - (0.5 * x * x)
         : VectorFunctions.LogOnePlus(-NormalFunctions.Tail(x));
 
