@@ -9,12 +9,14 @@ using System.Xml.Linq;
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>A column of a table in a model.</summary>
-internal sealed record DacpacColumn(string Name, bool Nullable, bool Identity, bool Computed);
+internal sealed record DacpacColumn(string Name, bool Nullable, bool Generated);
 
 /// <summary>The parts of a DACPAC that the gates read: its metadata, its model and its deployment scripts.</summary>
 internal sealed class Dacpac
 {
     private readonly XDocument _model;
+    private readonly Lazy<StepDeclarations> _preSteps;
+    private readonly Lazy<StepDeclarations> _postSteps;
 
     private Dacpac(string path, string sha256, string? version, XDocument model, string preDeployment, string postDeployment, string? refactorLog)
     {
@@ -25,6 +27,9 @@ internal sealed class Dacpac
         PreDeployment = preDeployment;
         PostDeployment = postDeployment;
         RefactorLog = refactorLog;
+        // The report, publish and journal checks share the declarations, never the parser's syntax trees.
+        _preSteps = new(() => OnceOnlySteps.Analyze(PreDeployment, $"{FileName}'s predeploy.sql"));
+        _postSteps = new(() => OnceOnlySteps.Analyze(PostDeployment, $"{FileName}'s postdeploy.sql"));
     }
 
     public string Path { get; }
@@ -39,6 +44,10 @@ internal sealed class Dacpac
     public string PreDeployment { get; }
 
     public string PostDeployment { get; }
+
+    public StepDeclarations PreSteps => _preSteps.Value;
+
+    public StepDeclarations PostSteps => _postSteps.Value;
 
     /// <summary>The refactor log the build put in the DACPAC, or <see langword="null"/>.</summary>
     public string? RefactorLog { get; }
@@ -154,12 +163,26 @@ internal sealed class Dacpac
             : [.. found.Elements(Namespace + "Relationship")
                 .Where(relationship => (string?)relationship.Attribute("Name") == "Columns")
                 .SelectMany(relationship => relationship.Elements(Namespace + "Entry").Elements(Namespace + "Element"))
-                .Select(column => new DacpacColumn(
-                    SqlModelName.SplitParts((string?)column.Attribute("Name") ?? "")[^1],
-                    // The model writes IsNullable only for a column that is not.
-                    Property(column, "IsNullable") != "False",
-                    Property(column, "IsIdentity") == "True",
-                    (string?)column.Attribute("Type") == "SqlComputedColumn"))];
+                .Select(ReadColumn)];
+
+    private DacpacColumn ReadColumn(XElement column)
+    {
+        var name = SqlModelName.SplitParts((string?)column.Attribute("Name") ?? "")[^1];
+        try
+        {
+            var nullable = DacpacParts.Flag(Property(column, "IsNullable"), "IsNullable", defaultValue: true);
+            var generated = DacpacParts.Flag(Property(column, "IsIdentity"), "IsIdentity")
+                || (string?)column.Attribute("Type") == "SqlComputedColumn"
+                || Property(column, "GeneratedAlwaysType") is not (null or "0")
+                || References(column, "TypeSpecifier").Any(type =>
+                    type.Equals("[timestamp]", StringComparison.OrdinalIgnoreCase) || type.Equals("[rowversion]", StringComparison.OrdinalIgnoreCase));
+            return new DacpacColumn(name, nullable, generated);
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new SqlDeploymentException($"Invalid column {name} in {FileName}. {exception.Message}", exception);
+        }
+    }
 
     /// <summary>Whether the model declares a default for a column named as <c>[schema].[table].[column]</c>.</summary>
     public bool HasDefault(string column) =>
@@ -215,7 +238,7 @@ internal sealed class Dacpac
     private string? Property(XElement element, string name) =>
         element.Elements(Namespace + "Property")
             .Where(property => (string?)property.Attribute("Name") == name)
-            .Select(property => (string?)property.Attribute("Value"))
+            .Select(property => (string?)property.Attribute("Value") ?? property.Element(Namespace + "Value")?.Value)
             .FirstOrDefault();
 
     private int? Number(XElement element, string property) =>

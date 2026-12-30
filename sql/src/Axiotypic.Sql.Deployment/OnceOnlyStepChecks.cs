@@ -95,8 +95,7 @@ internal static partial class OnceOnlyStepChecks
 
         try
         {
-            _ = OnceOnlySteps.DeclaredIds(text, relative);
-            if (OnceOnlySteps.EarlyReturn(text, relative) is { } problem)
+            if (OnceOnlySteps.Analyze(text, relative).EarlyReturn is { } problem)
             {
                 add(problem);
             }
