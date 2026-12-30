@@ -141,6 +141,7 @@ public sealed partial class MixedModelFit : IContentSource
     /// <summary>Gets the number of training rows.</summary>
     public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of accepted outer optimization steps.</summary>
+    /// <remarks>A Gaussian fit can search from several points. This counts the steps from the one that gave the fit.</remarks>
     public int Iterations => Summary.Iterations;
     /// <summary>Gets the opt-in optimizer record. Ordinary and reloaded fits have none.</summary>
     public FitRecord? Record { get; internal set; }

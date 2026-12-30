@@ -74,7 +74,23 @@ public sealed class ShapWaterfall : ShapChart
         AddBars(layers, steps, labels, false, new(184, 68, 28, 255));
         layers.Add(Connectors(levels, labels));
         layers.Add(Mark.Points(Column.Copy(levels), Categories(labels, labels)).WithColor(new(29, 51, 71, 255)).WithKey("levels"));
-        return Panel.Create([.. layers]).WithX(Horizontal(levels.Min(), levels.Max(), axis));
+        return Panel.Create([.. layers]).WithX(LevelAxis(levels).WithTitle(axis));
+    }
+
+    private static Axis LevelAxis(double[] levels)
+    {
+        var level = levels[0];
+        if (levels.Any(value => value != level))
+        {
+            return Axis.Linear();
+        }
+
+        // Plot would leave a tenth of the level at each side. Show at least one chart unit, however small the level is.
+        var margin = Math.Max(1, Math.Abs(level) * 0.05);
+        var (left, right) = (level - margin, level + margin);
+
+        // Automatic limits can go beyond the largest double, and fixed ones cannot.
+        return double.IsFinite(left) && double.IsFinite(right) ? Axis.Linear(new Range<double>(left, right)) : Axis.Linear();
     }
 
     private static Layer Connectors(double[] levels, string[] labels)
