@@ -141,7 +141,8 @@ public static partial class Integrate
             destination[0] = 0;
         }
 
-        var sum = NewSum();
+        // Each partial interval needs a copy of the sum through the preceding complete panel.
+        var sum = new NeumaierSum<double>();
         if (!simpson || y.Length <= 2)
         {
             for (var i = 1; i < y.Length; i++)
@@ -265,7 +266,8 @@ public static partial class Integrate
     // in the weighted mean could lose more than half the digits of the largest scaled sample.
     private static (int Exponent, double MinimumMean) NormalizeTriple(ref double a, ref double b, ref double c)
     {
-        var magnitude = Math.Max(Math.Abs(a), Math.Max(Math.Abs(b), Math.Abs(c)));
+        // Abs removes negative zero. A NaN still propagates through both means regardless of the scale chosen.
+        var magnitude = double.MaxNative(Math.Abs(a), double.MaxNative(Math.Abs(b), Math.Abs(c)));
         var exponent = NormalizationExponent(magnitude);
         var threshold = SmallSampleThreshold(exponent);
         if ((Math.Abs(a) < threshold && a != 0) || (Math.Abs(b) < threshold && b != 0)
