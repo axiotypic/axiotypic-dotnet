@@ -30,8 +30,9 @@ internal static class FramePredictorFormat
             RidgeFormat.Write(writer, fitted.Model);
         });
 
-    public static void Save(Stream destination, FittedFrameLogistic fitted, SavedFileLimits limits) =>
-        Save(destination, limits, s_logistic, fitted.Encoder, fitted.TrainingData, fitted.LabelRule,
+    // A threshold search can replace the rule of the fitted model.
+    public static void Save(Stream destination, FittedFrameLogistic fitted, SavedFileLimits limits, LabelRule rule) =>
+        Save(destination, limits, s_logistic, fitted.Encoder, fitted.TrainingData, rule,
             writer => BinaryClassifierFormat.Write(writer, fitted.Model));
 
     private static void Save(Stream destination, SavedFileLimits limits, SavedFormat format, FittedFeaturePlan encoder,

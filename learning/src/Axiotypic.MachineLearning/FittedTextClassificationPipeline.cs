@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
@@ -29,6 +30,24 @@ public sealed class FittedTextClassificationPipeline<TModel> where TModel : ISpa
 
     /// <summary>The two labels and the rule for turning a probability into a decision.</summary>
     public LabelRule LabelRule => Model.LabelRule;
+
+    /// <summary>Gets what a saved file of this pipeline keeps from the training documents.</summary>
+    /// <remarks>It is <see cref="SavedTrainingData.None"/> for every model that can be saved, because the file holds no
+    /// document. That does not make a file anonymous. It holds the words, which can include names.</remarks>
+    /// <exception cref="NotSupportedException">The final model has no saved form.</exception>
+    public SavedTrainingData TrainingData => BinaryClassifierFormat.TrainingDataOf(Model);
+
+    /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <remarks>The file holds every word of the list as readable text, and the two labels with their threshold. Other
+    /// threads can predict meanwhile. Read the file with <see cref="TextPipeline.LoadClassifier{TModel}"/>.</remarks>
+    /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
+    /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
+    /// <exception cref="ArgumentNullException">The destination is null.</exception>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the
+    /// steps have different numbers of features, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        BinaryClassifierFormat.Save(destination, WordCounter, Scaler, Model, limits ?? SavedFileLimits.Default);
 
     /// <summary>Returns the probability of the positive label for each document.</summary>
     /// <param name="documents">Documents in prediction order.</param>

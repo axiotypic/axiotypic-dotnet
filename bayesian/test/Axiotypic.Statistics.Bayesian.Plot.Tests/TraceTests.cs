@@ -4,6 +4,7 @@
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
+using Axiotypic.Plot.Tests;
 
 namespace Axiotypic.Statistics.Bayesian.Plot;
 
@@ -33,6 +34,7 @@ public sealed class TraceTests
         CheckCoordinates(trace, figure);
         Assert.Single(figure.Panels[0].Layers);
         Assert.Equal(2, figure.Panels[1].Layers.Length);
+        AxisClearance.Check(FigureText.Svg(figure));
         var text = FigureText.Description(figure);
         Assert.Contains("Chain 1 diverged at draw 3, where next[0] was 29.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("warning", text, StringComparison.OrdinalIgnoreCase);
