@@ -25,16 +25,15 @@ internal static partial class MinimalSeed
 {
     private const int MaximumAttempts = 48;
 
-    // Chosen to stay clear of the low keys that a deployment script may insert.
     private static readonly string[] s_strings = ["en", "en-GB", "a@b.c", "https://example.org/", "zz-zz", "A1", "0", "{}", "[]", ""];
 
     private static readonly string[] s_jsonStrings = ["{}", "[]"];
 
     /// <summary>
-    /// Seeds each of <paramref name="tables"/>, named as <c>[schema].[table]</c>, that the database has. Any other name
-    /// is left out of the result. The new model's CHECK expressions only order the values tried. Each withheld table is
-    /// left empty, and its reason completes a sentence that starts with the table's name. A column made NOT NULL is
-    /// given NULL while it can be, so that a missing backfill shows.
+    /// Seeds each local table in <paramref name="tables"/>, named as <c>[schema].[table]</c>. External and missing
+    /// tables are left out of the result. The new model's CHECK expressions guide the choice of values. Each withheld
+    /// table is left empty, and its reason completes a sentence that starts with the table's name. A column made
+    /// NOT NULL is given NULL while it can be, so that a missing backfill shows.
     /// </summary>
     public static async Task<SeedResult> SeedAsync(
         SqlServerTarget target,
@@ -99,15 +98,14 @@ internal static partial class MinimalSeed
         {
             var catalog = new Catalog();
             await ReadAsync(connection, """
-                select t.object_id, quotename(s.name) + N'.' + quotename(t.name), t.temporal_type, t.is_edge, t.is_external
+                select t.object_id, quotename(s.name) + N'.' + quotename(t.name), t.temporal_type, t.is_edge
                 from sys.tables t
                 join sys.schemas s on s.schema_id = t.schema_id
-                where t.is_ms_shipped = 0;
+                where t.is_ms_shipped = 0 and t.is_external = 0;
                 """, reader =>
             {
                 var unsupported = reader.GetByte(2) is 1 ? "is a temporal history table, which takes rows only from its current table"
                     : reader.GetBoolean(3) ? "is a graph edge table"
-                    : reader.GetBoolean(4) ? "is an external table"
                     : null;
                 var table = new Table(reader.GetInt32(0), reader.GetString(1), unsupported);
                 catalog.ById[table.Id] = table;
@@ -227,7 +225,7 @@ internal static partial class MinimalSeed
             }
 
             var parents = new List<string>();
-            var error = await EnsureRowAsync(table, [], parents, cancellationToken).ConfigureAwait(false);
+            var error = await SeedEmptyAsync(table, [], parents, cancellationToken).ConfigureAwait(false);
             if (error is { })
             {
                 return new SeededTable(table.Name, SeedOutcome.Unseeded, error);
@@ -236,14 +234,9 @@ internal static partial class MinimalSeed
             return new SeededTable(table.Name, SeedOutcome.Seeded, parents.Count > 0 ? $"With a row in each parent: {string.Join(", ", parents)}." : "");
         }
 
-        // Gives the table a row unless it has one, and returns why it could not.
-        private async Task<string?> EnsureRowAsync(Table table, HashSet<int> path, List<string> seededParents, CancellationToken cancellationToken)
+        // The caller has already checked that the table is empty.
+        private async Task<string?> SeedEmptyAsync(Table table, HashSet<int> path, List<string> seededParents, CancellationToken cancellationToken)
         {
-            if (await HasRowsAsync(table, cancellationToken).ConfigureAwait(false))
-            {
-                return null;
-            }
-
             if (table.Unsupported is { } unsupported)
             {
                 return $"{table.Name} {unsupported}.";
@@ -281,18 +274,22 @@ internal static partial class MinimalSeed
                     }
 
                     var parent = catalog.ById[key.ParentId];
-                    var hadRows = await HasRowsAsync(parent, cancellationToken).ConfigureAwait(false);
-                    if (await EnsureRowAsync(parent, path, seededParents, cancellationToken).ConfigureAwait(false) is { } parentError)
+                    if (!await HasRowsAsync(parent, cancellationToken).ConfigureAwait(false))
                     {
-                        return $"its parent {parentError}";
-                    }
+                        if (await SeedEmptyAsync(parent, path, seededParents, cancellationToken).ConfigureAwait(false) is { } parentError)
+                        {
+                            return $"its parent {parentError}";
+                        }
 
-                    if (!hadRows)
-                    {
                         seededParents.Add(parent.Name);
                     }
 
-                    var values = await ReadRowAsync(parent, key.ParentColumns, cancellationToken).ConfigureAwait(false);
+                    var values = await ReadKeyAsync(parent, key.ParentColumns, cancellationToken).ConfigureAwait(false);
+                    if (values is null)
+                    {
+                        return $"its parent {parent.Name} has no row with a value for every column of the referenced key.";
+                    }
+
                     for (var index = 0; index < key.ChildColumns.Count; index++)
                     {
                         fixedValues[key.ChildColumns[index]] = values[index];
@@ -387,15 +384,19 @@ internal static partial class MinimalSeed
             return (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))! is 1;
         }
 
-        private async Task<IReadOnlyList<Value>> ReadRowAsync(Table table, IReadOnlyList<string> columns, CancellationToken cancellationToken)
+        // A unique key can contain NULL, but a required foreign key cannot use such a row.
+        private async Task<IReadOnlyList<Value>?> ReadKeyAsync(Table table, IReadOnlyList<string> columns, CancellationToken cancellationToken)
         {
             using var command = connection.CreateCommand();
-            command.CommandText = $"select top (1) {string.Join(", ", columns.Select(SqlModelName.Bracket))} from {table.Name};";
+            var names = columns.Select(SqlModelName.Bracket).ToArray();
+            var complete = string.Join(" and ", names.Select(name => $"{name} is not null"));
+            command.CommandText = $"select top (1) {string.Join(", ", names)} from {table.Name} where {complete};";
             var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             await using (reader.ConfigureAwait(false))
             {
-                _ = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-                return [.. Enumerable.Range(0, columns.Count).Select(index => reader.IsDBNull(index) ? Value.Null : new Value(reader.GetValue(index)))];
+                return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                    ? [.. Enumerable.Range(0, columns.Count).Select(index => new Value(reader.GetValue(index)))]
+                    : null;
             }
         }
     }
@@ -419,7 +420,7 @@ internal static partial class MinimalSeed
         return [.. columns.Select((column, index) => (column, index)).Where(pair => names.Contains(pair.column.Name, StringComparer.Ordinal)).Select(pair => pair.index)];
     }
 
-    // An odometer over the named columns' candidates: every combination is reached before it gives up.
+    // Move to the next combination of values for the columns named by the error.
     private static bool Advance(int[] indices, List<IReadOnlyList<Value>> candidates, List<int> culprits)
     {
         foreach (var index in culprits)
@@ -460,6 +461,7 @@ internal static partial class MinimalSeed
             case "char" or "nchar" or "varchar" or "nvarchar" or "sysname" or "text" or "ntext":
                 return Strings(column, hints).Select(text => new Value(text));
             case "tinyint" or "smallint" or "int" or "bigint":
+                // Try a high key before the low ones that a deployment script may insert.
                 var (minimum, maximum, high) = column.Type switch
                 {
                     "tinyint" => (0m, 255m, 250m),

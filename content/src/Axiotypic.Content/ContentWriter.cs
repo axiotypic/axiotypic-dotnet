@@ -22,7 +22,8 @@ namespace Axiotypic.Content;
 /// </para>
 /// <para>
 /// <b>The end.</b> <see cref="Dispose"/> ends the document. It leaves the output open unless <see cref="CloseOutput"/> is
-/// <see langword="true"/>.
+/// <see langword="true"/>. It cannot tell whether an error cut the document short. To write a file, call <c>Save</c> on the
+/// class for the format, which keeps the old file after an error.
 /// </para>
 /// <para>An instance is not safe for use by several threads at once.</para>
 /// </remarks>
@@ -83,6 +84,7 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Adds an interpolated string to the line, with its values in the culture of the <see cref="Options"/>.</summary>
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
     /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
+    [OverloadResolutionPriority(1)]
     public void Write([InterpolatedStringHandlerArgument("")] ContentWriterHandler text)
     {
         ThrowIfDisposed();
@@ -135,6 +137,7 @@ public abstract class ContentWriter : IDisposable
 
     /// <inheritdoc cref="Write(ContentWriterHandler)"/>
     /// <remarks>This then ends the line.</remarks>
+    [OverloadResolutionPriority(1)]
     public void WriteLine([InterpolatedStringHandlerArgument("")] ContentWriterHandler text)
     {
         Write(text);

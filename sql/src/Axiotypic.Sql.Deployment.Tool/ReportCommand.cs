@@ -18,7 +18,7 @@ internal static class ReportCommand
         var allowDataLoss = new Option<bool>("--allow-data-loss") { Description = "Allow new column types, columns made NOT NULL and declared column retirements." };
         var output = new Option<string?>("--output") { Description = "Where to write the report, script and verdict. Defaults to artifacts/sql-report/<database>-<environment>." };
         var server = new ServerOptions();
-        var release = new ReleaseOptions(required: false);
+        var release = new ReleaseOptions(dacpac);
         var command = new Command("report", "Report what a publish would do to a database, and evaluate the gates.")
         {
             database, environment, databaseName, dacpac, allowDestructive, allowDataLoss, output,

@@ -54,6 +54,10 @@ several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` t
 each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
 `Figure.withSharedLegend true` to show each titled series once below the grid.
 
+Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
+For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
+UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the request.
+
 `Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
 `Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
 
@@ -105,6 +109,7 @@ F# removes units when it compiles. The finished panel has none, so nothing check
 See the [API design][plotting-api] for the reasons behind the calls and for those that are still proposals.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[utc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category

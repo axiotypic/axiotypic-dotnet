@@ -13,6 +13,9 @@ internal static partial class UnixSignal
 
     public const int Kill = 9;
 
+    /// <summary>Asks a process to end. It can clean up first, or do nothing.</summary>
+    public const int Terminate = 15;
+
     /// <summary>The system's own number for the error that there is no such process.</summary>
     public const int NoSuchProcess = 3;
 

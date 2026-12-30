@@ -3,14 +3,15 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using Axiotypic.Content;
 
 // A report with a value that describes itself, a table and a formatter, as in content/Guide.md.
 using var output = new StringWriter { NewLine = "\n" };
 var options = new ContentOptions
 {
-    Formatters = ContentFormatters.Empty.With<Version>((version, _) =>
-        RichContent.Create(new ParagraphBlock(RichText.Strong($"version {version.Major}")))),
+    Formatters = ContentFormatters.Empty.With<Version>((version, inner) =>
+        RichContent.Create(new ParagraphBlock(RichText.Strong(inner.Text($"version {version.Major}"))))),
 };
 using (var page = new TextContentWriter(output, options))
 {
@@ -85,6 +86,32 @@ try
     Check(
         "<body>\n<p>&lt;b&gt;</p>\n<figure><img alt=\"Points rise.\" src=\"data:image/svg+xml;base64,PHN2Zy8+\"><figcaption>Dose</figcaption></figure>\n</body>\n</html>\n",
         body[body.IndexOf("<body>", StringComparison.Ordinal)..]);
+
+    // A report that fails leaves the old file and image, and one that succeeds replaces both.
+    var report = Path.Combine(directory, "report.md");
+    var images = new ImageFolder(directory, "");
+    File.WriteAllText(report, "old");
+    try
+    {
+        MarkdownContentWriter.Save(
+            report,
+            page =>
+            {
+                page.Write(new ImageBlock("Points fall.", ImageSource.Svg(stream => stream.Write("<svg>new</svg>"u8))) { Title = "Dose" });
+                throw new InvalidOperationException("The data is missing.");
+            },
+            images);
+    }
+    catch (InvalidOperationException error) when (error.Message == "The data is missing.")
+    {
+    }
+
+    Check("old", File.ReadAllText(report));
+    Check("<svg/>", File.ReadAllText(Path.Combine(directory, "dose.svg")));
+    MarkdownContentWriter.Save(report, page => page.Write(figure), images);
+    Check("**Dose**\n\n![Points rise.](dose.svg)\n", File.ReadAllText(report));
+    HtmlContentWriter.Save(Path.Combine(directory, "report.html"), new HtmlPage("Dose study"), page => page.WriteLine("Points rise."));
+    Check("dose.svg report.html report.md", string.Join(' ', Directory.GetFiles(directory).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)));
 }
 finally
 {
@@ -153,6 +180,12 @@ if (!OperatingSystem.IsBrowser())
 #if CHECK_BLOCK_NUMBER
 // The text would depend on the culture of the machine.
 _ = new ParagraphBlock($"Rows {1200}");
+#endif
+
+#if CHECK_TEXT_NUMBER
+// So would each of these, which take RichText.
+_ = new ListBlock(ListKind.Bulleted, $"Rows {1200}");
+_ = RichText.Strong($"Mean {12.345:F2}");
 #endif
 
 internal sealed class DoseSummary(string drug, double mean, double lower, double upper) : IContentSource

@@ -432,6 +432,57 @@ public sealed class FrameBindingTests
             left.Join(numbers, [(hours, hours), (site, code)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
         Assert.Throws<ArgumentException>("right", () =>
             left.Join(texts, [(hours, hours), (site, site)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
+        Assert.Throws<ArgumentException>("keys", () =>
+            left.ReconcileKeys(numbers, [(hours, hours), (site, code)], JoinRelationship.OneToOne));
+        Assert.Throws<ArgumentException>("right", () =>
+            left.ReconcileKeys(texts, [(hours, hours), (site, site)], JoinRelationship.OneToOne));
+    }
+
+    [Fact]
+    public void AComparerMismatchNamesTheKeyPairBeforeReadingAnyValues()
+    {
+        var id = Col.Named<double>("id");
+        var site = Col.Named<string>("site");
+        var code = Col.Named<string>("code");
+        var ignoreCase = CategorySet.Create(new HashSet<string>(["A"], StringComparer.OrdinalIgnoreCase));
+        var ordinal = CategorySet.Create(new HashSet<string>(["A"], StringComparer.Ordinal));
+        var left = new CountingFrame(new MetadataOnly { Name = "id" }, Series.Create(["A"], "site", ignoreCase));
+        var right = new CountingFrame(new MetadataOnly { Name = "id" }, Series.Create(["A"], "code", ordinal));
+
+        var error = Assert.Throws<ArgumentException>("right", () =>
+            left.Join(right, [(id, id), (site, code)], JoinKind.Full, JoinRelationship.OneToOne, 1));
+        Assert.Contains("Key pair 1 ('site', 'code')", error.Message, StringComparison.Ordinal);
+        Assert.Contains("comparison rules", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReconciliationReadsOnlyKeyValuesButChecksAllColumnNamesAndLengths()
+    {
+        var id = Col.Named<int>("id");
+        var key = ReadOnlySeries.Create([1], "id");
+        // MetadataOnly throws on any read of its values. Both frames also have an amount column.
+        var left = new CountingFrame(key, new MetadataOnly { Name = "amount" });
+        var right = new CountingFrame(ReadOnlySeries.Create([2], "id"), new MetadataOnly { Name = "amount" },
+            ReadOnlySeries.Create([3], "count"));
+        var check = left.ReconcileKeys(right, id, id, JoinRelationship.OneToOne);
+        Assert.Equal([0], check.LeftOnly.Indices);
+        Assert.Equal([0], check.RightOnly.Indices);
+        Assert.Equal(0, check.PairCount);
+
+        var matching = new CountingFrame(ReadOnlySeries.Create([1], "id"), new MetadataOnly { Name = "amount" });
+        var match = left.ReconcileKeys(matching, id, id, JoinRelationship.OneToOne);
+        Assert.Equal([0], match.MatchedLeft.Indices);
+        Assert.Equal([0], match.MatchedRight.Indices);
+        Assert.Equal(1, match.PairCount);
+
+        var repeated = new CountingFrame(key, new MetadataOnly { Name = "id" });
+        var blank = new CountingFrame(key, new MetadataOnly { Name = " " });
+        var shorter = new CountingFrame(key, ReadOnlySeries.Create(Array.Empty<int>(), "count"));
+        foreach (var invalid in new[] { repeated, blank, shorter })
+        {
+            Assert.Throws<ArgumentException>("right", () => left.ReconcileKeys(invalid, id, id, JoinRelationship.OneToOne));
+            Assert.Throws<ArgumentException>("left", () => invalid.ReconcileKeys(right, id, id, JoinRelationship.OneToOne));
+        }
     }
 
     [Fact]

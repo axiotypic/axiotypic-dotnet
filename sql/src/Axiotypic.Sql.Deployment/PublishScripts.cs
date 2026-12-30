@@ -74,18 +74,18 @@ internal static partial class PublishScripts
 
     private static ScriptDifference FirstDifference(string reviewed, string fresh)
     {
-        var reviewedLines = reviewed.Split('\n');
-        var freshLines = fresh.Split('\n');
-        var line = 0;
-        while (line < reviewedLines.Length && line < freshLines.Length && reviewedLines[line] == freshLines[line])
+        // Keep an empty final line distinct from the end of a script. Only the differing lines need strings.
+        var reviewedLines = reviewed.AsSpan().Split('\n');
+        var freshLines = fresh.AsSpan().Split('\n');
+        for (var line = 1; ; line++)
         {
-            line++;
+            var hasReviewed = reviewedLines.MoveNext();
+            var hasFresh = freshLines.MoveNext();
+            if (!hasReviewed || !hasFresh || !reviewed.AsSpan(reviewedLines.Current).SequenceEqual(fresh.AsSpan(freshLines.Current)))
+            {
+                return new ScriptDifference(line, hasReviewed ? reviewed[reviewedLines.Current] : null, hasFresh ? fresh[freshLines.Current] : null);
+            }
         }
-
-        return new ScriptDifference(
-            line + 1,
-            line < reviewedLines.Length ? reviewedLines[line] : null,
-            line < freshLines.Length ? freshLines[line] : null);
     }
 
     // One DacFx refresh: the operation PRINT and the sp_refreshsqlmodule it announces, each its own

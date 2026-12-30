@@ -94,12 +94,59 @@ with many such ties.
 
 ## Splits on categories
 
-[`CategorySplitReferenceTests`](../CategorySplitReferenceTests.cs) holds the limit for a comparison that we have not run
-yet. Both programs will fit boosted trees to made-up data with 40 categories and a yes-or-no outcome, and score the same
-held-out rows.
+[`CategorySplitReferenceTests`](../CategorySplitReferenceTests.cs) compares our splits on categories with those of
+LightGBM 4.7.0. We chose the data, the seeds, the settings and the margin before the first run.
 
-**The margin.** Our mean held-out log loss can be at most 1% above that of LightGBM, over at least 20 seeds. We set this
-before the first comparison.
+**The data.** They are made up, and depend only on the seed. There are 30 seeds, as in the other comparisons. Each row has
+one of 40 categories, two numbers from 0 to 1 and a yes-or-no outcome. C# and Python make the same data.
+
+- Each category has its own effect on the probability, drawn at random. Its number says nothing about the effect, so a cut
+  on the number is of little use.
+- The first number raises the probability in about half of the categories and lowers it in the others. A tree has to split
+  on the category and then on the number to learn that. The second number has a small effect.
+- Low numbers are more common. The most common category has about 16% of the rows, and the least common about 1.3%.
+- One category in 20 is missing.
+- The probability is always between 0.1 and 0.9. A rare outcome has its own comparison above.
+
+**The cases.** Both programs train on 2,000 rows or on 20,000, and score 20,000 others. With 2,000 rows the least common
+category has about 25, so the limits on rare categories matter in most nodes. With 20,000 they matter less, and the order
+of the categories and the cuts that a program tries matter more. Both cases must be inside the margin.
+
+**The settings.** Both programs fit 100 trees with a learning rate of 0.1, which are the defaults of both. A tree has at
+most 8 leaves, as in the comparisons above, and each leaf has at least 20 rows, the default of LightGBM. There are no other
+penalties or samples. Each program keeps its own defaults for categories, because the question is whether ours are good
+enough. LightGBM has more such settings, and the [package guide](../../../src/Axiotypic.MachineLearning.Trees/README.md#limit-rare-categories)
+lists the differences.
+
+**The margin.** Our mean held-out log loss can be at most 1% above that of LightGBM. Both cases are inside it:
+
+| Training rows | Our mean | LightGBM | Difference | Standard error | Smallest and largest difference |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,000 | 0.68673 | 0.68622 | 0.08% | 0.06% | -0.40% and 1.03% |
+| 20,000 | 0.65641 | 0.65643 | -0.002% | 0.015% | -0.18% and 0.15% |
+
+A lower log loss is better. The last three columns are shares of LightGBM's mean. The standard error is that of the mean
+difference over the 30 seeds, and the last column is for single seeds. Neither mean difference is clear: they are 1.3 and
+0.2 standard errors.
+
+Our results come from the code of [#1389](https://github.com/axiotypic/axiotypic-dotnet/pull/1389), which changed how the
+tree handles nearly equal means and a large shrinkage. The code before it, from
+[#1365](https://github.com/axiotypic/axiotypic-dotnet/pull/1365), gave the same figures.
+
+**What the test can show.** We planned to check in both cases that two poor models are outside the margin. One always
+predicts the share of positive training rows, and the other is ours with the categories taken as numbers. That check
+failed with 2,000 rows, so the test makes it only with 20,000:
+
+| Training rows | Limit | Constant | Categories as numbers |
+| ---: | ---: | ---: | ---: |
+| 2,000 | 0.69308 | 0.69249 | 0.68823 |
+| 20,000 | 0.66299 | 0.69203 | 0.66308 |
+
+With 2,000 rows even a constant is inside the margin, so that case passing says very little. The outcome is noisy, and
+neither program learns much from so few rows. LightGBM lowers the log loss of the constant by only 0.0063, and our gap of
+0.0005 is 8% of that. With 20,000 rows it lowers it by 0.0356, and we match that to within 0.1%. The categories as numbers
+are only just outside the margin there. We kept the data as they were, because changing them after seeing the results would
+make the comparison worth less.
 
 ## Update the values
 
@@ -112,6 +159,7 @@ Install [uv](https://docs.astral.sh/uv/) and run the scripts from this directory
 ```shell
 uv run --locked boosting.py
 uv run --locked classification.py
+uv run --locked categories.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and

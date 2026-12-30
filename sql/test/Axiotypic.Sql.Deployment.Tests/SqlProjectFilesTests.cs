@@ -125,6 +125,16 @@ public sealed class SqlProjectFilesTests
     public void A_step_with_an_invalid_id_is_not_generated(string id) =>
         Assert.Throws<ArgumentException>(() => s_files.CreateStep(id, StepSide.Post, Body));
 
+    [Fact]
+    public void A_step_with_an_unknown_side_is_not_generated_or_regenerated()
+    {
+        const StepSide Unknown = (StepSide)2;
+        var step = s_files.CreateStep(StepId, StepSide.Pre, Body);
+
+        Assert.Throws<ArgumentOutOfRangeException>("side", () => s_files.CreateStep(StepId, Unknown, Body));
+        Assert.Throws<ArgumentOutOfRangeException>("side", () => s_files.RegenerateStep(StepId, Unknown, step));
+    }
+
     [Theory]
     [InlineData("update dbo.widget set note = 'Dear reader,\nThank you' where id = 1;")]
     [InlineData("exec sp_executesql N'update dbo.widget\r\nset note = 1;';")]
@@ -292,6 +302,7 @@ public sealed class SqlProjectFilesTests
 
     [Theory]
     [InlineData("deploy-steps/**/*.sql", "", 0)]
+    [InlineData("deploy-steps/*/*.sql", "", 0)]
     [InlineData("deploy-steps\\post\\*.sql", "", 0)]
     [InlineData("**/????????_*", "", 0)]
     [InlineData("deploy-steps/*.sql", "", 3)]
@@ -314,6 +325,51 @@ public sealed class SqlProjectFilesTests
 
         Assert.Equal(problems, found.Count);
         Assert.All(found, problem => Assert.Contains("not a <None> item", problem.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Items_in_a_build_target_do_not_change_the_project_items()
+    {
+        using var project = await ProjectAsync();
+        var file = await project.WriteAsync("shop.sqlproj", """
+            <Project>
+              <ItemGroup>
+                <None Include="deploy.sql" />
+              </ItemGroup>
+              <Target Name="Cleanup" AfterTargets="Build">
+                <ItemGroup>
+                  <None Remove="deploy.sql" />
+                  <None Include="temporary.sql" />
+                </ItemGroup>
+              </Target>
+            </Project>
+            """);
+
+        Assert.Equal(["deploy.sql"], MsBuildProject.ReadItems(file, "None"));
+    }
+
+    [Fact]
+    public async Task A_remove_applies_only_to_earlier_items_of_the_same_type()
+    {
+        using var project = await ProjectAsync();
+        await project.WriteAsync("shop.sqlproj", """
+            <Project>
+              <ItemGroup>
+                <None Include="deploy-steps/**/*.sql" />
+                <PostDeploy Include="PostDeployment.sql" />
+                <RefactorLog Include="shop.refactorlog" />
+                <None Remove="**/*.seed.sql;**/*.assert.sql;PostDeployment.sql" />
+                <None Include="deploy-steps\post\*.assert.sql" />
+                <refactorlog Remove="./shop.refactorlog" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var problems = await CheckAsync(project);
+
+        Assert.Collection(problems,
+            problem => Assert.Contains(".seed.sql is not a <None> item", problem.Message, StringComparison.Ordinal),
+            problem => Assert.Contains("the build ignores it", problem.Message, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -397,6 +453,57 @@ public sealed class SqlProjectFilesTests
         var message = Assert.Single(await CheckAsync(project, built)).Message;
 
         Assert.Contains("no SqlSimpleColumn called [dbo].[wigdet].[remark]", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Renaming_an_alias_type_does_not_move_a_column_of_a_same_named_table()
+    {
+        using var project = await ProjectAsync();
+        var log = Rename.Replace("</Operations>", """
+              <Operation Name="Rename Refactor" Key="591dd4a4-0b7d-4c2d-8e3f-9a0b1c2d3e4f">
+                <Property Name="ElementName" Value="[dbo].[widget]" />
+                <Property Name="ElementType" Value="SqlUserDefinedDataType" />
+                <Property Name="NewName" Value="[widget_id]" />
+              </Operation>
+            </Operations>
+            """, StringComparison.Ordinal);
+        const string Model = """
+            <Element Type="SqlTable" Name="[dbo].[widget]" />
+            <Element Type="SqlSimpleColumn" Name="[dbo].[widget].[remark]" />
+            <Element Type="SqlUserDefinedDataType" Name="[dbo].[widget_id]" />
+            """;
+        await project.WriteAsync("shop.refactorlog", log);
+        var built = await DacpacFile.WriteAsync(project.FullName, Model, ("refactor.xml", log));
+
+        Assert.Empty(await CheckAsync(project, built));
+    }
+
+    [Fact]
+    public async Task A_column_and_an_index_can_share_a_name_while_they_are_renamed()
+    {
+        using var project = await ProjectAsync();
+        var log = Rename.Replace("</Operations>", """
+              <Operation Name="Rename Refactor" Key="591dd4a4-0b7d-4c2d-8e3f-9a0b1c2d3e4f">
+                <Property Name="ElementName" Value="[dbo].[widget].[remark]" />
+                <Property Name="ElementType" Value="SqlIndex" />
+                <Property Name="NewName" Value="[by_remark]" />
+              </Operation>
+              <Operation Name="Rename Refactor" Key="c38a1b95-0b7d-4c2d-8e3f-9a0b1c2d3e4f">
+                <Property Name="ElementName" Value="[dbo].[widget]" />
+                <Property Name="ElementType" Value="SqlTable" />
+                <Property Name="NewName" Value="[gizmo]" />
+              </Operation>
+            </Operations>
+            """, StringComparison.Ordinal);
+        const string Model = """
+            <Element Type="SqlTable" Name="[dbo].[gizmo]" />
+            <Element Type="SqlSimpleColumn" Name="[dbo].[gizmo].[remark]" />
+            <Element Type="SqlIndex" Name="[dbo].[gizmo].[by_remark]" />
+            """;
+        await project.WriteAsync("shop.refactorlog", log);
+        var built = await DacpacFile.WriteAsync(project.FullName, Model, ("refactor.xml", log));
+
+        Assert.Empty(await CheckAsync(project, built));
     }
 
     [Fact]

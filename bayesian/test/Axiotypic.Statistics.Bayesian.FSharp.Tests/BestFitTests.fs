@@ -1,86 +1,122 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-/// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates".
+/// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates", and calls FindBestFit from F#.
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.BestFitTests
 
-open System
 open Xunit
-open Axiotypic.Numerics.Optimization
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Statistics.Modeling
 open type Axiotypic.Statistics.Bayesian.Functions
 
-let private bestFit (model: CompiledModel) (from: float array) tolerance =
-    let loss =
-        ObjectiveGradient(fun point gradient ->
-            let logLikelihood = model.Evaluate(point, gradient)
-
-            for i in 0 .. gradient.Length - 1 do
-                gradient[i] <- -gradient[i]
-
-            -logLikelihood)
-
-    Lbfgs.Minimize(loss, ReadOnlySpan<float>(from), LbfgsOptions(GradientTolerance = tolerance))
-
 [<Fact>]
-let ``Every start and tolerance gives the same estimates`` () =
+let ``The recall example prints the estimates in the guide`` () =
     let days = [| 0.; 1.; 3.; 7.; 14. |]
     let recalled = [| 51; 44; 35; 22; 12 |] // Out of 60 people on each day.
 
     let model =
         bayes {
-            let! u = freeParameterOn "u" (Dimension("coordinate", 2))
-            let start = Logistic u[0] // Between 0 and 1.
-            let rate = Exp u[1] // Greater than 0.
+            let! start = parameter "start" (Uniform(0., 1.))
+            let! rate = parameter "rate" (Exponential 1.)
             let share = start * Exp(-rate * days)
             do! observeSuccesses "recalled" (Binomial share) (Response.Binomial(recalled, 60))
         }
         |> build
 
-    let compiled = model.Compile()
+    let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
 
-    // The C# tests compare these with a reference at 40 digits.
-    for from in [ [| 0.; -2. |]; [| -2.; 1. |]; [| 2.; -4. |] ] do
-        for tolerance in [ 1e-6; 1e-9 ] do
-            let fit = bestFit compiled from tolerance
-            let best = fit.Point.ToArray()
-            Assert.True fit.Converged
-            Assert.Equal(0.834178, 1. / (1. + exp -best[0]), 1e-6)
-            Assert.Equal(0.110446, exp best[1], 1e-6)
-            Assert.Equal(-10.919447, -fit.Value, 1e-6)
+    Assert.Equal<string list>(
+        [ "start: 0.834 ± 0.039"; "rate: 0.110 ± 0.016" ],
+        [ for estimate in fit.Estimates -> $"{estimate.Name}: {estimate.Value:F3} ± {estimate.StandardError:F3}" ]
+    )
+
+    Assert.Equal(-10.9194, fit.LogLikelihood, 0.00005)
+    Assert.Equal((32, 32), (fit.SearchesThatAgree, fit.Searches))
 
 [<Fact>]
-let ``A smaller tolerance moves an estimate without a limit`` () =
+let ``The two models without an ordinary fit give the reasons in the guide`` () =
     let certain =
         bayes {
-            let! logOdds = freeParameter "logOdds"
-            do! observeSuccesses "hits" (Binomial(Logistic logOdds)) (Response.Binomial([| 20 |], 20))
+            let! p = parameter "p" (Uniform(0., 1.))
+            do! observeSuccesses "hits" (Binomial p) (Response.Binomial([| 20 |], 20))
         }
         |> build
 
-    let compiled = certain.Compile()
-
-    for tolerance in [ 1e-6; 1e-9 ] do
-        let fit = bestFit compiled [| 0. |] tolerance
-        Assert.True fit.Converged
-        Assert.InRange(fit.Point.Span[0], log (20. / tolerance), log (20. / tolerance) + 1.)
-
-[<Fact>]
-let ``Starts can agree on the fit but not on the estimates`` () =
     let groups =
         bayes {
-            let! v = freeParameterOn "v" (Dimension("coordinate", 5))
-            let effects = Exp v[1] * v[[| 2; 3; 4 |]] // The spread times one number for each group.
-            do! observeSuccesses "hits" (Binomial(Logistic(v[0] + effects))) (Response.Binomial([| 12; 17; 6 |], 20))
+            let! mean = parameter "mean" (Normal(0., 1.5))
+            let! spread = parameter "spread" (HalfNormal 1.)
+            let! z = parameterOn "z" (Dimension("group", 3)) (Normal(0., 1.))
+            let logOdds = mean + spread * z
+            do! observeSuccesses "hits" (Binomial(Logistic logOdds)) (Response.Binomial([| 12; 17; 6 |], 20))
         }
         |> build
 
-    let compiled = groups.Compile()
+    let describe (model: Model) =
+        match model.FindBestFit(BestFitOptions 1UL).Value with
+        | :? BestFit as fit ->
+            fit.Estimates |> Seq.map (fun e -> $"{e.Name} = {e.Value} ({e.Position})") |> String.concat ", "
+        | :? FlatLikelihood -> "The data do not settle every parameter."
+        | :? SeveralBestFits as several -> $"{several.Fits.Count} different fits are equally good."
+        | _ -> "No search ended at a clear best fit."
 
-    for logSpread, spread in [ -2., 0.19; 0., 1.16; 2., 7.03 ] do
-        let fit = bestFit compiled [| 0.; logSpread; 0.; 0.; 0. |] 1e-6
-        Assert.True fit.Converged
-        Assert.Equal(-4.783974, -fit.Value, 1e-6)
-        Assert.Equal(spread, exp fit.Point.Span[1], 0.05 * spread)
+    Assert.Equal("p = 1 (AtEdge)", describe certain)
+    Assert.Equal("The data do not settle every parameter.", describe groups)
+
+let private name (model: Model) =
+    match model.FindBestFit(BestFitOptions 1434UL).Value with
+    | :? BestFit as fit ->
+        let estimate = fit.Estimates[0]
+
+        match estimate.Position with
+        | RangePosition.AtEdge -> $"{estimate.Name} is at {estimate.Value}"
+        | _ -> $"{estimate.Name} is {estimate.Value:F2} ± {estimate.StandardError.Value:F2}"
+    | :? FlatLikelihood -> "flat"
+    | :? SeveralBestFits as several -> $"{several.Fits.Count} fits"
+    | :? SearchStopped -> "stopped"
+    | _ -> "empty"
+
+[<Fact>]
+let ``FindBestFit gives each case of the result`` () =
+    let hits (count: int) =
+        bayes {
+            let! p = parameter "p" (Beta(1., 1.))
+            do! observeSuccesses "hits" (Binomial p) (Response.Binomial([| count |], 20))
+        }
+        |> build
+
+    // By hand, the standard error is the root of 0.6 × 0.4 / 20.
+    Assert.Equal("p is 0.60 ± 0.11", name (hits 12))
+    Assert.Equal("p is at 1", name (hits 20))
+
+    let twoMeans =
+        bayes {
+            let! a = parameter "a" (Normal(0., 1.))
+            let! b = parameter "b" (Normal(0., 1.))
+            do! observeValues "y" (normal (a + b) 1.) [| 1.; 2. |]
+        }
+        |> build
+
+    Assert.Equal("flat", name twoMeans)
+
+    // Only the size of x matters, not its sign.
+    let sign =
+        bayes {
+            let! x = parameter "x" (Normal(0., 3.))
+            do! observeValues "y" (normal (x * x) 1.) [| 3.; 5. |]
+        }
+        |> build
+
+    Assert.Equal("2 fits", name sign)
+
+    // Every value is the same, so the density has no limit as sd goes to zero.
+    let same =
+        bayes {
+            let! mean = parameter "mean" (Normal(0., 10.))
+            let! sd = parameter "sd" (HalfNormal 1.)
+            do! observeValues "y" (normal mean sd) [| 5.; 5.; 5. |]
+        }
+        |> build
+
+    Assert.Equal("stopped", name same)

@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes;
 
@@ -16,12 +17,17 @@ internal sealed class RunningProgram : IDisposable
 
     private readonly WindowsJob? _job;
     private readonly UnixSession? _session;
+    private readonly InterruptWatch? _interrupt;
 
-    internal RunningProgram(Process process, WindowsJob? job, UnixSession? session)
+    // What was below the program on Linux when it was asked to end.
+    private List<(int Id, SafeFileHandle Handle)> _below = [];
+
+    internal RunningProgram(Process process, WindowsJob? job, UnixSession? session, InterruptWatch? interrupt = null)
     {
         Process = process;
         _job = job;
         _session = session;
+        _interrupt = interrupt;
     }
 
     public Process Process { get; }
@@ -63,6 +69,10 @@ internal sealed class RunningProgram : IDisposable
             }
         }
 
+#pragma warning disable CA2000 // The program disposes of it. If there is none, the end of this method does.
+        var interrupt = isCaptured ? null : new InterruptWatch();
+#pragma warning restore CA2000
+        RunningProgram? program = null;
         try
         {
             if (OperatingSystem.IsWindows())
@@ -71,18 +81,25 @@ internal sealed class RunningProgram : IDisposable
                 // It joins the job before it runs, so nothing that it starts can be outside.
                 start.StartSuspended = true;
                 var suspended = Process.Start(start)!;
-                return new RunningProgram(suspended, Resume(suspended), session: null);
+                return program = new RunningProgram(suspended, Resume(suspended), session: null, interrupt);
             }
 
             // A session of its own, which .NET offers in place of a process group on Unix.
             start.StartDetached = isCaptured;
             var process = StartOnUnix(start);
-            return new RunningProgram(process, job: null, isCaptured ? new UnixSession(process.Id) : null);
+            return program = new RunningProgram(process, job: null, isCaptured ? new UnixSession(process.Id) : null, interrupt);
         }
         catch (Exception exception) when (exception is Win32Exception or IOException)
         {
             // The pipes for the input and the output give an IOException when this program has too many files open.
             throw new ProcessStartException(command.Program, $"'{command.Program}' could not be started: {exception.Message}", exception);
+        }
+        finally
+        {
+            if (program is null)
+            {
+                interrupt?.Dispose();
+            }
         }
     }
 
@@ -102,6 +119,36 @@ internal sealed class RunningProgram : IDisposable
         {
             // The program ended, or closed its input, without reading all of it. That is its choice.
         }
+    }
+
+    /// <summary>Asks the program and what it started to end, and waits for them for a while.</summary>
+    /// <remarks>
+    /// Windows has no signal for this, and macOS does not show what is below a program. So a program in the terminal there is
+    /// asked only if the user pressed Ctrl+C, and on Windows no other program is.
+    /// </remarks>
+    /// <returns>
+    /// Whether the program was asked while it was running, and whether a program that had ended by itself had left something
+    /// running.
+    /// </returns>
+    public async Task<(bool WasAsked, bool HadLeftOther)> EndAsync(TimeSpan gracePeriod, TimeProvider clock)
+    {
+        if (gracePeriod == TimeSpan.Zero)
+        {
+            // The kill finds what a program left behind.
+            return (false, false);
+        }
+
+        // Before the request, because what the program left behind can end at once.
+        var hasOther = HasOther();
+        // Ctrl+C has reached everything in the terminal. Another signal could end a program that is cleaning up.
+        if (!Ask(isAsked: _interrupt?.HasSeenWithin(gracePeriod) is true, out var wasRunning))
+        {
+            return (false, false);
+        }
+
+        using var limit = new CancellationTokenSource(gracePeriod, clock);
+        _ = await IsSoonAsync(() => Process.HasExited && !HasOther() && !_below.Any(LinuxProcessTree.IsRunning), limit.Token).ConfigureAwait(false);
+        return (wasRunning, !wasRunning && hasOther);
     }
 
     /// <summary>Kills the program and everything that it started.</summary>
@@ -151,6 +198,12 @@ internal sealed class RunningProgram : IDisposable
             Process.StandardError.Dispose();
         }
 
+        foreach (var (_, handle) in _below)
+        {
+            handle.Dispose();
+        }
+
+        _interrupt?.Dispose();
         Process.Dispose();
     }
 
@@ -214,18 +267,40 @@ internal sealed class RunningProgram : IDisposable
 
     private bool KillRest() => OperatingSystem.IsWindows() ? _job?.Kill() is true : _session?.Kill(Process.HasExited) is true;
 
+    /// <summary>Asks the program and what it started to end.</summary>
+    /// <param name="isAsked">Whether they have been asked already.</param>
+    /// <param name="wasRunning">Whether the program was still running.</param>
+    /// <returns>Whether there is a reason to wait for them. If not, nothing was asked.</returns>
+    private bool Ask(bool isAsked, out bool wasRunning)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            // The program can end by itself just after this. Its code is then taken for an answer to the request.
+            wasRunning = !Process.HasExited && (OperatingSystem.IsWindows() || UnixSession.IsRunning(Process.Id, isLinux: false));
+            return isAsked || _session?.Ask(Process.HasExited, isLinux: false) is true;
+        }
+
+        if (LinuxProcessTree.Ask(Process, _session, isAsked, out wasRunning) is not { } below)
+        {
+            return false;
+        }
+
+        _below = below;
+        return true;
+    }
+
     private bool KillTree()
     {
         try
         {
+            if (OperatingSystem.IsLinux())
+            {
+                return (Process.HasExited && _below.Count is 0) || LinuxProcessTree.Kill(Process, _below);
+            }
+
             if (Process.HasExited)
             {
                 return true;
-            }
-
-            if (OperatingSystem.IsLinux())
-            {
-                return LinuxProcessTree.Kill(Process);
             }
 
             Process.Kill(entireProcessTree: true);

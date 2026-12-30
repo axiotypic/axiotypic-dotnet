@@ -6,14 +6,12 @@ namespace Axiotypic.MachineLearning;
 /// <summary>Fits a list of words, any column scales and a regressor together on the same training documents.</summary>
 public sealed class TextRegressionPipeline<TModel> where TModel : ISparseRegressionModel
 {
-    private readonly WordCounter _wordCounter;
-    private readonly SparseScaler? _scaler;
+    private readonly TextPipeline _pipeline;
     private readonly ISparseRegressor<TModel> _regressor;
 
-    internal TextRegressionPipeline(WordCounter wordCounter, SparseScaler? scaler, ISparseRegressor<TModel> regressor)
+    internal TextRegressionPipeline(TextPipeline pipeline, ISparseRegressor<TModel> regressor)
     {
-        _wordCounter = wordCounter;
-        _scaler = scaler;
+        _pipeline = pipeline;
         _regressor = regressor;
     }
 
@@ -30,31 +28,9 @@ public sealed class TextRegressionPipeline<TModel> where TModel : ISparseRegress
         ArgumentNullException.ThrowIfNull(documents);
         cancellationToken.ThrowIfCancellationRequested();
         var run = FitOptions.Resolve(options);
-        CheckTraining(documents.Count, targets);
-        var (words, features) = _wordCounter.FitAndCount(documents, cancellationToken);
-        var scaler = _scaler?.FitValidated(features);
-        if (scaler is not null)
-        {
-            features = scaler.TransformValidated(features);
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
+        TextPipeline.CheckTraining(documents.Count, targets);
+        var (words, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
         var model = _regressor.Fit(features, targets, run, cancellationToken);
         return new FittedTextPipeline<TModel>(words, scaler, model);
-    }
-
-    internal static void CheckTraining(int documents, ReadOnlySpan<double> targets)
-    {
-        if (documents == 0)
-        {
-            throw new ArgumentException("Training requires at least one document.", nameof(documents));
-        }
-
-        if (documents != targets.Length)
-        {
-            throw new ArgumentException("Supply one target per document.", nameof(targets));
-        }
-
-        DenseData.CheckTargets(targets);
     }
 }

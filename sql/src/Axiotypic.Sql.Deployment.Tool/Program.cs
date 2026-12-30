@@ -22,6 +22,6 @@ return await new CommandLineRunner(root)
     IsExpected = exception => exception is SqlDeploymentException,
     // A publish that has landed must still be confirmed and recorded after a signal.
     CancellationTimeout = TimeSpan.FromMinutes(5),
-    // The tool has always read them, because System.CommandLine does unless it is told not to.
+    // Deployment pipelines can supply the options in a trusted response file.
     AllowsResponseFiles = true,
 }.RunAsync(args).ConfigureAwait(false);
