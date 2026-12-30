@@ -2,9 +2,10 @@
 
 Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). For three or
 more labels it has a [baseline and scores](#predict-one-of-several-classes) so far. You can also
-[divide rows into clusters](#divide-rows-into-clusters) without known labels, or
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
+
+It can also [divide rows into clusters](#divide-rows-into-clusters) without known labels.
 
 Each row describes one observation. The **features** are what you know when making a prediction, such as hours of
 practice. The **target** is what you want to predict, such as a test mark. A feature matrix has shape
@@ -19,9 +20,9 @@ intercept themselves.
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
 | Score predictions of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
-| Find groups of similar rows | [Fit k-means](#divide-rows-into-clusters) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
+| Find groups of similar rows | [Fit k-means](#divide-rows-into-clusters) |
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The

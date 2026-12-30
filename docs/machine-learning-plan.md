@@ -307,9 +307,9 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
    working. The [package checks](../learning/eng/README.md) train, save, load and predict from packages in both
    languages, also trimmed and with Native AOT. Refresh the CPU measurements in A.
 2. **Next.** E + F use the existing batch losses, SGD and Adam to train and resume a small dense model. D + E add [GP
-   parameter fitting](gaussian-processes.md#learning-parameters). C adds principal components. G continues the [Bayesian
-   curve checks](gaussian-processes.md#bayesian-curves) on its own. Share the derivative engine only after both give the
-   same results.
+   parameter fitting](gaussian-processes.md#learning-parameters). C adds k-means. G continues the [Bayesian curve
+   checks](gaussian-processes.md#bayesian-curves) on its own. Share the derivative engine only after both give the same
+   results.
 3. **Later.** Prioritize forests and VFE, then minibatch SVGP, larger neural models and wider exchange coverage
    using measured accuracy, throughput and memory. Revisit [GPU work](machine-learning-execution.md#gpu-execution) after
    profiling these jobs and specifying device transfer and precision tests.
