@@ -35,9 +35,18 @@ var pooled = new Model();
 pooled.Observe("y", new Normal(pooled.Parameter("mean", new Normal(0, 1)), 1), [0.5, 1.5, 1.0]);
 pooled.Observe("visits", new Poisson(pooled.Parameter("rate", new HalfNormal(2))), Response.Poisson([1, 2, 0, 3]));
 var intercept = pooled.Sample(new NutsOptions(17) { Chains = 2, Warmup = 100, Draws = 50 });
+// The first two elements have opposite one-sided limits. There is no design schema.
+var limited = new Model();
+var locations = Truncated.ByRow(new Normal(0, 1), [1, double.NegativeInfinity, -2], [double.PositiveInfinity, -1, 2]);
+var means = limited.Parameter("location", locations, new Dimension("site", 3));
+// With only one report per site, assume the standard deviation of the measurement error is close to 2.
+var noise = limited.Parameter("noise", new Truncated(new Normal(2, 0.25), lower: 0.25));
+limited.Observe("y", new Normal(means, noise), [ValueRange.Above(1), ValueRange.Below(-1), new ValueRange(0.5)]);
+var selected = limited.Sample(new NutsOptions(31) { Chains = 2, Warmup = 200, Draws = 100 });
 var likelihoods = new Dictionary<string, PointwiseLogLikelihood[]>
 {
     ["scored"] = [scored.LogLikelihood(fit, "y")],
+    ["limited"] = [limited.LogLikelihood(selected, "y")],
     ["pooled"] = [pooled.LogLikelihood(intercept, "y"), pooled.LogLikelihood(intercept, "visits").ByGroup([8, -3, 8, -3])],
 };
 
@@ -68,6 +77,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["bounded"] = Bounded().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["curve"] = Curve().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["counts"] = Counts().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
+    ["limited"] = selected.WithLogLikelihoods(likelihoods["limited"]),
 };
 
 var names = args.Skip(1).ToHashSet();

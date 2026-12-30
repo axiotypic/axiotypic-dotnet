@@ -730,6 +730,10 @@ module ModelProgram =
     /// </exception>
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
 
+    /// <summary>Copies the reports now. An exact value contributes its density and a range contributes its probability.</summary>
+    /// <remarks>Predictions describe the values before censoring. Use ValueRange.Contains to check a report.</remarks>
+    val observeValueRanges: name: string -> distribution: RealDistribution -> observed: ValueRange array -> Step<unit>
+
     /// <summary>Declares a regression coefficient for each column of the design, in schema order.</summary>
     /// <remarks>
     /// For a design with columns 1 and x, the coefficients a and b give the linear predictor a + b x. Each input of the

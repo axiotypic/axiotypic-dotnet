@@ -259,10 +259,12 @@ public interface IMulticlassClassificationModel
 
 * **Class order.** The caller declares the classes. A plan never collects them from the targets, because a fold that
   lacks a class would then move the columns after it. The plan, the model, the held-out probabilities and the confusion
-  matrix use the declared order. Labels are strings and compare by their exact characters.
+  matrix use the declared order. Labels are strings and compare by their exact characters. The error for a label that is
+  not declared does not repeat it, because it can hold data about a person.
 * **Decisions.** The prediction is the class with the largest probability. Equal probabilities go to the class declared
   first. No tolerance decides what is equal, so rounding can break a tie that is exact on paper. The baseline adds
-  weights exactly to avoid this.
+  weights exactly to avoid this. `PredictLabels` finds the probabilities for a batch of rows at a time, because those of
+  every row can need far more memory than the features.
 * **A class without a training row.** The fit fails, and so does a class whose rows all have weight 0. Validation checks
   every fold before the first fit and names the lowest fold that fails, with its missing classes. A test fold may lack a
   class.

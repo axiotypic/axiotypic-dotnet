@@ -41,6 +41,9 @@ The predicted counts are for the hours in each row. The rates are for one hour.
 The numbers have the same bits as those of `PredictMean` on the fit, on the same kind of processor. `Predict` without a
 scale uses the scale of `PredictMean`, and `predictor.DefaultScale` [names it](model-counts.qmd#name-the-scale-of-a-prediction).
 
+The comparison with `PredictMean` holds within one process, also after a save and a load. In another process, the last
+digits can depend on the processor, which of its instructions .NET uses, the operating system and the version of .NET.
+
 ## Supply the columns
 
 `predictor.Inputs` gives the name, the type and the roles of each column that a frame needs. Names and types
