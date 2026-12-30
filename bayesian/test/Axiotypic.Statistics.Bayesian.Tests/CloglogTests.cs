@@ -80,6 +80,20 @@ public sealed class CloglogTests
     }
 
     [Theory]
+    [InlineData(6, 210, 6e307)]
+    [InlineData(6, 210, -5e307)]
+    [InlineData(7, 120, 5e307)]
+    public void MixedCountsKeepAFiniteSlopeWhenOneOrBothWeightedTermsOverflow(int hits, int combinations, double weight)
+    {
+        // At x = 0 the rate is one. Each hit contributes 1 / (e − 1) to the slope and each miss contributes −1.
+        var misses = 10 - hits;
+        var counts = Response.Binomial([hits], 10);
+        var value = Math.Log(combinations) + hits * Math.Log(1 - Math.Exp(-1)) - misses;
+        var slope = hits / (Math.E - 1) - misses;
+        Check(x => weight * new Binomial(InverseCloglog(x)).LogProbabilities(counts), 0, weight * value, weight * slope);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(0)]
     public void ConcentrationCanRestoreEitherBetaShapeWhenTheProbabilityRoundsToZero(int hits)

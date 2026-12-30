@@ -97,7 +97,14 @@ internal static class CloglogKernels
             var rate = Math.Exp(x[j]);
             var success = hits[i] == 0 ? 0 : LogSlope(x[j], rate, upstream[i], hits[i]);
             var failure = failures[i] == 0 ? 0 : WeightedExp(x[j], upstream[i], failures[i]);
-            target[j] += success - failure;
+            var slope = success - failure;
+            if (!double.IsFinite(slope) && hits[i] > 0 && failures[i] > 0)
+            {
+                // The two terms can cancel enough for their weighted difference to fit even if either term overflows.
+                slope = (LogSlope(x[j], rate, 1, hits[i]) - (failures[i] * rate)) * upstream[i];
+            }
+
+            target[j] += slope;
         }
     }
 
