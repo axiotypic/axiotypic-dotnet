@@ -69,6 +69,38 @@ public sealed class KruskalWallisTestTests
     }
 
     [Fact]
+    public void ReversingManySamplesChangesNothing()
+    {
+        // Two large sums come first, and each of the 20,000 that follow then loses digits if it is added on its own.
+        double[] more = [0, 0, 0, 0, 1, 1, 1, 1, 1];
+        double[] fewer = [0, 0, 0, 0, 0, 1, 1, 1, 1];
+        double[][] samples =
+        [
+            new double[8900], [.. Enumerable.Repeat(1.0, 8900)],
+            .. Enumerable.Range(0, 20_000).Select(i => i % 2 == 0 ? more : fewer),
+        ];
+
+        // For two different values, H is a sum of whole-number fractions. Python's fractions give this value.
+        const double Expected = 20022.120997640715;
+        var forward = KruskalWallisTest.IndependentSamples(samples);
+        AssertClose(Expected, forward.Statistic, Tolerance);
+        Array.Reverse(samples);
+        var backward = KruskalWallisTest.IndependentSamples(samples);
+        AssertClose(Expected, backward.Statistic, Tolerance);
+        AssertClose(forward.PValue, backward.PValue, ProbabilityTolerance);
+    }
+
+    [Fact]
+    public void ManyTiesGiveTheApproximationThatTheGuideWarnsAbout()
+    {
+        // The exact p-value is 0.1, because the one is in the first sample in 10 of its 100 possible places.
+        var test = KruskalWallisTest.IndependentSamples<double>([[0, 0, 0, 0, 0, 0, 0, 0, 0, 1], new double[90]]);
+        AssertClose(9.0, test.Statistic, Tolerance);
+        Assert.Equal(0.0027, test.PValue, 0.00005);
+        Assert.Equal(10, test.SmallestSampleSize);
+    }
+
+    [Fact]
     public void OnlyTheOrderOfTheValuesMatters()
     {
         double[][] samples = [[4, 9, 1, 4], [7, 2, 8, 9, 9, 3, 5], [6, 4, 10, 12, 1]];

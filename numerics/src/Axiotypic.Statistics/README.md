@@ -1546,7 +1546,8 @@ column totals. Other types may need extra storage proportional to the number of 
 ### Compare several samples by rank
 
 `KruskalWallisTest.IndependentSamples` ranks the values of two or more independent samples together and compares the mean
-ranks. It uses only the order of the values, so one extreme value has little influence.
+ranks. It uses only the order of the values. If one value is already larger than all the others, increasing it leaves the
+result unchanged.
 
 ```csharp
 using Axiotypic.Statistics;
@@ -1583,6 +1584,9 @@ let chance = ranks.PValue // 0.0036
 - **Small samples.** The p-value comes from a chi-squared approximation, so check `SmallestSampleSize`. A common rule is
   that every sample should have at least five values. For the samples [1, 2], [3, 4] and [5, 6], the approximation gives
   0.102. Only 6 of the 90 ways to share out the six ranks give a statistic as large, so the exact p-value is 0.067.
+- **Many ties.** The approximation can also be poor for larger samples if most values are equal. Take nine zeros and a one
+  in the first sample, and 90 zeros in the second. The approximation gives 0.0027. The one is in the smaller sample in 10
+  of its 100 possible places, so the exact p-value is 0.10.
 - **Input.** Pass a list of arrays or of series, which can differ in length. An empty sample, or a missing or infinite
   value, throws `NumericsArgumentException`.
 
