@@ -150,6 +150,11 @@ public sealed class ScoreTermsTests
         Near(2 * Math.Log(48.0 / 18), Coefficient(partial, 10));
         Near(36 * 48.0 / 66, partial.FittedCounts[0]);
         Near(30 * 48.0 / 66, partial.FittedCounts[8]);
+        var moved = ScoreTerms.LinearByLinear(row, [10_000.1, 10_001.1], column, [10_000.1, 10_001.1]);
+        var shifted = Fit(spec, ScoreTerms.Layered(moved, layer, [1, 0, 1]), CodingOptions.Sum);
+        SameFit(partial, shifted);
+        Near(Coefficient(partial, 9), Coefficient(shifted, 9));
+        Near(Coefficient(partial, 10), Coefficient(shifted, 10));
         Near(2 * Math.Log(2), Coefficient(separate, 9));
         Near(2 * Math.Log(4), Coefficient(separate, 11));
         Nested(common, partial, 1);
@@ -202,11 +207,16 @@ public sealed class ScoreTermsTests
         Near(20, fit.FittedCounts[3]);
         Near(10, fit.FittedCounts[5]);
         Near(25, fit.FittedCounts[9]);
+        var inference = SamplingInference.From(fit, Token);
+        var means = inference.Contrast([0, 1], [0, 1, -1, 1]);
+        Near(Math.Log(fit.FittedCounts[1]), means[0].Estimate);
+        Near(Math.Log(fit.FittedCounts[1] / fit.FittedCounts[0]), means[1].Estimate);
         SameFit(fit, Fit(spec, slopes));
     }
 
     [Theory]
     [InlineData(0)]
+    [InlineData(10_000.1)]
     [InlineData(100_000)]
     public void MovingTheScoreOriginPreservesBothNestingDecisions(double origin)
     {
@@ -223,9 +233,63 @@ public sealed class ScoreTermsTests
         // With the main effects, the product adds just the outer product of the centered scores.
         // The curved slopes force the first and last columns to have identical row profiles.
         Assert.Equal(6, product.Rank);
+        Assert.Equal(1, product.Basis.Contrast([0, 1, 3, 4], [1, -1, -1, 1]).RowSpan(0)[5]);
         Assert.Throws<ArgumentException>("reduced",
             () => TableComparison.Nested(product, curved, NestedStatistic.LikelihoodRatio));
         Nested(product, linear, 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MovingBothScoreOriginsPreservesTheInteractionAndMapsBackTheMainEffects(bool sum)
+    {
+        var row = TableAxis.Create<int>("row", [0, 1, 2]);
+        var column = TableAxis.Create<int>("column", [0, 1, 2]);
+        var table = CountTable.Create([row, column], [25, 10, 5, 10, 40, 10, 5, 10, 25]);
+        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
+        var coding = sum ? CodingOptions.Sum : CodingOptions.Treatment;
+        const double origin = 2_000_000;
+        double[] scores = [origin - 1, origin, origin + 1];
+        var centered = Fit(spec, ScoreTerms.LinearByLinear(row, [-1, 0, 1], column, [-1, 0, 1]), coding);
+        var moved = Fit(spec, ScoreTerms.LinearByLinear(row, scores, column, scores), coding);
+
+        Assert.Equal(6, moved.Rank);
+        SameFit(centered, moved);
+        var gamma = Coefficient(centered, 5);
+        Near(gamma, Coefficient(moved, 5));
+        Near(Coefficient(centered, 0) - origin * (sum ? origin : origin - 2) * gamma, Coefficient(moved, 0));
+        Near(Coefficient(centered, 1) + (sum ? origin : -origin) * gamma, Coefficient(moved, 1));
+        Assert.Equal(origin * origin, moved.Basis.GetColumn(5)[4]);
+        var mean = moved.Basis.Contrast([4], [1]);
+        Near(Math.Log(centered.FittedCounts[4]), SamplingInference.From(moved, Token).Estimate(mean)[0].Estimate);
+    }
+
+    [Fact]
+    public void AliasedProductsKeepTheOriginalCoefficientSchemaAndStackedCellContrasts()
+    {
+        var row = TableAxis.Create<int>("row", [0, 1]);
+        var column = TableAxis.Create<int>("column", [0, 1]);
+        var table = CountTable.Create([row, column], [25, 10, 10, 40]);
+        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
+        double[] moved = [1e12, 1e12 + 1];
+        var first = ScoreTerms.LinearByLinear(row, moved, column, moved);
+        var second = ScoreTerms.LinearByLinear(row, [0, 1], column, [0, 1]);
+        var fit = Regular(LogLinear.FitScored(spec, [first, second], cancellationToken: Token));
+        var basis = fit.Basis;
+        Assert.Equal(4, fit.Rank);
+        Assert.False(basis.ColumnRank.IsEstimable(Contrast.ForColumn(basis.ColumnRank.Schema.Columns[0])));
+        var cells = Contrast.Stack(basis.Contrast([0], [1]), basis.Contrast([3], [1]));
+        Assert.True(basis.ColumnRank.IsEstimable(cells));
+        var inference = SamplingInference.From(fit, Token);
+        var estimates = inference.Estimate(cells);
+        Near(Math.Log(25), estimates[0].Estimate);
+        Near(Math.Log(40), estimates[1].Estimate);
+        var adjacent = basis.Contrast([0, 1, 2, 3], [1, -1, -1, 1]);
+        Near(Math.Log(10), inference.Estimate(adjacent)[0].Estimate);
+        SameFit(Regular(LogLinear.Fit(spec)), Regular(LogLinear.FitRestricted(fit, adjacent.EqualTo(), Token)));
     }
 
     [Fact]
@@ -246,8 +310,7 @@ public sealed class ScoreTermsTests
         Near(0, TableComparison.Nested(independence, moved, NestedStatistic.Score).Statistic);
     }
 
-    [Fact]
-    public void AdjacentScoreDifferencesSurviveCancellationOfLargeProducts()
+    private static TableFit LargeProducts()
     {
         var row = TableAxis.Create<int>("row", [0, 1, 2]);
         var column = TableAxis.Create<int>("column", [0, 1, 2]);
@@ -255,7 +318,23 @@ public sealed class ScoreTermsTests
         var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
         var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
         double[] scores = [0, 2_000_000, 2_000_001];
-        var fit = Fit(spec, ScoreTerms.LinearByLinear(row, scores, column, scores));
+        return Fit(spec, ScoreTerms.LinearByLinear(row, scores, column, scores));
+    }
+
+    [Fact]
+    public void FixingALargeProductAtZeroKeepsTheInterceptAndMainEffects()
+    {
+        var fit = LargeProducts();
+        var adjacent = fit.Basis.Contrast([4, 5, 7, 8], [1, -1, -1, 1]);
+        var restricted = Regular(LogLinear.FitRestricted(fit, adjacent.EqualTo(), Token));
+        SameFit(Regular(LogLinear.Fit(fit.Spec)), restricted);
+        Near(180, restricted.FittedCounts.ToArray().Sum());
+    }
+
+    [Fact]
+    public void AdjacentScoreDifferencesSurviveCancellationOfLargeProducts()
+    {
+        var fit = LargeProducts();
         var adjacent = fit.Basis.Contrast([4, 5, 7, 8], [1, -1, -1, 1]);
         // The adjacent log odds ratio is the coefficient times the two unit steps.
         Assert.Equal([0d, 0, 0, 0, 0, 1], adjacent.RowSpan(0).ToArray());
@@ -263,9 +342,40 @@ public sealed class ScoreTermsTests
         Assert.Equal(Coefficient(fit, 5), inference.Estimate(adjacent)[0].Estimate);
         Assert.Equal(1, inference.WaldTest(adjacent.EqualTo()).NumeratorDegreesOfFreedom);
 
-        // A small contribution between two opposite ones also survives the summation.
-        var small = fit.Basis.Contrast([8, 4, 8], [1, 1e-18, -1]);
-        Assert.Equal(4e12 * 1e-18, small.RowSpan(0)[5]);
+        var coefficient = inference.Estimate(adjacent)[0];
+        var cells = inference.Contrast([4, 5, 7, 8], [1, -1, -1, 1])[0];
+        Assert.True(coefficient.StandardError > 0);
+        Assert.Equal(coefficient.StandardError, cells.StandardError, 1e-10 * coefficient.StandardError);
+        Assert.True(double.IsFinite(cells.Statistic));
+        Near(coefficient.Statistic, cells.Statistic);
+    }
+
+    [Theory]
+    [InlineData(1, 1e-18)]
+    [InlineData(1e14, 1)]
+    public void RepeatedCellsCancelAcrossEveryContrastColumn(double outside, double inside)
+    {
+        var fit = LargeProducts();
+        var single = fit.Basis.Contrast([4], [inside]);
+        var repeated = fit.Basis.Contrast([8, 4, 8], [outside, inside, -outside]);
+        Assert.Equal(4e12 * inside, repeated.RowSpan(0)[5]);
+        Assert.Equal(single.RowSpan(0).ToArray(), repeated.RowSpan(0).ToArray());
+        var inference = SamplingInference.From(fit, Token);
+        Assert.Equal(inference.Estimate(single)[0], inference.Contrast([8, 4, 8], [outside, inside, -outside])[0]);
+    }
+
+    [Fact]
+    public void UnrepresentableInteractionDoesNotSilentlyFitIndependence()
+    {
+        var row = TableAxis.Create<int>("row", [0, 1]);
+        var column = TableAxis.Create<int>("column", [0, 1]);
+        var table = CountTable.Create([row, column], [25, 10, 10, 40]);
+        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
+        double[] scores = [1e-150, Math.BitIncrement(1e-150)];
+        var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
+        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [product], cancellationToken: Token));
+        Assert.Equal(TableFitError.RankDeficient, failure.Error);
     }
 
     [Fact]

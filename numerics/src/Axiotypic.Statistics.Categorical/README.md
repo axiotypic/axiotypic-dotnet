@@ -220,6 +220,12 @@ candidate, including an alias. The fit checks both the margins and the weighted 
 score term counts toward the term budget and all its columns count toward the column and workspace limits. A score
 can duplicate a categorical effect. Check estimability before interpreting a coefficient.
 
+With both main effects free, the solver can move the origins of the two scores before multiplying them. This
+keeps a large common offset from hiding a small interaction. For a layered product the main effects must also
+be free by layer. `Basis.Matrix` and `Basis.GetColumn` retain the original scores. Use `SamplingInference.Estimate`
+for coefficients on that scale. `Poisson` uses the solver's coordinates. For contrasts of cells, use
+`Basis.Contrast` or `SamplingInference.Contrast` to avoid subtracting large rounded products yourself.
+
 ## Covariance under the sampling plan
 
 A Poisson fit lets every total vary. If the design fixed a total, that part of the variance is not real.

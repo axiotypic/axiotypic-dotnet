@@ -188,6 +188,8 @@ public sealed class ScoreTerms
         var x = Resolve(_axis);
         var by = Resolve(_by);
         var layer = Resolve(_layer);
+        var center = _multipliers is not null && Covered(_axis) && Covered(_by!)
+            ? Centering.Create(this, x.Coding!, by.Coding!, layer.Coding) : null;
         for (var i = 0; i < ColumnCount; i++)
         {
             var level = i % _contrasts;
@@ -195,8 +197,12 @@ public sealed class ScoreTerms
                 level++;
             var trend = i / _contrasts;
             columns[i] = new Column(this, x.Stride, by.Stride, layer.Stride, trend % _degree + 1,
-                level, by.Coding?.ReferenceIndex is null, trend / _degree);
+                level, by.Coding?.ReferenceIndex is null, trend / _degree, center);
         }
+
+        // With layers, the main effects must also be free to vary by layer.
+        bool Covered(TableAxis axis) => design.Spec.Terms.Any(term => term.Axes.Count == (_layer is null ? 1 : 2)
+            && term.Axes.Contains(axis) && (_layer is null || term.Axes.Contains(_layer)));
 
         (int Stride, TableCoding? Coding) Resolve(TableAxis? axis)
         {
@@ -211,9 +217,15 @@ public sealed class ScoreTerms
     }
 
     internal readonly struct Column(ScoreTerms terms, int stride, int byStride, int layerStride,
-        int power, int level, bool sum, int group)
+        int power, int level, bool sum, int group, Centering? center)
     {
-        internal double Evaluate(int cell)
+        internal bool Centered => center is not null;
+        internal bool Unresolved => center?.Unresolved == true;
+
+        internal double Transform(TableDesign design, ReadOnlySpan<double> row, int column) =>
+            center is null ? row[column] : center.Transform(design, row, column, group);
+
+        internal DoubleDouble Evaluate(int cell, bool centered = false)
         {
             if (terms._layer is { } layer)
             {
@@ -229,8 +241,121 @@ public sealed class ScoreTerms
 
             var observed = cell / byStride % by.LevelCount;
             if (terms._multipliers is { } multipliers)
-                return value * multipliers[observed];
+            {
+                var y = multipliers[observed];
+                return centered && center is not null
+                    ? (value - center.X) * (y - center.Y)
+                    : (DoubleDouble)value * y;
+            }
+
             return observed == level ? value : sum && observed == by.LevelCount - 1 ? -value : 0;
+        }
+    }
+
+    // xy = (x − X)(y − Y) + xY + yX − XY. Remove the last three terms before
+    // multiplying. They belong to the categorical part of the design.
+    internal sealed class Centering
+    {
+        private readonly ScoreTerms _terms;
+        private readonly DoubleDouble _xBase;
+        private readonly DoubleDouble _yBase;
+        private readonly TableCoding? _layer;
+
+        private Centering(ScoreTerms terms, double x, double y, TableCoding row, TableCoding column, TableCoding? layer)
+        {
+            _terms = terms;
+            X = x;
+            Y = y;
+            _xBase = Baseline(terms._scores, row);
+            _yBase = Baseline(terms._multipliers!, column);
+            _layer = layer;
+            // Products can be representable even when the product of the two steps is not.
+            Unresolved = SmallestStep(terms._scores, x) * SmallestStep(terms._multipliers!, y) == 0;
+
+            static double SmallestStep(double[] scores, double origin)
+            {
+                var smallest = double.PositiveInfinity;
+                foreach (var score in scores)
+                {
+                    if (score != origin)
+                        smallest = Math.Min(smallest, Math.Abs(score - origin));
+                }
+                return smallest;
+            }
+        }
+
+        internal bool Unresolved { get; }
+        internal DoubleDouble X { get; }
+        internal DoubleDouble Y { get; }
+
+        internal static Centering? Create(ScoreTerms terms, TableCoding row, TableCoding column, TableCoding? layer)
+        {
+            // The nearest point to zero keeps each difference within the original range of magnitudes.
+            var x = Origin(terms._scores);
+            var y = Origin(terms._multipliers!);
+            return x == 0 && y == 0 ? null : new Centering(terms, x, y, row, column, layer);
+
+            static double Origin(double[] scores) => Math.Clamp(0, scores.Min(), scores.Max());
+        }
+
+        internal double Transform(TableDesign design, ReadOnlySpan<double> row, int column, int group)
+        {
+            DoubleDouble value = row[column];
+            var intercept = (_xBase * Y) + ((_yBase - Y) * X);
+            var share = LayerShare();
+            for (var j = 0; j < design.Columns.Count; j++)
+            {
+                if (row[j] == 0)
+                    continue;
+
+                var recipe = design.Columns[j];
+                var axes = recipe.Term.Axes;
+                if (axes.Count > 2 || (axes.Count == 2 && (_layer is null || !axes.Contains(_layer.Axis))))
+                    continue;
+
+                var effect = intercept;
+                var multiplier = share;
+                for (var k = 0; k < axes.Count; k++)
+                {
+                    var axis = axes[k];
+                    var index = recipe.LevelIndices[k];
+                    if (axis == _terms._layer)
+                        multiplier = Indicator(index) - share;
+                    else if (axis == _terms._axis)
+                        effect = (_terms._scores[index] - _xBase) * Y;
+                    else if (axis == _terms._by)
+                        effect = (_terms._multipliers![index] - _yBase) * X;
+                    else
+                        effect = 0;
+                }
+
+                value -= row[j] * effect * multiplier;
+            }
+
+            return value.High;
+
+            int Indicator(int index) => (_terms._groups?[index] ?? index) == group ? 1 : 0;
+
+            DoubleDouble LayerShare()
+            {
+                if (_layer is null)
+                    return 1;
+                if (_layer.ReferenceIndex is int reference)
+                    return Indicator(reference);
+                var count = _layer.Axis.LevelCount;
+                return (DoubleDouble)Enumerable.Range(0, count).Sum(Indicator) / count;
+            }
+        }
+
+        private static DoubleDouble Baseline(double[] scores, TableCoding coding)
+        {
+            if (coding.ReferenceIndex is int reference)
+                return scores[reference];
+
+            DoubleDouble mean = 0;
+            foreach (var score in scores)
+                mean += (DoubleDouble)score / scores.Length;
+            return mean;
         }
     }
 }

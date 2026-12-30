@@ -71,14 +71,16 @@ public static class LogLinear
         var design = spec.Compile(options.Coding);
         cancellationToken.ThrowIfCancellationRequested();
         var columns = scores.IsEmpty ? null : ScoreTerms.Bind(design, scores, width - spec.CandidateColumnCount);
+        if (columns is not null && Array.Exists(columns, column => column.Unresolved))
+            return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes);
         var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns);
         cancellationToken.ThrowIfCancellationRequested();
-        if (basis.HasScores && !KeepsFixedTotals(spec.Sample, basis.Matrix))
+        if (basis.HasScores && !KeepsFixedTotals(spec.Sample, basis.FittingMatrix))
             return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, basis);
 
         // Offsets are already on the log scale, including when constructed from exposures.
         var offset = spec.Offset is null ? null : Offset.Fixed(design.Offsets);
-        var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
+        var model = new RegressionSpec(basis.FittingMatrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
         var recorded = GeneralizedLinearModel.FitPoisson(model, options.Counts, cancellationToken);
         return Complete(basis, options, bytes.Value, recorded.Result, recorded.Record, cancellationToken);
     }
@@ -120,7 +122,7 @@ public static class LogLinear
         if (width == 0)
             throw new ArgumentException("The hypothesis leaves no parameter to fit.", nameof(hypothesis));
 
-        var source = fit.Basis.Matrix;
+        var source = fit.Basis.FittingMatrix;
         var fixedPart = new double[source.RowCount];
         var columns = new double[width][];
         for (var j = 0; j < width; j++)

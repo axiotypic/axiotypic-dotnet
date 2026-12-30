@@ -17,15 +17,19 @@ public sealed class TableBasis
     private readonly int[] _basisToCandidate;
     private readonly int[] _candidateToBasis;
     private readonly ScoreTerms.Column[] _scores;
+    private readonly bool _centered;
 
     internal TableBasis(TableDesign design, double tolerance, CancellationToken cancellationToken,
         ScoreTerms.Column[]? scores = null)
     {
         Design = design;
         _scores = scores ?? [];
+        _centered = Array.Exists(_scores, score => score.Centered);
         var full = Build(null, cancellationToken);
+        var working = _centered ? Build(null, cancellationToken, centered: true) : full;
         cancellationToken.ThrowIfCancellationRequested();
-        ColumnRank = DesignRank.Find(full, tolerance);
+        var rank = DesignRank.Find(working, tolerance);
+        ColumnRank = _centered ? rank.OnOriginalSchema(full.Schema, ToFitted) : rank;
         cancellationToken.ThrowIfCancellationRequested();
 
         _basisToCandidate = new int[ColumnRank.Rank];
@@ -39,6 +43,8 @@ public sealed class TableBasis
         }
 
         Matrix = ColumnRank.Rank == full.ColumnCount ? full : Build(_basisToCandidate, cancellationToken);
+        FittingMatrix = !_centered ? Matrix : ColumnRank.Rank == full.ColumnCount
+            ? working : Build(_basisToCandidate, cancellationToken, centered: true);
     }
 
     /// <summary>Gets the categorical recipes, coding, counts and cell maps. Additional score columns follow these recipes
@@ -59,9 +65,24 @@ public sealed class TableBasis
 
     internal bool HasScores => _scores.Length != 0;
 
+    internal DesignMatrix FittingMatrix { get; }
+
+    private double[] ToFitted(ReadOnlySpan<double> row)
+    {
+        var result = row.ToArray();
+        for (var k = 0; k < _scores.Length; k++)
+        {
+            var j = Design.Columns.Count + k;
+            result[j] = _scores[k].Transform(Design, row, j);
+        }
+        return result;
+    }
+
     /// <summary>Returns a new vector for a candidate in active row order, including any score or aliased column.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The index is outside the candidate columns.</exception>
-    public double[] GetColumn(int column)
+    public double[] GetColumn(int column) => GetColumn(column, centered: false);
+
+    private double[] GetColumn(int column, bool centered)
     {
         if (column < Design.Columns.Count)
             return Design.GetColumn(column);
@@ -70,7 +91,7 @@ public sealed class TableBasis
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _scores.Length, nameof(column));
         var values = new double[Design.RowToCell.Length];
         for (var row = 0; row < values.Length; row++)
-            values[row] = _scores[index].Evaluate(Design.RowToCell[row]);
+            values[row] = _scores[index].Evaluate(Design.RowToCell[row], centered).High;
         return values;
     }
 
@@ -109,33 +130,48 @@ public sealed class TableBasis
 
         var rows = new Contrast[weights.Length / cells.Length];
         var sums = new double[CandidateToBasis.Length];
+        var combined = new Dictionary<int, DoubleDouble>();
         for (var i = 0; i < rows.Length; i++)
         {
             var row = weights.Slice(i * cells.Length, cells.Length);
+            // A repeated cell cancels before it can set the rounding scale of any column.
+            combined.Clear();
+            for (var j = 0; j < row.Length; j++)
+                combined[cells[j]] = combined.GetValueOrDefault(cells[j]) + row[j];
+
             for (var column = 0; column < Design.Columns.Count; column++)
             {
-                double sum = 0, size = 0;
-                for (var j = 0; j < row.Length; j++)
+                DoubleDouble sum = 0;
+                var size = 0.0;
+                foreach (var (cell, weight) in combined)
                 {
-                    var term = row[j] * Design.EvaluateCell(cells[j], column);
+                    var term = weight * Design.EvaluateCell(cell, column);
                     sum += term;
-                    size += Math.Abs(term);
+                    size += Math.Abs(term.High);
                 }
 
-                sums[column] = Math.Abs(sum) <= Rounding * size ? 0 : sum;
+                sums[column] = Math.Abs(sum.High) <= Rounding * size ? 0 : sum.High;
             }
 
             // Unit steps in both scores give a difference of one even when the four products are trillions.
             // Accumulate the weighted scores with extra precision and keep the difference at its own scale.
+            var fitted = _centered ? (double[])sums.Clone() : null;
             for (var k = 0; k < _scores.Length; k++)
             {
-                DoubleDouble sum = 0;
-                for (var j = 0; j < row.Length; j++)
-                    sum += (DoubleDouble)row[j] * _scores[k].Evaluate(cells[j]);
+                DoubleDouble sum = 0, centered = 0;
+                foreach (var (cell, weight) in combined)
+                {
+                    sum += weight * _scores[k].Evaluate(cell);
+                    if (_scores[k].Centered)
+                        centered += weight * _scores[k].Evaluate(cell, centered: true);
+                }
                 sums[Design.Columns.Count + k] = sum.High;
+                if (fitted is not null)
+                    fitted[Design.Columns.Count + k] = _scores[k].Centered ? centered.High : sum.High;
             }
 
-            rows[i] = LinearFunction.Linear(ColumnRank.Schema, sums, $"Sum {i}");
+            rows[i] = fitted is null ? LinearFunction.Linear(ColumnRank.Schema, sums, $"Sum {i}")
+                : LinearFunction.WithFittedRow(ColumnRank.Schema, sums, $"Sum {i}", fitted);
         }
 
         return LinearFunction.Stack(rows);
@@ -147,7 +183,7 @@ public sealed class TableBasis
     internal double[] Project(Contrast contrast, string parameter) =>
         ColumnSpace.Project(ColumnRank, contrast, parameter, "Basis.ColumnRank", "table");
 
-    private DesignMatrix Build(int[]? selected, CancellationToken cancellationToken)
+    private DesignMatrix Build(int[]? selected, CancellationToken cancellationToken, bool centered = false)
     {
         var builder = new DesignMatrixBuilder(Design.RowToCell.Length).Intercept();
         // The intercept is always first and independent on nonempty support. Use a generated
@@ -156,7 +192,7 @@ public sealed class TableBasis
         {
             cancellationToken.ThrowIfCancellationRequested();
             var candidate = selected?[j] ?? j;
-            builder.Continuous<double>($"column{candidate}", GetColumn(candidate));
+            builder.Continuous<double>($"column{candidate}", GetColumn(candidate, centered));
         }
 
         cancellationToken.ThrowIfCancellationRequested();

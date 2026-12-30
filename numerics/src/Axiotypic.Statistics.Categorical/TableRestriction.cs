@@ -15,9 +15,15 @@ internal sealed class TableRestriction
     private const double Rounding = 1e-10;
 
     private readonly NumericMatrix<double> _directions;
+    private readonly double[] _freeLengths;
 
-    private TableRestriction(LinearHypothesis hypothesis, NumericMatrix<double> directions, double[] targets) =>
+    private TableRestriction(LinearHypothesis hypothesis, NumericMatrix<double> directions, double[] targets)
+    {
         (Hypothesis, _directions, Targets) = (hypothesis, directions, targets);
+        _freeLengths = new double[directions.RowCount];
+        for (var j = 0; j < directions.RowCount; j++)
+            _freeLengths[j] = TensorPrimitives.Norm<double>(directions.RowSpan(j)[Count..]);
+    }
 
     internal LinearHypothesis Hypothesis { get; }
 
@@ -101,12 +107,17 @@ internal sealed class TableRestriction
     internal double Reduce(ReadOnlySpan<double> weights, Span<double> free)
     {
         var products = new double[_directions.ColumnCount];
+        var size = 0.0;
         for (var j = 0; j < weights.Length; j++)
+        {
             TensorPrimitives.MultiplyAdd(_directions.RowSpan(j), weights[j], products, products);
+            size = double.Hypot(size, weights[j] * _freeLengths[j]);
+        }
 
-        // If the hypothesis fixes the value of these weights, only rounding is left.
+        // Compare the resulting vector with the lengths of the vectors that formed it.
+        // A fixed score contributes nothing, however large its products are.
         products.AsSpan(Count).CopyTo(free);
-        if (TensorPrimitives.Norm<double>(free) <= Rounding * TensorPrimitives.Norm(weights))
+        if (TensorPrimitives.Norm<double>(free) <= Rounding * size)
             free.Clear();
 
         return TensorPrimitives.Dot(products.AsSpan(0, Count), Targets);

@@ -115,8 +115,9 @@ internal static class ColumnSpace
             if (!columns.IsEstimable(contrast, i))
                 throw new ArgumentException($"The {source} cannot determine row {i} of the contrast.", parameter);
 
+            var row = columns.FittedRow(contrast, i);
             for (var j = 0; j < rank; j++)
-                weights[(i * rank) + j] = contrast.RowSpan(i)[columns.IndependentColumns[j].Index];
+                weights[(i * rank) + j] = row[columns.IndependentColumns[j].Index];
         }
 
         return weights;

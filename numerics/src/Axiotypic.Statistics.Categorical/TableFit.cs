@@ -66,8 +66,8 @@ public sealed class TableFit
 
     /// <summary>Gets the independent Poisson fit in active row order. Its covariance is unconditional.</summary>
     /// <remarks>
-    /// If this fit has a <see cref="Restriction"/>, these coefficients belong to combinations of the columns of
-    /// <see cref="Basis"/>. Use <see cref="SamplingInference.Estimate"/> for the coefficients of the basis.
+    /// For restrictions and centered score products, these coefficients belong to combinations of the columns of
+    /// <see cref="Basis"/>. Use <see cref="SamplingInference.Estimate"/> for the original coefficients.
     /// </remarks>
     public PoissonFit Poisson { get; }
 
