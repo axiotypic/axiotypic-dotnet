@@ -90,6 +90,9 @@ book:
     - part: Random numbers
       chapters:
         - methods/random-numbers/philox.qmd
+        - methods/random-numbers/pcg64-dxsm.qmd
+        - methods/random-numbers/bounded-integers.qmd
+        - methods/random-numbers/counts-gamma.qmd
     - part: Worked examples
       chapters:
         - examples/trip-times.qmd
