@@ -1,0 +1,14 @@
+[project]
+name = "axiotypic-parquet-exchange"
+version = "0"
+description = "Exchanges Parquet and Arrow files with Run.cs. The .NET build and tests do not use this project."
+# One minor version, so that everyone tests with the same packages.
+requires-python = "==3.14.*"
+dependencies = [
+    "pandas==3.1.2",
+    "pyarrow==27.0.0",
+]
+
+[tool.uv]
+# A script to run, not a package to build.
+package = false
