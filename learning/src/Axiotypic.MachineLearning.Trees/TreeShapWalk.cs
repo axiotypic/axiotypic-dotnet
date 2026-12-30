@@ -197,7 +197,7 @@ internal ref struct TreeShapWalk
                 }
 
                 _source[frame.Column] = 0;
-                frame.Accumulate(ref _totals[frame.Column], excluded);
+                new Change(frame.Included, excluded, frame.Weight, frame.Exponent).AddTo(ref _totals[frame.Column]);
                 _pairs?.Leave(frame.Column, depth - 1, queries, frame.Weight * depth, frame.Exponent);
 
                 // For a query ancestor, q of the d possible positions for this column place it
@@ -270,6 +270,47 @@ internal ref struct TreeShapWalk
         }
     }
 
+    // A weighted gain minus a weighted loss. The subtraction waits for the running total, which keeps what each addition
+    // rounds away. For example, 1e16 - 1 rounds to 1e16, and another branch can then cancel all but that 1. The total
+    // also has room for the difference between opposite extremes.
+    internal readonly struct Change
+    {
+        private readonly double _gain;
+        private readonly double _loss;
+        private readonly double _rest;
+
+        internal Change(Mean gain, Mean loss, double weight, int exponent)
+        {
+            if (exponent != 0)
+            {
+                // The walk scales a tiny weight up, so it can exceed one. Bring it back below one before multiplying.
+                weight = Math.ScaleB(weight, -32);
+                exponent += 32;
+            }
+
+            _gain = gain.Value * weight;
+            _loss = loss.Value * weight;
+            _rest = Math.FusedMultiplyAdd(gain.Value, weight, -_gain) - Math.FusedMultiplyAdd(loss.Value, weight, -_loss)
+                + (gain.Remainder - loss.Remainder) * weight;
+            if (exponent != 0)
+            {
+                _gain = Math.ScaleB(_gain, exponent);
+                _loss = Math.ScaleB(_loss, exponent);
+                _rest = Math.ScaleB(_rest, exponent);
+            }
+        }
+
+        internal void AddTo(ref CompensatedTotal total)
+        {
+            total.Add(_gain);
+            total.Add(-_loss);
+            if (_rest != 0)
+            {
+                total.Add(_rest);
+            }
+        }
+    }
+
     // Only a split where two sources disagree for the first time needs a stack entry.
     private struct Frame(int column, int reference, double weight, int exponent)
     {
@@ -279,28 +320,5 @@ internal ref struct TreeShapWalk
         internal readonly int Exponent = exponent;
         internal Mean Included;
         internal Mean Excluded;
-
-        internal readonly void Accumulate(ref CompensatedTotal total, Mean other)
-        {
-            var difference = Included.Value - other.Value;
-            if (double.IsFinite(difference))
-            {
-                total.Add(Weighted(difference));
-            }
-            else
-            {
-                // Opposite extremes can still have a finite weighted or averaged difference.
-                total.Add(Weighted(Included.Value));
-                total.Add(Weighted(-other.Value));
-            }
-
-            if (Included.Remainder != other.Remainder)
-            {
-                total.Add(Weighted(Included.Remainder - other.Remainder));
-            }
-        }
-
-        private readonly double Weighted(double value) =>
-            Exponent == 0 ? value * Weight : Math.ScaleB(value * Weight, Exponent);
     }
 }

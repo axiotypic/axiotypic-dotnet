@@ -616,7 +616,7 @@ public sealed class TreeShapInteractionTests
 
     // Splits on the given inputs in turn, from the root down. With two, the predictions are for the values 00, 01, 10 and
     // 11, where the first digit is the input at the root.
-    private static RegressionTreeModel Complete(int[] order, params double[] predictions)
+    internal static RegressionTreeModel Complete(int[] order, params double[] predictions)
     {
         var first = predictions.Length - 1;
         var nodes = new TreeNode[2 * predictions.Length - 1];

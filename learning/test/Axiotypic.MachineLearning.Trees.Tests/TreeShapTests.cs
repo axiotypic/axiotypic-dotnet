@@ -90,6 +90,29 @@ public sealed class TreeShapTests
         Assert.Equal(0.5, result.Values[0, 1], Tolerance);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void LargeLeavesThatCancelKeepSmallValuesForEitherOrderOfSplits(int root)
+    {
+        // Rows 00, 01, 10 and 11 give 1e16, 0, 1 and 1e16. Each input enters first in half of the orders. Input 0 adds
+        // 1 - 1e16 first or 1e16 second. Input 1 adds -1e16 first or 1e16 - 1 second. But 1e16 - 1 rounds to 1e16.
+        var model = root == 0 ? TreeShapInteractionTests.Complete([0, 1], 1e16, 0, 1, 1e16)
+            : TreeShapInteractionTests.Complete([1, 0], 1e16, 1, 0, 1e16);
+        var result = TreeShap.Exact(model, Matrix(2, 0), Matrix(2, 1), cancellationToken: Token);
+        Assert.Equal([0.5, -0.5], result.GetValues(0).ToArray());
+    }
+
+    [Fact]
+    public void LargeProductsThatCancelKeepWhatTheirRoundingLoses()
+    {
+        // Input 2 adds 1e16 if it enters first and -1e16 - 2 if it enters last. Each has a weight of 1/3. Both changes are
+        // exact, but their products with the weight are not.
+        var model = TreeShapInteractionTests.Complete([0, 1, 2], 0, 1e16, 0, 0, 0, 0, 0, -1e16 - 2);
+        var result = TreeShap.Exact(model, Matrix(3, 0), Matrix(3, 1), cancellationToken: Token);
+        Assert.Equal(-2d / 3, result.Values[0, 2], Tolerance);
+    }
+
     [Fact]
     public void ARepresentableDifferenceSurvivesAtTheSmallestScale()
     {
@@ -138,24 +161,26 @@ public sealed class TreeShapTests
         Assert.Equal(1, result.GetValues(0).ToArray().Sum(), Tolerance);
     }
 
-    [Fact]
-    public void TinyPathProbabilityCanStillMultiplyALargeLeaf()
+    [Theory]
+    [InlineData(1200, 1e300)]
+    [InlineData(1020, double.MaxValue)]
+    public void TinyPathProbabilityCanStillMultiplyALargeLeaf(int depth, double leaf)
     {
-        const int Depth = 1200;
-        // The last leaf needs 600 columns from each row. The probability alone rounds to zero.
-        var model = Chain(Depth, 0, 1e300);
-        var reference = Tensor.Create(Enumerable.Range(0, Depth).Select(i => (double)(i % 2)).ToArray(), [1, Depth]);
-        var rows = Tensor.Create(Enumerable.Range(0, Depth).Select(i => 1d - i % 2).ToArray(), [1, Depth]);
+        // The last leaf needs half of the columns from each row. At 1,200 columns the probability alone rounds to zero.
+        // At 1,020 the walk scales it up to more than one, so its product with the largest leaf could overflow.
+        var model = Chain(depth, 0, leaf);
+        var reference = Tensor.Create(Enumerable.Range(0, depth).Select(i => (double)(i % 2)).ToArray(), [1, depth]);
+        var rows = Tensor.Create(Enumerable.Range(0, depth).Select(i => 1d - i % 2).ToArray(), [1, depth]);
         var result = TreeShap.Exact(model, reference, rows, cancellationToken: Token);
-        var share = 1e300 / (Depth / 2);
-        for (var i = 1; i <= Depth / 2; i++)
+        var share = leaf / (depth / 2);
+        for (var i = 1; i <= depth / 2; i++)
         {
-            share *= (double)i / (Depth / 2 + i);
+            share *= (double)i / (depth / 2 + i);
         }
 
         Assert.True(share > 0);
-        Assert.Equal(1, result.Values[0, Depth - 2] / share, Tolerance);
-        Assert.Equal(-1, result.Values[0, Depth - 1] / share, Tolerance);
+        Assert.Equal(1, result.Values[0, depth - 2] / share, Tolerance);
+        Assert.Equal(-1, result.Values[0, depth - 1] / share, Tolerance);
     }
 
     [Fact]
