@@ -54,9 +54,11 @@ The first three are the left-sided, right-sided and two-sided p-values of @sas20
 test the count is $a$, and `Upper` looks for an odds ratio above 1. For McNemar's test it is $b$. The last two rules
 always agree there, because the distribution is symmetric.
 
-**Ties.** `ProbabilityOrder` must decide whether two counts are equally likely. A comparison of rounded probabilities can
-get this wrong. If the number of arrangements fits in 128 bits, the code compares and adds whole numbers. For larger
-tables, it uses the exact condition for equal neighbors at the peak, or symmetry, where it can.
+**Ties.** `ProbabilityOrder` must decide whether two counts are equally likely. A comparison of rounded probabilities
+can get this wrong. If the number of arrangements fits in 128 bits, the code compares and adds whole numbers. For a
+larger table, unless symmetry or the peak settles it, it compares the logarithms of the two probabilities. If these are
+too close to tell apart, it compares the probabilities as whole numbers of any size. It then adds up the two tails in
+floating point.
 
 ::: {.callout-note}
 
@@ -79,7 +81,7 @@ open either paper, so nobody has yet compared the code with them for this page.
 ## Accuracy and limits
 
 - **The tests are cautious.** The possible p-values are far apart in a small table. A test at 5% then rejects a true
-  hypothesis less than 5% of the time.
+  hypothesis at most 5% of the time, and often much less.
 - **Fisher's test treats all the totals as fixed.** In most studies the design fixes only the row totals or $n$.
 - **Up to $2^{31} - 1$ observations** are accepted for Fisher's test, and as many changed pairs for McNemar's.
 - **An empty row or column,** or no changed pair, leaves one possible count. The p-value is then 1.

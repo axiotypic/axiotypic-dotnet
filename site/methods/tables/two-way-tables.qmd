@@ -58,27 +58,29 @@ compared the code with it for this page. The comparison here is with the source 
 - **Residuals.** `Cell` gives $(O_{ij} - E_{ij}) / \sqrt{E_{ij}}$. The *adjusted* residual divides this by
   $\sqrt{(1 - R_i / n)(1 - C_j / n)}$ as well. It is about standard normal if the rows and columns are independent
   [@sas2015d, "Standardized Residuals"].
-- **Partition.** `Partition` splits $G^2$ into $(r - 1)(c - 1)$ tables of two rows and two columns. Each compares one row
-  with all the rows above it together, and one column with all the columns to its left together. The parts add up to
-  $G^2$ exactly. The source code calls this the Lancaster–Irwin partition but names no work, and we did not find one that
-  we could read. The sum is checked in the tests.
+- **Partition.** `Partition` splits $G^2$ into $(r - 1)(c - 1)$ tables of two rows and two columns. Each compares one
+  row with all the rows above it together, and one column with all the columns to its left together. The parts add up to
+  $G^2$, apart from rounding. A part with an empty row or column adds 0 and has no p-value. The source code calls this
+  the Lancaster–Irwin partition but names no work, and we did not find one that we could read. The sum is checked in the
+  tests.
 
 ### How strong the association is
 
 - **Odds ratio.** For two rows and two columns with the counts $a, b, c, d$, it is $ad / bc$. The interval is
   $\log (ad / bc) \pm z \sqrt{1/a + 1/b + 1/c + 1/d}$, on the log scale [@sas2015d, "Odds Ratio"]. The normal quantile $z$
-  is 1.96 for a level of 95%.
+  is 1.96 for a level of 95%. If $bc = 0$, the ratio is infinite, or NaN if $ad = 0$ too.
 - **Yule's Q** is $(ad - bc) / (ad + bc)$. It turns the odds ratio into a number from $-1$ to 1 [@sas2015d, "Odds Ratio"].
 - **Cramér's V** is $\sqrt{X^2 / (n \min(r - 1, c - 1))}$, where $X^2$ is Pearson's statistic [@sas2015d, "Cramér's V"].
-- **Mutual information** is $\sum (O_{ij} / n) \log (O_{ij} / E_{ij})$, which is $G^2 / 2n$.
+- **Mutual information** is $\sum (O_{ij} / n) \log (O_{ij} / E_{ij})$, which is $G^2 / 2n$. A zero count adds nothing.
 
 ### Proportions
 
 `CompareProportions` compares $p_1 = a / (a + b)$ with $p_2 = c / (c + d)$. The statistic is the difference divided by its
-standard error.
+standard error. If that error is zero, the statistic is NaN.
 
 - **Not pooled:** the error is $\sqrt{p_1 (1 - p_1) / r_1 + p_2 (1 - p_2) / r_2}$, where $r_1$ and $r_2$ are the row totals
-  [@sas2015d, "Risks and Risk Differences"]. The interval always uses this one.
+  [@sas2015d, "Risks and Risk Differences"]. The interval always uses this one. It is NaN if each
+  proportion is 0 or 1.
 - **Pooled:** both rows use the proportion of the whole table, $p = (a + c) / n$. This is right if the two are equal. The
   square of the statistic is then Pearson's chi-squared statistic.
 
@@ -110,7 +112,8 @@ standard error.
 - **The Wald interval is often too short,** can go outside 0 to 1, and has no width if $x$ is 0 or $n$. SAS says that the
   Wilson interval has been shown to do better [@sas2015d, "Binomial Confidence Limits"].
 - **The odds ratio has no interval if a count is zero.** `Logit` throws if $x$ is 0 or $n$.
-- **An empty row or column** makes the tests undefined, and the results are NaN.
+- **An empty row or column** makes the tests, Cramér's V and the residuals in it undefined, and the results are NaN.
+  Mutual information leaves it out.
 
 ## Validation
 
