@@ -1044,9 +1044,9 @@ use the chosen rule. The probability model itself keeps the plan's original rule
 `SelectThreshold` and `EvaluateThreshold` also take
 [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
 with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
-scales from its own training documents. Call `PredictLabels` on the selection with documents to use the chosen rule.
-[`Save`](saved-files.md#the-fields-of-a-text-classifier) writes that rule too, and `TextPipeline.LoadClassifier` reads
-the file.
+scales from its own training documents. Call `PredictLabels` with documents and
+[`Save`](saved-files.md#the-fields-of-a-text-classifier) on the selection to use the chosen rule. A file from the
+probability model's own `Save` holds the plan's original rule.
 
 For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
 `SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and

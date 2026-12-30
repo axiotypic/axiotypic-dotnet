@@ -2,6 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling.Plans;
+using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Bayesian.Samples;
 
@@ -10,6 +13,7 @@ public sealed class ReplicationSampleTests
 {
     private const string CSharp = "Replication.cs";
     private const string FSharp = "Replication.fsx";
+    private const string Filled = "The rows fill the grid of the study. None is left out.";
 
     private static readonly string[] s_firstStudy = ["study.plan.json", "original.csv", "original.run", "original.posterior"];
 
@@ -22,6 +26,16 @@ public sealed class ReplicationSampleTests
         Assert.Equal(lines, await SampleProgram.OutputAsync(FSharp));
         Assert.Equal("Verified.", lines[^1]);
         AssertEstimates(lines);
+
+        // The rest of the report, which the other tests change one part at a time.
+        Assert.Contains("9 rows, seed 4101, Succeeded", lines);
+        Assert.Contains("9 rows, seed 9203, Succeeded", lines);
+        Assert.Contains("Rows: original.csv. Draws: original.posterior.", lines);
+        Assert.Contains("Rows: replication.csv. Draws: replication.posterior.", lines);
+        Assert.Equal(2, lines.Count(line => line == Filled));
+        Assert.Equal(2, lines.Count(line => line == "nuts sampling check: passed"));
+        Assert.Contains("Differences between the plans: 0", lines);
+        Assert.Contains("Why the studies are independent: Synthetic studies with separate trials in each cell", lines);
     }
 
     [Theory]
@@ -70,6 +84,7 @@ public sealed class ReplicationSampleTests
         var lines = await SucceedAsync(second, "verify", folder);
         Assert.Equal(lines, await SucceedAsync(first, "verify", folder));
         Assert.Contains("nuts: Blocked, repeated", lines);
+        Assert.Contains("Rows: replication.csv. Draws: none.", lines);
         Assert.Equal(["1.239", "1.136", "-0.103"], Rows(lines, "wald").Select(row => row[2]));
         Assert.Equal("original", Assert.Single(Rows(lines, "nuts"))[0]);
         Assert.Contains(lines, line => line.StartsWith("nuts, StreamOverlap: ", StringComparison.Ordinal));
@@ -124,8 +139,72 @@ public sealed class ReplicationSampleTests
         Assert.Equal(1, result.ExitCode);
         var lines = result.StandardOutput.Split('\n');
         Assert.Contains(expected, lines);
+        Assert.Equal(change == "missing", lines.Contains("Rows: replication.csv. Draws: missing."));
+        Assert.Equal(change is "rows" or "record" ? 1 : 2, lines.Count(line => line == Filled));
         Assert.Equal("Not verified.", lines[^1]);
     });
+
+    [Theory]
+    [InlineData(CSharp)]
+    [InlineData(FSharp)]
+    public Task APlanWithoutAGridDoesNotSayThatTheRowsFillOne(string program) => InFolderAsync(async folder =>
+    {
+        // Each study has lost its last row. Only a grid can show that.
+        SaveStudiesWithoutAGrid(folder);
+        var lines = await SucceedAsync(program, "verify", folder);
+        Assert.Contains("8 rows, seed 4101, Succeeded", lines);
+        Assert.Contains("8 rows, seed 9203, Succeeded", lines);
+        Assert.Equal(2, lines.Count(line => line == "The plan has no grid, so nothing checks for a missing row."));
+        Assert.DoesNotContain(Filled, lines);
+        Assert.Contains(lines, line => line.StartsWith("wald, ReuseNotChecked: ", StringComparison.Ordinal));
+        Assert.Equal("Verified.", lines[^1]);
+    });
+
+    private static void SaveStudiesWithoutAGrid(string folder)
+    {
+        AnalysisPlan supplied;
+        using (var file = File.OpenRead(Path.Combine(Supplied, "study.plan.json")))
+        {
+            supplied = AnalysisPlan.Load(file);
+        }
+
+        var plan = supplied.Methods.Aggregate(AnalysisPlan.Create(supplied.Id, supplied.Formula).WithUnit("age", "year")
+            .WithSample(SampleRule.RequireComplete("cell")).WithEstimand(supplied.Estimands[0]), (plan, method) => plan.WithMethod(method));
+        using (var file = File.Create(Path.Combine(folder, "study.plan.json")))
+        {
+            plan.Save(file);
+        }
+
+        var original = Fit("original", RunRequest.Original(4101));
+        _ = Fit("replication", RunRequest.Replicate(original, 9203, "Synthetic studies"));
+
+        RunRecord Fit(string study, RunRequest request)
+        {
+            var lines = File.ReadAllLines(Path.Combine(Supplied, study + ".csv"))[..^1];
+            File.WriteAllLines(Path.Combine(folder, study + ".csv"), lines);
+            var rows = lines[1..].Select(line => line.Split(',')).ToArray();
+            DataFrame frame =
+            [
+                Series.Create(rows.Select(row => row[0]).ToArray(), name: "cell"),
+                Series.Create(rows.Select(row => double.Parse(row[1], CultureInfo.InvariantCulture)).ToArray(), name: "age"),
+                Series.Create(rows.Select(row => row[2]).ToArray(), name: "group"),
+                Series.Create(rows.Select(row => int.Parse(row[3], CultureInfo.InvariantCulture)).ToArray(), name: "successes"),
+                Series.Create(rows.Select(row => int.Parse(row[4], CultureInfo.InvariantCulture)).ToArray(), name: "trials"),
+            ];
+            var bound = plan.Bind(StudyData.FromFrame(study, "v1", frame).WithUnit("age", "year"), request);
+            var token = TestContext.Current.CancellationToken;
+            var run = bound.StartRun();
+            run.Record(WaldLogit.Run(bound, "wald", token).Outcome);
+            var sampled = BayesianLogit.Run(bound, "nuts", cancellationToken: token);
+            run.Record(sampled.Outcome);
+            var record = run.Finish();
+            using var file = File.Create(Path.Combine(folder, study + ".run"));
+            record.Save(file);
+            using var draws = File.Create(Path.Combine(folder, study + ".posterior"));
+            sampled.Posterior!.Keep("estimands").Save(draws);
+            return record;
+        }
+    }
 
     // R gives the Wald numbers and a grid calculation the others. See ReferenceValues/README.md of the Bayesian tests.
     private static void AssertEstimates(string[] lines)
