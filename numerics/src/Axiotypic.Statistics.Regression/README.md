@@ -1057,6 +1057,56 @@ compare frequencies with repeated rows, and precisions with rows multiplied by a
 [Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
 compares seven weighted fits with a calculation to 50 digits.
 
+## Fit correlated observations
+
+Use `GeneralizedLeastSquares.Fit` when you have a covariance matrix for Gaussian errors. Give the observations and
+the covariance their own row identifiers in order. They must match exactly. The matrix must be symmetric and positive
+definite. You can reuse it for another model on the same observations.
+
+Here the first two errors share a component of variance one. Subtracting the first row from the second leaves three
+independent errors of variance one. The slope changes from 1.5 for ordinary least squares to 7/3.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+
+var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2]).Build();
+var spec = new RegressionSpec(design, Response.Gaussian([1d, 5, 4]), Link.Identity);
+var matrix = new NumericMatrix<double>([1, 1, 0, 1, 2, 0, 0, 0, 1], 3, 3);
+var errors = new ObservationCovariance([4, 6, 9], matrix.AsReadOnlyTensorSpan());
+var fit = GeneralizedLeastSquares.Fit(spec, [4, 6, 9], errors, CovarianceScale.Known).GetFitOrThrow();
+var means = fit.MeanCovariance(design);
+var predictions = fit.PredictiveCovariance(design, [4, 6, 9], errors);
+Console.WriteLine($"{means[1, 1]:F1} {predictions[1, 1]:F1}"); // 0.5 2.5
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1.; 2. |]).Build()
+let spec = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 1.; 5.; 4. |]), Link.Identity)
+let matrix = NumericMatrix<float>([| 1.; 1.; 0.; 1.; 2.; 0.; 0.; 0.; 1. |], 3, 3)
+let errors = ObservationCovariance(ReadOnlySpan [| 4; 6; 9 |], matrix.AsReadOnlyTensorSpan())
+let ids = [| 4; 6; 9 |]
+let fit = GeneralizedLeastSquares.Fit(spec, ReadOnlySpan ids, errors, CovarianceScale.Known).GetFitOrThrow()
+let means = fit.MeanCovariance(design)
+let predictions = fit.PredictiveCovariance(design, ReadOnlySpan ids, errors)
+printfn $"%.1f{means[1, 1]} %.1f{predictions[1, 1]}" // 0.5 2.5
+```
+
+`Residuals` are in the original units. `WhitenedResiduals` use the same Cholesky solve as the adjusted response and
+design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`,
+the fit estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6.
+That needs more observations than coefficients.
+
+`MeanCovariance` accounts for estimating the coefficients. `PredictiveCovariance` adds the error covariance of a new
+sample independent of the training sample, here a repeat at the same predictor values. Supply the new covariance
+under the same scale convention. A fixed offset adds no uncertainty.
+
 ## Bootstrap a nested test
 
 Use the reduced and full fits from the Poisson example above. The same entry point accepts two
