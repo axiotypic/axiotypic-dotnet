@@ -90,6 +90,18 @@ public sealed class PhiloxStreamsTests
     }
 
     [Fact]
+    public void LearningClusterStartUsesOperation262AndTheStartAsChild()
+    {
+        const ulong Seed = 42;
+        var expected = new Philox(((UInt128)262 << 96) | Seed, 9);
+        var actual = PhiloxStreams.Create(Seed, RandomStreamOperation.LearningClusterStart, job: 9);
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Equal(expected.NextUInt64(), actual.NextUInt64());
+        }
+    }
+
+    [Fact]
     public void RejectsUnknownOperationsAndOutOfRangeIndices()
     {
         const RandomStreamOperation Split = RandomStreamOperation.LearningSplit;

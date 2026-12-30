@@ -1055,7 +1055,8 @@ Each addition needs something that ridge does not.
 | --- | --- | --- |
 | Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
 | Multiclass classification | Use a declared class axis and softmax loss, then add one-vs-rest composition for compatible estimators. Preserve columns for declared classes. | A training fold missing a class must follow a documented policy and never shift label IDs |
-| Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
+| [K-means](#k-means) | Block `Distances.Cross` and keep only the closest center of each row. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of the sums and assignments up to label permutation |
+| Nearest neighbors | Block `Distances.Cross`. Retain a bounded top-k set per query. Snapshot the training rows. | Ties, duplicate points and equality with all the distances on small inputs |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
@@ -1093,6 +1094,34 @@ is 0, the log odds of one half. The same split must then give these results:
 | ---: | ---: | ---: | ---: | ---: |
 | None | -2 | 2 | 0.119203 | 0.880797 |
 | 1 | -0.666667 | 0.666667 | 0.339244 | 0.660756 |
+
+### K-means
+
+[`Clusterers.KMeans`](../learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters) is not an
+`IRegressor` or a classifier, because it has no targets. `Fit(rows)` returns a `KMeansModel`, and `Assign(rows)` gives
+zero-based cluster numbers as `int[]`. These rules decide each result:
+
+* **Ties.** Compare squared distances after rounding to double precision. The lowest center number wins.
+* **Iterations.** One iteration assigns every row and then checks whether to stop. It stops if no row changed its
+  cluster, or if the sum fell by no more than `tolerance` times the previous sum. Otherwise each center moves to the mean
+  of its rows. The reported sum therefore always belongs to the reported centers.
+* **Starts.** Each start draws its first centers from its own [random stream](machine-learning-execution.md#random-streams).
+  Leave out a start that reaches `maxIterations`. The smallest sum wins, then the earliest start. If every start reaches
+  the limit, throw.
+* **Empty clusters.** Move the center to the training row that is farthest from its own center, and take the first of
+  several. Rows that are closer to the new center move with it, and the rule for ties applies. Repeat until every cluster
+  has a row. An iteration that moves a center this way is never the last. If all rows already sit on centers, there are
+  fewer different rows than clusters, so reject the features.
+* **Workers.** The numbers of rows, columns and clusters alone fix the blocks and the order of every sum. The worker
+  limit cannot change a bit of the result.
+
+For example, start `[0, 2, 8, 10]` from the centers 0 and 10. The centers must become 1 and 9 with a sum of 4, and a new
+row at 5 must get cluster 0. Start again from 0, 10 and 100. No row is closest to 100. The rows 2 and 8 are equally far
+from their centers, so 100 moves to 2, and the fit ends with the centers 0, 9 and 2 and a sum of 2.
+
+The default tolerance is 10⁻⁵. On rows without groups, five starts took 165 to 467 iterations without a tolerance and 60
+to 128 with this one, for sums 0.01% to 0.2% larger. The [measurements](../learning/benchmarks/KMeans.md) also show that
+the memory for distances does not grow with the rows or the clusters.
 
 ## F# as a release criterion
 

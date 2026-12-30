@@ -20,7 +20,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
-| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression in C# |
+| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression, and find k-means clusters, in C# |
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
@@ -35,8 +35,9 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 Both Pipelines consumers count words with accents, and predict from documents before and after a save. This checks that
 no form of the program changes the words. They also predict from other number types, cross-validate with two workers and
-reject a damaged file. One ridge query makes the model solve again from exact sums. A loaded pipeline must predict the
-same bits as the one that was saved. Other values may differ from the expected value by at most 1e-12.
+reject a damaged file. They find k-means clusters from a seed with two workers, and from given centers. One ridge query
+makes the model solve again from exact sums. A loaded pipeline must predict the same bits as the one that was saved.
+Other values may differ from the expected value by at most 1e-12.
 
 Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against

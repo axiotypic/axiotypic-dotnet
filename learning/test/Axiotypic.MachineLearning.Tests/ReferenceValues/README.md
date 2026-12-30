@@ -105,6 +105,19 @@ The documents are made up, from a fixed seed. They contain accents in both encod
 The script then fits ridge regression to the counts with five folds. Each fold learns its own words, and keeps those that
 at least four of its documents contain. The tests allow 10⁻⁹ for the predictions, because our fit stops at a tolerance.
 
+## K-means
+
+[`KMeansTests`](../KMeansTests.cs) compares our clusters, centers, sums and numbers of iterations with `kmeans.json`.
+
+The script repeats the two steps of Lloyd's algorithm with fractions, from first centers that it chooses from the rows.
+It compares every row with every center. It then checks the clusters and the sum against scikit-learn's
+[`KMeans`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html) from the same first centers.
+No problem has an empty cluster, because scikit-learn handles those in another way. The tests work out such cases by
+hand.
+
+The example data is made up, from a fixed seed. The tests allow 10⁻¹⁵ times the largest value for the centers, and 10⁻⁹
+times the sum for the sum.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directory:
@@ -115,6 +128,7 @@ uv run --locked logistic.py
 uv run --locked classification.py
 uv run --locked weights.py
 uv run --locked word_counts.py
+uv run --locked kmeans.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and
