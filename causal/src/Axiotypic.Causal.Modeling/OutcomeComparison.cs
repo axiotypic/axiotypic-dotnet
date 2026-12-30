@@ -97,16 +97,34 @@ public sealed class OutcomeComparison
     }
 
     internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
-        out double[] treatedSlopes, out double[] controlSlopes)
+        out double[] treatedSlopes, out double[] controlSlopes) =>
+        PredictLogistic(coefficients, out treatedSlopes, out controlSlopes, []);
+
+    internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, out Contrast gradient)
+    {
+        var sums = new NeumaierSum<double>[TreatedRows.ColumnCount];
+        var rows = PredictLogistic(coefficients, out _, out _, sums);
+        var weights = new double[sums.Length];
+        for (int column = 0; column < weights.Length; column++)
+        {
+            weights[column] = sums[column].GetSum() / TreatedRows.RowCount;
+        }
+
+        gradient = Contrast.Linear(TreatedRows.Schema, weights);
+        return rows;
+    }
+
+    private IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
+        out double[] treatedSlopes, out double[] controlSlopes, NeumaierSum<double>[] gradient)
     {
         var specification = Plan.Specification;
         treatedSlopes = specification.LinearPredictor(TreatedRows, coefficients);
         controlSlopes = specification.LinearPredictor(ControlRows, coefficients);
         double commonChange = ContrastRowCount == 1 ? LogitChange(0) : 0;
         int count = treatedSlopes.Length;
-        var treated = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        var control = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        var difference = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var treated = new NeumaierSum<double>();
+        var control = new NeumaierSum<double>();
+        var difference = new NeumaierSum<double>();
         for (int i = 0; i < count; i++)
         {
             double a = treatedSlopes[i];
@@ -121,9 +139,16 @@ public sealed class OutcomeComparison
             double delta = double.IsFinite(change) ? change : a - b;
             // p - r = ps - qr and ps / qr = exp(a - b). Use their sum and tanh to avoid
             // subtracting nearly equal probabilities, even when both have rounded to one.
-            difference.Add((p * s + q * r) * Math.Tanh(delta / 2));
+            double paired = (p * s + q * r) * Math.Tanh(delta / 2);
+            difference.Add(paired);
             treatedSlopes[i] = p * q;
             controlSlopes[i] = r * s;
+            if (gradient.Length > 0)
+            {
+                // p(1-p) - r(1-r) = (p-r)(1-p-r). Use the smaller tails for the second factor.
+                double slopeChange = paired * (p >= r ? q - r : s - p);
+                AddGradient(i, gradient, treatedSlopes[i], controlSlopes[i], slopeChange);
+            }
         }
 
         return [
@@ -135,7 +160,7 @@ public sealed class OutcomeComparison
         double LogitChange(int row)
         {
             // A shared intercept or baseline predictor can hide the change in the rounded logits.
-            var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            var sum = new NeumaierSum<double>();
             foreach (int column in _treatmentColumns)
             {
                 sum.Add((TreatedRows[row, column] - ControlRows[row, column]) * coefficients[column]);
@@ -150,6 +175,24 @@ public sealed class OutcomeComparison
             double small = tail / (1 + tail);
             double large = 1 / (1 + tail);
             return logit < 0 ? (small, large) : (large, small);
+        }
+    }
+
+    private void AddGradient(int row, NeumaierSum<double>[] gradient,
+        double treatedSlope, double controlSlope, double slopeChange)
+    {
+        // For slopes a <= b and design values x, y, write ax - by as a(x-y) + (a-b)y.
+        // Factoring out the smaller slope keeps both products small even in opposite tails.
+        var treated = TreatedRows.RowSpan(row);
+        var control = ControlRows.RowSpan(row);
+        var larger = treatedSlope <= controlSlope ? control : treated;
+        double smallerSlope = Math.Min(treatedSlope, controlSlope);
+        for (int column = 0; column < gradient.Length; column++)
+        {
+            double change = treated[column] - control[column];
+            gradient[column].Add(double.IsFinite(change)
+                ? smallerSlope * change + slopeChange * larger[column]
+                : treatedSlope * treated[column] - controlSlope * control[column]);
         }
     }
 
