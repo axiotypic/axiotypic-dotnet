@@ -285,6 +285,9 @@ public interface IMulticlassClassificationModel
   returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Saved files.** A model alone and a pipeline have [a format of their
+  own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
+  for ties. The format for two labels did not change.
 
 ### Numerical choices that change the answer
 
