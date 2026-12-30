@@ -114,6 +114,38 @@ public sealed class TreeShapTests
     }
 
     [Fact]
+    public void AnInputKeepsItsSmallValueWhenItCannotChangeAMuchLargerLeaf()
+    {
+        // Input 2 adds -1e17 if it enters first and 1e17 if it enters last. In between it adds 0 after input 1, where both
+        // leaves are 1e34, and 2 after input 0. The weights are 1/3, 1/3, 1/6 and 1/6.
+        var model = TreeShapInteractionTests.Complete([0, 1, 2], 0, -1e17, 1e34, 1e34, 0, 2, 0, 1e17);
+        var result = TreeShap.Exact(model, Matrix(3, 0), Matrix(3, 1), cancellationToken: Token);
+        Assert.Equal(1d / 3, result.Values[0, 2], Tolerance);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TheSmallestValuesSurviveHalvingForEitherOrderOfSplits(int root)
+    {
+        // Input 0 always adds four times the smallest number, and input 1 twice. Half of an odd multiple is not exact.
+        const double Smallest = double.Epsilon;
+        var model = root == 0 ? TreeShapInteractionTests.Complete([0, 1], -Smallest, Smallest, 3 * Smallest, 5 * Smallest)
+            : TreeShapInteractionTests.Complete([1, 0], -Smallest, 3 * Smallest, Smallest, 5 * Smallest);
+        var result = TreeShap.Exact(model, Matrix(2, 0), Matrix(2, 1), cancellationToken: Token);
+        Assert.Equal([4 * Smallest, 2 * Smallest], result.GetValues(0).ToArray());
+    }
+
+    [Fact]
+    public void ADifferenceFromTheLargestNumberStaysInRange()
+    {
+        // This difference rounds. Adding it back to double.MaxValue / 9 would give infinity.
+        const double Leaf = double.MaxValue / 9;
+        var result = TreeShap.Exact(Chain(1, double.MaxValue, Leaf), Column(0), Column(1), cancellationToken: Token);
+        Assert.Equal(Leaf - double.MaxValue, result.Values[0, 0]);
+    }
+
+    [Fact]
     public void ARepresentableDifferenceSurvivesAtTheSmallestScale()
     {
         var result = TreeShap.Exact(Chain(1, 0, double.Epsilon), Column(0), Column(1), cancellationToken: Token);

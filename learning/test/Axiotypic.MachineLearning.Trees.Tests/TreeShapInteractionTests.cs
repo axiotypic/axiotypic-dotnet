@@ -293,6 +293,17 @@ public sealed class TreeShapInteractionTests
         Assert.Equal(-1d / 3, last, Tolerance);
     }
 
+    [Fact]
+    public void APairKeepsItsSmallInteractionWhenItCannotChangeAMuchLargerLeaf()
+    {
+        // Inputs 2 and 3 interact by -1e17 while inputs 0 and 1 are 0, and by 1e17 once both are 1. Each has a weight of
+        // 1/3. They interact by 2 if only input 0 is 1, and by 0 if only input 1 is, where all four leaves are 1e34. Each
+        // has a weight of 1/6.
+        var model = Complete([0, 1, 2, 3], 0, 0, 0, -1e17, 1e34, 1e34, 1e34, 1e34, 0, 0, 0, 2, 0, 0, 0, 1e17);
+        var result = TreeShap.Interactions(model, Matrix(4, 0, 0, 0, 0), Matrix(4, 1, 1, 1, 1), cancellationToken: Token);
+        Assert.Equal(1d / 6, result.Values[0, 2, 3], Tolerance);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

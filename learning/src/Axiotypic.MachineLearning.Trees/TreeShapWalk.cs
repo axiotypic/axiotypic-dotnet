@@ -270,9 +270,10 @@ internal ref struct TreeShapWalk
         }
     }
 
-    // A weighted gain minus a weighted loss. The subtraction waits for the running total, which keeps what each addition
-    // rounds away. For example, 1e16 - 1 rounds to 1e16, and another branch can then cancel all but that 1. The total
-    // also has room for the difference between opposite extremes.
+    // A weighted gain minus a weighted loss, with what the subtraction and the product round away. For example, 1e16 - 1
+    // rounds to 1e16, and another branch can then cancel all but that 1. Subtract before weighting, so that equal means
+    // add nothing. Two large products that cancel could push a small term out of the running total, and the products of
+    // the smallest numbers with a weight can round to the same value.
     internal readonly struct Change
     {
         private readonly double _gain;
@@ -288,10 +289,26 @@ internal ref struct TreeShapWalk
                 exponent += 32;
             }
 
-            _gain = gain.Value * weight;
-            _loss = loss.Value * weight;
-            _rest = Math.FusedMultiplyAdd(gain.Value, weight, -_gain) - Math.FusedMultiplyAdd(loss.Value, weight, -_loss)
-                + (gain.Remainder - loss.Remainder) * weight;
+            var remainder = gain.Remainder - loss.Remainder;
+            var difference = gain.Value - loss.Value;
+            if (double.IsFinite(difference))
+            {
+                // Start from the larger number to recover what the subtraction lost. Knuth's TwoSum needs no comparison,
+                // but it can overflow when one of the two is double.MaxValue.
+                remainder += Math.Abs(gain.Value) >= Math.Abs(loss.Value)
+                    ? gain.Value - difference - loss.Value : gain.Value - (loss.Value + difference);
+                _gain = difference * weight;
+                _rest = Math.FusedMultiplyAdd(difference, weight, -_gain) + remainder * weight;
+            }
+            else
+            {
+                // Opposite extremes can still have a finite weighted or averaged difference.
+                _gain = gain.Value * weight;
+                _loss = loss.Value * weight;
+                _rest = Math.FusedMultiplyAdd(gain.Value, weight, -_gain) - Math.FusedMultiplyAdd(loss.Value, weight, -_loss)
+                    + remainder * weight;
+            }
+
             if (exponent != 0)
             {
                 _gain = Math.ScaleB(_gain, exponent);
@@ -303,7 +320,11 @@ internal ref struct TreeShapWalk
         internal void AddTo(ref CompensatedTotal total)
         {
             total.Add(_gain);
-            total.Add(-_loss);
+            if (_loss != 0)
+            {
+                total.Add(-_loss);
+            }
+
             if (_rest != 0)
             {
                 total.Add(_rest);
