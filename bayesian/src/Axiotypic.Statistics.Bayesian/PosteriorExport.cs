@@ -173,6 +173,14 @@ internal sealed class PosteriorExport
     public void Store(int draw, int root, ReadOnlySpan<double> values)
     {
         var (_, table, start, step) = _targets[root];
+        // Reloaded draws can meet a model with another formula, which can give a value that no fit could.
+        if (table == _residualScales && !(values[0] > 0))
+        {
+            var (chain, position) = Math.DivRem(Kept[draw], _draws.Draws);
+            throw new ArithmeticException($"The standard deviation is not positive at chain {chain}, draw {position}. Declare the " +
+                "same model as the fit.");
+        }
+
         var row = table.Row(draw);
         for (var i = 0; i < values.Length; i++)
         {

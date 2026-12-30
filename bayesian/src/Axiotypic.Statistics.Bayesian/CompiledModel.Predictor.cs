@@ -21,8 +21,9 @@ public sealed partial class CompiledModel
     /// </para>
     /// <para>
     /// Before it returns, this method predicts up to 1,000 training rows with the model and with the predictor. In every draw,
-    /// the two linear predictors can differ by at most a thousandth of the posterior standard deviation for the row. It then
-    /// calculates the group effects from the numbers that new groups need, and compares these in the same way.
+    /// the two linear predictors can differ by at most a thousandth of the posterior standard deviation for the row. If every
+    /// draw gives a row the same value, the limit is a millionth of the largest linear predictor. It then calculates the group
+    /// effects from the numbers that new groups need, and compares these in the same way.
     /// </para>
     /// <para>
     /// If the draws came from a file, declare the same model again first. The library cannot tell whether its priors and data
@@ -86,7 +87,9 @@ public sealed partial class CompiledModel
     /// deviation differs between rows, the response has an additional predictor, or the draws come from the prior or from another
     /// program.
     /// </exception>
-    /// <exception cref="ArithmeticException">A number is not finite in some draw, or is too large for 4 bytes.</exception>
+    /// <exception cref="ArithmeticException">
+    /// A number is not finite in some draw or is too large for 4 bytes, or a standard deviation is not positive.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The predictor and the model differ by too much. If the numbers take 4 bytes, center the predictors or set
     /// <see cref="PredictorOptions.UseDoublePrecision"/>.

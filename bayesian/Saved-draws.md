@@ -239,7 +239,8 @@ does not predict for them yet.
 block, the spread of its groups. The file above has 4,000 draws of 2 + 3 + 1 numbers, or 97 kB. Before it returns,
 `ToPredictor` predicts up to 1,000 training rows with the model and with the predictor. For each row it takes the
 posterior standard deviation of the linear predictor, and throws `InvalidOperationException` if any draw differs by more
-than a thousandth of that. This can happen if a column of numbers has a large average and a small spread, such as a
+than a thousandth of that. If a row has the same linear predictor in every draw, the limit is a millionth of the largest
+linear predictor. A difference can be too large if a column of numbers has a large average and a small spread, such as a
 year. Center the column, or use 8 bytes for each number:
 
 ```csharp

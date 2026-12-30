@@ -222,10 +222,10 @@ public sealed class ToPredictorTests
     [InlineData(0, 2, 0.000866, true)]
     [InlineData(0, 2, 0.000867, false)]
     [InlineData(0, 2, double.NaN, false)]
-    // The same value in both draws has no spread. The terms have the size 50, so the limit is 0.00005.
-    [InlineData(2, 2, 0.0000499, true)]
-    [InlineData(2, 2, 0.0000501, false)]
-    public void TheLimitComesFromTheSpreadOrTheSizeOfTheTerms(double first, double second, double difference, bool isAllowed)
+    // The same value in both draws has no spread, so the limit is 0.000002. The size of the terms does not matter.
+    [InlineData(2, 2, 0.0000019, true)]
+    [InlineData(2, 2, 0.0000021, false)]
+    public void TheLimitComesFromTheSpreadOrTheSizeOfTheValue(double first, double second, double difference, bool isAllowed)
     {
         var agreement = new DrawAgreement(1);
         agreement.Start(0, 1);
@@ -236,6 +236,102 @@ public sealed class ToPredictorTests
         var failure = agreement.FindFailure();
         Assert.Equal(isAllowed, failure is null);
         Assert.Equal(isAllowed ? null : 1, failure?.Draw);
+    }
+
+    // Column 0 has the values 1 and 300 without a spread, and column 1 has 0.001 and 0.002. The limits are 3e-4 and 2e-9.
+    [Theory]
+    [InlineData(0, 0.00029, true)]
+    [InlineData(0, 0.00031, false)]
+    [InlineData(1, 1.9e-9, true)]
+    [InlineData(1, 2.1e-9, false)]
+    public void EachColumnHasALimitOfItsOwn(int index, double difference, bool isAllowed)
+    {
+        double[] values = [1, 0.001, 300, 0.002];
+        var agreement = new DrawAgreement(values.Length, columns: 2);
+        agreement.Start(0, 1);
+        for (var i = 0; i < values.Length; i++)
+        {
+            Assert.Equal(i == index, agreement.Compare(i, values[i], i == index ? values[i] + difference : values[i]));
+            agreement.SetSize(i, values[i]);
+        }
+
+        Assert.Equal(isAllowed ? null : index, agreement.FindFailure()?.Index);
+    }
+
+    // The value 10 has the weight e^-50 and the value 0.1 has the rest. The standard deviation is 9.9 e^-25 = 1.3749e-10.
+    [Theory]
+    [InlineData(1.3e-13, true)]
+    [InlineData(1.5e-13, false)]
+    public void ADrawWithATinyWeightAddsToTheSpreadInAnyOrder(double difference, bool isAllowed)
+    {
+        (double Value, double Weight)[] draws = [(10, Math.Exp(-50)), (0.1, 1)];
+        foreach (var order in ((double Value, double Weight)[][])[draws, [draws[1], draws[0]]])
+        {
+            var agreement = new DrawAgreement(1);
+            for (var draw = 0; draw < order.Length; draw++)
+            {
+                var (value, weight) = order[draw];
+                agreement.Start(draw, weight);
+                if (agreement.Compare(0, value, value == 0.1 ? value + difference : value))
+                {
+                    agreement.SetSize(0, value);
+                }
+            }
+
+            Assert.Equal(isAllowed, agreement.FindFailure() is null);
+        }
+    }
+
+    [Theory]
+    [InlineData(new[] { 10, 0.1, 0 }, new[] { -50, 0, double.NegativeInfinity })]
+    [InlineData(new[] { 0.1, 10, 0 }, new[] { 0, -50, double.NegativeInfinity })]
+    public void OneDrawCanCarryMostOfTheWeight(double[] intercepts, double[] logWeights)
+    {
+        ArgumentNullException.ThrowIfNull(intercepts);
+        var (model, fit) = InterceptModel(intercepts);
+        var draws = fit.Reweight(draw => logWeights[draw.Draw], smooth: false, Token);
+        var predictor = model.Compile().ToPredictor(draws, "y", s_double, Token);
+        ReadOnlyDataFrame row = [ReadOnlySeries.Create([0d], name: "x")];
+        Assert.Equal(intercepts[..2], predictor.PredictDraws(row).Row(0).ToArray());
+    }
+
+    // The log odds of the first row are about 1, but its two terms are 100 million each. Numbers of 4 bytes give 0.
+    [Theory]
+    [InlineData(0.0001)]
+    [InlineData(0)]
+    public void TermsThatCancelNeedDoublePrecisionEvenWithLittleSpread(double step)
+    {
+        var x = Series.Create([1e8, 1e8 + 1, 1e8 + 2, 1e8 + 3], name: "x");
+        var spec = Binomial(Series.Create([1, 2, 4, 3], name: "score"), 5).On(Intercept + x);
+        var (model, fit) = CoefficientModel(spec, [.. Enumerable.Range(0, 3).Select(d => new[] { 1e8 + 1 + (d * step), -1 })]);
+        var error = Assert.Throws<InvalidOperationException>(() => model.Compile().ToPredictor(fit, "y", cancellationToken: Token));
+        Assert.Contains("PredictorOptions.UseDoublePrecision", error.Message, StringComparison.Ordinal);
+        var predictor = model.Compile().ToPredictor(fit, "y", s_double, Token);
+        ReadOnlyDataFrame row = [ReadOnlySeries.Create([1e8], name: "x")];
+        Assert.Equal(1 / (1 + Math.Exp(-1)), predictor.PredictDraws(row).Row(0)[0], 1e-12);
+    }
+
+    // After a reload, the library cannot see that the standard deviation has another formula.
+    [Fact]
+    public void AStandardDeviationMustBePositiveInEveryDraw()
+    {
+        var spec = Gaussian(Series.Create([1d, 2, 4, 3], name: "score")).On(Intercept + Series.Create([0d, 1, 2, 3], name: "x"));
+        var draws = Reload(Fit(Declare(sigma => sigma)));
+        Assert.Equal(40, Declare(sigma => sigma).Compile().ToPredictor(draws, "y", cancellationToken: Token).DrawCount);
+        foreach (var change in (Func<Expr, Expr>[])[sigma => -sigma, sigma => 0 * sigma])
+        {
+            var error = Assert.Throws<ArithmeticException>(() =>
+                Declare(change).Compile().ToPredictor(draws, "y", cancellationToken: Token));
+            Assert.StartsWith("The standard deviation is not positive at chain 0, draw 0.", error.Message, StringComparison.Ordinal);
+        }
+
+        Model Declare(Func<Expr, Expr> deviation)
+        {
+            var model = new Model();
+            var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+            model.Observe("y", spec, beta, deviation(model.Parameter("sigma", new HalfNormal(1))));
+            return model;
+        }
     }
 
     [Fact]
@@ -518,6 +614,25 @@ public sealed class ToPredictorTests
             GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)), beta, coordinates);
         model.Observe("y", spec, beta, deviation, varying: effects is null ? null : [effects]);
         return (model, beta, effects, deviation);
+    }
+
+    // One chain with a draw for each intercept. The slope is zero.
+    private static (Model Model, Posterior Fit) InterceptModel(double[] intercepts) => CoefficientModel(
+        Gaussian(Series.Create([1d, 2, 4, 3], name: "score")).On(Intercept + Series.Create([0d, 1, 2, 3], name: "x")),
+        Array.ConvertAll(intercepts, intercept => new[] { intercept, 0 }));
+
+    private static (Model Model, Posterior Fit) CoefficientModel(RegressionSpec spec, double[][] coefficients)
+    {
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        model.Observe("y", spec, beta, spec.Response is GaussianResponse ? 1 : null);
+        var fit = model.Sample(new NutsOptions(7) { Chains = 1, Warmup = 30, Draws = coefficients.Length }, cancellationToken: Token);
+        for (var draw = 0; draw < coefficients.Length; draw++)
+        {
+            Set(fit, "beta", 0, draw, coefficients[draw]);
+        }
+
+        return (model, fit);
     }
 
     // Replaces the three draws of one chain. The last one has zero effects.

@@ -157,7 +157,7 @@ internal sealed class PosteriorExportCheck
             [.. effect.Standard.ToArray().Select(values => new PosteriorRoot($"standard effects of '{effect.Block.Groups.Name}'", values))];
 
         /// <summary>Gets the comparison, by group and then by column.</summary>
-        public DrawAgreement Agreement { get; } = new(effect.Block.Groups.Count * effect.Effects.Count);
+        public DrawAgreement Agreement { get; } = new(effect.Block.Groups.Count * effect.Effects.Count, effect.Effects.Count);
 
         /// <summary>Compares every group once the last column of a draw is there.</summary>
         public void Compare(int draw, double weight, int column, ReadOnlySpan<double> values)
