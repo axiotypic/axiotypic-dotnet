@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.MachineLearning.Trees;
 
@@ -19,6 +21,10 @@ internal sealed class TreeBuilder
 
     // The spacing of doubles at 1, which bounds the relative error of one rounded operation.
     private const double Epsilon = 1.0 / (1L << 52);
+
+    // The bound on the rounding error of a sum counts its terms. This allows for the operations before and after it, and for
+    // targets that are themselves rounded, as in a boosted tree.
+    private const int OtherOperations = 64;
 
     // The small allowance is for rounding: ten weights of 0.1 must count as one row.
     private const double RoundingAllowance = 1 - 1e-12;
@@ -54,6 +60,12 @@ internal sealed class TreeBuilder
     private double _minWeight;
     private double _minCategorySize;
     private double _shrinkage;
+
+    // For the node that AddLeaf is splitting: the largest distance of a target from its center, the sum of these distances times
+    // the weights, and a bound on the rounding error of a sum over its rows relative to the sizes of the terms.
+    private double _largestDistance;
+    private double _magnitude;
+    private double _rounding;
 
     // Without weights every row counts once. The caller must not change the weights, which are all above 0. It writes the
     // curvatures, if any, before each fit. They are not negative.
@@ -304,19 +316,35 @@ internal sealed class TreeBuilder
         }
 
         // Lay out the targets once in leaf order for sequential access in every histogram.
+        var (largest, magnitude) = (0.0, 0.0);
         for (var i = start; i < start + count; i++)
         {
-            _centered[i] = _targets[_rows[i]] - prediction;
+            var value = _targets[_rows[i]] - prediction;
+            var distance = Math.Abs(value);
+            largest = distance > largest ? distance : largest;
+            if (_isWeighted)
+            {
+                _leafWeights[i] = _scaledWeights[_rows[i]];
+                value *= _leafWeights[i];
+                distance *= _leafWeights[i];
+            }
+
+            _centered[i] = value;
+            magnitude += distance;
         }
 
         if (_isWeighted)
         {
-            for (var i = start; i < start + count; i++)
-            {
-                _leafWeights[i] = _scaledWeights[_rows[i]];
-                _centered[i] *= _leafWeights[i];
-            }
+            // Each product of a weight and a target was rounded before the total. Far from 0, that error can hide the small
+            // differences between the targets of this node, so add up the centered ones instead.
+            residual = Stats.SumChecked<double>(_centered.AsSpan(start, count), SummationCompensation.KahanBabushkaNeumaier);
         }
+
+        // One rounded operation has a relative error of at most half the spacing at 1. Adding numbers one at a time multiplies that
+        // by at most about their count, relative to the sum of their sizes (N. J. Higham, https://doi.org/10.1137/0914050).
+        _largestDistance = largest;
+        _magnitude = magnitude;
+        _rounding = (count + OtherOperations) * (Epsilon / 2);
 
         if (_scaledSizes is not null)
         {
@@ -343,13 +371,13 @@ internal sealed class TreeBuilder
         var best = _splits[0];
         foreach (var split in _splits)
         {
-            if (Rank(split.Gain) > Rank(best.Gain))
+            if (best.LosesTo(split.Gain, split.GainError))
             {
                 best = split;
             }
         }
 
-        if (best.Gain > _minGain)
+        if (best.Gain - best.GainError > _minGain)
         {
             _queue.Enqueue(new Leaf(index, start, depth, prediction, best), (-Rank(best.Gain), best.Column, best.Cut, index));
         }
@@ -364,11 +392,11 @@ internal sealed class TreeBuilder
         }
     }
 
-    // With two labels, different splits often have equal gains. A weight and the same number of copies then round differently, and
-    // so can two processors. Drop the last 16 bits of a gain, so that the order of the columns and cuts decides a tie. Regression
-    // compares every bit, which keeps the models that it already gives.
-    private double Rank(double gain) => _curvatures is null ? gain
-        : BitConverter.Int64BitsToDouble((BitConverter.DoubleToInt64Bits(gain) + 0x8000) & ~0xFFFFL);
+    // Two leaves often have equal gains that round differently. A margin for error cannot order a queue, because the first of three
+    // gains can be within it of the second, and the second of the third, but not the first of the third. Drop the last 16 bits of a
+    // gain instead, so that the column, the cut and the node decide a tie.
+    private static double Rank(double gain) =>
+        BitConverter.Int64BitsToDouble((BitConverter.DoubleToInt64Bits(gain) + 0x8000) & ~0xFFFFL);
 
     // Only a tree without splits can have less weight than the limit.
     private double LeafValue(double sum, double weight) =>
@@ -451,6 +479,8 @@ internal sealed class TreeBuilder
         var missingWeight = _isWeighted ? binWeights[BinnedColumn.Missing] : missing.Count;
         var missingSize = _scaledSizes is not null ? binSizes[BinnedColumn.Missing]
             : _curvatures is null ? missingWeight : missing.Count;
+        var hasPenalty = _l1 != 0 || _l2 != 0;
+        var whole = hasPenalty ? Score(total, weight, prediction) : default;
         var best = default(Split);
         var left = default(Bin);
         var leftWeight = 0.0;
@@ -507,27 +537,32 @@ internal sealed class TreeBuilder
                 }
 
                 double gain;
-                if (_l1 == 0 && _l2 == 0)
+                double error;
+                if (!hasPenalty)
                 {
                     // Between-group sum of squares. Center before summing to preserve small
                     // differences between the means of two groups with a large common offset.
-                    var deviation = _isWeighted && other < n
-                        ? otherSum - (other * (residual / weight))
-                        : centeredSum - (n * (residual / weight));
+                    var (sum, size) = _isWeighted && other < n ? (otherSum, other) : (centeredSum, n);
+                    var deviation = sum - (size * (residual / weight));
+
                     // A scaled weight can be too small to invert or to square the deviation first.
-                    gain = _isWeighted ? deviation * (deviation / n + deviation / other)
-                        : deviation * deviation * ((1.0 / n) + (1.0 / other));
+                    var slope = (deviation / n) + (deviation / other);
+                    gain = deviation * slope;
+                    error = 2 * Math.Abs(slope) * SumError(size);
                 }
                 else
                 {
                     var a = centeredSum + (n * prediction);
                     var b = _isWeighted ? otherSum + (other * prediction) : total - a;
-                    gain = Score(a, n) + Score(b, other) - Score(total, weight);
+                    var (score, scoreError) = Score(a, n, prediction);
+                    var (otherScore, otherError) = Score(b, other, prediction);
+                    gain = score + otherScore - whole.Score;
+                    error = scoreError + otherError + whole.Error;
                 }
 
-                if (Rank(gain) > Rank(best.Gain))
+                if (best.LosesTo(gain, error))
                 {
-                    best = new Split(column, cut, rows, missingLeft, gain);
+                    best = new Split(column, cut, rows, missingLeft, gain, error);
                 }
             }
         }
@@ -587,9 +622,7 @@ internal sealed class TreeBuilder
             bin.IsRest = i == BinnedColumn.Missing || bin.Size < _minCategorySize;
             bin.Mean = bin.Weight > 0 ? bin.Sum / bin.Weight : 0;
 
-            // The rounding error of a sum is at most about the number of terms times the sum of their sizes. The targets of a
-            // boosted tree are themselves rounded, so allow for some more operations.
-            bin.MeanError = bin.Weight > 0 ? (bin.Count + 64) * Epsilon * (bin.Magnitude / bin.Weight) : 0;
+            bin.MeanError = bin.Weight > 0 ? (bin.Count + OtherOperations) * Epsilon * (bin.Magnitude / bin.Weight) : 0;
             bins[present++] = bin;
             used += bin.IsRest ? 0 : 1;
         }
@@ -651,27 +684,35 @@ internal sealed class TreeBuilder
                 }
 
                 double gain;
+                double error;
                 if (_l1 == 0 && _l2 == 0)
                 {
                     // As in a split on numbers, with the shrinkage added to the weight of each side. The two sides are equally far
                     // from the center of the node, so take the distance from the lighter one.
-                    var deviation = right.Weight < left.Weight
-                        ? right.Sum - (right.Weight * (residual / weight))
-                        : left.Sum - (left.Weight * (residual / weight));
-                    gain = deviation * ((deviation / (left.Weight + _shrinkage)) + (deviation / (right.Weight + _shrinkage)));
+                    var side = right.Weight < left.Weight ? right : left;
+                    var deviation = side.Sum - (side.Weight * (residual / weight));
+                    var slope = (deviation / (left.Weight + _shrinkage)) + (deviation / (right.Weight + _shrinkage));
+                    gain = deviation * slope;
+                    error = 2 * Math.Abs(slope) * SumError(side.Weight);
                 }
                 else
                 {
                     // Shrinkage acts as extra rows at the prediction of the node. Without a split those rows would cost nothing.
                     // After a split both sides pay the penalties, so take off what the node paid once.
-                    gain = Move(left.Sum, left.Weight, prediction, _shrinkage).Gain
-                        + Move(right.Sum, right.Weight, prediction, _shrinkage).Gain
-                        - (((2 * _l1) + (_l2 * Math.Abs(prediction))) * Math.Abs(prediction));
+                    var (leftStep, leftGain) = Move(left.Sum, left.Weight, prediction, _shrinkage);
+                    var (rightStep, rightGain) = Move(right.Sum, right.Weight, prediction, _shrinkage);
+                    var distance = Math.Abs(prediction);
+                    gain = leftGain + rightGain - (((2 * _l1) + (_l2 * distance)) * distance);
+
+                    // The slope of each gain is twice its step.
+                    var penalty = _l1 + (_l2 * distance);
+                    error = 2 * ((Math.Abs(leftStep) * SumError(left.Weight)) + (Math.Abs(rightStep) * SumError(right.Weight))
+                        + (_rounding * penalty * (Math.Abs(leftStep) + Math.Abs(rightStep) + distance)));
                 }
 
-                if (Rank(gain) > Rank(best.Gain))
+                if (best.LosesTo(gain, error))
                 {
-                    best = new Split(column, cut, left.Count, missingLeft, gain);
+                    best = new Split(column, cut, left.Count, missingLeft, gain, error);
                 }
             }
         }
@@ -692,11 +733,19 @@ internal sealed class TreeBuilder
         return best with { LeftBins = leftBins };
     }
 
-    private double Score(double sum, double weight)
+    // How much the value of a leaf lowers the penalized error compared with 0, and a bound on the rounding error of that. The sum is
+    // that of the centered targets plus the prediction for every row. The slope of the score is twice the value of the leaf.
+    private (double Score, double Error) Score(double sum, double weight, double prediction)
     {
         var size = Math.Max(0, Math.Abs(sum) - _l1);
-        return size * (size / (weight + _l2));
+        var value = size / (weight + _l2);
+        return (size * value, 2 * value * (SumError(weight) + (_rounding * weight * Math.Abs(prediction))));
     }
+
+    // A bound on the rounding error of the sum of the centered targets on one side of a split. The sizes of its terms add up to no
+    // more than those of the whole node, and to no more than its weight times the largest distance from the center. The second
+    // limit keeps a real difference in a side that is much lighter than the other.
+    private double SumError(double weight) => _rounding * Math.Min(_magnitude, weight * _largestDistance);
 
     // The rows of one category in a node, or of several.
     private struct Category
@@ -740,8 +789,14 @@ internal sealed class TreeBuilder
         internal double Sum;
     }
 
-    private readonly record struct Split(int Column, int Cut, int LeftCount, bool MissingLeft, double Gain,
-        CategoryBins LeftBins = default);
+    // The gain is right to within its error, a bound on what rounding can do.
+    private readonly record struct Split(int Column, int Cut, int LeftCount, bool MissingLeft, double Gain, double GainError,
+        CategoryBins LeftBins = default)
+    {
+        // If rounding could explain the difference, the gains count as equal and the first split stays. The default split has no
+        // gain, so it also stays if rounding could explain all of the other gain.
+        internal bool LosesTo(double gain, double error) => gain - error > Gain + GainError;
+    }
 
     // The center is the prediction of the leaf before any shrinkage, in the units of the scaled targets.
     private readonly record struct Leaf(int Node, int Start, int Depth, double Center, Split Split);

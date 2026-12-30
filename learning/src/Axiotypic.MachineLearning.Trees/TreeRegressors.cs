@@ -22,6 +22,8 @@ public static class TreeRegressors
     /// A leaf of value <c>v</c> adds <c>2 × l1Penalty × |v| + l2Penalty × v²</c> to that sum.
     /// For example, separating targets 0 and 10 into two leaves reduces the unpenalized error from
     /// <c>(0 − 5)² + (10 − 5)² = 50</c> to zero. A minimum gain of 50 would reject that split.
+    /// <para>If rounding could explain the difference between two gains, or between a gain and the minimum, they count as
+    /// equal. The first column wins a tie, and then the lowest numeric cut.</para>
     /// </remarks>
     /// <example>
     /// The last row teaches the tree to send missing values to the same leaf as 4.

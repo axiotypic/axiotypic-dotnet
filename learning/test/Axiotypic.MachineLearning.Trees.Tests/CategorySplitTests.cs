@@ -594,6 +594,7 @@ public sealed class CategorySplitTests
 
     [Theory]
     [InlineData("squared")]
+    [InlineData("absolute")]
     [InlineData("huber")]
     [InlineData("classifier")]
     public void AWeightActsAsCopies(string loss)
@@ -618,12 +619,9 @@ public sealed class CategorySplitTests
             }
             else
             {
-                // Regression compares every bit of a gain, so give it targets without ties. The absolute loss has only two slopes, so
-                // its splits often tie, on numbers as well as on categories, and rounding then chooses one.
-                double[] targets = [.. y.Select(value => value + random.NextDouble())];
                 var plan = TreeRegressors.BoostedTrees(5, 0.3, Loss(loss), tree);
-                expected = plan.Fit(Rows(x, copies), [.. copies.Select(row => targets[row])], cancellationToken: Token).Predict(x);
-                actual = plan.FitWeighted(x, targets, weights, cancellationToken: Token).Predict(x);
+                expected = plan.Fit(Rows(x, copies), [.. copies.Select(row => y[row])], cancellationToken: Token).Predict(x);
+                actual = plan.FitWeighted(x, y, weights, cancellationToken: Token).Predict(x);
             }
 
             AssertClose(expected, actual, 1e-9);

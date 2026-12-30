@@ -61,8 +61,9 @@ The fitter tries missing rows on both sides of each cut. It can also separate al
 values. If there are no missing values at that node, a future missing value follows the larger group. In a weighted
 fit the group sizes use the row weights. Equal sizes favor the left.
 
-For equal gains, the first column wins, then the lowest numeric cut. Workers evaluate columns independently,
-so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
+For equal gains, the first column wins, then the lowest numeric cut. Gains count as equal if rounding could explain the
+difference. The fitter allows more for rounding in a node with more rows, and in one with targets farther from its mean.
+Workers evaluate columns independently, so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
 
 A column can also hold [categories](#split-on-categories), which have no order.
 
@@ -73,7 +74,9 @@ number of questions on a path, or `minRowsPerLeaf` to require enough rows on bot
 qualifies, an unpenalized tree predicts the training mean.
 
 A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the
-decrease in this total after a split. It must exceed `minGain`. Both penalties and the minimum gain default to zero.
+decrease in this total after a split. It must exceed `minGain` by more than rounding could explain, so a split between two
+groups with equal means gains nothing. Both penalties and the minimum gain default to zero.
+
 For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to zero. Restore the sign and
 divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is 3. With both penalties
 set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
@@ -222,6 +225,9 @@ let predictions = model.Predict x // 1.25, 1.25, 8.75, 8.75
 The limits and penalties of `RegressionTree` apply to each tree. The defaults allow a leaf with one row, which follows
 noise closely. For real data, raise `minRowsPerLeaf` and compare settings by cross-validation. The bins come from all
 the training rows, once per fit.
+
+Adding each tree to the predictions rounds them. If the targets are far from 0 compared with their spread, a late tree can
+split on that rounding when nothing else is left to learn. Such a split changes the predictions only in their last digits.
 
 ### Choose a loss
 
