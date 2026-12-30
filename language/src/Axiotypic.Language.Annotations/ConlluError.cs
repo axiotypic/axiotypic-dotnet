@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Unicode;
 
 namespace Axiotypic.Language.Annotations;
@@ -84,9 +85,11 @@ internal readonly record struct ConlluError(int Field, int Line = 0, int Expecte
             return false;
         }
 
-        foreach (var c in value)
+        // A direction override in the input can change how the rest of the message is displayed.
+        foreach (var rune in value.EnumerateRunes())
         {
-            if (char.IsControl(c) || c is '\u2028' or '\u2029')
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
             {
                 return false;
             }

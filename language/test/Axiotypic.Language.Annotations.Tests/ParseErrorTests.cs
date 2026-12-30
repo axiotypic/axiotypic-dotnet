@@ -21,7 +21,10 @@ public class ParseErrorTests
     [InlineData("X\u0085")]
     [InlineData("X\u2028")]
     [InlineData("X\u2029")]
-    public void AFieldErrorOmitsControlCharactersAndLineSeparators(string pos)
+    [InlineData("X\u202E")]
+    [InlineData("X\u2066")]
+    [InlineData("X\U000E0001")]
+    public void AFieldErrorOmitsControlAndFormatCharactersAndLineSeparators(string pos)
     {
         var row = $"1\ta\t_\t{pos}\t_\t_\t0\troot\t_\t_";
 

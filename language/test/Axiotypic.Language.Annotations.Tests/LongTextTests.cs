@@ -1,9 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Axiotypic.Language.Annotations;
 
-// ToString starts with a buffer of an estimated size, so text that is longer than the estimate needs another attempt.
 public class LongTextTests
 {
     private static readonly string s_long = new('a', 1000);
@@ -22,6 +23,16 @@ public class LongTextTests
     {
         var text = $"Name={s_long},{s_long}";
         Assert.Equal(text, AttributeValue.ParseInvariant(text).ToString());
+    }
+
+    [Fact]
+    public void AnAttributeTooLongToCountDoesNotBecomeAnEmptyJsonString()
+    {
+        // The name, separators and repeated value occupy exactly 2^31 characters when written.
+        CharSequence value = new string('a', 65_535);
+        var attribute = new AttributeValue(new string('b', 65_536), Enumerable.Repeat(value, 32_767));
+
+        Assert.Throws<OverflowException>(() => JsonSerializer.Serialize(attribute));
     }
 
     [Fact]

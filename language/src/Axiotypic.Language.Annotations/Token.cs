@@ -28,6 +28,7 @@ public record Token
     /// </summary>
     /// <remarks>
     /// The index of its word, or the range from its first word to its last. A token without words has the index 1.
+    /// JSON includes this value on write. On read, the word indexes determine it.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The last word has a lower index than the first.</exception>
     [JsonPropertyName("id")]
@@ -246,8 +247,7 @@ public record Token
             return Words[0].TryFormatRow(destination, out charsWritten, Attributes);
         }
 
-        // A multiword token has a row of its own before the rows of its words. Only the ID, FORM and MISC fields of
-        // that row have a value.
+        // On a range row we keep only ID, FORM and MISC.
         var writer = new ConlluWriter(destination);
 
         if (!(writer.TryWrite(Index)

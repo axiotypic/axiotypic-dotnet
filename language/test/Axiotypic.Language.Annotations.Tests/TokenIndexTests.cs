@@ -37,6 +37,14 @@ public class TokenIndexTests
     }
 
     [Fact]
+    public void FormattingUsesTheShortestSpellingOfAnIndex()
+    {
+        Assert.Equal("1", TokenIndex.ParseInvariant("01").ToString());
+        Assert.Equal("3", TokenIndex.ParseInvariant("3-3").ToString());
+        Assert.Equal("0.1", TokenIndex.ParseInvariant("0.01").ToString());
+    }
+
+    [Fact]
     public void TryParse_WithString()
     {
         var expected = new TokenIndex(1, 2);
