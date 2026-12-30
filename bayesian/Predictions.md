@@ -115,6 +115,52 @@ Prior draws and updates that started from the prior have no fitted density to ch
 [saved file](Saved-draws.md) loses the density identity. After a reload the parameter and schema checks still
 apply, including to later updates. Check the priors, formulas and training data yourself.
 
+## Calculate another quantity
+
+A new question can come up after the fit. `Calculate` works out an expression of the parameters at every draw you
+already have. For example, this model has a mean and a standard deviation, and we want their ratio.
+
+```csharp
+double[] y = [1.2, 0.4, 2.2, 0.9, 1.7, 1.1];
+var scores = new Model();
+var mu = scores.Parameter("mu", new Normal(0, 5));
+var sd = scores.Parameter("sd", new HalfNormal(2));
+scores.Observe("y", new Normal(mu, sd), y);
+var fit = scores.Sample(new NutsOptions(1));
+
+var ratio = scores.Calculate(fit, "ratio", sd / mu);
+Console.WriteLine($"{ratio.Quantile(0.5):F2}");
+```
+
+```fsharp
+let y = [| 1.2; 0.4; 2.2; 0.9; 1.7; 1.1 |]
+let scores = Model()
+let mu = scores.Parameter("mu", Normal(0., 5.))
+let sd = scores.Parameter("sd", HalfNormal 2.)
+scores.Observe("y", Normal(mu, sd), System.ReadOnlySpan<float> y)
+let fit = scores.Sample(NutsOptions 1UL)
+
+let ratio = scores.Calculate(fit, "ratio", sd / mu)
+printfn "%.2f" (ratio.Quantile 0.5)
+```
+
+Both print a median near 0.59. Do not report the mean of this ratio. `mu` can be close to zero, which makes the ratio
+very large, and the exact mean does not exist. Over eight seeds, the average of the draws ranged from 0.41 to 1.24. The
+median stayed between 0.58 and 0.60.
+
+The result has the same form as `fit["sd"]`, so [read it in the same way](Posterior-draws.md). Each value uses the
+parameters at one chain and draw. Weights carry over from an [update](Updates.md).
+
+- **Draws.** Use draws from the prior, a fit, an update or a [saved file](Saved-draws.md). They must contain every
+  parameter of the model. The [check for an earlier fit](#predict-with-an-earlier-fit) applies here too.
+- **Model.** The call leaves the model unchanged, so the name is only a label. To include the quantity in every later
+  fit and prediction, use `Deterministic`.
+- **Responses.** The call calculates none of them. It works even when `PredictExpectedResponse` cannot, for example
+  because a response has no mean.
+- **Several quantities.** Join them with `Functions.Concat(sd / mu, mu - sd)` and name them with
+  `new Dimension("quantity", ["ratio", "difference"])` as the last argument. One call then covers them all.
+- **Values.** If a value is not finite, the error names the quantity, the chain and the draw.
+
 ## Check each observed response
 
 Does the model predict a plausible range for each observation? Call `CheckPredictions` with prior draws before
