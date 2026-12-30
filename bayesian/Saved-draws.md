@@ -20,8 +20,8 @@ Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
 The library writes version 4 of the posterior format and reads versions 1 to 4. Package version 0.23.0 reads only
-version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Version 0.26.0 reads versions 1 to 3. These releases
-cannot read a version 4 file, even for a model with no limits.
+version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
+These releases cannot read a version 4 file, even for a model with no limits.
 
 Version 4 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
 Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined
