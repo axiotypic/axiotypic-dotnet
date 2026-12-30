@@ -337,6 +337,9 @@ internal static partial class PanelPainter
             case MarkKind.BoxPlot:
                 PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), theme, cancellationToken);
                 break;
+            case MarkKind.Violin:
+                PaintViolins(builder, layer, x, y, color, theme, cancellationToken);
+                break;
             case MarkKind.Band:
                 builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);
                 break;

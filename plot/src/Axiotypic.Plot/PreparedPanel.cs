@@ -149,9 +149,12 @@ internal sealed record PreparedLayer(
 
     public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
 
-    public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band;
+    public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band
+        || (Source is ViolinSource violins && (violins.Outlines.IsEmpty || violins.Outlines.Any(outline => outline is not null)));
 
-    public bool UsesPoints => Kind == MarkKind.Points || (Kind == MarkKind.BoxPlot && Table!.OutlierRows.Any(rows => !rows.IsEmpty));
+    public bool UsesPoints => Kind == MarkKind.Points
+        || (Kind == MarkKind.BoxPlot && Table!.OutlierRows.Any(rows => !rows.IsEmpty))
+        || (Source is ViolinSource violins && violins.Outlines.Any(outline => outline is null));
 
     public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.Ecdf or MarkKind.RuleX or MarkKind.RuleY or MarkKind.BoxPlot;
 
@@ -166,17 +169,30 @@ internal sealed record PreparedLayer(
             (RowSource or ResidualSource or AreaSource or StepSource, _) => row,
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
+            (ViolinSource violins, _) => FindPoint(violins),
             _ => null,
         };
 
-        int? FindOutlier()
+        int? FindPoint(ViolinSource violins)
         {
-            var box = 0;
-            while (row >= Runs[box].Start + Runs[box].Length)
+            var category = FindRun();
+            return violins.Outlines[category] is null ? Table!.SourceRows[category][row - Runs[category].Start] : null;
+        }
+
+        int FindRun()
+        {
+            var run = 0;
+            while (row >= Runs[run].Start + Runs[run].Length)
             {
-                box++;
+                run++;
             }
 
+            return run;
+        }
+
+        int? FindOutlier()
+        {
+            var box = FindRun();
             var outlier = row - Runs[box].Start - BoxSummaryLength;
             return outlier < 0 ? null : Table!.OutlierRows[box][outlier];
         }

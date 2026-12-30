@@ -534,36 +534,47 @@ internal static partial class PosteriorFormat
                 : throw list.Invalid("a different name for each element");
         }
 
-        private static ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
+        private ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
         {
             Identity => ParameterTransform.Identity,
             Log => ParameterTransform.Log,
             Logit => ParameterTransform.Logit,
             ScaledLogit => ParameterTransform.ScaledLogit,
+            LowerLog when version >= 5 => ParameterTransform.LowerLog,
+            UpperLog when version >= 5 => ParameterTransform.UpperLog,
             _ => throw Unknown(transform, "transform"),
         };
 
-        private static Interval ReadBounds(SavedField item)
+        private static bool HasBounds(ParameterTransform transform) =>
+            transform is ParameterTransform.ScaledLogit or ParameterTransform.LowerLog or ParameterTransform.UpperLog;
+
+        private static Interval ReadBounds(SavedField item, ParameterTransform transform)
         {
-            var lower = item.Required("lower").FiniteNumber();
-            var upper = item.Required("upper").FiniteNumber();
+            if ((transform == ParameterTransform.UpperLog && item.Optional("lower") is not null) ||
+                (transform == ParameterTransform.LowerLog && item.Optional("upper") is not null))
+            {
+                throw item.Invalid("a single bound for a one-sided transform");
+            }
+
+            var lower = transform == ParameterTransform.UpperLog ? double.NegativeInfinity : item.Required("lower").FiniteNumber();
+            var upper = transform == ParameterTransform.LowerLog ? double.PositiveInfinity : item.Required("upper").FiniteNumber();
             return lower < upper ? new Interval(lower, upper)
                 : throw item.Invalid("an upper bound greater than the lower bound");
         }
 
-        private static Support ReadColumnSupport(SavedField column)
+        private Support ReadColumnSupport(SavedField column)
         {
             if (column.Value.ValueKind == JsonValueKind.Object)
             {
                 column.CheckObject("transform", "lower", "upper");
                 var transform = ReadTransform(column.Required("transform"));
-                return transform == ParameterTransform.ScaledLogit ? new Support(transform, ReadBounds(column))
-                    : throw column.Invalid("bounds only for the transform 'scaledLogit'");
+                return HasBounds(transform) ? new Support(transform, ReadBounds(column, transform))
+                    : throw column.Invalid("bounds only for a transform with explicit limits");
             }
 
             var name = ReadTransform(column);
-            return name != ParameterTransform.ScaledLogit ? new Support(name)
-                : throw column.Invalid("bounds for the transform 'scaledLogit'");
+            return !HasBounds(name) ? new Support(name)
+                : throw column.Invalid("bounds for a transform with explicit limits");
         }
 
         private ModelParameter[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
@@ -597,18 +608,18 @@ internal static partial class PosteriorFormat
                     throw item.Invalid("a vector of proportions without a design");
                 }
 
-                if (version < 2 && block.Transform == ParameterTransform.ScaledLogit)
+                if (version < 2 && HasBounds(block.Transform))
                 {
                     throw Unknown(transform, "transform");
                 }
 
-                if (block.Transform == ParameterTransform.ScaledLogit)
+                if (HasBounds(block.Transform))
                 {
-                    block = block with { Bounds = ReadBounds(item) };
+                    block = block with { Bounds = ReadBounds(item, block.Transform) };
                 }
                 else if (item.Optional("lower") is not null || item.Optional("upper") is not null)
                 {
-                    throw item.Invalid("bounds only for the transform 'scaledLogit'");
+                    throw item.Invalid("bounds only for a transform with explicit limits");
                 }
 
                 // A model calculates the coefficients of a curve, and never samples them.
@@ -626,9 +637,9 @@ internal static partial class PosteriorFormat
 
                 if (mixed)
                 {
-                    if (block.Schema is null || transform.Value.GetArrayLength() != block.Length)
+                    if ((version < 5 && block.Schema is null) || transform.Value.GetArrayLength() != block.Length)
                     {
-                        throw transform.Invalid("one transform per design column");
+                        throw transform.Invalid("one transform per element");
                     }
 
                     var columns = transform.Items(ReadColumnSupport);
@@ -788,6 +799,7 @@ internal static partial class PosteriorFormat
                 {
                     Probability => LikelihoodKind.Probability,
                     Density => LikelihoodKind.Density,
+                    Censored when version >= 5 => LikelihoodKind.Censored,
                     _ => throw Unknown(kindField, "kind of likelihood"),
                 };
                 var length = Whole(item.Required("length"), 1);

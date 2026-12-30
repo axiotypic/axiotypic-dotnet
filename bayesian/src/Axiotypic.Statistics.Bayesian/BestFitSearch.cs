@@ -649,7 +649,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         {
             ParameterTransform.Log => (0, double.PositiveInfinity),
             ParameterTransform.Logit => (0, 1),
-            ParameterTransform.ScaledLogit => (bounds!.Value.Lower, bounds.Value.Upper),
+            ParameterTransform.ScaledLogit or ParameterTransform.LowerLog or ParameterTransform.UpperLog => (bounds!.Value.Lower, bounds.Value.Upper),
             _ => (double.NegativeInfinity, double.PositiveInfinity),
         };
         if (error is not { } width)

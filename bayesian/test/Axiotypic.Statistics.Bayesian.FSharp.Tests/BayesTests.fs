@@ -1361,6 +1361,30 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
+let ``Recovery and enrollment use different observation rules`` () =
+    let recovery = [| ValueRange.Exactly 1.3; ValueRange.Above 2.; ValueRange(0.5, 1.) |]
+    let study =
+        bayes {
+            let! rate = parameter "rate" (Gamma(2., 1.))
+            do! observeValueRanges "recovery" (Exponential rate) recovery
+            do! observeValues "enrolled" (Truncated(Exponential rate, lower = 1.)) [| 1.2; 1.7; 3.1 |]
+        }
+        |> build
+
+    let priorDraws = study.SamplePrior(100, 41UL)
+    let simulated = study.Simulate(priorDraws, 42UL)
+    let fit = study.Sample(NutsOptions(43UL, Chains = 2, Warmup = 100, Draws = 200))
+    let scores = study.LogLikelihood(fit, "recovery").Loo()
+    Assert.Equal(3, scores.Pointwise.Count)
+    Assert.True(simulated["recovery"].Draws(1) |> Seq.exists (recovery[1].Contains >> not))
+    Assert.True(simulated["enrolled"].Draws(0) |> Seq.forall (fun time -> time >= 1.))
+    let batch = priorDraws.BeginUpdate()
+    let scale = Functions.Exp(batch.Retain "rate")
+    let life = weibull 2. scale
+    batch.Observe("life", life, ReadOnlySpan<ValueRange>(recovery))
+    Assert.True(Double.IsFinite(batch.Update().["rate"].Summary().Mean))
+
+[<Fact>]
 let ``Exact and hidden counts can share a response in a fit and an update`` () =
     let hidden = CountRange(1, 2)
     let counts = [| CountRange 0; hidden |]
