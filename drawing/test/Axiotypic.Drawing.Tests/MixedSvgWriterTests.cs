@@ -500,7 +500,8 @@ public class MixedSvgWriterTests
         var images = new PartImages(page.Build(), new HashSet<string> { "bar" }, 1, Token);
         images.FindPlaces();
 
-        Assert.InRange(images.PlaceCount, 4001, PartImages.MaximumPlacesInAll + 201);
+        // The limit is 65,536, and each picture can add one more. A number shows a change of the limit, which the constant hides.
+        Assert.InRange(images.PlaceCount, 4001, 65_737);
         var file = Mixed(page.Build(), ["bar"], 1);
         Assert.Equal(200, file.Descendants(s_svg + "image").Count());
         Assert.All(Sizes(file), size => Assert.True(size.Width <= 8 && size.Height <= 16));
