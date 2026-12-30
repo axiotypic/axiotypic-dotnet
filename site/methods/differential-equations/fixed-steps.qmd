@@ -1,0 +1,103 @@
+---
+title: Euler, midpoint and fourth-order Runge–Kutta methods
+description: Solve a differential equation with steps of a fixed size.
+apis:
+  - Axiotypic.Numerics.DifferentialEquations.OdeMethod
+---
+
+## Definition
+
+An ordinary differential equation gives the rate at which a state changes:
+
+$$ \frac{dy}{dt} = f(t, y) , \qquad y(t_0) = y_0 . $$ {#eq-fixed-ode}
+
+The state $y$ can be one number or a vector. The methods on this page move from $t$ to $t + h$ with a step $h$ that the
+caller chooses. A negative $h$ goes backward in time.
+
+A *Runge–Kutta method* calculates several slopes $k_1, k_2, \dots$ within the step. Each is a value of $f$ at an
+estimate of the state. The method then moves along a weighted average of them. It is *explicit* if each slope needs only
+the slopes before it [@stepanov2022, section 1].
+
+A method has *order* $p$ if the error at a fixed final time shrinks in proportion to $h^p$ as $h$ gets small, for a
+smooth problem.
+
+## Algorithm
+
+The fourth-order method follows @olver2026 [equations 3.7.18 and 3.7.19]. For Euler's method and the midpoint method, we
+checked the coefficients against the conditions for order 1 and order 2 in @stepanov2022 [Table 1]. We read version 2 of
+that paper on arXiv.
+
+We have not traced the first publication of the three methods. @stepanov2022 refers to @butcher1996 for the history. We
+have not read that paper.
+
+### Euler
+
+The method uses the slope at the start of the step. It has order 1.
+
+$$ y_{\text{new}} = y + h f(t, y) . $$ {#eq-fixed-euler}
+
+### Midpoint
+
+The method first takes half a step with Euler's method, and then uses the slope there. It has order 2.
+
+$$ k_1 = f(t, y) , \quad k_2 = f(t + \tfrac12 h,\; y + \tfrac12 h k_1) , \quad y_{\text{new}} = y + h k_2 . $$ {#eq-fixed-midpoint}
+
+### Fourth-order Runge–Kutta
+
+The method uses the slope at the start, two estimates of the slope in the middle and one at the end. It has order 4.
+
+$$ k_1 = f(t, y) , \qquad k_2 = f(t + \tfrac12 h,\; y + \tfrac12 h k_1) , $$ {#eq-fixed-slopes}
+
+$$ k_3 = f(t + \tfrac12 h,\; y + \tfrac12 h k_2) , \qquad k_4 = f(t + h,\; y + h k_3) , $$ {#eq-fixed-slopes-rest}
+
+$$ y_{\text{new}} = y + \tfrac16 h (k_1 + 2 k_2 + 2 k_3 + k_4) . $$ {#eq-fixed-rk4}
+
+### Values between the steps
+
+If the caller asks for the state inside a step, the code uses a polynomial in $s$, the fraction of the step that has
+passed. For Euler's method it is the straight line $y + s h k_1$. For the midpoint method it is the parabola
+
+$$ y + s h \left( k_1 + s (k_2 - k_1) \right) . $$ {#eq-fixed-dense}
+
+For the fourth-order method it is the cubic that has the right values at both ends, the slope $k_1$ at the start and the
+slope $k_4$ at the end. These polynomials follow from the conditions that they meet, so they need no source.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| Step $i$ ends at $t_0 + i h$, and not at the last time plus $h$. | Adding $h$ again and again would let rounding errors build up in the time. |
+| The last step can be shorter, so that it ends at the final time. | The caller chooses the final time, and it need not be a whole number of steps away. |
+| If the weighted sum in @eq-fixed-rk4 overflows, the code scales it. | The average can be a valid `double` when the sum is not. |
+
+: Differences from the formulas {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **No error estimate.** A fixed step gives no sign that the result is wrong. Solve again with half the step and compare
+  the results. The [methods that adapt the step](dormand-prince.qmd) estimate their error.
+- **Smooth problems only.** The fourth-order method has an error of $O(h^5)$ in one step if the solution has five
+  continuous derivatives [@olver2026, section 3.7(v)]. A jump in $f$ or its derivatives can lower the order.
+- **Values between the steps.** For the fourth-order method, the cubic is less accurate than the steps. It reproduces
+  polynomials of degree 3, and has order 3 inside a step. Its slope at the end is $k_4$, which is only an estimate of
+  the slope there.
+- **Stiff problems.** A problem is *stiff* if some part of the state could change much faster than the solution does.
+  These methods then need very small steps to stay stable, and otherwise the result can grow without limit.
+
+## Validation
+
+The tests compare the results with NumPy 2.6.0 and with exact solutions.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 24 linear systems with 1, 2, 7 or 32 components, over 16 steps forward or backward | Powers of a matrix in NumPy, which give the exact result of each method | $3 \times 10^{-14} \max(1, \lvert y \rvert)$ |
+| $y' = 2ty$ with 32 to 256 steps | The orders 1, 2 and 4, from the exact solution | 0.05 |
+| Polynomials of degree 1, 2 and 3 inside one step | The polynomial | $3 \times 10^{-14}$ |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/OdeReferenceTests.cs),
+the [tests of the order](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/FixedStepTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/ode.py).
+
+## References {.unnumbered}
