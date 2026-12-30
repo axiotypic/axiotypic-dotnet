@@ -76,6 +76,7 @@ words:
   - Aràndiga
   - ascontiguousarray
   - asymptotics
+  - atleast
   - autocorrelations
   - autocovariance
   - autocovariances
@@ -124,6 +125,7 @@ words:
   - brms
   - Brodlie
   - broyden
+  - Brynjarsdóttir
   - Butland
   - Bürkner
   - Businger
@@ -187,6 +189,7 @@ words:
   - discordants
   - dismissable
   - DLMF
+  - dlogp
   - docfx
   - dois
   - Dongarra
@@ -300,6 +303,7 @@ words:
   - Hairer
   - halekoh
   - halfnorm
+  - Halton
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
@@ -341,6 +345,7 @@ words:
   - indelvi
   - independences
   - indptr
+  - inferencedata
   - INLA
   - inlines
   - inspectable
@@ -384,6 +389,7 @@ words:
   - Kleene
   - Kleiber
   - Koehler
+  - Kolmogorov
   - Kotz
   - Kreiner
   - Kristensen
@@ -391,6 +397,7 @@ words:
   - kron
   - kronrod
   - Kruschke
+  - Kruskal
   - Kunzmann
   - Kurowicka
   - Kutta
@@ -430,10 +437,14 @@ words:
   - logloss
   - lognorm
   - lognormal
+  - logp
   - logpdf
   - logpmf
   - longley
   - lotka
+  - LSMR
+  - LSODA
+  - LSQR
   - lstsq
   - Lundberg
   - LXXVI
@@ -451,6 +462,7 @@ words:
   - Mathlib
   - mathml
   - mathrm
+  - Mathtext
   - matérn
   - mavro
   - maxfev
@@ -546,6 +558,7 @@ words:
   - nonsingular
   - nonstationary
   - nonstiff
+  - nonsymmetric
   - nonterminal
   - nonuniform
   - nonzeros
@@ -560,6 +573,7 @@ words:
   - nullness
   - Nutpie
   - Nychka
+  - O'Hagan
   - Ogita
   - Oijen
   - oleary
@@ -629,12 +643,14 @@ words:
   - ptgp
   - pvalue
   - pwrss
+  - PyMC
   - pyreadstat
   - pytensor
   - pytestmark
   - pᵀaᵀr
   - quadpack
   - Rabee
+  - Radau
   - Raftery
   - ranef
   - rankdata
@@ -736,8 +752,10 @@ words:
   - slnf
   - slnx
   - slogdet
+  - Smirnov
   - smyth
   - snupkg
+  - Sobol
   - spearmanr
   - speedup
   - sqeuclidean
@@ -779,7 +797,9 @@ words:
   - tobytes
   - tocsr
   - toeplitz
+  - tofile
   - treebank
+  - treedepth
   - triang
   - tridiagonal
   - tril
@@ -795,6 +815,7 @@ words:
   - uncentered
   - underflowed
   - underflows
+  - undrawn
   - unestimable
   - unhinted
   - unidata
@@ -836,6 +857,7 @@ words:
   - Welford
   - weniger
   - Wermuth
+  - Wilcoxon
   - wilk
   - winkler
   - WKYR
