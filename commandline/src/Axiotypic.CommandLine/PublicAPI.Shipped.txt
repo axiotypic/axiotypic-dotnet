@@ -19,6 +19,8 @@ Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IRea
 Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.get -> System.Func<System.CommandLine.ParseResult!, bool>!
 Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.init -> void
 Axiotypic.CommandLine.Confirmation
+Axiotypic.CommandLine.ConfirmationRequiredException
+Axiotypic.CommandLine.ConfirmationRequiredException.ConfirmationRequiredException(string! message) -> void
 Axiotypic.CommandLine.OutputFormat
 Axiotypic.CommandLine.ProgressDisplay
 Axiotypic.CommandLine.ProgressDisplay.DisposeAsync() -> System.Threading.Tasks.ValueTask
