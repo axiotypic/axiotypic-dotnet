@@ -1,8 +1,7 @@
 # Log-linear models
 
-`Axiotypic.Statistics.Categorical` is an unpublished project. Use a
-[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
-plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
+`Axiotypic.Statistics.Categorical` is an unpublished project. Use a [table specification][table] to fix the
+sampling plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
 [reference tests](../../test/Axiotypic.Statistics.Categorical.Tests/LogLinearTests.cs). Severity varies fastest.
 
 ## C#
@@ -218,9 +217,9 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 ```
 
 - Give the weights or derivatives of several functions one after another. The result then has their joint covariance.
-- `Estimate` takes a [contrast](../Axiotypic.Statistics.Modeling/README.md) of coefficients on
-  `Basis.ColumnRank.Schema`. A coefficient depends on the coding. If the table cannot determine one, `Estimate` refuses
-  it. `Contrast` asks about cells instead, so its answer does not depend on the coding.
+- `Estimate` takes a [contrast][contrast] of coefficients on `Basis.ColumnRank.Schema`. A coefficient depends on the
+  coding. If the table cannot determine one, `Estimate` refuses it. `Contrast` asks about cells instead, so its answer
+  does not depend on the coding.
 - The logs in `Contrast` include any offset. The values from `Estimate` do not.
 - `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
   zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
@@ -545,11 +544,52 @@ let rise = linear.Estimate(Contrast.ForColumn(design.Schema.Columns[2]))[0]
 printfn $"%.3f{linear.SumOfSquares} %.3f{rise.Estimate} %.3f{rise.StandardError}" // 0.676 0.253 0.060
 ```
 
-- `Fit` refuses functions that are correlated, such as two shares of one profile. Functions of different profiles are
+- The diagonal fit refuses correlated functions, such as two shares of one profile. Functions of different profiles are
   independent if the plan fixed the total of each profile.
 - A share of exactly zero or one has an estimated variance of zero, so it has no weight. `Fit` refuses it.
 - `Proportions` divides each count by the fixed total to which it belongs. A Poisson plan has none, so it is refused.
 - Within a fixed total, the same number added to every score does not change the variance.
+
+### Fit correlated shares
+
+Suppose 50, 30 and 20 people choose three alternatives. Can the first two alternatives have equal probabilities?
+Give them a common coefficient and the third its own. The three shares sum to one, so two directions vary. The
+equation twice the first coefficient plus the second equals one leaves one free parameter and one degree of freedom.
+
+```csharp
+var choice = TableAxis.Create<int>("choice", [1, 2, 3]);
+var counts = CountTable.Create([choice], [50, 30, 20]);
+var sample = SamplingPlan.FixedTotal.Apply(counts);
+var proportions = GskTransform.Proportions(sample, [0, 1, 2], [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+var model = new DesignMatrixBuilder().Continuous("first", [1d, 1, 0]).Continuous("last", [0d, 0, 1]).Build();
+var fit = CategoricalWls.FitCorrelated(proportions, model).GetFitOrThrow();
+var total = fit.Estimate(Contrast.Linear(model.Schema, [2, 1]))[0];
+Console.WriteLine($"{fit.CovarianceRank} {fit.SumOfSquares:F3} {total.StandardError}"); // 2 5.263 0
+```
+
+```fsharp
+let choice = TableAxis.Create("choice", [| 1; 2; 3 |])
+let counts = CountTable.Create([| choice |], [| 50L; 30L; 20L |])
+let sample = SamplingPlan.FixedTotal.Apply(counts)
+let weights = Array.init 9 (fun i -> if i % 4 = 0 then 1.0 else 0.0)
+let proportions = GskTransform.Proportions(sample, ReadOnlySpan [| 0; 1; 2 |], ReadOnlySpan weights)
+
+let model =
+    DesignMatrixBuilder()
+        .Continuous("first", ReadOnlySpan [| 1.; 1.; 0. |])
+        .Continuous("last", ReadOnlySpan [| 0.; 0.; 1. |])
+        .Build()
+
+let fit = CategoricalWls.FitCorrelated(proportions, model).GetFitOrThrow()
+let total = fit.Estimate(Contrast.Linear(model.Schema, ReadOnlySpan [| 2.; 1. |]))[0]
+printfn $"{fit.CovarianceRank} %.3f{fit.SumOfSquares} {total.StandardError}" // 2 5.263 0
+```
+
+`FitCorrelated` treats the delta covariance as known. It uses the correlation matrix to find fixed combinations, with
+a cutoff of 10⁻¹² times the largest eigenvalue. Use this approximation when those combinations are exact. A zero
+variance for an individual share, a negative eigenvalue beyond rounding or an incompatible model gives an error.
+The fitted values and residuals have the units of the original functions. The sum of squares uses the whitened
+residuals. A contrast must be estimable in the original design.
 
 ### Log odds and one step
 
@@ -948,3 +988,6 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+[contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
+[table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model

@@ -486,6 +486,8 @@ documents. Saving any of these pipelines records its own word list, any fitted s
 The scoring, seed and tie rules match sparse regression. Use `WeightUse.ScoreOnly` for scoring weights.
 The word counter counts documents once each, so a request for fitting weights fails before any fit.
 
+For a binary classifier on documents, [choose the plan and its threshold together](#choose-and-test-a-decision-threshold).
+
 ### Score the same predictions several ways
 
 Pass [`ValidationScores`](../learning/src/Axiotypic.MachineLearning/README.md#score-the-same-predictions-several-ways)
@@ -1038,6 +1040,22 @@ The separate call to `SelectThreshold` refits the winner on all development rows
 and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
 `selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
 use the chosen rule. The probability model itself keeps the plan's original rule.
+
+`SelectThreshold` and `EvaluateThreshold` also take
+[original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
+with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
+scales from its own training documents. Call `PredictLabels` on the selection with documents to use the chosen rule.
+`Save` throws a `NotSupportedException`, since a selection made on documents cannot be saved yet. The probability model
+has its own `Save`, but that file holds the plan's original rule.
+
+For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
+`SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and
+labels of those rows, the same plans, the split `innerSplit(train)` and a `FitOptions.Seed` of
+`report.Selections[i].Seed`. The result has the same rule and the same fitted pipeline as that fold.
+
+If the search has weights, it holds one for each source row. Give the repeated search only the weights of `train`, in
+the same order. In C#, pass `search.WithWeights(train.Select(row => weights[row]).ToArray(), WeightUse.ScoreOnly)`. In
+F#, pass `search.WithWeights(train |> Array.map (fun row -> weights[row]), WeightUse.ScoreOnly)`.
 
 For named columns, pass a list of plans to `FrameValidation.SelectThreshold` or `FrameValidation.EvaluateThreshold`.
 Every inner and outer fit learns its fill values, scales and category levels from its own training rows. The search,
