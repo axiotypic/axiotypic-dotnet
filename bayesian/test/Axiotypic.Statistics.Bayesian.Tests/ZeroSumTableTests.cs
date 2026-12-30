@@ -338,6 +338,39 @@ public sealed class ZeroSumTableTests
         }
     }
 
+    [Theory]
+    [InlineData(ZeroSumCoordinates.StandardNormal)]
+    [InlineData(ZeroSumCoordinates.EffectScale)]
+    public void SavedDrawsGiveNewCalculationsOfTheEffects(ZeroSumCoordinates coordinates)
+    {
+        var loaded = Reload(Fit(Declare(out _)));
+        var model = Declare(out var table);
+        var difference = model.Calculate(loaded, "difference", table[1, 2] - table[0, 2], cancellationToken: Token);
+        var copy = model.Calculate(loaded, "copy", table.Values, cancellationToken: Token);
+        for (var chain = 0; chain < loaded.Chains; chain++)
+        {
+            for (var draw = 0; draw < loaded.Draws; draw++)
+            {
+                var index = (chain * loaded.Draws) + draw;
+                var values = loaded.GetDraw(chain, draw);
+                Assert.Equal(values["table", 5] - values["table", 2], difference.Draws(0)[index], 12);
+                for (var i = 0; i < copy.Length; i++)
+                {
+                    Assert.Equal(values["table", i], copy.Draws(i)[index], 12);
+                }
+            }
+        }
+
+        Model Declare(out TableExpr table)
+        {
+            TableExpr? declared = null;
+            var model = ZeroSumTableTests.Declare(2, 3, (m, scale) => (declared = m.ZeroSumTable("table", scale,
+                new Dimension("row", 2), new Dimension("column", 3), coordinates)).Values);
+            table = declared!;
+            return model;
+        }
+    }
+
     // The sampled values belong to no cell, so only the effects show which rows and columns the draws in a file belong to.
     [Theory]
     [InlineData(true, ZeroSumCoordinates.StandardNormal)]
