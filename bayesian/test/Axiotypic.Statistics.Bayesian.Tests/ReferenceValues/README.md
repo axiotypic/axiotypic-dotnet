@@ -11,6 +11,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
 | `count_mixtures.py` | `count_mixtures.json` | [Fish per trip](#fish-per-trip): exact results for three laws of counts, by numerical integration, and the maximum of one likelihood. [`CatchModelTests`](../CatchModelTests.cs) and the test of the sample programs read them. |
 | `CheckHunters.cs` and `count_mixtures.py --hunters` | No file | Check the [published hunter counts](#published-hunter-counts) in `hunters.csv` and compare two posterior means with Table 13.6. |
+| `best_fit.py` | `best_fit.json` | [Best-fit estimates](#best-fit-estimates) of two models with their standard errors, at 40 digits. [`BestFitTests`](../BestFitTests.cs) and [`BestFitTrialTests`](../BestFitTrialTests.cs) read them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
@@ -183,6 +184,7 @@ uv run --locked normal_probability.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked probability_priors.py
+uv run --locked best_fit.py
 ```
 
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
@@ -243,6 +245,19 @@ the sample. It is about 4.5 standard errors at the same effective size.
 | Leave-one-out scores of the two mixtures | 0.3 |
 
 The slow test also puts an angler with effect zero in place of a new angler. Both of those comparisons must fail.
+
+## Best-fit estimates
+
+Both datasets are invented. The priors of the models play no part.
+
+- **Recall.** On days 0, 1, 3, 7 and 14, some of 60 people recall a fact: 51, 44, 35, 22 and 12 of them. The probability
+  on day d is s × exp(−r d), with a start s between 0 and 1 and a rate r above 0.
+- **Orders.** A workshop finishes 0, 0, 1, 0, 2, 0, 3, 0, 1 and 0 orders on ten days. Nobody works on a share of the days,
+  and the count is then zero. On other days it has a Poisson distribution.
+
+The script solves the two equations in which both slopes of the log likelihood are zero, with mpmath at 40 digits. The
+standard errors come from the second derivatives at that point. As a check, it also tries a grid of 9,751 points, then
+searches from the best of them with SciPy. It stops if that search ends more than 1e-6 from the solution.
 
 ## Distributions
 
