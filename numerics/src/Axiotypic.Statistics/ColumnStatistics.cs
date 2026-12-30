@@ -413,19 +413,19 @@ public static partial class ColumnStatistics
         }
 
         /// <summary>
-        /// Fills the table from values that were converted to <see cref="double"/>, one column after the other. The
-        /// rounding of a column is that of its original type or of a <see cref="double"/>, whichever is larger.
+        /// Fills the table from observations that were converted to <see cref="double"/>, one column after the other.
+        /// The rounding of a column is that of its original type or of a <see cref="double"/>, whichever is larger.
         /// </summary>
-        public void FillConverted<T>(ReadOnlySpan<double> columns)
+        public void FillConverted<T>(in ReadOnlyTensorSpan<T> observations, ReadOnlySpan<double> columns)
             where T : struct, INumber<T>
         {
+            using var scratch = new PooledBuffer<T>(length);
             var step = Math.Max(GetStep<T>(), Epsilon);
 
             for (var i = 0; i < count; i++)
             {
-                var source = columns.Slice(i * length, length);
-                Center(i, source);
-                Roundings[i] = GetRounding(i, source, step);
+                Center(i, columns.Slice(i * length, length));
+                Roundings[i] = GetRounding(i, TensorViews.ReadLane(observations, [0, i], 0, scratch.Values), step);
             }
         }
 
@@ -502,8 +502,11 @@ public static partial class ColumnStatistics
                 isWhole &= T.IsInteger(value);
             }
 
-            // Whole numbers are exact up to the size where they get further apart than one.
-            if (isWhole && largest * step <= 2.0)
+            // Whole numbers are exact up to the size where they get further apart than one. If the source has more
+            // digits than the step, the next whole number can round to that size, so a number of that size may not be
+            // exact.
+            var distance = largest * step;
+            if (isWhole && (distance < 2.0 || (distance == 2.0 && step <= GetStep<T>())))
             {
                 return 0.0;
             }

@@ -285,7 +285,7 @@ public sealed class MultivariateKernelDensityTests
     }
 
     [Fact]
-    public void AnExtremeFactorGivesTheRightLogarithmOrThrows()
+    public void AnExtremeFactorGivesTheRightLogarithm()
     {
         var table = AsTable(s_cross, 2);
 
@@ -299,9 +299,97 @@ public sealed class MultivariateKernelDensityTests
         Assert.Equal(
             expected, MultivariateKernelDensity.Fit(table, 1e200).LogDensity([1, 0]), Tolerance * -expected);
 
-        var error = Assert.Throws<NumericsArgumentException>(
-            () => MultivariateKernelDensity.Fit(AsTable(s_cross, 2), double.Epsilon));
-        Assert.Equal("bandwidthFactor", error.ParamName);
+        // The reciprocal of this factor is too large for a double. Between the observations, so is the logarithm.
+        expected = Math.Log(3 / (16 * Math.PI)) - (2 * Math.Log(double.Epsilon));
+        var narrowest = MultivariateKernelDensity.Fit(table, double.Epsilon);
+        Assert.Equal(expected, narrowest.LogDensity([1, 0]), Tolerance * expected);
+        Assert.Equal(double.NegativeInfinity, narrowest.LogDensity([0.5, 0]));
+    }
+
+    [Fact]
+    public void AKernelNarrowerThanTheRoundingOfTheOtherValuesKeepsItsShape()
+    {
+        // The standard deviation of the sample is 1, so the second point is four standard deviations of a kernel from
+        // the observation at zero. Next to the mean of 1, a double cannot tell the two points apart.
+        var density = MultivariateKernelDensity.Fit(AsTable([0, 1, 2], 1), 1e-17);
+        var peak = -Math.Log(3) - Math.Log(1e-17) - (0.5 * Math.Log(2 * Math.PI));
+        var results = new double[2];
+        density.LogDensity(AsTable([0, 4e-17], 1), results);
+
+        Assert.Equal(peak, results[0], Tolerance * peak);
+        Assert.Equal(peak - 8, results[1], Tolerance * peak);
+        Assert.Equal(results[1], density.LogDensity([4e-17]));
+    }
+
+    [Fact]
+    public void NarrowKernelsKeepTheirShapeInTwoDimensions()
+    {
+        // The variances are 5/3 and the covariance is 4/3. The determinant is 1, so the inverse has 5/3 and -4/3.
+        const double Factor = 1e-20;
+        double[] sample = [0, 0, 1, 2, 2, 1, 3, 3];
+        var density = MultivariateKernelDensity.Fit(AsTable(sample, 2), Factor);
+        var peak = -Math.Log(4) - Math.Log(2 * Math.PI) - (2 * Math.Log(Factor));
+
+        foreach (var (x, y) in (ReadOnlySpan<(double, double)>)[(0, 0), (1, 0), (0, -2), (3, 3), (-1, 2)])
+        {
+            var squares = ((5 * ((x * x) + (y * y))) - (8 * x * y)) / 3;
+            Assert.Equal(
+                peak - (squares / 2), density.LogDensity([x * Factor, y * Factor]), Tolerance * peak);
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-308)]
+    [InlineData(double.Epsilon)]
+    [InlineData(1.7e308)]
+    public void TheSmallestAndLargestUnitsWorkWithScottsRule(double unit)
+    {
+        var expected = MultivariateKernelDensity.Fit(AsTable([-1, 0, 1], 1)).LogDensity([1]) - Math.Log(unit);
+        var density = MultivariateKernelDensity.Fit(AsTable([-unit, 0, unit], 1));
+
+        Assert.Equal(expected, density.LogDensity([unit]), Tolerance * Math.Abs(expected));
+        Assert.Equal(expected, density.LogDensity([-unit]), Tolerance * Math.Abs(expected));
+    }
+
+    [Theory]
+    [InlineData(1e-308, double.Epsilon)]
+    [InlineData(1.7e308, 1e308)]
+    public void AnExtremeUnitAndFactorTogetherGiveAFiniteLogarithm(double unit, double factor)
+    {
+        // At an observation, a narrow kernel leaves only its own peak. Wide ones all add their peaks.
+        var density = MultivariateKernelDensity.Fit(AsTable([-unit, 0, unit], 1), factor);
+        var kernels = factor < 1 ? 1 : 3;
+        var expected = Math.Log(kernels / 3.0) - Math.Log(unit) - Math.Log(factor) - (0.5 * Math.Log(2 * Math.PI));
+
+        Assert.Equal(expected, density.LogDensity([0]), Tolerance * Math.Abs(expected));
+        Assert.Equal(expected, density.LogDensity([unit]), Tolerance * Math.Abs(expected));
+    }
+
+    [Fact]
+    public void AWideKernelOnSmallValuesReachesOrdinaryPoints()
+    {
+        // The standard deviation of a kernel is 1e-300 times 1e308, so the point is two of them away.
+        var density = MultivariateKernelDensity.Fit(AsTable([-1e-300, 0, 1e-300], 1), 1e308);
+        var expected = -Math.Log(1e8) - (0.5 * Math.Log(2 * Math.PI)) - 2;
+
+        Assert.Equal(expected, density.LogDensity([2e8]), Tolerance * -expected);
+        Assert.Equal(Math.Exp(expected), density.Density([2e8]), 1e-11 * Math.Exp(expected));
+    }
+
+    [Fact]
+    public void TheDistanceBetweenAPointAndAnObservationCanBeTooLargeForADouble()
+    {
+        const double Largest = double.MaxValue;
+        double[] sample = [-1, -0.5, 0.25];
+        double[] scaled = [.. sample.Select(value => value * Largest)];
+
+        foreach (var factor in (double[])[0.5, 1e300])
+        {
+            var expected =
+                MultivariateKernelDensity.Fit(AsTable(sample, 1), factor).LogDensity([1]) - Math.Log(Largest);
+            var density = MultivariateKernelDensity.Fit(AsTable(scaled, 1), factor);
+            Assert.Equal(expected, density.LogDensity([Largest]), Tolerance * Math.Abs(expected));
+        }
     }
 
     public static TheoryData<string> DependentTables =>
@@ -481,6 +569,38 @@ public sealed class MultivariateKernelDensityTests
 
         var error = Assert.Throws<NumericsArgumentException>(
             () => MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<long>(values, [30, 2])));
+        Assert.Contains("a weighted sum of other columns", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWholeNumberThatRoundsToTheLastExactOneIsNotTreatedAsExact()
+    {
+        // In both tables, the first column is a constant plus a multiple of the second. A double rounds 2^53 + 1 to
+        // 2^53, and then the rows no longer lie on a line.
+        const long Limit = 1L << 53;
+        long[] close = [Limit - 3, 0, Limit - 1, 1, Limit + 1, 2];
+        long[] apart = [Limit - 39, 0, Limit - 19, 1, Limit + 1, 2];
+
+        Assert.Throws<NumericsArgumentException>(
+            () => MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<long>(close, [3, 2])));
+        var error = Assert.Throws<NumericsArgumentException>(
+            () => MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<long>(apart, [3, 2])));
+        Assert.Contains("a weighted sum of other columns", error.Message, StringComparison.Ordinal);
+
+        // One less and every value is exact, so rows that are not on a line give a density.
+        long[] exact = [Limit - 4, 0, Limit - 2, 1, Limit - 1, 2];
+        Assert.Equal(2, MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<long>(exact, [3, 2])).Dimension);
+    }
+
+    [Fact]
+    public void AFractionThatRoundsToAWholeNumberIsNotTreatedAsExact()
+    {
+        // From 2^52 on, a double holds only whole numbers, so it rounds the second value.
+        const decimal Start = 1L << 52;
+        decimal[] values = [Start + 10, 0, Start + 20.5m, 1, Start + 31, 2];
+
+        var error = Assert.Throws<NumericsArgumentException>(
+            () => MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<decimal>(values, [3, 2])));
         Assert.Contains("a weighted sum of other columns", error.Message, StringComparison.Ordinal);
     }
 

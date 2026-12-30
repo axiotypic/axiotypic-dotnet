@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 
@@ -19,21 +20,21 @@ public static partial class ColumnStatistics
     /// one. Forming the covariance first would square the condition number, and lose half the digits of columns that
     /// nearly determine each other.
     /// </remarks>
-    /// <typeparam name="T">The type that the values had before their conversion to <see cref="double"/>. Its rounding
-    /// counts too when this decides whether one column determines another.</typeparam>
-    /// <param name="values">Finite values, one column after the other.</param>
+    /// <param name="observations">The values before their conversion to <see cref="double"/>. The rounding of both
+    /// types counts when this decides whether one column determines another.</param>
+    /// <param name="values">The same values as a <see cref="double"/>, all finite, one column after the other.</param>
     /// <param name="rows">The length of a column, which is more than the number of columns.</param>
     /// <param name="count">The number of columns.</param>
     /// <param name="name">The parameter to name in an exception.</param>
     /// <exception cref="NumericsArgumentException">The values of a column are all the same, or the other columns
     /// determine it, to within rounding.</exception>
     internal static (QrFactorization Factor, double[] Scales, int[] Exponents) FactorDeviations<T>(
-        ReadOnlySpan<double> values, int rows, int count, string name)
+        in ReadOnlyTensorSpan<T> observations, ReadOnlySpan<double> values, int rows, int count, string name)
         where T : struct, INumber<T>
     {
         using var buffer = RentColumnBuffer(rows, count);
         var table = new CenteredColumns(buffer.Values, rows, count, measureRoundings: true);
-        table.FillConverted<T>(values);
+        table.FillConverted(observations, values);
         var scales = new double[count];
 
         for (var i = 0; i < count; i++)
