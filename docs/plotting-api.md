@@ -459,6 +459,16 @@ Check the scale kind and domain during preparation. A shared group uses the same
 Keep the position type's precision through projection. In F#, `MeasuredPlot.withXTicks` and
 `MeasuredPlot.withYTicks` check the units against the corresponding axis.
 
+## Tick formats
+
+Use `Axis.WithTickFormat(TickFormat.Percent(0))` or `Axis.withTickFormat (TickFormat.Percent 0)` for percentages, and
+`TickFormat.Fixed` for a fixed number of decimal places. `TickFormat.Automatic` restores the default. The
+[example](../plot/src/Axiotypic.Plot/README.md#format-tick-labels) shows both languages.
+
+A format is a value of its own, so that panels can compare formats and other guides can take one later. It never
+changes data, limits or summaries. Check the scale kind, literal labels and shared formats during preparation. Check
+the text during layout, because it depends on the culture and the visible ticks.
+
 ## Grid lines
 
 Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of an axis across the plot area.
