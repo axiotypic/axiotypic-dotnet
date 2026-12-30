@@ -1176,9 +1176,21 @@ of a component can too.
 
 **Clusters.** `centers` has one row per cluster. It has one column per component after a projection, so its shape is
 `[4, 2]` here, and one column per feature without one. The row of a center is the number of its cluster, from 0. A new
-row gets the number of the center with the smallest squared distance, after rounding to `float64`. If several distances
-are equal, the lowest number wins. That rule is part of the `kind`, so no field repeats it. Another rule would need
-another `kind` or a new version.
+row gets the number of the center with the smallest squared distance. If several distances are equal, the lowest number
+wins. Another reader must calculate each distance in `float64` in these steps to give the same number to every row:
+
+1. For each column in order, subtract the center from the row and square the difference.
+2. With fewer than 16 columns, add the squares in order. With 16 or more, start four totals, and leave out the columns
+   after the last multiple of four. Add the square of column `j`, from 0, to total `j` mod 4. Then add total 2 to total
+   0, total 3 to total 1, and the second of these sums to the first. Add the squares of the other columns to it in order.
+3. If the result is infinite or at most 10⁻²⁹⁰, replace it. Take the largest absolute difference `s`. If `s` is 0 or
+   infinite, it is the result. Otherwise divide each difference by `s`, square it, and add the squares in order. Multiply
+   the sum by `s`, and then by `s` again.
+
+Round after every operation, and do not fuse a multiplication with an addition. Rounding can decide between two centers
+that are equally close. For example, the squared distance from a row of zeros to `(1, 1, 1, 2²⁷)` and to `(2²⁷, 1, 1, 1)`
+is 2⁵⁴ + 3. The steps give 2⁵⁴ + 4 for the first and 2⁵⁴ for the second, so the second wins. The steps and the rule for
+ties are part of the `kind`, so no field repeats them. Another rule would need another `kind` or a new version.
 
 **Why a separate format.** The steps of a pipeline end in a model that predicts a number, and these files give cluster
 numbers. New steps in `axiotypic.pipeline` would also have needed a new version. Version 0.27.0 of
@@ -1190,10 +1202,12 @@ their sum. The squares of each axis add up to 1, within 10⁻⁶. `sumOfSquaredD
 not check that the axes are at right angles to each other, or that the reported sums fit the centers. A changed file can
 therefore report values that no fit would give.
 
-**Training data.** The file always says `none`, because it holds no list of rows and no cluster number of a training row.
-The means, axes and centers still come from the rows. If a cluster has one training row, its center is that row, or the
-components of that row. If the components keep all the variance, the means and axes turn those back into the row. Do not
-share such a file if no single row may be known.
+**Training data.** The file always says `none`, because it holds no list of rows and no cluster number of a training
+row. The means, axes and centers still come from the rows. Each center is the mean of the rows that its cluster had
+before the last iteration. If that was one row, or several equal rows, the center is that row, or its components. The
+last iteration can then move rows, so the sizes of the clusters at the end do not rule this out. If the components keep
+all the variance, the means and axes turn those back into the row. Do not share such a file if no single row may be
+known.
 
 **What cannot be saved.** The file has no names for the columns or the clusters. It cannot continue a fit, because it has
 neither the rows nor the settings, such as the seed and the tolerance. Principal components have no file of their own.

@@ -162,8 +162,9 @@ public sealed class FittedPrincipalComponents
         PinnedPrimitives.Subtract(output, meanRemainders, output);
     }
 
+    // The features can be a block of a larger matrix. An error then counts its row from the first row of that matrix.
     internal void TransformValidated(in ReadOnlyTensorSpan<double> features, Span<double> destination,
-        CancellationToken cancellationToken = default)
+        int firstRow = 0, CancellationToken cancellationToken = default)
     {
         var buffer = ArrayPool<double>.Shared.Rent(FeatureCount);
         try
@@ -184,7 +185,7 @@ public sealed class FittedPrincipalComponents
 
                 if (!TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output))
                 {
-                    throw new OverflowException($"The projection of row {row} is outside the finite double range.");
+                    throw new OverflowException($"The projection of row {firstRow + row} is outside the finite double range.");
                 }
             }
         }

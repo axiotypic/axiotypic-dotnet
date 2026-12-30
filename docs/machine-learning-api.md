@@ -1157,7 +1157,9 @@ is 0, the log odds of one half. The same split must then give these results:
 `IRegressor` or a classifier, because it has no targets. `Fit(rows)` returns a `KMeansModel`, and `Assign(rows)` gives
 zero-based cluster numbers as `int[]`. These rules decide each result:
 
-* **Ties.** Compare squared distances after rounding to double precision. The lowest center number wins.
+* **Ties.** Calculate the squared distances in double precision and compare the results. If several are equal, the lowest
+  center number wins. Rounding can therefore decide between centers that are equally close. The [saved
+  file](saved-files.md#the-fields-of-clusters) fixes the order of the additions.
 * **Iterations.** One iteration assigns every row and then checks whether to stop. It stops if no row changed its
   cluster, or if the sum fell by no more than `tolerance` times the previous sum. Otherwise each center moves to the mean
   of its rows. The reported sum therefore always belongs to the reported centers.

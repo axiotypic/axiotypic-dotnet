@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
@@ -29,13 +29,14 @@ public sealed class FittedKMeansPipeline
     public int FeatureCount => Components.FeatureCount;
 
     /// <summary>Gets what a saved file of this pipeline keeps from the training rows.</summary>
-    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous. If a cluster has
-    /// one training row, its center holds the components of that row.</remarks>
+    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous. If a cluster
+    /// had one training row before the last iteration, its center holds the components of that row. The last iteration can
+    /// move rows, so the sizes of the clusters at the end do not rule this out.</remarks>
     public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
 
     /// <summary>Projects each row and returns the zero-based number of the closest center.</summary>
-    /// <remarks>It compares squared distances after rounding to double precision. If several are equal, the lowest number
-    /// wins.</remarks>
+    /// <remarks>It calculates the squared distances in double precision and compares the results. If several are equal, the
+    /// lowest number wins. Rounding can decide between centers that are equally close or almost so.</remarks>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     /// <param name="cancellationToken">Stops the call before it reads the features, or between rows.</param>
     /// <exception cref="ArgumentException">The number of columns differs from the training data, or a value is not
@@ -105,17 +106,17 @@ public sealed class FittedKMeansPipeline
     private void AssignChecked(in ReadOnlyTensorSpan<double> features, Span<int> destination,
         CancellationToken cancellationToken)
     {
-        var length = checked(destination.Length * Components.ComponentCount);
-        var data = ArrayPool<double>.Shared.Rent(length);
-        try
+        // Only the components of one block of rows exist at a time. The block does not affect a result.
+        var columns = Components.ComponentCount;
+        var size = Math.Min(ClosestCenters.BlockRows(columns), destination.Length);
+        using var buffer = new PooledBuffer<double>(checked(size * columns));
+        for (var start = 0; start < destination.Length; start += size)
         {
-            Components.TransformValidated(features, data.AsSpan(0, length), cancellationToken);
-            Model.AssignInto(data.AsReadOnlyTensorSpan([destination.Length, Components.ComponentCount]), destination,
-                cancellationToken);
-        }
-        finally
-        {
-            ArrayPool<double>.Shared.Return(data);
+            var length = Math.Min(size, destination.Length - start);
+            var block = buffer.Values[..(length * columns)];
+            Components.TransformValidated(features.Slice([start..(start + length), 0..]), block, start, cancellationToken);
+            Model.AssignValidated(new ReadOnlyTensorSpan<double>(block, [length, columns]),
+                destination.Slice(start, length), start, cancellationToken);
         }
     }
 }

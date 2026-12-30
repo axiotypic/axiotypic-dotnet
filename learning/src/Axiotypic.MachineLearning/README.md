@@ -760,6 +760,7 @@ let middle = fromZeroAndTen.Assign(column [| 5. |]) // [| 0 |]
 ```
 
 The centers are 1 and 9, and 5 lies halfway between them. If several centers are equally close, the lowest number wins.
+Rounding of the distances can also decide between centers that are this close.
 
 The same seed, rows and settings give the same clusters with any number of workers. A fit needs at least as many
 different rows as clusters. If a center loses all its rows, it moves to the row that is farthest from its own center, so
@@ -2235,9 +2236,11 @@ After a projection, the last digits of a component can depend on the processor a
 without a file. A row that is almost equally close to two centers can then get the other cluster. Clusters without a
 projection do not have this difference.
 
-**Privacy.** `TrainingData` is `None`, because the file holds no list of training rows. A center can still show one. If
-a cluster has only one training row, its center is that row, or its components. The errors, limits and advice on files
-from other people are the same as for [a pipeline that ends in a regressor](#save-and-load-a-pipeline).
+**Privacy.** `TrainingData` is `None`, because the file holds no list of training rows. A center can still show one.
+Each center is the mean of the rows that its cluster had before the last iteration. If that was one row, or several
+equal rows, the center is that row, or its components. The last iteration can then move rows. A center can therefore
+show a training row even if its cluster has several rows at the end. The errors, limits and advice on files from other
+people are the same as for [a pipeline that ends in a regressor](#save-and-load-a-pipeline).
 
 ### Save a classifier for documents
 

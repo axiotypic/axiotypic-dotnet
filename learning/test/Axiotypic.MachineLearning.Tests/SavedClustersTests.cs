@@ -122,6 +122,68 @@ public sealed class SavedClustersTests
         }
     }
 
+    // The squared distance from the origin to both centers is 2⁵⁴ + 3. Adding the ones first gives 2⁵⁴ + 4, and adding them
+    // to 2⁵⁴ gives 2⁵⁴.
+    [Fact]
+    public void RoundingDecidesBetweenEquallyCloseCenters()
+    {
+        var large = Math.ScaleB(1, 27);
+        var rows = Tensor.Create([1, 1, 1, large, large, 1, 1, 1], [2, 4]);
+        var model = Clusterers.KMeansFrom(rows).Fit(rows, cancellationToken: Token);
+        var origin = Tensor.Create(new double[4], [1, 4]);
+        Assert.Equal([1], model.Assign(origin, Token));
+        Assert.Equal([1], LoadAlone(Save(model.Save)).Assign(origin, Token));
+        Assert.Equal([1], DocumentedClusters([0, 0, 0, 0], [1, 1, 1, large, large, 1, 1, 1], 4));
+    }
+
+    // Each center has the same values in another order, so all are equally far from the origin. Rounding alone decides, and
+    // the order of the additions must be the one in docs/saved-files.md. The last scale needs its third step.
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(15, 1)]
+    [InlineData(16, 1)]
+    [InlineData(18, 1)]
+    [InlineData(41, 1)]
+    [InlineData(3, 1e-150)]
+    [InlineData(18, 1e-150)]
+    public void DistancesAddUpInTheDocumentedOrder(int columns, double scale)
+    {
+        const int Clusters = 12;
+        var random = new Philox(17);
+        var chosen = new HashSet<int>();
+        for (var file = 0; file < 40; file++)
+        {
+            double[] values = [.. Enumerable.Range(0, columns).Select(_ => (random.NextDouble() - 0.5) * scale)];
+            double[] centers = [.. Enumerable.Range(0, Clusters).SelectMany(_ => values.OrderBy(_ => random.NextDouble()))];
+            var model = LoadAlone(Save(new KMeansModel(centers, columns, 1.5, 4).Save));
+
+            // One row and many rows take different paths through the distances.
+            var expected = DocumentedClusters(new double[columns], centers, columns)[0];
+            Assert.Equal([expected], model.Assign(Tensor.Create(new double[columns], [1, columns]), Token));
+            Assert.Equal(Enumerable.Repeat(expected, 40), model.Assign(Tensor.Create(new double[40 * columns], [40, columns]), Token));
+            chosen.Add(expected);
+        }
+
+        Assert.True(chosen.Count > 1, "Rounding must make the choice, or the order of the additions has no effect.");
+    }
+
+    // The last iteration moves a row after the solver took the means. A center can therefore be a training row in a cluster
+    // of two rows, or be none in a cluster of one.
+    [Fact]
+    public void TheFinalSizeOfAClusterDoesNotShowWhetherItsCenterIsATrainingRow()
+    {
+        var rows = Rows(0, 1000, 2, -1000, 3, 0, 4, 0);
+        var model = LoadAlone(Save(Clusterers.KMeansFrom(Rows(2, 0, 4, 0)).Fit(rows, cancellationToken: Token).Save));
+        Assert.Equal([0, 0, 1, 1], model.Assign(rows, Token));
+        Assert.Equal([5.0 / 3, 0, 4, 0], Centers(model));
+
+        var line = Tensor.Create<double>([0, 1, 2, 3, 7], [5, 1]);
+        var plan = Clusterers.KMeansFrom(Tensor.Create<double>([0, 4], [2, 1]), tolerance: 0.5);
+        var second = LoadAlone(Save(plan.Fit(line, cancellationToken: Token).Save));
+        Assert.Equal([0, 0, 0, 0, 1], second.Assign(line, Token));
+        Assert.Equal([1, 5], Centers(second));
+    }
+
     [Fact]
     public void TheRemaindersOfTheMeansDecideACloseRow()
     {
@@ -567,6 +629,68 @@ public sealed class SavedClustersTests
         var values = ReferenceFile.Doubles(problem.GetProperty(field));
         var columns = problem.GetProperty("columns").GetInt32();
         return Tensor.Create(values, [values.Length / columns, columns]);
+    }
+
+    // Follows the steps in "The fields of clusters" of docs/saved-files.md, one operation at a time.
+    private static int[] DocumentedClusters(double[] rows, double[] centers, int columns) =>
+        [.. rows.Chunk(columns).Select(row =>
+        {
+            var squares = centers.Chunk(columns).Select(center => DocumentedSquare(row, center)).ToArray();
+            return Array.IndexOf(squares, squares.Min());
+        })];
+
+    private static double DocumentedSquare(double[] row, double[] center)
+    {
+        double[] differences = [.. row.Zip(center, (x, y) => x - y)];
+        double[] squares = [.. differences.Select(difference => difference * difference)];
+        double sum = 0;
+        var inTotals = squares.Length < 16 ? 0 : squares.Length / 4 * 4;
+        if (inTotals > 0)
+        {
+            var totals = new double[4];
+            for (var j = 0; j < inTotals; j++)
+            {
+                totals[j % 4] += squares[j];
+            }
+
+            var even = totals[0] + totals[2];
+            var odd = totals[1] + totals[3];
+            sum = even + odd;
+        }
+
+        foreach (var square in squares[inTotals..])
+        {
+            sum += square;
+        }
+
+        if (sum > 1e-290 && double.IsFinite(sum))
+        {
+            return sum;
+        }
+
+        var largest = differences.Max(Math.Abs);
+        if (largest == 0 || !double.IsFinite(largest))
+        {
+            return largest;
+        }
+
+        double scaled = 0;
+        foreach (var difference in differences)
+        {
+            var ratio = difference / largest;
+            var square = ratio * ratio;
+            scaled += square;
+        }
+
+        var product = scaled * largest;
+        return product * largest;
+    }
+
+    private static double[] Centers(KMeansModel model)
+    {
+        var values = new double[model.ClusterCount * model.FeatureCount];
+        model.Centers.FlattenTo(values);
+        return values;
     }
 
     private static double[] Flat(Tensor<double> values)

@@ -52,7 +52,7 @@ public sealed class KMeansPipeline
         // Project the training rows in the same way as new ones, so that a row gets the same cluster in both roles.
         var rows = (int)features.Lengths[0];
         var projected = new double[checked(rows * components.ComponentCount)];
-        components.TransformValidated(features, projected, cancellationToken);
+        components.TransformValidated(features, projected, cancellationToken: cancellationToken);
         var model = _clusterer.Fit(Tensor.Create(projected, [rows, components.ComponentCount]), run, cancellationToken);
         return new FittedKMeansPipeline(components, model);
     }

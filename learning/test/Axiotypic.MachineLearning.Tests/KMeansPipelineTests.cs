@@ -246,6 +246,35 @@ public sealed class KMeansPipelineTests
         Assert.Equal([0, 0, 1, 1], fitted.Assign(Rows(s_line), Token));
     }
 
+    // One block holds the components of 256 rows, so these rows need two whole blocks and a part.
+    [Fact]
+    public void RowsInSeveralBlocksGetTheirOwnClustersAndNumbers()
+    {
+        const int Count = 600;
+        var fitted = ProjectionPipeline.Start(Transforms.PrincipalComponents(2)).Then(Clusterers.KMeans(5))
+            .Fit(Rows(Random(11, 300), 3), new FitOptions { Seed = 1 }, Token);
+        var values = Random(12, 3 * Count);
+        int[] expected = [.. Enumerable.Range(0, Count)
+            .SelectMany(row => fitted.Assign(Rows(values[(3 * row)..(3 * (row + 1))], 3), Token))];
+        Assert.Equal(5, expected.Distinct().Count());
+        Assert.Equal(expected, fitted.Assign(Rows(values, 3), Token));
+
+        foreach (var (value, start) in new[]
+        {
+            (1.7e308, "The projection of row 520 "),
+            (1e200, "The squared distance from row 520 "),
+        })
+        {
+            var far = values.ToArray();
+            far.AsSpan(3 * 520, 3).Fill(value);
+            var assigned = new int[Count];
+            var error = Assert.Throws<OverflowException>(() =>
+                fitted.AssignInto(Rows(far, 3).AsReadOnlyTensorSpan(), assigned, Token));
+            Assert.StartsWith(start, error.Message, StringComparison.Ordinal);
+            Assert.Equal(expected[..512], assigned[..512]);
+        }
+    }
+
     [Fact]
     public void ACanceledCallDoesNoWork()
     {

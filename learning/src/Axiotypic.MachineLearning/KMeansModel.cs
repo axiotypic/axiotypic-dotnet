@@ -48,13 +48,14 @@ public sealed class KMeansModel
     public int Iterations { get; }
 
     /// <summary>Gets what a saved file of this model keeps from the training rows.</summary>
-    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous. If a cluster has
-    /// one training row, its center is that row.</remarks>
+    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous. If a cluster
+    /// had one training row before the last iteration, its center is that row. The last iteration can move rows, so the
+    /// sizes of the clusters at the end do not rule this out.</remarks>
     public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
 
     /// <summary>Returns the zero-based number of the closest center for each row.</summary>
-    /// <remarks>It compares squared distances after rounding to double precision. If several are equal, the lowest number
-    /// wins.</remarks>
+    /// <remarks>It calculates the squared distances in double precision and compares the results. If several are equal, the
+    /// lowest number wins. Rounding can decide between centers that are equally close or almost so.</remarks>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     /// <param name="cancellationToken">Stops the call before it reads the features, or between blocks of rows.</param>
     /// <exception cref="ArgumentException">The number of columns differs from the training data, or a value is not
@@ -68,7 +69,7 @@ public sealed class KMeansModel
         var view = features.AsReadOnlyTensorSpan();
         var output = new int[DenseData.CheckWidth(view, FeatureCount)];
         DenseData.CheckFeatures(view);
-        AssignChecked(view, output, cancellationToken);
+        AssignValidated(view, output, 0, cancellationToken);
         return output;
     }
 
@@ -93,7 +94,7 @@ public sealed class KMeansModel
         }
 
         DenseData.CheckFeatures(features, destination);
-        AssignChecked(features, destination, cancellationToken);
+        AssignValidated(features, destination, 0, cancellationToken);
     }
 
     /// <summary>Returns the zero-based number of the closest center for each row of any number type.</summary>
@@ -129,8 +130,9 @@ public sealed class KMeansModel
     public static KMeansModel Load(Stream source, SavedFileLimits? limits = null) =>
         ClustersFormat.LoadModel(source, limits ?? SavedFileLimits.Default);
 
-    private void AssignChecked(in ReadOnlyTensorSpan<double> features, Span<int> destination,
-        CancellationToken cancellationToken)
+    // The features can be a block of a larger matrix. An error then counts its row from the first row of that matrix.
+    internal void AssignValidated(in ReadOnlyTensorSpan<double> features, Span<int> destination,
+        int firstRow, CancellationToken cancellationToken)
     {
         // Only the smallest distances of one block of rows exist at a time.
         Span<double> squares = stackalloc double[ClosestCenters.BlockRows(FeatureCount)];
@@ -144,7 +146,7 @@ public sealed class KMeansModel
             if (far >= 0)
             {
                 throw new OverflowException(
-                    $"The squared distance from row {start + far} to every center is outside the finite double range.");
+                    $"The squared distance from row {firstRow + start + far} to every center is outside the finite double range.");
             }
         }
     }
