@@ -58,12 +58,7 @@ public sealed class StationaryCovariance
     public StationaryCovariance(double lengthScale, double variance,
         GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
     {
-        LengthScaling.Validate(lengthScale);
-        if (!double.IsFinite(variance) || variance <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(variance), variance, "Variance must be finite and positive.");
-        }
-
+        LengthScaling.Validate(lengthScale, variance);
         if (!Enum.IsDefined(kernel))
         {
             throw new ArgumentOutOfRangeException(nameof(kernel), kernel, "The covariance family is not supported.");
@@ -169,41 +164,68 @@ public sealed class StationaryCovariance
         destination.Fill(Variance);
     }
 
-    // Both inputs must already have been checked for finiteness.
-    internal double EvaluateFinite(double x, double y)
+    // Training and prediction must use the same covariance. Keep the exponential factor for the
+    // derivative during training, except in the tail where exp(−t) alone loses significant digits.
+    internal double EvaluateFinite(double x, double y) =>
+        EvaluateFinite(Kernel, x, y, LengthScale, Variance, out _);
+
+    internal static double EvaluateFinite(GaussianProcessKernel kernel, double x, double y, double scale,
+        double variance, out double decay)
     {
-        var r = Math.Abs(LengthScaling.Difference(x, y, LengthScale));
-        var exponent = Kernel switch
+        var t = Exponent(kernel, x, y, scale, out var r);
+        if (t <= 700)
+        {
+            decay = Math.Exp(-t);
+            return variance * Math.Min(1, Polynomial(kernel, t) * decay);
+        }
+
+        decay = double.NaN;
+        return Tail(kernel, r, t, variance, out _);
+    }
+
+    private static double Exponent(GaussianProcessKernel kernel, double x, double y, double scale, out double r)
+    {
+        r = Math.Abs(LengthScaling.Difference(x, y, scale));
+        return kernel switch
         {
             GaussianProcessKernel.SquaredExponential => 0.5 * r * r,
             GaussianProcessKernel.Exponential => r,
             GaussianProcessKernel.Matern32 => Math.Sqrt(3) * r,
             _ => Math.Sqrt(5) * r,
         };
-        if (exponent <= 700)
-        {
-            var decay = Math.Exp(-exponent);
-            return Variance * (Kernel is GaussianProcessKernel.SquaredExponential or GaussianProcessKernel.Exponential
-                ? decay : MaternCorrelation(Kernel, exponent, decay));
-        }
+    }
 
-        // Even the largest variance rounds to zero here. This also keeps an infinite distance out of the product below.
-        if (exponent > 1500)
+    private static double Polynomial(GaussianProcessKernel kernel, double t) => kernel switch
+    {
+        GaussianProcessKernel.Matern32 => 1 + t,
+        GaussianProcessKernel.Matern52 => 1 + t + t * t / 3,
+        _ => 1,
+    };
+
+    // The correlation is P(t) exp(−t). The chain rule gives its derivative with respect to log(scale)
+    // as (P(t) − P′(t)) exp(−t) times t, or times 2t for the squared exponential.
+    private static double Slope(GaussianProcessKernel kernel, double r, double t, double decay) => kernel switch
+    {
+        // r² can be representable even if t = r²/2 rounds to zero.
+        GaussianProcessKernel.SquaredExponential => r * r * decay,
+        GaussianProcessKernel.Exponential => t * decay,
+        GaussianProcessKernel.Matern32 => t * t * decay,
+        _ => t * t * (1 + t) * decay / 3,
+    };
+
+    private static double Tail(GaussianProcessKernel kernel, double r, double t, double variance, out double derivative)
+    {
+        // Even the largest variance rounds to zero past this point. Exclude infinite t from the polynomials.
+        if (t > 1500)
         {
+            derivative = 0;
             return 0;
         }
 
-        // The exponential can lose precision or round to zero, but a large variance can bring the covariance back into
-        // range. Multiply by its fourth root four times. A product before the last leaves the normal range only when the
-        // covariance rounds to zero.
-        var root = Math.Exp(-0.25 * exponent);
-        var polynomial = Kernel switch
-        {
-            GaussianProcessKernel.SquaredExponential or GaussianProcessKernel.Exponential => 1,
-            GaussianProcessKernel.Matern32 => 1 + exponent,
-            _ => 1 + exponent + exponent * exponent / 3,
-        };
-        return Variance * root * polynomial * root * root * root;
+        // exp(−t) alone can round to zero before multiplication by the variance or a polynomial.
+        var root = Math.Exp(-0.25 * t);
+        derivative = Slope(kernel, r, t, root) * root * root * root;
+        return variance * root * Polynomial(kernel, t) * root * root * root;
     }
 
     private static void CheckInput(double value, string name)
@@ -239,39 +261,19 @@ public sealed class StationaryCovariance
         return Correlation(kernel, x, y, scale, ref decay, out derivative);
     }
 
-    // Pass NaN to compute the exponential factor, or reuse it for the same kernel, inputs and scale.
-    // The early return for distant inputs leaves decay unchanged.
+    // Pass NaN to compute the exponential, or reuse it for the same kernel, inputs and scale.
     internal static double Correlation(GaussianProcessKernel kernel, double x, double y, double scale, ref double decay,
         out double derivative)
     {
-        var r = Math.Abs(LengthScaling.Difference(x, y, scale));
-        if (r > 800)
+        var t = Exponent(kernel, x, y, scale, out var r);
+        if (t > 700)
         {
-            derivative = 0;
-            return 0;
+            return Tail(kernel, r, t, 1, out derivative);
         }
 
-        if (kernel == GaussianProcessKernel.SquaredExponential)
-        {
-            decay = double.IsNaN(decay) ? Math.Exp(-0.5 * r * r) : decay;
-            derivative = r * r * decay;
-            return decay;
-        }
-
-        if (kernel == GaussianProcessKernel.Exponential)
-        {
-            decay = double.IsNaN(decay) ? Math.Exp(-r) : decay;
-            derivative = r * decay;
-            return decay;
-        }
-
-        var t = (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5)) * r;
         decay = double.IsNaN(decay) ? Math.Exp(-t) : decay;
-        derivative = kernel == GaussianProcessKernel.Matern32 ? t * t * decay : t * t * (1 + t) * decay / 3;
-        return MaternCorrelation(kernel, t, decay);
+        derivative = Slope(kernel, r, t, decay);
+        // Near coincident inputs the rounded Matérn polynomial times the exponential can exceed 1.
+        return Math.Min(1, Polynomial(kernel, t) * decay);
     }
-
-    // For smoothness 3/2 and 5/2. For nearby inputs, rounding can take the second product just above 1. Limit both.
-    private static double MaternCorrelation(GaussianProcessKernel kernel, double t, double decay) =>
-        Math.Min(1, (kernel == GaussianProcessKernel.Matern32 ? 1 + t : 1 + t + t * t / 3) * decay);
 }

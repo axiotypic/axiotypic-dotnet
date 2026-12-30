@@ -162,7 +162,7 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
             {
                 for (var j = i; j >= 0; j--)
                 {
-                    // The factorization kept each exponential above the diagonal. On the diagonal it is 1.
+                    // Above the diagonal the factor holds the exponential, or NaN for the tail calculation.
                     var sensitivity = adjoint[i * n + j];
                     var decay = i == j ? 1 : lower[j * n + i];
                     var correlation = StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], parameters[0], ref decay,

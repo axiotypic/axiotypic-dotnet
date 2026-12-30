@@ -14,6 +14,16 @@ internal static class LengthScaling
         }
     }
 
+    // Both the stationary covariance and its spectral density require strictly positive variance.
+    internal static void Validate(double lengthScale, double variance)
+    {
+        Validate(lengthScale);
+        if (!double.IsFinite(variance) || variance <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(variance), variance, "Variance must be finite and positive.");
+        }
+    }
+
     // (x - y) / lengthScale. It can be finite even when the difference of opposite extremes overflows.
     internal static double Difference(double x, double y, double lengthScale)
     {
