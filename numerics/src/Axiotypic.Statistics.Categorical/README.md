@@ -149,8 +149,72 @@ explains the decision. These checks say nothing about whether the observed table
   absolute discrepancy by the larger of one and the corresponding observed total. The check uses all levels and
   includes the grand total. Its limit is the larger of 10⁻⁹ and exp(tolerance) − 1.
 - A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection` retains
-  its original failure case. Separation gives no boundary estimate, but you can [find its cause](#find-forced-zeros).
+  its original failure case. The default policy rejects separation. You can [find its cause](#find-forced-zeros).
   Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
+
+## Fit a factorization and search a hierarchy
+
+Start from the same table, this time fixing only the grand total. The lower model requires all three main effects.
+The upper model allows any interaction. For the chain AC, BC, the fitted mean in each cell is its AC total times
+its BC total divided by its C total.
+
+```csharp
+var main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c));
+var lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
+var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal);
+var family = CandidateSet.Create(lower, upper);
+var chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+var path = Selection.Stepwise(family, SearchDirection.Forward);
+if (path.Complete)
+{
+    var cells = TableDiagnostics.From(path.Models.Single());
+    Console.WriteLine(cells.Series[0].AdjustedResidual);
+}
+```
+
+```fsharp
+let main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c))
+let lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
+let upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal)
+let family = CandidateSet.Create(lower, upper)
+let chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+let path = Selection.Stepwise(family, SearchDirection.Forward)
+
+if path.Complete then
+    let cells = TableDiagnostics.From(path.Models[0])
+    printfn "%g" cells.Series[0].AdjustedResidual
+```
+
+Check `chain.Ineligibility` before reading the counts. Each separator divides the product once per occurrence.
+An empty separator divides by the grand total. The active support and the offset must factor over the cliques.
+For a sequence of conditional models use `RecursiveSpec.Create` with the first block and each larger table in order.
+Each later model fixes all preceding axes and adds a joint response block. Its denominators must match the preceding
+table. `StageFit.Combine` returns each contribution to the deviance and the joint probabilities in final table order.
+
+- `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
+  `TestOrder` tests the optional terms of an order together. `TestLast` takes an explicit linear hypothesis.
+- `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
+  the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
+- `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
+  `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
+- `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions
+  that leave a graphical model with a chordless cycle. Removing an edge removes every term containing that pair.
+- `Moves` records the parent move and each decision. The default limit of 10,000 visits includes rejections and
+  cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
+  Tests after selection are exploratory.
+
+The series keeps structural zeros and empty profiles in place. The fitted count standard error respects conditioning.
+Leverage, Cook distance and `OneStep` describe the working Poisson model. `DeleteCell` omits the observation and
+predicts at the same position. It declines a fixed total. `CellOutlier` keeps the cell and fits an indicator for it.
+Its probability applies to a cell chosen in advance. Unit leverage prevents a deletion comparison.
+
+To request a boundary fit, set `LogLinearOptions.Boundary` to `BoundaryPolicy.Extend`. Only a verified support
+certificate can produce `TableFitResult.Extended`. Its fit keeps the original support, the forced zeros and the
+two ranks. Use `TableDiagnostics.FromExtended` for residuals. Ordinary tests are unavailable.
+
+With only a design and its observed column totals, use `SufficientStatistics.Create` and `MatrixIpf.Fit` for
+indicator columns or `MatrixIpf.FitCoordinates` for signed scores. Both start from the log offsets and check the
+totals after each sweep. These inputs alone cannot give residuals.
 
 ## Covariance under the sampling plan
 

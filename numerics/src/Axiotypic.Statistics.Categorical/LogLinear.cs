@@ -14,7 +14,7 @@ public static class LogLinear
     /// <summary>Fits the regular model with treatment coding and the default solver and workspace controls.</summary>
     public static TableFitResult Fit(LogLinearSpec spec) => Fit(spec, new LogLinearOptions());
 
-    /// <summary>Fits a regular model. A separating direction is a failure and never requests a boundary estimate.</summary>
+    /// <summary>Fits a regular model, or a certified boundary model when the options request it.</summary>
     /// <exception cref="OperationCanceledException">The caller canceled the request. No partial result is returned.</exception>
     public static TableFitResult Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default)
     {
@@ -29,11 +29,23 @@ public static class LogLinear
         if (spec.Sample.ActiveCells.IsEmpty)
             return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
 
+        var hasZero = false;
         foreach (var cell in spec.Sample.ActiveCells)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            hasZero |= spec.Table.Counts[cell] == 0;
             if (spec.Table.Counts[cell] > int.MaxValue)
                 return new TableFitResult.Failure(TableFitError.CountOverflow, spec, options, bytes, cell: cell);
+        }
+
+        if (options.Boundary == BoundaryPolicy.Extend && hasZero)
+        {
+            var limits = options.Support with { MaxWorkspaceBytes = Math.Min(options.MaxWorkspaceBytes, options.Support.MaxWorkspaceBytes) };
+            var support = SupportAnalysis.Find(spec, limits, cancellationToken);
+            if (support is SupportResult.Indeterminate stopped)
+                return new TableFitResult.Failure(TableFitError.SupportIndeterminate, spec, options, bytes, supportFailure: stopped);
+            if (support is SupportResult.Found { ForcedZeros.IsEmpty: false } found)
+                return FitFace(spec, options, found, bytes.Value, cancellationToken);
         }
 
         var design = spec.Compile(options.Coding);
@@ -45,6 +57,27 @@ public static class LogLinear
         var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
         var recorded = GeneralizedLinearModel.FitPoisson(model, options.Counts, cancellationToken);
         return Complete(basis, options, bytes.Value, recorded.Result, recorded.Record, cancellationToken);
+    }
+
+    private static TableFitResult FitFace(LogLinearSpec spec, LogLinearOptions options, SupportResult.Found found,
+        long bytes, CancellationToken token)
+    {
+        if (found.ForcedZeros.Length == spec.Sample.ActiveCells.Length)
+            return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
+        var mask = new bool[spec.Table.Counts.Length];
+        for (var i = 0; i < mask.Length; i++)
+            mask[i] = spec.Table.Support[i] && found.Cells[i] != CellSupport.ForcedZero;
+        var face = TableModels.WithCells(spec, spec.Table.Counts.ToArray(), mask);
+        var combined = bytes + TableWorkspace.Estimate(face);
+        if (combined is null || combined > options.MaxWorkspaceBytes)
+            return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, combined);
+
+        var nominal = new TableBasis(spec.Compile(options.Coding), options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, token);
+        var result = Fit(face, options with { Boundary = BoundaryPolicy.Reject }, token);
+        if (result is TableFitResult.Failure failure)
+            return new TableFitResult.Failure(failure.Error, spec, options, combined, nominal, failure.Record,
+                failure.Rejection, failure.Cell, failure.MaximumScaledMarginError);
+        return new TableFitResult.Extended(new ExtendedTableFit(nominal, found, ((TableFitResult.Regular)result).Fit));
     }
 
     /// <summary>Fits the model again so that its coefficients satisfy a linear hypothesis.</summary>
