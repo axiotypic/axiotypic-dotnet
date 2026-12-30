@@ -118,7 +118,8 @@ public sealed class SavedBoostedTreesTests
 
     public static TheoryData<string, string, string> InvalidFields => new()
     {
-        { "\"version\": 1", "\"version\": 2", "UnknownVersion" },
+        { "\"version\": 1", "\"version\": 3", "UnknownVersion" },
+        { "\"version\": 1", "\"version\": 2", "MissingField" }, // Version 2 always has categories.
         { "boosted-trees", "other-trees", "UnknownFormat" },
         { "\"features\": 2", "\"features\": 0", "InvalidValue" },
         { "\"features\": 2", "\"features\": 3", "DimensionMismatch" },

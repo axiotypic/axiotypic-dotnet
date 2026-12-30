@@ -40,4 +40,23 @@ public static class ThresholdSelectionExtensions
         selection.LabelRule.Apply(probabilities);
         return probabilities;
     }
+
+    /// <summary>Uses the chosen threshold and tie rule to return one original label per document.</summary>
+    /// <remarks>Words that no training document contains add no counts.</remarks>
+    /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
+    /// <param name="selection">Refitted text classifier together with the rule chosen during validation.</param>
+    /// <param name="documents">Documents in prediction order. An individual document may be empty.</param>
+    /// <exception cref="ArgumentNullException">The selection or document list is null.</exception>
+    /// <exception cref="ArgumentException">A document is null.</exception>
+    public static double[] PredictLabels<TModel>(
+        this ThresholdSelection<FittedTextClassificationPipeline<TModel>> selection, IReadOnlyList<string> documents)
+        where TModel : ISparseBinaryClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(documents);
+        var probabilities = new double[documents.Count];
+        selection.ProbabilityModel.PredictProbabilitiesInto(documents, probabilities);
+        selection.LabelRule.Apply(probabilities);
+        return probabilities;
+    }
 }
