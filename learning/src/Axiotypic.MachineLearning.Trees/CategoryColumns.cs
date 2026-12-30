@@ -18,6 +18,8 @@ namespace Axiotypic.MachineLearning.Trees;
 /// </remarks>
 public sealed class CategoryColumns
 {
+    private readonly int[] _positions;
+
     /// <summary>Copies and sorts the column positions and sets the limits for categorical splits.</summary>
     /// <param name="columns">Distinct zero-based feature indices in any order. An empty sequence marks no columns.</param>
     /// <param name="minRows">Positive minimum size of a category to consider separately at a node.
@@ -43,6 +45,7 @@ public sealed class CategoryColumns
             }
         }
 
+        _positions = sorted;
         Columns = ImmutableCollectionsMarshal.AsImmutableArray(sorted);
         MinRows = minRows;
         Shrinkage = shrinkage;
@@ -79,25 +82,45 @@ public sealed class CategoryColumns
                 nameof(features));
         }
 
-        CheckValues(features, Columns);
+        CheckValues(features, _positions);
     }
 
-    internal static void CheckValues(in ReadOnlyTensorSpan<double> features, IReadOnlyList<int> columns)
+    internal static void CheckValues(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> columns)
     {
+        var width = (int)features.Lengths[1];
+        var dense = DenseData.TryGetValues(features, out var values);
+        if (dense && columns.Length == width)
+        {
+            // The positions are distinct and sorted, so every slot is a category.
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (!IsCategory(values[i]))
+                {
+                    ThrowInvalidCategory(i % width, values[i]);
+                }
+            }
+
+            return;
+        }
+
         for (nint row = 0; row < features.Lengths[0]; row++)
         {
-            for (var i = 0; i < columns.Count; i++)
+            foreach (var column in columns)
             {
-                var column = columns[i];
-                var value = features[row, column];
-                if (!double.IsNaN(value) && !(value >= 0 && value == (int)value))
+                var value = dense ? values[((int)row * width) + column] : features[row, column];
+                if (!IsCategory(value))
                 {
-                    // A weighted or validated fit can see only some of the rows, so a row number would mislead.
-                    throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-                        $"Column {column} holds categories, but has the value {value}. A category is a whole number from 0 to "
-                        + $"{int.MaxValue}, or NaN if it is missing."), nameof(features));
+                    ThrowInvalidCategory(column, value);
                 }
             }
         }
+
+        static bool IsCategory(double value) => double.IsNaN(value) || (value >= 0 && value == (int)value);
+
+        // A weighted or validated fit can see only some rows, so a row number would mislead.
+        static void ThrowInvalidCategory(int column, double value) =>
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"Column {column} holds categories, but has the value {value}. A category is a whole number from 0 to "
+                + $"{int.MaxValue}, or NaN if it is missing."), nameof(features));
     }
 }

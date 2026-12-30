@@ -15,6 +15,7 @@ internal sealed class BoostedEnsemble
     private readonly int[] _splitCounts;
     private readonly CategoryBins[] _sets;
     private readonly CategoryEncoder? _encoder;
+    private readonly TrainingCategories[] _usedCategories;
 
     // Takes over the arrays, so the caller must not change them later. Without categories there are no sets and no encoder.
     internal BoostedEnsemble(double start, int[] roots, BoostedNode[] nodes, double[] gains, CategoryBins[]? sets = null,
@@ -34,6 +35,8 @@ internal sealed class BoostedEnsemble
                 _splitCounts[node.Column]++;
             }
         }
+
+        _usedCategories = _encoder?.UsedBy(_splitCounts) ?? [];
     }
 
     internal double Start { get; }
@@ -61,15 +64,18 @@ internal sealed class BoostedEnsemble
         // Check every row before writing a prediction.
         _encoder?.Check(features);
 
-        // Only a matrix with a stride between columns or a column of categories needs a copy of each row.
+        // With only categories, fill the slots used by the trees directly from a contiguous matrix.
+        var categories = _encoder?.Categories.Count == FeatureCount && DenseData.TryGetValues(features, out var all)
+            ? all : default;
+
         var scratch = ArrayPool<double>.Shared.Rent(FeatureCount);
         try
         {
             for (var row = 0; row < destination.Length; row++)
             {
-                if (_encoder is not null)
+                if (_usedCategories.Length != 0)
                 {
-                    destination[row] = PredictWithCategories(features, row, scratch.AsSpan(0, FeatureCount));
+                    destination[row] = PredictWithCategories(features, categories, row, scratch.AsSpan(0, FeatureCount));
                     continue;
                 }
 
@@ -91,10 +97,19 @@ internal sealed class BoostedEnsemble
         }
     }
 
-    private double PredictWithCategories(in ReadOnlyTensorSpan<double> features, int row, Span<double> values)
+    private double PredictWithCategories(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> categories,
+        int row, Span<double> values)
     {
-        DenseData.CopyRow(features, row, values);
-        _encoder!.Encode(values);
+        if (categories.IsEmpty)
+        {
+            DenseData.CopyRow(features, row, values);
+            CategoryEncoder.Encode(values, values, _usedCategories);
+        }
+        else
+        {
+            CategoryEncoder.Encode(categories.Slice(row * FeatureCount, FeatureCount), values, _usedCategories);
+        }
+
         var prediction = Start;
         foreach (var root in _roots)
         {

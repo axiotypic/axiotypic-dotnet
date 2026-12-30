@@ -12,9 +12,14 @@ public sealed class TrainingCategories
 {
     // What a lookup gives for a category that the training rows did not have. It differs from every bin and from Missing.
     internal const int New = 255;
+    private const int TableLimit = 65_536;
+    private const int ScanLimit = 16;
+    private const int ProbeLimit = 16;
     private readonly int[] _codes;
     private readonly byte[] _bins;
     private readonly byte[]? _table;
+    private readonly int[]? _slots;
+    private readonly int _shift;
 
     private TrainingCategories(int column, int[] codes, byte[] bins, int tableLimit)
     {
@@ -22,7 +27,7 @@ public sealed class TrainingCategories
         _codes = codes;
         _bins = bins;
         Codes = ImmutableCollectionsMarshal.AsImmutableArray(codes);
-        PooledCodes = ImmutableCollectionsMarshal.AsImmutableArray(
+        PooledCodes = codes.Length <= BinnedColumn.Missing ? [] : ImmutableCollectionsMarshal.AsImmutableArray(
             codes.Where((_, i) => bins[i] == BinnedColumn.Missing).ToArray());
         if (codes.Length > 0 && codes[^1] < tableLimit)
         {
@@ -32,6 +37,12 @@ public sealed class TrainingCategories
             {
                 _table[codes[i]] = bins[i];
             }
+        }
+        else if (codes.Length > ScanLimit && codes[^1] < TableLimit)
+        {
+            // Between two and four slots per code, within the same 16-byte budget per training row.
+            _shift = int.LeadingZeroCount(codes.Length) - 1;
+            _slots = BuildIndex(codes, bins, _shift);
         }
     }
 
@@ -53,7 +64,19 @@ public sealed class TrainingCategories
     // The number of bins in use. The categories that are not pooled have the bins from 0, in the order of their codes.
     internal int BinCount => Codes.Count - PooledCodes.Count;
 
-    // Gives the bin of a category, Missing if it is pooled or New.
+    // Both unseen and pooled codes follow the missing branch. CountNew still distinguishes them.
+    internal double Encode(double value)
+    {
+        if (double.IsNaN(value))
+        {
+            return double.NaN;
+        }
+
+        var bin = GetBin((int)value);
+        return bin < BinnedColumn.Missing ? bin : double.NaN;
+    }
+
+    // Keep direct table access small enough to inline.
     internal int GetBin(int code)
     {
         if (_table is { } table)
@@ -61,9 +84,72 @@ public sealed class TrainingCategories
             return code < table.Length ? table[code] : New;
         }
 
-        var index = _codes.Length <= 16 ? _codes.AsSpan().IndexOf(code) : Array.BinarySearch(_codes, code);
+        return FindBin(code);
+    }
+
+    private int FindBin(int code)
+    {
+        if (_codes.Length <= ScanLimit)
+        {
+            // No pooling, so a code's position is its bin.
+            var bin = _codes.AsSpan().IndexOf(code);
+            return bin >= 0 ? bin : New;
+        }
+
+        if (_slots is { } slots)
+        {
+            var slot = FirstSlot(code, _shift);
+            for (var probe = 0; probe < ProbeLimit; probe++)
+            {
+                var entry = slots[slot];
+                if (entry == 0)
+                {
+                    break;
+                }
+
+                if ((entry >> 8) == code)
+                {
+                    return (entry & 255) - 1;
+                }
+
+                slot = (slot + 1) & (slots.Length - 1);
+            }
+
+            return New;
+        }
+
+        var index = Array.BinarySearch(_codes, code);
         return index >= 0 ? _bins[index] : New;
     }
+
+    // A 16-bit code and its bin plus one fit in one positive int. Zero marks an unused slot.
+    // Fall back to the sorted codes if a cluster would make insertion or lookup expensive.
+    private static int[]? BuildIndex(int[] codes, byte[] bins, int shift)
+    {
+        var slots = new int[1 << (32 - shift)];
+        for (var i = 0; i < codes.Length; i++)
+        {
+            var slot = FirstSlot(codes[i], shift);
+            var probes = 1;
+            while (slots[slot] != 0)
+            {
+                if (probes++ == ProbeLimit)
+                {
+                    return null;
+                }
+
+                slot = (slot + 1) & (slots.Length - 1);
+            }
+
+            slots[slot] = (codes[i] << 8) + bins[i] + 1;
+        }
+
+        return slots;
+    }
+
+    // Multiplicative hashing with floor(2^32 / golden ratio). See Knuth, The Art of Computer Programming,
+    // vol. 3, section 6.4, https://www-cs-faculty.stanford.edu/~knuth/taocp.html.
+    private static int FirstSlot(int code, int shift) => (int)(unchecked((uint)code * 2_654_435_769u) >> shift);
 
     // The codes are not negative, apart from -1 for a missing one. This needs only one column at a time and no doubles, so that a
     // caller can supply a column of integers. Without weights every row counts once.
@@ -71,7 +157,7 @@ public sealed class TrainingCategories
     {
         // For sparse codes, sorting a short column costs less than clearing and scanning a large table.
         // Allow up to two doubles per row for each byte table and cap the retained table at 64 KiB.
-        var tableLimit = (int)Math.Min(65_536, 16L * rows.Length);
+        var tableLimit = (int)Math.Min(TableLimit, 16L * rows.Length);
         var codes = FindDistinct(rows, tableLimit);
         var bins = new byte[codes.Length];
         if (codes.Length <= BinnedColumn.Missing)

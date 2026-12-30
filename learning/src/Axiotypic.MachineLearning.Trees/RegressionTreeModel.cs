@@ -14,6 +14,7 @@ public sealed class RegressionTreeModel : RegressionModel
     private readonly TreeNode[] _nodes;
     private readonly CategoryBins[] _sets;
     private readonly CategoryEncoder _encoder;
+    private readonly TrainingCategories[] _splitColumns;
 
     // Without categories.
     internal RegressionTreeModel(int featureCount, TreeNode[] nodes) : this(nodes, [], new CategoryEncoder(featureCount, []))
@@ -26,6 +27,18 @@ public sealed class RegressionTreeModel : RegressionModel
         _nodes = nodes;
         _sets = sets;
         _encoder = encoder;
+        // Index by the split's set so a prediction only looks up codes along the path it follows.
+        _splitColumns = sets.Length == 0 ? [] : new TrainingCategories[sets.Length];
+        if (sets.Length > 0)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Set > 0)
+                {
+                    _splitColumns[node.Set - 1] = encoder.ColumnAt(node.Column);
+                }
+            }
+        }
     }
 
     /// <summary>Gets the number of terminal nodes. One leaf gives every row the same prediction.</summary>
@@ -83,15 +96,17 @@ public sealed class RegressionTreeModel : RegressionModel
     {
         // Check every row before writing a prediction.
         _encoder.Check(features);
-        var values = new double[FeatureCount];
         for (var row = 0; row < destination.Length; row++)
         {
-            DenseData.CopyRow(features, row, values);
-            _encoder.Encode(values);
             ref readonly var node = ref _nodes[0];
             while (node.Left != 0)
             {
-                var value = values[node.Column];
+                var value = features[row, node.Column];
+                if (node.Set > 0)
+                {
+                    value = _splitColumns[node.Set - 1].Encode(value);
+                }
+
                 var left = double.IsNaN(value) ? node.MissingLeft
                     : node.Set == 0 ? value <= node.Threshold : _sets[node.Set - 1].Contains((int)value);
                 node = ref _nodes[left ? node.Left : node.Left + 1];

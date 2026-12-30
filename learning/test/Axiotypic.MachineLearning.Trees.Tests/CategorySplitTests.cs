@@ -428,6 +428,93 @@ public sealed class CategorySplitTests
         Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [])), 0, 4096);
     }
 
+    [Theory]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(32)]
+    [InlineData(300)]
+    public void SparseLookupsAgreeWithTheDirectTable(int count)
+    {
+        // Repeating the same rows gives the direct table room without changing the pooling order.
+        int[] codes = [.. Enumerable.Range(0, count).Select(i => i * 65_535 / (count - 1))];
+        var sparse = TrainingCategories.Learn(0, codes, []);
+        int[] repeated = [.. Enumerable.Range(0, (4096 + count - 1) / count).SelectMany(_ => codes)];
+        var direct = TrainingCategories.Learn(0, repeated, []);
+        Assert.Equal(direct.PooledCodes, sparse.PooledCodes);
+        for (var code = 0; code <= 65_535; code++)
+        {
+            Assert.Equal(direct.GetBin(code), sparse.GetBin(code));
+        }
+
+        Assert.Equal(TrainingCategories.New, sparse.GetBin(int.MaxValue));
+        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [])), 0, 4096 + (128 * count));
+    }
+
+    [Fact]
+    public void CrowdedSlotsWrapAroundAndFallBackToSortedCodes()
+    {
+        // Each code starts at the last slot of a 64-slot index. The seventeenth exceeds the probe limit.
+        int[] codes = [55, 144, 199, 288, 343, 377, 432, 521, 576, 665, 720, 754, 809, 898, 953, 987, 1042];
+        foreach (var last in new[] { 65_535, codes[^1] })
+        {
+            var learned = TrainingCategories.Learn(0, [.. codes[..^1], last], []);
+            for (var i = 0; i < codes.Length; i++)
+            {
+                Assert.Equal(i, learned.GetBin(learned.Codes[i]));
+            }
+
+            Assert.Equal(TrainingCategories.New, learned.GetBin(1131));
+        }
+    }
+
+    [Fact]
+    public void ATreeReadsOnlyTheSplitsOnItsPathButChecksEveryCategory()
+    {
+        double[] data = [0.5, 0, 7, -1, 0.5, 65_535, 7, -1, 0.5, 0, 7, -1, 0.5, 65_535, 7, -1];
+        var x = new ReadOnlyTensorSpan<double>(data, [4, 3], [4, 1]);
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 2, categories: new CategoryColumns([1, 2], 1, 0));
+        double[] y = [0, 10, 0, 10];
+        var model = tree.FitSpan(x, y, cancellationToken: Token);
+        var output = new double[4];
+        model.PredictInto(x, output);
+        Assert.Equal(y, output);
+        var before = AllocationCounter.Start();
+        model.PredictInto(x, output);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        var many = TreeRegressors.BoostedTrees(2, tree: tree).FitSpan(x, y, cancellationToken: Token);
+        var query = Tensor.Create<double>([0.5, 0, 8, 0.5, 0, 7], [2, 3]);
+        foreach (var predictions in new[] { model.Predict(query), many.Predict(query) })
+        {
+            Assert.Equal(predictions[0], predictions[1]);
+        }
+
+        Assert.Equal(1, model.CountNewCategories(query).RowCount);
+        Assert.Equal(1, many.CountNewCategories(query).RowCount);
+        query[1, 2] = 1.5;
+        Assert.Throws<ArgumentException>("features", () => model.Predict(query));
+        Assert.Throws<ArgumentException>("features", () => many.Predict(query));
+    }
+
+    [Fact]
+    public void DenseAndStridedCategoriesGiveTheSameBoostedPredictions()
+    {
+        var tree = Tree(maxLeaves: 2, columns: [0, 1]);
+        var train = Tensor.Create<double>([7, 0, 7, 65_535, 7, 0, 7, 65_535], [4, 2]);
+        var model = TreeRegressors.BoostedTrees(3, tree: tree).Fit(train, [0, 10, 0, 10], cancellationToken: Token);
+        var dense = Tensor.Create<double>([7, 0, 8, 65_535, 7, Missing, 7, 42], [4, 2]);
+        double[] padded = [7, 0, -1, 8, 65_535, -1, 7, Missing, -1, 7, 42, -1];
+        var strided = new ReadOnlyTensorSpan<double>(padded, [4, 2], [3, 1]);
+        var output = new double[4];
+        model.PredictInto(strided, output);
+        Assert.NotEqual(output[0], output[1]);
+        Assert.Equal(output[2], output[3]);
+        AssertSameBits(output, model.Predict(dense));
+        Assert.Equal(2, model.CountNewCategories(dense).RowCount);
+        dense[3, 0] = -1;
+        Assert.Throws<ArgumentException>("features", () => model.Predict(dense));
+    }
+
     [Fact]
     public void CategoryWeightsCanAddToMoreThanTheLargestDouble()
     {
