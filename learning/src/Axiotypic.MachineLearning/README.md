@@ -654,8 +654,7 @@ let observed = [| "expected"; "expected"; "below"; "above" |]
 
 let baseline = Classifiers.ClassShares(levels).Fit(ages, observed)
 let probabilities = baseline.PredictProbabilities ages // Each row is 0.25, 0.5, 0.25
-let cell = ReadOnlySpan<nativeint> [| 0n; nativeint (levels.IndexOf "above") |]
-let above = probabilities[cell] // 0.25
+let above = probabilities[ReadOnlySpan<nativeint> [| 0n; nativeint (levels.IndexOf "above") |]] // 0.25
 let predicted = baseline.PredictLabels ages // "expected" for each child
 
 let loss = Metrics.MulticlassLogLoss(observed, probabilities, levels) // 1.040
@@ -699,7 +698,7 @@ on the rows and the predicted classes on the columns. The baseline predicts "exp
 
 **Accuracy** is the share of rows on the diagonal, here 2 of 4. `GetCount` counts rows. `GetWeight` adds their weights,
 and `Accuracy` uses the weights. To start from probabilities, call `MulticlassDecisionsFromProbabilities`. It applies the
-rule for ties above. A declared class that no row has keeps its row and column, filled with zeros.
+rule for ties above. An unobserved class has a row of zeros. A class the model never predicts has a column of zeros.
 
 ### Validate a classifier for several classes
 
@@ -729,8 +728,7 @@ let checkedPlan =
 
 let heldOutLoss = checkedPlan.PooledScore // 1.040
 let heldOutAccuracy = checkedPlan.Metrics[1].PooledScore.Value // 0.5
-let heldOutProbabilities = checkedPlan.Probabilities
-let firstAbove = heldOutProbabilities[ReadOnlySpan<nativeint> [| 0n; 2n |]] // 0.25
+let firstAbove = checkedPlan.Probabilities[ReadOnlySpan<nativeint> [| 0n; 2n |]] // 0.25
 let missedAbove = checkedPlan.CountDecisions().GetCount("above", "expected") // 2
 ```
 
@@ -740,7 +738,8 @@ lacks a class. A row that is never held out has `NaN` in each column and null in
 
 **Every training set needs every class.** If the training rows of a fold lack a class, the call throws
 `ArgumentException` before it fits anything. The message names the fold and the class. A rare class makes this likely.
-`Splits.StratifiedKFold` avoids it, and needs at least as many rows of each class as there are folds.
+`Splits.StratifiedKFold` avoids it if every fitting weight is above 0. It balances the numbers of rows and does not see
+the weights. It needs at least as many rows of each class as there are folds.
 
 Choosing between plans, saved files, sparse features and documents do not support several classes yet.
 

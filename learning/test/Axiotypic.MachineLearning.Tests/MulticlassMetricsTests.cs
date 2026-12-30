@@ -171,6 +171,31 @@ public sealed class MulticlassMetricsTests
         Assert.All(errors, error => Assert.StartsWith(message, error.Message, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(0.6, 0.4, 0.000001, true)]
+    [InlineData(0.7, 0.3, 0.000001, true)]
+    [InlineData(0.6, 0.4, 0.0000010000000002, false)]
+    [InlineData(0.6, 0.399999, 0, true)]
+    public void TheOrderOfTheClassesDoesNotDecideWhetherARowIsValid(double a, double b, double c, bool valid)
+    {
+        // Each sum is next to the limit, where adding the values in another order can round to the other side.
+        (string Label, double Value)[] row = [("A", a), ("B", b), ("C", c)];
+        int[][] orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (var order in orders)
+        {
+            var classes = new ClassLabels([.. order.Select(i => row[i].Label)]);
+            var values = Rows([.. order.Select(i => row[i].Value)]);
+            if (valid)
+            {
+                Assert.Equal(-Math.Log(a), Metrics.MulticlassLogLoss(["A"], values, classes));
+            }
+            else
+            {
+                Assert.Throws<ArgumentException>("probabilities", () => Metrics.MulticlassLogLoss(["A"], values, classes));
+            }
+        }
+    }
+
     [Fact]
     public void ProbabilitiesInSinglePrecisionAreAccepted()
     {

@@ -6,9 +6,10 @@ namespace Axiotypic.MachineLearning;
 /// <summary>Counts of each combination of an actual and a predicted class.</summary>
 /// <remarks>
 /// Each declared class has a row for the actual class and a column for the predicted one, in the order of
-/// <see cref="Classes"/>. A class that does not occur has counts of 0. Counts include every row of data. Weights
-/// default to one per row, so a row of weight zero affects only the counts. A sum of weights too large for a double
-/// gives positive infinity, but the accuracy uses the unrounded sums. The table keeps no input arrays.
+/// <see cref="Classes"/>. A class that does not occur has a row of zeros, but the model can still predict it. Counts
+/// include every row of data. Weights default to one per row, so a row of weight zero affects only the counts. A sum of
+/// weights too large for a double gives positive infinity, but the accuracy uses the unrounded sums. The table keeps no
+/// input arrays.
 /// </remarks>
 /// <example>
 /// <code>

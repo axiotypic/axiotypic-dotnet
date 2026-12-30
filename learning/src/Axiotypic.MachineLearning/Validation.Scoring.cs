@@ -45,8 +45,7 @@ public static partial class Validation
             }
             else if (scores.All.FirstOrDefault(score => score.Input == ScoreInput.ClassProbabilities) is { } several)
             {
-                throw new ArgumentException($"The score '{several.Name}' needs a classifier with several declared classes. "
-                    + "For two labels use ValidationScore.Accuracy.", nameof(scores));
+                throw several.NeedsSeveralClasses(nameof(scores));
             }
 
             Scores = scores;

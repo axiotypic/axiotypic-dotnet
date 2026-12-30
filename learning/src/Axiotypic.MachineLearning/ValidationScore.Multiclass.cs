@@ -22,4 +22,9 @@ public sealed partial class ValidationScore
 
     // The measure for several classes, or null if this score does not support them.
     internal MulticlassMetric? Multiclass { get; private init; }
+
+    // The error for a score that needs one probability per class, where each row has a single prediction.
+    internal ArgumentException NeedsSeveralClasses(string parameter) =>
+        new($"The score '{Name}' needs a classifier with several declared classes. For two labels use "
+            + "ValidationScore.Accuracy.", parameter);
 }

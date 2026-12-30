@@ -15,7 +15,6 @@ namespace Axiotypic.MachineLearning;
 public sealed class MulticlassValidationResult<TModel> : IContentSource
 {
     private readonly CrossValidationResult<TModel> _run;
-    private readonly double[] _probabilities;
     private readonly int[] _observed;
     private readonly double[]? _weights;
 
@@ -26,7 +25,6 @@ public sealed class MulticlassValidationResult<TModel> : IContentSource
         _run = run;
         _observed = observed;
         _weights = scoreWeights;
-        _probabilities = [.. run.Predictions];
         var labels = new string?[observed.Length];
         for (var row = 0; row < labels.Length; row++)
         {
@@ -44,7 +42,7 @@ public sealed class MulticlassValidationResult<TModel> : IContentSource
     /// <remarks>The model that predicts a row was not fitted on it. A row that was only trained on has NaN in every
     /// column.</remarks>
     public ReadOnlyTensorSpan<double> Probabilities =>
-        _probabilities.AsReadOnlyTensorSpan([_observed.Length, Classes.Count]);
+        new(_run.PredictionValues, [_observed.Length, Classes.Count]);
 
     /// <summary>Gets the most probable class of each observation, in source order, or null for a row that was only
     /// trained on.</summary>
@@ -112,5 +110,6 @@ public sealed class MulticlassValidationResult<TModel> : IContentSource
             _weights is null ? [] : RowWeights.Select(_weights, rows));
     }
 
-    private int Decide(int row) => ClassLabels.Decide(_probabilities.AsSpan(row * Classes.Count, Classes.Count));
+    private int Decide(int row) =>
+        ClassLabels.Decide(_run.PredictionValues.Slice(row * Classes.Count, Classes.Count));
 }

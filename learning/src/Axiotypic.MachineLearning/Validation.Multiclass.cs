@@ -13,8 +13,9 @@ public static partial class Validation
     /// <remarks>
     /// <para>Every training set needs a row of every declared class. With fitting weights, each class needs a row with
     /// a weight above 0. The call checks all folds before the first fit. If one fails, the message names the first such
-    /// fold and its missing classes. <see cref="Splits.StratifiedKFold"/> avoids this. It needs at least as many rows
-    /// of each class as there are folds.</para>
+    /// fold and its missing classes. If every fitting weight is above 0, <see cref="Splits.StratifiedKFold"/> avoids
+    /// this. It balances the numbers of rows and does not see the weights. It needs at least as many rows of each class
+    /// as there are folds.</para>
     /// <para>A test set can lack a class. The class still has its column in the probabilities, and its row and column
     /// in each confusion matrix.</para>
     /// <para>Use <see cref="ValidationScore.LogLoss"/> and <see cref="ValidationScore.MulticlassAccuracy"/> for the

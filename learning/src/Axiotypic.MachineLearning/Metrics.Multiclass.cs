@@ -11,7 +11,8 @@ public static partial class Metrics
 {
     // Rounding each probability to single precision moves the sum of a row by at most 6e-8, however many classes it
     // has. The rest leaves room for the division that made them add up to 1.
-    private const double ProbabilitySumTolerance = 1e-6;
+    private const double LeastSum = 0.999999;
+    private const double GreatestSum = 1.000001;
 
     /// <summary>Returns the log loss with several classes: the mean of −ln(p), where p is the probability that the
     /// model gave to the class that occurred.</summary>
@@ -232,7 +233,14 @@ public static partial class Metrics
                 sum += probability;
             }
 
-            if (Math.Abs(sum - 1) > ProbabilitySumTolerance)
+            // Adding the values in turn rounds differently for each order of the classes. The exact sum does not, so it
+            // decides every row that is not well inside the limits.
+            if (Math.Abs(sum - 1) > (GreatestSum - LeastSum) / 4)
+            {
+                sum = ExactDotProduct.Sum(probabilities.Slice(start, classes), CancellationToken.None).GetSum();
+            }
+
+            if (sum is < LeastSum or > GreatestSum)
             {
                 return $"The probabilities at row {start / classes} must add up to 1, but their sum is "
                     + $"{sum.ToString(CultureInfo.InvariantCulture)}.";
