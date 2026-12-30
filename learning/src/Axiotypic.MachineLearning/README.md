@@ -669,7 +669,8 @@ let missed = decisions.GetCount(actual = "above", predicted = "expected") // 1
 
 `PredictProbabilities` returns a matrix with one row per observation and one column per class. `PredictLabels` returns
 the class with the largest probability in each row. The labels are strings, and they must match exactly, including
-upper and lower case. A target that is not a declared class is an error, and the message names its row.
+upper and lower case. A target that is not a declared class is an error. The message names its row but does not repeat
+the label, because a label can hold data about a person.
 
 **Ties.** If two classes share the largest probability, the prediction is the one declared first. Two probabilities tie
 only if they are exactly equal. Apart from ties, another order of the classes only moves the columns.
@@ -751,7 +752,8 @@ Choosing between plans, saved files, sparse features and documents do not suppor
 
 Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `MulticlassClassificationModel`. The base
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
-probabilities row by row, in class order.
+probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
+probabilities of a row must not depend on the other rows.
 
 ## Validate a plan
 
