@@ -1,5 +1,13 @@
 #nullable enable
 Axiotypic.MachineLearning.Clusterers
+Axiotypic.MachineLearning.FittedKMeansPipeline
+Axiotypic.MachineLearning.FittedKMeansPipeline.Assign(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> int[]!
+Axiotypic.MachineLearning.FittedKMeansPipeline.AssignInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<int> destination, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+Axiotypic.MachineLearning.FittedKMeansPipeline.Components.get -> Axiotypic.MachineLearning.FittedPrincipalComponents!
+Axiotypic.MachineLearning.FittedKMeansPipeline.FeatureCount.get -> int
+Axiotypic.MachineLearning.FittedKMeansPipeline.Model.get -> Axiotypic.MachineLearning.KMeansModel!
+Axiotypic.MachineLearning.FittedKMeansPipeline.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.MachineLearning.FittedKMeansPipeline.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.FittedPrincipalComponents
 Axiotypic.MachineLearning.FittedPrincipalComponents.ComponentCount.get -> int
 Axiotypic.MachineLearning.FittedPrincipalComponents.ExplainedVariances.get -> System.ReadOnlySpan<double>
@@ -29,12 +37,22 @@ Axiotypic.MachineLearning.KMeansModel.Centers.get -> System.Numerics.Tensors.Rea
 Axiotypic.MachineLearning.KMeansModel.ClusterCount.get -> int
 Axiotypic.MachineLearning.KMeansModel.FeatureCount.get -> int
 Axiotypic.MachineLearning.KMeansModel.Iterations.get -> int
+Axiotypic.MachineLearning.KMeansModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.KMeansModel.SumOfSquaredDistances.get -> double
+Axiotypic.MachineLearning.KMeansModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.MachineLearning.KMeansPipeline
+Axiotypic.MachineLearning.KMeansPipeline.Fit(System.Numerics.Tensors.Tensor<double>! features, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedKMeansPipeline!
+Axiotypic.MachineLearning.KMeansPipeline.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedKMeansPipeline!
 Axiotypic.MachineLearning.PrincipalComponents
 Axiotypic.MachineLearning.PrincipalComponents.ComponentCount.get -> int
 Axiotypic.MachineLearning.PrincipalComponents.Fit(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedPrincipalComponents!
 Axiotypic.MachineLearning.PrincipalComponents.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedPrincipalComponents!
+Axiotypic.MachineLearning.ProjectionPipeline
+Axiotypic.MachineLearning.ProjectionPipeline.Then(Axiotypic.MachineLearning.KMeansClusterer! clusterer) -> Axiotypic.MachineLearning.KMeansPipeline!
 static Axiotypic.MachineLearning.Clusterers.KMeans(int clusters, int starts = 10, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!
 static Axiotypic.MachineLearning.Clusterers.KMeansFrom(System.Numerics.Tensors.Tensor<double>! initialCenters, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!
+static Axiotypic.MachineLearning.FittedKMeansPipeline.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedKMeansPipeline!
+static Axiotypic.MachineLearning.KMeansModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.KMeansModel!
+static Axiotypic.MachineLearning.ProjectionPipeline.Start(Axiotypic.MachineLearning.PrincipalComponents! transform) -> Axiotypic.MachineLearning.ProjectionPipeline!
 static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.Transforms.PrincipalComponents(int count) -> Axiotypic.MachineLearning.PrincipalComponents!

@@ -51,6 +51,9 @@ public sealed class KMeansClusterer
         initialCenters.FlattenTo(_initialCenters);
     }
 
+    // The columns of the initial centers, or null if the fit chooses them from the rows.
+    internal int? InitialColumns => _initialCenters is null ? null : _columns;
+
     /// <summary>Number of clusters.</summary>
     public int ClusterCount { get; }
 

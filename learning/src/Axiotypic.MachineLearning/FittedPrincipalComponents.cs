@@ -32,6 +32,10 @@ public sealed class FittedPrincipalComponents
         Rank = rank;
     }
 
+    // The state that a projection reads, and the variances.
+    internal (double[] Means, double[] MeanRemainders, double[] Axes, double[] Variances) State =>
+        (_means, _meanRemainders, _axes, _variances);
+
     /// <summary>Number of training features.</summary>
     public int FeatureCount => _means.Length;
 
@@ -158,7 +162,8 @@ public sealed class FittedPrincipalComponents
         PinnedPrimitives.Subtract(output, meanRemainders, output);
     }
 
-    private void TransformValidated(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+    internal void TransformValidated(in ReadOnlyTensorSpan<double> features, Span<double> destination,
+        CancellationToken cancellationToken = default)
     {
         var buffer = ArrayPool<double>.Shared.Rent(FeatureCount);
         try
@@ -166,6 +171,7 @@ public sealed class FittedPrincipalComponents
             var centered = buffer.AsSpan(0, FeatureCount);
             for (var row = 0; row < features.Lengths[0]; row++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 Center(DenseData.ReadRow(features, row, centered), _means, _meanRemainders, centered);
                 var limit = SmallestReliableSum(centered);
                 var output = destination.Slice(row * ComponentCount, ComponentCount);

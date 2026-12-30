@@ -1,9 +1,9 @@
 # Rules for saved files
 
 Four libraries save a model to a file: design schemas, regression predictors, analysis plans and run records in Modeling,
-fits in Regression, draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in MachineLearning.
-They share these rules. A saved file outlives the program that wrote it, so each rule takes the simple choice that a
-later version can extend.
+fits in Regression, draws in Bayesian, and pipelines, frame predictors, classifiers, clusters and boosted trees in
+MachineLearning. They share these rules. A saved file outlives the program that wrote it, so each rule takes the simple
+choice that a later version can extend.
 
 Some words used below:
 
@@ -73,8 +73,9 @@ The top level has exactly two fields:
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
-`axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
-`axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.clusters`, `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and
+`axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -1126,6 +1127,79 @@ names. A scale or a slope can also describe one document, if no other document h
 **Loading.** `TextPipeline.LoadClassifier<TModel>` reads a file with or without a scaler. The other methods fail with
 `UnknownFormat`.
 
+## The fields of clusters
+
+MachineLearning also owns `axiotypic.clusters`, for the centers of [k-means clusters](machine-learning-api.md#k-means).
+[Principal components](machine-learning-api.md#principal-components) can come before them. Version 1 has the same three
+fields as a pipeline, `features`, `elementType` and `steps`. All fields are always present.
+
+```json
+{
+  "format": "axiotypic.clusters",
+  "version": 1,
+  "features": 3,
+  "elementType": "float64",
+  "steps": [
+    {
+      "kind": "principalComponents",
+      "components": 2,
+      "rank": 3,
+      "totalVariance": 5.5,
+      "means": { "array": "means" },
+      "meanRemainders": { "array": "meanRemainders" },
+      "axes": { "array": "axes" },
+      "variances": { "array": "variances" }
+    },
+    {
+      "kind": "kMeans",
+      "clusters": 4,
+      "sumOfSquaredDistances": 1.5,
+      "iterations": 7,
+      "centers": { "array": "centers" }
+    }
+  ]
+}
+```
+
+**Steps.** There is one `kMeans` step alone, or one `principalComponents` step and then one `kMeans` step.
+
+| Step | Fields |
+| --- | --- |
+| `principalComponents` | `means`, `meanRemainders` and `axes` give the components. `components` is their number. `rank`, `totalVariance` and `variances` are as the model reports them. |
+| `kMeans` | `centers` gives the clusters. `clusters` is their number. `sumOfSquaredDistances` and `iterations` are as the model reports them. |
+
+**Projection.** `axes` has one row per component and one column per feature, so its shape is `[2, 3]` here. To get
+component `k` of a new row, subtract `means` and `meanRemainders` from the row. Then multiply each difference by the entry
+of axis `k` for that feature, and add the products. `meanRemainders` is the part of each mean that rounding lost. The
+features must have the same order as in training.
+
+**Clusters.** `centers` has one row per cluster. It has one column per component after a projection, so its shape is
+`[4, 2]` here, and one column per feature without one. The row of a center is the number of its cluster, from 0. A new
+row gets the number of the center with the smallest squared distance, after rounding to `float64`. If several distances
+are equal, the lowest number wins. That rule is part of the `kind`, so no field repeats it. Another rule would need
+another `kind` or a new version.
+
+**Why a separate format.** The steps of a pipeline end in a model that predicts a number, and these files give cluster
+numbers. New steps in `axiotypic.pipeline` would also have needed a new version. Version 0.27.0 of
+`Axiotypic.MachineLearning` could then have read no new file of a regression pipeline. The existing formats do not change.
+
+**Checks.** Every number is finite. The numbers of features, components, clusters and iterations are at least 1. `rank`
+is from `components` to `features`. The variances are positive and do not increase, and `totalVariance` is at least
+their sum. The squares of each axis add up to 1, within 10⁻⁶. `sumOfSquaredDistances` is not negative. The reader does
+not check that the axes are at right angles to each other, or that the reported sums fit the centers. A changed file can
+therefore report values that no fit would give.
+
+**Training data.** The file always says `none`, because it holds no list of rows and no cluster number of a training row.
+The means, axes and centers still come from the rows. If a cluster has one training row, its center is that row, or the
+components of that row. If the components keep all the variance, the means and axes turn those back into the row. Do not
+share such a file if no single row may be known.
+
+**What cannot be saved.** The file has no names for the columns or the clusters. It cannot continue a fit, because it has
+neither the rows nor the settings, such as the seed and the tolerance. Principal components have no file of their own.
+
+**Loading.** `FittedKMeansPipeline.Load` reads a file with a projection, and `KMeansModel.Load` one without. Each fails
+with `UnsupportedContent` for the other kind, and the message names the right method.
+
 ## The fields of boosted trees
 
 MachineLearning also owns `axiotypic.boosted-trees`, for a sequence of regression trees.
@@ -1749,17 +1823,17 @@ A changed plan adds this to `parent`:
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
 | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number, the starting value and the categories. |
-| In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
+| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, number of components and clusters. For trees, their number, the starting value and the categories. |
+| In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, axes, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees, and keys in each split on categories. |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Components, and the columns of the centers. Nodes in each array of the trees, and keys in each split on categories. |
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share, principal components, k-means |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:

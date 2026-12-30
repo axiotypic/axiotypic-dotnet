@@ -342,6 +342,13 @@ variances below about 10⁻¹⁶ of the largest.
 The fit has no row weights and does not scale the new columns to equal variance. The decomposition takes no cancellation
 token, so a fit checks its token before and after it.
 
+`ProjectionPipeline.Start(transform).Then(clusterer)` fits the components and then [k-means](#k-means) to the projected
+rows. It is a type of its own, because `Pipeline` takes a `Standardizer` and ends in a model that predicts a number. A
+second overload of `Pipeline.Start` would also stop F# from finding the type of an argument that has none declared. The
+training rows go through the same transform as new rows, so a training row keeps its cluster when it returns as a new
+one. The plan does not scale the columns first. Until it can, a caller with columns in different units standardizes both
+the training rows and the new ones.
+
 ## Named data
 
 The [data frame design](data-frames.md#fit-a-recipe-on-training-rows) shows how to combine these rules in C# and F#.
@@ -1090,7 +1097,7 @@ Each addition needs something that ridge does not.
 | Nearest neighbors | Block `Distances.Cross`. Retain a bounded top-k set per query. Snapshot the training rows. | Ties, duplicate points and equality with all the distances on small inputs |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
-| PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). Next, add a pipeline step that each fold fits and a saved pipeline keeps. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
+| PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). A `ProjectionPipeline` fits them before k-means, and [one file](saved-files.md#the-fields-of-clusters) keeps both. Next, add a scaler before them and a step before a regressor that each fold fits. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
 | Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
@@ -1149,6 +1156,9 @@ zero-based cluster numbers as `int[]`. These rules decide each result:
 For example, start `[0, 2, 8, 10]` from the centers 0 and 10. The centers must become 1 and 9 with a sum of 4, and a new
 row at 5 must get cluster 0. Start again from 0, 10 and 100. No row is closest to 100. The rows 2 and 8 are equally far
 from their centers, so 100 moves to 2, and the fit ends with the centers 0, 9 and 2 and a sum of 2.
+
+[One file](saved-files.md#the-fields-of-clusters) holds the centers in order, alone or after
+[principal components](#principal-components). A loaded model uses the same rule for ties.
 
 The default tolerance is 10⁻⁵. On rows without groups, five starts took 165 to 467 iterations without a tolerance and 60
 to 128 with this one, for sums 0.01% to 0.2% larger. The [measurements](../learning/benchmarks/KMeans.md) also show that

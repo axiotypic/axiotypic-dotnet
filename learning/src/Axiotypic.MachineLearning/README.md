@@ -201,6 +201,8 @@ a tie.
 terms cancel. The model then adds the terms again with more digits. The axes are themselves rounded to about 16 digits,
 so such a component is still uncertain by about 10⁻¹⁶ of the row's distance from the means.
 
+**Clusters.** To group rows by their components, [fit both steps together](#find-clusters-after-a-projection).
+
 **Validation.** The means and axes depend on the rows, so each fold must learn its own. `Pipeline` does not accept
 principal components yet. Until it does, fit them inside a regressor of your own that derives from `Regressor<TModel>`.
 The [tests][component-regressor] have a short one that fits ridge regression to the components.
@@ -766,7 +768,46 @@ by default 0.001%. A start that needs more than `maxIterations` does not count. 
 
 The fit compares rows with centers in blocks, so the distances take at most 512 KiB for each worker. See
 [time and memory](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/KMeans.md) for
-measurements. You cannot save the model yet, or put it in a pipeline.
+measurements. [Save the model](#save-clusters) to assign rows in another program.
+
+### Find clusters after a projection
+
+With many columns, small random differences in each of them add up and can hide the groups. You can [reduce the number
+of columns](#reduce-the-number-of-columns) first and compare the components instead. `ProjectionPipeline` fits both
+steps to the same training rows. The fitted pipeline then projects each new row and gives it the number of the closest
+center.
+
+```csharp
+var scores = Tensor.Create(new double[] { 0, 0, 2, 2, 8, 8, 10, 10 }, [4, 2]);
+var reduced = ProjectionPipeline.Start(Transforms.PrincipalComponents(count: 1))
+                                .Then(Clusterers.KMeans(clusters: 2));
+FittedKMeansPipeline groups = reduced.Fit(scores, new FitOptions { Seed = 42 });
+
+var newScores = Tensor.Create(new double[] { 1, 3, 9, 7, 3, 1 }, [3, 2]);
+int[] numbers = groups.Assign(newScores); // The first and last rows get the same number.
+```
+
+```fsharp
+let scores =
+    Tensor.Create([| 0.; 0.; 2.; 2.; 8.; 8.; 10.; 10. |], ReadOnlySpan<nativeint>([| 4n; 2n |]))
+
+let reduced =
+    ProjectionPipeline.Start(Transforms.PrincipalComponents(count = 1)).Then(Clusterers.KMeans(clusters = 2))
+
+let groups = reduced.Fit(scores, FitOptions(Seed = 42UL))
+
+let newScores = Tensor.Create([| 1.; 3.; 9.; 7.; 3.; 1. |], ReadOnlySpan<nativeint>([| 3n; 2n |]))
+let numbers = groups.Assign newScores // The first and last rows get the same number.
+```
+
+`groups.Components` gives the means and axes, and `groups.Model` the clusters. A center has one value per component. First
+centers for `KMeansFrom` therefore also need one column per component.
+
+* **Put the features on one scale yourself.** The pipeline does not do so. If your columns have different units, call
+  `Transforms.Standardize().Fit(x)`, and use its `Transform` on the training rows and on every new row. The saved file
+  does not hold that step.
+* **What the projection drops is gone.** Two groups that differ only in a dropped direction end up in one cluster. A
+  component with a small variance can still separate groups, so look at the clusters for more than one `count`.
 
 ## Validate a plan
 
@@ -2070,6 +2111,45 @@ do not know which classifier a pipeline holds, put `IBinaryClassificationModel` 
 **Privacy.** `TrainingData` is `None`, but the means, scales and slopes can still describe one row, as for
 [a sparse model](#save-a-sparse-model). The errors, limits and advice on files from other people are the same as for a
 pipeline that ends in a regressor.
+
+### Save clusters
+
+A [k-means model](#divide-rows-into-clusters) and a [pipeline that projects first](#find-clusters-after-a-projection)
+have the same `Save` method. Each has its own `Load`. This continues the example with a projection.
+
+```csharp
+using (var file = File.Create("groups.pipeline"))
+{
+    groups.Save(file);
+}
+
+using var savedGroups = File.OpenRead("groups.pipeline");
+FittedKMeansPipeline loadedGroups = FittedKMeansPipeline.Load(savedGroups);
+int[] laterNumbers = loadedGroups.Assign(newScores); // The same numbers as groups.Assign(newScores)
+```
+
+```fsharp
+open System.IO
+
+let saveGroups (pipeline: FittedKMeansPipeline) path =
+    use file = File.Create path
+    pipeline.Save file
+
+let loadGroups path =
+    use file = File.OpenRead path
+    FittedKMeansPipeline.Load file
+```
+
+For clusters without a projection, call `clusters.Save(file)` and then `KMeansModel.Load(file)`. If you use the wrong
+`Load`, the error names the right one.
+
+The file holds the means, axes and centers. The clusters keep their numbers, and a row that is equally close to several
+centers still gets the lowest one. Columns have no names, so pass new rows with the same columns in the same order as in
+training. A loaded model cannot continue training.
+
+**Privacy.** `TrainingData` is `None`, because the file holds no list of training rows. A center can still show one. If
+a cluster has only one training row, its center is that row, or its components. The errors, limits and advice on files
+from other people are the same as for [a pipeline that ends in a regressor](#save-and-load-a-pipeline).
 
 ### Save a classifier for documents
 

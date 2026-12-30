@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
@@ -23,6 +24,9 @@ public sealed class KMeansModel
         Iterations = iterations;
     }
 
+    // The centers, one complete row after another.
+    internal double[] State => _centers;
+
     /// <summary>Number of training features.</summary>
     public int FeatureCount { get; }
 
@@ -42,6 +46,11 @@ public sealed class KMeansModel
 
     /// <summary>Number of times that the best start assigned the training rows to centers.</summary>
     public int Iterations { get; }
+
+    /// <summary>Gets what a saved file of this model keeps from the training rows.</summary>
+    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous. If a cluster has
+    /// one training row, its center is that row.</remarks>
+    public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
 
     /// <summary>Returns the zero-based number of the closest center for each row.</summary>
     /// <remarks>It compares squared distances after rounding to double precision. If several are equal, the lowest number
@@ -99,6 +108,26 @@ public sealed class KMeansModel
         return Assign(PredictionFeatures.Prepare(features, FeatureCount, acceptsMissingFeatures: false, cancellationToken),
             cancellationToken);
     }
+
+    /// <summary>Writes this model to a stream as one complete file, and leaves the stream open.</summary>
+    /// <remarks>The file holds the centers in the order of the cluster numbers, <see cref="SumOfSquaredDistances"/> and
+    /// <see cref="Iterations"/>. It holds no training rows and no names of columns. Other threads can assign rows meanwhile.
+    /// Read the file with <see cref="Load"/>.</remarks>
+    /// <param name="destination">Receives nothing if the file exceeds a limit.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        ClustersFormat.Save(destination, null, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new model assigns every row to the same cluster as the original. It cannot continue training. Use
+    /// <see cref="FittedKMeansPipeline.Load"/> for clusters that were saved with a projection.</remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or holds
+    /// clusters after a projection.</exception>
+    public static KMeansModel Load(Stream source, SavedFileLimits? limits = null) =>
+        ClustersFormat.LoadModel(source, limits ?? SavedFileLimits.Default);
 
     private void AssignChecked(in ReadOnlyTensorSpan<double> features, Span<int> destination,
         CancellationToken cancellationToken)
