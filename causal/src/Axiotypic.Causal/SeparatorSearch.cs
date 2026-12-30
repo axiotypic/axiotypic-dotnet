@@ -95,7 +95,9 @@ internal sealed class SeparatorSearch
     {
         _start = Exit(first);
         _end = Entry(second);
-        MarkAncestors(first, second);
+        Array.Clear(_ancestors);
+        _ancestors[first.Index] = _ancestors[second.Index] = true;
+        _graph.MarkAncestors(_ancestors, _cancellationToken);
         Array.Clear(_stops);
         _stops[_end] = true;
 
@@ -213,26 +215,6 @@ internal sealed class SeparatorSearch
         }
 
         return false;
-    }
-
-    private void MarkAncestors(DagVariable first, DagVariable second)
-    {
-        Array.Clear(_ancestors);
-        _ancestors[first.Index] = _ancestors[second.Index] = true;
-        for (var i = _graph.TopologicalOrder.Count - 1; i >= 0; i--)
-        {
-            CheckScan(i);
-            var variable = _graph.TopologicalOrder[i];
-            if (_ancestors[variable.Index])
-            {
-                var parents = _graph.Parents(variable);
-                for (var j = 0; j < parents.Count; j++)
-                {
-                    CheckScan(j);
-                    _ancestors[parents[j].Index] = true;
-                }
-            }
-        }
     }
 
     private void Join(DagVariable member, DagVariable child)

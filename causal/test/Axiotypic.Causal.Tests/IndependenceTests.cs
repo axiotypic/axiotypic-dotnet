@@ -211,16 +211,16 @@ public sealed class IndependenceTests
     }
 
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(1, 3)]
-    public void ThePairBeyondTheLimitNeedsOneSearchAndNotItsSet(int limit, int searches)
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ThePairBeyondTheLimitNeedsOneSearchAndNotItsSet(int limit)
     {
         // The smallest set for X and Y has all 1,000 variables between them, and finding it takes a search for each one.
         var builder = new DagBuilder();
         var x = builder.Observed("X");
         for (var i = 0; i < limit; i++)
         {
-            // This pair needs one search to see that a set exists and one to see that the smallest is empty.
+            // This pair is unconditionally independent and needs no flow search.
             builder.Observed("alone");
         }
 
@@ -238,7 +238,26 @@ public sealed class IndependenceTests
         // One search expands each of the three nodes of a variable at most once.
         Assert.False(report.IsComplete);
         Assert.Equal(limit, report.Statements.Count);
-        Assert.InRange(steps, 1, searches * 3 * graph.Variables.Count);
+        Assert.InRange(steps, 1, 3 * graph.Variables.Count);
+    }
+
+    [Fact]
+    public void PairsSeparatedByCollidersNeedNoFlowNetwork()
+    {
+        var builder = new DagBuilder();
+        var collider = builder.Latent("collider");
+        for (var i = 0; i < 100; i++)
+        {
+            builder.Arrow(builder.Observed($"X{i}"), collider);
+        }
+
+        var graph = builder.Build();
+        var report = graph.ImpliedIndependencies(100, _ => Assert.Fail("An empty set needs no flow search."), Token);
+
+        Assert.False(report.IsComplete);
+        Assert.Equal(100, report.Statements.Count);
+        Assert.All(report.Statements, statement => Assert.Empty(statement.Given));
+        Assert.Equal("X1, X2: ", Line(report.Statements[^1]));
     }
 
     [Fact]

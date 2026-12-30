@@ -101,10 +101,13 @@ log odds ratio at prior attainment zero. The `TreatmentInteraction` advisory nam
 predictor. The `ConditionalOddsRatio` advisory gives the fitted references for the treatment and the other
 population predictors, even without an interaction. To compare probabilities, average predictions at each treatment level.
 
-For a centered predictor the reference is its fitted center. Treatment coding uses the reference level. Sum coding uses
-an average over levels. For a binary treatment coded +1 and −1, the log odds ratio for +1 versus −1 is twice the
-coefficient at the other predictors' reference values. If the checker cannot read a required reference for a custom
-input type, it reports `UnsupportedTerm` and leaves the check unverified.
+For a centered predictor the reference is its fitted center. Treatment coding uses the reference level. The report
+keeps the original key in `CoefficientReference.Value` and shows calendar dates as `yyyy-MM-dd` for both `DateOnly` and
+`NaValue<DateOnly>` columns. If the checker cannot read a required reference for a custom input type, it reports
+`UnsupportedTerm` and leaves the check unverified.
+
+Sum coding uses an average over levels on the link scale. For a binary treatment coded +1 and −1, the log odds ratio
+for +1 versus −1 is twice the coefficient at the other predictors' reference values.
 
 `direct.Result` is `Fail` with `OmittedParent` for practice. The review reports the same omission and passes.
 Only a passing outcome check returns a graph adjustment `Formula`. It does not establish data support, fit a
@@ -189,7 +192,9 @@ a formula that cannot bind the frame throws at binding.
   values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
 - For categorical inputs, the training category set decides which values belong to the same level. For example,
   a case-insensitive set groups `yes` and `YES` together. `Compare` accepts either spelling if it occurs in the
-  data. Results label each treatment level with its first observed value.
+  data. Results label each treatment level with its first observed value as a `SeriesValue`. This keeps the ticks of a
+  `DateTime` and the instant of a `DateTimeOffset`, both shown in UTC. If the category comparer distinguishes two
+  levels that differ only in date kind or offset, `Compare` cannot tell them apart. The binding reports `UnsupportedTerm`.
 - Use discrete baseline inputs. Declare categories explicitly or supply integer codes. Continuous measurements,
   offsets, varying terms and grouped counts are outside this comparison. `PostTreatmentInput` rules out holding a
   descendant of treatment fixed even when it passes the graph check.
@@ -332,10 +337,9 @@ of the change depends on the data, and a small sample can behave differently.
   model of Y on X gets no advice, but adding both Z and W can make it more precise. `question.OptimalAdjustmentSet()`
   gives the best set, but only if the treatment can affect the outcome and the variables that the set needs are
   observed. Otherwise its `Formula` is null, so check that first. `CheckOutcome` can still give advice in both cases.
-- **Some models never get advice.** The result above covers linear models with an intercept and one linear term for each
-  input. Without an intercept, or with an interaction or a factor of three or more levels, the same change can make the
-  estimate less precise. A model with an outcome that is not Gaussian gets no advice, and nor does a report that fails or
-  is unverified.
+- **Advice is limited to passing Gaussian models** with an intercept and one linear term per input. A factor with two
+  levels can supply a single column. Without an intercept, or with an interaction or a factor of three or more levels,
+  the same change can make the estimate less precise.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md

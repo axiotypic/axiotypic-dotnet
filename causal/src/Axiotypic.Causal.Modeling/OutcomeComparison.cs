@@ -12,6 +12,8 @@ namespace Axiotypic.Causal.Modeling;
 /// <summary>Two prediction designs over the same training rows, ordered for a treated minus control contrast.</summary>
 public sealed class OutcomeComparison
 {
+    private readonly int[] _treatmentColumns;
+
     internal OutcomeComparison(OutcomePlan plan, SeriesValue treated, SeriesValue control,
         DesignMatrix treatedRows, DesignMatrix controlRows)
     {
@@ -20,14 +22,24 @@ public sealed class OutcomeComparison
         Control = control;
         TreatedRows = treatedRows;
         ControlRows = controlRows;
-        string name = plan.Report.Question!.Treatment.Id;
+        var treatment = plan.Report.Question!.Treatment;
+        string name = treatment.Id;
         TreatedLabel = $"{name} = {Label(treated)}";
         ControlLabel = $"{name} = {Label(control)}";
+
+        // Only interactions make the difference of the design rows vary across the target population.
+        var source = plan.Report.Mapping.First(s => s.Role == SourceRole.Predictor && s.Variable == treatment);
+        _treatmentColumns = [.. source.Terms.SelectMany(term => term.ColumnIndices)];
+        ContrastRowCount = source.Terms.Any(term => term.Kind == TermKind.Interaction) ? treatedRows.RowCount : 1;
         if (plan.Specification.Response is GaussianResponse)
         {
-            MeanDifferenceContrast = AverageDifference(treatedRows, controlRows);
+            MeanDifferenceContrast = AverageDifference();
         }
     }
+
+    internal ReadOnlySpan<int> TreatmentColumns => _treatmentColumns;
+
+    internal int ContrastRowCount { get; }
 
     /// <summary>Gets the checked plan and training population.</summary>
     public OutcomePlan Plan { get; }
@@ -76,8 +88,8 @@ public sealed class OutcomeComparison
         var treated = specification.PredictMean(TreatedRows, coefficients);
         var control = specification.PredictMean(ControlRows, coefficients);
         return [
-            new(EffectMeasure.ControlMean, Stats.Mean<double>(control), TreatedLabel, ControlLabel, Plan.Target),
-            new(EffectMeasure.TreatedMean, Stats.Mean<double>(treated), TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.ControlMean, Mean(control), TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.TreatedMean, Mean(treated), TreatedLabel, ControlLabel, Plan.Target),
             new(EffectMeasure.MeanDifference, contrast.Evaluate(coefficients)[0], TreatedLabel, ControlLabel, Plan.Target)
         ];
     }
@@ -88,6 +100,7 @@ public sealed class OutcomeComparison
         var specification = Plan.Specification;
         treatedSlopes = specification.LinearPredictor(TreatedRows, coefficients);
         controlSlopes = specification.LinearPredictor(ControlRows, coefficients);
+        double commonChange = ContrastRowCount == 1 ? LogitChange(0) : 0;
         int count = treatedSlopes.Length;
         var treated = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var control = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
@@ -101,9 +114,12 @@ public sealed class OutcomeComparison
             treated.Add(p);
             control.Add(r);
 
+            // Opposite extreme design values can overflow when subtracted before multiplication.
+            double change = ContrastRowCount == 1 ? commonChange : LogitChange(i);
+            double delta = double.IsFinite(change) ? change : a - b;
             // p - r = ps - qr and ps / qr = exp(a - b). Use their sum and tanh to avoid
             // subtracting nearly equal probabilities, even when both have rounded to one.
-            difference.Add((p * s + q * r) * Math.Tanh((a - b) / 2));
+            difference.Add((p * s + q * r) * Math.Tanh(delta / 2));
             treatedSlopes[i] = p * q;
             controlSlopes[i] = r * s;
         }
@@ -114,6 +130,18 @@ public sealed class OutcomeComparison
             new(EffectMeasure.ProbabilityDifference, difference.GetSum() / count, TreatedLabel, ControlLabel, Plan.Target)
         ];
 
+        double LogitChange(int row)
+        {
+            // A shared intercept or baseline predictor can hide the change in the rounded logits.
+            var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            foreach (int column in _treatmentColumns)
+            {
+                sum.Add((TreatedRows[row, column] - ControlRows[row, column]) * coefficients[column]);
+            }
+
+            return sum.GetSum();
+        }
+
         static (double Success, double Failure) Tails(double logit)
         {
             double tail = Math.Exp(-Math.Abs(logit));
@@ -123,22 +151,29 @@ public sealed class OutcomeComparison
         }
     }
 
-    private static Contrast AverageDifference(DesignMatrix treated, DesignMatrix control)
+    private Contrast AverageDifference()
     {
         // Subtract designs before applying coefficients so a large shared intercept cancels exactly.
-        var weights = new double[treated.ColumnCount];
-        var paired = new double[treated.RowCount];
-        for (int column = 0; column < weights.Length; column++)
+        var weights = new double[TreatedRows.ColumnCount];
+        var paired = new double[ContrastRowCount];
+        foreach (int column in _treatmentColumns)
         {
             for (int row = 0; row < paired.Length; row++)
             {
-                paired[row] = treated[row, column] - control[row, column];
+                paired[row] = TreatedRows[row, column] - ControlRows[row, column];
             }
 
-            weights[column] = Stats.Mean<double>(paired);
+            weights[column] = Mean(paired);
         }
 
-        return Contrast.Linear(treated.Schema, weights);
+        return Contrast.Linear(TreatedRows.Schema, weights);
+    }
+
+    // Retain small contributions between opposite terms. Stats.Mean rescales if the sum overflows.
+    private static double Mean(ReadOnlySpan<double> values)
+    {
+        double sum = Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier);
+        return double.IsFinite(sum) ? sum / values.Length : Stats.Mean(values);
     }
 
     // The default date and time formats omit fractional seconds and can label both interventions alike.
