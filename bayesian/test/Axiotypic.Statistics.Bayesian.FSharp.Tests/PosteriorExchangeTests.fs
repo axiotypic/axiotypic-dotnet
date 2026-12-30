@@ -95,6 +95,19 @@ let private predictSchools (model: Model) (draws: ParameterDraws) =
             bits (batch.PredictExpectedResponse draws)
         ]
 
+/// The average for each row, then its value in every draw.
+let private means (predictor: RegressionPredictor) =
+    let rows =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 2.; -1.; 0.5 |], name = "age"),
+            ReadOnlySeries.Create([| "B"; "C"; "B" |], name = "school")
+        )
+
+    let draws = predictor.PredictDraws rows
+
+    Array.concat [ predictor.Predict rows; draws.Row(0).ToArray(); draws.Row(1).ToArray(); draws.Row(2).ToArray() ]
+    |> Array.collect (fun value -> BitConverter.GetBytes value)
+
 /// The curve from the model, from the coefficients alone, and in an update.
 let private predictTrend (model: Model) (draws: ParameterDraws) =
     let batch = draws.BeginUpdate()
@@ -247,7 +260,11 @@ let private saveAll folder =
     save "continued" results (imported.Reweight(fun draw -> draw["p"]))
 
     let schools = declareSchools ()
-    save "hierarchical" (predictSchools schools) (fit schools)
+    let schoolDraws = fit schools
+    save "hierarchical" (predictSchools schools) schoolDraws
+    let predictor = schools.Compile().ToPredictor(schoolDraws, "successes")
+    File.WriteAllBytes(Path.Combine(folder, "schools.means"), means predictor)
+    using (File.Create(Path.Combine(folder, "schools.predictor"))) (fun file -> predictor.Save file)
     let trend = declareTrend ()
     save "trend" (predictTrend trend) (fit trend)
 
@@ -260,7 +277,7 @@ let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(25, Directory.GetFiles(folder).Length))
+        Assert.Equal(27, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -277,7 +294,12 @@ let Load () =
         check<ImportedPosterior> folder "imported" results
         check<UpdatedPosterior> folder "continued" results
         check<Posterior> folder "hierarchical" (predictSchools (declareSchools ()))
-        check<Posterior> folder "trend" (predictTrend (declareTrend ())))
+        check<Posterior> folder "trend" (predictTrend (declareTrend ()))
+        use file = File.OpenRead(Path.Combine(folder, "schools.predictor"))
+        Assert.Equal<byte>(
+            File.ReadAllBytes(Path.Combine(folder, "schools.means")),
+            means (RegressionPredictor.Load file)
+        ))
 
 /// The C# tests cover every kind of draws. This one checks models that the builder declares.
 [<Fact>]
