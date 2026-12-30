@@ -117,25 +117,11 @@ public sealed class MultinomialLogisticClassifierTests
         Assert.Equal(problem.Json.GetProperty("held_out_log_loss").GetDouble(),
             report.PooledScore, 1e-7);
 
-        // Give each fold the scales of its own training rows.
-        var expected = problem.Doubles("standardized_held_out");
-        var (rows, columns, classes) = (problem.Targets.Length, (int)problem.Features.Lengths[1], plan.Classes.Count);
-        var folds = problem.Json.GetProperty("folds").GetInt32();
-        for (var fold = 0; fold < folds; fold++)
-        {
-            // The first folds get one row more if the rows do not divide evenly.
-            var first = fold * (rows / folds) + Math.Min(fold, rows % folds);
-            var end = first + rows / folds + (fold < rows % folds ? 1 : 0);
-            var values = Values(problem.Features.AsReadOnlyTensorSpan());
-            double[] held = values[(first * columns)..(end * columns)];
-            double[] training = [.. values[..(first * columns)], .. values[(end * columns)..]];
-            string[] labels = [.. problem.Targets[..first], .. problem.Targets[end..]];
-            var x = Tensor.Create(training, [labels.Length, columns]);
-            var scaler = Transforms.Standardize().Fit(x);
-            var model = plan.Fit(scaler.Transform(x), labels, cancellationToken: Token);
-            var probabilities = model.PredictProbabilities(scaler.Transform(Tensor.Create(held, [end - first, columns])));
-            AssertClose(expected.AsSpan((first * classes)..(end * classes)), Values(probabilities), 1e-8);
-        }
+        // A pipeline gives each fold the scales of its own training rows.
+        var standardized = Validation.CrossValidate(new(ValidationScore.LogLoss),
+            Pipeline.Start(Transforms.Standardize()).Then(plan), problem.Features, problem.Targets, split,
+            cancellationToken: Token);
+        AssertClose(problem.Doubles("standardized_held_out"), Values(standardized.Probabilities), 1e-8);
     }
 
     [Fact]
