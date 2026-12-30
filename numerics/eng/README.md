@@ -18,8 +18,8 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Arrow.Tests | Exchange a nullable integer, a date and an ordered category through an Arrow file. Check the unused level and a value label. |
 | GroupSummaries.Tests | Check sums, minima, maxima, distinct counts and a custom sum in C# with DataFrames alone. |
 | GroupSummaries.FSharp.Tests | Add Statistics to the F# pipeline and check sample variance, standard deviation, median, quantile and a custom sum. |
-| Import.Tests | Read the [attendance example][attendance] from records and a `DataTableReader` in C#. Compare the frames and the grouped counts and means, with and without hours at site B. Keep the position of each accepted row, and keep batches after the reader closes. |
-| Import.FSharp.Tests | The same example and expected values in F#, with DataFrames.FSharp and text that needs a conversion |
+| Import.Tests | Read the [attendance example][attendance] from records and a `DataTableReader` in C#. Compare the frames and the grouped counts and means, with and without hours at site B. Keep the position of each accepted row, and keep batches after the reader closes. Present the frame as a reader and read it back. |
+| Import.FSharp.Tests | The same example, round trip and expected values in F#, with DataFrames.FSharp and text that needs a conversion |
 | Csv.Tests | The same example from CSV, records and a `DataTableReader` in C#. Compare the written file with the expected text and read it back. Skip rows with the wrong width, and stop at broken quotes. |
 | Csv.FSharp.Tests | The CSV example and expected values in F# |
 | Spss.Tests | Read the [survey of the sample][survey] in C#, with and without compression. Compare the values, reasons, labels and means with those of pyreadstat. Then check the codes of text answers, dates, a file in a Windows encoding, and files cut at every length. |
