@@ -394,6 +394,34 @@ internal sealed partial class CountSolver
         }
     }
 
+    // Factor the information on retained rows at the original fit's weights. Rescale the design
+    // after deletion since the omitted row can be much larger than every remaining row.
+    internal static FitResult<double[]> InformationFactor(RegressionSpec spec, double[] roots)
+    {
+        var solver = new CountSolver(spec);
+        var design = solver.FactorDesign();
+        if (design is null)
+        {
+            return new NotConverged(0);
+        }
+
+        if (design.Rank < solver._p)
+        {
+            return new RankDeficient();
+        }
+
+        solver.Rotate(design);
+        solver.SetWeighted(roots);
+        var weighted = solver.TryFactor(solver._weighted);
+        if (weighted is null || weighted.Rank < solver._p)
+        {
+            return new NotConverged(0);
+        }
+
+        var factor = solver.UnscaledFactor(weighted);
+        return TensorPrimitives.IsFiniteAll<double>(factor) ? factor : new NotConverged(0);
+    }
+
     /// <summary>
     /// Repeats the last factorization of a fit, and gives each row of the design in the coordinates of the covariance
     /// factor. Their products with the scores of the rows add up to zero.
@@ -786,7 +814,7 @@ internal sealed partial class CountSolver
 
         // The basis is XW, so W maps the coefficients and their covariance factor back.
         var beta = new double[_p];
-        var factor = GetFactor(svd);
+        var factor = UnscaledFactor(svd);
         for (var j = 0; j < _p; j++)
         {
             for (var m = 0; m < _p; m++)
@@ -795,7 +823,6 @@ internal sealed partial class CountSolver
             }
 
             beta[j] /= _scale[j];
-            PinnedPrimitives.Divide(factor.AsSpan(j * _p, _p), _scale[j], factor.AsSpan(j * _p, _p));
         }
 
         // Both arrays are nonempty, as IsFiniteAll requires: the SVD above needs at least one column.
@@ -826,6 +853,18 @@ internal sealed partial class CountSolver
             Deviance = deviance,
             LogLikelihood = logLikelihood.GetSum(),
         };
+    }
+
+    private double[] UnscaledFactor(SvdFactorization svd)
+    {
+        var factor = GetFactor(svd);
+        for (var j = 0; j < _p; j++)
+        {
+            var row = factor.AsSpan(j * _p, _p);
+            PinnedPrimitives.Divide(row, _scale[j], row);
+        }
+
+        return factor;
     }
 
     // The matrix WVS⁻¹, for the weighted basis USVᵀ. The columns of the design still have to be divided by their scales.

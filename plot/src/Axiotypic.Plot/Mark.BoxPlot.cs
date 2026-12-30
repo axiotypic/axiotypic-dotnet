@@ -37,7 +37,7 @@ public static partial class Mark
     {
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(values);
-        CheckBoxPlotLengths(categories.Length, values.Length);
+        CheckSampleLengths(categories.Length, values.Length);
         return new(new BoxPlotData<TKey, T>(Column.Copy(categories), Column.Copy(values), MissingValues.Reject));
     }
 
@@ -52,11 +52,11 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(values);
         CheckMissing(missing);
-        CheckBoxPlotLengths(categories.Values.Length, values.Values.Length);
+        CheckSampleLengths(categories.Values.Length, values.Values.Length);
         return new(new BoxPlotData<TKey, T>(categories, values, missing));
     }
 
-    private static void CheckBoxPlotLengths(int categories, int values)
+    private static void CheckSampleLengths(int categories, int values)
     {
         if (categories != values)
         {
@@ -69,7 +69,9 @@ internal sealed record BoxPlotData<TKey, T>(Column<TKey> Categories, Column<T> V
     where TKey : notnull
     where T : notnull
 {
-    public override bool SupportsLineWidth => true;
+    public override bool SupportsStroke => true;
+
+    public override bool SupportsMarker => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.BoxPlot(layer, this);
 }

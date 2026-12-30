@@ -34,7 +34,7 @@ public static class TableComparison
     /// the smaller one and at least one more parameter.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The statistic is not defined.</exception>
     /// <exception cref="InvalidOperationException">The larger model fits worse than the smaller one by more than rounding
-    /// explains. A fit with a large tolerance can cause that.</exception>
+    /// explains, or the score columns cannot be distinguished at the scale given.</exception>
     public static ChiSquaredTestResult Nested(TableFit reduced, TableFit full, NestedStatistic statistic)
     {
         ArgumentNullException.ThrowIfNull(reduced);
@@ -98,17 +98,21 @@ public static class TableComparison
     // The two fixed parts can then differ only by such a combination. A model contains itself.
     internal static bool Contains(TableFit full, TableFit reduced)
     {
+        if (full == reduced)
+            return true;
         if (reduced.Rank > full.Rank)
             return false;
 
-        var basis = ColumnSpace.Orthonormal(full.Columns);
+        // Compare directions of unit length. A raw score can have a large common part with the other columns.
+        var basis = ColumnSpace.Orthonormal(full);
+        var directions = ColumnSpace.Orthonormal(reduced);
         var vector = new double[basis.RowCount];
         for (var j = 0; j < reduced.Rank; j++)
         {
             for (var row = 0; row < vector.Length; row++)
-                vector[row] = reduced.Columns[row, j];
+                vector[row] = directions[row, j];
 
-            if (!Inside(vector, TensorPrimitives.Norm<double>(vector)))
+            if (!Inside(vector, 1))
                 return false;
         }
 
@@ -170,7 +174,7 @@ public static class TableComparison
     // is zero at its maximum, and the fixed totals are in that part, so the sampling plan does not change the statistic.
     private static double Score(TableFit reduced, TableFit full)
     {
-        var basis = ColumnSpace.Orthonormal(full.Columns, reduced.Poisson.FittedValues);
+        var basis = ColumnSpace.Orthonormal(full, reduced.Poisson.FittedValues);
         var projection = new double[full.Rank];
         for (var row = 0; row < basis.RowCount; row++)
             TensorPrimitives.MultiplyAdd(basis.RowSpan(row), reduced.Poisson.PearsonResiduals[row], projection, projection);
