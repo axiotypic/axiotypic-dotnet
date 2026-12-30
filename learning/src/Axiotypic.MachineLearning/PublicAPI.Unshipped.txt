@@ -14,6 +14,7 @@ Axiotypic.MachineLearning.ClassShareClassificationModel.Shares.get -> System.Col
 Axiotypic.MachineLearning.ClassShareClassifier
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.MachineLearning.FittedWordCounter.IncludesPairs.get -> bool
 Axiotypic.MachineLearning.IMulticlassClassificationModel
 Axiotypic.MachineLearning.IMulticlassClassificationModel.AcceptsMissingFeatures.get -> bool
 Axiotypic.MachineLearning.IMulticlassClassificationModel.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
@@ -67,6 +68,7 @@ Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.Seed.get -> ulong
 Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.Timings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.FoldTiming!>!
 Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.ScoreInput.ClassProbabilities = 3 -> Axiotypic.MachineLearning.ScoreInput
+Axiotypic.MachineLearning.WordCounter.IncludesPairs.get -> bool
 override Axiotypic.MachineLearning.ClassLabels.Equals(object? obj) -> bool
 override Axiotypic.MachineLearning.ClassLabels.GetHashCode() -> int
 override Axiotypic.MachineLearning.ClassLabels.ToString() -> string!
@@ -86,6 +88,7 @@ static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.Predict
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictProbabilitiesInto<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> features, System.Span<double> destination) -> void
 static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictLabels<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>! selection, System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
+static Axiotypic.MachineLearning.Transforms.CountWordsAndPairs(int minDocuments) -> Axiotypic.MachineLearning.WordCounter!
 static Axiotypic.MachineLearning.Validation.CrossValidate<TModel>(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.IMulticlassClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, string![]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.MulticlassValidationResult<TModel>!
 static Axiotypic.MachineLearning.Validation.EvaluateThreshold<TModel>(Axiotypic.MachineLearning.TextClassificationPipeline<TModel>! plan, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! outerSplit, System.Func<System.Collections.Generic.IReadOnlyList<int>!, Axiotypic.MachineLearning.ValidationSplit!>! innerSplit, Axiotypic.MachineLearning.ThresholdSearch! search, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.NestedValidationResult!
 static Axiotypic.MachineLearning.Validation.EvaluateThreshold<TModel>(System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.TextClassificationPipeline<TModel>!>! plans, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! outerSplit, System.Func<System.Collections.Generic.IReadOnlyList<int>!, Axiotypic.MachineLearning.ValidationSplit!>! innerSplit, Axiotypic.MachineLearning.ThresholdSearch! search, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.NestedValidationResult!

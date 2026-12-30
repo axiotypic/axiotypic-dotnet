@@ -39,6 +39,8 @@ module Axis =
 
     let withAutomaticTicks (axis: Axis) : Axis = axis.WithAutomaticTicks()
 
+    let withGridLines (show: bool) (axis: Axis) : Axis = axis.WithGridLines show
+
     let category: Axis = Axis.Category()
 
     let reverse (axis: Axis) : Axis = axis.Reverse()

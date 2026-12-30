@@ -279,6 +279,36 @@ limits shows none. Pass an empty array to hide ticks, for example `y.WithTicks<i
 `y |> Axis.withTicks ([||] : int array)`. On a shared axis, one request sets the ticks for
 the group. If several panels supply them, the positions and labels must agree before clipping.
 
+## Draw grid lines
+
+A grid line continues a tick across the plot area, so that a reader can compare observations with it. Here the horizontal
+lines pass through the ticks at −10, 0 and 10.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var y = Axis.Linear(new Range<int>(-12, 12)).WithTicks([-10, 0, 10]).WithGridLines();
+var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
+var plain = y.WithGridLines(false);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let y = Axis.linearBetween (Range<int>(-12, 12)) |> Axis.withTicks [| -10; 0; 10 |] |> Axis.withGridLines true
+let panel = Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |] |> Panel.withY y
+let plain = y |> Axis.withGridLines false
+```
+
+An axis has no grid lines by default. A horizontal axis has vertical lines, and a vertical axis has horizontal ones.
+They work with automatic and chosen ticks on every kind of axis. An axis without ticks has no lines.
+
+The lines are one unit wide, in a faint tint of the axis color. They lie behind the axes and every layer, so the zero
+rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
+change no limits, ticks, tables or legends. Panels that share an axis choose separately.
+
 ## Change the margin around the data
 
 By default, Plot adds 5% of the data range at each end of a continuous axis. Here the doses run from 1 to 3 and the
@@ -583,6 +613,9 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   declines as Arabic script. Signs can also include unsupported characters. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or replace `NumberDecimalSeparator`, `NegativeSign` and
   `PositiveSign` in a copy of the culture.
+- **Long titles.** The layout breaks a figure or axis title that is too long for one line at its spaces, into two or three
+  lines of similar length. It uses the fewest lines that fit, and never breaks inside a word or at a no-break space.
+  Summaries and tables keep the title as you wrote it.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
@@ -590,8 +623,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
   [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
-  Layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
-  when enlarged. A category axis never drops a label, so many categories need a larger page.
+  Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
+  still fits when enlarged. A category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -1533,7 +1566,7 @@ that. A value that changes before the first call shows in the figure, and one th
 column that you need before you change the frame.
 
 If the columns on one axis have different names, the axis has no title. A title from `WithTitle` always wins, and an empty
-one hides the name. A name that is too long for the page is an error, as any title is.
+one hides the name. A name that does not fit [on three lines](#draw-a-figure) is an error, as any title is.
 
 ## Take a column from a tensor
 
