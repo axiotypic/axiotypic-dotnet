@@ -180,7 +180,7 @@ public class ViolinTests
         Assert.Equal(10, page.Dots.Length);
         for (var i = 0; i < 9; i++)
         {
-            FixedTextLayout.CheckPoint(new(page.Area.X + (page.Category / 2), page.Y.ToPosition(values[i])), page.Dots[i + 1]);
+            FixedTextLayout.CheckPoint(new(page.Area.X + (page.Category / 2), page.Y.ToPosition(values[i])), page.Dots[^(i + 1)]);
         }
     }
 
@@ -199,6 +199,36 @@ public class ViolinTests
     }
 
     [Fact]
+    public void RepeatedValuesInASmallSampleStayVisible()
+    {
+        var zeros = Prepare(Plots.Violin([0, 0, 0, 0, 0, 1, 1, 1, 1]));
+        var ones = Prepare(Plots.Violin([0, 0, 0, 0, 1, 1, 1, 1, 1]));
+        Assert.NotEqual(Pixels(zeros), Pixels(ones));
+
+        var page = new Page(zeros);
+        Assert.Equal(9, page.Dots.Distinct().Count());
+        var center = page.Area.X + (page.Category / 2);
+        foreach (var (value, count) in new[] { (0, 5), (1, 4) })
+        {
+            var row = page.Dots.Where(dot => Math.Abs(dot.Y - page.Y.ToPosition(value)) < 0.001).ToArray();
+            Assert.Equal(count, row.Length);
+            Assert.Equal(center, row.Average(dot => dot.X), 0.001);
+            Assert.All(row.Zip(row.Skip(1)), pair => Assert.True(pair.Second.X - pair.First.X >= 6, "Neighboring points overlap."));
+        }
+    }
+
+    [Fact]
+    public void ALongRowOfEqualValuesStaysInItsCategory()
+    {
+        string[] keys = [.. Enumerable.Repeat("many", 400), "one"];
+        var page = new Page(Prepare(Plots.Violin(keys, [.. Enumerable.Repeat(4, 400), 4])));
+        var center = page.Area.X + (page.Category / 2);
+        Assert.Equal(401, page.Dots.Distinct().Count());
+        Assert.All(page.Dots[..400], dot => Assert.InRange(dot.X, center - (0.4 * page.Category), center + (0.4 * page.Category)));
+        Assert.Equal(page.Area.X + (1.5 * page.Category), page.Dots[400].X, 0.001);
+    }
+
+    [Fact]
     public void AFixedBandwidthAppliesToEveryCategory()
     {
         var prepared = Prepare(TwoSamples(new() { Density = new() { Bandwidth = 0.75 } }));
@@ -208,6 +238,20 @@ public class ViolinTests
         // The rule follows the values of each category.
         Assert.Contains("Sheather-Jones bandwidth",
             Prepare(TwoSamples(new() { Density = new() { Rule = BandwidthRule.SheatherJones } })).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSummaryTellsCloseBandwidthsApart()
+    {
+        string[] keys = [.. Enumerable.Repeat("A", 10), .. Enumerable.Repeat("B", 10)];
+        double[] values = [.. _values, .. _values.Select(value => 1.0001 * value)];
+        Assert.Contains("Silverman bandwidth 1.7193 to 1.7195,", Prepare(Plots.Violin(keys, values)).Summary, StringComparison.Ordinal);
+        Assert.Contains(
+            "Silverman bandwidth 1.719,", Prepare(Plots.Violin(keys, [.. _values, .. _values])).Summary, StringComparison.Ordinal);
+
+        // The caller chose this number, so it is not rounded.
+        var options = new ViolinOptions { Density = new() { Bandwidth = 0.123456789 } };
+        Assert.Contains("equal areas, bandwidth 0.123456789,", Prepare(Plots.Violin(_values, options)).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -336,6 +380,25 @@ public class ViolinTests
     }
 
     [Fact]
+    public void AnEmptyViolinLayerHasASampleInTheLegend()
+    {
+        var empty = Mark.Violin(Column.Copy([double.NaN]), MissingValues.Omit).WithTitle("Empty");
+        var entries = LegendEntry.Group(Prepare(Panel.Create(empty, Mark.Violin(_values).WithTitle("Full"))).Panels[0].Layers);
+        Assert.Equal(["Empty", "Full"], entries.Select(entry => entry.Layer.Title));
+        Assert.All(entries, entry => Assert.True(entry.Fills));
+    }
+
+    [Fact]
+    public void AReportKeepsACategoryColumnOfCurves()
+    {
+        var curve = KernelDensity.Estimate<int>([1, 2, 3]);
+        var content = Figure.Single(Panel.Create(Mark.Counts(Column.Copy([curve, curve])))).ToContent(ContentOptions.Default);
+        var image = Assert.IsType<ImageBlock>(Assert.Single(content.Blocks));
+        var table = Assert.IsType<TableBlock>(Assert.Single(image.Data.Blocks));
+        Assert.Equal(["category", "count"], table.Columns.Select(column => column.Text.ToString()));
+    }
+
+    [Fact]
     public void AReportLeavesOutTheCurves()
     {
         var content = Figure.Single(TwoSamples(null)).ToContent(ContentOptions.Default);
@@ -370,6 +433,20 @@ public class ViolinTests
             var start = 4 * (int)x;
             return new(row[start], row[start + 1], row[start + 2], row[start + 3]);
         }
+    }
+
+    // The SVG text of two pictures can differ in the order of their points alone.
+    private static byte[] Pixels(PreparedFigure figure)
+    {
+        using var bitmap = Rasterizer.Render(
+            FixedTextLayout.Create(figure).Picture, cancellationToken: TestContext.Current.CancellationToken);
+        var pixels = new List<byte>();
+        for (var row = 0; row < bitmap.Height; row++)
+        {
+            pixels.AddRange(bitmap.GetRowSpan(row));
+        }
+
+        return [.. pixels];
     }
 
     private static Panel TwoSamples(ViolinOptions? options)

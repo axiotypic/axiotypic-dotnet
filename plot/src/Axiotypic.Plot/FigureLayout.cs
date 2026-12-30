@@ -678,7 +678,32 @@ internal sealed partial class FigureLayout
             {
                 ArrayPool<Projection>.Shared.Return(buffer, clearArray: true);
             }
+
+            if (name == "y" && panel.Layers.FirstOrDefault(layer => HasFlatShape(layer, scale)) is { } flat)
+            {
+                problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "The shape of a violin has no height on the page.",
+                    panel.Key, flat.Key, name));
+            }
         }
+    }
+
+    /// <summary>Says whether the visible part of a violin has different values at its two ends but only one position.</summary>
+    /// <remarks>The rows of a violin are its quartiles, which can be equal while the shape is not flat.</remarks>
+    private static bool HasFlatShape(PreparedLayer layer, PlotScale scale)
+    {
+        return layer.Source is ViolinSource violins && violins.Outlines.Any(outline =>
+        {
+            if (outline is null)
+            {
+                return false;
+            }
+
+            var points = outline.Curve.Points.Span;
+            var (first, last) = (ExactNumber.FromDouble(points[0]), ExactNumber.FromDouble(points[^1]));
+            first = first.CompareTo(scale.Domain.Start) < 0 ? scale.Domain.Start : first;
+            last = last.CompareTo(scale.Domain.End) > 0 ? scale.Domain.End : last;
+            return first.CompareTo(last) < 0 && scale.ToPosition(first) == scale.ToPosition(last);
+        });
     }
 
     // An unordered axis can spend most of its time here. Use the same sort and tie order for diagnostics.

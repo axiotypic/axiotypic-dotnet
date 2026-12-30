@@ -76,7 +76,7 @@ internal sealed partial class PanelPreparation
             new FractionColumn("lowerQuartile", [.. violins.Select(violin => violin.LowerQuartile)]),
             new FractionColumn("median", [.. violins.Select(violin => violin.Median)]),
             new FractionColumn("upperQuartile", [.. violins.Select(violin => violin.UpperQuartile)]),
-            new PreparedColumn<DensityCurve>("density", Column.Share<DensityCurve>([.. violins.Select(violin => violin.Curve ?? none)])),
+            new PreparedColumn<DensityCurve>(ViolinSource.Density, Column.Share<DensityCurve>([.. violins.Select(violin => violin.Curve ?? none)])),
         ])
         {
             SourceRows = [.. violins.Select(violin => violin.Rows)],
@@ -173,7 +173,11 @@ internal sealed partial class PanelPreparation
 /// <summary>The shapes of a violin plot, one for each run.</summary>
 /// <param name="Outlines">The shape of each category, or null for a category that is drawn as points.</param>
 /// <param name="Options">How the shapes were made.</param>
-internal sealed record ViolinSource(ImmutableArray<ViolinOutline?> Outlines, ViolinOptions Options) : SourceMap;
+internal sealed record ViolinSource(ImmutableArray<ViolinOutline?> Outlines, ViolinOptions Options) : SourceMap
+{
+    /// <summary>The name of the table column that holds the curves.</summary>
+    public const string Density = "density";
+}
 
 /// <summary>A density curve and the density that gets the full width.</summary>
 internal sealed record ViolinOutline(DensityCurve Curve, double FullDensity)

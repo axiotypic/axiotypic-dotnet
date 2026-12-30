@@ -1077,8 +1077,9 @@ and `Plots.violinBy` in F# make the panel in one call. Categories and missing va
   `Density.Bandwidth` to use one for all.
 - **Median and quartiles.** The dot marks the median, and the bar covers the middle half of the values. They come from
   the values, as in a box plot, and not from the curve. The bar can be wider than a thin part of the shape.
-- **Few values.** A category with fewer than ten values, or with equal values only, shows each value as a point. The
-  shape of so few values is mostly chance. Even with a hundred values, a small bump can be chance too.
+- **Few values.** A category with fewer than ten values, or with equal values only, shows each value as a point. Equal
+  values stand side by side, and a long row overlaps to stay in its category. The shape of so few values is mostly
+  chance. Even with a hundred values, a small bump can be chance too.
 - **Axes.** The vertical axis must be linear. On another scale, equal areas would not look equal.
 
 Each table row gives the `category`, `count`, `shape` (`density` or `points`), `scale`, `bandwidth`, `width` and

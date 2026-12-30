@@ -120,8 +120,7 @@ public sealed class PreparedFigure
                     BandwidthRule.SheatherJones => "Sheather-Jones ",
                     _ => "Silverman ",
                 };
-            var (smallest, largest) = (Round(bandwidths.Min()), Round(bandwidths.Max()));
-            text += $", {rule}bandwidth {(smallest == largest ? smallest : $"{smallest} to {largest}")}";
+            text += $", {rule}bandwidth {(density.Bandwidth is { } chosen ? Write(chosen) : Range(bandwidths.Min(), bandwidths.Max()))}";
         }
 
         text += (double.IsFinite(density.Lower), double.IsFinite(density.Upper)) switch
@@ -133,7 +132,20 @@ public sealed class PreparedFigure
         };
         return text + ", linear quartiles";
 
-        static string Round(double value) => value.ToString("G4", CultureInfo.InvariantCulture);
+        // Four digits are enough unless two different bandwidths then look the same. 17 digits tell any two apart.
+        static string Range(double smallest, double largest)
+        {
+            var digits = 4;
+            while (smallest != largest && digits < 17 && Round(smallest, digits) == Round(largest, digits))
+            {
+                digits++;
+            }
+
+            return smallest == largest ? Round(smallest, digits) : $"{Round(smallest, digits)} to {Round(largest, digits)}";
+        }
+
+        static string Round(double value, int digits) =>
+            value.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits}"), CultureInfo.InvariantCulture);
 
         static string Write(double value) => value.ToString("R", CultureInfo.InvariantCulture);
     }

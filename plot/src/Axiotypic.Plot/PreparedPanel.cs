@@ -150,7 +150,7 @@ internal sealed record PreparedLayer(
     public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
 
     public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band
-        || (Source is ViolinSource violins && violins.Outlines.Any(outline => outline is not null));
+        || (Source is ViolinSource violins && (violins.Outlines.IsEmpty || violins.Outlines.Any(outline => outline is not null)));
 
     public bool UsesPoints => Kind == MarkKind.Points
         || (Kind == MarkKind.BoxPlot && Table!.OutlierRows.Any(rows => !rows.IsEmpty))

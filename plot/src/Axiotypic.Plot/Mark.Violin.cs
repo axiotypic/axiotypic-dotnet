@@ -62,8 +62,8 @@ public static partial class Mark
     /// <see cref="QuantileMethod.Linear"/>, like a box plot.
     /// </para>
     /// <para>
-    /// A category with fewer than ten values, or with equal values only, shows each value as a point. So few values say little
-    /// about a shape. The vertical axis must be linear.
+    /// A category with fewer than ten values, or with equal values only, shows each value as a point. Equal values stand
+    /// side by side. So few values say little about a shape. The vertical axis must be linear.
     /// </para>
     /// </remarks>
     /// <param name="categories">The category of each observation.</param>

@@ -73,6 +73,19 @@ public class DiagnosticRowTests
     }
 
     [Fact]
+    public void AViolinThatCollapsesGivesAWarningWithoutARow()
+    {
+        // The three quartiles are equal, so only the ends of the curve show that the shape has no height.
+        int[] sample = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2];
+        var warning = Warn(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(0, Huge))));
+        Assert.Equal(("y", null), (warning.Channel, warning.Row));
+        Assert.Contains("violin", warning.Message, StringComparison.Ordinal);
+
+        // A curve that the axis leaves out has nothing to lose.
+        FixedTextLayout.Create(Figure.Single(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(Huge, 2 * Huge)))).Prepare());
+    }
+
+    [Fact]
     public void AResidualNamesItsObservationEvenAfterAnOmittedPair()
     {
         // The second pair has no residual. The last two share a position, and the last is the third row of the table.
