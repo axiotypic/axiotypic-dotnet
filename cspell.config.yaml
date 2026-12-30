@@ -93,6 +93,7 @@ words:
   - baydin
   - bcaboot
   - bdiag
+  - Benjamini
   - Bera
   - betabinom
   - betainc
@@ -323,6 +324,7 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hochberg
   - Hoenig
   - Hotelling
   - hybr
@@ -861,6 +863,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Yekutieli
   - YMDHMS
   - zammitmangion
   - Zeger
