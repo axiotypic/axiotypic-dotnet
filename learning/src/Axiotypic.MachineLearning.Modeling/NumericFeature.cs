@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Modeling;
 
@@ -62,12 +63,15 @@ public sealed class NumericFeature : Feature
     /// 9 becomes <c>(9 − 5) / 4 = 1</c>.
     /// </para>
     /// <para>
-    /// Each filled gap adds a value in the middle and can bring the quartiles closer together. With one gap filled
-    /// by 5 in this example, the quartiles are 3.5 and 6.5 and the scale is 3.
+    /// The quartiles include the filled gaps. Filling with the median never moves them apart and can bring them
+    /// closer together. With one gap filled by 5 in this example, they are 3.5 and 6.5 and the scale is 3. Filling with
+    /// the mean can move them either way.
     /// </para>
     /// <para>
     /// A constant column uses scale one. If the values differ but the quartiles are equal, fitting throws an
-    /// exception. This happens when about half the rows or more share one value, for example after filling many gaps.
+    /// exception. This happens when one value fills every sorted position from the lower quartile to the upper one.
+    /// More than half the rows must then share it, but that alone is not enough. Four zeros and 100 have equal
+    /// quartiles. Four zeros, 20 and 100 have quartiles 0 and 15.
     /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">This branch already has a scaling rule.</exception>
@@ -105,14 +109,15 @@ public sealed class NumericFeature : Feature
             Fill(values, buffer, fill);
         }
 
-        var fitted = _scaling switch
+        var scaler = _scaling switch
         {
-            NumericScaling.None => new FittedNumericFeature(column, _fillsWithMedian, fill),
-            NumericScaling.Standardize => new FittedNumericFeature(column, _fillsWithMedian, fill, FitStandardizer(buffer)),
+            NumericScaling.None => null,
+            NumericScaling.Standardize => FitStandardizer(buffer),
             NumericScaling.Range => FitRange(buffer),
             _ => FitInterquartileRange(buffer),
         };
-        fitted.ApplyScaling(buffer, sourceRows);
+        var fitted = new FittedNumericFeature(column, _fillsWithMedian, fill, _scaling, scaler);
+        scaler?.TransformColumn(buffer, Source.Name, sourceRows);
         builder.PreparedContinuous(Source.Name, buffer);
         return fitted;
 
@@ -128,28 +133,76 @@ public sealed class NumericFeature : Feature
             }
         }
 
-        FittedNumericFeature FitRange(ReadOnlySpan<double> filled)
+        FittedStandardizer FitRange(ReadOnlySpan<double> filled)
         {
+            // The minimum is one of the values, and the difference of two tiny values is exact. So the pair needs no
+            // remainder or multiplier.
             var minimum = TensorPrimitives.Min(filled);
-            return WithScale(minimum, TensorPrimitives.Max(filled) - minimum);
+            return CreateScaler(minimum, 0, TensorPrimitives.Max(filled) - minimum, 1);
         }
 
-        FittedNumericFeature FitInterquartileRange(ReadOnlySpan<double> filled)
+        FittedStandardizer FitInterquartileRange(double[] filled)
         {
             // This distance is measured between neighbors, so it keeps digits that two rounded quartiles can lose.
-            var range = SampleShape.InterquartileRange(filled);
-            return range == 0 && filled.ContainsAnyExcept(filled[0])
-                ? throw new ArgumentException($"Cannot scale '{Source.Name}' by its interquartile range. The training values " +
-                    "differ after filling, but their quartiles are equal. Choose another scaling rule.", nameof(train))
-                : WithScale(filled.Median(), range);
+            var multiplier = 1d;
+            var range = SampleShape.InterquartileRange<double>(filled);
+            if ((range == 0 || double.IsSubnormal(range)) && filled.AsSpan().ContainsAnyExcept(filled[0]))
+            {
+                // Rounding can change a tiny distance or make it zero. Multiply by the same power of two as
+                // Standardizer, which keeps every digit. A product that overflows is far from both quartiles.
+                multiplier = Math.ScaleB(1, 96);
+                filled = Array.ConvertAll(filled, value => value * multiplier);
+                range = SampleShape.InterquartileRange<double>(filled);
+                if (range == 0)
+                {
+                    throw new ArgumentException($"Cannot scale '{Source.Name}' by its interquartile range. The training " +
+                        "values differ after filling, but their quartiles are equal. Choose another scaling rule.",
+                        nameof(train));
+                }
+            }
+
+            var (median, remainder) = Middle(filled);
+            return CreateScaler(median, remainder, range, multiplier);
         }
 
-        FittedNumericFeature WithScale(double center, double scale) => double.IsFinite(scale)
-            ? new FittedNumericFeature(column, _fillsWithMedian, fill, _scaling, center, scale == 0 ? 1 : scale)
-            : throw CannotRepresentScale(null);
+        // A FittedStandardizer subtracts any center and divides by any scale. Its remainder and multiplier keep the
+        // digits that the public summaries can lose.
+        FittedStandardizer CreateScaler(double center, double remainder, double scale, double multiplier)
+        {
+            if (scale == 0)
+            {
+                scale = 1; // The column is constant.
+            }
+
+            return double.IsFinite(scale) && scale / multiplier > 0
+                ? new FittedStandardizer([center], [scale], remainder == 0 ? null : [remainder],
+                    multiplier == 1 ? null : [multiplier])
+                : throw CannotRepresentScale(null);
+        }
 
         OverflowException CannotRepresentScale(Exception? error) =>
             new($"Cannot represent the training scale for '{column.Name}'.", error);
+    }
+
+    /// <summary>Gets the median and the part of it that rounding loses.</summary>
+    private static (double Median, double Remainder) Middle(ReadOnlySpan<double> values)
+    {
+        using var copy = new PooledBuffer<double>(values.Length);
+        var sorted = copy.Values;
+        values.CopyTo(sorted);
+        var (first, second) = ((sorted.Length - 1) / 2, sorted.Length / 2);
+        Selection.Place(sorted, first, second);
+        if (sorted[first] == sorted[second])
+        {
+            return (sorted[first], 0);
+        }
+
+        // Halve first so that the sum cannot overflow, then recover its rounding error exactly (Knuth's TwoSum).
+        var low = sorted[first] * 0.5;
+        var high = sorted[second] * 0.5;
+        var median = low + high;
+        var highPart = median - low;
+        return (median, (low - (median - highPart)) + (high - highPart));
     }
 
     internal static ReadOnlySpan<double> Read(FrameColumnIndex frame, ColumnRef<double> column, int[]? sourceRows,

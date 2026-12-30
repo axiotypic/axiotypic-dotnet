@@ -31,6 +31,10 @@ public sealed class SavedNumericScalingTests
     private static readonly ColumnRef<double> Visits = Col.Named<double>("visits");
     private static readonly ColumnRef<double> Outcome = Col.Named<double>("outcome");
 
+    // The same rule for hours in half units, with part of the median in a remainder.
+    private static string WithCorrections => VersionTwo.Replace("\"center\":5,\"scale\":4",
+        "\"center\":10,\"scale\":8,\"centerRemainder\":2,\"multiplier\":2", StringComparison.Ordinal);
+
     private static SavedArray[] Arrays => [Vector<double>("centers", 0, 0, 2), Vector<double>("slopes", 2, -3, 0.5)];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -85,6 +89,52 @@ public sealed class SavedNumericScalingTests
         }
     }
 
+    [Fact]
+    public void AScalerAppliesItsMultiplierThenItsCenterAndRemainder()
+    {
+        // Nine hours become (2 × 9 - 10 - 2) / 8 = 0.75. The summaries are 10 / 2 and 8 / 2.
+        var loaded = LoadLogistic(Wrap("none", WithCorrections, Arrays));
+        var feature = Assert.IsType<FittedNumericFeature>(loaded.Encoder.Features[0]);
+        Assert.Equal((5, 4), (feature.Center, feature.Scale));
+        Assert.Equal(0.75, loaded.Encoder.Transform(Query)[0, 0]);
+        var (manifest, _) = Parts(Save(loaded.Save));
+        Assert.Equal(WithCorrections.Replace("0.000001", "1E-06", StringComparison.Ordinal), manifest["content"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void ALoadedScalerKeepsTheDigitsThatItsSummariesLose()
+    {
+        // Moving both values by 2^53 rounds the median, but must not change a prediction.
+        double[]? expected = null;
+        foreach (var start in new[] { 0, Math.ScaleB(1, 53) })
+        {
+            var (fitted, loaded) = SaveAndLoad(start, start + 2);
+            ReadOnlyDataFrame query = [ReadOnlySeries.Create([start, start + 2], "hours")];
+            expected ??= fitted.Predict(query);
+            AssertSameBits(expected, fitted.Predict(query));
+            AssertSameBits(expected, loaded.Predict(query));
+        }
+
+        Assert.Equal(4d / 3, expected![1], 1e-12);
+
+        // A multiplier keeps a tiny scale, and with it the overflow check.
+        var (tiny, tinyLoaded) = SaveAndLoad(0, 3 * double.Epsilon);
+        ReadOnlyDataFrame train = [ReadOnlySeries.Create([0, 3 * double.Epsilon], "hours")];
+        ReadOnlyDataFrame large = [ReadOnlySeries.Create([Math.ScaleB(7, -52)], "hours")];
+        AssertSameBits(tiny.Predict(train), tinyLoaded.Predict(train));
+        AssertSameBits(expected, tinyLoaded.Predict(train));
+        Assert.Throws<OverflowException>(() => tiny.Encoder.Transform(large));
+        Assert.Throws<OverflowException>(() => tinyLoaded.Encoder.Transform(large));
+
+        static (FittedFrameRidge Fitted, FittedFrameRidge Loaded) SaveAndLoad(double low, double high)
+        {
+            ReadOnlyDataFrame data = [ReadOnlySeries.Create([low, high], "hours"), ReadOnlySeries.Create([0d, 2], "outcome")];
+            var fitted = Features.Combine(Hours.ImputeMedian().ScaleByInterquartileRange())
+                .Then(Regressors.Ridge(1, penalizeIntercept: true)).Fit(data, Outcome, cancellationToken: Token);
+            return (fitted, LoadRidge(Save(fitted.Save)));
+        }
+    }
+
     [Theory]
     [InlineData("\"version\":2,\"features\"", "\"version\":3,\"features\"", "UnknownVersion")]
     [InlineData("imputeMedian", "imputeMode", "UnknownStep")]
@@ -98,6 +148,12 @@ public sealed class SavedNumericScalingTests
     [InlineData("\"fill\":5,", "\"fill\":null,", "InvalidValue")]
     [InlineData("\"fill\":5,\"scaler\":{\"kind\":\"interquartileRangeScaler\",\"center\":5,\"scale\":4}",
         "\"fill\":6,\"scaler\":{\"kind\":\"interquartileRangeScaler\",\"center\":5,\"scale\":5e-324}", "InvalidValue")]
+    [InlineData("\"scale\":4", "\"scale\":4,\"centerRemainder\":\"0\"", "InvalidValue")]
+    [InlineData("\"scale\":4", "\"scale\":4,\"multiplier\":0", "InvalidValue")]
+    [InlineData("\"scale\":4", "\"scale\":4,\"multiplier\":-2", "InvalidValue")]
+    [InlineData("\"scale\":4", "\"scale\":4,\"multiplier\":1e-308", "InvalidValue")] // The scale is infinite in hours.
+    [InlineData("\"scale\":60", "\"scale\":60,\"centerRemainder\":1", "UnknownField")] // A range has no remainder.
+    [InlineData("\"scale\":60", "\"scale\":60,\"multiplier\":2", "UnknownField")]
     public void RejectsInvalidRulesWithAValidChecksum(string from, string to, string word)
     {
         var changed = VersionTwo.Replace(from, to, StringComparison.Ordinal);
@@ -133,7 +189,7 @@ public sealed class SavedNumericScalingTests
     {
         // Change random bytes of the manifest, then add a correct checksum.
         var random = new Philox(seed);
-        var file = Wrap("none", VersionTwo, Arrays);
+        var file = Wrap("none", WithCorrections, Arrays);
         var manifest = 8 + (int)BinaryPrimitives.ReadInt64LittleEndian(file);
         var loads = 0;
         for (var round = 0; round < 3000; round++)

@@ -75,10 +75,10 @@ internal static class FramePredictorFormat
             case FittedNumericFeature numeric:
                 json.WriteString("kind", numeric.FillsWithMedian ? MedianFill : MeanFill);
                 SavedJson.WriteFiniteNumber(json, "fill", numeric.FillValue);
-                if (numeric.Scaling != NumericScaling.None)
+                if (numeric.Scaler is { } scaler)
                 {
                     json.WriteStartObject("scaler");
-                    WriteScaler(writer.WithPrefix(prefix), numeric);
+                    WriteScaler(writer.WithPrefix(prefix), numeric.Scaling, scaler);
                     json.WriteEndObject();
                 }
 
@@ -92,17 +92,28 @@ internal static class FramePredictorFormat
         }
     }
 
-    private static void WriteScaler(StepWriter writer, FittedNumericFeature feature)
+    private static void WriteScaler(StepWriter writer, NumericScaling scaling, FittedStandardizer scaler)
     {
-        if (feature.Standardizer is { } standardizer)
+        if (scaling == NumericScaling.Standardize)
         {
-            PipelineFormat.Write(writer, standardizer);
+            PipelineFormat.Write(writer, scaler);
             return;
         }
 
-        writer.Json.WriteString("kind", feature.Scaling == NumericScaling.Range ? RangeScaler : InterquartileRangeScaler);
-        SavedJson.WriteFiniteNumber(writer.Json, "center", feature.Center);
-        SavedJson.WriteFiniteNumber(writer.Json, "scale", feature.Scale);
+        // Write the numbers that a transformation reads. Center and Scale of the feature are rounded summaries of them.
+        var (centers, scales, remainders, multipliers) = scaler.State;
+        writer.Json.WriteString("kind", scaling == NumericScaling.Range ? RangeScaler : InterquartileRangeScaler);
+        SavedJson.WriteFiniteNumber(writer.Json, "center", centers[0]);
+        SavedJson.WriteFiniteNumber(writer.Json, "scale", scales[0]);
+        if (remainders is not null)
+        {
+            SavedJson.WriteFiniteNumber(writer.Json, "centerRemainder", remainders[0]);
+        }
+
+        if (multipliers is not null)
+        {
+            SavedJson.WriteFiniteNumber(writer.Json, "multiplier", multipliers[0]);
+        }
     }
 
     public static FittedFrameRidge LoadRidge(Stream source, SavedFileLimits limits)
@@ -243,7 +254,7 @@ internal static class FramePredictorFormat
         Span<double> probe = [replacement];
         try
         {
-            feature.ApplyScaling(probe, null);
+            feature.Scaler!.TransformColumn(probe, input.Name, null);
         }
         catch (OverflowException)
         {
@@ -258,17 +269,28 @@ internal static class FramePredictorFormat
             switch (kind)
             {
                 case PipelineFormat.StandardizerKind:
-                    return new FittedNumericFeature(source, fillsWithMedian, replacement,
+                    return new FittedNumericFeature(source, fillsWithMedian, replacement, NumericScaling.Standardize,
                         PipelineFormat.ReadStandardizer(file, saved, 1));
-                case RangeScaler or InterquartileRangeScaler when version >= 2:
+                case RangeScaler when version >= 2:
                     saved.CheckObject("kind", "center", "scale");
-                    return new FittedNumericFeature(source, fillsWithMedian, replacement,
-                        kind == RangeScaler ? NumericScaling.Range : NumericScaling.InterquartileRange,
-                        saved.Required("center").FiniteNumber(), saved.Required("scale").FiniteNumber());
+                    return new FittedNumericFeature(source, fillsWithMedian, replacement, NumericScaling.Range,
+                        new FittedStandardizer([Number("center")], [Positive("scale")], null, null));
+                case InterquartileRangeScaler when version >= 2:
+                    saved.CheckObject("kind", "center", "scale", "centerRemainder", "multiplier");
+                    return new FittedNumericFeature(source, fillsWithMedian, replacement, NumericScaling.InterquartileRange,
+                        new FittedStandardizer([Number("center")], [Positive("scale")],
+                            saved.Optional("centerRemainder") is null ? null : [Number("centerRemainder")],
+                            saved.Optional("multiplier") is null ? null : [Positive("multiplier")]));
                 default:
                     throw PipelineFormat.UnknownStep(saved, kind);
             }
         }
+
+        double Number(string name) => saved.Required(name).FiniteNumber();
+
+        double Positive(string name) => Number(name) is > 0 and var number
+            ? number
+            : throw saved.Required(name).Invalid("a positive number");
     }
 
     private static bool HasRepeatedNames(DesignSchema design) =>

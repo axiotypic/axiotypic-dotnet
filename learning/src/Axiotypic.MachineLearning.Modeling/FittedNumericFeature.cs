@@ -12,19 +12,13 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// </remarks>
 public sealed class FittedNumericFeature : FittedFeature
 {
-    internal FittedNumericFeature(ColumnRef<double> source, bool fillsWithMedian, double fillValue)
-        : this(source, fillsWithMedian, fillValue, NumericScaling.None, 0, 1)
-    {
-    }
-
-    internal FittedNumericFeature(ColumnRef<double> source, bool fillsWithMedian, double fillValue, FittedStandardizer standardizer)
-        : this(source, fillsWithMedian, fillValue, NumericScaling.Standardize, standardizer.Means[0], standardizer.Scales[0]) =>
-        Standardizer = standardizer;
-
-    internal FittedNumericFeature(ColumnRef<double> source, bool fillsWithMedian, double fillValue, NumericScaling scaling,
-        double center, double scale)
+    internal FittedNumericFeature(ColumnRef<double> source, bool fillsWithMedian, double fillValue,
+        NumericScaling scaling = NumericScaling.None, FittedStandardizer? scaler = null)
         : base(source) =>
-        (FillsWithMedian, FillValue, Scaling, Center, Scale) = (fillsWithMedian, fillValue, scaling, center, scale);
+        (FillsWithMedian, FillValue, Scaling, Scaler) = (fillsWithMedian, fillValue, scaling, scaler);
+
+    // Every rule subtracts a center and divides by a scale, so all of them use the arithmetic of a standardizer.
+    internal FittedStandardizer? Scaler { get; }
 
     // Predictions need only the value. A saved file also says which rule gave it.
     internal bool FillsWithMedian { get; }
@@ -37,20 +31,22 @@ public sealed class FittedNumericFeature : FittedFeature
 
     /// <summary>Gets the number to subtract after filling, in the original units.</summary>
     /// <remarks>It is the mean, minimum or median of the filled training values, depending on
-    /// <see cref="Scaling"/>. Without scaling it is 0.</remarks>
-    public double Center { get; }
+    /// <see cref="Scaling"/>. Without scaling it is 0. This is the nearest double. Scaling also uses the part
+    /// that rounding loses, as when a median lies between two neighboring doubles.</remarks>
+    public double Center => Scaler?.Means[0] ?? 0;
 
     /// <summary>Gets the positive number to divide by after subtracting <see cref="Center"/>, in the original units.</summary>
     /// <remarks>It is the population standard deviation, range or interquartile range of the filled training
-    /// values, depending on <see cref="Scaling"/>. It is 1 for a constant column and without scaling.</remarks>
-    public double Scale { get; }
+    /// values, depending on <see cref="Scaling"/>. It is 1 for a constant column and without scaling. This is the
+    /// nearest double. Scaling uses more digits if the number is too small to hold them.</remarks>
+    public double Scale => Scaler?.Scales[0] ?? 1;
 
     /// <summary>Gets the standardizer fitted to this one column after filling, or null for any other
     /// <see cref="Scaling"/> rule.</summary>
     /// <remarks>The center and scale are at index zero in <c>Means</c> and <c>Scales</c>,
     /// even if this predictor appears later in the plan. Use the fitted encoder to transform
     /// new rows so that it also applies the stored rounding corrections.</remarks>
-    public FittedStandardizer? Standardizer { get; }
+    public FittedStandardizer? Standardizer => Scaling == NumericScaling.Standardize ? Scaler : null;
 
     internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)
     {
@@ -62,35 +58,7 @@ public sealed class FittedNumericFeature : FittedFeature
 
         var buffer = new double[values.Length];
         NumericFeature.Fill(values, buffer, FillValue);
-        ApplyScaling(buffer, sourceRows);
+        Scaler?.TransformColumn(buffer, Source.Name, sourceRows);
         return buffer;
-    }
-
-    /// <summary>Scales filled values in place.</summary>
-    internal void ApplyScaling(Span<double> filled, int[]? sourceRows)
-    {
-        if (Standardizer is not null)
-        {
-            Standardizer.TransformColumn(filled, Source.Name, sourceRows);
-            return;
-        }
-
-        if (Scaling == NumericScaling.None)
-        {
-            return;
-        }
-
-        for (var row = 0; row < filled.Length; row++)
-        {
-            // Subtracting finite numbers of opposite signs can overflow before scaling.
-            var delta = filled[row] - Center;
-            var result = double.IsFinite(delta)
-                ? delta / Scale
-                : 2 * (((filled[row] * 0.5) - (Center * 0.5)) / Scale);
-            filled[row] = double.IsFinite(result)
-                ? result
-                : throw new OverflowException(
-                    $"Scaled value of '{Source.Name}' at row {sourceRows?[row] ?? row} is outside the finite double range.");
-        }
     }
 }

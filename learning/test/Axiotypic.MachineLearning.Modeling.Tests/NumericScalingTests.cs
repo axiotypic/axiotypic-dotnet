@@ -112,6 +112,9 @@ public sealed class NumericScalingTests
         Assert.Equal([1d / 3], Transform(branch, train, double.NaN));
         Assert.Equal((1, 0, 3), Numbers(Fitted(Hours.ImputeMean().ScaleByRange(), train)));
 
+        // Filling with the mean can move the quartiles apart. The values 0, 0, 0, 0, 20 and 100 have quartiles 0 and 15.
+        Assert.Equal((20, 0, 15), Numbers(Fitted(branch, 0, 0, 0, 0, 100, double.NaN)));
+
         // A median of 0 gives 0, 0, 0 and 3, with mean 0.75 and variance (3 × 0.75² + 2.25²) / 4.
         var standardized = Fitted(Hours.ImputeMedian().Standardize(), train);
         Assert.Equal((0, 0.75), (standardized.FillValue, standardized.Center));
@@ -218,6 +221,53 @@ public sealed class NumericScalingTests
             Assert.Contains("'hours' at row 1", failure.Message, StringComparison.Ordinal);
             Assert.Equal([7d, 7], output);
         }
+    }
+
+    [Fact]
+    public void AMedianBetweenNeighboringDoublesKeepsThePartThatRoundingLoses()
+    {
+        // The doubles near 2^53 are 2 apart, so the median of these two rounds down to the first.
+        var start = Math.ScaleB(1, 53);
+        foreach (var sign in new[] { 1, -1 })
+        {
+            double[] train = [sign * start, sign * (start + 2)];
+            var feature = Fitted(Hours.ImputeMedian().ScaleByInterquartileRange(), train);
+            Assert.Equal((sign * start, 1), (feature.Center, feature.Scale));
+            Assert.Equal([-sign, sign], Transform(Hours.ImputeMedian().ScaleByInterquartileRange(), train, train));
+        }
+
+        // The rule must not depend on where the column starts.
+        double[] shifted = [start, start + 2, start + 6, start + 14];
+        double[] near = [0, 2, 6, 14];
+        Assert.Equal(Transform(Hours.ImputeMedian().ScaleByInterquartileRange(), near, near),
+            Transform(Hours.ImputeMedian().ScaleByInterquartileRange(), shifted, shifted));
+    }
+
+    [Fact]
+    public void AVerySmallInterquartileRangeKeepsItsPrecision()
+    {
+        // The median and the distance between the quartiles are both 1.5 times the smallest positive double.
+        const double unit = double.Epsilon;
+        var branch = Hours.ImputeMedian().ScaleByInterquartileRange();
+        double[] train = [0, 3 * unit];
+        var feature = Fitted(branch, train);
+        Assert.Equal((2 * unit, 2 * unit), (feature.Center, feature.Scale));
+        Assert.Equal([-1, 1], Transform(branch, train, train));
+
+        // The exact result is 7/1.5 × 2^1022, which is too large. Dividing by the rounded scale would hide that.
+        var encoder = Features.Combine(branch).Fit(Durations(train));
+        Assert.Throws<OverflowException>(() => encoder.Transform(Durations(Math.ScaleB(7, -52))));
+        Assert.Equal(4d / 1.5 * Math.ScaleB(1, 1022), encoder.Transform(Durations(Math.ScaleB(4, -52)))[0, 0]);
+
+        // This distance is half the smallest double. The column has no tie, so say that the scale is too small.
+        var error = Assert.Throws<OverflowException>(() => Fitted(branch, 0, unit));
+        Assert.Contains("training scale for 'hours'", error.Message, StringComparison.Ordinal);
+
+        // A distant value cannot hide a tie or a tiny distance.
+        Assert.Throws<ArgumentException>("train", () => Fitted(branch, 0, 0, 0, 0, unit));
+        Assert.Throws<ArgumentException>("train", () => Fitted(branch, 0, 0, 0, 0, double.MaxValue));
+        error = Assert.Throws<OverflowException>(() => Fitted(branch, -1e300, 0, unit, 3 * unit, 1e300));
+        Assert.Contains("'hours' at row 0", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

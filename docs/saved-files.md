@@ -864,7 +864,10 @@ corresponding schema input. The encoded column names must be distinct and match 
   - `rangeScaler`, from version 2. It subtracts `center`, the training minimum, and divides by `scale`, the maximum
     minus the minimum.
   - `interquartileRangeScaler`, from version 2. It subtracts `center`, the training median, and divides by `scale`, the
-    distance between the quartiles.
+    distance between the quartiles. Optional: `centerRemainder`, the part of the median that rounding lost, which it
+    subtracts after `center`, and `multiplier`, which it applies to the value first. With a `multiplier`, the other
+    three numbers are in multiplied units. The writer adds one of 2^96 when the distance is too small for a double to
+    hold with full precision.
 - `trimTreatment` trims text and matches keys using `ordinal` or `ordinalIgnoreCase`. The schema holds the reference
   position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
   unseen key fails. A missing string always fails.
