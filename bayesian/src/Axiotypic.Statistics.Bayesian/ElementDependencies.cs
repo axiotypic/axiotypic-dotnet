@@ -258,7 +258,8 @@ internal static class ElementDependencies
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
             case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                Operation.MultivariateNormal or Operation.SpectralWeights:
+                Operation.MultivariateNormal or Operation.SpectralWeights or Operation.LogProportions or
+                Operation.Multinomial or Operation.MultinomialOfLog:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
@@ -286,7 +287,10 @@ internal static class ElementDependencies
                 Operation.PoissonRange or Operation.LogAddExp or Operation.Max or Operation.Min or Operation.Sqrt or
                 Operation.Expm1 or Operation.Log1mExp or Operation.StudentTMean or Operation.HalfStudentTMean or
                 Operation.NegativeBinomial or Operation.NegativeBinomialLog or Operation.Phi or Operation.LogPhi or
-                Operation.BinomialOfProbit or Operation.NormalPrior or Operation.NormalData:
+                Operation.BinomialOfProbit or Operation.InverseCloglog or Operation.LogInverseCloglog or
+                Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BinomialOfCloglog or
+                Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or
+                Operation.NormalPrior or Operation.NormalData:
                 yield return Row(node.Left!);
                 if (node.Right is { } right)
                 {
