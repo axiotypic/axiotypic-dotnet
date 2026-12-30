@@ -290,6 +290,47 @@ The [PNG tests](../drawing/test/Axiotypic.Drawing.Tests/PngWriterTests.cs) check
 decoded channel. Compressed bytes can differ between runtime versions. The tests also cover non-seekable streams,
 cancellation and failures while writing.
 
+### PDF
+
+Defer a PDF writer. Convert the SVG instead. A browser can do it, and a trial kept the vectors, the clips and the
+transparency. Reconsider when a caller has to write PDF in .NET without a browser, or needs selectable text, tags for
+screen readers or PDF/A. Converting our outlined labels gave no selectable text.
+
+A throwaway writer of 143 lines tested the alternative in December 2026. It replayed the recorded steps of one picture
+with two translucent point layers, a line between them, a clip, a turned copy, a dashed line, an even-odd fill and an
+outlined label. Poppler 24.02 with its two renderers, PDFium and MuPDF drew the file at 192 and 384 pixels per inch.
+Each result was compared with our rasterizer. The limits were set first: at most 3 levels of 255 in flat areas and a
+mean difference of at most 2. A second version of the picture had one point layer as an embedded transparent image.
+
+| Feature | Result |
+| --- | --- |
+| Paths, strokes, dashes, clips, transparency | All four renderers stayed within 2 levels in flat areas. Quadratic curves have to become cubic ones. |
+| Repeated symbols and pictures | Forms, which PDF can draw many times, hold each shape once. |
+| Outlined labels | The shapes are right. Neither PDFium, MuPDF nor `pdftotext` found the original text, although the file recorded it beside the outlines. Search and selection need real text with an embedded font. |
+| Images with transparency | PDF stores color and transparency apart, and viewers can smooth them apart. Our transparent pixels are black, which darkened edges by up to 33 levels. Copying visible colors a few pixels outward reduced this to 6 levels, in at most 0.004% of the flat pixels. That still misses the limit in three of the four renderers. |
+
+The PDF that Chromium made from the vector SVG met the same limits. With an image in the SVG, flat areas differed by up
+to 15 levels, and at most 0.06% of the flat pixels were over the limit.
+
+The sizes and times below are for the [dense scatter plot](../plot/benchmarks/Cancellation.md) with an opacity of 0.3 on
+a 640 by 480 page. The last row draws the points as one embedded image with 300 pixels per inch. Times are medians of
+five runs on 4 virtual CPUs of an Intel Xeon at 2.10 GHz with Linux and .NET 11.0.1. The conversion excludes starting
+Chromium and loading the SVG.
+
+| Points | SVG | SVG, gzip | Trial PDF | PDF from Chromium | Write SVG | Write trial PDF | Convert |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 71 KB | 12 KB | 13 KB | 18 KB | 2.5 ms | 4.3 ms | 9 ms |
+| 10,000 | 589 KB | 83 KB | 49 KB | 117 KB | 2.6 ms | 8.1 ms | 60 ms |
+| 100,000 | 5,775 KB | 679 KB | 406 KB | 1,046 KB | 27 ms | 67 ms | 542 ms |
+| 100,000 as an image | 61 KB | 36 KB | 45 KB | 49 KB | 791 ms | 942 ms | 49 ms |
+
+Our own writer would give smaller files and need no browser. It would also be a third output format to test in several
+viewers. It needs no package, because .NET has the compression. The trial leaves out checks for extreme scales, streaming,
+document properties for accessibility, color profiles and real text.
+
+Existing libraries do not avoid that work. In December 2026, PDFsharp 6.5.1 listed the AGPL as its license and SkiaSharp
+4.159.0 brought native libraries. This family [allows no native packages](drawing-typography-plan.md).
+
 ## Delivery and verification
 
 | Area | Checks |
