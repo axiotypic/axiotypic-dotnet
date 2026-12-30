@@ -85,7 +85,7 @@ public static class SvgWriter
     /// <param name="options">The title, the description and the prefix of the identifiers.</param>
     internal static void Write(Picture picture, Picture labels, Stream stream, SvgOptions options)
     {
-        var plan = new SvgPlan(picture, options.IdPrefix);
+        var plan = new SvgPlan(picture);
         var settings = new XmlWriterSettings
         {
             Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
@@ -103,7 +103,7 @@ public static class SvgWriter
         var buffer = ArrayPool<char>.Shared.Rent(4096);
         try
         {
-            new SvgDocument(xml, plan, buffer).Write(picture, labels, options);
+            new SvgDocument(xml, plan, buffer, options).Write(picture, labels);
         }
         finally
         {

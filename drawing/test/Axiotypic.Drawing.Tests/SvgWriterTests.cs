@@ -659,6 +659,25 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void ALongPrefixNeedsNoCopyPerDefinitionOrReference()
+    {
+        var picture = Build(builder =>
+        {
+            for (var i = 1; i <= 32; i++)
+            {
+                var icon = Icon();
+                builder.DrawPicture(icon, Affine2D.Identity);
+                builder.DrawPicture(icon, Affine2D.Identity, new(0, 0, i, 10));
+            }
+        });
+
+        // Copying the prefix for even just the 32 clips would cost 256 KiB.
+        var shortPrefix = BytesAllocatedToWrite(picture, new() { IdPrefix = "a" });
+        var longPrefix = BytesAllocatedToWrite(picture, new() { IdPrefix = new string('a', 4096) });
+        Assert.InRange(longPrefix, 0, shortPrefix + (16 * 1024));
+    }
+
+    [Fact]
     public void ALongPathIsWhole()
     {
         var numbers = new GeneratedNumbers(20261226);
@@ -1162,12 +1181,12 @@ public class SvgWriterTests
         return builder.Build();
     }
 
-    private static long BytesAllocatedToWrite(Picture picture)
+    private static long BytesAllocatedToWrite(Picture picture, SvgOptions? options = null)
     {
-        SvgWriter.Write(picture, Stream.Null);
+        SvgWriter.Write(picture, Stream.Null, options ?? new());
         return AllocationCounter.Allocated(() =>
         {
-            SvgWriter.Write(picture, Stream.Null);
+            SvgWriter.Write(picture, Stream.Null, options ?? new());
             return Stream.Null;
         });
     }
