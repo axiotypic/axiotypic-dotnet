@@ -313,8 +313,8 @@ public class ExplicitStyleTests
         Check(line, boxes.WithFillPattern(FillPattern.Dots), entry => PanelPainter.Pattern(entry.Patterned!) == FillPattern.Dots);
         var page = Read(Panel.Create(line, boxes.WithFillPattern(FillPattern.Dots)), PlotTheme.Light);
 
-        // Dots are dashes of no length. There are two boxes and one sample.
-        Assert.Equal(3, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value.StartsWith("0 ", StringComparison.Ordinal) == true));
+        // Dots are dashes of no length. There are two boxes, and the line divides the fill of the sample in two.
+        Assert.Equal(4, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value.StartsWith("0 ", StringComparison.Ordinal) == true));
         Check(boxes, line.WithDashes(LineDashes.Dotted), entry => PanelPainter.Dashes(entry.Lined!) == LineDashes.Dotted);
         Check(line, _points.WithTitle("Series").WithMarker(MarkerShape.Cross), entry => PanelPainter.Shape(entry.Pointed!) == MarkerShape.Cross);
 

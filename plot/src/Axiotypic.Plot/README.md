@@ -1165,10 +1165,11 @@ outliers of a box plot also get an outline 1.5 units wide in the background colo
 other markers. The outline covers none of an opaque marker. In a translucent layer some color shows through the inner
 half of the outline.
 
-A line and its points share a legend sample 24 units wide. Dashes beside a marker, or a marker above the default size,
-widen the samples, so that as much of the line shows beside the marker as in a sample without one. A large marker also
-keeps the plot area further from the edges of the page or grid cell, so that a point on a limit is drawn whole. The
-limits of the axes stay the same.
+A line and its points share a legend sample 24 units wide. Dashes beside a marker, a marker above the default size, or
+dashes on a line wider than 2 units can widen the samples, so that each part of the dashes shows. This leaves less room
+for the labels. A fill under the same title leaves a clear strip for the line, because the line has the color of the
+fill. A large marker also keeps the plot area further from the edges of the page or grid cell, so that a point on a
+limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
 it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each

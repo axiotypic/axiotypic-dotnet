@@ -16,8 +16,9 @@ namespace Axiotypic.Plot;
 internal sealed record LegendEntry(
     PreparedLayer Layer, bool Fills, PreparedLayer? Patterned, PreparedLayer? Lined, PreparedLayer? Pointed)
 {
-    /// <summary>Gets the width that the sample needs. Dashes beside a marker show as much as those of a line alone.</summary>
-    public double MinimumWidth => PanelPainter.SampleWidth + (2 * HiddenHalf);
+    /// <summary>Gets the width that the sample needs to show its dashes outside the marker.</summary>
+    public double MinimumWidth =>
+        Math.Max(PanelPainter.SampleWidth, Lined is null ? 0 : PanelPainter.DashSpan(Lined)) + (2 * HiddenHalf);
 
     /// <summary>
     /// Gets how much of the line, on each side of the middle, the sample leaves out because a marker and its outline cover it.
@@ -28,9 +29,17 @@ internal sealed record LegendEntry(
         ? PanelPainter.Symbol(Pointed).HalfWidth + Marker.OutlineWidth
         : 0;
 
-    // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
+    /// <summary>Gets the height of the strip that a fill leaves clear for a line of its own color, or zero without both.</summary>
+    /// <remarks>On the fill, the line would be hard to see and its gaps would not show.</remarks>
+    public double StripHeight => Fills && Lined is not null ? Lined.Style.LineWidth + (2 * Marker.OutlineWidth) : 0;
+
+    /// <summary>Gets the height of the fill above the strip, and of the fill below it. A pattern needs more to be recognized.</summary>
+    public double FillHeight => Patterned is not null && PanelPainter.Pattern(Patterned) != FillPattern.Plain ? 5 : 2.5;
+
+    // A fill without a line shrinks with the row. A line keeps its stroke width and a marker keeps its outline.
     public double MinimumHeight => Math.Max(
-        Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)), Lined?.Style.LineWidth ?? 0);
+        Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)),
+        StripHeight > 0 ? StripHeight + (2 * FillHeight) : Lined?.Style.LineWidth ?? 0);
 
     /// <summary>Joins the titled layers of a series that look the same wherever two of them have the same kind of ink.</summary>
     /// <remarks>
@@ -216,13 +225,17 @@ internal static partial class PanelPainter
         var (left, width, y) = (row.X, row.Width, row.Y + (row.Height / 2));
         if (entry.Fills)
         {
-            // Small text has rows that are lower than the usual sample.
-            var height = Math.Min(SampleHeight, row.Height);
-            var box = new RectD(left, y - (height / 2), width, height);
-            builder.FillRectangle(box, color);
-            if (entry.Patterned is { } patterned)
+            var strip = entry.StripHeight;
+            if (strip > 0)
             {
-                PaintPattern(builder, patterned, box, [box], theme, color, CancellationToken.None);
+                Fill(y - (strip / 2) - entry.FillHeight, entry.FillHeight);
+                Fill(y + (strip / 2), entry.FillHeight);
+            }
+            else
+            {
+                // Small text has rows that are lower than the usual sample.
+                var height = Math.Min(SampleHeight, row.Height);
+                Fill(y - (height / 2), height);
             }
         }
 
@@ -248,6 +261,16 @@ internal static partial class PanelPainter
         if (entry.Pointed is { } pointed)
         {
             PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, theme);
+        }
+
+        void Fill(double top, double height)
+        {
+            var box = new RectD(left, top, width, height);
+            builder.FillRectangle(box, color);
+            if (entry.Patterned is { } patterned)
+            {
+                PaintPattern(builder, patterned, box, [box], theme, color, CancellationToken.None);
+            }
         }
     }
 
@@ -277,6 +300,13 @@ internal static partial class PanelPainter
                 _ => [],
             },
         };
+    }
+
+    /// <summary>Gets how much of a line shows each part of its dashes and the start of the next. It is zero for a solid line.</summary>
+    public static double DashSpan(PreparedLayer layer)
+    {
+        var dashes = Stroke(layer, Colors.Black).Dashes;
+        return dashes.IsEmpty ? 0 : dashes.Sum() + layer.Style.LineWidth;
     }
 
     public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));

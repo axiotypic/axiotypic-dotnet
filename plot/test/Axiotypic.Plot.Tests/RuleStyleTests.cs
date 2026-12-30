@@ -113,7 +113,7 @@ public class RuleStyleTests
         // A light page has patterns in the color of its two sets of axes.
         var pattern = theme == PlotTheme.Light ? "#000000" : "#1a1f28";
         Assert.Equal(
-            theme == PlotTheme.Light ? 5 : 3,
+            theme == PlotTheme.Light ? 6 : 4,
             page.Descendants().Count(e => e.Name.LocalName == "path" && e.Attribute("stroke")?.Value == pattern));
 
         XDocument Write(Panel left, Panel right)
