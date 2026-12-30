@@ -1,0 +1,91 @@
+---
+title: Sensitivity to the prior and the likelihood
+description: See how much a posterior changes when the prior or the data count for slightly more or less.
+apis:
+  - Axiotypic.Statistics.Bayesian.SensitivityResult
+  - Axiotypic.Statistics.Bayesian.ElementSensitivity
+---
+
+{{< include ../bayesian-model-comparison/_package.qmd >}}
+
+## Definition
+
+A posterior is proportional to a prior $p(\theta)$ times a likelihood $p(y \mid \theta)$. *Power-scaling* raises one of
+the two to a power $\alpha$ close to 1. A power above 1 makes that part count for more, and a power below 1 for less. The
+sensitivity says how fast the posterior of one quantity changes with $\alpha$.
+
+@kallioinen2024 introduced this measure. The code follows their sections 2.3 and 2.4. We read
+[version 4](https://arxiv.org/abs/2107.14054v4) of the paper on arXiv.
+
+## Algorithm
+
+`CompiledModel.Sensitivity` needs no new fit. It uses four powers: 0.99 and 1.01 for the prior, and the same for the
+likelihood.
+
+**Weights.** Draw $s$ stands for the changed posterior if it has the weight [@kallioinen2024, equations 4 and 5]
+
+$$ w_s = p(\theta_s)^{\alpha - 1} \qquad \text{or} \qquad w_s = p(y \mid \theta_s)^{\alpha - 1} . $$ {#eq-sensitivity-weights}
+
+The code smooths the largest weights, as for
+[leave-one-out cross-validation](../bayesian-model-comparison/psis-loo.qmd#algorithm).
+
+**Distance.** Let $P$ be the cumulative distribution of one quantity over the draws, and $Q$ the one with the weights. The
+distance between them is [@kallioinen2024, equations 6 and 7]
+
+$$ d(P, Q) = \sqrt{ \frac{\int_l^u D(x) \, dx}{\int_l^u \left( P(x) + Q(x) \right) dx} } , $$ {#eq-sensitivity-distance}
+
+$$ D(x) = P(x) \log_2 \frac{2 P(x)}{P(x) + Q(x)} + Q(x) \log_2 \frac{2 Q(x)}{P(x) + Q(x)} , $$ {#eq-sensitivity-divergence}
+
+where $l$ is the smallest draw and $u$ the largest. Above $u$ both distributions are 1, so an integral without that
+limit would be infinite. The distance is 0 if the two are equal, and at most 1. The other terms of equation 6 cancel in
+the sum. Changing the sign of the quantity changes $d$, so the code takes the larger of the two values. A quantity with
+the same value in every draw has a sensitivity of 0.
+
+**Sensitivity.** The code divides each distance by the change in $\log_2 \alpha$, and averages:
+
+$$ \psi = \frac12 \left( \frac{d_{0.99}}{-\log_2 0.99} + \frac{d_{1.01}}{\log_2 1.01} \right) . $$ {#eq-sensitivity}
+
+@kallioinen2024 [section 2.4.4] take a value of 0.05 or more as a sign of sensitivity. For a standard normal
+distribution, that is about the effect of moving the mean by 0.3 standard deviations when the power doubles.
+
+| Prior | Likelihood | Possible meaning |
+| --- | --- | --- |
+| Low | High | The data decide the result. |
+| High | High | The prior and the data may disagree. |
+| High | Low | The data say little, and the prior decides. |
+
+: How to read the two values together, after @kallioinen2024 [section 2.5] {tbl-colwidths="[15,20,65]"}
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The lower power is 0.99. @kallioinen2024 [section 2.4.3] use $1 / 1.01$, which is 0.9901. | Not recorded in the source code. @eq-sensitivity divides by the actual change, so the effect is very small. |
+| If the weights fail their check, the code warns and asks for a new fit. @kallioinen2024 [section 2.3] then adapt the weights by another method. | Not recorded in the source code. |
+| The code gives no verdict and has no limit of 0.05. | Not recorded in the source code. |
+
+: Differences from the source {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Choose the priors in a model with groups.** By default the code scales every prior together. In a hierarchical model,
+  @kallioinen2024 [section 2.2] scale only the priors at the top level. Name those in `priorNames`.
+- **A low value is not proof.** The method finds only effects of a change in strength, and not of moving a prior
+  [@kallioinen2024, section 2.1].
+- **A uniform prior shows nothing.** Raising it to a power does not change it.
+- **Check the weights first.** The result holds the four weight checks. If one fails, do not use the values.
+- **It needs the original fit.** A posterior that was loaded from a file cannot be used.
+
+## Validation
+
+| Check | Largest difference allowed |
+| --- | --- |
+| Both sensitivities for a beta posterior and a normal one, from `psense_summary` in ArviZ Stats 1.4.0 | 0.0015 |
+| The changed means of the same posteriors, from their exact formulas | $10^{-5}$ and $5 \times 10^{-5}$ |
+| A uniform prior has no effect | Exact |
+
+: Tests of the sensitivity {tbl-colwidths="[70,30]"}
+
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/SensitivityTests.cs).
+
+## References {.unnumbered}

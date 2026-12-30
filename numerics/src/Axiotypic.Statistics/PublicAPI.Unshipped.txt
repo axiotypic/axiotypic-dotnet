@@ -9,6 +9,10 @@ Axiotypic.Statistics.BinomialTestResult.Proportion.get -> double
 Axiotypic.Statistics.BinomialTestResult.Successes.get -> int
 Axiotypic.Statistics.BinomialTestResult.Tail.get -> Axiotypic.Statistics.ExactTail
 Axiotypic.Statistics.BinomialTestResult.Trials.get -> int
+Axiotypic.Statistics.Distributions.WeibullDistribution
+Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
+Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
+Axiotypic.Statistics.Distributions.WeibullDistribution.WeibullDistribution(double shape, double scale) -> void
 Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.SimulatedMean.Equals(Axiotypic.Statistics.SimulatedMean other) -> bool
 Axiotypic.Statistics.SimulatedMean.Level.get -> double
@@ -25,6 +29,11 @@ Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 override Axiotypic.Statistics.BinomialTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.StandardDeviation.get -> double
+override Axiotypic.Statistics.Distributions.WeibullDistribution.Variance.get -> double
 override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
 static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool

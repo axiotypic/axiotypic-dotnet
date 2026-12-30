@@ -1,0 +1,26 @@
+figure
+panel panel-1
+  x: linear from 0.9 to 3.1
+  y: linear from 9.75 to 15.25
+  layer layer-1: rectangles, "Tolerance"
+    source: the caller's rows
+    rows 0 to 0
+    x0 (Int32): 1
+    x1 (Int32): 3
+    y0 (Int32): 10
+    y1 (Int32): 14
+  layer layer-2: line, "Planned"
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 1, 2, 3
+    y (Int32): 10, 12, 14
+  layer layer-3: line, "Measured"
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 1, 2, 3
+    y (Int32): 11, 15, 14
+  layer layer-4: points, "Measured"
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 1, 2, 3
+    y (Int32): 11, 15, 14

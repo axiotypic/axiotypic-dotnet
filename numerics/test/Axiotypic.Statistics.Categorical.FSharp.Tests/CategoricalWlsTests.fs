@@ -90,3 +90,29 @@ let ``proportions and log odds are fitted by weighted least squares`` () =
     let slope = step.Estimate(Contrast.ForColumn(step.ColumnRank.Schema.Columns[1]))[0]
     near (fit.Coefficients.AsReadOnlySpan()[1]) slope.Estimate
     Assert.Equal(WlsReference.OneStep, step.Reference)
+
+[<Fact>]
+let ``correlated shares preserve their fixed sum`` () =
+    let level = TableAxis.Create("level", [| 1; 2; 3 |])
+    let table = CountTable.Create([| level |], [| 50L; 30L; 20L |])
+    let sample = SamplingPlan.FixedTotal.Apply(table)
+    let weights = Array.init 9 (fun i -> if i % 4 = 0 then 1.0 else 0.0)
+    let shares = GskTransform.Proportions(sample, ReadOnlySpan [| 0; 1; 2 |], ReadOnlySpan weights)
+
+    let design =
+        DesignMatrixBuilder()
+            .Continuous<float>("first", ReadOnlySpan [| 1.; 1.; 0. |])
+            .Continuous<float>("last", ReadOnlySpan [| 0.; 0.; 1. |])
+            .Build()
+
+    let fit = CategoricalWls.FitCorrelated(shares, design).GetFitOrThrow()
+    Assert.Equal(2, fit.CovarianceRank)
+    Assert.Equal(1, fit.DegreesOfFreedom)
+    near (100. / 19.) fit.SumOfSquares
+    near (15. / 38.) fit.FittedValues[0]
+    let total = fit.Estimate(Contrast.Linear(design.Schema, ReadOnlySpan [| 2.; 1. |]))
+    near 1. total.Values[0]
+    Assert.Equal(0., total[0].StandardError)
+    let impossible = DesignMatrixBuilder().Continuous("x", ReadOnlySpan [| 1.; 0.; -1. |]).Build()
+    Assert.Throws<ArgumentException>("design", fun () -> CategoricalWls.FitCorrelated(shares, impossible) |> ignore)
+    |> ignore
