@@ -20,7 +20,8 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 
 By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
 the data range on a continuous axis. It leaves no space beyond an outermost baseline. Fixed limits and single values
-ignore the margin setting.
+ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
+[choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks) without changing the axis limits.
 
 An axis has [ticks at whole numbers only](src/Axiotypic.Plot/README.md#read-counts-from-the-axis) when every layer on it
 is a count or a histogram on the count scale. A thin line separates neighboring bins of a histogram. It is
