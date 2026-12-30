@@ -11,24 +11,10 @@ public sealed class KeyReconciliation
     internal KeyReconciliation(JoinMatches matches, int rightCount)
     {
         var left = new bool[matches.Heads.Length];
-        var right = new bool[rightCount];
+        var right = matches.MatchedLookupRows(rightCount);
         for (int i = 0; i < left.Length; i++)
         {
-            int head = matches.Heads[i];
-            if (head < 0)
-            {
-                continue;
-            }
-
-            left[i] = true;
-            // Repeated left keys share a chain. Visit its right rows only on the first match.
-            if (!right[head])
-            {
-                for (int row = head; row >= 0; row = matches.Next is null ? -1 : matches.Next[row])
-                {
-                    right[row] = true;
-                }
-            }
+            left[i] = matches.Heads[i] >= 0;
         }
 
         (MatchedLeft, LeftOnly) = RowSelection.Partition(left);

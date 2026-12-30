@@ -96,6 +96,72 @@ public sealed class CommandLineRunnerTests : IDisposable
         AssertWrote("", "Required command was not provided.");
     }
 
+    // System.CommandLine runs a validator before it reports a value that the validator cannot read.
+    [Theory]
+    [InlineData("Cannot parse argument 'abc' for option '--first' as expected type 'System.Int32'.", "--first", "abc", "--last", "3")]
+    [InlineData("Cannot parse argument 'abc' for option '--last' as expected type 'System.Int32'.", "--first", "1", "--last", "abc")]
+    [InlineData("Required argument missing for option: '--last'.", "--first", "1", "--last")]
+    [InlineData("Option '--last' is required.", "--first", "1")]
+    [InlineData("The first is after the last.", "--first", "5", "--last", "3")]
+    [InlineData("", "--first", "1", "--last", "3")]
+    public async Task A_validator_does_not_hide_a_bad_value(string error, params string[] args)
+    {
+        var tool = Tool(Between());
+        var isBad = !string.IsNullOrEmpty(error);
+
+        // The second run shows that the first left the validators in place.
+        for (var run = 0; run < 2; run++)
+        {
+            Assert.Equal(isBad ? 64 : 3, await RunAsync(tool, ["between", .. args]));
+            AssertWrote("", isBad ? [error] : []);
+            _ = _error.GetStringBuilder().Clear();
+        }
+    }
+
+    [Fact]
+    public async Task Runs_at_the_same_time_keep_their_validators()
+    {
+        var tool = Tool(Between());
+        var token = TestContext.Current.CancellationToken;
+
+        await Task.WhenAll(Enumerable.Range(0, 200).Select(number => Task.Run(async () =>
+        {
+            await using var error = new StringWriter();
+            var first = number % 2 == 0 ? "abc" : "5";
+            Assert.Equal(64, await tool.RunAsync(["between", "--first", first, "--last", "3"], TextWriter.Null, error, token));
+            Assert.StartsWith(number % 2 == 0 ? "Cannot parse argument 'abc'" : "The first is after the last.", error.ToString(), StringComparison.Ordinal);
+        }, token)));
+    }
+
+    [Fact]
+    public async Task A_bug_in_a_validator_is_still_a_failure()
+    {
+        var command = new Command("add");
+        command.SetAction((_, _) => Task.FromResult(3));
+        command.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(command), "add"));
+
+        AssertWrote("", "test-tool failed: InvalidOperationException: No rows.");
+    }
+
+    /// <summary>A command whose validator compares two options.</summary>
+    private static Command Between()
+    {
+        var first = new Option<int>("--first") { Required = true };
+        var last = new Option<int>("--last") { Required = true };
+        var command = new Command("between") { first, last };
+        command.SetAction((_, _) => Task.FromResult(3));
+        command.Validators.Add(result =>
+        {
+            if (result.GetRequiredValue(first) > result.GetRequiredValue(last))
+            {
+                result.AddError("The first is after the last.");
+            }
+        });
+        return command;
+    }
+
     [Fact]
     public async Task Help_goes_to_the_output()
     {

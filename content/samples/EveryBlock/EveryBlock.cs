@@ -35,8 +35,8 @@ page.WriteBlock(new TableBlock(table) { Title = "A table that wraps", Notes = ["
 // A real table would come from a data frame. The mark lets a terminal leave out columns, and the 1,000 rows are not here.
 var days = Enumerable.Range(1, 40);
 page.WriteBlock(new TableBlock(
-    days.Select(day => new TableHeading($"Day {day}", CellAlignment.End)),
-    Enumerable.Range(1, 2).Select(row => days.Select(day => (RichText)$"{row * day}")))
+    days.Select(day => new TableHeading(page.Options.Text($"Day {day}"), CellAlignment.End)),
+    Enumerable.Range(1, 2).Select(row => days.Select(day => page.Options.Text($"{row * day}"))))
 {
     Title = "A table that can lose columns",
     CanDropColumns = true,
