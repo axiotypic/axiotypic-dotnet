@@ -131,7 +131,19 @@ public static partial class ArrowFrame
                         throw new InvalidDataException("The array length or type differs from its schema.");
                     }
 
-                    CheckBuffers(array is DictionaryArray encoded ? encoded.Indices : array);
+                    if (array is DictionaryArray encoded)
+                    {
+                        // The outer type alone does not guarantee that the levels use the declared scale or time unit.
+                        var type = (DictionaryType)field.DataType;
+                        if (!SameType(type.ValueType, encoded.Dictionary.Data.DataType))
+                        {
+                            throw new InvalidDataException("The dictionary levels differ in type from the field.");
+                        }
+
+                        array = encoded.Indices;
+                    }
+
+                    CheckBuffers(array);
                 }
 
                 columns[i] = codec.Read(field, batches, i, length);

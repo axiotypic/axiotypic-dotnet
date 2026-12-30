@@ -86,7 +86,10 @@ plain floating-point and string columns.
 | DateTime | Timestamp without a zone or in UTC | All present values must have the same kind. Local time is unsupported. |
 | DateTimeOffset | Timestamp in UTC or with a fixed offset | One offset per column. Named zones with time rules cannot be represented. |
 | DateTime64 | UTC timestamp in milliseconds | The adapter keeps the series type in field metadata. |
-| Categories | Dictionary | The levels, including unused levels, and the ordered flag must stay the same across batches. Custom comparisons, null levels and duplicate levels are unsupported. |
+| Categories | Dictionary | All batches must share the same levels, including unused levels, and the same ordered flag. Custom comparisons, null levels and duplicate levels are unsupported. |
+
+Dictionary levels must match the declared type, including the decimal scale and timestamp unit. Use `NaValue<string>`
+for a categorical string column with gaps.
 
 For timestamps from other tools, a zone gives a `DateTimeOffset` and no zone gives an unspecified `DateTime`.
 Seconds, milliseconds, microseconds and nanoseconds must fit whole 100 ns ticks in the .NET date range. The writer
