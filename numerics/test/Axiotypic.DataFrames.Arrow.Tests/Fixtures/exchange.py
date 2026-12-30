@@ -1,4 +1,4 @@
-"""Write the two-batch fixture, or check a file written by the .NET package consumer."""
+"""Write the fixtures, or check a file written by the .NET package consumer."""
 
 import json
 import sys
@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import pandas as pd
 import pyarrow as pa
 from pyarrow import ipc
 
@@ -30,6 +31,31 @@ def write_fixture():
         writer.write_batch(batch.slice(1))
 
 
+def write_pandas_fixtures():
+    """Write text as pandas does by default, and the same data with 32-bit offsets."""
+    levels = pd.CategoricalDtype(["low", "medium", "high", "top"], ordered=True)
+    frame = pd.DataFrame(
+        {
+            "site": ["A", None, "", "café", "東京"],
+            "grade": pd.Categorical(["high", None, "low", "low", "medium"], dtype=levels),
+        }
+    )
+    large = pa.Table.from_pandas(frame)
+    assert large.schema.types == [pa.large_string(), pa.dictionary(pa.int8(), pa.large_string(), ordered=True)]
+    small = large.cast(
+        pa.schema(
+            [("site", pa.string()), ("grade", pa.dictionary(pa.int8(), pa.string(), ordered=True))],
+            metadata=large.schema.metadata,
+        )
+    )
+    for name, table in [("pandas.arrow", large), ("pandas-string.arrow", small)]:
+        with ipc.new_file(name, table.schema) as writer:
+            batch = table.combine_chunks().to_batches()[0]
+            # The batch in the middle has no rows.
+            for start, length in [(0, 2), (2, 0), (2, 3)]:
+                writer.write_batch(batch.slice(start, length))
+
+
 def check_file(path):
     table = ipc.open_file(path).read_all()
     assert table.column_names == ["id", "visit", "grade"]
@@ -47,5 +73,6 @@ def check_file(path):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         write_fixture()
+        write_pandas_fixtures()
     else:
         check_file(Path(sys.argv[1]))
