@@ -3,20 +3,22 @@
 
 namespace Axiotypic.Statistics;
 
-/// <summary>Says how a test calculates its p-value.</summary>
+/// <summary>Says how a test calculates its p-value, if it can do so in more than one way.</summary>
 /// <remarks>
-/// An exact p-value counts the ways to rearrange the observations, so it suits samples of any size, but the count takes
-/// longer as the samples grow. An approximation is quick, and can be poor for small samples. Each test documents its
-/// approximation and the sizes at which it changes from one to the other.
+/// The documentation of each test names its approximation and says when <see cref="Automatic"/> uses it. A result reports
+/// <see cref="Exact"/> or <see cref="Approximate"/>.
 /// </remarks>
 public enum PValueMethod
 {
-    /// <summary>An exact p-value for samples up to a size that the test documents, and an approximation above it.</summary>
+    /// <summary>The exact calculation for small samples, and the approximation for larger ones.</summary>
     Automatic = 0,
 
-    /// <summary>An exact p-value, however long it takes.</summary>
+    /// <summary>
+    /// The exact distribution of the statistic under the null hypothesis. A test never approximates instead, but it can
+    /// refuse a sample that is too large.
+    /// </summary>
     Exact = 1,
 
-    /// <summary>An approximation for large samples, whatever the size.</summary>
+    /// <summary>An approximation that suits large samples.</summary>
     Approximate = 2,
 }

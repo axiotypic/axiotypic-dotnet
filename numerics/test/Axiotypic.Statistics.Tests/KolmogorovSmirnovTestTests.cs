@@ -35,7 +35,7 @@ public sealed class KolmogorovSmirnovTestTests
         // Two of the six ways to choose the first sample separate the two completely.
         Assert.Equal(1.0 / 3.0, test.PValue);
         Assert.Equal(AlternativeHypothesis.TwoSided, test.Alternative);
-        Assert.True(test.IsExact);
+        Assert.Equal(PValueMethod.Exact, test.Method);
         Assert.False(test.HasTies);
         Assert.Equal([2, 1], x);
         Assert.Equal([4, 3], y);
@@ -62,15 +62,15 @@ public sealed class KolmogorovSmirnovTestTests
         Assert.Equal(location.ValueKind == JsonValueKind.Null ? double.NaN : location.GetDouble(), exact.Location);
         Assert.Equal(entry.GetProperty("hasTies").GetBoolean(), exact.HasTies);
         Assert.Equal(alternative, exact.Alternative);
-        Assert.True(exact.IsExact);
+        Assert.Equal(PValueMethod.Exact, exact.Method);
 
         // Up to 28 values each, a double holds the number of ways, and the p-value is the nearest double.
         AssertClose(expected.GetProperty("exact").GetDouble(), exact.PValue, x.Length + y.Length <= 56 ? 0.0 : Tolerance);
 
         var approximate = KolmogorovSmirnovTest.TwoSample(x, y, alternative, PValueMethod.Approximate);
         AssertClose(expected.GetProperty("approximate").GetDouble(), approximate.PValue, Tolerance);
-        Assert.False(approximate.IsExact);
-        Assert.Equal(exact, approximate with { PValue = exact.PValue, IsExact = true });
+        Assert.Equal(PValueMethod.Approximate, approximate.Method);
+        Assert.Equal(exact, approximate with { PValue = exact.PValue, Method = PValueMethod.Exact });
     }
 
     [Fact]
@@ -176,11 +176,11 @@ public sealed class KolmogorovSmirnovTestTests
         var x = Enumerable.Range(0, 10_000).Select(i => 2 * i).ToArray();
         var shifted = Enumerable.Range(0, 10_001).Select(i => (2 * i) + 301).ToArray();
         var atLimit = KolmogorovSmirnovTest.TwoSample<int>(x, shifted.AsSpan(1));
-        Assert.True(atLimit.IsExact);
+        Assert.Equal(PValueMethod.Exact, atLimit.Method);
         Assert.Equal(KolmogorovSmirnovTest.TwoSample<int>(x, shifted.AsSpan(1), method: PValueMethod.Exact), atLimit);
 
         var above = KolmogorovSmirnovTest.TwoSample(x, shifted);
-        Assert.False(above.IsExact);
+        Assert.Equal(PValueMethod.Approximate, above.Method);
         Assert.Equal(KolmogorovSmirnovTest.TwoSample(x, shifted, method: PValueMethod.Approximate), above);
     }
 

@@ -17,11 +17,11 @@ Axiotypic.Statistics.KolmogorovSmirnovTestResult.Alternative.init -> void
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.Equals(Axiotypic.Statistics.KolmogorovSmirnovTestResult other) -> bool
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.HasTies.get -> bool
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.HasTies.init -> void
-Axiotypic.Statistics.KolmogorovSmirnovTestResult.IsExact.get -> bool
-Axiotypic.Statistics.KolmogorovSmirnovTestResult.IsExact.init -> void
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.KolmogorovSmirnovTestResult() -> void
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.Location.get -> double
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.Location.init -> void
+Axiotypic.Statistics.KolmogorovSmirnovTestResult.Method.get -> Axiotypic.Statistics.PValueMethod
+Axiotypic.Statistics.KolmogorovSmirnovTestResult.Method.init -> void
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.PValue.get -> double
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.PValue.init -> void
 Axiotypic.Statistics.KolmogorovSmirnovTestResult.Sign.get -> int

@@ -1951,7 +1951,7 @@ var size = gap.Statistic;  // 0.690
 var where = gap.Location;  // 15
 var sign = gap.Sign;       // 1
 var chance = gap.PValue;   // 0.0676
-var exact = gap.IsExact;   // true
+var method = gap.Method;   // Exact
 
 // Do values before tend to be smaller?
 var smaller = KolmogorovSmirnovTest.TwoSample(before, after, AlternativeHypothesis.Greater).PValue; // 0.0338
@@ -1981,7 +1981,7 @@ has the larger share. If several gaps are equally large, `Location` is the small
   likely. So it is right for rounded or discrete values too. SciPy's exact p-value ignores ties, and can be much larger.
 - **Exact or approximate.** `PValueMethod.Automatic` is exact if the product of the sample sizes is at most 100 million,
   as for two samples of 10,000. Larger samples use Smirnov's approximation. `PValueMethod.Exact` has no limit, and its
-  time grows with that product. `IsExact` says which one you got.
+  time grows with that product. `Method` says which one you got.
 - **Error of the approximation.** It is usually too large. With at least 10,000 values in each sample, the measured error
   was up to 2% of a p-value near 0.05 and up to 3% of one near 0.001. If one sample is small, the approximation is poor
   however large the other is. With 10 values against a million, a p-value near 0.05 was up to 46% too large, and one near

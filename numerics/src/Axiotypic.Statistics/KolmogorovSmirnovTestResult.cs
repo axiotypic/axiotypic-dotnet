@@ -29,15 +29,18 @@ public readonly record struct KolmogorovSmirnovTestResult
 
     /// <summary>
     /// Gets the probability of a statistic at least this large if both samples come from the same distribution. It is
-    /// approximate unless <see cref="IsExact"/> is true.
+    /// approximate if <see cref="Method"/> says so.
     /// </summary>
     public required double PValue { get; init; }
 
     /// <summary>Gets the alternative hypothesis, which says which gaps count.</summary>
     public required AlternativeHypothesis Alternative { get; init; }
 
-    /// <summary>Gets whether the p-value counts every way to share out the observations between the samples.</summary>
-    public required bool IsExact { get; init; }
+    /// <summary>
+    /// Gets how the test calculated the p-value, which is <see cref="PValueMethod.Exact"/> or
+    /// <see cref="PValueMethod.Approximate"/>.
+    /// </summary>
+    public required PValueMethod Method { get; init; }
 
     /// <summary>
     /// Gets whether any two observations are equal, in one sample or across both. An exact p-value allows for ties. An

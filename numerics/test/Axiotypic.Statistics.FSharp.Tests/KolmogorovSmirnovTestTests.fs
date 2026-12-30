@@ -15,7 +15,7 @@ let ``The Kolmogorov-Smirnov test takes spans and series`` () =
     let test = KolmogorovSmirnovTest.TwoSample(ReadOnlySpan x, ReadOnlySpan y)
     Assert.Equal((1., 2., 1), (test.Statistic, test.Location, test.Sign))
     Assert.Equal(1. / 3., test.PValue)
-    Assert.True test.IsExact
+    Assert.Equal(PValueMethod.Exact, test.Method)
     Assert.False test.HasTies
     Assert.Equal(test, KolmogorovSmirnovTest.TwoSample(Series.Create x, Series.Create y))
 
@@ -32,7 +32,7 @@ let ``The Kolmogorov-Smirnov test takes an alternative and a method`` () =
     // Here z² is 1, so the approximation is exp(−2).
     Assert.Equal(exp -2., (test AlternativeHypothesis.Greater).PValue, 1e-15)
     Assert.Equal(1., (test AlternativeHypothesis.Less).PValue)
-    Assert.False (test AlternativeHypothesis.Greater).IsExact
+    Assert.Equal(PValueMethod.Approximate, (test AlternativeHypothesis.Greater).Method)
 
 [<Fact>]
 let ``The Kolmogorov-Smirnov test refuses an empty sample and a missing value`` () =

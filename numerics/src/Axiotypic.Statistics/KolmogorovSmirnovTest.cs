@@ -125,7 +125,7 @@ public static class KolmogorovSmirnovTest
                 : isExact ? GetExactPValue(x.Length, y.Length, Math.Abs(gap), alternative, ends)
                 : GetApproximatePValue(x.Length, y.Length, statistic, alternative),
             Alternative = alternative,
-            IsExact = isExact,
+            Method = isExact ? PValueMethod.Exact : PValueMethod.Approximate,
             HasTies = distinct < count,
         };
     }
