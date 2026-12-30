@@ -58,7 +58,9 @@ public sealed class LogSumExpTests
         ["row beside an infinite rate"] = x =>
             LogAddExp(new Gamma(1, Concat(-Log(0 * x), 1e300 * x)).LogDensities([1.0, 1e10]), 0)[1],
         ["count of a category"] = x => LogAddExp(1e-308 * Count([3, 0], -Large(x), 0 * x), 0), // About 0.05, and not 0
-        ["category beside one without a count"] = x => LogAddExp(1e-308 * Count([0, 3, 0], Log(0 * x), -Large(x), 0 * x), 0),
+        ["category beside one without a count"] = x => LogAddExp(
+            1e-308 * new Multinomial(Exp(Concat(Log(0 * x), -Large(x), 0 * x)))
+                .LogProbabilities(Response.Multinomial([[0, 1, 0], [0, 3, 0]])), 0)[1],
         ["mean beside a missing measurement"] = x => // About 0.13, and not 0
             LogAddExp(1e-308 * Densities(Concat(Log(0 * x), 2e154 * x), 1, double.NaN, 0), 0),
         ["mean beside the mean of another row"] = x =>
