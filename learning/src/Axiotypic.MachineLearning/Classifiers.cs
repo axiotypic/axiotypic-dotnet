@@ -106,6 +106,39 @@ public static class Classifiers
     /// <param name="maxIterations">Largest number of iterations. A fit that needs more throws an exception.</param>
     /// <exception cref="ArgumentOutOfRangeException">The penalty is nonpositive or nonfinite, the tolerance is not
     /// between 0 and 1, or the iteration limit is not positive.</exception>
+    /// <example>
+    /// Nine children read for 1 to 9 hours a week. The model gives the chance of each level for 2 hours and for 8.
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    /// using System.Numerics.Tensors;
+    ///
+    /// var levels = new ClassLabels("below", "expected", "above");
+    /// var hours = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, [9, 1]);
+    /// string[] observed =
+    ///     ["below", "below", "expected", "below", "expected", "expected", "above", "expected", "above"];
+    ///
+    /// var model = Classifiers.MultinomialLogistic(levels, penalty: 1).Fit(hours, observed);
+    /// var next = Tensor.Create(new double[] { 2, 8 }, [2, 1]);
+    /// Tensor&lt;double&gt; probabilities = model.PredictProbabilities(next); // 0.774, 0.222, 0.005 and 0.012, 0.448, 0.540
+    /// string[] predicted = model.PredictLabels(next);                    // "below", "above"
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open System.Numerics.Tensors
+    /// open Axiotypic.MachineLearning
+    ///
+    /// let column (data: float[]) = Tensor.Create(data, ReadOnlySpan&lt;nativeint&gt; [| nativeint data.Length; 1n |])
+    /// let levels = ClassLabels("below", "expected", "above")
+    /// let hours = column [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |]
+    /// let observed =
+    ///     [| "below"; "below"; "expected"; "below"; "expected"; "expected"; "above"; "expected"; "above" |]
+    ///
+    /// let model = Classifiers.MultinomialLogistic(levels, penalty = 1.).Fit(hours, observed)
+    /// let next = column [| 2.; 8. |]
+    /// let probabilities = model.PredictProbabilities next // 0.774, 0.222, 0.005 and 0.012, 0.448, 0.540
+    /// let predicted = model.PredictLabels next            // "below", "above"
+    /// </code>
+    /// </example>
     public static MultinomialLogisticClassifier MultinomialLogistic(ClassLabels classes, double penalty,
         double tolerance = 1e-8, int maxIterations = 10_000) => new(classes, penalty, tolerance, maxIterations);
 }
