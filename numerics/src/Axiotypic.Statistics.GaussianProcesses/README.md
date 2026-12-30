@@ -14,7 +14,7 @@ approximating a random curve.
 To fit a Gaussian process, use one of these libraries, which build on this one.
 
 - [Axiotypic.MachineLearning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
-  predicts from one or more features, with kernel parameters that you choose.
+  predicts from one or more features, with kernel parameters that you choose. It can estimate one length scale.
 - [Axiotypic.Statistics.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#fit-exact-gaussian-processes)
   fits a curve over one input, and can estimate the kernel parameters.
 

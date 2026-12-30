@@ -103,7 +103,7 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
 | [Model selection and evaluation](#model-selection-and-evaluation) | Grouped, stratified and repeated splits, held-out predictions, regression and binary scores, comparison of typed plans, nested validation, row weights, decision thresholds, permutation tests | Forward splits, grid and random search | MachineLearning and validation curves |
 | Model inspection | [SHAP values](shap-plan.md) and [tree importance](../learning/src/Axiotypic.MachineLearning.Trees/README.md#see-which-columns-matter) | Compare fitted models on the same rows | Feature selection, permutation importance, partial dependence, resource-bounded AutoML |
-| Probabilistic | Exact GP marginals and joint predictions, HSGP migration | Optimized kernels, posterior integration, inducing points, predictive log scores | Non-Gaussian and multi-output GPs, approximate inference |
+| Probabilistic | Exact GP marginals and joint predictions, [one estimated length scale](gaussian-processes.md#one-length-scale), HSGP migration | Optimization of several kernel parameters, posterior integration, inducing points, predictive log scores | Non-Gaussian and multi-output GPs, approximate inference |
 | Neural | Dense layers, activations, logits losses, gradients, SGD and Adam, training checkpoints | Dropout, normalization, embeddings, convolutions, pooling, residual connections | Recurrent networks, attention and transformers, pretrained weights, mixed precision |
 | Special tasks | Interoperate with existing ML.NET models and ONNX predictors | Lagged features and rolling evaluation, anomaly scores | Native forecasting, survival, recommendation, vision and language models where justified |
 
@@ -304,10 +304,10 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
 1. **Always.** B + C + I keep the [saved pipeline format](saved-files.md) and its exchange tests between C# and F#
    working. The [package checks](../learning/eng/README.md) train, save, load and predict from packages in both
    languages, also trimmed and with Native AOT. Refresh the CPU measurements in A.
-2. **Next.** E + F use the existing batch losses, SGD and Adam to train and resume a small dense model. D + E add [GP
-   parameter fitting](gaussian-processes.md#learning-parameters). C adds k-means. G continues the [Bayesian curve
-   checks](gaussian-processes.md#bayesian-curves) on its own. Share the derivative engine only after both give the same
-   results.
+2. **Next.** E + F use the existing batch losses, SGD and Adam to train and resume a small dense model. D + E extend [GP
+   parameter fitting](gaussian-processes.md#further-parameters) beyond one length scale. C adds k-means. G continues the
+   [Bayesian curve checks](gaussian-processes.md#bayesian-curves) on its own. Share the derivative engine only after
+   both give the same results.
 3. **Later.** Prioritize forests and VFE, then minibatch SVGP, larger neural models and wider exchange coverage
    using measured accuracy, throughput and memory. Revisit [GPU work](machine-learning-execution.md#gpu-execution) after
    profiling these jobs and specifying device transfer and precision tests.

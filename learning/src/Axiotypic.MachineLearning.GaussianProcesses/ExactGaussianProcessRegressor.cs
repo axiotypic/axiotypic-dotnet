@@ -80,7 +80,13 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     protected override ExactGaussianProcessModel FitCore(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets, FitOptions options, CancellationToken cancellationToken)
     {
-        var n = targets.Length;
+        var responses = PrepareResponses(features, targets);
+        return Condition(features, responses, new double[checked(targets.Length * targets.Length)], cancellationToken);
+    }
+
+    // Checks the size of the fit and returns the responses less the prior mean.
+    internal ReadOnlySpan<double> PrepareResponses(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets)
+    {
         var width = checked((int)features.Lengths[1]);
         if (Trend is not null && Trend.FeatureCount != width)
         {
@@ -88,9 +94,17 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
                 $"The trend has {Trend.FeatureCount} slopes, but the features have {width} columns.", nameof(features));
         }
 
-        GaussianProcessRegressors.EstimateExactFitBytes(n, width);
-        var responses = Trend is null ? targets : Trend.Residuals(features, targets);
-        var matrix = new double[checked(n * n)];
+        GaussianProcessRegressors.EstimateExactFitBytes(targets.Length, width);
+        return Trend is null ? targets : Trend.Residuals(features, targets);
+    }
+
+    // Fits prepared responses. The matrix has room for the training covariance and is left as scratch, so that a search
+    // over the parameters can use it again.
+    internal ExactGaussianProcessModel Condition(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> responses,
+        double[] matrix, CancellationToken cancellationToken)
+    {
+        var n = responses.Length;
+        var width = checked((int)features.Lengths[1]);
         _covariance.Symmetric(features, matrix);
         cancellationToken.ThrowIfCancellationRequested();
         var tolerance = AddNoise(features, matrix, n);

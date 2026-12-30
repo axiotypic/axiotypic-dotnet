@@ -183,7 +183,17 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// </remarks>
     public double LogMarginalLikelihood => Likelihood.LogDensity;
 
+    /// <summary>How the search for the length scale went, or null if the kernel was fixed.</summary>
+    /// <remarks>Set by a fit from <see cref="GaussianProcessRegressors.EstimatedLengthScale"/>. <see cref="Kernel"/>
+    /// then has the length scale that the search ended with, whether or not it converged.</remarks>
+    public LengthScaleEstimate? LengthScaleEstimate { get; internal set; }
+
     internal LikelihoodTerms Likelihood { get; }
+
+    // The derivative of LogMarginalLikelihood with respect to the log of the length scale of a kernel that has one.
+    internal double LogLengthScaleDerivative(DistanceKernel kernel, Span<double> scratch,
+        CancellationToken cancellationToken) =>
+        _system.LogLengthScaleDerivative(kernel, _weights, scratch, cancellationToken);
 
     // The covariance of two latent values, with the coefficients of the trend integrated out.
     private Kernel Prior => _system.Kernel;

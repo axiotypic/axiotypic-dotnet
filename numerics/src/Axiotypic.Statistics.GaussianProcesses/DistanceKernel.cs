@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Runtime.Intrinsics;
 using Axiotypic.Numerics;
 
@@ -24,29 +25,73 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
 
     internal override double Maximum => variance;
 
+    internal double LengthScale => lengthScale;
+
+    // The same family and variance at another length scale.
+    internal DistanceKernel WithLengthScale(double value) => new(variance, value, squared);
+
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         Covariance(SquaredDistance(x, y));
 
     // No covariance exceeds the variance, so each one is finite.
     internal override bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
+        SquaredDistances(x, y, row);
+        for (var j = 0; j < row.Length; j++)
+        {
+            row[j] = Covariance(row[j]);
+        }
+
+        return true;
+    }
+
+    // Writes the derivative of each covariance with respect to log(lengthScale) below the diagonal of an n × n matrix
+    // in row-major order. The derivatives on the diagonal are zero, and the rest of the matrix is left as it was. The
+    // caller has checked the features.
+    internal void LogLengthScaleDerivatives(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+    {
+        using var x = new MatrixLanes<double>(features, reread: false);
+        using var y = new MatrixLanes<double>(features, reread: true);
+        for (var i = 1; i < x.Count; i++)
+        {
+            var row = destination.Slice(i * x.Count, i);
+            SquaredDistances(x.Get(i), y, row);
+            for (var j = 0; j < i; j++)
+            {
+                row[j] = LogLengthScaleDerivative(row[j]);
+            }
+        }
+    }
+
+    // For s = (d/ℓ)², ds/d(log ℓ) = −2s. Then exp(−½s) has the derivative s exp(−½s), and exp(−√s) has √s exp(−√s).
+    // The first is at most 2/e and the second 1/e, times the variance. An infinite distance has the covariance zero, so
+    // leave it out of the product.
+    private double LogLengthScaleDerivative(double squaredDistance)
+    {
+        var covariance = Covariance(squaredDistance);
+        return covariance == 0 ? 0 : (squared ? squaredDistance : Math.Sqrt(squaredDistance)) * covariance;
+    }
+
+    // Writes the squared distances from x to the leading rows of y, with the bits of SquaredDistance.
+    private void SquaredDistances(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> distances)
+    {
         var measured = 0;
         if (CompensatedLanes.IsHardwareAccelerated && !y.Rows.IsEmpty)
         {
             // A 512-bit division usually takes as long as two of 256 bits.
             measured = Vector256.IsHardwareAccelerated
-                ? SquaredDistances<Vector256<double>, Lanes256>(x, y.Rows, row)
-                : SquaredDistances<Vector128<double>, Lanes128>(x, y.Rows, row);
+                ? SquaredDistances<Vector256<double>, Lanes256>(x, y.Rows, distances)
+                : SquaredDistances<Vector128<double>, Lanes128>(x, y.Rows, distances);
         }
 
-        for (var j = 0; j < row.Length; j++)
+        for (var j = 0; j < distances.Length; j++)
         {
             // The difference of opposite extremes can overflow in a lane. SquaredDistance allows for that.
-            var squaredDistance = j < measured && double.IsFinite(row[j]) ? row[j] : SquaredDistance(x, y.Get(j));
-            row[j] = Covariance(squaredDistance);
+            if (j >= measured || !double.IsFinite(distances[j]))
+            {
+                distances[j] = SquaredDistance(x, y.Get(j));
+            }
         }
-
-        return true;
     }
 
     // The t in exp(−t). The square of a small distance can round to zero, but the correlation is then 1 to more digits

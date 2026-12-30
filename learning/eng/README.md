@@ -53,8 +53,8 @@ the format gives other bytes, save `fitted` from either program to a second file
 first file and check that it still loads, because a stable release may have written that version.
 
 Both GaussianProcesses consumers reproduce one of the [scikit-learn cases][reference], within the tolerances of that
-case. One variance needs the higher-precision arithmetic. They also predict through a pipeline, and check that `Save`
-refuses the model and writes nothing.
+case. One variance needs the higher-precision arithmetic. They estimate a length scale and compare it with
+scikit-learn's. They also predict through a pipeline, and check that `Save` refuses the model and writes nothing.
 
 The second command publishes every consumer as ordinary, trimmed and Native AOT programs. Each form must print the same
 values to six decimals. They print no more digits, because the last bits of a sum can depend on the vector instructions
