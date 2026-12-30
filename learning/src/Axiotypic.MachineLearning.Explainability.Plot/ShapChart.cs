@@ -108,14 +108,6 @@ public abstract class ShapChart : IContentSource
     /// magnitudes. For individual signed changes, read <see cref="ShapSeries.Values"/>.</remarks>
     public override string ToString() => Figure.ToString();
 
-    private protected static Axis Horizontal(double min, double max, string title)
-    {
-        var padding = min == max ? Math.Max(1, Math.Abs(min) * 0.05) : max * 0.06 - min * 0.06;
-        var left = Math.Max(-double.MaxValue, min - padding);
-        var right = Math.Min(double.MaxValue, max + padding);
-        return Axis.Linear(new Range<double>(left, right)).WithTitle(title);
-    }
-
     private protected static string Format(double value, bool signed = false)
     {
         if (value != 0 && Math.Abs(value) is < 0.005 or >= 1e7)

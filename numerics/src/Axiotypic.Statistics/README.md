@@ -1894,6 +1894,60 @@ not pass its checks.
 If you cancel the token, `Run` returns the studies that finished and does not throw. The others count as missing. Pass a
 fresh `StudySimulationProgress` to follow a long run from another thread.
 
+### Check the analysis with simulated studies
+
+Power says how often a study finds an effect. The same simulated studies can also show how good the analysis is, because
+you know the true effect behind each one. This example uses the report for 80 pupils in each group from above.
+
+```csharp
+var smallest = reports[0];
+bool IsClaim(TTestResult result) => result.PValue <= 0.05;
+
+SimulatedMean bias = smallest.GetBias(result => result.Estimate);
+// 0.03 points, from −0.01 to 0.07.
+SimulatedRate coverage = smallest.GetCoverage(result => result.GetConfidenceInterval());
+// 94.9%, from 94.5% to 95.3%.
+SimulatedMean width = smallest.GetMeanWidth(result => result.GetConfidenceInterval());
+// 8.26 points.
+SimulatedRate wrongSign = smallest.GetWrongSignRate(result => result.Estimate, IsClaim);
+// None of 6,655 claims.
+SimulatedMean exaggeration = smallest.GetExaggeration(result => result.Estimate, IsClaim);
+// 1.23 times the true effect.
+```
+
+```fsharp
+let smallest = reports[0]
+let isClaim (result: TTestResult) = result.PValue <= 0.05
+
+let bias = smallest.GetBias(fun result -> result.Estimate)
+let coverage = smallest.GetCoverage(fun result -> result.GetConfidenceInterval())
+let width = smallest.GetMeanWidth(fun result -> result.GetConfidenceInterval())
+let wrongSign = smallest.GetWrongSignRate((fun result -> result.Estimate), isClaim)
+let exaggeration = smallest.GetExaggeration((fun result -> result.Estimate), isClaim)
+```
+
+| Method | Question |
+| --- | --- |
+| `GetBias(estimate)` | Is the estimate right on average, or does it tend to be too high or too low? |
+| `GetCoverage(interval)` | How often does the interval contain the true effect? |
+| `GetMeanWidth(interval)` | How wide is the interval on average? |
+| `GetWrongSignRate(estimate, claim)` | If a study claims an effect, how often does the estimate have the wrong sign? |
+| `GetExaggeration(estimate, claim)` | If a study claims an effect, how many times the true effect is the estimate on average? |
+
+You say what counts as a claim. The last two methods look only at the studies that make one, as [the exact
+calculation](#what-a-small-study-can-get-wrong) does. Each result has an interval for the random error of the simulation.
+
+- **Compare the coverage with the level of the interval.** A 95% interval should contain the true effect in 95% of the
+  studies. Suppose that half of the pupils leave the new lesson. The smaller group is then also the one that varies
+  more. If the t-test assumes equal variances, its 95% interval contains the true effect in only about 91% of the
+  studies. The default, Welch's test, keeps about 95%.
+- **Use one effect for the exaggeration.** It is a multiple of the true effect, so `GetExaggeration` throws an exception
+  if the studies have different ones. The other methods allow different effects.
+- **An effect of zero has no sign.** A claim is then a false positive. The wrong-sign rate leaves such studies out, and
+  the exaggeration is NaN. `GetRate((result, truth) => IsClaim(result) && truth == 0)` counts the false positives.
+- **Missing studies leave no average.** A missing study could have had any estimate, so the bias, the width and the
+  exaggeration are NaN if any study has no result. The two rates have bounds, as above.
+
 ## Simple linear regression
 
 `LinearRegression.Fit(x, y)` fits a straight line by least squares, as SciPy's `linregress` does. By default it
