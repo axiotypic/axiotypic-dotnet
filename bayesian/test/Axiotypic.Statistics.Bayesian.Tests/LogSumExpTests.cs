@@ -46,6 +46,7 @@ public sealed class LogSumExpTests
         // The remaining steps overflow on their own scale.
         ["small factor"] = x => LogAddExp(-(1e-308 * Exp(710 * x)), 0), // About 0.10, and not 0
         ["normal tail"] = x => LogAddExp(1e-308 * LogPhi(-2e154 * x), 0), // About 0.13, and not 0
+        ["complementary log-log"] = x => LogAddExp(1e-308 * Log(1 - InverseCloglog(710 * x)), 0), // About 0.10, and not 0
         ["logarithm"] = x => LogAddExp(-Log(10 * Large(x)), -711), // About -710.53, and not -711
         ["division by zero"] = x => LogAddExp(-1 / (0 * x), 0), // No value
         // A log of zero in the same calculation does not excuse them.
@@ -97,7 +98,11 @@ public sealed class LogSumExpTests
         ["binomial of a logit"] = input => new Binomial(Logistic(input)).LogProbabilities(s_successes),
         ["binomial of a probit"] = input => new Binomial(Phi(input)).LogProbabilities(s_successes),
         ["binomial of probits"] = input => new Binomial(Phi(input * Expr.Constant([1, 1, 1, 1]))).LogProbabilities(s_successes),
+        ["binomial of a complementary log-log"] = input => new Binomial(InverseCloglog(input)).LogProbabilities(s_successes),
+        ["binomial of its complement"] = input => new Binomial(1 - InverseCloglog(input)).LogProbabilities(s_successes),
         ["beta-binomial"] = input => new BetaBinomial(input, 2).LogProbabilities(s_successes),
+        ["beta-binomial of a complementary log-log"] = input =>
+            new BetaBinomial(InverseCloglog(input), 2).LogProbabilities(s_successes),
         ["Dirichlet-multinomial"] = input => new DirichletMultinomial(1, input, 2).LogProbabilities(
             Response.Multinomial([[0, 0, 0], [2, 0, 0], [0, 3, 0], [1, 0, 1]])),
         ["Poisson"] = input => new Poisson(input).LogProbabilities(s_counts),
