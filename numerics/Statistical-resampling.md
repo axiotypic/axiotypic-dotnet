@@ -271,7 +271,8 @@ spans. An inline score may need the types of its parameters, as in
 `fun (a: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) -> b[0]`.
 
 - **Order.** The test uses the order that the type of the score defines. To use another, pass an `IComparer<TScore>` as
-  `comparer`. A type with no order of its own needs one, or the test throws `ArgumentException`.
+  `comparer`. A type with no order of its own needs one, or the test throws `ArgumentException`. The default order of
+  strings depends on the culture of the computer. For the same result everywhere, pass `StringComparer.Ordinal`.
 - **Ties.** Two scores tie only if they compare as equal. There is no tolerance, so a `double` score with rounding error
   can lose ties. Prefer whole numbers or decimals.
 - **Tails.** The two-sided p-value doubles the smaller tail, as in every other permutation test. If only a large score is
@@ -279,8 +280,9 @@ spans. An inline score may need the types of its parameters, as in
 - **Undefined scores.** If any score is undefined, the p-value is NaN. The test still makes all its draws. A score is
   undefined if it is null (`None` in F#), a missing value such as `NaInt<int>.Na`, or a NaN or infinite floating-point or
   complex number. For `NaFloat<T>` and `Complex<T>`, the check for nonfinite numbers covers `double`, `float` and `Half`.
-  The test does not look inside a tuple or a type of your own. For those, use a nullable score and return null. The
-  estimate can be infinite without affecting the p-value.
+  The test does not look inside a tuple or a type of your own. For those, use a nullable score and return null. In F#,
+  return an `option`, because `ValueNone` counts as an ordinary score. The estimate can be infinite without affecting
+  the p-value.
 - **Contradictions.** The test compares each score with the original one in both directions. If swapping them does not
   reverse the order, it throws `InvalidOperationException`. It cannot detect an order that is consistent and wrong.
 - **Several workers.** The score and the comparer run on several threads at the same time, so they must not change

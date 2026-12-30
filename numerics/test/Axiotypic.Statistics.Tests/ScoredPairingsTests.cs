@@ -143,8 +143,20 @@ public sealed class ScoredPairingsTests
         Check(NFloat.NegativeInfinity, 1);
         Check<double?>(double.NaN, 1);
         Check(Decimal32.NaN, Decimal32.One);
+        Check(Decimal32.PositiveInfinity, Decimal32.One);
+        Check(Decimal32.NegativeInfinity, Decimal32.One);
+        Check<Decimal32?>(Decimal32.NaN, Decimal32.One);
+        Check<Decimal32?>(Decimal32.PositiveInfinity, Decimal32.One);
+        Check(Decimal64.NaN, Decimal64.One);
         Check(Decimal64.PositiveInfinity, Decimal64.One);
+        Check(Decimal64.NegativeInfinity, Decimal64.One);
+        Check<Decimal64?>(Decimal64.NaN, Decimal64.One);
+        Check<Decimal64?>(Decimal64.PositiveInfinity, Decimal64.One);
+        Check(Decimal128.NaN, Decimal128.One);
+        Check(Decimal128.PositiveInfinity, Decimal128.One);
         Check(Decimal128.NegativeInfinity, Decimal128.One);
+        Check<Decimal128?>(Decimal128.NaN, Decimal128.One);
+        Check<Decimal128?>(Decimal128.PositiveInfinity, Decimal128.One);
         Check<long?>(null, 1);
         Check(null, "1");
         Check<NaFloat<double>>(NaFloat<double>.Na, 1.0);
@@ -152,7 +164,10 @@ public sealed class ScoredPairingsTests
         Check<NaFloat<float>>(float.NegativeInfinity, 1f);
         Check<NaFloat<Half>>(Half.PositiveInfinity, Half.One);
         Check<NaFloat<double>?>(NaFloat<double>.Na, new NaFloat<double>(1));
+        Check<NaFloat<float>>(NaFloat<float>.Na, 1f);
+        Check<NaFloat<Half>>(NaFloat<Half>.Na, Half.One);
         Check(NaInt<int>.Na, new NaInt<int>(1));
+        Check<NaInt<int>?>(NaInt<int>.Na, new NaInt<int>(1));
         Check<NaValue<DateTime>>(NaValue<DateTime>.Na, DateTime.UnixEpoch);
 
         // Complex numbers have no order of their own. These orders put every undefined value level with one.
@@ -200,6 +215,21 @@ public sealed class ScoredPairingsTests
                 Assert.Equal(reference.NextUInt32(), rng.NextUInt32());
             }
         }
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void AComparerNeverSeesAnUndefinedScore(long undefined)
+    {
+        // The original order starts with 5, and only shuffled orders start with 7.
+        long[] x = [0, 1, 2];
+        long[] y = [5, 6, 7];
+        var comparer = Comparer<long?>.Create((a, b) => a is { } first && b is { } second
+            ? first.CompareTo(second) : throw new FormatException());
+        long? Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b) => b[0] == undefined ? null : b[0];
+        var result = PermutationTest.Pairings(x, y, FirstAsDouble, Score, 6, new Philox(42), comparer: comparer);
+        Assert.True(double.IsNaN(result.PValue));
     }
 
     [Theory]
@@ -365,6 +395,16 @@ public sealed class ScoredPairingsTests
             progress: progress, cancellationToken: Token));
         Assert.Throws<OperationCanceledException>(() => PermutationTest.Pairings(x, x, FirstAsDouble, Unused, 5, 42, 1,
             progress: progress, cancellationToken: new CancellationToken(true)));
+        var canceled = new CancellationToken(true);
+        Assert.Throws<OperationCanceledException>(() =>
+        {
+            var tensor = new ReadOnlyTensorSpan<long>(x);
+            PermutationTest.Pairings(tensor, tensor, FirstAsDouble, Unused, 5, 42, 1, progress: progress,
+                cancellationToken: canceled);
+        });
+        var series = Series.Create(x);
+        Assert.Throws<OperationCanceledException>(() => PermutationTest.Pairings(series, series, FirstAsDouble, Unused,
+            5, 42, 1, progress: progress, cancellationToken: canceled));
         Assert.Equal(default, progress.Read());
     }
 
