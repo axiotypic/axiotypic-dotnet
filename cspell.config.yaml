@@ -60,6 +60,7 @@ words:
   - ADATE
   - addoption
   - Adrain
+  - agresti
   - Aitkin
   - Akima
   - alef
@@ -120,8 +121,10 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker
   - Bowker's
   - brentq
+  - Breslow
   - brms
   - Brodlie
   - broyden
@@ -158,6 +161,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - cressie
   - Crombie
   - Cronbach
   - crossref

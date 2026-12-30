@@ -1,0 +1,125 @@
+---
+title: Association in a table of counts
+description: Test whether rows and columns are related, find where, and measure how strongly.
+apis:
+  - Axiotypic.Statistics.TwoWayTable
+  - Axiotypic.Statistics.TableOdds
+  - Axiotypic.Statistics.ProportionDifference
+  - Axiotypic.Statistics.ProportionInterval
+  - Axiotypic.Statistics.TableTestResult
+---
+
+## Definition
+
+A table has $r$ rows and $c$ columns. Let $O_{ij}$ be a count, $R_i$ and $C_j$ the totals of its row and column, and $n$
+the total of the table. If the rows and columns are independent, the expected count is
+
+$$ E_{ij} = \frac{R_i C_j}{n} . $$ {#eq-table-expected}
+
+The methods on this page compare $O_{ij}$ with $E_{ij}$, or compare the proportions of two rows. Most formulas are from
+the manual of `PROC FREQ` in SAS [@sas2015d]. The names in quotation marks are its section titles. They are standard
+formulas, and the manual names their authors. The source code names a work only for power divergence.
+
+## Algorithm
+
+### Tests of independence
+
+`Independence` is the [chi-squared test](../hypothesis-tests/chi-squared-tests.qmd#independence).
+
+`PowerDivergence` covers a family of statistics with a power $\lambda$:
+
+$$ D_\lambda = \frac{2}{\lambda (\lambda + 1)} \sum_{i,j} O_{ij} \left[ (O_{ij} / E_{ij})^\lambda - 1 \right] . $$ {#eq-table-divergence}
+
+| $\lambda$ | Statistic |
+| --- | --- |
+| $1$ | Pearson's chi-squared |
+| $0$ | Likelihood ratio, $G^2 = 2 \sum O_{ij} \log (O_{ij} / E_{ij})$ |
+| $-\frac12$ | Freeman–Tukey |
+| $-1$ | Likelihood ratio with $O_{ij}$ and $E_{ij}$ exchanged |
+
+: Members of the family {tbl-colwidths="[20,80]"}
+
+SciPy has the same formula, in the function [`_power_divergence`](https://github.com/scipy/scipy/blob/v1.18.1/scipy/stats/_stats_py.py)
+of version 1.18.1. Its documentation names the same members [@scipy2026, `stats.power_divergence`]. At 0 and $-1$, the
+statistic is the limit of @eq-table-divergence. Each is compared with a chi-squared distribution with
+$(r - 1)(c - 1)$ degrees of freedom. The code adds terms that are never negative and that give the same total, so that a
+small departure from independence is not lost in rounding.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names @cressie1984 for the family, and so does SciPy. We could not open that paper, so nobody has yet
+compared the code with it for this page. The comparison here is with the source of SciPy.
+:::
+
+### Where the departure is
+
+- **Residuals.** `Cell` gives $(O_{ij} - E_{ij}) / \sqrt{E_{ij}}$. The *adjusted* residual divides this by
+  $\sqrt{(1 - R_i / n)(1 - C_j / n)}$ as well. It is about standard normal if the rows and columns are independent
+  [@sas2015d, "Standardized Residuals"].
+- **Partition.** `Partition` splits $G^2$ into $(r - 1)(c - 1)$ tables of two rows and two columns. Each compares one row
+  with all the rows above it together, and one column with all the columns to its left together. The parts add up to
+  $G^2$ exactly. The source code calls this the Lancaster–Irwin partition but names no work, and we did not find one that
+  we could read. The sum is checked in the tests.
+
+### How strong the association is
+
+- **Odds ratio.** For two rows and two columns with the counts $a, b, c, d$, it is $ad / bc$. The interval is
+  $\log (ad / bc) \pm z \sqrt{1/a + 1/b + 1/c + 1/d}$, on the log scale [@sas2015d, "Odds Ratio"]. The normal quantile $z$
+  is 1.96 for a level of 95%.
+- **Yule's Q** is $(ad - bc) / (ad + bc)$. It turns the odds ratio into a number from $-1$ to 1 [@sas2015d, "Odds Ratio"].
+- **Cramér's V** is $\sqrt{X^2 / (n \min(r - 1, c - 1))}$, where $X^2$ is Pearson's statistic [@sas2015d, "Cramér's V"].
+- **Mutual information** is $\sum (O_{ij} / n) \log (O_{ij} / E_{ij})$, which is $G^2 / 2n$.
+
+### Proportions
+
+`CompareProportions` compares $p_1 = a / (a + b)$ with $p_2 = c / (c + d)$. The statistic is the difference divided by its
+standard error.
+
+- **Not pooled:** the error is $\sqrt{p_1 (1 - p_1) / r_1 + p_2 (1 - p_2) / r_2}$, where $r_1$ and $r_2$ are the row totals
+  [@sas2015d, "Risks and Risk Differences"]. The interval always uses this one.
+- **Pooled:** both rows use the proportion of the whole table, $p = (a + c) / n$. This is right if the two are equal. The
+  square of the statistic is then Pearson's chi-squared statistic.
+
+`ProportionInterval` gives three intervals for one proportion $\hat p = x / n$ [@sas2015d, "Binomial Confidence Limits"].
+
+| Method | Interval |
+| --- | --- |
+| `Wald` | $\hat p \pm z \sqrt{\hat p (1 - \hat p) / n}$ |
+| `Wilson` | All $p$ for which $\lvert \hat p - p \rvert \le z \sqrt{p (1 - p) / n}$ |
+| `Logit` | The Wald interval for $\log (\hat p / (1 - \hat p))$, turned back into probabilities |
+
+: Intervals for a proportion {tbl-colwidths="[20,80]"}
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| Cramér's V is never negative. @sas2015d gives it a sign for two rows and two columns. | Not recorded in the source code. |
+| The pooled test uses the ordinary pooled proportion. @sas2015d describes it only for tests against a margin, and it is the same with a margin of zero. | None is needed. |
+| A zero count gives an infinite statistic for $\lambda \le -1$. | It is the limit of @eq-table-divergence. |
+| No method adds a half to the counts. @sas2015d has an interval that does. | Not recorded in the source code. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The tests and intervals are approximate,** and need expected counts that are not too small. For a small table with two
+  rows and two columns, use an [exact test](exact-tests.qmd).
+- **The Wald interval is often too short,** can go outside 0 to 1, and has no width if $x$ is 0 or $n$. SAS says that the
+  Wilson interval has been shown to do better [@sas2015d, "Binomial Confidence Limits"].
+- **The odds ratio has no interval if a count is zero.** `Logit` throws if $x$ is 0 or $n$.
+- **An empty row or column** makes the tests undefined, and the results are NaN.
+
+## Validation
+
+The tests use small tables and one survey of 1,100 people. They compare every method with a direct calculation, with an
+absolute difference of at most $10^{-10}$. The intervals for one proportion agree with separate calculations to at least
+$10^{-12}$. SciPy gives the reference values for Cramér's V, and mpmath those for mutual information.
+
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/TwoWayTableTests.cs),
+the [tests of intervals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/ProportionIntervalTests.cs)
+and the [notes on the calculations](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/TableInference.md).
+
+## References {.unnumbered}

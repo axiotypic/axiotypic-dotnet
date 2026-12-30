@@ -64,6 +64,11 @@ book:
         - methods/hypothesis-tests/t-tests.qmd
         - methods/hypothesis-tests/chi-squared-tests.qmd
         - methods/hypothesis-tests/shapiro-wilk.qmd
+    - part: Tables of counts
+      chapters:
+        - methods/tables/exact-tests.qmd
+        - methods/tables/two-way-tables.qmd
+        - methods/tables/paired-stratified.qmd
     - part: Bayesian sampling
       chapters:
         - methods/bayesian-sampling/nuts.qmd

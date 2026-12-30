@@ -1,0 +1,104 @@
+---
+title: Exact tests of small tables
+description: Test a table of two rows and two columns without an approximation, for separate groups or for pairs.
+apis:
+  - Axiotypic.Statistics.FisherExact
+  - Axiotypic.Statistics.McNemar
+  - Axiotypic.Statistics.ExactTail
+  - Axiotypic.Statistics.ExactTestResult
+---
+
+## Definition
+
+A table of two rows and two columns counts observations by two properties. Write its counts as
+
+| | First column | Second column | Total |
+| --- | --- | --- | --- |
+| **First row** | $a$ | $b$ | $r_1$ |
+| **Second row** | $c$ | $d$ | $r_2$ |
+| **Total** | $c_1$ | $c_2$ | $n$ |
+
+The [chi-squared test](../hypothesis-tests/chi-squared-tests.qmd) uses a smooth distribution that only comes close to
+the true one. With small counts it can be far off. An *exact* test adds up the probabilities of the tables that could
+have occurred.
+
+**Fisher's test** asks whether the rows and columns are independent. It keeps all the totals fixed, so $a$ decides the
+whole table. If they are independent, $a$ has a *hypergeometric* distribution [@sas2015d, "Fisher's Exact Test"]:
+
+$$ P(a = k) = \frac{\binom{c_1}{k} \binom{c_2}{r_1 - k}}{\binom{n}{r_1}} . $$ {#eq-exact-fisher}
+
+**McNemar's exact test** is for pairs, such as one person asked twice. The rows give the first answer and the columns the
+second. It asks whether each answer is as common the second time as the first. Only the pairs that changed say anything
+about that. If the answer is yes, each of the $b + c$ changes is equally likely to go either way:
+
+$$ P(b = k) = \binom{b + c}{k} \left( \frac12 \right)^{b + c} . $$ {#eq-exact-mcnemar}
+
+This follows from the question, so it needs no source. @sas2015d ["McNemar's Test"] says that `PROC FREQ` has an exact
+version too, and credits the test to McNemar (1947).
+
+## Algorithm
+
+The p-value is the probability of a count at least as extreme as the observed one. `ExactTail` says what counts as
+extreme.
+
+| Name | Counts included |
+| --- | --- |
+| `Lower` | The observed one and all smaller ones |
+| `Upper` | The observed one and all larger ones |
+| `ProbabilityOrder` | All that are no more likely than the observed one |
+| `Doubled` | Twice the smaller of the first two p-values, and at most 1 |
+
+: The four rules {tbl-colwidths="[30,70]"}
+
+The first three are the left-sided, right-sided and two-sided p-values of @sas2015d ["Fisher's Exact Test"]. For Fisher's
+test the count is $a$, and `Upper` looks for an odds ratio above 1. For McNemar's test it is $b$. The last two rules
+always agree there, because the distribution is symmetric.
+
+**Ties.** `ProbabilityOrder` must decide whether two counts are equally likely. A comparison of rounded probabilities can
+get this wrong. If the number of arrangements fits in 128 bits, the code compares and adds whole numbers. For larger
+tables, it uses the exact condition for equal neighbors at the peak, or symmetry, where it can.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names @agresti1992 for the choice between the rules, and @mcnemar1947 for McNemar's test. We could not
+open either paper, so nobody has yet compared the code with them for this page.
+:::
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The caller must choose the rule. `PROC FREQ` and SciPy use `ProbabilityOrder` for a two-sided test. | The rules can give different answers, so choose one before you see the result. |
+| `Doubled` is not in @sas2015d. | Not recorded in the source code. |
+| Only tables of two rows and two columns are accepted. @sas2015d describes larger ones too. | Not recorded in the source code. |
+
+: Differences from the source {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The tests are cautious.** The possible p-values are far apart in a small table. A test at 5% then rejects a true
+  hypothesis less than 5% of the time.
+- **Fisher's test treats all the totals as fixed.** In most studies the design fixes only the row totals or $n$.
+- **Up to $2^{31} - 1$ observations** are accepted for Fisher's test, and as many changed pairs for McNemar's.
+- **An empty row or column,** or no changed pair, leaves one possible count. The p-value is then 1.
+
+## Validation
+
+| Check | Largest difference allowed |
+| --- | --- |
+| P-values of a list of tables with up to 6,000 observations, from exact fractions over all possible tables | $(64 + 2S) \times 2^{-53}$, relative |
+| The same tables in SciPy | The script that writes the values stops if SciPy disagrees |
+| Small tables, against a list of all arrangements in the test | The same as the first |
+
+: Tests of the exact tests {tbl-colwidths="[65,35]"}
+
+$S$ grows with the size of the counts and their distance from the expected ones. The [notes on the
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/TableInference.md)
+define it.
+
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/ExactTableTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/exact_tests.py).
+
+## References {.unnumbered}
