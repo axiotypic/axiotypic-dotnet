@@ -1,4 +1,4 @@
-# Log-linear models
+# Categorical models
 
 `Axiotypic.Statistics.Categorical` is an unpublished project. Use a [table specification][table] to fix the
 sampling plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
@@ -64,6 +64,74 @@ match LogLinear.Fit(spec, options, CancellationToken.None) with
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Fit an association with known scores
+
+Suppose that the rows and columns are ordered. Does a step down the rows have the same effect on the odds at every
+pair of adjacent columns? Give the rows and columns equally spaced scores. Keep a separate main effect for every row
+and column, then add the product of the two scores. Its coefficient is the log of the common odds ratio.
+
+Here the counts are invented. The model has eight parameters including the intercept. The fitted odds ratio is 2.
+
+```csharp
+var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
+var column = TableAxis.Create<int>("column", [1, 2, 3, 4]);
+var counts = CountTable.Create([row, column], [35, 10, 11, 4, 13, 22, 15, 14, 8, 16, 28, 68, 4, 16, 66, 254]);
+var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+var model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal);
+double[] scores = [1, 2, 3, 4];
+var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
+var slopes = ScoreTerms.SlopesByLevel(column, scores, row);
+if (LogLinear.FitScored(model, [product]) is TableFitResult.Regular common &&
+    LogLinear.FitScored(model, [slopes]) is TableFitResult.Regular separate)
+{
+    var odds = common.Fit.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+    var estimate = SamplingInference.From(common.Fit).Estimate(odds)[0];
+    var test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio);
+    Console.WriteLine($"{Math.Exp(estimate.Estimate):F2} {test.Statistic:F3} {test.DegreesOfFreedom}"); // 2.00 0.238 2
+}
+```
+
+```fsharp
+let row = TableAxis.Create("row", [| 1; 2; 3; 4 |])
+let column = TableAxis.Create("column", [| 1; 2; 3; 4 |])
+let values = [| 35L; 10L; 11L; 4L; 13L; 22L; 15L; 14L; 8L; 16L; 28L; 68L; 4L; 16L; 66L; 254L |]
+let counts = CountTable.Create([| row; column |], values)
+let main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column))
+let model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal)
+let scores = [| 1.; 2.; 3.; 4. |]
+let product = ScoreTerms.LinearByLinear(row, scores, column, scores)
+let slopes = ScoreTerms.SlopesByLevel(column, scores, row)
+
+let fit effect = LogLinear.FitScored(model, ReadOnlySpan [| effect |])
+
+match fit product, fit slopes with
+| (:? TableFitResult.Regular as common), (:? TableFitResult.Regular as separate) ->
+    let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
+    let odds = common.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
+    let estimate = SamplingInference.From(common.Fit).Estimate(odds)[0]
+    let test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio)
+    printfn $"%.2f{exp estimate.Estimate} %.3f{test.Statistic} %d{test.DegreesOfFreedom}" // 2.00 0.238 2
+| _ -> failwith "Expected two regular fits"
+```
+
+The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
+more parameters. Exchange the axes to fit a different slope on the row scores in each column.
+
+- **Scores.** Give one number per level in key order. The fit subtracts the first score on each axis. Reversing one
+  scale reverses the sign of the product coefficient. Multiplying the scores by two halves it. In both cases the fitted
+  counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
+  subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
+- **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
+  The categorical main effects absorb the common slope. If the model has no such main effect, add
+  `ScoreTerms.Polynomial` for the common trend. Its columns are successive powers starting at one. For a trend in the
+  odds of each outcome, use `SlopesByLevel` with the outcome as the last axis argument and specify the degree.
+- **Layers.** For separate associations by site, include each axis paired with site in the hierarchy. Use
+  `ScoreTerms.Layered(product, site)` for one product coefficient per site. Compare with the common product on the
+  same table. To tie only some effects use `LogLinear.FitRestricted`. This retains each fixed total and its residuals.
+- **Columns.** The specification describes the categorical part alone. `Basis.Scores` lists the additional terms.
+  `Basis.GetColumn` includes both parts in candidate order, even if the column repeats another one on the active cells.
+  The limits on terms, columns and workspace include the scores.
 
 ## Read the model graph
 
@@ -995,6 +1063,69 @@ an offset, the weights are rounded. If the order is that of the probabilities, t
 rounding could hide one, and `UnresolvedProbability` gives the total probability of those tables. This also applies to
 counts so large that a weight would need more than about 80,000 digits. The other orders and tails never leave a tie in
 doubt.
+
+## Fit a response with several classes
+
+Use one row per profile, with the class counts in the order of the class axis. For example, the first group below
+has two Yes, three No and five Undecided responses. The design can include continuous predictors. For a count table
+use `CategoricalResponseSpec.FromTable` to match the profiles to the design.
+
+```csharp
+using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+
+var choice = TableAxis.Create<string>("choice", ["Yes", "No", "Undecided"]);
+var counts = Response.Multinomial([[2, 3, 5], [5, 4, 6]]);
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
+var spec = CategoricalResponseSpec.Create(choice, counts, design);
+var fit = MultinomialLogit.Fit(spec, referenceClass: 2).GetFitOrThrow();
+var odds = fit.LogOdds(design, 0, 1); // log(2/3) and log(5/4)
+var decided = BinaryComparison.Pool(spec, [0, 1], [2]).GetFitOrThrow();
+var stages = ContinuationRatio.Fit(spec, [2, 0, 1]).GetFitOrThrow();
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Tables
+
+let choice = TableAxis.Create("choice", [| "Yes"; "No"; "Undecided" |])
+let counts = Response.Multinomial(ReadOnlySpan [| [| 2; 3; 5 |]; [| 5; 4; 6 |] |])
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1. |]).Build()
+let spec = CategoricalResponseSpec.Create(choice, counts, design)
+let fit = MultinomialLogit.Fit(spec, referenceClass = 2).GetFitOrThrow()
+let odds = fit.LogOdds(design, 0, 1)
+let decided = BinaryComparison.Pool(spec, ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| 2 |]).GetFitOrThrow()
+let stages = ContinuationRatio.Fit(spec, ReadOnlySpan [| 2; 0; 1 |]).GetFitOrThrow()
+```
+
+`Predict` returns one probability per class, in the original axis order, then moves to the next row.
+Transform new data with `design.Schema`. A row with no trials contributes no information or degrees of freedom.
+It can still receive predictions. Check the fit result for missing data, rank deficiency, separation and failure
+to converge before using estimates. The dense joint solver allows 256 MiB of numerical workspace and 100 steps.
+
+- **Joint nominal fit.** By default each class except the reference gets its own coefficients on every design
+  column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
+  uses the full covariance across classes and rows. Changing the reference preserves predictions for the
+  unrestricted design. With restrictions, changing the reference can change the model.
+- **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
+  successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
+  Undecided with decided, then the second compares Yes with No among those who decided. The product of the
+  conditional likelihoods includes all multinomial constants. `OneVsRest.Fit` gives separate binary results
+  whose probabilities need not sum to one.
+- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds
+  of a response at or below each cut as a threshold plus a common linear predictor. The thresholds replace
+  any design intercept. `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction
+  to the training rows and a finite set of additional rows. An optimum on a crossing boundary gives no regular
+  fit. `CumulativeLogit.Separate` fits independent partitions that may cross.
+- **Retrospective samples.** When class totals are fixed, include an intercept and use `RetrospectiveLogit.Fit`.
+  `Partial` models sample class given profile. The extended likelihood gives each observed profile a free
+  intercept. Eliminating it gives the same slopes. `ProfileProbabilities()` gives profile probabilities within
+  each class. `PopulationContrast` removes the log sample size ratio and adjusts covariance for fixed class totals.
+  At new rows `Allocate` multiplies each sample class probability by its prior weight divided by the class total
+  and normalizes the result. Only known sampling fractions identify population intercepts through this API.
 
 ## Map a two-way table
 

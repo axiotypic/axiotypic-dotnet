@@ -43,6 +43,35 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Fixed scores
+
+[ScoreTermsTests](ScoreTermsTests.cs) uses synthetic tables. Check ranks, degrees of freedom and design columns
+exactly. For estimates, fitted counts, deviances and likelihoods allow 10⁻¹⁰ plus 10⁻⁸ times the absolute reference.
+Require scaled errors at most 10⁻⁹ for both the ordinary margins and the score equations. The F# check uses absolute
+10⁻⁹ for counts and 10⁻⁸ for the deviance difference.
+
+- **C26, two axes.** Number rows and columns from zero. The means 16 × 2^((i−1)(j−1)) have the observed margins and
+  the observed sum of ij times count. For independence take the product of the margins divided by 584. For separate
+  row slopes start all means at one. Scale each column to its observed total. Within each row multiply cell j by
+  exp(bj), bisecting b between −10 and 10 for 60 steps to match the observed mean of j. Scale the row to its total.
+  Repeat until no cell changes by more than 10⁻¹². For column slopes transpose the counts first. The two deviances are
+  7.423734626359 and 6.945133991342. In the layered example, swapping the counts in the second layer makes the pooled
+  cross product balance at a common coefficient of zero, while the separate odds ratios are 9 and 1/9.
+- **C26, age and opinion.** The four groups have identical totals for each opinion. Sum over groups and fit the three
+  proportions within each age. Relative to the first opinion use two logits with intercepts and age minus 3.5. For
+  degree two also use squared centered age minus 35/12. For the categorical fit take the observed proportions by age.
+  Divide the resulting counts by four for each group. The deviances on the original 72 cells are 33.19604605248,
+  33.07894484812 and 25.79639455107. Degree five spans the six age levels with the intercept.
+- **C16, decided votes.** Use 40 trials for each of 24 profiles. Fit a binary logit with four group intercepts and
+  either five age indicators or age minus 3.5. To tie the first two groups, use one intercept for both. Keep all
+  trials and residuals separate. In the smaller example two groups share odds of 1/2 because their combined yes count
+  is 30 out of 90. Their fitted yes counts are 10 and 20, including a group with no observed yes votes.
+
+For both logit references start the coefficients at zero. For each coefficient in turn solve for zero weighted
+residual sum by bisection on a change between −10 and 10, using the predictor as the weight. Stop when every change
+in one pass is below 10⁻¹⁴. Compute G² as twice the sum of count times log(count/mean) over positive counts, using
+binary64 throughout. The original cholesterol, opinion and voting data still need clearance and independent review.
+
 ## Graphs and margins
 
 [ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
@@ -451,6 +480,49 @@ twice, a margin of a margin, and sums with negative weights. The second include 
 script found those 16 cells, and `SupportAnalysis` finds the halves. For the last,
 [ExactConditionalFailureTests](ExactConditionalFailureTests.cs) tries every limit on the states below the number needed.
 
+## Joint response likelihoods
+
+[ResponseFitTests](ResponseFitTests.cs), [OrdinalFitTests](OrdinalFitTests.cs) and
+[RetrospectiveFitTests](RetrospectiveFitTests.cs) use synthetic observations. Compare counts, risk sets, ranks
+and degrees of freedom exactly. For probabilities, logits, covariance, likelihood and deviance use absolute
+10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude.
+
+- C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
+  change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
+  classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- For C37, counts (2, 3) and (3, 2) give independent logits with variance 1/2 + 1/3 each. At unit spacing
+  their difference is the slope, so its variance stays 5/3 when both predictors increase by a million.
+- Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
+  At x = 10¹³ and 1, a success in the first row and a billion failures in the second oppose each other.
+  Compare both reference choices with grouped logistic regression on the scale of the larger predictor.
+- C16 uses the same table in Yes, No, Undecided order. For the six deviances, start at half the trial totals.
+  Cycle through columns x, multiplying the odds by exp(b x). Choose b to match the observed sum of x times the event
+  count. Repeat 700 sweeps. Use four group and five age indicators, then score age, tie the two groups at S = 1 or
+  do both. The smaller decided model replaces the group indicators by additive effects. Evaluate the multinomial
+  constant independently by summing logs of integers.
+- C17 uses nested proportions 2/10 and 5/10. Their covariance is 0.2 × 0.5 / 10, giving 0.25 for the logits.
+  In two further examples the observed cumulative odds follow the specified model exactly. They attain
+  the maximum over all probability vectors and therefore the constrained maximum. The nonparallel slopes
+  are log(2) and log(1.5), so the logits cross before x reaches six.
+- For the C17 boundary check the first odds are 2ˣ/4 and the second are 1. They coincide at x = 2.
+  With parallel cuts a distance log(4) apart, the middle mass divided by the smaller outer mass tends
+  to 4 − 1 in either tail. The derivative of the log ratio with respect to the gap tends to 4/3.
+- With two rows and separate C17 slopes, each cut interpolates its two empirical logits. Check the fitted middle
+  counts of 1 and 2 directly, since each outer count is a billion and an absolute probability check can miss the error.
+- For two C17 cases with positive deviance, add t, −2t and t to the first counts at x = 0, 1 and 2, keeping
+  each row total and the ratio of the other two counts fixed. Use t = 40 and 520. The second cut score stays
+  zero and the first changes by the added count. Both the sum and the first moment of these changes vanish.
+  The log likelihood is concave in the logits, so the original probabilities still maximize it.
+- C18 fits 21 distinct profiles with totals 6, 10 and 5. A separate Poisson fit has 21 profile indicators
+  and six class coefficients. Compare its fitted means, deviance, log density ratios and covariance at
+  new rows. For fixed class sizes a and b subtract 1/a + 1/b from every entry of the log ratio covariance.
+  In a binary sample inclusion probabilities of 1/4 and 1/2 change intercept odds from 3 to 1.5.
+- With only an intercept the C18 profile distributions coincide. Each log density ratio and its covariance
+  row are exactly zero. With equal class proportions at x = ±1, the slope contributes uncertainty away from
+  the mean but none at x = 0.
+- For C18 allocation, identical counts in two classes give identical profile distributions. Excluding the other
+  class and setting prior weights of 1 and 3 gives probabilities 1/4 and 3/4 even at extreme predictor values.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -473,6 +545,10 @@ two independent readings by key and have another reviewer check the measurements
 - C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C16 and C17 need the original opinion counts and partitions of section 4.6. The joint cumulative
+  extension has no printed target.
+- C18 needs the original predictors and class labels from Tables 4.11 to 4.13 and the binary sample
+  of Exercise 4.8.13. The 21 synthetic profiles have different predictors.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.

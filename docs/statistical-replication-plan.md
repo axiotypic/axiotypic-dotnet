@@ -193,8 +193,10 @@ independent comparisons. This phase produces the first complete public example.
   streams.
 
 - Check stream provenance again on two separately successful saved runs. If assignments overlap or cannot be verified,
-  preserve both estimates and the valid Wald comparison while withholding the independent Bayesian comparison and its
-  Monte Carlo error.
+  preserve both estimates and withhold the independent Bayesian comparison and its Monte Carlo error. If the second run
+  names the first as its parent and the streams cannot be verified, keep the valid Wald comparison. Two successful runs
+  can overlap only if the second does not name the first. Nothing then says that the studies are independent, so
+  withhold the Wald comparison too, with `NotAReplication`.
 
 - Use only the private parent record and plan with the copied frame from phase 0. Require `SuspectedReuse` on binding
   and after reload. Hold both independent comparisons for investigation, keep individual fits and reject the reordered
