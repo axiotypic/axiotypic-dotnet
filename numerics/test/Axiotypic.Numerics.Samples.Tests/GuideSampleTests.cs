@@ -22,6 +22,7 @@ public sealed class GuideSampleTests
     [InlineData("EventCounts")]
     [InlineData("RowWeights")]
     [InlineData("CountTables")]
+    [InlineData("ClassCounts")]
     [InlineData("LogLinearDesign")]
     [InlineData("GaussianFit")]
     [InlineData("GaussianInference")]

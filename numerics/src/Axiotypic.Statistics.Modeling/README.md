@@ -28,7 +28,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [Predict means and compare profiles][profiles] covers offsets, contrasts and reduced models.
 - [Model successes and events][counts] covers binomial, multinomial and Poisson responses, weights for
   rows, and the scales of a prediction.
-- [Work with tables of counts][tables] covers labeled tables and log-linear models.
+- [Work with tables of counts][tables] covers labeled tables, class counts with predictors, and log-linear models.
 
 [design]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/build-a-design.html
 [formula]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/write-a-formula.html

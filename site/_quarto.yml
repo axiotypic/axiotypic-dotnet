@@ -51,6 +51,9 @@ book:
         - guides/regression/test-a-mixed-model.qmd
         - guides/regression/save-a-mixed-model.qmd
         - guides/regression/limits-of-mixed-models.qmd
+    - part: "Guides: Numerics"
+      chapters:
+        - guides/numerics/plan-a-yearly-surplus.qmd
     - part: Optimization
       chapters:
         - methods/optimization/lbfgs.qmd

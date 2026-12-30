@@ -64,6 +64,51 @@ The default limit is 1,048,576 cells before exclusions. Set `maxCells` on a fact
 Products and totals must fit in Int64. A frame also needs one Int32 per input row for the row map. Individual
 observations can outnumber cells. Grouped counts allow at most one row per cell. Tables carry no offsets.
 
+## Join class counts to predictors
+
+Suppose that each person chooses the bus, the car or walking. The *classes* are the three choices. A *profile* is one
+combination of predictor values, with a fixed number of people. A `CategoricalResponseSpec` holds the class labels, one
+row of counts per profile and one design row per profile. Every class uses the same design columns. The specification
+only describes the data. No package here fits it yet.
+
+The example makes one specification from counts already in rows, and one from a table.
+
+::: {.panel-tabset}
+
+### C# program for class counts
+
+```csharp
+{{< include ../../../numerics/samples/ClassCounts/ClassCounts.cs >}}
+```
+
+### F# script for class counts
+
+```fsharp
+{{< include ../../../numerics/samples/ClassCounts/ClassCounts.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/ClassCounts/ClassCounts.txt >}}
+```
+
+Use `Create` for counts already in rows. This suits a continuous predictor, such as a distance.
+
+The rows have no labels, so keep the counts and the predictors in the same order. Use `FromTable` when a `CountTable`
+holds the counts. The classes can be any axis, and the other axes label the profiles.
+
+The profiles follow the order of the other axes, and the last of those varies fastest. If a predictor has the name of
+an axis, `FromTable` checks that each design row holds the right key in the same type. The predictor must also have a
+different value for each key. For example, `FromTable` refuses a factor that ignores case when the axis has the keys `A`
+and `a`. It does not compare a predictor with any other name.
+
+A profile with no trials keeps its row, and a class that no one chose keeps its column. A table stores Int64 counts, but
+the count of each class and the total of each profile must fit in an Int32. `FromTable` refuses a larger number, and it
+refuses a table with excluded cells.
+
 ## Compile a hierarchical count model
 
 Suppose that each site has a fixed number of observations for each group. A log-linear model adds effects on the scale
