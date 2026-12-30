@@ -97,6 +97,23 @@ public sealed class OrdinalFitTests
     }
 
     [Fact]
+    public void C17SmallStepsMustAlsoResolveNarrowCutGaps()
+    {
+        const int n = 1_000_000_000;
+        foreach (var offset in new[] { 0.0, 1e6 })
+        {
+            var spec = Example([[n, 1, n], [n, 2, n]], [offset, offset + 1]);
+            var fit = CumulativeLogit.Fit(spec, OrdinalConstraints.Nonparallel(spec.Design, [1]), Token).GetFitOrThrow();
+
+            // Separate slopes let each pair of cuts reproduce its row exactly.
+            var probabilities = fit.Predict(spec.Design);
+            Near(1, probabilities[1] * (2 * n + 1));
+            Near(2, probabilities[4] * (2 * n + 2));
+            Near(0, fit.Deviance);
+        }
+    }
+
+    [Fact]
     public void C17AZeroCutGapAtTheDomainEndpointIsNotAnInteriorMaximum()
     {
         // The first cumulative odds double from 1/4 to 1/2. The second stay at 1.

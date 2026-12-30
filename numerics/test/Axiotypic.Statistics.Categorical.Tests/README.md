@@ -377,6 +377,8 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
   change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
   classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- For C37, counts (2, 3) and (3, 2) give independent logits with variance 1/2 + 1/3 each. At unit spacing
+  their difference is the slope, so its variance stays 5/3 when both predictors increase by a million.
 - Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
   At x = 10¹³ and 1, a success in the first row and a billion failures in the second oppose each other.
   Compare both reference choices with grouped logistic regression on the scale of the larger predictor.
@@ -392,6 +394,8 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - For the C17 boundary check the first odds are 2ˣ/4 and the second are 1. They coincide at x = 2.
   With parallel cuts a distance log(4) apart, the middle mass divided by the smaller outer mass tends
   to 4 − 1 in either tail. The derivative of the log ratio with respect to the gap tends to 4/3.
+- With two rows and separate C17 slopes, each cut interpolates its two empirical logits. Check the fitted middle
+  counts of 1 and 2 directly, since each outer count is a billion and an absolute probability check can miss the error.
 - For two C17 cases with positive deviance, add t, −2t and t to the first counts at x = 0, 1 and 2, keeping
   each row total and the ratio of the other two counts fixed. Use t = 40 and 520. The second cut score stays
   zero and the first changes by the added count. Both the sum and the first moment of these changes vanish.
@@ -403,6 +407,8 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - With only an intercept the C18 profile distributions coincide. Each log density ratio and its covariance
   row are exactly zero. With equal class proportions at x = ±1, the slope contributes uncertainty away from
   the mean but none at x = 0.
+- For C18 allocation, identical counts in two classes give identical profile distributions. Excluding the other
+  class and setting prior weights of 1 and 3 gives probabilities 1/4 and 3/4 even at extreme predictor values.
 
 ## Outstanding source comparisons
 

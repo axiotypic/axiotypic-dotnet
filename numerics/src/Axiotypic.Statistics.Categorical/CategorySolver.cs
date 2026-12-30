@@ -8,11 +8,11 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
-// Damped Newton iteration on half the deviance. Keep the thresholds in their natural
-// coordinates so the negative Hessian also gives uncertainty in the reported coordinates.
+// Damped Newton iteration on half the deviance in centered predictor coordinates.
 internal sealed class CategorySolver(CategoryDesign model, CancellationToken token)
 {
     private const int Limit = 100;
+    private const double Tolerance = 1e-10;
     private readonly CategoryRow _row = new(model);
     private readonly double[] _score = new double[model.Rank];
     private readonly double[] _information = new double[model.Rank * model.Rank];
@@ -51,6 +51,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
         if (df < 0)
             return new RankDeficient();
 
+        model.Center(token);
         var start = new double[model.Rank];
         if (model.Cumulative)
         {
@@ -105,13 +106,15 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 return new NotConverged(iteration);
             if (separated)
                 return new Separated(iteration);
-            if (change <= 1e-10 && Interior(beta, delta))
+            if (change <= Tolerance && GapsConverged(beta, delta))
             {
                 token.ThrowIfCancellationRequested();
                 var fit = new CategoryFit(model, beta, _score, _information, factor, scales, iteration,
                     df, 2 * loss, saturated - loss);
                 for (var j = 0; j < p; j++)
-                    if (!(fit.Covariance[j, j] > 0 && double.IsFinite(fit.Covariance[j, j])))
+                    if (!(fit.Covariance[j, j] > 0 && double.IsFinite(fit.Covariance[j, j]))
+                        || !double.IsFinite(fit.Information[j, j]) || !double.IsFinite(fit.Coefficients[j])
+                        || !double.IsFinite(fit.Score[j]))
                         return new NotConverged(iteration);
                 return fit;
             }
@@ -138,20 +141,23 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
 
     // A small step on the observed rows can still take a cut gap to zero at
     // another point of the domain. Such a boundary has no regular covariance.
-    private bool Interior(double[] beta, double[] delta)
+    private bool GapsConverged(double[] beta, double[] delta)
     {
-        if (model.Constraints?.Domain is not { } domain)
+        if (!model.Cumulative)
             return true;
         for (var i = 0; i < model.Spec.Design.RowCount; i++)
         {
             token.ThrowIfCancellationRequested();
-            if (!_row.Interior(model.Spec.Design.RowSpan(i), beta, delta))
+            var counts = model.Spec.Response.Counts.Slice(i * model.Classes, model.Classes);
+            if (!_row.GapsConverged(model.Spec.Design.RowSpan(i), beta, delta, counts, Tolerance))
                 return false;
         }
+        if (model.Constraints?.Domain is not { } domain)
+            return true;
         for (var i = 0; i < domain.RowCount; i++)
         {
             token.ThrowIfCancellationRequested();
-            if (!_row.Interior(domain.RowSpan(i), beta, delta))
+            if (!_row.GapsConverged(domain.RowSpan(i), beta, delta, [], Tolerance))
                 return false;
         }
         return true;

@@ -12,6 +12,7 @@ internal sealed class CategoryRow(CategoryDesign model)
     private readonly double[] _center = new double[model.Rank];
     private readonly double[] _work = new double[model.Rank];
     private readonly double[] _gaps = new double[model.Classes];
+    private readonly double[] _gapSlopes = new double[model.Classes];
     private readonly double[] _logFactors = new double[model.Classes];
     private int _largest;
 
@@ -47,16 +48,22 @@ internal sealed class CategoryRow(CategoryDesign model)
         return _work;
     }
 
-    internal bool Interior(ReadOnlySpan<double> row, ReadOnlySpan<double> beta, ReadOnlySpan<double> delta)
+    internal bool GapsConverged(ReadOnlySpan<double> row, ReadOnlySpan<double> beta, ReadOnlySpan<double> delta,
+        ReadOnlySpan<int> counts, double tolerance)
     {
         model.Fill(row, _basis);
         for (var cut = 1; cut < Eta.Length - 1; cut++)
         {
             var contrast = GapRow(cut);
             var gap = TensorPrimitives.Dot(contrast, beta);
-            var change = TensorPrimitives.Dot(contrast, delta);
+            var change = Math.Abs(TensorPrimitives.Dot(contrast, delta));
+            var error = DotError(contrast, beta);
             // Leave room for the remaining Newton step and its rounding error.
-            if (!(gap > 2 * Math.Abs(change) + DotError(contrast, beta)))
+            if (!(gap > 2 * change + error))
+                return false;
+            // For a narrow interval the mass is proportional to its width. A tiny
+            // absolute step can still change an observed count by several percent.
+            if (!counts.IsEmpty && counts[cut] > 0 && change > tolerance * gap + error)
                 return false;
         }
         return true;
@@ -86,8 +93,13 @@ internal sealed class CategoryRow(CategoryDesign model)
             _gaps[i] = gap;
             var lower = i == 0 ? double.NegativeInfinity : Eta[i - 1];
             var upper = i == Eta.Length - 1 ? double.PositiveInfinity : Eta[i];
+            // Compute 1 - exp(-gap) without cancellation for narrow intervals.
+            // Reuse the same value for the log mass and its derivative.
+            var decay = Math.Exp(-gap);
+            var width = gap < 1 ? 2 * Math.Sinh(0.5 * gap) * Math.Exp(-0.5 * gap) : 1 - decay;
+            _gapSlopes[i] = decay / width;
             // Retain the bounded terms separately for contrasts in the same tail.
-            _logFactors[i] = Math.Log(-double.ExpM1(-gap))
+            _logFactors[i] = Math.Log(width)
                 - double.LogP1(Math.Exp(-Math.Abs(lower))) - double.LogP1(Math.Exp(-Math.Abs(upper)));
             LogMass[i] = Math.Min(0, upper) - Math.Max(0, lower) + _logFactors[i];
         }
@@ -124,7 +136,7 @@ internal sealed class CategoryRow(CategoryDesign model)
                 if (i > 0 && counts[i] != 0)
                 {
                     // The only coupling between neighboring cuts is log(1 - exp(-gap)).
-                    var slope = 1 / double.ExpM1(_gaps[i]);
+                    var slope = _gapSlopes[i];
                     Add(GapRow(i), counts[i] * slope, counts[i] * slope * (1 + slope), score, information);
                 }
             }
@@ -196,7 +208,7 @@ internal sealed class CategoryRow(CategoryDesign model)
     {
         var upper = category < Eta.Length - 1;
         var lower = category > 0;
-        var slope = 1 / double.ExpM1(_gaps[category]);
+        var slope = _gapSlopes[category];
         var upperWeight = upper ? Sigmoid(-Eta[category]) : 0;
         var lowerWeight = lower ? Sigmoid(Eta[category - 1]) : 0;
         for (var j = 0; j < gradient.Length; j++)

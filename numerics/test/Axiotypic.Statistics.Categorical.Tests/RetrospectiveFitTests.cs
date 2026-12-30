@@ -107,6 +107,18 @@ public sealed class RetrospectiveFitTests
     }
 
     [Fact]
+    public void C18PriorsBreakTiesEvenAtExtremeLogits()
+    {
+        var spec = Example([[2, 1, 1], [1, 4, 4]], [0, 1]);
+        var fit = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        // The last two classes have identical distributions. At either extreme
+        // the prior on class zero excludes it, even when it has the largest logit.
+        var rows = At(spec, 1e17, -1e17);
+        AllNear([0, 0], fit.PopulationContrast(rows, 1, 2).Values);
+        AllNear([0, 0.25, 0.75, 0, 0.25, 0.75], fit.Allocate(rows, [0, 1, 3]));
+    }
+
+    [Fact]
     public void C18CalibrationAndExternalPriorsAreSeparateFromTheClassTotals()
     {
         var spec = Example([[2, 6], [8, 4]], [0, 1]);

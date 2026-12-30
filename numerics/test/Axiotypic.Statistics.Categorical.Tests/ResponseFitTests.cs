@@ -190,6 +190,43 @@ public sealed class ResponseFitTests
     }
 
     [Fact]
+    public void C37ShiftingThePredictorPreservesSlopeAndContrastCovariance()
+    {
+        const double shift = 1_000_000;
+        var spec = Example([[2, 3], [3, 2]], [shift, shift + 1]);
+        var nominal = MultinomialLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var ordinal = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var adjacent = AdjacentLogit.Fit(spec, Token).GetFitOrThrow();
+        // The two independent logits have variance 1/2 + 1/3 each. Their difference is the slope.
+        const double variance = 5.0 / 6;
+        foreach (var fit in new[] { nominal, ordinal, adjacent })
+        {
+            Near(2 * variance, fit.Covariance[1, 1]);
+            Near(-(2 * shift + 1) * variance, fit.Covariance[0, 1]);
+            Near(((shift + 1) * (shift + 1) + shift * shift) * variance, fit.Covariance[0, 0]);
+            Near((2 * shift + 1) / variance, fit.Information[0, 1]);
+            Near((2 * shift + 1) * Math.Log(1.5), Math.Abs(fit.Coefficients[0]));
+            var odds = fit.LogOdds(spec.Design, 1, 0);
+            AllNear([Math.Log(1.5), -Math.Log(1.5)], odds.Values);
+            Near(variance, odds.Covariance[0, 0]);
+            Near(0, odds.Covariance[0, 1]);
+            Near(variance, odds.Covariance[1, 1]);
+        }
+
+        var retrospective = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var ratios = retrospective.PopulationContrast(spec.Design, 1, 0);
+        Near(variance - 0.4, ratios.Covariance[0, 0]);
+        Near(-0.4, ratios.Covariance[0, 1]);
+
+        // The intercept can come after the slope, or be absent in a restricted class.
+        var reversed = MultinomialLogit.Fit(spec, 0, [[], [1, 0]], Token).GetFitOrThrow();
+        Near(2 * variance, reversed.Covariance[0, 0]);
+        var restricted = Example([[2, 1], [4, 1]], [1, 2]);
+        var slopeOnly = MultinomialLogit.Fit(restricted, 1, [[1], []], Token).GetFitOrThrow();
+        Near(Math.Log(2), slopeOnly.Coefficients[0]);
+    }
+
+    [Fact]
     public void C15MissingTrialsHaveNoWeightAndPredictionsCanHaveLargeLogits()
     {
         var spec = Example([[2, 3, 5], [0, 0, 0], [8, 3, 5]], [0, 99, 1]);

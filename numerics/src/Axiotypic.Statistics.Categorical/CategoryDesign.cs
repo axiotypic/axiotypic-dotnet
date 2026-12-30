@@ -11,6 +11,7 @@ namespace Axiotypic.Statistics.Categorical;
 internal sealed class CategoryDesign
 {
     private readonly int[][]? _columns;
+    private readonly double[] _origins;
 
     private CategoryDesign(CategoricalResponseSpec spec, int? reference, int[][]? columns,
         OrdinalConstraints? constraints, int rank)
@@ -20,6 +21,7 @@ internal sealed class CategoryDesign
         _columns = columns;
         Constraints = constraints;
         Rank = rank;
+        _origins = new double[rank];
     }
 
     internal CategoricalResponseSpec Spec { get; }
@@ -28,6 +30,7 @@ internal sealed class CategoryDesign
     internal int Rank { get; }
     internal int Classes => Spec.Classes.LevelCount;
     internal bool Cumulative => Constraints is not null;
+    internal bool Centered { get; private set; }
 
     internal static int FirstSlope(DesignMatrix design) =>
         design.Schema.Terms[0].Kind == TermKind.Intercept ? 1 : 0;
@@ -104,6 +107,94 @@ internal sealed class CategoryDesign
             throw new ArgumentException("The joint fit needs more than 256 MiB of dense workspace.");
     }
 
+    // Move zero to the nearest end of a predictor's observed range when the
+    // range excludes zero. This removes a large common offset without moving
+    // small observations far from zero or giving empty profiles any influence.
+    internal void Center(CancellationToken token)
+    {
+        var origins = new Dictionary<int, double>();
+        foreach (var (_, slope, column) in ShiftableSlopes())
+        {
+            if (!origins.TryGetValue(column, out var origin))
+            {
+                var low = double.PositiveInfinity;
+                var high = double.NegativeInfinity;
+                for (var i = 0; i < Spec.Design.RowCount; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (Spec.Response.Trials[i] == 0)
+                        continue;
+                    var value = Spec.Design[i, column];
+                    low = Math.Min(low, value);
+                    high = Math.Max(high, value);
+                }
+                origin = Math.Clamp(0, low, high);
+                origins.Add(column, origin);
+            }
+            _origins[slope] = origin;
+            Centered |= origin != 0;
+        }
+    }
+
+    // A translation is valid only if a free intercept can absorb it. Shared
+    // ordered slopes shift every cut or adjacent pair by the same amount.
+    private IEnumerable<(int Intercept, int Slope, int Column)> ShiftableSlopes()
+    {
+        var first = FirstSlope(Spec.Design);
+        if (_columns != null)
+        {
+            if (first == 0)
+                yield break;
+            var index = 0;
+            foreach (var columns in _columns)
+            {
+                var intercept = Array.IndexOf(columns, 0);
+                if (intercept >= 0)
+                    for (var j = 0; j < columns.Length; j++)
+                        if (j != intercept)
+                            yield return (index + intercept, index + j, columns[j]);
+                index += columns.Length;
+            }
+            yield break;
+        }
+
+        var cuts = Classes - 1;
+        var slope = cuts;
+        for (var column = first; column < Spec.Design.ColumnCount; column++)
+        {
+            var separate = Constraints != null && Constraints.Columns.Contains(column);
+            for (var cut = 0; cut < cuts; cut++)
+                yield return (cut, separate ? slope + cut : slope, column);
+            slope += separate ? cuts : 1;
+        }
+    }
+
+    internal void Restore(double[] coefficients, double[] score, double[] information, double[] covariance)
+    {
+        foreach (var (intercept, slope, _) in ShiftableSlopes())
+        {
+            var origin = _origins[slope];
+            if (origin == 0)
+                continue;
+            // b = B bCentered. Covariance transforms by B, while score and
+            // information transform by the inverse transpose of B.
+            coefficients[intercept] -= origin * coefficients[slope];
+            score[slope] += origin * score[intercept];
+            AddRowAndColumn(covariance, intercept, slope, -origin);
+            AddRowAndColumn(information, slope, intercept, origin);
+        }
+
+        void AddRowAndColumn(double[] matrix, int target, int source, double scale)
+        {
+            var row = matrix.AsSpan(target * Rank, Rank);
+            for (var j = 0; j < Rank; j++)
+                row[j] += scale * matrix[source * Rank + j];
+            row[target] += scale * row[source];
+            for (var j = 0; j < Rank; j++)
+                matrix[j * Rank + target] = row[j];
+        }
+    }
+
     internal void Fill(ReadOnlySpan<double> row, Span<double> basis)
     {
         basis.Clear();
@@ -112,7 +203,10 @@ internal sealed class CategoryDesign
             var index = 0;
             for (var c = 0; c < Classes; c++)
                 foreach (var column in _columns[c])
-                    basis[c * Rank + index++] = row[column];
+                {
+                    basis[c * Rank + index] = row[column] - _origins[index];
+                    index++;
+                }
             return;
         }
 
@@ -126,11 +220,14 @@ internal sealed class CategoryDesign
             {
                 if (Constraints != null && Constraints.Columns.Contains(j))
                 {
-                    block[index + cut] = row[j];
+                    block[index + cut] = row[j] - _origins[index + cut];
                     index += cuts;
                 }
                 else
-                    block[index++] = row[j];
+                {
+                    block[index] = row[j] - _origins[index];
+                    index++;
+                }
             }
         }
         if (!Cumulative)

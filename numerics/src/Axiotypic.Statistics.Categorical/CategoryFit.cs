@@ -12,6 +12,8 @@ namespace Axiotypic.Statistics.Categorical;
 public sealed class CategoryFit
 {
     private readonly CategoryDesign _model;
+    private readonly double[] _workingCoefficients;
+    private readonly double[] _workingInformation;
     private readonly double[] _coefficients;
     private readonly double[] _score;
     private readonly double[] _information;
@@ -23,9 +25,11 @@ public sealed class CategoryFit
         CholeskyFactorization factor, double[] scales, int iterations, int df, double deviance, double logLikelihood)
     {
         _model = model;
-        _coefficients = coefficients;
+        _workingCoefficients = coefficients;
+        _workingInformation = information;
+        _coefficients = model.Centered ? [.. coefficients] : coefficients;
         _score = score;
-        _information = information;
+        _information = model.Centered ? [.. information] : information;
         _factor = factor;
         _scales = scales;
         Iterations = iterations;
@@ -37,6 +41,9 @@ public sealed class CategoryFit
         for (var i = 0; i < Rank; i++)
             for (var j = 0; j <= i; j++)
                 _covariance[i * Rank + j] = _covariance[j * Rank + i] = inverse[i, j] / scales[i] / scales[j];
+        // Keep prediction and contrast solves in the same coordinates as the factor.
+        if (model.Centered)
+            model.Restore(_coefficients, _score, _information, _covariance);
     }
 
     /// <summary>Gets the training data, including empty profiles and the class order.</summary>
@@ -99,8 +106,14 @@ public sealed class CategoryFit
             Evaluate(row, rows, i);
             if (!shifts.IsEmpty)
             {
+                // Subtract a common logit before adding small log prior weights.
+                // An excluded class must not set the scale of the remaining ones.
+                var largest = double.NegativeInfinity;
                 for (var c = 0; c < shifts.Length; c++)
-                    row.Eta[c] += shifts[c];
+                    if (double.IsFinite(shifts[c]))
+                        largest = Math.Max(largest, row.Eta[c]);
+                for (var c = 0; c < shifts.Length; c++)
+                    row.Eta[c] = double.IsFinite(shifts[c]) ? (row.Eta[c] - largest) + shifts[c] : double.NegativeInfinity;
                 CategoryRow.LogSoftmax(row.Eta, row.LogMass);
             }
             for (var c = 0; c < _model.Classes; c++)
@@ -176,7 +189,7 @@ public sealed class CategoryFit
             var intercept = (c - 1) * Spec.Design.ColumnCount;
             var weight = weights[c] - weights[0];
             if (weight != 0)
-                TensorPrimitives.MultiplyAdd(_information.AsSpan(intercept * Rank, Rank), weight, gradient, gradient);
+                TensorPrimitives.MultiplyAdd(_workingInformation.AsSpan(intercept * Rank, Rank), weight, gradient, gradient);
         }
 
         var variance = 0.0;
@@ -194,7 +207,7 @@ public sealed class CategoryFit
 
     private void Evaluate(CategoryRow row, DesignMatrix rows, int i)
     {
-        if (!row.Evaluate(rows.RowSpan(i), Coefficients))
+        if (!row.Evaluate(rows.RowSpan(i), _workingCoefficients))
             throw new OverflowException($"Invalid or unordered logits in row {i}.");
     }
 }
