@@ -1,7 +1,7 @@
 # Axiotypic.MachineLearning
 
-Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). For three or
-more labels it has a [baseline and scores](#predict-one-of-several-classes) so far. You can also
+Use this .NET 11 package to predict a number (regression) or a label (classification). The label can be
+[one of two](#predict-one-of-two-labels) or [one of several](#predict-one-of-several-classes). You can also
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
 
@@ -17,7 +17,7 @@ intercept themselves.
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
-| Score predictions of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
+| Predict one of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
 
