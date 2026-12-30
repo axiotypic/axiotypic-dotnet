@@ -412,6 +412,23 @@ public static partial class ColumnStatistics
             }
         }
 
+        /// <summary>
+        /// Fills the table from values that were converted to <see cref="double"/>, one column after the other. The
+        /// rounding of a column is that of its original type or of a <see cref="double"/>, whichever is larger.
+        /// </summary>
+        public void FillConverted<T>(ReadOnlySpan<double> columns)
+            where T : struct, INumber<T>
+        {
+            var step = Math.Max(GetStep<T>(), Epsilon);
+
+            for (var i = 0; i < count; i++)
+            {
+                var source = columns.Slice(i * length, length);
+                Center(i, source);
+                Roundings[i] = GetRounding(i, source, step);
+            }
+        }
+
         private void Fill<T>(int column, ReadOnlySpan<T> source, CorrelationMethod method)
             where T : struct, INumber<T>
         {
@@ -421,7 +438,7 @@ public static partial class ColumnStatistics
 
                 if (measureRoundings)
                 {
-                    Roundings[column] = GetRounding(column, source);
+                    Roundings[column] = GetRounding(column, source, GetStep<T>());
                 }
 
                 return;
@@ -464,11 +481,9 @@ public static partial class ColumnStatistics
             }
         }
 
-        private double GetRounding<T>(int column, ReadOnlySpan<T> source)
+        private double GetRounding<T>(int column, ReadOnlySpan<T> source, double step)
             where T : struct, INumber<T>
         {
-            var step = GetStep<T>();
-
             if (step == 0.0)
             {
                 return 0.0;

@@ -98,7 +98,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), the [density of several variables](#density-of-several-variables), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
 
 ## Tensor spans
@@ -396,6 +396,68 @@ let mode = curve.Mode // 0.1975
 - **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
   long stretches without values, where its height is zero. Join the points with straight lines, and do not assume equal
   steps.
+
+### Density of several variables
+
+`MultivariateKernelDensity.Fit` estimates the joint density of several variables from a table with one observation in
+each row and one variable in each column. A joint density shows which combinations of values are common. A separate curve
+for each variable cannot show, for example, that taller people tend to be heavier. The method centers a multivariate
+normal density, called a kernel, on each row and averages them. Fit once, and then ask for the density at any number of
+points.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics;
+
+// Each row is one person: height in centimeters and mass in kilograms.
+double[] people = [158, 52, 163, 61, 168, 59, 171, 70, 176, 72, 183, 81];
+var density = MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<double>(people, [6, 2]));
+var factor = density.BandwidthFactor;            // 0.742, from Scott's rule
+var typical = density.Density([170, 66]);        // 0.00314 per centimeter and kilogram
+var logarithm = density.LogDensity([170, 66]);   // -5.765
+
+// One result for each row of a table of points.
+double[] points = [170, 66, 175, 66];
+var results = new double[2];
+density.Density(new ReadOnlyTensorSpan<double>(points, [2, 2]), results); // 0.00314 and 0.00115
+
+// Half the scale that Scott's rule gives.
+var narrow = MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<double>(people, [6, 2]), factor / 2);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics
+
+let densityAt (height: float) (mass: float) =
+    let people = [| 158.0; 52.0; 163.0; 61.0; 168.0; 59.0; 171.0; 70.0; 176.0; 72.0; 183.0; 81.0 |]
+    let table = ReadOnlyTensorSpan<float>(people, ReadOnlySpan [| 6n; 2n |])
+    let density = MultivariateKernelDensity.Fit(&table)
+    density.Density(ReadOnlySpan [| height; mass |])
+
+let typical = densityAt 170.0 66.0 // 0.00314
+```
+
+- **Scale.** Every kernel has the covariance matrix of the sample times the square of the bandwidth factor. Along each
+  variable, the standard deviation of a kernel is therefore the factor times that of the sample. A small factor gives a
+  separate peak at each row. A large one joins the peaks and hides detail.
+- **Scott's rule.** Without a factor, `Fit` uses `n^(-1 / (d + 4))` for `n` rows and `d` columns, from
+  [Scott (2015)](https://doi.org/10.1002/9781118575574). It suits a sample with one peak that is close to normal.
+- **Separate groups.** Scott's rule is too wide for them, because the distances between groups add to the covariance. For
+  1,000 rows from two normal populations whose means are 8 standard deviations apart in one of two variables, it drew the
+  peaks 42% too low on average over 400 samples. Half the factor drew them 17% too low. A smaller factor also follows
+  the chance differences between samples more closely.
+- **Number of variables.** Each further variable needs many more rows for the same accuracy. For 1,000 rows from a normal
+  population, Scott's rule drew the peak 3% too low on average with one variable, 10% with two, 38% with five and 79%
+  with ten.
+- **Points far from the data.** The density can be too small for a `double`, and is then zero. `LogDensity` still gives
+  its logarithm.
+- **Samples without a density.** `Fit` throws if there are no more rows than columns, or if a value is missing or
+  infinite. It also throws if a column has the same value in every row or is a weighted sum of other columns plus a
+  constant, such as one length in two units. Leave out such a column.
+- **SciPy.** `scipy.stats.gaussian_kde` gives the same density for the same factor. It takes one variable in each row, so
+  give it the transpose of the table and of the points.
 
 ## Correlation
 

@@ -45,6 +45,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
 | `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, NumPy's jackknife estimates, and NumPy resampling with a child stream per replicate. |
 | `kernel_density.py` | `kernel_density.json` | SciPy's [density curves](../../../src/Axiotypic.Statistics/README.md#density-curves) at a fixed bandwidth, with and without limits, checked against direct NumPy sums, and the bandwidths that three rules choose. |
+| `multivariate_kernel_density.py` | `multivariate_kernel_density.json` | Logarithms of the [density of several variables](../../../src/Axiotypic.Statistics/README.md#density-of-several-variables), which mpmath adds up from the definition with 60 digits. It stops if SciPy disagrees. |
 | `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
