@@ -315,6 +315,13 @@ aligns shared axes. Localize generated labels and keep literal text as supplied.
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
 
+**Long titles.** Typography sets one line at a time, so break the title and measure each line. Break only at U+0020, and
+only when one line does not fit. Try two lines, then three. For each count, choose the breaks that make the longest line
+shortest. That choice does not depend on the room, so a larger page never needs more lines. Settle the figure title,
+then the vertical title, then the horizontal title, because the lines of each take room from the next. If three lines do
+not fit, report the need of the longest line and quote the title. Never shrink or cut it. Shared axes reserve the
+deepest and widest titles of their group.
+
 **Independent panels.** Reserve the measured figure title once. Divide the rest of the page into equal cells with eight
 logical units between neighbors. Count cells from one, left to right and then top to bottom. A blank reserves its space
 and number. Measure ticks, axis titles and legends within each occupied cell. A wider label can narrow its own plot area

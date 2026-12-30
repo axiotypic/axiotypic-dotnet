@@ -53,6 +53,10 @@ internal sealed partial class FigureLayout
     private readonly double _legendStrip;
     private const double SampleWidth = 24;
 
+    private readonly TitleLines _titleLines;
+    private readonly TitleLines _xTitleLines;
+    private readonly TitleLines _yTitleLines;
+
     // The strips for the three titles, each with the gap after it. A strip without a title has no height.
     private readonly double _titleStrip;
     private readonly double _xTitleStrip;
@@ -70,13 +74,18 @@ internal sealed partial class FigureLayout
         _lineHeight = text.Ascent + text.Descent;
         _legendHeight = legend.IsEmpty ? 0 : Math.Max(_lineHeight, legend.Max(entry => entry.MinimumHeight));
         _legendStrip = legend.Length * (_legendHeight + Gap);
-        _titleStrip = Strip(title);
-        _xTitleStrip = Strip(panel.X.Title);
-        _yTitleStrip = Strip(panel.Y.Title);
 
-        double Strip(string? content)
+        // The strip of each title shortens the room for the next.
+        _titleLines = TitleLines.Break(title, TitleRow.Length, text);
+        _titleStrip = Strip(_titleLines);
+        _yTitleLines = TitleLines.Break(panel.Y.Title, YTitleColumn.Length, text);
+        _yTitleStrip = Strip(_yTitleLines);
+        _xTitleLines = TitleLines.Break(panel.X.Title, XTitleRow.Length, text);
+        _xTitleStrip = Strip(_xTitleLines);
+
+        double Strip(TitleLines content)
         {
-            return string.IsNullOrWhiteSpace(content) ? 0 : _lineHeight + Gap;
+            return content.Lines.IsEmpty ? 0 : content.Height(_lineHeight) + Gap;
         }
     }
 
@@ -439,12 +448,21 @@ internal sealed partial class FigureLayout
     {
         // Check everything, so that one fault does not hide another.
         var faults = ImmutableArray.CreateBuilder<PlotDiagnostic>();
-        CheckTitle("title of the figure", _title, false, null, "width", TitleRow.Length);
-        CheckTitle($"title of the x axis of panel '{_panel.Key}'", _panel.X.Title, _panel.X.HasColumnTitle, "x", "width", XTitleRow.Length);
-        CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _panel.Y.HasColumnTitle, "y", "height", YTitleColumn.Length);
+        CheckTitle("title of the figure", _title, _titleLines, false, null, "width", TitleRow.Length);
+        CheckTitle(
+            $"title of the x axis of panel '{_panel.Key}'", _panel.X.Title, _xTitleLines, _panel.X.HasColumnTitle, "x", "width", XTitleRow.Length);
+        CheckTitle(
+            $"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _yTitleLines, _panel.Y.HasColumnTitle, "y", "height",
+            YTitleColumn.Length);
         foreach (var entry in _legend)
         {
-            CheckTitle("legend entry", entry.Layer.Title, false, "legend", "width", TitleRow.Length - SampleWidth - Gap);
+            // Written so that NaN, which huge text can give, does not fit.
+            var room = TitleRow.Length - SampleWidth - Gap;
+            var length = _text.Measure(entry.Layer.Title!);
+            if (!(length <= room))
+            {
+                Report("legend", $"The legend entry, '{MessageText.Describe(entry.Layer.Title!)}',", length, "width", room);
+            }
         }
 
         // If the vertical labels alone fill the page, check whether x would still fail without them.
@@ -460,17 +478,15 @@ internal sealed partial class FigureLayout
         CheckAxis("y", "height", margins.Y);
         return faults.DrainToImmutable();
 
-        void CheckTitle(string name, string? title, bool isColumnName, string? channel, string direction, double room)
+        void CheckTitle(string name, string? title, TitleLines lines, bool isColumnName, string? channel, string direction, double room)
         {
-            // Written so that NaN, which huge text can give, does not fit.
-            if (!string.IsNullOrWhiteSpace(title) && !(_text.Measure(title) <= room))
+            if (!lines.Fits)
             {
                 // The caller may not know where such a title comes from, or that it can go.
                 var advice = isColumnName
                     ? $" The title is the name of a column. Replace it with {nameof(Axis)}.{nameof(Axis.WithTitle)}, or hide it with an empty title."
                     : "";
-                Report(
-                    channel, $"The {name}, '{MessageText.Describe(title)}',", _text.Measure(title), direction, room, advice);
+                Report(channel, $"The {name}, '{MessageText.Describe(title!)}',", lines.Need, DescribeRoom(direction, lines), room, advice);
             }
         }
 
@@ -496,17 +512,22 @@ internal sealed partial class FigureLayout
 
         void Report(string? channel, string subject, double need, string what, double room, string advice = "")
         {
-            // Round away from each other, so that the message never shows room for what does not fit.
             faults.Add(new(
                 PlotDiagnosticCode.NotEnoughSpace,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the {_place} of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.{advice}"),
+                DescribeNeed(subject, need, what, _place, _size, room) + advice,
                 channel is null ? null : _panel.Key,
                 null,
                 channel));
         }
     }
+
+    private static string DescribeRoom(string direction, TitleLines lines) =>
+        lines.Tried == 1 ? direction : string.Create(CultureInfo.InvariantCulture, $"{direction} on {lines.Tried} lines");
+
+    // Round away from each other, so that the message never shows room for what does not fit.
+    private static string DescribeNeed(string subject, double need, string what, string place, SizeD size, double room) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the {place} of {size.Width:G6} by {size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.");
 
     // The three strips for titles. None of them overlaps another.
     private (double Start, double Length) TitleRow => (Padding, _size.Width - (2 * Padding));
@@ -730,28 +751,17 @@ internal sealed partial class FigureLayout
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area, PlotScale? x, PlotScale? y)
     {
         var labels = ImmutableArray.CreateBuilder<PlacedLabel>();
-        if (_titleStrip > 0)
+        AddLines(LabelRole.FigureTitle, _titleLines, TitleRow, Padding);
+        AddLines(
+            LabelRole.XTitle, _xTitleLines, XTitleRow, _size.Height - Padding - _legendStrip - _xTitleLines.Height(_lineHeight));
+        for (var i = 0; i < _yTitleLines.Lines.Length; i++)
         {
-            AddLevel(LabelRole.FigureTitle, _title!, Center(_title!, area.X + (area.Width / 2), TitleRow), Padding);
-        }
-
-        if (_xTitleStrip > 0)
-        {
-            var title = _panel.X.Title!;
-            AddLevel(LabelRole.XTitle, title, Center(title, area.X + (area.Width / 2), XTitleRow), _size.Height - Padding - _legendStrip - _lineHeight);
-        }
-
-        if (_yTitleStrip > 0)
-        {
-            // It reads upward, so its baseline starts at the bottom of the box and its ascent is on the left.
-            var title = _panel.Y.Title!;
-            var length = _text.Measure(title);
-            var start = Center(title, area.Y + (area.Height / 2), YTitleColumn);
-            labels.Add(new(
-                LabelRole.YTitle,
-                title,
-                new(Padding + _text.Ascent, start + length),
-                new(Padding, start, _lineHeight, length)));
+            // It reads upward, so its baseline starts at the bottom of the box and its ascent is on the left. The next line is to the right.
+            var line = _yTitleLines.Lines[i];
+            var length = _text.Measure(line);
+            var start = Center(line, area.Y + (area.Height / 2), YTitleColumn);
+            var left = Padding + (i * _lineHeight);
+            labels.Add(new(LabelRole.YTitle, line, new(left + _text.Ascent, start + length), new(left, start, _lineHeight, length)));
         }
 
         foreach (var tick in margins.X.Ticks)
@@ -781,7 +791,15 @@ internal sealed partial class FigureLayout
             labels.Add(new(role, text, new(left, top + _text.Ascent), new(left, top, _text.Measure(text), _lineHeight)));
         }
 
-        // Centers a title on the plot area, but keeps it inside its strip.
+        void AddLines(LabelRole role, TitleLines title, (double Start, double Length) strip, double top)
+        {
+            for (var i = 0; i < title.Lines.Length; i++)
+            {
+                AddLevel(role, title.Lines[i], Center(title.Lines[i], area.X + (area.Width / 2), strip), top + (i * _lineHeight));
+            }
+        }
+
+        // Centers a line of a title on the plot area, but keeps it inside its strip.
         double Center(string text, double center, (double Start, double Length) strip)
         {
             var length = _text.Measure(text);
