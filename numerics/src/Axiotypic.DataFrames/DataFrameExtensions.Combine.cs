@@ -81,10 +81,12 @@ public static partial class DataFrameExtensions
         return new(bound.Match(), bound.Right.RowCount);
     }
 
-    /// <summary>Copies matching rows in left order, then right order within each left row. Missing keys never match.</summary>
+    /// <summary>Joins rows on a pair of typed columns. Missing keys never match.</summary>
     /// <remarks>Keep the left key name. Rename or drop any other overlapping columns first.
-    /// Left and full joins keep unmatched left rows once. A full join then copies unmatched right rows in
-    /// input order, taking their keys from the right. In that case key metadata must agree as for <see cref="AppendRows"/>.
+    /// Inner, left and full joins follow left order, then right order within each match. Left and full joins
+    /// keep unmatched left rows once. A full join then appends unmatched right rows in input order.
+    /// A right join follows right order, then left order within each match. It keeps unmatched right rows in place.
+    /// When a right-only row supplies a key, key metadata must agree as for <see cref="AppendRows"/>.
     /// Use <see cref="FrameColumnExtensions.AllowMissing"/> on non-key columns that need a gap and cannot store NA or NaN.
     /// The relationship applies to all present keys, including unmatched keys. The row limit applies before copying.</remarks>
     /// <exception cref="ArgumentException">A key, comparison, name, relationship or missing representation is invalid.</exception>
@@ -106,14 +108,16 @@ public static partial class DataFrameExtensions
         return left.JoinWithPositions(right, [(leftKey, rightKey)], kind, relationship, maxRows);
     }
 
-    /// <summary>Copies matching rows in left order, then right order, using one or more pairs of key columns.</summary>
+    /// <summary>Joins rows on one or more pairs of key columns.</summary>
     /// <remarks>Each pair must agree on type and comparison rules. Each column can occur once on its side.
     /// A row with any missing key part never matches or counts as a duplicate. The relationship applies to
     /// complete keys on both sides, even unmatched ones. The result keeps all left columns and omits all right keys.
-    /// Left and full joins keep each unmatched left row once. A full join then appends unmatched right rows in
-    /// input order. It copies their key parts into the left key columns and requires each pair to agree on
-    /// metadata as for <see cref="AppendRows"/> when it does so. Use <see cref="FrameColumnExtensions.AllowMissing"/>
-    /// on non-key columns that cannot store a gap. Checks the row limit before copying.</remarks>
+    /// Inner, left and full joins follow left order, then right order within each match. Left and full joins
+    /// keep unmatched left rows once. A full join then appends unmatched right rows in input order.
+    /// A right join follows right order, then left order within each match. It keeps unmatched right rows in place.
+    /// When a right-only row supplies key parts for the left columns, each pair must agree on metadata as for
+    /// <see cref="AppendRows"/>. Use <see cref="FrameColumnExtensions.AllowMissing"/> on non-key columns that
+    /// cannot store a gap. Checks the row limit before copying.</remarks>
     /// <exception cref="ArgumentException">A key, comparison, name, relationship or missing representation is invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The kind or relationship is undefined or the limit is negative.</exception>
     /// <exception cref="InvalidOperationException">The row count exceeds the limit or maximum array length.</exception>
@@ -155,16 +159,17 @@ public static partial class DataFrameExtensions
         }
 
         var matches = bound.Match(limit);
-        var matchedRight = kind == JoinKind.Full ? matches.MatchedRight(b.RowCount) : null;
-        int rightOnly = matchedRight.AsSpan().Count(false);
-        long total = checked(limit.RowCount(matches.PairCount, matches.UnmatchedLeftCount) + rightOnly);
+        // Right joins count unmatched right rows in place. Only a full join adds rows after the scan.
+        var matchedRight = kind == JoinKind.Full ? matches.MatchedLookupRows(b.RowCount) : null;
+        int appended = matchedRight.AsSpan().Count(false);
+        long total = checked(limit.RowCount(matches.PairCount, matches.UnmatchedCount) + appended);
         if (total > limit.MaxRows)
         {
-            throw new InvalidOperationException($"Join would exceed {limit.MaxRows} rows with {rightOnly} unmatched right rows.");
+            throw new InvalidOperationException($"Join would exceed {limit.MaxRows} rows with {appended} unmatched right rows.");
         }
 
-        bool leftGaps = rightOnly > 0;
-        bool rightGaps = kind != JoinKind.Inner && matches.UnmatchedLeftCount > 0;
+        bool leftGaps = kind == JoinKind.Right ? matches.UnmatchedCount > 0 : appended > 0;
+        bool rightGaps = kind is JoinKind.Left or JoinKind.Full && matches.UnmatchedCount > 0;
         if (leftGaps)
         {
             bound.CheckKeyMetadata();
@@ -188,7 +193,8 @@ public static partial class DataFrameExtensions
             }
         }
 
-        var (leftRows, rightRows) = ExpandMatches(matches, checked((int)total), kind, matchedRight);
+        var (rows, lookupRows) = ExpandMatches(matches, checked((int)total), kind, matchedRight);
+        var (leftRows, rightRows) = kind == JoinKind.Right ? (lookupRows, rows) : (rows, lookupRows);
         var columns = new List<ReadOnlySeries>(checked(a.Count + (b.Count - keys.Length)));
         for (int i = 0; i < a.Count; i++)
         {
@@ -245,19 +251,19 @@ public static partial class DataFrameExtensions
         return index;
     }
 
-    private static (int[] Left, int[] Right) ExpandMatches(JoinMatches matches, int total, JoinKind kind,
+    private static (int[] Rows, int[] LookupRows) ExpandMatches(JoinMatches matches, int total, JoinKind kind,
         ReadOnlySpan<bool> matchedRight)
     {
         var heads = matches.Heads;
         var next = matches.Next;
-        // Left and full joins keep every left row. If the count did not grow, the heads are the right positions.
+        // When each row contributes once, its first match is already the lookup position.
         if (kind != JoinKind.Inner && total == heads.Length)
         {
             return (Enumerable.Range(0, total).ToArray(), heads);
         }
 
-        var leftRows = new int[total];
-        var rightRows = new int[total];
+        var rows = new int[total];
+        var lookupRows = new int[total];
         int output = 0;
         for (int i = 0; i < heads.Length; i++)
         {
@@ -269,8 +275,8 @@ public static partial class DataFrameExtensions
 
             do
             {
-                leftRows[output] = i;
-                rightRows[output++] = row;
+                rows[output] = i;
+                lookupRows[output++] = row;
                 row = row < 0 || next is null ? -1 : next[row];
             }
             while (row >= 0);
@@ -280,12 +286,12 @@ public static partial class DataFrameExtensions
         {
             if (!matchedRight[i])
             {
-                leftRows[output] = -1;
-                rightRows[output++] = i;
+                rows[output] = -1;
+                lookupRows[output++] = i;
             }
         }
 
-        return (leftRows, rightRows);
+        return (rows, lookupRows);
     }
 
     internal static void CheckCategory<T>(IReadOnlyCategorySet<T>? categories, T key, int row, string parameterName)

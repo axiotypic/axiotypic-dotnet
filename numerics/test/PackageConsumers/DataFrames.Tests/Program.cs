@@ -47,4 +47,11 @@ if (full.LeftRows is not [0, 1, 2, -1] || full.RightRows is not [0, -1, 2, 1]
     throw new InvalidOperationException("Both incomplete date keys must survive the full join.");
 }
 
+var right = frame.JoinWithPositions(copy, [(visit, visit), (followUp, followUp)], JoinKind.Right, JoinRelationship.OneToOne, 3);
+if (right.LeftRows is not [0, -1, 2] || right.RightRows is not [0, 1, 2]
+    || right.Frame.Column(visit)[1] != leapDay || !right.Frame.Column(followUp)[1].IsNa)
+{
+    throw new InvalidOperationException("The right join must keep the incomplete date key in the middle.");
+}
+
 Console.WriteLine(json);

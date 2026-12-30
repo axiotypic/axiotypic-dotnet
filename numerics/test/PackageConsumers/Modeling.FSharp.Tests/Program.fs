@@ -161,6 +161,15 @@ require
      && Seq.toList (full.Frame.Column(ageColumn)) = [ 8.; 10.; 12. ])
     "A full join must retain all three ages and both sets of positions."
 
+let right =
+    pairs.SliceRows(0, 2)
+    |> Frame.joinOnWithPositions JoinKind.Right JoinRelationship.OneToOne 2 keys (pairs.SliceRows(1, 2))
+require
+    (Seq.toList right.LeftRows = [ 1; -1 ]
+     && Seq.toList right.RightRows = [ 0; 1 ]
+     && Seq.toList (right.Frame.Column(ageColumn)) = [ 10.; 12. ])
+    "A right join must retain both ages from the second slice in order."
+
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
 counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)
 |> checkAdditive "additive frame formula"
