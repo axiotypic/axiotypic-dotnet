@@ -116,10 +116,11 @@ public static class Forecasters
     /// <para>
     /// Fitting throws an <see cref="InvalidOperationException"/> if a reading has zero predictive variance. It throws an
     /// <see cref="ArithmeticException"/>, which can be an <see cref="OverflowException"/>, if a value does not fit in a
-    /// <see cref="double"/> or rounding leaves no reliable result. That includes a damped slope that has almost faded before
-    /// a part of the season repeats. It can happen after a long gap near the start, if the parts of the season before the gap
-    /// do not return soon after it. Leave out the rows before the gap in that case, if every part of the season has a value
-    /// after it. Otherwise use a trend that fades more slowly. The time to fit rises steeply with the length of the season.
+    /// <see cref="double"/> or rounding leaves no reliable result. That includes a history that says too little about
+    /// the slope. A damped slope can almost fade in a gap near the start, if the parts of the season before the gap do not
+    /// return soon after it. A slope that does not fade needs a gap of thousands of rows. Leave out the rows before the gap
+    /// in that case, if the others have a value for every part of the season and one more. Otherwise use a trend that fades
+    /// more slowly. The time to fit rises steeply with the length of the season.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="trend"/> is not defined, <paramref name="season"/> is

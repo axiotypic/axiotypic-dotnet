@@ -14,15 +14,23 @@ namespace Axiotypic.Statistics.Forecasting;
 /// (1997), https://doi.org/10.1080/01621459.1997.10473685, with the infinite part of the covariance as a product of
 /// factors. Its rank is then a count of columns and never a judgment about rounding.
 /// </remarks>
-internal sealed class UnknownStart(double[] transition, double[] design, List<double[]> basis)
+/// <param name="transition">How the state moves in one period.</param>
+/// <param name="design">What a reading sees of the state.</param>
+/// <param name="basis">The unknown columns.</param>
+/// <param name="fades">Whether the state has a slope that fades.</param>
+internal sealed class UnknownStart(double[] transition, double[] design, List<double[]> basis, bool fades)
 {
     // A reading that depends on this little of the basis leaves a variance of up to one over its square. Later readings remove
     // most of that, and the rounding of the large variance stays. The error grows with one over the square of the share. In
-    // 3,912 histories with gaps, the log likelihood, the forecasts and their standard errors stayed within 2e-10 above this
+    // 3,912 histories with gaps, the log likelihood, the forecasts and their standard errors stayed within 1e-9 above this
     // share. The forecasts missed 1e-9 at a third of it.
     private const double SmallestShare = 1e-3;
 
+    // Below this share, a later loss of precision can come from the same cause.
+    private const double WeakShare = 0.1;
+
     private ExactProductSum _logLikelihood;
+    private bool _isWeak;
 
     internal bool IsResolved => basis.Count == 0;
 
@@ -30,6 +38,14 @@ internal sealed class UnknownStart(double[] transition, double[] design, List<do
     /// Gets the log density of the readings that removed an unknown, with a unit coefficient for each starting value.
     /// </summary>
     internal double LogLikelihood => _logLikelihood.GetSum();
+
+    /// <summary>Gets what to do about a later loss of precision if a reading said little about the slope.</summary>
+    internal string Explanation =>
+        _isWeak ? $" This can happen if the start of the history says little about the slope. {Remedy}" : "";
+
+    private string Remedy =>
+        "Leave out the rows before the gap, if the others have a value for every part of the season and one more."
+            + (fades ? " Otherwise use a trend that fades more slowly, or one that does not fade." : "");
 
     internal void Predict()
     {
@@ -59,13 +75,15 @@ internal sealed class UnknownStart(double[] transition, double[] design, List<do
         }
 
         var norm = TensorPrimitives.Norm(direction);
-        if (!double.IsFinite(size) || !(norm > SmallestShare * Math.Sqrt(size)))
+        var share = norm / Math.Sqrt(size);
+        if (!(share > SmallestShare))
         {
             throw new ArithmeticException(
-                $"The value at row {row} says too little about the slope to separate it from the season, because the slope has "
-                    + "almost faded since the first known value. Leave out the rows before the gap if every part of the season has "
-                    + "a value after it. Otherwise use a trend that fades more slowly, or one that does not fade.");
+                $"The value at row {row} says too little about the slope to separate it from the season, because "
+                    + (fades ? "the slope has almost faded since" : "the gap is too long after") + $" the first known value. {Remedy}");
         }
+
+        _isWeak |= share < WeakShare;
 
         var gain = new double[n];
         for (var column = 0; column < direction.Length; column++)

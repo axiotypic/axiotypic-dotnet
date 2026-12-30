@@ -210,7 +210,10 @@ changing level above, and it uses the same code.
 - **History.** Require a known value in each part of the season, and with a slope one more in a part that has one.
 - **Faded slopes.** Refuse a history if the reading that settles the slope depends on less than a thousandth of the
   length of the basis. The rounding error grows with one over the square of that share, and would pass the limits below.
-  It takes a damped slope and a long gap near the start, after which the earlier parts of the season do not return soon.
+  It takes a damped slope and a gap near the start, after which the earlier parts of the season do not return soon, or a
+  gap of thousands of rows. Some of these histories have later readings that would settle the slope well. One is a
+  complete year, 11 missing months and two complete years, at a damping of 0.5. The filter refuses it all the same,
+  because it settles the slope at the first part that returns.
 
 Check forecasts, totals and likelihoods within 1e−9, relative above one, against two separate calculations. Check a
 season of three with gaps to 1e−12.

@@ -54,7 +54,10 @@ damped series starts with a gap for this reason, and a filter that starts at the
 `StructuralForecastTests` holds values for a season of 2 and a slope damped by 0.8. The readings are 10 in the first
 row, and 1, 3, 2, 5 and 2 in every second row from the end of a gap. The values come from the same regression in mpmath,
 with 250 digits. They are the log likelihood, the forecast of the total of six periods and its variance. The .NET result
-must be within 1e-9, relative above one, or the history must be refused.
+must be within 1e-9, relative above one, or the history must be refused. A second history has a season of 4 and 10 in
+the first row, then 1, 3, 2, none, 5, 2, 4, none, 3, 6, 5, 7, 4 and 8 from row 21. Its variances are 0.25 for the level,
+0.5 for the errors, 0.01 for the slope and 0.04 for the season. Its values come from the same regression with 120
+digits.
 
 ## Changing level
 

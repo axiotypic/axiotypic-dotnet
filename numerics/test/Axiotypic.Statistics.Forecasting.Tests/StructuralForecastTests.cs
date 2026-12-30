@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Forecasting.StateSpace;
 
 namespace Axiotypic.Statistics.Forecasting;
 
@@ -238,6 +240,87 @@ public sealed class StructuralForecastTests
         AssertClose(totalVariance, Variance(forecast.Total), Tolerance);
         Assert.False(refused);
     }
+
+    // ReferenceValues/README.md says how the values were calculated.
+    [Theory]
+    [InlineData(0.74, -29.9226532738223774, 40.5558730001681632, 47.3050480768702037)]
+    [InlineData(0.95, -31.0860042127778916, 45.974719267941139, 70.9606565774489558)]
+    public void ASeasonOfFourAfterAGapIsAccurate(double damping, double logLikelihood, double total, double totalVariance)
+    {
+        var fit = (StructuralModel)Quarters(damping).Fit(QuartersAfterGap);
+        var forecast = fit.Forecast(6).Total;
+
+        AssertClose(logLikelihood, fit.LogLikelihood, Tolerance);
+        AssertClose(total, forecast.Point, Tolerance);
+        AssertClose(totalVariance, Variance(forecast), Tolerance);
+    }
+
+    [Fact]
+    public void ARefusalAfterAGapGivesTheRemedies()
+    {
+        // The first quarter returns when the slope has almost faded.
+        var refusal = Assert.Throws<ArithmeticException>(() => Quarters(0.72).Fit(QuartersAfterGap));
+        Assert.StartsWith("The value at row 25 says too little about the slope", refusal.Message, StringComparison.Ordinal);
+        Assert.EndsWith(Remedies, refusal.Message, StringComparison.Ordinal);
+
+        // This one says just enough, and the filter loses its precision later.
+        var history = Simulated(41, 12);
+        history.AsSpan(12, 5).Fill(double.NaN);
+        var failure = Assert.Throws<ArithmeticException>(
+            () => Forecasters.Structural(Trend.Damped, 12, 0.5, 1, 0.01, 0.04, 0.4).Fit(history));
+        Assert.StartsWith("The filter failed at row 36 (LossOfPrecision). This can happen if", failure.Message,
+            StringComparison.Ordinal);
+        Assert.EndsWith(Remedies, failure.Message, StringComparison.Ordinal);
+    }
+
+    private const string Remedies = "Leave out the rows before the gap, if the others have a value for every part of the season "
+        + "and one more. Otherwise use a trend that fades more slowly, or one that does not fade.";
+
+    [Fact]
+    public void ATrendThatDoesNotFadeIsRefusedOnlyAfterAVeryLongGap()
+    {
+        var method = Forecasters.Structural(Trend.Linear, 2, 0.5, 1);
+        _ = method.Fit(AfterGap(501));
+        var exception = Assert.Throws<ArithmeticException>(() => method.Fit(AfterGap(3001)));
+
+        Assert.Contains("because the gap is too long after the first known value", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("fade", exception.Message, StringComparison.Ordinal);
+
+        static double[] AfterGap(int gap) =>
+            [.. Enumerable.Range(0, gap + 19).Select(i => i == 0 ? 10 : i >= gap && i % 2 == 1 ? i % 7 : double.NaN)];
+    }
+
+    // The reading sees the first entry alone, which is this share of the length of the column.
+    [Theory]
+    [InlineData(0.00099, 1, false)]
+    [InlineData(0.00101, 1, true)]
+    [InlineData(0.00099, 100, false)]
+    [InlineData(0.00101, 100, true)]
+    [InlineData(0.00099, 0.01, false)]
+    [InlineData(0.00101, 0.01, true)]
+    public void AReadingThatSaysTooLittleIsRefusedAtAThousandth(double share, double length, bool accepted)
+    {
+        var start = new UnknownStart([1, 0, 0, 1], [1, 0], [[length * share, length * Math.Sqrt(1 - share * share)]], fades: true);
+        var state = FilterState.Create([0, 0], new ReadOnlyTensorSpan<double>([0, 0, 0, 0], [2, 2]));
+        if (accepted)
+        {
+            Assert.True(start.Observe(state, 1, 0, 5).Succeeded);
+            Assert.True(start.IsResolved);
+        }
+        else
+        {
+            Assert.Throws<ArithmeticException>(() => start.Observe(state, 1, 0, 5));
+        }
+    }
+
+    private static Forecaster Quarters(double damping) =>
+        Forecasters.Structural(Trend.Damped, 4, 0.25, 0.5, 0.01, 0.04, damping);
+
+    // The first quarter comes back only in row 32, after each of the others has repeated.
+    private static double[] QuartersAfterGap =>
+    [
+        10, .. Enumerable.Repeat(double.NaN, 20), 1, 3, 2, double.NaN, 5, 2, 4, double.NaN, 3, 6, 5, 7, 4, 8,
+    ];
 
     [Fact]
     public void BothRemediesForAFadedSlopeWork()

@@ -86,7 +86,7 @@ internal sealed class StructuralForecaster : Forecaster
 
         // A completely unknown state stays so over a gap, so the rows before the first reading say nothing.
         var state = FilterState.Create(new double[n], new ReadOnlyTensorSpan<double>(new double[n * n], [n, n]));
-        var start = new UnknownStart(matrix, design, CreateBasis());
+        var start = new UnknownStart(matrix, design, CreateBasis(), fades: _hasSlope && _damping < 1);
         var seen = new bool[_season];
         var needsRepeat = _hasSlope;
         var updates = 0;
@@ -94,7 +94,7 @@ internal sealed class StructuralForecaster : Forecaster
         {
             if (row > first)
             {
-                state = Check(state.Predict(transition), row);
+                state = Check(state.Predict(transition), row, start);
                 start.Predict();
             }
 
@@ -117,11 +117,11 @@ internal sealed class StructuralForecaster : Forecaster
             if (!repeats || needsRepeat)
             {
                 needsRepeat &= !repeats;
-                state = Check(start.Observe(state, reading, variances.Measurement, row), row);
+                state = Check(start.Observe(state, reading, variances.Measurement, row), row, start);
             }
             else
             {
-                state = Check(state.Observe(measurement, [reading]), row);
+                state = Check(state.Observe(measurement, [reading]), row, start);
                 updates++;
             }
         }
@@ -238,12 +238,13 @@ internal sealed class StructuralForecaster : Forecaster
         return basis;
     }
 
-    private static T Check<T>(T state, int row)
+    private static T Check<T>(T state, int row, UnknownStart start)
         where T : FilterState => state.Status switch
         {
             GaussianConditioningStatus.Success => state,
             GaussianConditioningStatus.SingularInnovation => throw new InvalidOperationException(
                 $"The observation at row {row} has zero predictive variance."),
-            var status => throw new ArithmeticException($"The filter failed at row {row} ({status})."),
+            var status => throw new ArithmeticException(
+                $"The filter failed at row {row} ({status}).{start.Explanation}"),
         };
 }
