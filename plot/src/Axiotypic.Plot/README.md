@@ -614,31 +614,27 @@ using Axiotypic.Plot;
 
 var figure = Figure.Single(Plots.Points([0, 1, 10], [10.0, -7.0, 22.0])).WithTitle("Response by dose");
 
-using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page =>
 {
-    CloseOutput = true,
-    Page = new HtmlPage("Dose study"),
-};
-page.WriteHeading(1, "Dose study");
-page.Write(figure);
+    page.WriteHeading(1, "Dose study");
+    page.Write(figure);
+});
 ```
 
 ```fsharp
-open System.IO
 open Axiotypic.Content
 open Axiotypic.Plot.FSharp
 
 let figure =
     Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Response by dose"
 
-let writeReport () =
-    use page =
-        new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
-
-    page.WriteHeading(1, "Dose study")
-    page.Write figure
-
-writeReport ()
+HtmlContentWriter.Save(
+    "report.html",
+    HtmlPage "Dose study",
+    fun page ->
+        page.WriteHeading(1, "Dose study")
+        page.Write figure
+)
 ```
 
 - **Words.** The title goes with the image. A reader who cannot see the image gets the text from `WithDescription`, or

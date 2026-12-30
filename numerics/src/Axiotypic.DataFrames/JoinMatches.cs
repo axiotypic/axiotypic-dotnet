@@ -5,31 +5,31 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames;
 
-// Joins stop at the first left row that would exceed the output limit. Counting pairs alone
+// Joins stop at the first row in output order that would exceed the output limit. Counting pairs alone
 // needs no such limit, since the matcher keeps only one head or link per input row.
 internal readonly record struct JoinRowLimit(JoinKind Kind, int MaxRows)
 {
-    internal long RowCount(long pairs, int unmatchedLeft) => Kind == JoinKind.Inner ? pairs : checked(pairs + unmatchedLeft);
+    internal long RowCount(long pairs, int unmatched) => Kind == JoinKind.Inner ? pairs : checked(pairs + unmatched);
 
-    internal void Check(long pairs, int unmatchedLeft, int row)
+    internal void Check(long pairs, int unmatched, int row, string side)
     {
-        if (RowCount(pairs, unmatchedLeft) > MaxRows)
+        if (RowCount(pairs, unmatched) > MaxRows)
         {
-            throw new InvalidOperationException($"Join would exceed {MaxRows} rows at left row {row}.");
+            throw new InvalidOperationException($"Join would exceed {MaxRows} rows at {side} row {row}.");
         }
     }
 }
 
-// Each left row points to its first matching right row, or -1. Next links later right rows
-// with the same key in source order. A unique right key needs no links.
-internal readonly record struct JoinMatches(int[] Heads, int[]? Next, long PairCount, int UnmatchedLeftCount)
+// Each row in the input we visit points to the first matching lookup row, or -1.
+// Next links later matches in input order. A unique lookup key needs no links.
+internal readonly record struct JoinMatches(int[] Heads, int[]? Next, long PairCount, int UnmatchedCount)
 {
-    internal bool[] MatchedRight(int rightCount)
+    internal bool[] MatchedLookupRows(int count)
     {
-        var matched = new bool[rightCount];
+        var matched = new bool[count];
         foreach (int head in Heads)
         {
-            // Repeated left keys share a chain. Visit its right rows only on the first match.
+            // Repeated keys share a chain. Visit its rows only on the first match.
             if (head >= 0 && !matched[head])
             {
                 for (int row = head; row >= 0; row = Next is null ? -1 : Next[row])
@@ -47,26 +47,48 @@ internal readonly record struct JoinMatches(int[] Heads, int[]? Next, long PairC
         IReadOnlyCategorySet<T>? a = null, IReadOnlyCategorySet<T>? b = null, string? leftName = null, string? rightName = null)
         where T : IEquatable<T>
     {
-        var rules = FrameKeys.Rules(a, nameof(left));
+        // Bind uniqueness and diagnostics to the caller's inputs before choosing the lookup side.
+        var leftInput = new Input<T>(left, a, leftName, nameof(left),
+            relationship is JoinRelationship.OneToOne or JoinRelationship.OneToMany);
+        var rightInput = new Input<T>(right, b, rightName, nameof(right),
+            relationship is JoinRelationship.OneToOne or JoinRelationship.ManyToOne);
+        return limit?.Kind == JoinKind.Right
+            ? FindInOrder(rightInput, leftInput, limit)
+            : FindInOrder(leftInput, rightInput, limit);
+    }
+
+    private readonly ref struct Input<T>(ReadOnlySpan<T> values, IReadOnlyCategorySet<T>? categories,
+        string? name, string side, bool unique) where T : IEquatable<T>
+    {
+        internal ReadOnlySpan<T> Values { get; } = values;
+        internal IReadOnlyCategorySet<T>? Categories { get; } = categories;
+        internal string? Name { get; } = name;
+        internal string Side { get; } = side;
+        internal bool Unique { get; } = unique;
+    }
+
+    private static JoinMatches FindInOrder<T>(Input<T> rows, Input<T> lookup, JoinRowLimit? limit)
+        where T : IEquatable<T>
+    {
+        var rules = FrameKeys.Rules(rows.Categories, rows.Side);
         var first = FrameKeys.Positions(rules);
-        bool uniqueRight = relationship is JoinRelationship.OneToOne or JoinRelationship.ManyToOne;
-        var next = uniqueRight ? null : new int[right.Length];
-        var counts = uniqueRight ? null : new int[right.Length];
+        var next = lookup.Unique ? null : new int[lookup.Values.Length];
+        var counts = lookup.Unique ? null : new int[lookup.Values.Length];
         // Prepend to each chain in reverse order. A lookup gives the first row and the whole match count.
-        for (int i = right.Length - 1; i >= 0; i--)
+        for (int i = lookup.Values.Length - 1; i >= 0; i--)
         {
-            var key = right[i];
+            var key = lookup.Values[i];
             if (CategorySet.IsMissing(key))
             {
                 continue;
             }
 
-            DataFrameExtensions.CheckCategory(b, key, i, nameof(right));
+            DataFrameExtensions.CheckCategory(lookup.Categories, key, i, lookup.Side);
             if (next is null || counts is null)
             {
                 if (!first.TryAdd(key, i))
                 {
-                    throw Duplicate(rightName, i, first[key], nameof(right));
+                    throw Duplicate(lookup.Name, i, first[key], lookup.Side);
                 }
 
                 continue;
@@ -86,20 +108,20 @@ internal readonly record struct JoinMatches(int[] Heads, int[]? Next, long PairC
             first[key] = i;
         }
 
-        var seen = relationship is JoinRelationship.OneToOne or JoinRelationship.OneToMany ? FrameKeys.Positions(rules) : null;
-        var heads = new int[left.Length];
+        var seen = rows.Unique ? FrameKeys.Positions(rules) : null;
+        var heads = new int[rows.Values.Length];
         long pairs = 0;
-        int unmatchedLeft = 0;
-        for (int i = 0; i < left.Length; i++)
+        int unmatched = 0;
+        for (int i = 0; i < rows.Values.Length; i++)
         {
-            var key = left[i];
+            var key = rows.Values[i];
             int head = -1;
             if (!CategorySet.IsMissing(key))
             {
-                DataFrameExtensions.CheckCategory(a, key, i, nameof(left));
+                DataFrameExtensions.CheckCategory(rows.Categories, key, i, rows.Side);
                 if (seen is not null && !seen.TryAdd(key, i))
                 {
-                    throw Duplicate(leftName, seen[key], i, nameof(left));
+                    throw Duplicate(rows.Name, seen[key], i, rows.Side);
                 }
 
                 if (first.TryGetValue(key, out var match))
@@ -111,17 +133,17 @@ internal readonly record struct JoinMatches(int[] Heads, int[]? Next, long PairC
             heads[i] = head;
             if (head < 0)
             {
-                unmatchedLeft++;
+                unmatched++;
             }
             else
             {
                 pairs = checked(pairs + (counts is null ? 1 : counts[head]));
             }
 
-            limit?.Check(pairs, unmatchedLeft, i);
+            limit?.Check(pairs, unmatched, i, rows.Side);
         }
 
-        return new(heads, next, pairs, unmatchedLeft);
+        return new(heads, next, pairs, unmatched);
     }
 
     private static ArgumentException Duplicate(string? name, int first, int second, string parameterName)

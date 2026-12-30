@@ -1,9 +1,4 @@
 #nullable enable
-Axiotypic.Plot.Axis.WithAutomaticTicks() -> Axiotypic.Plot.Axis!
-Axiotypic.Plot.Axis.WithTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
-Axiotypic.Plot.Axis.WithTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!
-Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
-Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.CrossedLines = 4 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.Dots = 3 -> Axiotypic.Plot.FillPattern
