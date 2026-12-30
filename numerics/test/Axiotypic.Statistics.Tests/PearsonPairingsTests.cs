@@ -382,8 +382,10 @@ public sealed class PearsonPairingsTests
         var progress = new ResamplingProgress();
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var token = source.Token;
-        var work = Task.Run(() => PermutationTest.PearsonPairings(sample, sample, progress, budget, 42UL, workers,
-            cancellationToken: token), token);
+        // This test can occupy the last available pool thread while it waits for the first draw.
+        var work = Task.Factory.StartNew(() => PermutationTest.PearsonPairings(
+            sample, sample, progress, budget, 42UL, workers, cancellationToken: token),
+            token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         // Cancel only after the public entry point has handed the token to the permutation loop.
         var started = SpinWait.SpinUntil(() => progress.Read().CompletedReplicates > 0 || work.IsCompleted, timeout);
