@@ -258,12 +258,22 @@ public class JsonObjectMoneyConverterTests
     }
 
     [Theory]
+    [InlineData("""{"amount":"12.50","currency":"GBP"}""")]
+    [InlineData("""{"currency":"gbp","amount":"1.250e1","note":"£"}""")]
+    [InlineData("""{"amount":"12.\u00350","currency":"G\u0042P"}""")]
     [InlineData("""{"Amount":"12.50","note":"ignore me","curr\u0065ncy":"GBP"}""")]
     [InlineData("""{"amount":12.50,"Currency":"G\u0042P"}""")]
     [InlineData("\"GBP 12.50\"")]
-    public void Read_FromOneByteSegments(string json)
+    public void Read_FromOneSpanAndOneByteSegments(string json)
     {
-        Assert.Equal(new Money(12.5m, CurrencyCode.BritishPound), ReadFromOneByteSegments(json));
+        var expected = Money.BritishPound(12.50m);
+        var contiguous = JsonSerializer.Deserialize<Money>(json, JsonSerializerOptions.Web);
+        var segmented = ReadFromOneByteSegments(json);
+
+        Assert.Equal(expected, contiguous);
+        Assert.Equal(expected, segmented);
+        Assert.Equal(expected.Amount.Scale, contiguous.Amount.Scale);
+        Assert.Equal(expected.Amount.Scale, segmented.Amount.Scale);
     }
 
     [Theory]
@@ -288,6 +298,8 @@ public class JsonObjectMoneyConverterTests
 
     [Theory]
     [InlineData("""{"amount":"?","currency":"GBP"}""")]
+    [InlineData("""{"amount":"1","currency":"G?P"}""")]
+    [InlineData("""{"amoun?":0,"amount":"1","currency":"GBP"}""")]
     [InlineData("""{"?":1,"amount":"1","currency":"GBP"}""")]
     public void Read_InvalidUtf8ThrowsJsonException(string json)
     {

@@ -125,39 +125,50 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
     {
         // Even fully escaped, neither name can exceed six bytes per character.
         Span<byte> buffer = stackalloc byte[6 * CurrencyPropertyName.Length];
-        if (!TryCopyText(ref reader, buffer, out var length))
+        if (!TryGetText(in reader, buffer, out var name))
         {
             return Property.Unknown;
         }
 
-        var name = buffer[..length];
-        if (caseInsensitive)
-        {
-            _ = Ascii.ToLowerInPlace(name, out _);
-        }
-
-        if (name.SequenceEqual(AmountPropertyName))
+        if (Matches(name, AmountPropertyName, caseInsensitive))
         {
             return Property.Amount;
         }
 
-        return name.SequenceEqual(CurrencyPropertyName) ? Property.Currency : Property.Unknown;
+        return Matches(name, CurrencyPropertyName, caseInsensitive) ? Property.Currency : Property.Unknown;
+
+        static bool Matches(ReadOnlySpan<byte> name, ReadOnlySpan<byte> expected, bool ignoreCase)
+        {
+            return name.Length == expected.Length
+                && (name.SequenceEqual(expected) || (ignoreCase && Ascii.EqualsIgnoreCase(name, expected)));
+        }
     }
 
-    /// <summary>Copies the unescaped text of a string or property name, unless it may be too long.</summary>
-    private static bool TryCopyText(ref Utf8JsonReader reader, scoped Span<byte> destination, out int length)
+    /// <summary>Reads a string or property name within the raw byte limit set by the buffer.</summary>
+    private static bool TryGetText(in Utf8JsonReader reader, Span<byte> buffer, out ReadOnlySpan<byte> text)
     {
-        // Text is never longer once it is unescaped.
-        if (GetRawLength(ref reader) > destination.Length)
+        if (GetRawLength(in reader) > buffer.Length)
         {
-            length = 0;
+            text = default;
             return false;
         }
 
+        // The writer emits plain ASCII. CopyString handles escapes, joins segments and validates other UTF-8.
+        if (!reader.HasValueSequence && !reader.ValueIsEscaped && Ascii.IsValid(reader.ValueSpan))
+        {
+            text = reader.ValueSpan;
+            return true;
+        }
+
+        text = buffer[..CopyText(in reader, buffer)];
+        return true;
+    }
+
+    private static int CopyText(in Utf8JsonReader reader, Span<byte> buffer)
+    {
         try
         {
-            length = reader.CopyString(destination);
-            return true;
+            return reader.CopyString(buffer);
         }
         catch (InvalidOperationException ex)
         {
@@ -166,7 +177,7 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
         }
     }
 
-    private static long GetRawLength(ref Utf8JsonReader reader)
+    private static long GetRawLength(in Utf8JsonReader reader)
     {
         return reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
     }
@@ -224,9 +235,9 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
         {
             case JsonTokenType.String:
             {
-                Span<byte> text = stackalloc byte[MaxTextLength];
-                if (!TryCopyText(ref reader, text, out var length)
-                    || !decimal.TryParse(text[..length], AmountNumberStyle, CultureInfo.InvariantCulture, out var fromString))
+                Span<byte> buffer = stackalloc byte[MaxTextLength];
+                if (!TryGetText(in reader, buffer, out var text)
+                    || !decimal.TryParse(text, AmountNumberStyle, CultureInfo.InvariantCulture, out var fromString))
                 {
                     throw new JsonException("Money 'amount' is not a valid decimal string.");
                 }
@@ -235,7 +246,7 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
             case JsonTokenType.Number:
             {
                 // TryGetDecimal copies a number that is split across segments, however long it is.
-                if (GetRawLength(ref reader) > MaxTextLength || !reader.TryGetDecimal(out var fromNumber))
+                if (GetRawLength(in reader) > MaxTextLength || !reader.TryGetDecimal(out var fromNumber))
                 {
                     throw new JsonException("Money 'amount' is not a valid decimal number.");
                 }
@@ -254,10 +265,10 @@ public sealed class JsonObjectMoneyConverter : JsonConverter<Money>
             throw new JsonException("Money 'currency' must be a string.");
         }
 
-        Span<byte> text = stackalloc byte[MaxTextLength];
+        Span<byte> buffer = stackalloc byte[MaxTextLength];
         CurrencyCode code = default;
-        if (!TryCopyText(ref reader, text, out var length)
-            || (length > 0 && !CurrencyCode.TryParse(text[..length], CultureInfo.InvariantCulture, out code)))
+        if (!TryGetText(in reader, buffer, out var text)
+            || (!text.IsEmpty && !CurrencyCode.TryParse(text, CultureInfo.InvariantCulture, out code)))
         {
             throw new JsonException("Money 'currency' is not a valid ISO 4217 code.");
         }
