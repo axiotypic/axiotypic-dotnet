@@ -3,53 +3,68 @@
 
 namespace Axiotypic.MachineLearning.Onnx;
 
-/// <summary>Exports a fitted standardizer followed by ridge regression as an Open Neural Network
-/// Exchange (ONNX) graph for prediction.</summary>
+/// <summary>Exports a fitted standardizer and ridge regression as one Open Neural Network Exchange
+/// (ONNX) graph for prediction.</summary>
 /// <remarks>
-/// The graph contains the arithmetic and learned constants for both steps. Run it in an ONNX runtime
-/// with the original numeric features in training order. Keep a separate copy of the column names and
-/// units so that callers can build the input matrix correctly.
+/// The graph describes the operations to perform and stores the constants learned during
+/// training. An ONNX runtime executes both steps on a matrix of raw features, such as hours
+/// of sunshine and temperature for several days. It returns one number per row. Keep the
+/// feature names, units and order alongside the file.
 /// </remarks>
 public static class OnnxExporter
 {
-    /// <summary>The input name, <c>features</c>. Supply a matrix of raw numeric values with shape
-    /// <c>[N, P]</c>, where <c>N</c> is the batch size and <c>P</c> is the pipeline's fixed feature count.</summary>
+    /// <summary>The graph input name, <c>features</c>. Supply a matrix of shape <c>[N, P]</c>
+    /// in the original units and training column order.</summary>
+    /// <remarks>Each row is one observation. The row count <c>N</c> can change between calls.
+    /// The pipeline fixes the feature count <c>P</c>. A single observation with two features
+    /// needs shape <c>[1, 2]</c>. Omit the training target and let the graph add the intercept.</remarks>
     public const string Input = "features";
 
-    /// <summary>The output name, <c>predictions</c>. The result has shape <c>[N, 1]</c> with one
-    /// predicted response for each input row, in the same order.</summary>
+    /// <summary>The graph output name, <c>predictions</c>. The matrix has shape <c>[N, 1]</c>,
+    /// with one prediction per input row in the same order.</summary>
+    /// <remarks>The entry at row <c>i</c>, column zero corresponds to element <c>i</c> of the
+    /// pipeline's prediction array. Both graph matrices use the exported <see cref="OnnxPrecision"/>.</remarks>
     public const string Output = "predictions";
 
-    /// <summary>Builds an ONNX file in memory from a fitted standardizer and ridge model.</summary>
-    /// <typeparam name="TModel">The declared type of the predictor. The fitted instance must be a
-    /// <see cref="RidgeRegressionModel"/>.</typeparam>
-    /// <param name="pipeline">A fitted pipeline whose standardizer and ridge model use the same number of features.</param>
-    /// <param name="precision">The element type for the input, constants and output. The default is
-    /// <see cref="OnnxPrecision.Double"/>.</param>
-    /// <returns>All bytes of an ONNX file with one <see cref="Input"/> and one <see cref="Output"/>.
-    /// The graph uses ONNX intermediate representation version 8 and standard operator set 13.</returns>
+    /// <summary>Builds a complete ONNX model in memory from the fitted pipeline.</summary>
+    /// <typeparam name="TModel">The declared predictor type. The final model instance must be a
+    /// <see cref="RidgeRegressionModel"/>, even when declared as <see cref="IRegressionModel"/>.</typeparam>
+    /// <param name="pipeline">A fitted standardizer followed by ridge regression on the same number
+    /// of features. You can also export a pipeline loaded with <see cref="Pipeline.Load{TModel}"/>.</param>
+    /// <param name="precision">The element type for the graph input, constants and output.
+    /// The default is <see cref="OnnxPrecision.Double"/>. Export leaves the fitted pipeline unchanged.</param>
+    /// <returns>A new byte array containing the graph, its learned constants and the shapes and types
+    /// of <see cref="Input"/> and <see cref="Output"/>. Pass it to an ONNX runtime or write it to a file.
+    /// The model uses ONNX intermediate representation version 8 and standard operator set 13.</returns>
     /// <remarks>
-    /// For each feature, the graph subtracts its training mean and divides by its training scale.
-    /// For a varying feature, this gives the distance above or below the mean in population standard
-    /// deviations. A constant training column uses scale one. Ridge multiplies each standardized value
-    /// by its fitted slope, sums the products and adds the intercept.
-    /// <para>Check that inputs and predictions are finite. The graph uses rounded coefficients and ordinary
-    /// floating-point operations. When large positive and negative terms nearly cancel, the pipeline can
-    /// recompute the result with higher precision. The graph can lose the small difference even in double
-    /// precision. It can also return infinity or NaN when the pipeline rejects a value or avoids an overflow
-    /// by scaling before subtraction.</para>
-    /// <para>For very small scales, the standardizer can change units before centering. The graph
-    /// divides by the reciprocal of each unit multiplier. In either precision, export checks that
-    /// the stored divisor times the original multiplier rounds to one in double precision.</para>
-    /// <para>To reload the original pipeline in .NET, use <see cref="FittedPipeline{TModel}.Save"/> and
-    /// <see cref="Pipeline.Load{TModel}"/>. The ONNX file omits the extra information used for precise
-    /// recalculation.</para>
+    /// <para>
+    /// For each feature the graph subtracts the training mean and divides by the training scale.
+    /// For a varying column, the result is the signed distance from its mean in population standard
+    /// deviations. A constant column uses scale one. The graph multiplies each standardized value by
+    /// its slope and adds the intercept to the sum of those products. For a slope of 2, an increase
+    /// of one training standard deviation adds 2 to the prediction, holding other features fixed.
+    /// </para>
+    /// <para>
+    /// Check inputs and predictions for NaN and infinity. The graph can overflow in a calculation
+    /// that the pipeline rescales to keep finite. Large terms of opposite sign can also nearly cancel,
+    /// leaving a prediction smaller than the rounding error. The pipeline can recompute a difficult
+    /// prediction with extra precision. To retain that behavior, use <see cref="FittedPipeline{TModel}.Save"/>
+    /// and <see cref="Pipeline.Load{TModel}"/> for the .NET copy.
+    /// </para>
+    /// <para>
+    /// When the training mean has a correction, the graph can subtract it in a second step.
+    /// For very small scales the standardizer can change units before centering. The graph does this
+    /// by dividing by the reciprocal of a multiplier. After rounding to the requested precision,
+    /// that divisor times the original multiplier must round to one in double precision.
+    /// </para>
     /// </remarks>
     /// <example>
-    /// Fit a line to two visits with durations 0 and 2 hours and scores 2 and 6. The mean duration is 1 hour
-    /// and the scale is 1 hour. With this penalty the intercept is 4 and the fitted slope is approximately 1.
-    /// For an input of shape <c>[2, 1]</c> containing 1 and 3 hours, expect scores of 4 and 6 up to rounding.
-    /// <code>
+    /// Fit a line to two visits with durations 0 and 2 hours and scores 2 and 6. The durations
+    /// have mean 1 and scale 1, so they become −1 and 1. The unpenalized intercept is the mean
+    /// score, 4. For slope <c>b</c> the squared errors sum to <c>2 × (2 − b)²</c>. Adding the
+    /// penalty <c>2 × b²</c> gives a minimum at <c>b = 1</c>. The fitted line predicts about
+    /// 4 and 6 for visits of 1 and 3 hours.
+    /// <code language="csharp">
     /// using System.Numerics.Tensors;
     /// using Axiotypic.MachineLearning;
     /// using Axiotypic.MachineLearning.Onnx;
@@ -60,15 +75,17 @@ public static class OnnxExporter
     /// byte[] model = OnnxExporter.Export(fitted);
     ///
     /// var visits = Tensor.Create&lt;double&gt;([1, 3], [2, 1]);
-    /// double[] expected = fitted.Predict(visits); // [4, 6] for comparison with the graph
+    /// double[] expected = fitted.Predict(visits);
     /// </code>
+    /// Compare the two elements of <c>expected</c> with the two rows of the graph output.
+    /// Supply the original durations 1 and 3 to both predictors. The graph standardizes them to 0 and 2.
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="pipeline"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="precision"/> is not a defined precision.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="precision"/> is outside the enum.</exception>
     /// <exception cref="NotSupportedException">The final step is not a ridge model, the feature counts differ,
     /// a unit multiplier fails the reciprocal check, or a constant fails the checks for
-    /// <see cref="OnnxPrecision.Single"/>. The message identifies the step.
-    /// No partial file is returned.</exception>
+    /// <see cref="OnnxPrecision.Single"/>. The message names the step. Positions in a list of
+    /// constants start at zero. No partial file is returned.</exception>
     public static byte[] Export<TModel>(FittedPipeline<TModel> pipeline, OnnxPrecision precision = OnnxPrecision.Double)
         where TModel : IRegressionModel
     {
@@ -105,7 +122,8 @@ public static class OnnxExporter
     }
 
     // Use the stored units and both parts of the mean. The public summaries round back to the original units.
-    // Each length-P vector applies to every row of the [N, P] input.
+    // Each length-P vector broadcasts over all N rows. A second Sub can recover the part of a mean
+    // lost when writing the first Sub, but it cannot recover digits already lost in the input.
     private static string Standardize(OnnxModel model, FittedStandardizer standardizer, OnnxPrecision precision)
     {
         var (means, scales, remainders, multipliers) = standardizer.State;

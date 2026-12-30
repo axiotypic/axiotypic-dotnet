@@ -12,6 +12,10 @@ namespace Axiotypic.MachineLearning.Onnx;
 /// give the field number in the current message. This writer uses type 0 for variable-length integers and
 /// type 2 for a byte count followed by that many bytes. Text, nested messages and raw tensor data all use
 /// type 2. Repeated fields such as operator inputs use the same tag once per entry, in order.
+/// <para>For example, the model starts with the two bytes <c>08 08</c> in hexadecimal.
+/// The first encodes field 1 with wire type 0. The second gives the value 8, the ONNX
+/// intermediate representation version. See the
+/// <see href="https://protobuf.dev/programming-guides/encoding/">Protocol Buffers encoding guide</see>.</para>
 /// </remarks>
 internal sealed class ProtobufMessage
 {
@@ -20,7 +24,8 @@ internal sealed class ProtobufMessage
 
     private readonly ArrayBufferWriter<byte> _content = new();
 
-    // The exporter uses integer fields for versions, type codes and fixed dimensions.
+    /// <summary>Appends an integer field and returns this writer. The exporter uses nonnegative
+    /// values for versions, element type codes and fixed dimensions.</summary>
     public ProtobufMessage Add(int field, long value)
     {
         WriteInteger((ulong)(field << 3 | IntegerType));
@@ -28,6 +33,7 @@ internal sealed class ProtobufMessage
         return this;
     }
 
+    /// <summary>Appends a byte count followed by a copy of the bytes and returns this writer.</summary>
     public ProtobufMessage Add(int field, ReadOnlySpan<byte> value)
     {
         WriteInteger((ulong)(field << 3 | BytesType));
@@ -36,12 +42,15 @@ internal sealed class ProtobufMessage
         return this;
     }
 
-    // The length prefix counts encoded bytes, which can differ from the number of characters.
+    /// <summary>Appends UTF-8 text and returns this writer. The prefix counts encoded bytes,
+    /// which can differ from the number of characters.</summary>
     public ProtobufMessage Add(int field, string value) => Add(field, Encoding.UTF8.GetBytes(value));
 
-    // Copy the child's current bytes. Further changes to the child leave this message unchanged.
+    /// <summary>Appends the nested message and returns this writer. Later changes to the nested
+    /// message leave this copy unchanged.</summary>
     public ProtobufMessage Add(int field, ProtobufMessage value) => Add(field, value._content.WrittenSpan);
 
+    /// <summary>Returns an independent copy of the fields written so far, in the order supplied.</summary>
     public byte[] ToArray() => _content.WrittenSpan.ToArray();
 
     // Seven bits to a byte, lowest first. The top bit says that another byte follows.
