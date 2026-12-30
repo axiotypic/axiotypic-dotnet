@@ -5,31 +5,35 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>A fitted classifier that gives each row one probability per class.</summary>
-/// <remarks>The probabilities in a row are from 0 to 1 and their sum is within 0.00001 of 1. The label follows from them.
-/// It is the class with the highest probability, and the class declared first if several share it.</remarks>
+/// <summary>A fitted classifier for an outcome with one of several declared classes.</summary>
+/// <remarks>
+/// For each row it gives one probability per declared class, in the order of <see cref="Classes"/>. Each is from 0 to
+/// 1, and together they add up to 1, apart from rounding. The label of a row is the class with the largest probability.
+/// If several are exactly equal, the class declared first wins.
+/// </remarks>
 public interface IMulticlassClassificationModel
 {
-    /// <summary>Whether this model accepts NaN for a missing feature. The default is false. Infinities are invalid.</summary>
+    /// <summary>Whether this model accepts NaN for a missing feature. The default is false. Infinities are
+    /// invalid.</summary>
     bool AcceptsMissingFeatures => false;
 
     /// <summary>Number of input features, excluding any intercept supplied by the model.</summary>
     int FeatureCount { get; }
 
-    /// <summary>The classes in the order of the probability columns, as declared before the fit.</summary>
+    /// <summary>The declared classes, which are the columns of the probabilities.</summary>
     ClassLabels Classes { get; }
 
-    /// <summary>Returns a new matrix with one row per observation and one probability per class.</summary>
+    /// <summary>Returns a matrix with one row per observation and one column per declared class.</summary>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
-    /// <returns>A matrix of shape [observation, class], with the classes in the order of <see cref="Classes"/>.</returns>
     Tensor<double> PredictProbabilities(Tensor<double> features);
 
-    /// <summary>Writes the probabilities to a disjoint buffer of exactly rows × classes values.</summary>
+    /// <summary>Writes the probabilities to a separate buffer, one whole row of the matrix after another.</summary>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
-    /// <param name="destination">A separate buffer for all the probabilities, one complete row after another.</param>
+    /// <param name="destination">A separate buffer. Its length must be the number of rows times the number of classes.
+    /// With three classes, the probabilities of the second row start at index 3.</param>
     void PredictProbabilitiesInto(in ReadOnlyTensorSpan<double> features, Span<double> destination);
 
-    /// <summary>Returns the class with the highest probability for each row, in input row order.</summary>
+    /// <summary>Returns the label of the most probable class of each row, in input row order.</summary>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     string[] PredictLabels(Tensor<double> features);
 }

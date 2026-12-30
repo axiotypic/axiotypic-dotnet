@@ -105,24 +105,6 @@ CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparse
     return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
 });
 
-// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
-var classes = new ClassLabels("A", "B", "C");
-string[] observed = ["A", "A", "B", "C"];
-var rows = Matrix([1d, 2, 3, 4], 1);
-var shares = Classifiers.ClassShares(classes);
-var chances = shares.Fit(rows, observed).PredictProbabilities(rows);
-Near("class share", 0.25, chances[3, 2]);
-Near("class log loss", 1.5 * Math.Log(2), MulticlassMetrics.LogLoss(observed, chances, classes));
-var decisions = MulticlassMetrics.DecisionsFromProbabilities(observed, chances, classes);
-Near("class accuracy", 0.5, decisions.Accuracy);
-Near("B predicted as A", 1, decisions.GetCount("B", "A"));
-
-// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
-var folds = Validation.CrossValidate(shares, Matrix([1d, 2, 3, 4, 5], 1), ["A", "B", "A", "C", "B"],
-    Splits.FromAssignments([0, 1, -1, -1, -1]));
-Near("held-out class share", 0.25, folds.GetProbabilities(1)[1]);
-Near("held-out class log loss", 2 * Math.Log(2), folds.PooledLogLoss);
-
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);

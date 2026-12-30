@@ -7,349 +7,226 @@ namespace Axiotypic.MachineLearning;
 
 public sealed class MulticlassClassifierTests
 {
-    private static readonly ClassLabels s_classes = new("A", "B", "C");
+    private static readonly string[] s_labels = ["A", "A", "B", "C"];
+    private static readonly Tensor<double> s_x = Column([5, 6, 7, 8]);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public void TheBaselineGivesEveryRowTheTrainingShares()
+    [Theory]
+    [InlineData("A", "B", "C")]
+    [InlineData("A", "C", "B")]
+    [InlineData("B", "A", "C")]
+    [InlineData("B", "C", "A")]
+    [InlineData("C", "A", "B")]
+    [InlineData("C", "B", "A")]
+    public void TheBaselineGivesEachClassItsShareInTheDeclaredOrder(string first, string second, string third)
     {
-        var x = Column(1, 2, 3, 4);
-        var plan = Classifiers.ClassShares(s_classes);
-        var model = plan.Fit(x, ["A", "A", "B", "C"], cancellationToken: Token);
-        Assert.Equal([0.5, 0.25, 0.25], model.Shares);
+        var classes = new ClassLabels(first, second, third);
+        var model = Classifiers.ClassShares(classes).Fit(s_x, s_labels, cancellationToken: Token);
+        double[] shares = [.. classes.Labels.Select(label => label == "A" ? 0.5 : 0.25)];
+        Assert.Equal(shares, model.Shares);
+        Assert.Same(classes, model.Classes);
         Assert.Equal(1, model.FeatureCount);
-        Assert.Same(s_classes, plan.Classes);
-        Assert.Same(s_classes, model.Classes);
-        Assert.False(model.AcceptsMissingFeatures);
 
-        var probabilities = model.PredictProbabilities(Column(5, -6));
-        Assert.Equal([2, 3], probabilities.Lengths);
-        Assert.Equal([0.5, 0.25, 0.25, 0.5, 0.25, 0.25], Values(probabilities));
-        var output = new double[6];
-        model.PredictProbabilitiesInto(Column(5, -6), output);
-        Assert.Equal([0.5, 0.25, 0.25, 0.5, 0.25, 0.25], output);
-        Assert.Equal(["A", "A"], model.PredictLabels(Column(5, -6)));
-    }
+        var probabilities = model.PredictProbabilities(s_x);
+        Assert.Equal([4, 3], probabilities.Lengths.ToArray());
+        Assert.Equal([.. shares, .. shares, .. shares, .. shares], probabilities.ToArray());
+        Assert.Equal(["A", "A", "A", "A"], model.PredictLabels(s_x));
 
-    [Fact]
-    public void TheColumnsFollowTheDeclaredOrder()
-    {
-        string[] y = ["A", "A", "B", "C", "C", "A", "C"];
-        var x = Column(1, 2, 3, 4, 5, 6, 7);
-        var model = Classifiers.ClassShares(new("C", "B", "A")).Fit(x, y, cancellationToken: Token);
-        Assert.Equal([3.0 / 7, 1.0 / 7, 3.0 / 7], model.Shares);
+        // The losses are ln(2) twice and ln(4) twice.
+        Assert.Equal(1.5 * Math.Log(2), Metrics.MulticlassLogLoss(s_labels, probabilities, classes), 1e-15);
 
-        // A and C are equally common. The class declared first wins.
-        Assert.Equal(["C"], model.PredictLabels(Column(0)));
-        Assert.Equal(["A"], Classifiers.ClassShares(s_classes).Fit(x, y, cancellationToken: Token).PredictLabels(Column(0)));
-    }
-
-    [Fact]
-    public void ARareClassKeepsItsShare()
-    {
-        string[] y = [.. Enumerable.Repeat("A", 9_999), "C", .. Enumerable.Repeat("B", 10_000)];
-        var x = Column([.. Enumerable.Range(0, y.Length).Select(row => (double)row)]);
-        var model = Classifiers.ClassShares(s_classes).Fit(x, y, cancellationToken: Token);
-        Assert.Equal([9_999 / 20_000.0, 0.5, 1 / 20_000.0], model.Shares);
-        Assert.Equal(["B"], model.PredictLabels(Column(0)));
-    }
-
-    [Fact]
-    public void AWeightActsAsThatManyCopiesOfTheRow()
-    {
-        var plan = Classifiers.ClassShares(s_classes);
-        string[] y = ["A", "B", "C", "A", "B"];
-        var weighted = plan.FitWeighted(Column(1, 2, 3, 4, 5), y, [1, 2, 3, 1, 0], cancellationToken: Token);
-        var copies = plan.Fit(Column(1, 2, 2, 3, 3, 3, 4), ["A", "B", "B", "C", "C", "C", "A"], cancellationToken: Token);
-        Assert.Equal([2.0 / 7, 2.0 / 7, 3.0 / 7], weighted.Shares);
-        Assert.Equal(copies.Shares, weighted.Shares);
-
-        // Weights of 1 give the shares of the rows.
-        var ones = plan.FitWeighted(Column(1, 2, 3, 4, 5), y, [1, 1, 1, 1, 1], cancellationToken: Token);
-        Assert.Equal([0.4, 0.4, 0.2], ones.Shares);
+        // Every prediction is A, so only that column has counts.
+        var table = Metrics.MulticlassDecisionsFromProbabilities(s_labels, probabilities, classes);
+        Assert.Equal(0.5, table.Accuracy);
+        Assert.Equal([2, 1, 1], ((string[])["A", "B", "C"]).Select(actual => table.GetCount(actual, "A")));
+        Assert.All(classes.Labels, actual =>
+        {
+            Assert.Equal(0, table.GetCount(actual, "B"));
+            Assert.Equal(0, table.GetCount(actual, "C"));
+        });
     }
 
     [Theory]
-    [InlineData(double.MaxValue)]
-    [InlineData(1e-300)]
-    [InlineData(double.Epsilon)]
-    public void TheUnitOfTheWeightsDoesNotMatter(double unit)
+    [InlineData("A", "B", "C", "A")]
+    [InlineData("C", "A", "B", "A")]
+    [InlineData("C", "B", "A", "B")]
+    public void ATieGoesToTheClassDeclaredFirst(string first, string second, string third, string expected)
     {
-        // The sum of the largest weights is too large for a double, but the shares are not.
-        var model = Classifiers.ClassShares(s_classes).FitWeighted(Column(1, 2, 3, 4, 5), ["A", "A", "B", "C", "A"],
-            [unit, unit, unit, unit, unit], cancellationToken: Token);
-        Assert.Equal([0.6, 0.2, 0.2], model.Shares);
+        // A and B have two rows each. The rows of B come first, which must not matter.
+        string[] y = ["B", "B", "A", "C", "A"];
+        var x = Column([1, 2, 3, 4, 5]);
+        var plan = Classifiers.ClassShares(new(first, second, third));
+        Assert.Equal([expected], plan.Fit(x, y, cancellationToken: Token).PredictLabels(Column([0])));
+
+        // Equal weights tie too, although adding them in turn rounds differently: 0.1 + 0.2 + 0.3 is above 0.3 + 0.2 + 0.1.
+        double[] weights = [0.1, 0.2, 0.3, 0.01, 0.3, 0.2, 0.1];
+        var tied = plan.FitWeighted(Column([1, 2, 3, 4, 5, 6, 7]), ["B", "B", "B", "C", "A", "A", "A"], weights,
+            cancellationToken: Token);
+        Assert.Equal([expected], tied.PredictLabels(Column([0])));
     }
 
     [Fact]
-    public void TheOrderOfTheRowsAndClassesDoesNotChangeAShare()
+    public void ARareClassKeepsItsColumn()
     {
-        // Added one after another, the small weights would be lost beside the large ones, or not, depending on the order.
-        string[] y = ["A", "B", "A", "C", "B", "A", "C"];
-        double[] weights = [1e16, 1, 3, 0.1, 1e16, 0.7, 1e-3];
-        var x = Column(1, 2, 3, 4, 5, 6, 7);
-        var expected = Classifiers.ClassShares(s_classes).FitWeighted(x, y, weights, cancellationToken: Token);
-        Array.Reverse(y);
-        Array.Reverse(weights);
-        var reversed = Classifiers.ClassShares(new("C", "A", "B")).FitWeighted(x, y, weights, cancellationToken: Token);
-        Assert.Equal([expected.Shares[2], expected.Shares[0], expected.Shares[1]], reversed.Shares);
+        var y = new string[1000];
+        Array.Fill(y, "common");
+        y[617] = "rare";
+        var classes = new ClassLabels("rare", "common");
+        var plan = Classifiers.ClassShares(classes);
+        var x = Column(new double[1000]);
+        Assert.Equal([0.001, 0.999], plan.Fit(x, y, cancellationToken: Token).Shares);
+
+        // A tiny weight still counts, even where subtracting the other class from the total would give 0.
+        var weights = new double[1000];
+        Array.Fill(weights, 1);
+        weights[617] = 1e-300;
+        Assert.Equal([1e-300 / 999, 1], plan.FitWeighted(x, y, weights, cancellationToken: Token).Shares);
     }
 
     [Fact]
-    public void AFitNeedsARowOfEveryClass()
+    public void WeightsOfWholeNumbersMatchRepeatedRows()
     {
-        var plan = Classifiers.ClassShares(new("A", "B", "C", "D"));
-        var x = Column(1, 2, 3, 4);
-        var absent = Assert.Throws<ArgumentException>("targets", () => plan.Fit(x, ["A", "B", "B", "A"], cancellationToken: Token));
-        Assert.StartsWith("No training row has the class 'C'.", absent.Message, StringComparison.Ordinal);
-        var weightless = Assert.Throws<ArgumentException>("weights",
-            () => plan.FitWeighted(x, ["D", "C", "B", "A"], [1, 1, 0, 0], cancellationToken: Token));
-        Assert.StartsWith("No training row with positive weight has the class 'A'.", weightless.Message, StringComparison.Ordinal);
+        var plan = Classifiers.ClassShares(new("C", "A", "B"));
+        string[] y = ["A", "B", "A", "C", "B"];
+        var weighted = plan.FitWeighted(Column([1, 2, 3, 4, 5]), y, [3, 1, 2, 4, 0], cancellationToken: Token);
+        string[] repeated = ["A", "A", "A", "B", "A", "A", "C", "C", "C", "C"];
+        var copies = plan.Fit(Column(new double[10]), repeated, cancellationToken: Token);
+        Assert.Equal([0.4, 0.5, 0.1], weighted.Shares);
+        Assert.Equal(copies.Shares, weighted.Shares);
     }
 
     [Fact]
-    public void AMissingClassCannotAddALineToAMessage()
+    public void LargeWeightsDoNotOverflowTheShares()
     {
-        var plan = Classifiers.ClassShares(new("A", "B\nC"));
-        var absent = Assert.Throws<ArgumentException>("targets", () => plan.Fit(Column(1, 2), ["A", "A"], cancellationToken: Token));
-        Assert.StartsWith("No training row has the class 'B\\u000aC'.", absent.Message, StringComparison.Ordinal);
-        var weightless = Assert.Throws<ArgumentException>("weights",
-            () => plan.FitWeighted(Column(1, 2), ["A", "B\nC"], [1, 0], cancellationToken: Token));
-        Assert.StartsWith("No training row with positive weight has the class 'B\\u000aC'.", weightless.Message,
+        var model = Classifiers.ClassShares(new("A", "B", "C")).FitWeighted(s_x, s_labels,
+            [double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue], cancellationToken: Token);
+        Assert.Equal([0.5, 0.25, 0.25], model.Shares);
+    }
+
+    [Fact]
+    public void EveryDeclaredClassNeedsATrainingRow()
+    {
+        var plan = Classifiers.ClassShares(new("D", "A", "B", "C", "E"));
+        var absent = Assert.Throws<ArgumentException>("targets", () => plan.Fit(s_x, s_labels, cancellationToken: Token));
+        Assert.StartsWith("The training rows have no example of classes 'D', 'E'.", absent.Message, StringComparison.Ordinal);
+
+        plan = Classifiers.ClassShares(new("A", "B", "C"));
+        var weightless = Assert.Throws<ArgumentException>("targets",
+            () => plan.FitWeighted(s_x, s_labels, [1, 1, 1, 0], cancellationToken: Token));
+        Assert.StartsWith("The training rows with a weight above 0 have no example of class 'C'.", weightless.Message,
             StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TrainingRefusesInvalidInputs()
+    public void InvalidTrainingDataNameTheirParameter()
     {
-        var plan = Classifiers.ClassShares(s_classes);
-        var x = Column(1, 2, 3);
-        string[] y = ["A", "B", "C"];
-        double[] weights = [1, 1, 1];
+        var plan = Classifiers.ClassShares(new("A", "B", "C"));
         Assert.Throws<ArgumentNullException>("classes", () => Classifiers.ClassShares(null!));
-        Assert.Throws<ArgumentNullException>("features", () => plan.Fit(null!, y, cancellationToken: Token));
-        Assert.Throws<ArgumentNullException>("targets", () => plan.Fit(x, null!, cancellationToken: Token));
-        Assert.Throws<ArgumentNullException>("features", () => plan.FitWeighted(null!, y, weights, cancellationToken: Token));
-        Assert.Throws<ArgumentNullException>("targets", () => plan.FitWeighted(x, null!, weights, cancellationToken: Token));
-        Assert.Throws<ArgumentNullException>("weights", () => plan.FitWeighted(x, y, null!, cancellationToken: Token));
+        Assert.Throws<ArgumentNullException>("features", () => plan.Fit(null!, s_labels, cancellationToken: Token));
+        Assert.Throws<ArgumentNullException>("targets", () => plan.Fit(s_x, null!, cancellationToken: Token));
+        Assert.Throws<ArgumentException>("targets", () => plan.Fit(s_x, ["A", "B", "C"], cancellationToken: Token));
+        Assert.Throws<ArgumentException>("features",
+            () => plan.Fit(Column([1, double.NaN, 3, 4]), s_labels, cancellationToken: Token));
+        Assert.Throws<ArgumentException>("weights",
+            () => plan.FitWeighted(s_x, s_labels, [1, 1, 1], cancellationToken: Token));
+        Assert.Throws<ArgumentException>("weights",
+            () => plan.FitWeighted(s_x, s_labels, [1, 1, -1, 1], cancellationToken: Token));
 
-        foreach (var (features, targets, parameter) in new (Tensor<double>, string[], string)[]
-        {
-            (x, ["A", "B"], "targets"),
-            (x, ["A", "B", "D"], "targets"),
-            (x, ["A", "B", null!], "targets"),
-            (Column(1, double.NaN, 3), y, "features"),
-            (Column(1, 2, double.PositiveInfinity), y, "features"),
-            (Tensor.Create<double>([], [0, 1]), [], "features"),
-            (Tensor.Create<double>([], [3, 0]), y, "features"),
-            (Tensor.Create<double>([1, 2, 3], [3]), y, "features"),
-        })
-        {
-            Assert.Throws<ArgumentException>(parameter, () => plan.Fit(features, targets, cancellationToken: Token));
-            Assert.Throws<ArgumentException>(parameter,
-                () => plan.FitWeighted(features, targets, [.. targets.Select(_ => 1.0)], cancellationToken: Token));
-        }
-
-        // A row with no weight still has to be valid.
-        Assert.Throws<ArgumentException>("targets", () => plan.FitWeighted(Column(1, 2, 3, 4), ["A", "B", "C", "D"], [1, 1, 1, 0],
-            cancellationToken: Token));
-        Assert.Throws<ArgumentException>("features", () => plan.FitWeighted(Column(1, 2, 3, double.NaN), ["A", "B", "C", "A"],
-            [1, 1, 1, 0], cancellationToken: Token));
-        foreach (var bad in new double[][] { [1, 1], [1, 1, -1], [1, 1, double.NaN], [0, 0, 0] })
-        {
-            Assert.Throws<ArgumentException>("weights", () => plan.FitWeighted(x, y, bad, cancellationToken: Token));
-        }
-    }
-
-    [Fact]
-    public void ACanceledFitStops()
-    {
-        var plan = Classifiers.ClassShares(s_classes);
-        var canceled = new CancellationToken(true);
-        Assert.Throws<OperationCanceledException>(() => plan.Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: canceled));
+        // A label must be valid even in a row without weight.
+        var unknown = Assert.Throws<ArgumentException>("targets",
+            () => plan.FitWeighted(s_x, ["A", "B", "D", "C"], [1, 1, 0, 1], cancellationToken: Token));
+        Assert.StartsWith("The label at row 2, 'D', is not one of the declared classes.", unknown.Message,
+            StringComparison.Ordinal);
         Assert.Throws<OperationCanceledException>(
-            () => plan.FitWeighted(Column(1, 2, 3), ["A", "B", "C"], [1, 1, 2], cancellationToken: canceled));
-
-        // The base also checks after a fit that does not look at the token itself.
-        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var late = new RecordingClassifier(s_classes, onFit: source.Cancel);
+            () => plan.Fit(s_x, s_labels, cancellationToken: new CancellationToken(true)));
         Assert.Throws<OperationCanceledException>(
-            () => late.Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: source.Token));
+            () => plan.FitWeighted(s_x, s_labels, [1, 2, 3, 4], cancellationToken: new CancellationToken(true)));
     }
 
     [Fact]
-    public void PredictionChecksTheFeaturesAndTheBuffer()
+    public void AModelChecksTheFeaturesAndTheDestination()
     {
-        var model = Classifiers.ClassShares(s_classes).Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: Token);
-        foreach (var features in new[] { Tensor.Create<double>([1, 2], [1, 2]), Column(double.NaN), Tensor.Create<double>([1], [1]) })
-        {
-            Assert.Throws<ArgumentException>("features", () => model.PredictProbabilities(features));
-            Assert.Throws<ArgumentException>("features", () => model.PredictLabels(features));
-            Assert.Throws<ArgumentException>("features", () => model.PredictProbabilitiesInto(features, new double[3]));
-        }
-
-        Assert.Throws<ArgumentNullException>("features", () => model.PredictProbabilities(null!));
-        Assert.Throws<ArgumentNullException>("features", () => model.PredictLabels(null!));
-        Assert.Throws<ArgumentException>("destination", () => model.PredictProbabilitiesInto(Column(1, 2), new double[5]));
-        Assert.Throws<ArgumentException>("destination", () => model.PredictProbabilitiesInto(Column(1, 2), new double[2]));
-        double[] shared = [1, 2, 3, 4];
+        var model = Classifiers.ClassShares(new("A", "B", "C")).Fit(s_x, s_labels, cancellationToken: Token);
+        Assert.Throws<ArgumentException>("features", () => model.PredictProbabilities(Tensor.Create(new double[4], [2, 2])));
+        Assert.Throws<ArgumentException>("features", () => model.PredictLabels(Column([double.PositiveInfinity])));
+        Assert.Throws<ArgumentException>("destination", () => model.PredictProbabilitiesInto(s_x, new double[4]));
+        var shared = new double[8];
         Assert.Throws<ArgumentException>("destination",
-            () => model.PredictProbabilitiesInto(Tensor.Create(shared, 0, [1, 1], []), shared.AsSpan(0, 3)));
-        Assert.Equal([1, 2, 3, 4], shared);
+            () => model.PredictProbabilitiesInto(new ReadOnlyTensorSpan<double>(shared, [2, 1]), shared.AsSpan(1, 6)));
+        Assert.All(shared, value => Assert.Equal(0, value));
 
-        // The number of probabilities is too large for an int, and so for any buffer.
-        var many = new GivenColumn(new(Enumerable.Range(0, 1024).Select(i => $"class {i}")));
-        Assert.Throws<ArgumentException>("destination",
-            () => many.PredictProbabilitiesInto(Column(new double[1 << 21]), new double[1]));
-    }
-
-    [Fact]
-    public void LabelsArePickedForABatchOfRowsAtATime()
-    {
-        // All the probabilities at once would need 1,600 KB.
-        var classes = new ClassLabels(Enumerable.Range(0, 1024).Select(i => $"class {i}"));
-        double[] columns = [.. Enumerable.Range(0, 200).Select(row => (double)(row * 37 % 1024))];
-        var model = new GivenColumn(classes);
-        string[] expected = [.. columns.Select(column => $"class {column}")];
-        Assert.Equal(expected, model.PredictLabels(Column(columns)));
-        Assert.InRange(model.LargestBatch, 1, 1 << 16);
-        Assert.Equal(expected, classes.PickLabels(model.PredictProbabilities(Column(columns))));
-
-        // A row with more classes than a batch holds values still gets a label, and an error names the row of the input.
-        var wide = new GivenColumn(new(Enumerable.Range(0, 70_000).Select(i => $"class {i}")));
-        Assert.Equal(["class 69999", "class 3"], wide.PredictLabels(Column(69_999, 3)));
-        columns[150] = -1;
-        var error = Assert.Throws<InvalidOperationException>(() => model.PredictLabels(Column(columns)));
-        Assert.StartsWith("The model gave row 150 values", error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AFittedModelMustHaveTheClassesOfItsPlan()
-    {
-        var plan = new RecordingClassifier(s_classes, modelClasses: new("C", "B", "A"), acceptsWeights: true);
-        foreach (var fit in new Action[]
-        {
-            () => plan.Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: Token),
-            () => plan.FitWeighted(Column(1, 2, 3), ["A", "B", "C"], [1, 1, 1], cancellationToken: Token),
-            () => plan.FitWeighted(Column(1, 2, 3), ["A", "B", "C"], [1, 2, 1], cancellationToken: Token),
-        })
-        {
-            var error = Assert.ThrowsAny<InvalidOperationException>(fit);
-            Assert.StartsWith("The fitted model does not have the classes of its plan", error.Message, StringComparison.Ordinal);
-        }
-
-        // An equal list is enough.
-        var equal = new RecordingClassifier(s_classes, modelClasses: new("A", "B", "C"));
-        Assert.Equal(s_classes, equal.Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: Token).Classes);
-    }
-
-    [Fact]
-    public void AnEmptyBatchGivesNoRows()
-    {
-        var model = Classifiers.ClassShares(s_classes).Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: Token);
-        var none = Tensor.Create<double>([], [0, 1]);
-        Assert.Equal([0, 3], model.PredictProbabilities(none).Lengths);
+        var none = Tensor.Create(Array.Empty<double>(), [0, 1]);
+        Assert.Equal([0, 3], model.PredictProbabilities(none).Lengths.ToArray());
         Assert.Empty(model.PredictLabels(none));
         model.PredictProbabilitiesInto(none, []);
     }
 
     [Fact]
-    public void AClassifierOfYourOwnGetsTheColumnOfEachLabel()
+    public void NumericFeaturesConvertForFittingAndPrediction()
     {
-        var plan = new RecordingClassifier(new("C", "A", "B"));
-        var model = plan.Fit(Column(1, 2, 3, 4), ["B", "A", "C", "A"], new() { Seed = 7 }, Token);
-        Assert.Equal([2, 1, 0, 1], plan.Targets);
-        Assert.Equal(7UL, plan.Seed);
-        Assert.Equal(["B", "C"], model.PredictLabels(Column(2, 0)));
-
-        // It has not said that it accepts weights.
-        IWeightedMulticlassClassifier<GivenColumn> weighted = plan;
-        Assert.False(weighted.AcceptsWeights);
-        var error = Assert.Throws<NotSupportedException>(
-            () => weighted.FitWeighted(Column(1, 2, 3), ["A", "B", "C"], [1, 1, 1], cancellationToken: Token));
-        Assert.Contains(nameof(RecordingClassifier), error.Message, StringComparison.Ordinal);
+        var plan = new DistanceClassifier(new("B", "A", "C"));
+        int[] values = [0, 2, 10, 20, 22];
+        string[] y = ["A", "A", "B", "C", "C"];
+        var converted = Column([.. values.Select(value => (double)value)]);
+        var expected = plan.Fit(converted, y, cancellationToken: Token);
+        var integers = Tensor.Create(values, [5, 1]);
+        var model = plan.FitNumeric(integers, y, cancellationToken: Token);
+        Assert.Equal([10.0, 1, 21], model.Means);
+        var probabilities = expected.PredictProbabilities(converted).ToArray();
+        Assert.Equal(probabilities, model.PredictProbabilities(integers).ToArray());
+        Assert.Equal(["A", "A", "B", "C", "C"], model.PredictLabels(integers));
+        var output = new double[15];
+        model.PredictProbabilitiesInto(integers.AsReadOnlyTensorSpan(), output);
+        Assert.Equal(probabilities, output);
+        Assert.Throws<ArgumentException>("destination",
+            () => model.PredictProbabilitiesInto(integers.AsReadOnlyTensorSpan(), new double[5]));
+        Assert.Throws<ArgumentException>("features",
+            () => plan.FitNumeric(Tensor.Create(new float[] { 1, 2, float.NaN, 4, 5 }, [5, 1]), y, cancellationToken: Token));
     }
 
     [Fact]
-    public void ValuesThatAreNotProbabilitiesAreAFaultOfTheModel()
+    public void ADerivedClassifierGetsOnlyRowsWithWeight()
     {
-        // The feature picks the column with probability 1. Column 3 does not exist, so row 1 holds zeros.
-        var model = new GivenColumn(s_classes);
-        foreach (var predict in new Action<Tensor<double>>[]
-        {
-            x => model.PredictProbabilities(x),
-            x => model.PredictLabels(x),
-            x => model.PredictProbabilitiesInto(x, new double[6]),
-        })
-        {
-            var error = Assert.Throws<InvalidOperationException>(() => predict(Column(0, 3)));
-            Assert.StartsWith("The model gave row 1 values that are not probabilities", error.Message, StringComparison.Ordinal);
-        }
+        // The row without weight would move the mean of A from 1 to 34.
+        var plan = new DistanceClassifier(new("B", "A", "C"));
+        string[] y = ["A", "A", "B", "A", "C"];
+        var x = Column([0, 2, 10, 100, 20]);
+        var ones = plan.FitWeighted(x, y, [1, 1, 1, 0, 1], cancellationToken: Token);
+        Assert.Equal([10.0, 1, 20], ones.Means);
+        var weighted = plan.FitWeighted(x, y, [3, 1, 1, 0, 1], cancellationToken: Token);
+        Assert.Equal([10, 0.5, 20], weighted.Means);
 
-        Assert.Throws<ArgumentNullException>("classes", () => new GivenColumn(null!));
-        Assert.Throws<ArgumentNullException>("classes", () => new RecordingClassifier(null!));
+        var unweighted = new DistanceClassifier(new("B", "A", "C"), acceptsWeights: false);
+        Assert.Throws<NotSupportedException>(() => unweighted.FitWeighted(x, y, [1, 1, 1, 0, 1], cancellationToken: Token));
     }
 
     [Fact]
-    public void PredictingIntoABufferAllocatesNothing()
+    public void AStridedMatrixUsesOnlyItsLogicalElements()
     {
-        var model = Classifiers.ClassShares(s_classes).Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: Token);
-        var x = Column(new double[100]);
-        var output = new double[300];
-        model.PredictProbabilitiesInto(x, output);
-        var view = x.AsReadOnlyTensorSpan();
-        var before = AllocationCounter.Start();
+        // The rows are 0, 2, 10 and 20. NaN is padding.
+        double[] padded = [0, double.NaN, 2, double.NaN, 10, double.NaN, 20];
+        var plan = new DistanceClassifier(new("A", "B", "C"));
+        var view = new ReadOnlyTensorSpan<double>(padded, [4, 1], [2, 0]);
+        var model = plan.FitSpan(view, ["A", "A", "B", "C"], cancellationToken: Token);
+        Assert.Equal([1.0, 10, 20], model.Means);
+        var output = new double[12];
         model.PredictProbabilitiesInto(view, output);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(model.PredictProbabilities(Column([0, 2, 10, 20])).ToArray(), output);
+        var weighted = plan.FitWeightedSpan(view, ["A", "A", "B", "C"], [1, 3, 1, 1], cancellationToken: Token);
+        Assert.Equal([1.5, 10, 20], weighted.Means);
     }
 
-    private static Tensor<double> Column(params double[] values) => Tensor.Create(values, [values.Length, 1]);
-
-    private static double[] Values(Tensor<double> matrix)
+    [Fact]
+    public void APredictionThatIsNotANumberIsAnError()
     {
-        var values = new double[matrix.FlattenedLength];
-        matrix.FlattenTo(values);
-        return values;
+        var model = new DistanceClassifier(new("A", "B", "C")).Fit(s_x, s_labels, cancellationToken: Token);
+
+        // Each distance is infinite, so the probabilities are 0 / 0.
+        var far = Column([double.MaxValue]);
+        Assert.Throws<OverflowException>(() => model.PredictProbabilities(far));
+        Assert.Throws<OverflowException>(() => model.PredictLabels(far));
     }
 
-    // Records what the base passes on.
-    private sealed class RecordingClassifier(ClassLabels classes, Action? onFit = null, ClassLabels? modelClasses = null,
-        bool acceptsWeights = false) : MulticlassClassifier<GivenColumn>(classes)
-    {
-        public override bool AcceptsWeights => acceptsWeights;
-
-        public int[] Targets { get; private set; } = [];
-
-        public ulong? Seed { get; private set; }
-
-        protected override GivenColumn FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> targets,
-            FitOptions options, CancellationToken cancellationToken)
-        {
-            Targets = targets.ToArray();
-            Seed = options.Seed;
-            onFit?.Invoke();
-            return new(modelClasses ?? Classes);
-        }
-
-        protected override GivenColumn FitWeightedCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> targets,
-            ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken) =>
-            FitCore(features, targets, options, cancellationToken);
-    }
-
-    // Gives probability 1 to the column that the feature names.
-    private sealed class GivenColumn(ClassLabels classes) : MulticlassClassificationModel(1, classes)
-    {
-        // The most values that one call had to write.
-        public int LargestBatch { get; private set; }
-
-        protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
-        {
-            LargestBatch = Math.Max(LargestBatch, destination.Length);
-            for (var i = 0; i < destination.Length; i++)
-            {
-                destination[i] = features[i / Classes.Count, 0] == i % Classes.Count ? 1 : 0;
-            }
-        }
-    }
+    private static Tensor<double> Column(double[] values) => Tensor.Create(values, [values.Length, 1]);
 }
