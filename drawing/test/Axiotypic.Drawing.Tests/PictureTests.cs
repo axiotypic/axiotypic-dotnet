@@ -259,6 +259,21 @@ public class PictureTests
     }
 
     [Fact]
+    public void RectanglesWhoseEdgesRoundTogetherDoNotEnlargeABatch()
+    {
+        // One unit is too small to move either edge at this distance.
+        const double Far = 1e20;
+        var visible = new RectD(1, 2, 3, 4);
+        var builder = new PictureBuilder(s_page);
+        builder.FillRectangles([new(Far, 0, 1, 1), visible, new(0, -Far, 1, 1)], Colors.Red);
+
+        var picture = builder.Build();
+        Assert.Equal(visible, picture.InkBounds);
+        var fill = Assert.IsType<PictureCommand.Fill>(Assert.Single(picture.Commands));
+        Assert.Equal(4, fill.Path.Points.Length);
+    }
+
+    [Fact]
     public void ALineIsAnOpenPath()
     {
         var pen = new Pen(Colors.Black, 1);
