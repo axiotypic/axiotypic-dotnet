@@ -285,8 +285,8 @@ Standardization learns each training column's mean and **population** standard d
 regressor use compensated arithmetic to preserve small variations around a large offset. For example, an equal mix
 of 10¹² and 10¹² + 1 centers at 10¹² + 0.5 and standardizes to −1 and 1. A saved transform keeps the rounding remainder
 of the mean and uses scale one for a constant feature. The standardizer rejects missing values and infinities. For a
-data frame, `ImputeMean()` fills missing values before standardization. It uses the observed training values and
-rejects an all-missing column.
+data frame, `ImputeMean()` or `ImputeMedian()` fills missing values before scaling. Both use the observed training
+values and reject an all-missing column.
 
 With intercept `b` and transformed features `Z`, minimize `||y − b − Zw||² + λ||w||²`. Use a finite positive `λ` for
 ridge. By default the intercept is unpenalized, so it absorbs constant training columns. Omit those columns from the
@@ -381,6 +381,8 @@ scaling, apply the fitted design schema directly. Reject two scaling requests fo
 | Owner | Spread | Constant column |
 | --- | --- | --- |
 | MachineLearning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
+| MachineLearning.Modeling `ScaleByRange` | Maximum minus minimum | As for `Standardize` |
+| MachineLearning.Modeling `ScaleByInterquartileRange` | Upper minus lower quartile, interpolated with `QuantileMethod.Linear` | As for `Standardize`. If the values differ but the quartiles are equal, reject the column. |
 | Modeling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
 
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.
