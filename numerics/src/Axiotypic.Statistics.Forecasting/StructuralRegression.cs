@@ -1,0 +1,429 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics.LinearAlgebra;
+
+namespace Axiotypic.Statistics.Forecasting;
+
+/// <summary>What one setting says about a history, before the scale is known.</summary>
+/// <remarks>
+/// The log likelihood at scale s is <c>−(n log(2π) + LogDeterminant + m log s + Squares/s)/2</c> for n readings and
+/// m = n less the number of starting values. The two forecast variances are at a scale of one.
+/// </remarks>
+internal readonly record struct StructuralEvidence(double LogDeterminant, double Squares, double Month, double MonthVariance,
+    double Year, double YearVariance)
+{
+    /// <summary>Gets the log likelihood after the scale is fitted or integrated out, apart from a constant.</summary>
+    internal double GetLogWeight(int degreesOfFreedom) =>
+        -0.5 * (LogDeterminant + degreesOfFreedom * Math.Log(Squares));
+}
+
+/// <summary>
+/// Evaluates many settings of one history. Each is a regression on the unknown starting values, with a covariance that
+/// holds every later change and error.
+/// </summary>
+/// <remarks>
+/// <para>
+/// This gives the likelihood and the forecasts of <see cref="StructuralForecaster"/> at a small part of the cost, and that
+/// filter is the check of this class. The regression uses contrasts between readings, which removes the starting level.
+/// </para>
+/// <para>
+/// Neighboring readings give good contrasts if the level or the slope changes, because a contrast then holds only recent
+/// changes. If both hardly change, the errors dominate, and contrasts with the first reading are the better ones. Each kind
+/// loses many digits where the other is good, so the setting decides. At the fitted scale the log likelihood stays within
+/// 1e-8 of the filter for up to 480 months. At a fixed scale that does not suit the series, the log likelihood can be near
+/// −1e6, and the error can then reach about 2.8e-8. Nothing here uses such a scale.
+/// </para>
+/// </remarks>
+internal sealed class StructuralRegression
+{
+    internal const int YearLength = 12;
+
+    private readonly bool _hasSlope;
+    private readonly int _season;
+    private readonly int _length;
+    private readonly int[] _rows;
+    private readonly double[] _values;
+    private readonly Contrasts _neighbors;
+    private readonly Contrasts _first;
+
+    /// <summary>Prepares the parts that do not depend on the setting.</summary>
+    /// <param name="history">Readings of ordinary size. The first must be known.</param>
+    /// <param name="hasSlope">Whether the level has a slope.</param>
+    /// <param name="season">The number of rows in a season, or one.</param>
+    internal StructuralRegression(double[] history, bool hasSlope, int season)
+    {
+        _hasSlope = hasSlope;
+        _season = season;
+        _length = history.Length;
+        _rows = [.. Enumerable.Range(0, history.Length).Where(row => !double.IsNaN(history[row]))];
+        _values = Array.ConvertAll(_rows, row => history[row]);
+        DegreesOfFreedom = _values.Length - 1 - StartCount;
+        _neighbors = new Contrasts(this, neighbors: true);
+        _first = new Contrasts(this, neighbors: false);
+    }
+
+    internal int DegreesOfFreedom { get; }
+
+    /// <summary>Gets the number of starting values other than the level.</summary>
+    private int StartCount => (_hasSlope ? 1 : 0) + _season - 1;
+
+    internal StructuralEvidence Evaluate(StructuralSetting setting)
+    {
+        var neighbors = setting.Gain * setting.Gain + 2 * setting.Slope >= 0.05;
+        return (neighbors ? _neighbors : _first).Evaluate(setting);
+    }
+
+    // The number of changes of the season that two rows share, less those that move them in opposite directions. A change
+    // raises its own part of the season from then on, and lowers the next part by as much.
+    private int SharedSeason(int left, int right)
+    {
+        var early = Math.Min(left, right);
+        if (_season == 1 || early <= 0)
+        {
+            return 0;
+        }
+
+        var lag = (Math.Max(left, right) - early) % _season;
+        var same = (early + _season - 1) / _season;
+        var next = early < 2 ? 0 : (early - 2 + _season) / _season;
+        return (lag == 0 ? same + next : 0) - (lag == 1 ? same : 0) - (lag == _season - 1 ? next : 0);
+    }
+
+    // The effects at the first row are unknown, for its own part of the season and for each earlier part but the oldest.
+    // That one is minus the sum of the others.
+    private int StartingEffect(int row, int effect) =>
+        ((row + effect) % _season == 0 ? 1 : 0) - ((row + _season - 1) % _season == 0 ? 1 : 0);
+
+    /// <summary>The slope's share after each number of rows, and what it adds to the level by then.</summary>
+    private readonly struct Fading
+    {
+        internal readonly double[] Share;
+        internal readonly double[] Sum;
+
+        internal Fading(double damping, int length)
+        {
+            Share = new double[length + 1];
+            Sum = new double[length + 1];
+            Share[0] = 1;
+            for (var i = 1; i <= length; i++)
+            {
+                Sum[i] = Sum[i - 1] + Share[i - 1];
+                Share[i] = Share[i - 1] * damping;
+            }
+        }
+
+        // The effect of a change in the slope at one row on the difference between the levels of two later rows. Taking the
+        // difference of the sums instead would cancel.
+        internal double Response(int change, int from, int to) => change <= from
+            ? Share[from - change] * Sum[to - from]
+            : change < to ? Sum[to - change] : 0;
+    }
+
+    /// <summary>One way to pair the readings, with the sums that every setting shares.</summary>
+    private sealed class Contrasts
+    {
+        private readonly StructuralRegression _owner;
+        private readonly bool _neighbors;
+        private readonly int _count;
+        private readonly int[] _from;
+        private readonly int[] _to;
+        private readonly double[] _differences;
+        private readonly double[] _season;
+        private readonly double[][] _starts;
+
+        // The first future month and the total of twelve, less the last or the first reading for each month.
+        private readonly int _reference;
+        private readonly double _referenceValue;
+        private readonly double[][] _targetSeason;
+        private readonly double[] _targetSeasonVariance;
+        private readonly double[][] _targetStarts;
+
+        internal Contrasts(StructuralRegression owner, bool neighbors)
+        {
+            _owner = owner;
+            _neighbors = neighbors;
+            var rows = owner._rows;
+            _count = rows.Length - 1;
+            _to = rows[1..];
+            _from = neighbors ? rows[..^1] : new int[_count];
+            _differences = new double[_count];
+            _season = new double[_count * _count];
+            var hasSlope = owner._hasSlope ? 1 : 0;
+            _starts = new double[owner.StartCount][];
+            for (var start = 0; start < _starts.Length; start++)
+            {
+                _starts[start] = new double[_count];
+            }
+
+            for (var i = 0; i < _count; i++)
+            {
+                _differences[i] = owner._values[i + 1] - owner._values[neighbors ? i : 0];
+                for (var j = 0; j <= i; j++)
+                {
+                    _season[i * _count + j] = Shared(_from[i], _to[i], _from[j], _to[j]);
+                }
+
+                for (var effect = 0; effect < owner._season - 1; effect++)
+                {
+                    _starts[hasSlope + effect][i] = Starting(_from[i], _to[i], effect);
+                }
+            }
+
+            _reference = neighbors ? rows[^1] : 0;
+            _referenceValue = owner._values[neighbors ? ^1 : 0];
+            _targetSeason = [new double[_count], new double[_count]];
+            _targetSeasonVariance = new double[2];
+            _targetStarts = [new double[_starts.Length], new double[_starts.Length]];
+            for (var target = 0; target < 2; target++)
+            {
+                var months = target == 0 ? 1 : YearLength;
+                for (var month = 0; month < months; month++)
+                {
+                    var row = owner._length + month;
+                    for (var i = 0; i < _count; i++)
+                    {
+                        _targetSeason[target][i] += Shared(_reference, row, _from[i], _to[i]);
+                    }
+
+                    for (var other = 0; other < months; other++)
+                    {
+                        _targetSeasonVariance[target] += Shared(_reference, row, _reference, owner._length + other);
+                    }
+
+                    for (var effect = 0; effect < owner._season - 1; effect++)
+                    {
+                        _targetStarts[target][hasSlope + effect] += Starting(_reference, row, effect);
+                    }
+                }
+            }
+        }
+
+        private int Shared(int from, int to, int otherFrom, int otherTo) =>
+            _owner.SharedSeason(to, otherTo) - _owner.SharedSeason(to, otherFrom) - _owner.SharedSeason(from, otherTo)
+                + _owner.SharedSeason(from, otherFrom);
+
+        private int Starting(int from, int to, int effect) =>
+            _owner.StartingEffect(to, effect) - _owner.StartingEffect(from, effect);
+
+        internal StructuralEvidence Evaluate(StructuralSetting setting)
+        {
+            var variances = setting.GetVariances(1);
+            var fading = new Fading(setting.Damping, _owner._length + YearLength);
+            var factor = CholeskyFactorization.Create<double>(
+                new ReadOnlyTensorSpan<double>(CreateCovariance(variances, fading), [_count, _count]));
+            var starts = _starts;
+            if (_owner._hasSlope)
+            {
+                starts = [.. _starts];
+                starts[0] = new double[_count];
+                for (var i = 0; i < _count; i++)
+                {
+                    starts[0][i] = fading.Response(0, _from[i], _to[i]);
+                }
+            }
+
+            var solved = Array.ConvertAll(starts, start => factor.Solve(start));
+            var information = new double[starts.Length * starts.Length];
+            for (var i = 0; i < starts.Length; i++)
+            {
+                for (var j = 0; j <= i; j++)
+                {
+                    information[i * starts.Length + j] = information[j * starts.Length + i] =
+                        TensorPrimitives.Dot<double>(starts[i], solved[j]);
+                }
+            }
+
+            var startFactor = CholeskyFactorization.Create<double>(
+                new ReadOnlyTensorSpan<double>(information, [starts.Length, starts.Length]));
+
+            // Subtract the fitted starting values and fit the rest again, so that no large sums of squares cancel.
+            var residuals = (double[])_differences.Clone();
+            var coefficients = new double[starts.Length];
+            double[] weights = [];
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var step = startFactor.Solve(Array.ConvertAll(solved, start => TensorPrimitives.Dot<double>(start, residuals)));
+                for (var start = 0; start < starts.Length; start++)
+                {
+                    coefficients[start] += step[start];
+                    TensorPrimitives.MultiplyAdd(starts[start], -step[start], residuals, residuals);
+                }
+
+                weights = factor.Solve(residuals);
+            }
+
+            // What is left of the starting values after two passes is far below the rounding of the sum.
+            var squares = TensorPrimitives.Dot<double>(residuals, weights);
+            var (month, monthVariance) = Predict(0, variances, fading);
+            var (year, yearVariance) = Predict(1, variances, fading);
+            return new StructuralEvidence(factor.LogDeterminant() + startFactor.LogDeterminant(), squares, month,
+                monthVariance, year, yearVariance);
+
+            (double Mean, double Variance) Predict(int target, StructuralVariances at, Fading slope)
+            {
+                var (covariance, variance, slopeStart) = CreateTarget(target, at, slope);
+                var loading = (double[])_targetStarts[target].Clone();
+                if (_owner._hasSlope)
+                {
+                    loading[0] = slopeStart;
+                }
+
+                var mean = TensorPrimitives.Dot<double>(loading, coefficients) + TensorPrimitives.Dot<double>(covariance, weights);
+                var gain = factor.Solve(covariance);
+                for (var start = 0; start < loading.Length; start++)
+                {
+                    loading[start] -= TensorPrimitives.Dot<double>(starts[start], gain);
+                }
+
+                variance += TensorPrimitives.Dot<double>(loading, startFactor.Solve(loading))
+                    - TensorPrimitives.Dot<double>(covariance, gain);
+                return ((target == 0 ? 1 : YearLength) * _referenceValue + mean, variance);
+            }
+        }
+
+        private double[] CreateCovariance(StructuralVariances variances, Fading fading)
+        {
+            var matrix = new double[_count * _count];
+            TensorPrimitives.Multiply(_season, variances.Season, matrix);
+            if (_neighbors)
+            {
+                AddNeighbors(matrix, variances, fading);
+            }
+            else
+            {
+                AddFirst(matrix, variances, fading);
+            }
+
+            for (var i = 0; i < _count; i++)
+            {
+                for (var j = 0; j < i; j++)
+                {
+                    matrix[j * _count + i] = matrix[i * _count + j];
+                }
+            }
+
+            return matrix;
+        }
+
+        private void AddNeighbors(double[] matrix, StructuralVariances variances, Fading fading)
+        {
+            // The changes of the slope before a contrast reach every later one in the same proportions, so each column needs
+            // one sum. Every term is positive.
+            var decay = fading.Share[1] * fading.Share[1];
+            var before = 0.0;
+            var row = 0;
+            for (var j = 0; j < _count; j++)
+            {
+                for (; row < _from[j]; row++)
+                {
+                    before = before * decay + 1;
+                }
+
+                var gap = _to[j] - _from[j];
+                var own = fading.Sum[gap] * fading.Sum[gap] * before;
+                var carried = fading.Share[gap] * fading.Sum[gap] * before;
+                for (var k = 1; k < gap; k++)
+                {
+                    own += fading.Sum[k] * fading.Sum[k];
+                    carried += fading.Share[k] * fading.Sum[k];
+                }
+
+                matrix[j * _count + j] += variances.Slope * own + variances.Level * gap + 2 * variances.Measurement;
+                for (var i = j + 1; i < _count; i++)
+                {
+                    matrix[i * _count + j] += variances.Slope * carried
+                        * (fading.Share[_from[i] - _to[j]] * fading.Sum[_to[i] - _from[i]]);
+                }
+
+                if (j + 1 < _count)
+                {
+                    // Neighboring contrasts share the error of the reading between them.
+                    matrix[(j + 1) * _count + j] -= variances.Measurement;
+                }
+            }
+        }
+
+        private void AddFirst(double[] matrix, StructuralVariances variances, Fading fading)
+        {
+            // Along one lag, each later pair of rows adds one product to the sum of the pair before it.
+            var length = _owner._length;
+            var shared = new double[length * length];
+            for (var lag = 0; lag < length; lag++)
+            {
+                var sum = 0.0;
+                for (var row = 1; row + lag < length; row++)
+                {
+                    sum += fading.Sum[row - 1] * fading.Sum[row - 1 + lag];
+                    shared[(row + lag) * length + row] = sum;
+                }
+            }
+
+            for (var i = 0; i < _count; i++)
+            {
+                for (var j = 0; j <= i; j++)
+                {
+                    matrix[i * _count + j] += variances.Slope * shared[_to[i] * length + _to[j]]
+                        + variances.Level * _to[j] + (i == j ? 2 : 1) * variances.Measurement;
+                }
+            }
+        }
+
+        // The covariance of a target with each contrast, its variance and the effect of the starting slope.
+        private (double[] Covariance, double Variance, double SlopeStart) CreateTarget(int target,
+            StructuralVariances variances, Fading fading)
+        {
+            var months = target == 0 ? 1 : YearLength;
+            var length = _owner._length;
+            var end = length + months;
+            var slope = new double[end];
+            var level = new double[end];
+            var variance = variances.Season * _targetSeasonVariance[target]
+                + variances.Measurement * (months + (double)months * months);
+            for (var change = 0; change < end; change++)
+            {
+                for (var row = length; row < end; row++)
+                {
+                    slope[change] += fading.Response(change, _reference, row);
+                    level[change] += change > _reference && change <= row ? 1 : 0;
+                }
+
+                if (change > 0)
+                {
+                    variance += variances.Slope * (slope[change] * slope[change])
+                        + variances.Level * (level[change] * level[change]);
+                }
+            }
+
+            var covariance = new double[_count];
+            for (var i = 0; i < _count; i++)
+            {
+                var slopes = 0.0;
+                var levels = 0.0;
+                for (var change = 1; change < _to[i]; change++)
+                {
+                    slopes += slope[change] * fading.Response(change, _from[i], _to[i]);
+                }
+
+                for (var change = _from[i] + 1; change <= _to[i]; change++)
+                {
+                    levels += level[change];
+                }
+
+                covariance[i] = variances.Slope * slopes + variances.Level * levels
+                    + variances.Season * _targetSeason[target][i];
+                if (!_neighbors)
+                {
+                    covariance[i] += months * variances.Measurement;
+                }
+                else if (i == _count - 1)
+                {
+                    covariance[i] -= months * variances.Measurement;
+                }
+            }
+
+            return (covariance, variance, slope[0]);
+        }
+    }
+}

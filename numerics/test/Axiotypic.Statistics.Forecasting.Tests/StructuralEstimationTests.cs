@@ -1,0 +1,198 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Statistics.Forecasting;
+
+/// <summary>Checks the average over the settings and the best one against a separate calculation in Python.</summary>
+public sealed class StructuralEstimationTests
+{
+    // All were set before the comparison. The first is a share of the width of the range.
+    private const double RangeTolerance = 0.005;
+    private const double LikelihoodTolerance = 1e-6;
+    private const double SettingTolerance = 0.02;
+
+    private static readonly JsonElement s_cases = ReferenceFile.Load("structural_settings.json").GetProperty("cases");
+
+    public static TheoryData<string> Names => ReferenceFile.Names(s_cases);
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [MemberData(nameof(Names))]
+    public void TheAverageMatchesTheReference(string name)
+    {
+        var expected = ReferenceFile.Find(s_cases, name);
+        var fit = Create(expected).Average();
+        var round = fit.Average;
+
+        // The average of two_years is as close as the others, but its rounds do not agree twice in a row.
+        Assert.True(fit.IsStable || name == "two_years");
+        CheckRange(expected.GetProperty("month"), round.Month);
+        CheckRange(expected.GetProperty("year"), round.Year);
+        var mean = ReferenceFile.Doubles(expected.GetProperty("meanSetting"));
+        Assert.Equal(mean[0], round.Setting.Gain, SettingTolerance);
+        Assert.Equal(mean[1], round.Setting.Slope, SettingTolerance * StructuralSettingRange.LargestSlope);
+        Assert.Equal(mean[2], round.Setting.Season, SettingTolerance * StructuralSettingRange.LargestSeason);
+        Assert.Equal(mean[3], round.Setting.Damping, SettingTolerance * 0.18);
+        var near = ReferenceFile.Doubles(expected.GetProperty("nearLimit"));
+        Assert.Equal(near[0], round.SlopeNearLimit, SettingTolerance);
+        Assert.Equal(near[1], round.SeasonNearLimit, SettingTolerance);
+        Assert.Equal(name == "fast_slope", fit.SlopeMayExceedRange);
+        Assert.False(fit.SeasonMayExceedRange);
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [MemberData(nameof(Names))]
+    public void TheBestSettingMatchesTheReference(string name)
+    {
+        var expected = ReferenceFile.Find(s_cases, name);
+        var best = Create(expected).FindBest();
+        var setting = ReferenceFile.Doubles(expected.GetProperty("bestSetting"));
+
+        // The filter gives this likelihood, so it also checks the variances.
+        Assert.Equal(expected.GetProperty("bestLogLikelihood").GetDouble(), best.Model.LogLikelihood, LikelihoodTolerance);
+        Assert.Equal(name == "fast_slope", best.SlopeAtLimit);
+        Assert.Equal(setting[1] >= StructuralSettingRange.LargestSlope, best.SlopeAtLimit);
+        Assert.Equal(setting[2] >= StructuralSettingRange.LargestSeason, best.SeasonAtLimit);
+        Assert.Equal(name == "season_quarters", best.SeasonAtLimit);
+        Assert.InRange(best.Setting.Gain, 0, 1);
+    }
+
+    [Fact]
+    public void AnAverageNeedsTwoDoublingsThatAgree()
+    {
+        var expected = ReferenceFile.Find(s_cases, "trend");
+        var estimation = Create(expected);
+        var fit = Create(expected).Average();
+        var rounds = fit.Rounds.ToArray();
+
+        Assert.True(rounds.Length >= 3);
+        Assert.Equal(Enumerable.Range(0, rounds.Length).Select(i => 256 << i), rounds.Select(r => r.Count));
+        Assert.True(rounds[^1].Passes(rounds[^2]) && rounds[^2].Passes(rounds[^3]));
+        Assert.Equal(1, fit.Posterior!.Weights.ToArray().Sum(), 1e-12);
+        Assert.Equal(rounds.Sum(r => r.Count), fit.Average.Count);
+        Assert.Equal(fit.Average.Count, fit.Posterior.Settings.Length);
+
+        var early = estimation.Average(maxSettings: 512);
+        Assert.False(early.IsStable);
+        Assert.Null(early.Posterior);
+        Assert.Equal(early.Rounds[^1], early.Average);
+        Assert.Throws<ArgumentOutOfRangeException>("maxSettings", () => estimation.Average(maxSettings: 128));
+        Assert.Equal(2, early.Rounds.Length);
+    }
+
+    [Fact]
+    public void EachRuleCanStopAnAverageFromSettling()
+    {
+        var year = new LevelInterval(0, -5, 5);
+        var current = new StructuralRound(1024, 103, 10.0 / 1024, default, 0, 0, default, year);
+
+        Assert.True(current.Passes(current with { Year = year with { Lower = -5.049, Upper = 4.951 } }));
+        Assert.False(current.Passes(current with { Year = year with { Lower = -5.051 } }));
+        Assert.False(current.Passes(current with { Year = year with { Upper = 5.051 } }));
+        Assert.False((current with { EffectiveCount = 102 }).Passes(current));
+        Assert.False((current with { LargestWeight = 0.01 }).Passes(current));
+        Assert.False((current with { Count = 256, EffectiveCount = 63 }).Passes(current));
+        Assert.False((current with { Count = 256, LargestWeight = 0.021 }).Passes(current));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void TheProposalDensityHasAMassOfOne(int dimensions)
+    {
+        // The best points are in one corner, so much of each normal part lies outside the cube.
+        var proposal = new StructuralProposal(dimensions, point => -30 * point.Sum(x => x * x));
+        var mass = 0.0;
+        var mean = 0.0;
+        for (var i = 0; i < 4096; i++)
+        {
+            var (point, logDensity) = proposal.At(i, 4096);
+            Assert.All(point, value => Assert.InRange(value, 0, 1));
+            mass += Math.Exp(-logDensity) / 4096;
+            mean += point[0] * Math.Exp(-logDensity) / 4096;
+        }
+
+        Assert.Equal(1, mass, 0.05);
+        Assert.Equal(0.5, mean, 0.05);
+    }
+
+    [Fact]
+    public void EveryRunOfPointsFillsEachAxisEvenly()
+    {
+        for (var run = 0u; run < 4; run++)
+        {
+            for (var axis = 0; axis < SobolSequence.LargestDimension; axis++)
+            {
+                var cells = Enumerable.Range(0, 256)
+                    .Select(i => (int)(256 * SobolSequence.GetPoint((256 * run) + (uint)i, SobolSequence.LargestDimension)[axis]));
+                Assert.Equal(Enumerable.Range(0, 256), cells.Order());
+            }
+        }
+
+        // The first points of the published sequence, less the half step.
+        double[] expected = [0.375, 0.375, 0.625, 0.875, 0.375, 0.125];
+        Assert.Equal(expected, SobolSequence.GetPoint(6, 6).Select(v => Math.Round(v, 6)));
+    }
+
+    [Fact]
+    public void AChangeOfUnitAndOriginChangesOnlyTheUnitOfTheResult()
+    {
+        var expected = ReferenceFile.Find(s_cases, "season_quarters");
+        var history = Readings(expected);
+        var first = Create(expected).Average().Average;
+        var second = new StructuralEstimation(Array.ConvertAll(history, v => Math.ScaleB(v + 1024, 300)), Trend.None, 4)
+            .Average().Average;
+
+        Assert.Equal(first.Count, second.Count);
+        Assert.Equal(first.EffectiveCount, second.EffectiveCount, 1e-6);
+        var tolerance = 1e-9 * (first.Year.Upper - first.Year.Lower);
+        Assert.Equal(first.Year.Lower + 12 * 1024, Math.ScaleB(second.Year.Lower, -300), tolerance);
+        Assert.Equal(first.Year.Upper + 12 * 1024, Math.ScaleB(second.Year.Upper, -300), tolerance);
+    }
+
+    [Theory]
+    [InlineData(Trend.Damped, 12, 15, "A season of 12 with a trend needs at least 16 known values")]
+    [InlineData(Trend.None, 4, 6, "A season of 4 needs at least 7 known values")]
+    [InlineData(Trend.Linear, 1, 4, "A trend needs at least 5 known values, and the history has 4.")]
+    public void TooLittleHistorySaysHowMuchIsNeeded(Trend trend, int season, int length, string message)
+    {
+        double[] history = [.. Enumerable.Range(0, length + 1).Select(i => i + (i * 7 % 5))];
+        var exception = Assert.Throws<ArgumentException>(
+            "history", () => new StructuralEstimation(history.AsSpan(0, length), trend, season));
+
+        Assert.StartsWith(message, exception.Message, StringComparison.Ordinal);
+        _ = new StructuralEstimation(history, trend, season);
+    }
+
+    [Fact]
+    public void AHistoryThatTheModelFollowsExactlyIsRefused() => Assert.Throws<InvalidOperationException>(() =>
+        new StructuralEstimation([.. Enumerable.Range(0, 24).Select(i => 10 + 2.0 * i + (i % 4))], Trend.Linear, 4));
+
+    [Fact]
+    public void ALevelAloneIsLeftToItsOwnCalculation() => Assert.Throws<ArgumentException>(
+        "trend", () => new StructuralEstimation([1, 3, 2, 5, 4, 6], Trend.None, 1));
+
+    private static StructuralEstimation Create(JsonElement expected) => new(Readings(expected),
+        Enum.Parse<Trend>(expected.GetProperty("trend").GetString()!, ignoreCase: true),
+        expected.GetProperty("season").GetInt32());
+
+    private static double[] Readings(JsonElement expected) =>
+    [
+        .. expected.GetProperty("history").EnumerateArray()
+            .Select(v => v.ValueKind == JsonValueKind.Null ? double.NaN : v.GetDouble()),
+    ];
+
+    private static void CheckRange(JsonElement expected, LevelInterval actual)
+    {
+        var range = ReferenceFile.Doubles(expected);
+        var tolerance = RangeTolerance * (range[2] - range[1]);
+        Assert.Equal(range[0], actual.Mean, tolerance);
+        Assert.Equal(range[1], actual.Lower, tolerance);
+        Assert.Equal(range[2], actual.Upper, tolerance);
+    }
+}

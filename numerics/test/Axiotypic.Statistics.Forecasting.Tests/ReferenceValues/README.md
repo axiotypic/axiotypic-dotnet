@@ -1,6 +1,6 @@
 # Reference values
 
-The Forecasting tests compare their results with four JSON files, which Python scripts write. The .NET build and tests
+The Forecasting tests compare their results with five JSON files, which Python scripts write. The .NET build and tests
 only read the files, so they do not need Python.
 
 To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory. With nothing
@@ -11,6 +11,7 @@ uv run --locked simple_forecasts.py
 uv run --locked simulations.py
 uv run --locked extreme_ranges.py
 uv run --locked structural.py
+uv run --locked structural_settings.py
 ```
 
 ## Forecasts and ranges
@@ -48,6 +49,27 @@ series `small_season`. All three limits were set before the comparison. `KFAS` h
 
 With a damped slope, each row before the first reading adds minus the log of the damping to the log likelihood. The
 damped series starts with a gap for this reason, and a filter that starts at the first reading differs by that amount.
+
+### Settings that the history has to show
+
+`structural_settings.json` holds eight series whose variances are unknown. Five come from `structural.json`. The other
+three are simulated: two years, ten years, and six years with a slope that changes twice as fast as the range of
+settings allows. The script writes the file in several minutes.
+
+| Value | Source |
+| --- | --- |
+| Most likely setting and its log likelihood | SciPy's L-BFGS-B from 64 starts, then Nelder and Mead's method from the best |
+| Mean setting, weight near the upper ends, and the ranges for a month and a year | 65,536 settings of a scrambled Sobol sequence over the whole range, weighed by their likelihood |
+
+Each likelihood comes from a regression on the readings themselves, with a QR factorization in NumPy. The library uses
+differences between readings, and chooses its settings with a pilot. The script repeats the average with a second
+scramble and stops if an end moves by more than 0.1% of the width of its range.
+
+The limits were set before the comparison: 0.5% of the width for each end and mean, 1e-6 for the log likelihood, and 2%
+of a setting's range for its mean. `StructuralRegressionTests` checks the calculation of a single setting to 1e-8,
+against `structural.json` and against the exact filter at the corners of the ranges. That comparison uses the fitted
+scale. With the scale fixed at one, on series that it did not suit, the log likelihood was near −1e6 and the error
+reached 2.8e-8.
 
 ## Changing level
 
