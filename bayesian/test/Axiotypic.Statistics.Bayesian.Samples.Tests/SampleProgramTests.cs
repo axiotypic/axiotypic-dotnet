@@ -13,30 +13,49 @@ public sealed class SampleProgramTests
     // The program and its child each write their number, then wait for a minute.
     private static readonly string[] s_hang = ["id", "start-and-wait", "id", "wait"];
 
-    // Long enough for both programs to start on a busy machine.
-    private static readonly TimeSpan s_startup = TimeSpan.FromSeconds(10);
+    // The limit also covers the time that both programs take to start, which has been more than ten seconds on a busy
+    // machine. The last limit is less than the minute that the programs wait, so that the first does not end by itself.
+    private static readonly TimeSpan s_firstLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_lastLimit = TimeSpan.FromSeconds(40);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task AProgramThatHangsIsStoppedAtTheLimit()
     {
-        var timeout = await Assert.ThrowsAsync<ProcessTimeoutException>(
-            () => SampleProgram.RunAsync(TestProgram.FullPath, s_startup, Token, s_hang));
+        // A run that is stopped before both programs have written their number does not show that both are stopped.
+        List<int> ids = [];
+        for (var limit = s_firstLimit; ids.Count < 2 && limit <= s_lastLimit; limit *= 2)
+        {
+            var timeout = await Assert.ThrowsAsync<ProcessTimeoutException>(
+                () => SampleProgram.RunAsync(TestProgram.FullPath, limit, Token, s_hang));
 
-        await AssertAllEndedAsync(timeout.Result);
+            ids = await AssertAllEndedAsync(timeout.Result);
+        }
+
+        Assert.Equal(2, ids.Count);
     }
 
     [Fact]
     public async Task AProgramThatHangsIsStoppedByACancellation()
     {
+        using var directory = new TestDirectory();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        cancellation.CancelAfter(s_startup);
+        // Each program makes a file after it has written its number.
+        var file = $"id-in:{directory.FullName}";
 
-        var canceled = await Assert.ThrowsAsync<ProcessCanceledException>(
-            () => SampleProgram.RunAsync(TestProgram.FullPath, TimeSpan.FromMinutes(2), cancellation.Token, s_hang));
+        var run = SampleProgram.RunAsync(
+            TestProgram.FullPath, TimeSpan.FromMinutes(2), cancellation.Token, "id", file, "start-and-wait", "id", file, "wait");
+        while (!run.IsCompleted && Directory.GetFiles(directory.FullName).Length < 2)
+        {
+            await Task.Delay(20, Token);
+        }
 
-        await AssertAllEndedAsync(canceled.Result);
+        await cancellation.CancelAsync();
+        var canceled = await Assert.ThrowsAsync<ProcessCanceledException>(() => run);
+
+        var ids = await AssertAllEndedAsync(canceled.Result);
+        Assert.Equal(2, ids.Count);
     }
 
     [Fact]
@@ -50,11 +69,12 @@ public sealed class SampleProgramTests
         Assert.Equal("done", result.StandardOutput);
     }
 
-    private static async Task AssertAllEndedAsync(ProcessResult result)
+    /// <summary>Fails if anything is still running, and gives the numbers that the programs wrote.</summary>
+    private static async Task<List<int>> AssertAllEndedAsync(ProcessResult result)
     {
         Assert.False(result.IsStopIncomplete);
         var ids = TestProgram.Ids(result);
-        Assert.Equal(2, ids.Count);
         await TestProgram.AssertEndedAsync(ids);
+        return ids;
     }
 }

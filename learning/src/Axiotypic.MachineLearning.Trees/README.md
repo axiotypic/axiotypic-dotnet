@@ -1,9 +1,15 @@
 # Axiotypic.MachineLearning.Trees
 
 A regression tree predicts a number. It asks a series of questions about the features, such as "Is the value at most
-2.5?" Each answer selects a branch. A leaf ends the questions and gives the prediction. You can fit
-[one tree](#fit-one-tree), or [many trees in a sequence](#boost-many-trees) that each correct the ones before. A sequence
+2.5?" Each answer selects a branch. A leaf ends the questions and gives the prediction. You can fit [one
+tree](#fit-one-tree), or [many trees in a sequence](#boost-many-trees) that try to correct earlier errors. A sequence
 can also [predict how likely a yes-or-no outcome is](#predict-a-yes-or-no-outcome).
+
+The Trees API is in development. For these examples, reference
+[`Axiotypic.MachineLearning.Trees.csproj`](Axiotypic.MachineLearning.Trees.csproj) from a .NET 11 C# or F# project.
+Each example starts afresh except the final TreeSHAP example, which continues the two-tree regression example.
+In a feature matrix of shape `[N, P]`, each of the `N` rows is an observation and each of the `P` columns is an
+input called a feature. The target is the value to predict. Supply one target per training row.
 
 ## Fit one tree
 
@@ -44,28 +50,33 @@ references to the input arrays. Use `PredictInto` to write predictions to your o
 
 ## How a split works
 
-The tree learns the cuts from training rows alone, once per fit. Each column has up to 254 ordered bins and a
-separate bin for missing values. The fitter sorts up to 65,536 evenly spaced training values per column. If the
-sample has more distinct values than bins, the fitter puts cuts near equally spaced ranks. With a sample smaller
-than the training set, it reserves space for values outside the sampled range. A sample can miss rare values.
+For each numeric column, the fitter learns up to 254 ordered bins and a separate bin for missing values. It uses only
+training rows. To choose cuts, it inspects up to 65,536 evenly spaced rows and sorts the observed values. If the sample
+misses every observed value, the fitter looks for values from the start of the column. When there are more distinct
+values than bins, it places cuts near equally spaced ranks. A sample smaller than the training set can miss rare values,
+so the fitter reserves space for values outside the sampled range.
 
-At each node the fitter counts the rows and sums the targets in each bin. It tries the missing rows on both sides
-of each cut. If the column has no missing value at this node, a missing value at prediction time follows the larger
-group. Equal counts favor the left. Equal gains favor the first column, then the lowest cut. Workers evaluate
-columns independently, so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
+At each node the fitter counts the rows and sums the targets in each bin. A value equal to a cut goes left.
+The fitter tries missing rows on both sides of each cut. It can also separate all missing values from all observed
+values. If there are no missing values at that node, a future missing value follows the larger group. In a weighted
+fit the group sizes use the row weights. Equal sizes favor the left.
+
+For equal gains, the first column wins, then the lowest numeric cut. Workers evaluate columns independently,
+so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
 
 A column can also hold [categories](#split-on-categories), which have no order.
 
 ## Limit the tree
 
-The tree splits the leaf with the largest gain first. By default it stops at 31 leaves. Use `maxDepth` to limit
-the number of questions on a path, or `minRowsPerLeaf` to require enough rows on both sides of a cut. If no cut
+The tree splits the leaf with the largest gain first. By default it stops at 31 leaves. Use `maxDepth` to limit the
+number of questions on a path, or `minRowsPerLeaf` to require enough rows on both sides of a cut. If no cut at the root
 qualifies, an unpenalized tree predicts the training mean.
 
 A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the
 decrease in this total after a split. It must exceed `minGain`. Both penalties and the minimum gain default to zero.
-To get the leaf prediction, subtract the first penalty from the magnitude of the target sum, down to zero. Restore
-the sign and divide by the row count plus the second penalty.
+For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to zero. Restore the sign and
+divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is 3. With both penalties
+set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
 
 ## Split on categories
 
@@ -108,32 +119,38 @@ let predictions = model.Predict x // 10, 0, 10
 let unknown = model.CountNewCategories(encode [| "b"; "d" |]).RowCount // 1
 ```
 
-A category is a whole number from 0 to 2,147,483,647, and `NaN` stands for a missing one. If you already have such
-numbers, use them as they are. `CategoryCodes.Encode` makes them from an ordered set. Use the same set for every later
-row. The order only gives each category its number. Another order gives the same predictions.
+Supply integer codes from 0 to 2,147,483,647, with `NaN` for missing values. `CategoryCodes.Encode` assigns
+zero-based positions in an ordered set. You can choose the order before fitting. Keep it fixed afterward.
+A model trained with `b` at position 1 will interpret every later 1 as `b`.
+
+Values outside the set all get the same code, here 3. Since the tree learned only codes 0, 1 and 2, it counts
+`d` as new. If any training row had code 3, the tree would already know that code and could not tell different
+out-of-set names apart.
 
 Boosted trees and classifiers take the marks with their tree, as in `BoostedTrees(tree: tree)`.
 
-- **Finding the split.** The tree sorts the categories in a node by the mean of what it learns, such as the errors of the
-  trees before. It then tries each cut in that order, except between categories with equal means. Without limits on the
-  rows, no other set of categories has a larger gain
-  ([Fisher, 1958](https://doi.org/10.1080/01621459.1958.10501479)). With limits, another set can have one, and
-  categories with equal means can leave a node without a split. Means count as equal if rounding could explain the
-  difference. For a classifier the mean is the slope of the log loss divided by its curvature.
+- **Finding the split.** With squared loss, the tree sorts categories by mean target for a single tree or mean residual
+  for a boosted tree. It then tries each cut in that order, except between categories with equal means. Without limits
+  on the rows, no other set of categories has a larger gain ([Fisher,
+  1958](https://doi.org/10.1080/01621459.1958.10501479)). With limits, another set can have one, and categories with
+  equal means can leave a node without a split. Means count as equal if rounding could explain the difference. For a
+  classifier the ordering uses the sum of observed minus expected positives divided by the sum of `p × (1 − p)`, with
+  row weights applied to both sums.
 - **New categories.** A model knows only the categories in its own training rows. In early stopping and
   cross-validation, that leaves out the rows held out. A new category gets the prediction for a missing value.
   `CountNewCategories` says how many rows have one, and in which columns. The early stopping report gives the same count
   for the held-out rows.
 - **Many categories.** A model tells up to 254 categories of a column apart. If there are more, it keeps those with the
   most rows, or the most weight. The others count as missing. `Categories` lists all of them, and those that count as
-  missing.
+  missing. The latter are pooled codes. They still count as known when you call `CountNewCategories`.
 
-A model with marked columns cannot yet be saved or explained with TreeSHAP. Both throw `NotSupportedException`.
-`Shap.Exact` and `Shap.Permutation` work.
+Only boosted regression models without marked columns support `Save`. `TreeShap.Exact` accepts single trees
+and boosted regressions without marked columns. For regression models with categories, use the general
+`Shap.Exact` or `Shap.Permutation` methods.
 
 ### Limit rare categories
 
-A category with two rows can have an extreme mean by chance. Two settings limit what it can do:
+A category with two rows can have an extreme mean by chance. Two settings limit its influence.
 
 - **`minRows`** is the least number of rows that a category needs in a node, 10 by default. With fewer, it goes the same
   way as the missing values in that split. Each side of the split also needs this many rows. In a weighted fit this is a
@@ -142,19 +159,14 @@ A category with two rows can have an extreme mean by chance. Two settings limit 
   the gain and pulls each side toward the node, most of all a side with few rows. A side that splits again on a number
   loses the pull.
 
-For a classifier, `shrinkage` adds not rows but curvature, the sum of p(1 − p). If p is 0.5, 40 rows have a curvature of
-10. If p is 0.001, it takes about 10,000 rows. Try a lower value [for a rare outcome](#limit-the-trees-for-a-rare-outcome).
+For absolute loss, shrinkage affects split selection and the final leaf corrections still use median errors.
+For a classifier, `shrinkage` uses units of curvature, the sum of `p × (1 − p)` for rows of weight one.
+If p is 0.5, 40 rows have a curvature of 10. If p is 0.001, it takes about 10,000 rows.
+Try a lower value [for a rare outcome](#limit-the-trees-for-a-rare-outcome).
 
-Both defaults come from LightGBM 4.7.0. Its `cat_smooth` is 10 and also sets the least number of rows of a category. Its
-`cat_l2` is 10, but pulls toward 0. A single tree learns the targets themselves, so a pull toward 0 would bias it if
-they are far from 0. The two libraries differ in other ways:
-
-| | LightGBM 4.7.0 | This package |
-| --- | --- | --- |
-| Order of the categories | By a mean with `cat_smooth` added to its denominator | By the mean |
-| Cuts that it tries | Up to 32 categories from either end, in steps of 100 rows or more | Every cut in the order, except between equal means |
-| Four bins or fewer | One category against the others, without `cat_l2` | The same as for more |
-| Missing, rare and new categories | Always on the right | On the side with the larger gain |
+For example, suppose a node predicts 5 and a child of a categorical split contains ten targets with mean 9. With no
+other penalties, the default shrinkage makes the child predict `(10 × 9 + 10 × 5) / 20 = 7`. A child with 90 targets and
+the same mean predicts 8.6. Shrinkage has less influence when there is more evidence in the child.
 
 Compare a few settings by cross-validation, as for the other limits.
 
@@ -207,45 +219,69 @@ The loss says how much an error costs. It decides how hard an extreme target pul
 | `RegressionLoss.Huber(threshold)` | Mean | The errors, cut off at the threshold on both sides | Some targets are extreme |
 | `RegressionLoss.Absolute` | Median | Only the sign of each error | You want to predict the median |
 
-With the absolute loss, each leaf then moves its rows by the median of their errors. The two penalties affect where
-such a tree splits, but not that median.
+Write the residual as `r = target − prediction`. With squared loss, the training cost is `r² / 2`.
+Huber loss uses the same cost up to an absolute residual of `t`, then grows linearly as `t × (|r| − t / 2)`.
+For example, with `t = 2` and `r = 5`, a tree learns from a clipped residual of 2 and the loss is 8.
+With absolute loss, each leaf uses the median residual of its sampled rows. The penalties affect which
+rows fall into the leaf. The learning rate scales the final correction for all three losses.
 
-`RegressionLoss.GetHuberThreshold(targets)` suggests a threshold: 1.345 × 1.4826 × the median distance of the targets from
-their median. If more than half of the targets are equal, that distance is 0. The method then uses 1.345 × the mean
-distance from the median, and says so in `UsesMeanDeviation`. Give it training targets only.
+`RegressionLoss.GetHuberThreshold(targets)` suggests 1.345 × 1.4826 × the median distance of the targets
+from their median. If the median distance is zero, it uses 1.345 × the mean distance from the median and sets
+`UsesMeanDeviation` to true. For targets 2, 2 and 5 the distances are 0, 0 and 3, giving a cutoff of 1.345.
+Use varying training targets only. In cross-validation, estimate the cutoff within each training set.
 
 ### Stop early
 
-Too few trees miss the pattern, and too many learn the noise. `StopEarly` holds out some rows, scores them after each
-tree and keeps the number of trees with the best score. The held-out rows never affect a tree. If rows come in groups,
-such as several visits of one person, hold out whole groups. Otherwise the score is too good.
+Early stopping reserves some rows for scoring. The training rows determine the bins and the trees.
+The held-out scores decide when to stop and how many trees to keep. When several rows belong to one person,
+holding out whole people avoids testing on someone whose other visits helped train the trees.
+
+Each of four people below has two visits. The grouped holdout keeps both visits of one person for scoring.
+The training mean is 5. Each tree halves the remaining errors, so the root mean squared error falls from
+5 at round zero to 0.3125 at round four.
 
 ```csharp
-int[] person = [.. Enumerable.Range(0, targets.Length).Select(row => row / 4)];
-var stopping = TreeRegressors.BoostedTrees(trees: 1000, learningRate: 0.05)
-    .StopEarly(Splits.GroupHoldout(0.2, person), patience: 50);
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Trees;
+
+var features = Tensor.Create<double>([1, 4, 1, 4, 1, 4, 1, 4], [8, 1]);
+double[] targets = [0, 10, 0, 10, 0, 10, 0, 10];
+int[] person = [1, 1, 2, 2, 3, 3, 4, 4];
+var stopping = TreeRegressors.BoostedTrees(trees: 4, learningRate: 0.5)
+    .StopEarly(Splits.GroupHoldout(0.25, person), patience: 2);
 var stopped = stopping.Fit(features, targets, new FitOptions { Seed = 42 });
-var scores = stopped.EarlyStopping!.Scores[0]; // scores[stopped.TreeCount] is the lowest
+var scores = stopped.EarlyStopping!.Scores[0];
+var best = scores[stopped.TreeCount]; // 0.3125
 ```
 
 ```fsharp
-let person = Array.init targets.Length (fun row -> row / 4)
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Trees
 
+let features =
+    Tensor.Create([| 1.; 4.; 1.; 4.; 1.; 4.; 1.; 4. |], ReadOnlySpan<nativeint>([| 8n; 1n |]))
+let targets = [| 0.; 10.; 0.; 10.; 0.; 10.; 0.; 10. |]
+let person = [| 1; 1; 2; 2; 3; 3; 4; 4 |]
 let stopping =
     TreeRegressors
-        .BoostedTrees(trees = 1000, learningRate = 0.05)
-        .StopEarly(Splits.GroupHoldout(0.2, person), patience = 50)
+        .BoostedTrees(trees = 4, learningRate = 0.5)
+        .StopEarly(Splits.GroupHoldout(0.25, person), patience = 2)
 
 let stopped = stopping.Fit(features, targets, FitOptions(Seed = 42UL))
-let scores = (nonNull stopped.EarlyStopping).Scores[0] // scores[stopped.TreeCount] is the lowest
+let scores = (nonNull stopped.EarlyStopping).Scores[0]
+let best = scores[stopped.TreeCount] // 0.3125
 ```
 
-- **Metrics.** The default score is that of the loss. You can pass a list of metrics. The first one decides, and the
-  others are only recorded. Set `higherIsBetter` for one such as R².
-- **Report.** `EarlyStopping` lists the held-out rows, and the scores from no trees up to the last tree that was
-  fitted. The fewest trees win a tie. A model can keep no trees, if none beats the starting value.
+- **Metrics.** The default is root mean squared error for squared loss, mean absolute error for absolute loss and mean
+  Huber loss for Huber. For root mean squared error, square the residuals, average them and take the square root. Only
+  the first metric decides. Set `higherIsBetter` for a custom score such as R².
+- **Report.** `EarlyStopping` lists the held-out rows and the scores for every round, starting at zero trees.
+  The fewest trees win a tie. The model keeps zero trees if no round beats the starting value.
 - **Judge the model on other rows.** The number of trees was chosen to suit the held-out rows, so their best score is a
-  little too good.
+  potentially optimistic estimate of performance on new data.
 - **Cross-validation.** Each fit holds out part of its own training rows. If the holdout has group labels, class labels
   or fixed assignments, give one for every row of the full data. Each fit then uses those of its own rows. This works in
   every `Validation` method that takes the plan. Each fit must still have rows on both sides of the holdout. If only one
@@ -265,9 +301,11 @@ of 0 and 10. With a learning rate of 0.5, the first tree moves the two held-out 
 7.5. They now match the targets. Two more trees finish before the fit runs out of patience.
 
 ```csharp
+using System.Numerics.Tensors;
+using System.Threading;
+using System.Threading.Tasks;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Trees;
-using System.Numerics.Tensors;
 
 var x = Tensor.Create<double>([1, 2, 3, 4], [4, 1]);
 double[] y = [2.5, 0, 10, 7.5];
@@ -304,11 +342,13 @@ let fit (token: CancellationToken) =
         let! model = work
         return model, progress.Read()
     }
+
+let model, last = (fit CancellationToken.None).GetAwaiter().GetResult()
 ```
 
-In F#, call `fit token` once, read `progress.Read()` on a timer and await the returned task. Both examples queue
-the synchronous call. Keep the borrowed inputs unchanged until it ends. A command line program can call
-`FitWithProgress` directly.
+Both examples queue the synchronous call. The F# console example waits for the result. In a user interface,
+await the task and poll `progress.Read()` from a timer. Keep the borrowed inputs unchanged until the fit
+ends. A command line program can also call `FitWithProgress` directly.
 
 | `Phase` | What the snapshot means |
 | --- | --- |
@@ -336,38 +376,45 @@ Arm64 machine. Larger leaves or a slow metric can take longer.
 
 ### Sample rows and columns
 
-With `rowShare: 0.8`, each tree learns from a new random 80% of the rows. With `columnShare: 0.8`, it can split only
-on a new random 80% of the columns. This makes the trees differ more, which often helps on new rows. The seed in
-`FitOptions` decides the samples. The same seed gives the same model for any number of workers.
+With `rowShare: 0.8`, each tree learns from a random 80% of the training rows. With `columnShare: 0.8`, it can
+split on a random 80% of the columns. Each count rounds to the nearest integer, with halves rounded up and a
+minimum of one. Each tree draws its own samples without replacement. Its prediction updates every row, even
+those outside the sample. The seed in `FitOptions` determines the samples for any number of workers.
 
 ### Weigh the rows
 
-`FitWeighted` takes one weight per row. A row with weight 2 counts as two copies. `minRowsPerLeaf` is then a total
-weight. The weights do not affect the bins of numbers, or which rows a tree samples. `RegressionTree` alone does not
-take weights yet.
+`FitWeighted` takes a finite, nonnegative weight per row. A weight of 2 contributes twice as much as a weight
+of 1 to a sum. A weight of 0 leaves the row out of training. Among rows with positive weight, a larger weight
+does not give a row a higher chance of being sampled or more influence on numeric bin boundaries. It can affect
+which category codes the model keeps separate. Only boosted plans accept weights.
 
-Check what your weights add up to. A tree cannot split if the weights of its rows add up to less than twice
-`minRowsPerLeaf`. If all the weights add up to 1, the model has no splits and predicts one value for every row.
-Divide such weights by their mean, so that they add up to the number of rows.
+`minRowsPerLeaf` measures total weight in a weighted fit, including any multiplier for positive labels. If the sampled
+total is less than twice this minimum, the tree cannot split. For instance, a total weight of 1 rules out a split with
+the default minimum of 1. Dividing each weight by the mean weight makes the total equal the row count. Changing this
+scale also changes the influence of fixed penalties.
 
 ### See which columns matter
 
-`TotalGains` sums each column's reduction in penalized squared error before applying the learning rate. Each tree
-measures the error on the values it learns, such as clipped errors for the Huber loss. `SplitCounts` counts the
-splits on each column. Neither measure shows cause and effect. A column with many different values has more cuts to
-try, so it can gain by chance. Two columns with the same information share their gains.
+For each column, `SplitCounts` counts splits and `TotalGains` sums their gains in the trees the model kept. A gain
+measures improvement in the split criterion before applying the learning rate. For Huber loss this calculation uses
+clipped residuals. For classification it uses a local approximation to log loss.
+
+Both measures describe how the model used a column. A column with many distinct values offers more cuts and
+can win by chance. If two identical columns are always available, the first can get all the credit because it
+wins ties. Neither measure establishes cause and effect.
 
 ### Save a model
 
 [Run the SavedTrees sample](../../samples/SavedTrees/README.md) to exchange a model between C# and F#.
 
-`Save` writes a file for prediction, and `BoostedTreesRegressionModel.Load` reads it. A loaded model gives exactly the
-same predictions. The file does not hold the training rows, but it holds numbers made from them:
+For a boosted regression model without categorical columns, `Save` writes a file for prediction and
+`BoostedTreesRegressionModel.Load` reads it. The loaded model gives the same predictions. The file omits the
+training rows but stores numbers derived from them.
 
 - **Cuts.** Each comes from the training values of a column. It lies halfway between two of them, equals one, or is the
   next double below one. A split that only separates missing values stores the largest double.
 - **Leaf values.** A leaf with few rows can reveal their targets.
-- **Starting value.** It is the mean or the median of the training targets.
+- **Starting value.** It is the mean or median of the training targets, taking row weights into account.
 
 The [training data](../../../docs/saved-files.md#training-data) field and `TrainingData` report `derived` when the model
 has trees. If early stopping kept no trees, they report `none`, but the file still holds the starting value. Protect
@@ -375,20 +422,22 @@ the file as you would the training data. It leaves out the early stopping report
 
 ## Predict a yes-or-no outcome
 
-`TreeClassifiers.BoostedTrees` predicts how likely an outcome is, such as a birth before 37 weeks. It gives three results
-for each row:
+`TreeClassifiers.BoostedTrees` estimates the probability of the positive label, such as whether a customer
+renews a subscription. Choose the output that answers your question.
 
-- **Raw score.** `PredictLogOdds` gives the log odds, ln(p / (1 − p)) for a probability p. It can be any number, and 0
-  means that both labels are equally likely.
-- **Probability.** `PredictProbabilities` turns the raw score into a probability of the positive label, from 0 to 1.
-- **Label.** `PredictLabels` compares the probability with a threshold, which is 0.5 by default. A
-  [`LabelRule`](../Axiotypic.MachineLearning/README.md#predict-one-of-two-labels) sets the labels and the threshold.
+- **Raw score.** `PredictLogOdds` gives the natural logarithm of the odds, `f = ln(p / (1 − p))`. A score of
+  zero means the labels are equally likely.
+- **Probability.** `PredictProbabilities` converts the score to `p = 1 / (1 + exp(−f))`.
+- **Label.** By default `PredictLabels` returns 1 for a probability of at least 0.5 and 0 otherwise. A
+  [`LabelRule`](../Axiotypic.MachineLearning/README.md#predict-one-of-two-labels) sets the labels, threshold and tie
+  rule.
 
-The start is the log odds of the share of positive rows. Each tree then lowers the log loss. The log loss of a row is −ln
-of the probability that the model gives to its label, so a confident wrong prediction costs the most.
+The model starts at the log odds of the weighted share of positives. Both labels need positive training weight.
+Each tree tries to lower log loss. For one row this loss is the negative natural logarithm of the probability
+assigned to the observed label. A confident wrong prediction incurs a large loss.
 
-Here half of the rows are positive, so the log odds start at 0. One tree with a learning rate of 1 moves them by 2 in each
-direction.
+Here half of the rows are positive, so the log odds start at 0. One tree with a learning rate of 1 moves them by 2 in
+each direction.
 
 ```csharp
 using System.Numerics.Tensors;
@@ -422,52 +471,72 @@ be saved or explained with TreeSHAP.
 
 ### Limit the trees for a rare outcome
 
-A leaf moves the log odds by S / (C + `l2Penalty`), times the learning rate. S is the number of positive rows in the leaf
-minus the number that the model expected. C is the sum of p(1 − p), which is about the number expected if the outcome is
-rare. Weights multiply both sums. `l1Penalty` first brings S closer to 0.
+For a numeric split, a leaf moves the log odds by the learning rate times `S / (C + l2Penalty)`. For each row, let `p`
+be its current estimated probability and `y` be 1 for a positive label and 0 otherwise. Add up `y − p` to get S, the
+excess of observed over expected positives. Add up `p × (1 − p)` to get C, the curvature of log loss. Weights multiply
+each row's contribution to both sums. An L1 penalty reduces the magnitude of S by `l1Penalty`, down to zero.
 
-Suppose that 1 row in 1,000 is positive. A leaf with 20 rows and one of them positive has S = 0.98 and C = 0.02. It
-moves the log odds by 49 times the learning rate, because of one row. With `l2Penalty: 1` it moves them by 0.96 times
-the learning rate. Set that penalty or a larger `minRowsPerLeaf`, and compare settings by cross-validation. A split also
-needs C to be at least 0.001 on both sides.
+In the example above, the right leaf contains two positives, each with `p = 0.5` before the tree. This gives
+`S = 1` and `C = 0.5`. With no penalties and a learning rate of 1, the change is `1 / 0.5 = 2`.
+
+Now suppose `p = 0.001` for each of 20 rows in a leaf and only one is positive. Then S is 0.98 and C is 0.01998. At the
+same learning rate the change is about 49. With `l2Penalty: 1` it drops to about 0.96. Compare penalties and larger
+values of `minRowsPerLeaf` by cross-validation. A split needs C of at least 0.001 on each side.
 
 ### Stop a classifier early
 
-`StopEarly` can watch average precision, log loss or both. Average precision says how well the model puts the positive rows
-first. Log loss also says whether the probabilities are right. A stratified holdout keeps positive rows on both
-sides, which matters if there are few.
+`StopEarly` can watch average precision, log loss or both. Average precision rewards ranking positives first.
+Log loss also measures the quality of the probabilities. In this example the stratified holdout reserves one
+row of each label. The first tree ranks the held-out positive first, giving average precision 1. The next two
+trees improve log loss but cannot beat that ranking. Training ends after three trees and the model keeps one.
 
 ```csharp
-var stopping = TreeClassifiers.BoostedTrees(trees: 1000, learningRate: 0.05, tree: tree)
-    .StopEarly(Splits.StratifiedHoldout(0.2, labels), patience: 50,
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Trees;
+
+var features = Tensor.Create<double>([1, 1, 1, 1, 4, 4, 4, 4], [8, 1]);
+double[] labels = [0, 0, 0, 0, 1, 1, 1, 1];
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2);
+var stopping = TreeClassifiers.BoostedTrees(trees: 8, learningRate: 0.5, tree: tree)
+    .StopEarly(Splits.StratifiedHoldout(0.25, labels), patience: 2,
         scores: [ValidationScore.AveragePrecision, ValidationScore.LogLoss]);
 var stopped = stopping.Fit(features, labels, new FitOptions { Seed = 42 });
-var reason = stopped.EarlyStopping!.EndedBy?.Name; // "AveragePrecision", "LogLoss" or null
+var reason = stopped.EarlyStopping!.EndedBy?.Name; // "AveragePrecision"
 ```
 
 ```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Trees
+
+let features =
+    Tensor.Create([| 1.; 1.; 1.; 1.; 4.; 4.; 4.; 4. |], ReadOnlySpan<nativeint>([| 8n; 1n |]))
+let labels = [| 0.; 0.; 0.; 0.; 1.; 1.; 1.; 1. |]
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
 let stopping =
     TreeClassifiers
-        .BoostedTrees(trees = 1000, learningRate = 0.05, tree = tree)
+        .BoostedTrees(trees = 8, learningRate = 0.5, tree = tree)
         .StopEarly(
-            Splits.StratifiedHoldout(0.2, labels),
-            patience = 50,
+            Splits.StratifiedHoldout(0.25, labels),
+            patience = 2,
             scores = [| ValidationScore.AveragePrecision; ValidationScore.LogLoss |]
         )
 
 let stopped = stopping.Fit(features, labels, FitOptions(Seed = 42UL))
-let ended = (nonNull stopped.EarlyStopping).EndedBy // average precision, log loss or null
+let ended = (nonNull stopped.EarlyStopping).EndedBy // average precision
 ```
 
-- **What ends a fit.** The fit stops as soon as one score has not improved for `patience` trees in a row. The model keeps
-  the number of trees that was best for that score. If both run out after the same tree, the first in the list
-  decides. LightGBM follows the same rule.
+- **What ends a fit.** The fit stops as soon as one score has not improved for `patience` trees in a row. The model
+  keeps the number of trees that was best for that score. If both run out after the same tree, the first in the list
+  decides.
 - **Report.** `EndedBy` is the score that ended the fit. It is null if the fit reached the tree limit with patience
   left for every score. The first score then decides how many to keep. `BestTreeCounts` gives each score's best round.
 - **Undefined scores.** Average precision needs a positive row among those held out. Without one the fit throws
   `InvalidOperationException`.
-- **Cross-validation.** Use `Splits.Holdout` inside a `Validation` method. A holdout with labels, such as a stratified one,
-  works only if you call `Fit` yourself. A random holdout can miss every positive row if there are few.
+- **Cross-validation.** Use `Splits.Holdout` inside a `Validation` method. A holdout with labels, such as a stratified
+  one, works only if you call `Fit` yourself. A random holdout can miss every positive row if there are few.
 
 ### Follow a classifier fit
 
@@ -535,24 +604,21 @@ log loss but cannot improve that ranking. The three counts tell you which trees 
 
 ### Give positive rows more weight
 
-`positiveWeight: 3` has the same effect as three copies of each positive row. It makes the trees work harder on a rare
-outcome.
+`positiveWeight: 3` triples the training weight of every positive row. It affects the starting log odds, which
+splits qualify and how far each leaf moves the score. The held-out scores use the original row weights.
 
-**The probabilities are then too high.** The model learns from data in which the outcome is more common than it really is.
-A model that fits well gives about three times the true odds. If the true probability is 0.01, the odds are 1 to 99.
-Three times that is 3 to 99, or a probability of 0.029. Subtract ln(3) from the log odds to correct for most of
-this, or leave the weight at 1 if you need probabilities. A weight below 1 makes them too low.
-
-The scores of early stopping leave out this weight, so they describe the rows as they are. The log loss then also counts
-the error in the probabilities. With a large weight, average precision is the better score to watch.
+Suppose one of 100 equally weighted rows is positive. The starting odds triple from `1 / 99` to `3 / 99`, giving a
+starting probability of `3 / 102`, about 0.029. Subtracting `ln(3)` from the starting score undoes that shift. It cannot
+undo changes in the trees themselves. Check probabilities on independent rows representative of the population. Among
+rows assigned a probability near 0.1, about one in ten should be positive.
 
 ## Explain a prediction with TreeSHAP
 
 [Run the TreeShap sample](../../samples/TreeShap/README.md) to check both contributions against the reference mean.
 
-Why does the [two-tree model](#boost-many-trees) predict 8.75 for the last row? It predicts 5 on average over
+Why does the two-tree model(#boost-many-trees) predict 8.75 for the last row? It predicts 5 on average over
 the four rows in `x`. Its only input explains the difference of +3.75. For the first row that same input contributes
--3.75. Continue the example above with the fitted `model` and `x`.
+-3.75. Continue the [two-tree regression example](#boost-many-trees) with its `model` and `x`.
 
 ```csharp
 var rows = Tensor.Create<double>([1, 4], [2, 1]);
@@ -570,10 +636,14 @@ let first = result.GetValues(0)[0]    // -3.75
 let last = result.GetValues(1)[0]     // +3.75
 ```
 
-Choose reference rows that describe the population you want to compare with. TreeSHAP gives each row equal
-weight. For a given set of columns it takes those values from the query and keeps the others together in one
-reference row at a time. Repeated cuts on a column always use the same row. A value equal to the cut goes left.
-A missing value follows the direction the tree learned.
+Choose reference rows that describe the population you want to compare with. Each has equal weight.
+Imagine starting from one reference row and replacing its values with the query's values one column at a
+time. Credit each column with the change in prediction when it enters. TreeSHAP computes the average credit
+over all column orders and all reference rows without listing every order.
+
+Repeated tests of a column always use the same value in a given combination. A numeric value equal to a cut goes left. A
+missing value follows the learned direction. Mixing columns can create combinations rarely seen together, so interpret
+the contributions as an explanation of the model's prediction. They do not measure causal effects.
 
 `TreeShap.Exact` accepts a `RegressionTreeModel` or `BoostedTreesRegressionModel`, including a loaded ensemble.
 It returns a `ShapResult` with method `ShapMethod.Tree` and one signed change per column in prediction units.
@@ -583,8 +653,8 @@ prediction and the reference mean once. It cancels in the changes. You can use t
 
 ### Choose a method and a budget
 
-- Use [`Shap.Exact`](../Axiotypic.MachineLearning.Explainability/README.md) for a few inputs. With just one, the difference
-  between the prediction and the reference mean is the entire answer.
+- Use [`Shap.Exact`](../Axiotypic.MachineLearning.Explainability/README.md) for a few inputs. With just one, the
+  difference between the prediction and the reference mean is the entire answer.
 - Try `TreeShap.Exact` for repeated explanations when enumerating all subsets costs too much. It walks the
   trees for each query and reference pair. More reference rows mean more walks. See the
   [time, memory and accuracy measurements](../../benchmarks/TreeShap.md).

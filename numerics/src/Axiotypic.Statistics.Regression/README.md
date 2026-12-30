@@ -18,12 +18,14 @@ The three models above use the mean itself, the log odds of success and the loga
 `GeneralizedLinearModel.Fit(spec)` chooses the method from the response. Its `FitResult<RegressionFit>` holds a fit or
 the [reason the fit failed](#handle-a-failed-fit). Use `FitGaussian` to get Gaussian prediction intervals and nested
 F tests. Use `FitBinomial` or `FitPoisson` to control iteration. You can [print the result](#print-a-fit) in each case.
+If a row stands for several observations or is more precise than another, [give the rows weights](#give-the-rows-weights).
 For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-mixed-effects-model).
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
 later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
 schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
 can encode the same values, but a fit accepts only rows from its own schema.
+For a program that only predicts, [make a small file](#make-a-small-file-for-predictions).
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -310,7 +312,22 @@ need it, so `CompareNested` can accept the model as the smaller one.
 An offset can take digits too. The fit subtracts it from the response, and a `double` near 4.5e15 cannot hold a fraction
 that is left. If those digits could move the fitted values by more than 0.01 residual standard deviations, a model with
 an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
-contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
+contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither. A mixed model
+has [a rule of its own](#very-large-offsets).
+
+A large offset can cancel nearly all of a fitted value and leave only its rounding error. So `FittedValues`,
+`PredictMean`, a `RegressionPredictor` and the intervals then round only the sum of the two. With an intercept and a
+predictor, an offset of 1e18 in every row gives the same means and residuals as no offset, to about the last digit. Other
+models have limits:
+
+- **Only an intercept.** `FittedValues` and `Residuals` keep their digits too. But `PredictMean` and a
+  `RegressionPredictor` use the coefficient, which is one rounded `double`. Near 1e18 the rounding can be as large as 64,
+  and so can the error of the prediction. The intervals throw `InvalidOperationException`. Subtract a common number from
+  all offsets, and fit the model again.
+- **No intercept.** The coefficients have to cancel the offsets. The means and residuals can be wrong if the offsets are
+  more than about 1e24 times as large as the residuals. They can also be wrong if the model fits the response less the
+  offset exactly, but a coefficient is not a `double`. If some of the columns add up to a constant, replace one of them
+  with an intercept.
 
 Decimal numbers such as 0.1 have no exact `double`, so an offset often takes digits from ordinary data too. That matters
 if the model has residual degrees of freedom and fits the response less the offset exactly. The fit then has to guess
@@ -399,6 +416,93 @@ also count. Each test has its own limit:
 The other scheme of `RegressionPermutationTest` permutes the responses themselves. Without an offset, that rounds nothing.
 With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if the
 rounding of the coefficients could move the fitted values of the smaller model by more than that limit.
+
+## Plan a test of a term
+
+`PlannedTermTest` helps you to choose the number of rows before you collect data. **Power** is the chance that the test
+of a term is significant if its effect is the one that you assume. The plan is a specification whose response holds the
+mean that you expect in each row. For two equal groups and nothing else,
+[`PlannedTTest`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size)
+gives the same power with less code. That page also covers the choice of an effect, which matters just as much here.
+
+Suppose that one pupil in three will get a new lesson. Each pupil has an earlier score, and 10 more points in it go with
+6 more points now. A gain of 5 points from the lesson would matter. Among pupils with the same earlier score and lesson,
+scores have a standard deviation of 8.
+
+```csharp
+// One copy of the plan has nine pupils.
+double[] scores = [40, 50, 60, 40, 50, 60, 40, 50, 60];
+double[] lessons = [1, 1, 1, 0, 0, 0, 0, 0, 0];
+double[] means = [.. scores.Zip(lessons, (score, lesson) => 20 + (0.6 * score) + (5 * lesson))];
+
+var earlier = Series.Create(scores, name: "earlier");
+var lesson = Series.Create(lessons, name: "lesson");
+var plan = Gaussian(Series.Create(means, name: "score")).On(Intercept + earlier + lesson);
+
+var planned = PlannedTermTest.Create(plan, plan.Design.Schema.Term("lesson"), standardDeviation: 8);
+double power = planned.GetPower(size: 5);          // 0.489 with 45 pupils
+int? copies = planned.FindSize(target: 0.8).Size;  // 11, which is 99 pupils
+PlannedTermTestResult result = planned.GetResult(size: 11);
+double reached = result.Power;                     // 0.827
+double share = result.ExplainedShare;              // 0.080
+```
+
+```fsharp
+// One copy of the plan has nine pupils.
+let scores = [| 40.; 50.; 60.; 40.; 50.; 60.; 40.; 50.; 60. |]
+let lessons = [| 1.; 1.; 1.; 0.; 0.; 0.; 0.; 0.; 0. |]
+let means = Array.map2 (fun score lesson -> 20. + 0.6 * score + 5. * lesson) scores lessons
+
+let earlier = Series.Create(scores, name = "earlier")
+let lesson = Series.Create(lessons, name = "lesson")
+let plan = Gaussian(Series.Create(means, name = "score")).On(Intercept + Effect earlier + Effect lesson)
+
+let planned = PlannedTermTest.Create(plan, plan.Design.Schema.Term "lesson", standardDeviation = 8.0)
+let power = planned.GetPower 5            // 0.489 with 45 pupils
+let copies = planned.FindSize(0.8).Size   // 11, which is 99 pupils
+let result = planned.GetResult 11         // Power 0.827, ExplainedShare 0.080
+```
+
+A size is a number of copies of the planned rows, so the groups keep their ratio and the scores keep their mix. When the
+real scores arrive, analyze them with `CompareNested`, or with `WaldTest` for all the coefficients of the term. Both are
+the test that the plan describes.
+
+- **The standard deviation is the one around the mean of a row.** It is smaller than that of all the outcomes together,
+  because the predictors explain some of the differences between pupils. The answer depends on it a lot. With 99 pupils,
+  the power is 91% if it is 7, and 64% if it is 10.
+- **Overlap between predictors costs rows.** Above, pupils with and without the lesson have the same mix of earlier
+  scores. Suppose instead that each copy gives the lesson to one pupil with 50 points and two with 60, out of the same
+  nine. The test then has to separate the lesson from the earlier score. It needs 144 pupils for the same gain.
+- **Expected means can come from coefficients.** Create the specification with any numbers as its response, then replace
+  them. The coefficients are in the order of the columns.
+
+  ```csharp
+  // These numbers are only a placeholder with one value for each pupil.
+  var rows = Gaussian(Series.Create(new double[9], name: "score")).On(Intercept + earlier + lesson);
+  var coefficients = rows.Design.Schema.BindCoefficients([20, 0.6, 5]);
+  var fromCoefficients = rows.WithResponse(Response.Gaussian(rows.PredictMean(coefficients)));
+  ```
+
+  ```fsharp
+  // These numbers are only a placeholder with one value for each pupil.
+  let blank = Series.Create(Array.zeroCreate<float> 9, name = "score")
+  let rows = Gaussian(blank).On(Intercept + Effect earlier + Effect lesson)
+  let coefficients = rows.Design.Schema.BindCoefficients(ReadOnlySpan [| 20.; 0.6; 5. |])
+  let fromCoefficients = rows.WithResponse(Response.Gaussian(ReadOnlySpan(rows.PredictMean coefficients)))
+  ```
+
+- **The model must be able to give the means.** `Create` throws an `ArgumentException` if it cannot, for example if the
+  gain depends on the earlier score but the model has no interaction. The test would count the difference as noise.
+- **A term with one coefficient has two more results.** `WrongSignRate` and `Exaggeration` describe [what a small study
+  can get wrong](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#what-a-small-study-can-get-wrong).
+
+`ExplainedShare` is the share of the variation that the term explains, out of what the other terms leave. Other names
+are partial η² and partial R². Cohen's f² is the share divided by one minus the share. `Create` does not take f² as an
+input, because it hides the rows, the standard deviation and the effect that it was calculated from.
+
+The power is exact for independent normal errors with one standard deviation, and for the values of the predictors that
+you plan. If you cannot choose those values, the real ones will differ and so will the power. Try several plausible
+sets.
 
 ## Choose standard errors
 
@@ -843,6 +947,116 @@ compare this example with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/librar
 [The same script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.R)
 makes these reference values.
 
+## Give the rows weights
+
+`Glm.Fit` fits the same three models to rows that do not all count the same. Four numbers can go with a row, and each has
+its own place:
+
+| Number | Question that it answers | Where to put it |
+| --- | --- | --- |
+| Trials | How many attempts gave these successes? | `Response.Binomial(successes, trials)` |
+| Frequency | How many observations had exactly these values? | `ObservationWeights.Frequency(counts)` |
+| Precision | How much smaller is the variance of this row than that of a row with a precision of 1? | `ObservationWeights.Precision(precisions)` |
+| Exposure | For how long did you count the events? | `Offset.LogExposure(exposure)` |
+
+In this example each score is the mean of a class. The middle class has twice as many pupils, so its mean has half the
+variance.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept().Continuous("hours", [0d, 1, 2]).Build();
+var classes = new RegressionSpec(design, Response.Gaussian([1d, 4, 4]), Link.Identity);
+var fit = Glm.Fit(GlmSpec.From(classes, ObservationWeights.Precision([1d, 2, 1]))).GetFitOrThrow();
+
+double slope = fit.Coefficients[1];           // 1.5
+double? variance = fit.Dispersion;            // 2.25, for a precision of 1
+double slopeVariance = fit.Covariance[1, 1];  // 1.125
+long df = fit.DegreesOfFreedom;               // 1, from three classes and two coefficients
+
+// Now the same numbers say that two pupils had the middle score, and that there are four pupils.
+var pupils = Glm.Fit(GlmSpec.From(classes, ObservationWeights.Frequency([1, 2, 1]))).GetFitOrThrow();
+double sameSlope = pupils.Coefficients[1];    // 1.5
+double? ofPupils = pupils.Dispersion;         // 1.125
+long pupilDf = pupils.DegreesOfFreedom;       // 2
+```
+
+```fsharp
+let design = DesignMatrixBuilder().Intercept().Continuous("hours", ReadOnlySpan [| 0.; 1.; 2. |]).Build()
+let classes = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 1.; 4.; 4. |]), Link.Identity)
+let precisions = ObservationWeights.Precision(ReadOnlySpan [| 1.; 2.; 1. |])
+let fit = Glm.Fit(GlmSpec.From(classes, precisions)).GetFitOrThrow()
+let slope = fit.Coefficients[1] // 1.5
+
+let frequencies = ObservationWeights.Frequency(ReadOnlySpan [| 1; 2; 1 |])
+let pupils = Glm.Fit(GlmSpec.From(classes, frequencies)).GetFitOrThrow()
+let pupilDf = pupils.DegreesOfFreedom // 2
+```
+
+Both fits minimize `1 × r₀² + 2 × r₁² + 1 × r₂²`, where r is a residual, so they have the same line. They differ in how
+much evidence there is. A precision says how to compare the rows, and there are still three of them. A frequency says
+that the row stands for more observations, so the fit has more degrees of freedom and a smaller standard error. **If you
+give precisions as frequencies, the standard errors are wrong.** Use `ObservationWeights.Combine(frequency, precision)`
+if you have both.
+
+Use a frequency to fit a table of people without a row for each of them:
+
+```csharp
+// 30 of 40 treated people recovered, and 20 of 40 others.
+var treated = new DesignMatrixBuilder().Intercept().Continuous("treated", [1d, 1, 0, 0]).Build();
+var spec = GlmSpec.Create(treated, Response.Bernoulli([1, 0, 1, 0]), MeanLink.Logit, VarianceLaw.Binomial,
+    weights: ObservationWeights.Frequency([30, 10, 20, 20]));
+var people = Glm.Fit(spec).GetFitOrThrow();
+double oddsRatio = Math.Exp(people.Coefficients[1]);  // (30 × 20) / (10 × 20) = 3
+```
+
+```fsharp
+let treated = DesignMatrixBuilder().Intercept().Continuous("treated", ReadOnlySpan [| 1.; 1.; 0.; 0. |]).Build()
+let recovered = Response.Bernoulli(ReadOnlySpan [| 1; 0; 1; 0 |])
+let counts = ObservationWeights.Frequency(ReadOnlySpan [| 30; 10; 20; 20 |])
+let spec = GlmSpec.Create(treated, recovered, MeanLink.Logit, VarianceLaw.Binomial, weights = counts)
+let people = Glm.Fit(spec).GetFitOrThrow()
+let oddsRatio = exp people.Coefficients[1] // 3
+```
+
+`GlmSpec.Create` names the link and the variance law, which is how the variance depends on the mean. The three pairs are
+`MeanLink.Identity` with `VarianceLaw.Constant`, `Logit` with `Binomial` and `Log` with `Poisson`. Any other pair throws
+an `ArgumentException`. `GlmSpec.From` takes the pair from a `RegressionSpec`.
+
+The result is one of two types. A failure keeps the model and the reason, with the same meaning as for an
+[ordinary fit](#handle-a-failed-fit):
+
+```csharp
+var message = Glm.Fit(spec) switch
+{
+    ExtendedGlmResult.Fitted fitted => $"Deviance {fitted.Fit.Deviance}",
+    ExtendedGlmResult.Failure { Error: ExtendedGlmError.Separated } => "There is no finite estimate",
+    ExtendedGlmResult.Failure failure => $"No fit: {failure}",
+};
+```
+
+```fsharp
+match Glm.Fit(spec) with
+| :? ExtendedGlmResult.Fitted as fitted -> $"Deviance {fitted.Fit.Deviance}"
+| :? ExtendedGlmResult.Failure as failure -> $"No fit: {failure}"
+| other -> failwith $"Unknown result {other}"
+```
+
+- **Without weights.** `Glm.Fit` passes the model to `GeneralizedLinearModel` and gives the same numbers. The property
+  `Ordinary` holds that fit, with its tests, intervals and files. It is null for a model with weights, because those
+  methods do not allow for them yet.
+- **Zero frequency.** Such a row adds nothing to the estimates, but it has a fitted mean. That mean is infinite if it is
+  too large for a `double`. The columns must be independent on the other rows.
+- **Unit of the precisions.** Only their ratios change the coefficients. In a Gaussian model the dispersion makes up for
+  the unit, so the covariance does not depend on it. A count model fixes the dispersion at 1, so there twice the
+  precision halves the covariance.
+- **Counts with precisions.** A precision changes the variance of a count but does not say which probability distribution
+  the count has. So `LogLikelihood` is null, and you cannot use a likelihood ratio, AIC or BIC.
+- **Missing weights.** `spec.Missing` lists them with the other missing values, and the fit fails with `MissingData`.
+
+The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedGlmTests.cs)
+compare frequencies with repeated rows, and precisions with rows multiplied by a square root.
+[Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
+compares seven weighted fits with a calculation to 50 digits.
+
 ## Bootstrap a nested test
 
 Use the reduced and full fits from the Poisson example above. The same entry point accepts two
@@ -883,7 +1097,8 @@ Replicate i uses Philox child i with the user seed in the low 64 bits and 0x4253
 
 Use this when the independent sampling units are entire rows. A resampled binomial row carries both successes and
 trials. A Poisson row carries its exposure. All rows keep their predictors, offsets and response together. For repeated
-measurements on a participant, resampling individual visits would break the dependence within participants.
+measurements on a participant, resampling individual visits would break the dependence within participants. For one row
+in each month, use [blocks](#block-bootstrap-intervals).
 
 Consider two groups with 12 independent counts each and equal exposure. The group coefficient
 estimates the log rate ratio.
@@ -939,6 +1154,42 @@ estimability. Reconsider the design and sample size. If a large-sample approxima
 
 Philox child i uses the seed in the low 64 bits and 0x50414952 in the high 32 bits.
 Use `maxDegreeOfParallelism: 1` for serial replay. Cancellation aborts the calculation.
+
+## Block bootstrap intervals
+
+If each row is a month, a sample of single rows breaks the link between neighbors, and the intervals are too short. The
+block bootstrap draws runs of neighboring rows and refits the model to them. Like the
+[cosine method](#nearby-periods), it takes a Gaussian, logistic or Poisson fit.
+
+```csharp
+var blockIntervals = BlockBootstrap.ConfidenceIntervals(line, months, blockLength: 3, replicates: 1999, seed: 236);
+var slopeInterval = blockIntervals.Intervals[1];
+Console.WriteLine($"{blockIntervals.Method}, {blockIntervals.Failed} failed refits");
+```
+
+```fsharp
+let blocks = BlockBootstrap.ConfidenceIntervals(line, months, blockLength = 3, replicates = 1999, seed = 236UL)
+let slope = blocks.Intervals[1]
+```
+
+- **Blocks.** Each block starts at a random row. After the last row it continues with the first, so every row is equally
+  likely to be drawn. This is called a circular block bootstrap. The last block is cut to give n rows.
+- **Length.** You choose it, and there is no default. A block must be long enough that rows a block apart hardly
+  depend on each other, and short enough to leave many blocks. For a correlation of 0.8 between neighbors, rows
+  10 apart still have a correlation of 0.11. Try a few lengths, and distrust a result that changes with them. At least
+  two blocks must fit.
+- **Intervals.** Percentile is the default, and basic is the other choice. Both are marginal, and use the quantiles of the
+  refits. BCa is refused, because it leaves out single rows.
+- **Result.** In the simulation of [120 dependent months](#choose-standard-errors), blocks of ten held the true slope in
+  87% of 1,000 cases, and the usual errors in 65%. That is still less than 95%. Prefer the cosine method for a
+  coefficient. It is faster, needs no length and did at least as well.
+- **Rounding.** The [checks of the pairs bootstrap](#when-rounding-could-change-a-test) apply here too. A refit gets a more
+  accurate calculation if it needs one, and an interval that rounding could still change is refused.
+- **Order.** `months` is a `PeriodSequence`, so rows that are out of order, or skip or repeat a period, are refused.
+- **Replay.** Philox child i uses the seed in the low 64 bits and 0x424C4F4B in the high 32 bits. In code that is
+  `PhiloxStreams.Create(seed, RandomStreamOperation.RegressionBlockBootstrap, job: i)`. The draws do not depend on the
+  number of threads. Cancellation aborts the calculation. `Failed`, `Replicates` and failed refits work as for the pairs
+  bootstrap.
 
 ## Permutation tests of nested models
 
@@ -1074,6 +1325,34 @@ if fit.DesignRank.IsEstimable gap then
     let estimate = fit.Estimate(gap)[0]
     printfn $"{estimate.Estimate}" // Group B averages 6 and A averages 2, so the gap is 4.
 ```
+
+Print the fit to see which coefficients have one value. Here none of them has:
+
+```csharp
+Console.WriteLine(estimable);
+```
+
+```fsharp
+printfn "%O" fit
+```
+
+```text
+The design has 3 columns and rank 2.
+
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term            Estimate
+---------  -------------
+Intercept  not estimable
+A          not estimable
+B          not estimable
+
+5 rows, 3 residual degrees of freedom.
+Not estimable means that the data do not give the coefficient a single value.
+```
+
+A coefficient that has one value also gets its standard error, test and 95% interval. These are the numbers that
+`Estimate` gives for `Contrast.ForColumn`.
 
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
 several rows together. Both throw an `ArgumentException` that gives the label of the first row that is not estimable, so
@@ -1240,6 +1519,9 @@ let status = run.Record.Status
 let fit = run.GetFitOrThrow()
 ```
 
+If you print `run`, you get the fit, or a warning with the reason for a failure. The text leaves out the record, so read
+the controls and the outcome from `run.Record`.
+
 `FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
 data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
 `EffectiveTolerance` for the outer search. The ordinary fit file carries no optimizer record or training rows.
@@ -1346,7 +1628,7 @@ let countResiduals (fit: RegressionFit) =
 | After a reload | Members |
 | --- | --- |
 | Works | `PredictMean`, `GetConfidenceIntervals`, `GetPredictionIntervals`, `Estimate`, `GetCoefficientTest`, `TTest`, `WaldTest`, `OverallTest`, `Save` and every property that is not listed below |
-| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
+| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap`, `BlockBootstrap` and `RegressionPermutationTest` |
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
@@ -1361,6 +1643,69 @@ let countResiduals (fit: RegressionFit) =
 The
 [saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
 show the exact text of version 1.
+
+## Make a small file for predictions
+
+A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
+what predictions need. The
+[Modeling package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+loads the file and predicts from a data frame.
+
+```csharp
+ReadOnlyDataFrame records =
+[
+    ReadOnlySeries.Create(["a", "b"], name: "site", categories: ReadOnlyCategorySet.Create<string>(["a", "b"])),
+    ReadOnlySeries.Create([4, 3], name: "hours"),
+    ReadOnlySeries.Create([2, 9], name: "events"),
+];
+var visits = Formula.Poisson("events").On(Formula.Intercept + Formula.Categorical<string>("site"),
+    offset: Formula.LogExposure<int>("hours"));
+var predictor = GeneralizedLinearModel.Fit(visits.Bind(records)).GetFitOrThrow().ToPredictor();
+using (var file = File.Create("visits.predictor"))
+{
+    predictor.Save(file);
+}
+```
+
+```fsharp
+let export (fit: RegressionFit) path =
+    use file = File.Create path
+    fit.ToPredictor().Save file
+```
+
+Gaussian, logistic, Poisson and [mixed-effects](#fit-a-mixed-effects-model) fits all have `ToPredictor`. A mixed fit
+predicts for the groups that it was fitted to, and an unknown group is an error.
+
+`PredictorOptions` holds what the fit cannot decide or does not know:
+
+- **`OffsetColumn`.** A fit in memory knows its offset or exposure column. A fit from a file knows only that it has one,
+  so give the column. Without it, `ToPredictor` throws `ArgumentException`.
+- **`TrialsColumn`.** In the same way, a binomial fit from a file does not know the column with the number of trials. Give
+  it if you want expected successes. Probabilities do not need it.
+- **`IncludeCovariance`.** Predictions do not need the covariance, and its size grows with the square of the number of
+  columns. Set this to `false` to leave it out. Intervals need it. A mixed fit never writes it, because it leaves out the
+  uncertainty of the group effects.
+- **`ResponseName` and `Label`.** The response of a fit from a file has no name until you give one. A label can hold a
+  name, a time and the SHA-256 hash of the full file.
+
+```csharp
+using var saved = File.OpenRead("visits.fit"); // From fit.Save
+var small = GeneralizedLinearModel.Load<PoissonFit>(saved).ToPredictor(new PredictorOptions
+{
+    OffsetColumn = Col.Named<int>("hours"),
+    IncludeCovariance = false,
+});
+```
+
+```fsharp
+let reduce path =
+    use file = File.OpenRead path
+    let fit = GeneralizedLinearModel.Load<PoissonFit> file
+    fit.ToPredictor(PredictorOptions(OffsetColumn = Col.Named<int>("hours"), IncludeCovariance = false))
+```
+
+Keep the full file as well. The small one has no tests, no likelihood and no diagnostics, except whether a mixed fit was
+singular. You cannot turn a predictor back into a fit.
 
 ## Fit a mixed-effects model
 
@@ -1390,6 +1735,7 @@ var population = fit.Coefficients[0];     // 4
 var schools = fit.Varying[0];
 var variance = schools.Covariance[0, 0];  // 19 / 3
 var deviation = schools.Modes[0, 0];      // -2.85
+var error = schools.ModeErrors[0, 0];     // 0.56
 var conditional = fit.FittedValues[0];    // 1.15
 ```
 
@@ -1404,12 +1750,33 @@ let school = Series.Create(ids, name = "school", categories = levels)
 let spec = Gaussian(score).On(Intercept + Varying(Intercept, school))
 let fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow()
 let population = fit.Coefficients[0] // 4
+let deviation = fit.Varying[0].Modes[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About -2.85
+let error = fit.Varying[0].ModeErrors[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About 0.56
 let conditional = fit.FittedValues[0] // About 1.15
 let interceptTest = fit.GetCoefficientTest 0 // About 3 degrees of freedom
 ```
 
 The first school's scores average 1. Its fitted mean is 4 − 2.85 = 1.15. Sharing information across schools moves
 the estimate toward the overall mean of 4. This is called *partial pooling*.
+
+`ModeErrors` says how sure the model is about each deviation in `Modes`. It gives the standard deviation of a group's
+deviation given the responses.
+
+- **What lowers it.** The deviation of the first school has an error of 0.56, from three pupils. With 30 pupils and the
+  same variances it would be 0.18. More rows do not always help. For example, rows with an age of 0 say nothing about how
+  a slope for age deviates. A group without rows has the standard deviation between the groups, here 2.52, because the
+  data say nothing about it.
+- **What it leaves out.** It takes the estimated coefficients and variances as known, as `lme4` does. The true uncertainty
+  is larger, above all with few groups. In a Poisson fit with 16 groups, one error was 0.126. The R package `glmmTMB`
+  includes that uncertainty and gave 0.203. If a group variance is estimated as zero, the errors are zero too.
+- **Counts.** The error comes from the curvature, at the mode, of the log density of the deviations given the responses.
+  That density is the likelihood times the normal density of the deviations, so the variance between groups counts too.
+  Take one varying intercept with the variance v, and let p be the probability of each yes or no answer in the group.
+  The error is then `1/√(1/v + Σ p(1 − p))`. This differs from the standard deviation of all plausible values if a group
+  has few observations. In a test of four questions, a person with two right answers had an error of 0.848, and that
+  standard deviation was 0.874.
+- **Older files.** `HasModeErrors` is false for a fit from a file of version 0.26.0 or earlier, and `ModeErrors` then
+  throws. Fit the model again to get them.
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated intercept and slope.
 Supply `Covariance.Diagonal` as the third argument for independent deviations. Use a local slope without an intercept
@@ -1499,6 +1866,8 @@ let spread = sqrt better.Varying[0].Covariance[ReadOnlySpan<nativeint> [| 0n; 0n
   [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedQuadratureBenchmarks.cs)
   measures this.
 - **What stays the same.** Group modes are still the most likely deviations.
+- **Questions and people.** The [Rasch model sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/RaschModel)
+  uses quadrature to estimate how hard each question is and how able each person is.
 - **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
   of nodes. `fit.QuadratureOrder` gives that number.
 
@@ -1621,6 +1990,7 @@ smaller one. If the new fit is singular, use the [Kenward-Roger adjustment](#sin
 A steep trend over a predictor that is far from zero, such as a time in Unix seconds, has an intercept and a slope
 whose terms nearly cancel. If those terms are more than about 1e14 times the residual standard deviation, rounding can
 change the fit itself. Every small-sample test then throws. Subtract an origin from the predictor and fit the model again.
+[Very large offsets](#very-large-offsets) give the same exception, because the intercept has to cancel them.
 
 A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest absolute coefficient in the row
@@ -1754,6 +2124,46 @@ For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. D
 have zero conditional mode. Supply fresh offsets when the specification has an offset. Binomial means and residuals use
 proportions. `FittedValues` and `Residuals` condition on the group modes.
 
+A [predictor](#make-a-small-file-for-predictions) does all of this from one data frame.
+
+### Very large offsets
+
+A Gaussian fit subtracts its offsets from the response. Next to an offset of 1e16, a `double` has no room for a response
+such as 4.5. So if an offset is more than about a million times the residual standard deviation, a mixed model does not
+subtract it on its own. It first fits the same model without groups. Then it subtracts the offsets and the means of that
+model together, and rounds only what is left. It fits the groups to that, and adds the means again at the end. It does the
+same if a smaller offset follows a predictor that is far from zero, because the coefficients are then very large too.
+
+The groups can explain most of the variation. The fit then needs a first search to find out that the offsets are too
+large, and a second search to give the result. `Iterations` counts both, and `maxIterations` limits both together.
+
+If you add a number to every offset of a model with an intercept, only the intercept changes. The other coefficients,
+`FittedValues`, `Residuals`, `Dispersion`, `LogLikelihood` and the group effects stay the same, apart from their last
+digits. The same is true if a predictor can cancel what you add.
+
+Some results still need smaller offsets:
+
+- **Predictions.** `Coefficients` has one `double` for each coefficient. If the terms of a row almost cancel, with its
+  offset or with each other, the rounding of the coefficients is left in the mean. A row gives
+  `InvalidOperationException` if this error could be more than 0.01 residual standard deviations and the mean would also
+  have fewer than about ten correct digits. For most models that starts at offsets of about 1e14 residual standard
+  deviations. `PredictMean` and `PredictPopulationMean` do this, and a loaded fit and a predictor refuse the same rows.
+- **Tests.** The [small-sample tests](#small-sample-inference) throw earlier if there are many rows. With 100 rows, they
+  start at offsets of about 1e13 residual standard deviations.
+- **Models without an intercept.** If the offsets are more than about 1e26 residual standard deviations, the rounding of
+  the means of the first model can be too large. The fit then returns `NotConverged`. This starts at smaller offsets if
+  two predictors nearly repeat each other, or if one is far from zero.
+- **Responses that the model fits exactly.** The residuals are then only rounding, so any offset is large next to them.
+  If the offsets are no more than about a million times the smallest difference between two responses, the fit takes
+  their rounding for noise. With larger offsets, the result is the one without offsets, which is often `NotConverged`.
+
+To get these results, subtract a common number from every offset and fit the model again. With an intercept, that changes
+only the intercept. Without one, subtract a multiple of a predictor.
+
+Smaller offsets do not help if the groups differ by very much. From about 3e7 residual standard deviations, the fit can
+return `NotConverged`. From about 1e8, a fit can also have a `Dispersion` that is too large. Both happen without offsets
+too.
+
 ### Save and load a mixed-effects fit
 
 This uses the `fit` from [Fit a mixed-effects model](#fit-a-mixed-effects-model). The file holds the estimates, the group
@@ -1807,6 +2217,7 @@ results have the same bits as those of the original.
 | Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
 | Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
+| Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |
 | Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
 
 A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
@@ -1816,16 +2227,19 @@ If a fit has no small-sample tests of a kind, a loaded copy gives the same error
 adjustment for a singular fit, so a file from that version cannot give one. Fit the model again.
 
 - **Older files.** A fit of counts from version 0.25.0 or earlier keeps the standard errors that it was saved with. Its
-  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present ones](#standard-errors-for-counts).
+  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present ones](#standard-errors-for-counts). A mixed
+  fit from version 0.26.0 or earlier has no `ModeErrors`, even after you save it again.
 - **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
   In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
   file had 8.8 KB with the adjustment and 8.1 KB without it.
 - **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
-  key can name a person. If a group has only one row, its mode describes that row. In a count model with one group for
-  each row, someone with the file and the other inputs (predictors, offsets and trial counts) may recover every
-  response, although `fit.TrainingData` is `None`. For a Gaussian fit it is `Derived`, because the matrices for the
-  tests are sums over the rows. See [the fields of a mixed
+  key can name a person. For a Poisson model with one varying intercept, the file alone gives the total of the responses
+  in each group. It also does for a binomial or Gaussian model with one varying intercept and no predictors. If a group
+  has only one row, the total is its response. In other count models with one group for each row, someone with the file
+  and the other inputs (predictors, offsets and trial counts) may recover every response. `fit.TrainingData` is `None`
+  for counts all the same. For a Gaussian fit it is `Derived`, because the matrices for the tests are sums over the rows.
+  See [the fields of a mixed
   fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
 - **Errors and limits** are those of [other fits](#save-and-load-a-fit). Also, `Save` throws `NotSupportedException`
   with a message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154.
@@ -1939,6 +2353,10 @@ with residuals 1e-8 times as large as the group effects.
 For crossed groups, rounding error grows with the number of observations per group and the square of the ratio between
 the standard deviations of the group effects and the residuals. In tests, fits with 60 crossed with 16 groups converged
 at a ratio of 100,000. More than half returned `NotConverged` at a ratio of a million.
+
+The same ratio limits `ModeErrors` for a group whose rows cannot separate its deviations, such as an intercept and a slope
+from one row. In a test with nine groups, the relative error from rounding was at most 1e-7 at a ratio of 40,000 and 0.002
+at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
 
 - Missing rows, rank failures, separation and non-convergence give
   [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.

@@ -1060,6 +1060,77 @@
       ]
     },
     {
+      "name": "unequalSeparators",
+      "source": "Written for these tests",
+      "variables": [
+        {"name":"X","latent":false},
+        {"name":"B1","latent":false},
+        {"name":"B2","latent":false},
+        {"name":"A","latent":false},
+        {"name":"Y","latent":false}
+      ],
+      "arrows": [
+        {"from":"X","to":"A"},
+        {"from":"A","to":"B1"},
+        {"from":"B1","to":"Y"},
+        {"from":"A","to":"B2"},
+        {"from":"B2","to":"Y"}
+      ],
+      "relatives": [
+        {"variable":"X","parents":[],"children":["A"],"ancestors":[],"descendants":["B1","B2","A","Y"]},
+        {"variable":"B1","parents":["A"],"children":["Y"],"ancestors":["X","A"],"descendants":["Y"]},
+        {"variable":"B2","parents":["A"],"children":["Y"],"ancestors":["X","A"],"descendants":["Y"]},
+        {"variable":"A","parents":["X"],"children":["B1","B2"],"ancestors":["X"],"descendants":["B1","B2","Y"]},
+        {"variable":"Y","parents":["B1","B2"],"children":[],"ancestors":["X","B1","B2","A"],"descendants":[]}
+      ],
+      "separation": [
+        {"first":"X","second":"B1","separatedBy":[["A"],["B2","A"],["A","Y"],["B2","A","Y"]]},
+        {"first":"X","second":"B2","separatedBy":[["A"],["B1","A"],["A","Y"],["B1","A","Y"]]},
+        {"first":"X","second":"A","separatedBy":[]},
+        {"first":"X","second":"Y","separatedBy":[["A"],["B1","B2"],["B1","A"],["B2","A"],["B1","B2","A"]]},
+        {"first":"B1","second":"B2","separatedBy":[["A"],["X","A"]]},
+        {"first":"B1","second":"A","separatedBy":[]},
+        {"first":"B1","second":"Y","separatedBy":[]},
+        {"first":"B2","second":"A","separatedBy":[]},
+        {"first":"B2","second":"Y","separatedBy":[]},
+        {"first":"A","second":"Y","separatedBy":[["B1","B2"],["X","B1","B2"]]}
+      ],
+      "minimalSeparators": [
+        {"first":"X","second":"B1","sets":[["A"]]},
+        {"first":"X","second":"B2","sets":[["A"]]},
+        {"first":"X","second":"A","sets":[]},
+        {"first":"X","second":"Y","sets":[["A"],["B1","B2"]]},
+        {"first":"B1","second":"B2","sets":[["A"]]},
+        {"first":"B1","second":"A","sets":[]},
+        {"first":"B1","second":"Y","sets":[]},
+        {"first":"B2","second":"A","sets":[]},
+        {"first":"B2","second":"Y","sets":[]},
+        {"first":"A","second":"Y","sets":[["B1","B2"]]}
+      ],
+      "adjustment": [
+        {"treatment":"X","outcome":"B1","valid":[[]],"minimal":[[]]},
+        {"treatment":"B1","outcome":"X","valid":[["A"],["B2","A"],["A","Y"],["B2","A","Y"]],"minimal":[["A"]]},
+        {"treatment":"X","outcome":"B2","valid":[[]],"minimal":[[]]},
+        {"treatment":"B2","outcome":"X","valid":[["A"],["B1","A"],["A","Y"],["B1","A","Y"]],"minimal":[["A"]]},
+        {"treatment":"X","outcome":"A","valid":[[]],"minimal":[[]]},
+        {"treatment":"A","outcome":"X","valid":[],"minimal":[]},
+        {"treatment":"X","outcome":"Y","valid":[[]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"X","valid":[["A"],["B1","B2"],["B1","A"],["B2","A"],["B1","B2","A"]],"minimal":[["A"],["B1","B2"]]},
+        {"treatment":"B1","outcome":"B2","valid":[["A"],["X","A"]],"minimal":[["A"]]},
+        {"treatment":"B2","outcome":"B1","valid":[["A"],["X","A"]],"minimal":[["A"]]},
+        {"treatment":"B1","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"B1","valid":[[],["X"],["B2"],["X","B2"]],"minimal":[[]]},
+        {"treatment":"B1","outcome":"Y","valid":[["B2"],["A"],["X","B2"],["X","A"],["B2","A"],["X","B2","A"]],"minimal":[["B2"],["A"]]},
+        {"treatment":"Y","outcome":"B1","valid":[],"minimal":[]},
+        {"treatment":"B2","outcome":"A","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"B2","valid":[[],["X"],["B1"],["X","B1"]],"minimal":[[]]},
+        {"treatment":"B2","outcome":"Y","valid":[["B1"],["A"],["X","B1"],["X","A"],["B1","A"],["X","B1","A"]],"minimal":[["B1"],["A"]]},
+        {"treatment":"Y","outcome":"B2","valid":[],"minimal":[]},
+        {"treatment":"A","outcome":"Y","valid":[[],["X"]],"minimal":[[]]},
+        {"treatment":"Y","outcome":"A","valid":[["B1","B2"],["X","B1","B2"]],"minimal":[["B1","B2"]]}
+      ]
+    },
+    {
       "name": "controlsModel1",
       "source": "Cinelli, Forney and Pearl (2022), Model 1. https://doi.org/10.1177/00491241221099552",
       "variables": [

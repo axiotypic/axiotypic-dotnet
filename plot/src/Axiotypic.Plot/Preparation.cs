@@ -10,8 +10,6 @@ namespace Axiotypic.Plot;
 /// <summary>Checks a figure and works out its limits and tables. It goes on after a fault, to find the others.</summary>
 internal static class Preparation
 {
-    // Long enough to recognize a key or a title.
-
     /// <summary>Returns the prepared figure, or null when <paramref name="faults"/> has an item.</summary>
     public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
     {
@@ -77,6 +75,15 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         _y.CheckLimits();
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
             layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer), Style = layer.Style });
+        for (var i = 0; i < _layers.Length; i++)
+        {
+            // A vertical rule has no height, so it is not on this axis.
+            if (_layers[i].Kind != MarkKind.RuleX)
+            {
+                _y.AddLayer(panel.Layers[i].Data.IsCount);
+            }
+        }
+
         if (panel.BarLayout == BarLayout.Grouped)
         {
             GroupBars();
@@ -156,24 +163,6 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
     }
 
-    // Tables contain only complete rows. The channels used to draw them retain the original row numbers.
-    private static PreparedColumn<T> KeepRows<T>(string name, Column<T> column, ImmutableArray<RowRun> runs, int count)
-        where T : notnull
-    {
-        if (count == column.Values.Length)
-        {
-            return new(name, column);
-        }
-
-        var kept = ImmutableArray.CreateBuilder<T>(count);
-        foreach (var run in runs)
-        {
-            kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
-        }
-
-        return new(name, column.WithValues(kept.MoveToImmutable()));
-    }
-
     private static ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)
         where TX : notnull
         where TY : notnull
@@ -220,16 +209,36 @@ internal sealed partial class ScalePreparation(
     private string NumbersOnly => $"A {AxisKind} axis takes only number types, such as Int32, Double and Decimal.";
 
     private PreparedDomain? _limits;
+    private TickRequest? _ticks = axis?.Ticks;
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
     private bool _smallestFromDouble;
     private bool _largestFromDouble;
     private bool _hasOnlyIntegers = true;
+    private bool _hasCounts;
+    private bool _hasOtherLayers;
     private string? _columnName;
     private bool _hasSeveralNames;
 
     public void CheckLimits()
     {
+        if (_ticks is not null)
+        {
+            if (_ticks.IsUtc && _kind != ScaleKind.Utc)
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use UTC ticks.");
+            }
+            else if (!_ticks.IsUtc && (IsCategorical || _kind == ScaleKind.Utc))
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use numeric ticks.");
+            }
+            else if (!_ticks.Entries.IsEmpty)
+            {
+                // Positions increase, so only the first can decide whether the entire list is in the scale's domain.
+                CheckValue(_ticks.Entries[0].Value);
+            }
+        }
+
         if (axis?.Domain is not { } domain)
         {
             return;
@@ -267,7 +276,7 @@ internal sealed partial class ScalePreparation(
         Add(layer, column, runs);
     }
 
-    public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+    public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
         if (_kind == ScaleKind.Utc)
@@ -276,7 +285,7 @@ internal sealed partial class ScalePreparation(
             return new PreparedColumn<T>(name, column);
         }
 
-        var heights = BindContinuous(layer, column, runs);
+        var heights = BindContinuous(layer, column, runs, sourceRow);
         if (!runs.IsEmpty)
         {
             IncludeZero(layer, isBaseline: true);
@@ -305,7 +314,7 @@ internal sealed partial class ScalePreparation(
     }
 
     /// <summary>Reports a type that the axis cannot place and each infinite value, and takes the others into the limits.</summary>
-    public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, int[]? sourceRows = null)
+    public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
         if (_kind == ScaleKind.Utc)
@@ -349,7 +358,8 @@ internal sealed partial class ScalePreparation(
 
                 if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot && !reader.ToShort(value).IsPositive)
                 {
-                    CheckValue(reader.ToExact(value), layer, sourceRows?[row] ?? row);
+                    // Sorted observations have a source index, but grid positions and counts have none.
+                    CheckValue(reader.ToExact(value), layer, sourceRow is null ? row : sourceRow(row));
                 }
 
                 smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;
@@ -366,6 +376,13 @@ internal sealed partial class ScalePreparation(
         }
     }
 
+    /// <summary>Records whether a layer shows counts on this axis. A layer without rows is still on the axis.</summary>
+    public void AddLayer(bool isCount)
+    {
+        _hasCounts |= isCount;
+        _hasOtherLayers |= !isCount;
+    }
+
     public PreparedScale Finish()
     {
         var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
@@ -379,7 +396,10 @@ internal sealed partial class ScalePreparation(
         {
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
+            WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = _categories,
+            RequestedTicks = domain is null ? null : _ticks?.Project(domain, _kind),
+            LiteralTickLabels = _ticks?.Literal == true,
         };
     }
 

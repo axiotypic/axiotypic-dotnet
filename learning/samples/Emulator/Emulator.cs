@@ -17,7 +17,7 @@ GrowthStudy.CheckStrata(design);
 var inputs = GrowthStudy.Cross(design);
 double[] sizes = [.. inputs.Select(row => GrowthStudy.Simulate(row))];
 
-// Predict every run twice: once without any run at its setting, and once without any run at its time.
+// Hold out each row twice, first with all rows at its setting and then with all rows at its time.
 double[] settings = [.. Enumerable.Range(0, inputs.Length).Select(row => (double)(row / GrowthStudy.Days.Length + 1))];
 double[] days = [.. inputs.Select(row => row[6])];
 var bySetting = Holdout(settings);
@@ -87,10 +87,10 @@ foreach (var field in fields)
 
 var count = fields.Length * Plants;
 using var page = new ConsoleContentWriter(Console.Out);
-page.WriteLine($"The design has {inputs.Length} runs: {design.Length} settings at {GrowthStudy.Days.Length} times.");
+page.WriteLine($"The design has {inputs.Length} rows from {design.Length} settings at {GrowthStudy.Days.Length} times.");
 page.WriteTable(scores,
     new("Test", score => score.Name),
-    new("Error", score => score.Error) { Format = "F4" },
+    new("RMSE", score => score.Error) { Format = "F4" },
     new("Interval width", score => score.IntervalWidth) { Format = "F4" },
     new("Missed", score => score.Missed),
     new("Predictions", score => score.Count));
@@ -168,7 +168,8 @@ string Check(RowSplit split, double[] groups, FittedStandardizer scales)
 // The positions of the rates that cut off 2.5% of the probability at each end.
 static (int Lower, int Upper) Interval(double[] logs)
 {
-    double[] weights = [.. logs.Select(value => Math.Exp(value - logs.Max()))];
+    var greatest = logs.Max();
+    double[] weights = [.. logs.Select(value => Math.Exp(value - greatest))];
     var total = weights.Sum();
     var (lower, upper, below) = (-1, -1, 0.0);
     for (var i = 0; upper < 0; i++)
@@ -184,7 +185,7 @@ static (int Lower, int Upper) Interval(double[] logs)
 static double Normal(Philox random) =>
     Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
 
-/// <summary>How far predictions of the log size are from the simulator. A prediction without an interval cannot miss.</summary>
+/// <summary>Errors in log size. The baseline has no intervals, so its width and miss count are absent.</summary>
 internal sealed record Score(string Name, double Error, double? IntervalWidth, int? Missed, int Count);
 
 /// <summary>A normal distribution of the log sizes at the five times, and the measurement error on top of it.</summary>

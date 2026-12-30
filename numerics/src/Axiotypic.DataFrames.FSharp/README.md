@@ -247,17 +247,43 @@ The pivot allows four columns, including the two identifiers. Each join allows t
 [frame methods](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#combine-and-reshape-frames)
 directly to pass a cell limit or a function to combine repeated observations.
 
+### Check coverage before joining
+
+Suppose visits list sites A and B. The fee table lists B and C but leaves the amount for B blank.
+Only A lacks a fee record. Only C lacks a visit.
+
+```fsharp
+let twoVisits = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "A"; "B" |], "site"))
+let siteFees =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "B"; "C" |], "code"),
+        ReadOnlySeries.Create([| nan; 5. |], "amount")
+    )
+let check = twoVisits |> Frame.reconcileKeys JoinRelationship.ManyToOne site code siteFees
+let needsFee = twoVisits |> Frame.takeRows check.LeftOnly // A
+let unusedFees = siteFees |> Frame.takeRows check.RightOnly // C
+```
+
+`Frame.reconcileKeys` reads only key values. B matches, so `check.MatchedLeft.Indices` contains 1,
+`check.MatchedRight.Indices` contains 0 and `check.PairCount` is `1L`. The selections own their positions.
+Each lists a row at most once in its own input order. Use `Frame.joinWithPositions` to get pairs.
+
+With two B rows on each side, `ManyToMany` gives four pairs and two matched rows per side. The 64-bit
+count needs no row limit because the operation never builds the pairs. To require exact coverage, choose
+`OneToOne` and check that `LeftOnly.Count` and `RightOnly.Count` are both zero.
+
 ### Match more than one column
 
-When sites number visits independently, match the site and visit together. A report for visit 101 at A
-cannot supply a region for visit 101 at B. Use `AllowMissing()` before the join so that a visit without
-a report can have a missing region.
+Return to the three visits in the score files. When sites number visits independently, match the site and
+visit together. A report for visit 101 at A cannot supply a region for visit 101 at B. Use `AllowMissing()`
+before the join so that a visit without a report can have a missing region.
 
 ```fsharp
 open Axiotypic
 
 let visit = Col.Named<int>("visit")
 let keys: (ColumnRef * ColumnRef) list = [ site, code; visit, visit ]
+let coverage = visits |> Frame.reconcileKeysOn JoinRelationship.ManyToOne keys reports
 let regions = reports |> Frame.withColumn (Col.Named<string>("region").AllowMissing())
 let allVisits = visits |> Frame.joinOnWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 keys regions
 let reported = visits |> Frame.joinOn JoinKind.Inner JoinRelationship.ManyToOne 3 keys regions

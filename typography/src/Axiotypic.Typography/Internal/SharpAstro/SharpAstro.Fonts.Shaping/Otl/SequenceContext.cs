@@ -213,6 +213,7 @@ internal static class SequenceContext
         var ruleCount = ReadU16(ruleSet, 0);
         for (var r = 0; r < ruleCount; r++)
         {
+            buffer.Spend(1);
             var ruleOffset = ReadU16(ruleSet, 2 + r * 2);
             if (ruleOffset == 0)
             {
@@ -265,6 +266,7 @@ internal static class SequenceContext
         var ruleCount = ReadU16(ruleSet, 0);
         for (var r = 0; r < ruleCount; r++)
         {
+            buffer.Spend(1);
             var ruleOffset = ReadU16(ruleSet, 2 + r * 2);
             if (ruleOffset == 0)
             {
@@ -422,6 +424,7 @@ internal static class SequenceContext
         var end = positions[count - 1] + 1;
         for (var r = 0; r < recordCount; r++)
         {
+            buffer.Spend(1);
             var seqIndex = ReadU16(records, r * 4);
             var lookupIndex = ReadU16(records, r * 4 + 2);
             if (seqIndex >= Math.Max(matched, count))

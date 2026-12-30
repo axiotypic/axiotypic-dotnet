@@ -6,6 +6,20 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>Starts a pipeline for sparse features, with a transformation fitted on each training partition.</summary>
+/// <example>
+/// This F# example stores only the last entry of a column containing 0 and 4. The population standard deviation
+/// is 2. Dividing by 2 leaves the zero in place and changes 4 to 2.
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.MachineLearning
+/// open Axiotypic.Numerics.LinearAlgebra
+///
+/// let x = SparseMatrix.FromCoordinates(2, 1, ReadOnlySpan [| 1 |], ReadOnlySpan [| 0 |], ReadOnlySpan [| 4. |])
+/// let plan = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(1.))
+/// let model = plan.Fit(x, ReadOnlySpan [| 1.; 3. |])
+/// let scale = model.Scaler.Scales[0] // 2
+/// </code>
+/// </example>
 public sealed class SparsePipeline
 {
     private SparsePipeline(SparseScaler scaler) => Scaler = scaler;
@@ -13,6 +27,7 @@ public sealed class SparsePipeline
     internal SparseScaler Scaler { get; }
 
     /// <summary>Configures the scaling step.</summary>
+    /// <param name="transform">The scaler that divides sparse columns by their training standard deviations.</param>
     public static SparsePipeline Start(SparseScaler transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
@@ -20,6 +35,8 @@ public sealed class SparsePipeline
     }
 
     /// <summary>Uses the scaled features to fit the final estimator.</summary>
+    /// <typeparam name="TModel">Type of fitted regression model.</typeparam>
+    /// <param name="regressor">The regressor to fit on the transformed training rows.</param>
     public SparseRegressionPipeline<TModel> Then<TModel>(ISparseRegressor<TModel> regressor)
         where TModel : ISparseRegressionModel
     {

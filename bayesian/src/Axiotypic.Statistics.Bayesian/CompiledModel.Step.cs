@@ -8,7 +8,8 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed partial class CompiledModel
 {
     // Each operation runs as one kernel over its whole slice. Elementwise arithmetic gives the same bits as
-    // the scalar operators. Sums into a broadcast operand run in element order.
+    // the scalar operators. The sums that it takes for a broadcast operand run in element order. A node that stands for
+    // several operations says in its kernel how it adds.
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
@@ -49,13 +50,7 @@ public sealed partial class CompiledModel
 
                     return;
                 case Operation.Sum:
-                    var sum = 0.0;
-                    foreach (var value in x)
-                    {
-                        sum += value;
-                    }
-
-                    output[0] = sum;
+                    output[0] = InterleavedSums.Sum(x);
                     break;
                 case Operation.LogSumExp:
                     output[0] = LogSumKernels.LogSumExp(x);
@@ -203,6 +198,12 @@ public sealed partial class CompiledModel
                 case Operation.LogLogistic:
                     VectorFunctions.LogLogistic(x, output);
                     return;
+                case Operation.Phi:
+                    NormalKernels.Probability(x, output);
+                    return;
+                case Operation.LogPhi:
+                    NormalKernels.LogProbability(x, output);
+                    return;
                 case Operation.LogGamma:
                     BetaKernels.LogGamma(x, output);
                     return;
@@ -217,6 +218,16 @@ public sealed partial class CompiledModel
                 case Operation.StudentTMean:
                 case Operation.HalfStudentTMean:
                     StudentTKernels.Mean(node.Operation == Operation.HalfStudentTMean, x, y, output);
+                    return;
+                case Operation.NormalPrior:
+                    NormalDensityKernels.LogDensity(x, node.Data, output);
+                    return;
+                case Operation.NormalData:
+                    NormalDensityKernels.LogDataDensity(Rows(node, 0, first, output.Length), x, y[0], output);
+                    return;
+                case Operation.NegativeBinomialLog when node.Repeated is { } repeated
+                    && NegativeBinomialKernels.TryLogProbability(repeated, first, Rows(node, 0, first, output.Length), x, y[0],
+                        output):
                     return;
                 case Operation.NegativeBinomial:
                 case Operation.NegativeBinomialLog:
@@ -245,6 +256,10 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.BinomialOfLogit:
                     BinomialKernels.LogitTerms(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), output);
+                    return;
+                case Operation.BinomialOfProbit:
+                    NormalKernels.LogCounts(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
                     return;
                 case Operation.PoissonRange:
@@ -369,6 +384,9 @@ public sealed partial class CompiledModel
                     }
 
                     return;
+                case Operation.Gather when node.Runs is { } runs:
+                    runs.Accumulate(dx, node.Indices, upstream, first);
+                    return;
                 case Operation.Gather:
                     var indices = node.Indices.AsSpan(first, upstream.Length);
                     for (var i = 0; i < upstream.Length; i++)
@@ -434,6 +452,16 @@ public sealed partial class CompiledModel
                 case Operation.StudentT:
                 case Operation.HalfStudentTLog:
                     StudentTKernels.Evaluate(node, x, y, default, upstream, dx, dy);
+                    return;
+                case Operation.NormalPrior:
+                    NormalDensityKernels.AccumulateDerivatives(upstream, x, node.Data, dx);
+                    return;
+                case Operation.NormalData:
+                    NormalDensityKernels.AccumulateDataDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, y[0], dx, dy);
+                    return;
+                case Operation.NegativeBinomialLog when node.Repeated is { } repeated
+                    && NegativeBinomialKernels.TryAccumulateDerivatives(upstream, repeated, first,
+                        Rows(node, 0, first, upstream.Length), x, y[0], dx, dy):
                     return;
                 case Operation.NegativeBinomial:
                 case Operation.NegativeBinomialLog:
@@ -528,6 +556,10 @@ public sealed partial class CompiledModel
                     BinomialKernels.AccumulateLogitDerivatives(x, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), upstream, dx);
                     return;
+                case Operation.BinomialOfProbit:
+                    NormalKernels.AccumulateCountDerivatives(x, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 1, first, upstream.Length), upstream, dx);
+                    return;
                 case Operation.Poisson:
                     PoissonKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, dx);
                     return;
@@ -548,6 +580,12 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogLogistic:
                     VectorFunctions.AccumulateLogLogisticDerivative(dx, upstream, x);
+                    return;
+                case Operation.Phi:
+                    NormalKernels.AccumulateProbabilityDerivative(dx, upstream, x);
+                    return;
+                case Operation.LogPhi:
+                    NormalKernels.AccumulateLogProbabilityDerivative(dx, upstream, x);
                     return;
                 case Operation.Logistic:
                     // Preserve small derivatives even when the positive-tail probability rounds to one.

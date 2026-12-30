@@ -251,12 +251,30 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
+**Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
+on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
+rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the
+axis, so it brings back decimal steps. Limits that are less than 2 apart can contain one whole number or none. Draw
+those ticks and no others. On a square-root axis use whole roots, then whole numbers if fewer than two roots remain.
+Keep decimal steps for densities, shares and ordinary integer columns. Honor explicit tick positions on all these axes.
+
+**Histogram bins.** Fill all bins in one operation, from edge to edge. Then draw a line one unit wide in the background
+color at each edge between two bins, from the baseline to the top of the taller one. Leave it out when either bin is
+less than five units wide on the page, where the lines would cover more than a fifth of that bin. Also leave it out
+where a limit hides one of the two bins, so that the fill reaches both outer edges. The line has the opacity of its
+layer.
+
 **UTC scales.** Keep UTC ticks as integers through domain selection and clipping. A margin can put a limit between two
 ticks, so keep that limit as an exact fraction, and clip it to the supported dates. Scale by elapsed time,
-so successive calendar months can have different widths. Try Gregorian year and month boundaries for long
-spans and aligned weeks, days or clock units down to 100 ns for shorter spans. Measure the labels and try
-coarser intervals when space is tight. Include the date on clock labels that cross midnight. Use the requested
+so successive calendar months can have different widths. For automatic ticks try Gregorian year and month
+boundaries for long spans and aligned weeks, days or clock units down to 100 ns for shorter spans. Measure the labels
+and try coarser intervals when space is tight. Include the date on clock labels that cross midnight. Use the requested
 Gregorian culture or the invariant culture if the requested calendar differs. The host time zone plays no part.
+
+Keep [chosen UTC instants](plotting-api.md#utc-axes) at their exact positions. If all visible ticks fall at
+midnight, show dates. For two or more dates, show just the year if all are January 1, or the month and year
+if all are the first of a month. If any tick falls later in the day, show clock times with enough fractional
+digits to represent every visible instant. Include the date when the axis spans more than one UTC day.
 
 Project equal instants to the same point and report `PrecisionLoss` when distinct visible ticks coincide
 after projection. Invert the page fraction exactly and round to the nearest UTC tick with ties to even.
@@ -290,7 +308,10 @@ alpha to each stroke and fill, including point outlines and patterns. Record the
 and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
-titles, labels and guides. Try sparser ticks until the labels fit. When space runs out,
+titles, labels and guides. Try sparser automatic ticks until the labels fit. For explicit
+[numeric](plotting-api.md#numeric-ticks) or [UTC](plotting-api.md#utc-axes) ticks, project the positions within
+the final limits using the scale of the marks. Keep them through every layout attempt, including the pass that
+aligns shared axes. Localize generated labels and keep literal text as supplied. When space runs out,
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
 

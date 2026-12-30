@@ -12,7 +12,8 @@ public enum FrameImportReason
     /// <summary>The input parser or explicit conversion rejected the format.</summary>
     InvalidFormat,
 
-    /// <summary>The conversion overflowed, or a present integer would collide with the NA sentinel.</summary>
+    /// <summary>A conversion overflowed or a present integer was reserved for NA. This also covers any
+    /// <see cref="ArgumentOutOfRangeException"/> from a converter for a <see cref="Numerics.NaInt{T}"/> column.</summary>
     OutOfRange,
 
     /// <summary>The value is outside the declared category set.</summary>

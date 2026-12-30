@@ -1,0 +1,578 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.Optimization;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>Finds the highest point of a log likelihood and checks that it is a peak.</summary>
+/// <remarks>
+/// Several searches climb from different points. Newton steps from the best end then measure the curvature. At a peak
+/// they shrink to zero. Where the log likelihood only rises toward a limit, each step shrinks the curvature to about 1/e
+/// of its value and never arrives.
+/// </remarks>
+internal sealed class BestFitSearch(CompiledModel target, CancellationToken cancellationToken)
+{
+    // Log likelihoods this close count as equal.
+    private const double SameFit = 1e-5;
+    // Estimates this close count as equal, in standard errors. Within the same fit, one estimate of the same peak can move by
+    // at most the square root of twice the difference in log likelihood, which is 0.0045.
+    private const double SamePoint = 0.01;
+    // The limit on the reciprocal condition number of the curvature, after scaling its diagonal to one.
+    private const double Flat = 1e-7;
+    // The longest last step that counts as settled, in standard errors.
+    private const double Settled = 1e-4;
+    // The limit on the relative change of a curvature over one Newton step at a peak.
+    private const double Fading = 0.05;
+    // The factor by which one Newton step changes a curvature that fades. It is e⁻¹ = 0.37 for exp(−h(u)) with any smooth
+    // rising h, and from 0.30 to 0.37 for a power of 1/u.
+    private const double LeastFade = 0.2, MostFade = 0.6;
+    // A search stopped too soon if a parabola with its slope and curvature rises by more than this along a coordinate.
+    private const double Unfinished = 1e-6;
+    // How often to repeat a search that stopped too soon.
+    private const int Repeats = 5;
+    // The most Newton steps from the end of a search. Three are usual.
+    private const int Steps = 15;
+
+    private readonly int _d = target.CoordinateCount;
+    private readonly double[] _workspace = new double[target.WorkspaceLength];
+    private readonly double[] _shifted = new double[target.CoordinateCount];
+
+    public BestFitResult Run(IReadOnlyList<double[]> starts)
+    {
+        var ends = new List<End>();
+        var ones = new double[_d];
+        Array.Fill(ones, 1);
+        foreach (var start in starts)
+        {
+            if (Search(start, ones) is { } end)
+            {
+                ends.Add(Refine(end));
+            }
+        }
+
+        if (ends.Count == 0)
+        {
+            return new SearchStopped();
+        }
+
+        // Check each search that ended as high as the best one. If two are different peaks, neither is the only best fit. A
+        // search can also stop on a slope that is nearly level, so ignore one that does not settle if another does.
+        var lowest = ends.Min(end => end.Loss);
+        var peaks = new List<Peak>();
+        foreach (var end in ends.Where(end => end.Loss <= lowest + SameFit).OrderBy(end => end.Loss))
+        {
+            if (peaks.Exists(known => known.Holds(end.Point)))
+            {
+                continue;
+            }
+
+            var (peak, failure) = Climb(end.Point);
+            if (failure.Value is FlatLikelihood)
+            {
+                return failure;
+            }
+
+            if (peak is not null && !peaks.Exists(known => known.Matches(peak)))
+            {
+                peaks.Add(peak);
+            }
+        }
+
+        if (peaks.Count == 0)
+        {
+            return new SearchStopped();
+        }
+
+        var agree = ends.Count(end => end.Loss <= peaks[0].Loss + SameFit);
+        BestFit[] fits = [.. peaks.Select(peak => new BestFit(Estimates(peak), -peak.Loss, starts.Count, agree))];
+        return fits.Length == 1 ? fits[0] : new SeveralBestFits(Array.AsReadOnly(fits));
+    }
+
+    // The tolerance of a search is an absolute slope, so whether it stops too soon depends on the units of the data. Repeat a
+    // search that did, in units that give the log likelihood a curvature of one along each coordinate.
+    private End Refine(End end)
+    {
+        var slope = new double[_d];
+        for (var repeat = 0; repeat < Repeats; repeat++)
+        {
+            Loss(end.Point, slope);
+            var point = (double[])end.Point.Clone();
+            var scales = new double[_d];
+            var early = false;
+            for (var j = 0; j < _d; j++)
+            {
+                var width = 1 / Math.Sqrt(Math.Abs(Bend(point, j, slope[j])));
+                var stopped = 0.5 * Math.Pow(slope[j] * width, 2) is > Unfinished and < double.PositiveInfinity;
+                early |= stopped;
+                // Along an edge the width grows without limit, and a search in such units would run on.
+                scales[j] = stopped ? width : Math.Min(double.IsNaN(width) ? 1 : width, Size(point[j]));
+            }
+
+            if (!early || Search(end.Point, scales) is not { } next)
+            {
+                break;
+            }
+
+            end = next;
+        }
+
+        return end;
+    }
+
+    // A search can run so far toward an edge that no curvature is left to measure. Step back until the log likelihood has
+    // fallen by about a millionth. If it does not fall on the way to zero, leave the coordinate where it is.
+    private double[] StepBack(double[] end)
+    {
+        const double Fall = 1e-6;
+        var slope = new double[_d];
+        var point = (double[])end.Clone();
+        var best = Loss(point, slope);
+        for (var j = 0; j < _d; j++)
+        {
+            var from = end[j];
+            var size = Size(from);
+            if (!(Math.Abs(Bend(point, j, slope[j])) * size * size < Fall))
+            {
+                continue;
+            }
+
+            point[j] = 0;
+            double near = 0, far = 1;
+            if (!(Loss(point, slope) - best > Fall))
+            {
+                near = far;
+            }
+
+            while (far - near > 1e-3 * far)
+            {
+                var middle = 0.5 * (near + far);
+                point[j] = middle * from;
+                if (Loss(point, slope) - best <= Fall)
+                {
+                    far = middle;
+                }
+                else
+                {
+                    near = middle;
+                }
+            }
+
+            point[j] = far * from;
+            best = Loss(point, slope);
+        }
+
+        return point;
+    }
+
+    private static double Size(double coordinate) => Math.Max(1, Math.Abs(coordinate));
+
+    // The second derivative of the loss along one coordinate, from the slope there and a step to one side.
+    private double Bend(double[] point, int j, double slope)
+    {
+        var center = point[j];
+        point[j] = center + (1e-5 * Size(center));
+        var step = point[j] - center;
+        Loss(point, _shifted);
+        point[j] = center;
+        return (_shifted[j] - slope) / step;
+    }
+
+    private double Loss(ReadOnlySpan<double> point, Span<double> slope)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var value = target.Evaluate(point, slope, _workspace);
+        PinnedPrimitives.Negate(slope, slope);
+        return -value;
+    }
+
+    private End? Search(double[] start, double[] scales)
+    {
+        var point = new double[_d];
+        double Scaled(ReadOnlySpan<double> position, Span<double> slope)
+        {
+            PinnedPrimitives.Multiply(position, scales, point);
+            var value = Loss(point, slope);
+            PinnedPrimitives.Multiply(slope, scales, slope);
+            return value;
+        }
+
+        var from = new double[_d];
+        PinnedPrimitives.Divide(start, scales, from);
+        var result = Lbfgs.Minimize(Scaled, from);
+        if (!double.IsFinite(result.Value))
+        {
+            return null;
+        }
+
+        PinnedPrimitives.Multiply(result.Point.Span, scales, from);
+        return new End(from, result.Value);
+    }
+
+    // Takes Newton steps until every coordinate settles at a peak or is held at an edge.
+    private (Peak? Peak, BestFitResult Failure) Climb(double[] end)
+    {
+        BestFitResult failure = default;
+        var point = StepBack(end);
+        var free = Enumerable.Range(0, _d).ToArray();
+        // Where a coordinate began to fade, and the direction of its edge.
+        var edges = new double?[_d];
+        var rises = new bool[_d];
+        // The final loss must not be higher. A move to the edges must not raise it either.
+        var most = Loss(end, new double[_d]) + SameFit;
+        double[]? before = null;
+        for (var step = 0; step < Steps && free.Length > 0; step++)
+        {
+            if (Newton(point, free, out failure) is not { } parabola)
+            {
+                return (null, failure);
+            }
+
+            var (next, curvature, errors) = (parabola.Next, parabola.Curvature, parabola.Errors);
+            if (before is not null && Fades(point, next, free, before, curvature) is { } fades)
+            {
+                if (!fades.Contains(true))
+                {
+                    if (free.All(j => Math.Abs(next[j] - point[j]) <= Settled * errors[j]))
+                    {
+                        return Finish(point, errors);
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < free.Length; i++)
+                    {
+                        if (fades[i])
+                        {
+                            edges[free[i]] = point[free[i]];
+                            rises[free[i]] = next[free[i]] > point[free[i]];
+                        }
+                    }
+
+                    var far = MoveOut(point, next, edges);
+                    if (!AreIndependent(point, far, free, parabola))
+                    {
+                        return (null, new FlatLikelihood());
+                    }
+
+                    var loss = Loss(point, new double[_d]);
+                    most = Math.Min(most, loss + (1e-10 * Size(loss)));
+                    point = far;
+                    free = [.. free.Where((_, i) => !fades[i])];
+                    before = null;
+                    continue;
+                }
+            }
+
+            point = next;
+            before = curvature;
+        }
+
+        return free.Length == 0 ? Finish(point, new double[_d]) : (null, new SearchStopped());
+
+        (Peak?, BestFitResult) Finish(double[] peak, double[] errors)
+        {
+            var loss = Loss(peak, new double[_d]);
+            return loss <= most ? (new Peak([.. peak.Select((x, j) => edges[j] ?? x)], loss,
+                [.. errors.Select((error, j) => edges[j] is null ? error : (double?)null)], rises), default)
+                : (null, new SearchStopped());
+        }
+    }
+
+    // Whether each free coordinate fades, or null while that is not clear. Compares the curvature with that one step before.
+    private bool[]? Fades(double[] point, double[] next, int[] free, double[] before, double[] curvature)
+    {
+        var slope = new double[_d];
+        Loss(point, slope);
+        var fades = new bool[free.Length];
+        for (var i = 0; i < free.Length; i++)
+        {
+            var change = curvature[i * (free.Length + 1)] / before[i * (free.Length + 1)];
+            fades[i] = change is >= LeastFade and <= MostFade;
+            if (!fades[i] && !(Math.Abs(change - 1) <= Fading))
+            {
+                return null;
+            }
+        }
+
+        // The parabola at the point shows how much there is left to climb.
+        var left = 0.5 * free.Sum(j => slope[j] * (point[j] - next[j]));
+        return !fades.Contains(true) || left <= SameFit ? fades : null;
+    }
+
+    // What is left between a coordinate and its edge would shift the other estimates. One Newton step is the distance over
+    // which the log likelihood fades by a factor of e, so go 20 steps out, or fewer if it is not finite there.
+    private double[] MoveOut(double[] point, double[] next, double?[] edges)
+    {
+        var slope = new double[_d];
+        for (var steps = 20.0; steps > 1; steps /= 2)
+        {
+            double[] far = [.. point.Select((x, j) => edges[j] == x ? x + (steps * (next[j] - x)) : x)];
+            if (double.IsFinite(Loss(far, slope)))
+            {
+                return far;
+            }
+        }
+
+        return point;
+    }
+
+    // Whether each new edge is an edge on its own. With the others at their edges, the log likelihood must stay as high and must
+    // still depend on this coordinate. If a line separates all outcomes of a logistic regression, the intercept and the slope
+    // grow together without limit. Many directions then fit equally well, so no estimate is best.
+    private bool AreIndependent(double[] point, double[] far, int[] free, Parabola parabola)
+    {
+        var back = (double[])far.Clone();
+        var loss = Loss(point, new double[_d]);
+        for (var i = 0; i < free.Length; i++)
+        {
+            var j = free[i];
+            if (far[j] == point[j])
+            {
+                continue;
+            }
+
+            back[j] = point[j];
+            if (!(Loss(back, _shifted) - loss <= SameFit && Curvature(back, [j], [parabola.Steps[i]])[0]
+                > 0.1 * parabola.Curvature[i * (free.Length + 1)]))
+            {
+                return false;
+            }
+
+            back[j] = far[j];
+        }
+
+        return true;
+    }
+
+    // Goes to the peak of the parabola with the slope and the curvature at a point. Only the free coordinates move.
+    private Parabola? Newton(double[] point, int[] free, out BestFitResult failure)
+    {
+        var k = free.Length;
+        var slope = new double[_d];
+        Loss(point, slope);
+        double[] slopes = [.. free.Select(j => slope[j])];
+        double[] steps = [.. free.Select(j => 1e-5 * Size(point[j]))];
+        var rough = Curvature(point, free, steps);
+        if (Widths(rough, slopes, out failure) is not { } widths)
+        {
+            return null;
+        }
+
+        // A longer step that suits the width of each coordinate has less rounding error. An edge has no width, so shorten the
+        // step until two measurements agree.
+        steps = [.. free.Select((j, i) => 1e-3 * Math.Min(widths[i], Size(point[j])))];
+        var curvature = Curvature(point, free, steps);
+        for (var repeat = 0; repeat < Repeats; repeat++)
+        {
+            var agree = true;
+            for (var i = 0; i < k; i++)
+            {
+                if (!(Math.Abs((rough[i * (k + 1)] / curvature[i * (k + 1)]) - 1) <= 0.01))
+                {
+                    steps[i] /= 8;
+                    agree = false;
+                }
+            }
+
+            if (agree)
+            {
+                break;
+            }
+
+            rough = curvature;
+            curvature = Curvature(point, free, steps);
+        }
+
+        widths = Widths(curvature, slopes, out failure);
+        if (widths is null)
+        {
+            return null;
+        }
+
+        var scaled = new double[k * k];
+        for (var i = 0; i < k; i++)
+        {
+            for (var j = 0; j < k; j++)
+            {
+                scaled[(i * k) + j] = curvature[(i * k) + j] * (widths[i] * widths[j]);
+            }
+        }
+
+        if (!Numerics.VectorKernels.AllFinite(scaled))
+        {
+            failure = new SearchStopped();
+            return null;
+        }
+
+        if (!CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(scaled, [k, k]), out var factor)
+            || factor.EstimateReciprocalConditionNumber() < Flat)
+        {
+            failure = Curves(scaled, k) ? new SearchStopped() : new FlatLikelihood();
+            return null;
+        }
+
+        var step = new double[k];
+        PinnedPrimitives.Multiply(slopes, widths, step);
+        factor.SolveLower(step, step);
+        factor.SolveLower(step, step, transpose: true);
+
+        var next = (double[])point.Clone();
+        var errors = new double[_d];
+        var unit = new double[k];
+        for (var i = 0; i < k; i++)
+        {
+            next[free[i]] -= step[i] * widths[i];
+            Array.Clear(unit);
+            unit[i] = 1;
+            factor.SolveLower(unit, unit);
+            errors[free[i]] = widths[i] * PinnedPrimitives.Norm<double>(unit);
+        }
+
+        return new Parabola(next, curvature, errors, steps);
+    }
+
+    // Whether the log likelihood rises clearly in some direction, so that the point is no peak and no plateau either.
+    private static bool Curves(double[] scaled, int k)
+    {
+        for (var i = 0; i < k; i++)
+        {
+            scaled[i * (k + 1)] += 1e-3;
+        }
+
+        return !CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(scaled, [k, k]), out _);
+    }
+
+    // The width of the peak along each coordinate while the others stay fixed.
+    private static double[]? Widths(double[] curvature, double[] slopes, out BestFitResult failure)
+    {
+        failure = default;
+        var widths = new double[slopes.Length];
+        for (var i = 0; i < widths.Length; i++)
+        {
+            var bend = curvature[i * (widths.Length + 1)];
+            widths[i] = 1 / Math.Sqrt(bend);
+            if (!(widths[i] > 0 && double.IsFinite(widths[i])))
+            {
+                // A straight line that still rises has no peak. It is not flat.
+                failure = bend == 0 && Math.Abs(slopes[i]) <= SameFit ? new FlatLikelihood() : new SearchStopped();
+                return null;
+            }
+        }
+
+        return widths;
+    }
+
+    // Second derivatives by the free coordinates, from differences of the slopes.
+    private double[] Curvature(double[] center, int[] free, double[] steps)
+    {
+        var k = free.Length;
+        var differences = new double[k * k];
+        var high = new double[_d];
+        var low = new double[_d];
+        var point = (double[])center.Clone();
+        for (var j = 0; j < k; j++)
+        {
+            var x = center[free[j]];
+            point[free[j]] = x + steps[j];
+            var width = point[free[j]];
+            Loss(point, high);
+            point[free[j]] = x - steps[j];
+            width -= point[free[j]];
+            Loss(point, low);
+            point[free[j]] = x;
+            for (var i = 0; i < k; i++)
+            {
+                // The average of the two halves is symmetric.
+                var half = (high[free[i]] - low[free[i]]) / (2 * width);
+                differences[(i * k) + j] += half;
+                differences[(j * k) + i] += half;
+            }
+        }
+
+        return differences;
+    }
+
+    private BestFitEstimate[] Estimates(Peak peak)
+    {
+        var estimates = new BestFitEstimate[_d];
+        foreach (var parameter in target.Parameters)
+        {
+            for (var element = 0; element < parameter.Length; element++)
+            {
+                var j = parameter.Offset + element;
+                estimates[j] = Estimate(parameter, element, peak.Point[j], peak.Errors[j], peak.Rises[j]);
+            }
+        }
+
+        return estimates;
+    }
+
+    private static BestFitEstimate Estimate(ModelParameter parameter, int element, double coordinate, double? error, bool rises)
+    {
+        var name = parameter.ElementName(element);
+        var (transform, bounds) = parameter.SupportAt(element);
+        double At(double u) => VariableDraws.FromCoordinate(u, transform, bounds);
+        var (lower, upper) = transform switch
+        {
+            ParameterTransform.Log => (0, double.PositiveInfinity),
+            ParameterTransform.Logit => (0, 1),
+            ParameterTransform.ScaledLogit => (bounds!.Value.Lower, bounds.Value.Upper),
+            _ => (double.NegativeInfinity, double.PositiveInfinity),
+        };
+        if (error is not { } width)
+        {
+            return new BestFitEstimate(name, rises ? upper : lower, null, RangePosition.AtEdge);
+        }
+
+        // The slope of the declared scale along the coordinate.
+        const double H = 1e-5;
+        width *= transform == ParameterTransform.Identity ? 1 : (At(coordinate + H) - At(coordinate - H)) / (2 * H);
+        var value = At(coordinate);
+        var near = value - (1.96 * width) < lower || value + (1.96 * width) > upper;
+        return new BestFitEstimate(name, value, width, near ? RangePosition.NearEdge : RangePosition.Inside);
+    }
+
+    // The parabola with the slope and the curvature at a point. Next is its peak, and Steps are the differences that measured it.
+    private sealed record Parabola(double[] Next, double[] Curvature, double[] Errors, double[] Steps);
+
+    private sealed record End(double[] Point, double Loss);
+
+    // A coordinate at an edge has no standard error. Its point is where it began to fade, and Rises says whether the edge is
+    // the upper one.
+    private sealed record Peak(double[] Point, double Loss, double?[] Errors, bool[] Rises)
+    {
+        // Whether a point is this peak. Along a coordinate at an edge, any point farther out counts.
+        public bool Holds(double[] point)
+        {
+            for (var j = 0; j < point.Length; j++)
+            {
+                var distance = point[j] - Point[j];
+                if (Errors[j] is { } error ? !(Math.Abs(distance) <= SamePoint * error) : (Rises[j] ? distance : -distance) < -5)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public bool Matches(Peak other)
+        {
+            for (var j = 0; j < Point.Length; j++)
+            {
+                if (Errors[j] is { } error
+                    ? other.Errors[j] is null || !(Math.Abs(other.Point[j] - Point[j]) <= SamePoint * error)
+                    : other.Errors[j] is not null || other.Rises[j] != Rises[j])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+}

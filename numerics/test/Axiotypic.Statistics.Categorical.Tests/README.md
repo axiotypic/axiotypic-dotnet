@@ -203,6 +203,64 @@ deviance, the log likelihood for each sampling plan and every criterion from the
 The worked check for C23 reports an R² of .80, an adjusted R² of .72 and A − q of about −65.23 for `[RSO][OA]`. The
 definitions here give .796, .719 and −65.234 from its deviances and degrees of freedom.
 
+## Weighted least squares
+
+[CategoricalWlsTests](CategoricalWlsTests.cs), [GskTransformTests](GskTransformTests.cs),
+[EmpiricalLogitsTests](EmpiricalLogitsTests.cs), [OneStepTests](OneStepTests.cs) and [PrecisionTests](PrecisionTests.cs)
+use the same tolerances. Arithmetic with 60 or 80 digits gives the references, from closed forms or from the weighted
+normal equations. No reference comes from the library. The counts are synthetic.
+
+| Case | Independent reference |
+| --- | --- |
+| C13, C38 | One step for eight binomial groups with three predictors, and for six counts with exposures. Newton's method with 50 digits gives the fit from which the step starts. The sum of squares is the Pearson statistic of that fit plus the Wald statistic of the term. A step from the smaller model gives its score statistic. |
+| C36, observed counts | In a 2 × 2 × 2 table, `[12][3]` gives the four log odds of factor 3 one value. The sum of squares is that of the log odds around their weighted mean. The model of only the first two main effects has two degrees of freedom more. |
+| C36, larger model | The last cell is empty. `[12][23]` has closed-form fitted counts. The sum of squares of `[12][3]` is then the squared difference between two log odds over its variance. |
+| C36, functions | Shares have the covariance −pᵢ pⱼ/N in exact fractions. A model with two effects for four shares leaves one contrast, so its sum of squares is that contrast squared over its variance. The same holds for a line through three mean scores. |
+| C37 | The four observed log odds of the C09 table, with weights N p (1 − p), leave one contrast. The table model `[AB][AC][BC]` gives the same sum of squares. |
+| C38 | In a saturated fit, a log count has the variance 1/n − 1/N under a fixed total N, and a contrast has Σ c²/n. A constant factor in the exposure moves only the intercept. The C29 table of two impossible cells has a dependent column. |
+
+The sum of squares for observed counts also equals the Wald statistic of the saturated fit. With a larger model it equals
+the Wald statistic of that fit. These two checks use other parts of this library, so they come on top of the references.
+
+These cases check that rounding does not change a conclusion:
+
+- A number up to 10¹² is added to every value of a predictor, in designs with an intercept, with an indicator for each
+  group, and with a product of the predictor and a group. The normal equations with 80 digits give one sum of squares
+  for all of them. The number changes only the coefficients of the constants. Other codes for the group, and the same
+  number in every response or offset, must give the same sum of squares too.
+- `Compare` must refuse two models that are not nested and accept two that are, for such predictors and for columns
+  that nearly repeat each other. In one pair, only a change of 0.001 in one value keeps the larger model from
+  containing the smaller one. In another, 2³⁸ times one column hides the column that the smaller model has. A column
+  that differs by one part in 10¹³ must count as another column if the response is near 10¹², because the fitted values
+  then move by many standard errors.
+- Fixed totals of 2⁵³ + 1 and 2⁶⁰ + 3 leave one and three observations outside a cell. The variance of its log is 1/n −
+  1/N in exact fractions, also in a table model with treatment or sum coding. A number up to 10¹² added to every score
+  must not change a variance, and a constant score has a variance of exactly zero. If two totals enter one function, a
+  constant score in one of them must not hide the variance from the other.
+- [DoubleDoubleTests](DoubleDoubleTests.cs) compares the arithmetic with about 32 digits to exact integers.
+- Added counts of 10⁻³⁰⁸ and more than 10³⁰⁸ give finite log odds. Predictors in units of 10⁻³⁰⁸ to 1.8 × 10³⁰⁸ give
+  one fit.
+
+These tests check the algebra. To check the chi-squared approximation, draw 20,000 tables of 2 × 2 × 2 cells from a true
+model `[12][3]`. This is how often the p-value was below 0.05 in one run.
+
+| Observations | Observed counts | Within `[12][23]` |
+| --- | --- | --- |
+| 76 | 2.6%, after leaving out 208 tables with a zero | 4.5% |
+| 300 | 4.6% | 5.1% |
+| 2,000 | 4.9% | 5.0% |
+
+Then draw 20,000 sets of eight binomial rows whose log odds are a straight line with a slope of 0.7.
+
+| Trials in each row | Observed log odds | After adding 0.5 | One step from a larger model | Mean slope after adding 0.5 |
+| --- | --- | --- | --- | --- |
+| 20 | 2.3%, after leaving out 570 sets | 1.8% | 5.1% | 0.642 |
+| 60 | 4.1%, after leaving out 1 set | 3.6% | 4.9% | 0.680 |
+| 500 | 4.8% | 4.8% | 4.9% | 0.698 |
+
+With small counts, the methods that use the logs of observed counts reject a true model less often than 5%. That run is
+not part of the test suite.
+
 ## Fits from margins
 
 [IpfTests](IpfTests.cs), [IpfFailureTests](IpfFailureTests.cs) and [MarginProblemTests](MarginProblemTests.cs) use the
@@ -270,6 +328,38 @@ possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹�
 A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
 rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
 
+## Forced zeros
+
+[SupportAnalysisTests](SupportAnalysisTests.cs), [IntegerSimplexTests](IntegerSimplexTests.cs) and
+[FeasibilityProofTests](FeasibilityProofTests.cs) compare whole numbers, with zero tolerance. A cell is a forced zero
+if every table with the same margins, and no negative numbers, has a zero there. [SupportProof](SupportProof.cs) adds
+up each proof again from the public members of the result and the original margins.
+
+| Case | Independent reference |
+| --- | --- |
+| C12 | Two 3 × 2 × 4 tables have different counts and the same margins of two factors. The fourth level of the last factor occurs with one combination of the others, so five cells are forced. Four sets of margins contradict each other, two of them although all totals of a single factor agree. One more has a positive total for impossible cells. |
+| C31 | A 4 × 2 × 3 × 3 table with three empty combinations gives 63 cells and rank 33 for `[TSA][TR][AR]`. Two more empty combinations give 61 cells and rank 43 for `[TSA][TAR]`. A 3 × 2 × 3 × 2 table with all triples gives 24 cells and rank 24, and only four of its 12 forced zeros have an empty margin. Two sets of 53 cases with five binary predictors agree with grouped logistic regression on whether an estimate exists. |
+| C32 | A 2 × 2 × 2 table with zeros in opposite corners has six cells and rank 6. The proof by hand is one weighted sum of three totals. With an observation in one corner there are eight cells and rank 7. |
+| Every pattern of zeros | For four models with up to 12 cells, [FeasibilityReference](FeasibilityReference.cs) lists each smallest change that keeps all the margins. A cell with a zero can be positive exactly if one of these changes raises it and lowers only cells with a count. |
+| Margins without a table | For 800 sets of 2 × 2 × 2 margins, the same file finds every corner of the set of solutions in fractions. It does not use a simplex method. |
+| Fractions | In a 2⁴ table of five observations, no other table of counts has the same totals of two factors. A list of tables of counts would therefore call all 11 zeros forced. With fractions, every cell can be positive. |
+
+Other tests replace the solver with one that returns false proofs, and require `Indeterminate` where nothing else
+proves a cell. The limits of 256 cells and 128 equations are tested at the limit and one above it. So is the storage
+budget, at the estimate and one byte below it. A small problem is stopped after every possible number of pivots. A
+margin that is passed again, with its axes in any order, must leave the proof as it was. If one of its totals differs,
+the proof of the contradiction must use both margins.
+
+To check larger tables, compare with [HiGHS](https://highs.dev), a separate solver for linear programs, through SciPy
+1.18.1. One run had 12,127 random problems with up to 256 cells. The two solvers gave the same cells for 11,491 of them
+and both found a contradiction in 628. The other eight reached the limit of 128 equations. In 1,296 problems a forced
+zero had no empty margin. A second run repeated some of the margins in 2,000 problems. It gave the same cells for 1,755
+and a contradiction for 244, and one reached the limit. In another run, `LogLinear.Fit` returned a regular fit for all
+4,910 tables without a forced zero, and `Separated` for all 5,617 tables with one. `Ipf.Fit` and the search can take the
+same margins. In 3,000 random problems with up to 27 cells, it returned a fit for all 2,040 without a forced zero, and
+none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
+Those runs are not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -281,12 +371,15 @@ two independent readings by key and have another reviewer check the measurements
 - C05 needs the original exercise, knee and college tables and their level orders.
 - C04 needs a source review of Example 2.1.1 and its rounding. The test takes its counts from the worked check.
 - C06 needs the original paired tables of Exercises 2.7.10 to 2.7.12 and 10.8.6.
+- C07 needs the temperatures and failures of the 23 flights in Table 2.1, and a resolution of the two standard errors of
+  the slope, .1073 and .10823652. The Regression tests use invented readings.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
-- C12 needs the original margins of Exercises 3.8.12 and 3.8.13, with their common lower margins and the treatment of
-  Standard VIII.
+- C12 needs the published margins of the Gilby table in Exercises 3.8.12 and 3.8.13, with their common lower margins and
+  a decision on Standard VIII.
+- C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
@@ -294,7 +387,12 @@ two independent readings by key and have another reviewer check the measurements
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
+- C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
+  11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.
+- C32 needs the original table of Example 8.3.3, if it gives counts. The test chooses its own six positive counts.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
+- C36 needs the eight response counts of the three drugs in Example 10.6.1 and their printed sums of squares.
+- C37 needs the grouped injury counts of chapter 11.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 - C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
   [worked check](../../../docs/categorical-models-checks.md#c49).

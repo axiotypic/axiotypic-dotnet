@@ -6,10 +6,13 @@ using Axiotypic.Numerics;
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
 // When the prior covariance and the reduction from training nearly cancel, their difference can lose
-// most of its significant digits. Instead, track the prediction error f(x) − wᵀy at higher precision.
+// most of its significant digits. For example, a prior variance of 1 reduced by 0.99999999
+// leaves just 0.00000001. An error of 0.000000001 in the reduction changes that answer by 10%.
+// Instead, track the prediction error f(x) − wᵀy at higher precision.
 //
-// For a query x let b be its covariances with the training rows and w an approximate solution of A w = b, which leaves
-// the remainder r = b − Aw. The covariance of two prediction errors is the posterior covariance of the
+// Let y be the training responses relative to their prior means and A their covariance. For a query
+// x let b be its covariances with y. Approximate weights w leave a remainder r = b − Aw.
+// The covariance of two prediction errors is the posterior covariance of the
 // function values plus rₓᵀA⁻¹r_z. By the Cauchy-Schwarz inequality the extra term has magnitude at most
 // √(Eₓ E_z), where E = rᵀA⁻¹r. A joint prediction can reuse the same projection in many pairs and
 // improve its weights whenever a pair needs a smaller error bound.

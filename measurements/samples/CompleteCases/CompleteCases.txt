@@ -1,1 +1,4 @@
-Rows kept: 0, 3
+Source row  Attempt  Predictor  Response
+----------  -------  ---------  --------
+         0  a                1         2
+         3  d                9        10

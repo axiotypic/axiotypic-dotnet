@@ -250,6 +250,20 @@ public sealed class BinomialTests
         Assert.Equal(expected, means["rows"].Draws(1)[0], expected * 1e-15);
     }
 
+    [Fact]
+    public void PredictionsSkipUnusedExponentialRows()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var log = model.Parameter("log", new Normal(Expr.Constant([-1, 800]), 1e-3), new Dimension("site", 2));
+        var probability = Functions.Exp(log)[0];
+        model.Observe("next", new Binomial(probability), Response.Binomial([1], 1));
+        Assert.True(double.IsFinite(Density.Evaluate(model, [-1, 800])[0]));
+        var draws = model.SamplePrior(10, 5, token);
+        Assert.Equal(draws["log"].Draws().Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws());
+        Assert.All(model.Simulate(draws, 6, token)["next"].Draws(), value => Assert.InRange(value, 0, 1));
+    }
+
     // The values are from Python's decimal module with 60 digits. A double rounds e^-800 to 0 and e^-1e-20 to 1.
     [Theory]
     [InlineData(-1, 3, 5, -1.614765197780118, 1.836046586261347)]

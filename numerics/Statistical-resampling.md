@@ -102,8 +102,7 @@ var rng = new Philox(292);
 var independent = PermutationTest.TwoSample(x, y, Difference, iterations: 49, rng: rng);
 var paired = PermutationTest.Paired(x, y, Difference, iterations: 16, rng: rng,
     alternative: AlternativeHypothesis.Greater);
-var association = PermutationTest.Pairings(x, y, Stats.PearsonCorrelation,
-    iterations: 24, rng: rng);
+var association = PermutationTest.PearsonPairings(x, y, iterations: 24, rng: rng);
 ```
 
 Choose the test according to the study design.
@@ -113,10 +112,11 @@ Choose the test according to the study design.
   `choose(n + m, n)` assignments. Both groups must be nonempty.
 - For paired measurements, `Paired` exchanges labels only within each pair. The two samples
   must have the same positive length. There are `2^n` assignments.
-- For an association, `Pairings` holds the first sample fixed and permutes the second sample
-  across its positions. The samples must have the same positive length. All `n!` pairings
-  count, even when different assignments give the same values. This matches passing just
-  the second sample to SciPy with `permutation_type="pairings"` and closing over the first.
+- For an association, `PearsonPairings` and `Pairings` hold the first sample fixed and permute the second sample
+  across its positions. Use [`PearsonPairings`](#test-pearson-correlation) for Pearson correlation with at least two
+  pairs. For other statistics, pass a callback to `Pairings`. The samples must have the same positive length.
+  All `n!` pairings count, even when different assignments give the same values. This matches passing
+  just the second sample to SciPy with `permutation_type="pairings"` and closing over the first.
 
 The iteration count is a positive budget. If every assignment fits, the test enumerates all of them and uses no random
 draws. Otherwise it draws assignments independently with replacement. In the example the independent test makes 49 draws
@@ -126,6 +126,98 @@ reports `IsExact`, `Permutations`, the observed `Statistic`, the `Alternative` a
 Each one-sided p-value counts statistics at least as extreme in that direction. Ties count in
 both tails. The randomized test adds one to both the count and the denominator to include the observed
 assignment. The default two-sided p-value is twice the smaller tail probability, capped at one.
+
+### Test Pearson correlation
+
+To switch from `PermutationTest.Pairings(x, y, Stats.PearsonCorrelation, ...)`, call
+`PermutationTest.PearsonPairings(x, y, ...)` with the same budget, generator or seed, and alternative.
+The result still reports the observed Pearson coefficient in `Statistic`. The p-value can change when distinct
+correlations round to the same number or rounding hides a tie.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] x = [0, 1, 2, 3, 4, 1_000_000];
+double[] y = [.. x];
+var test = PermutationTest.PearsonPairings(
+    x, y, iterations: 720, seed: 42UL, maxDegreeOfParallelism: 1,
+    alternative: AlternativeHypothesis.Greater);
+// Statistic = 1, PValue = 1/720, Permutations = 720, IsExact = true.
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let x = [| 0.; 1.; 2.; 3.; 4.; 1e6 |]
+let y = Array.copy x
+let test =
+    PermutationTest.PearsonPairings(
+        ReadOnlySpan x, ReadOnlySpan y, iterations = 720,
+        seed = 42UL, maxDegreeOfParallelism = 1,
+        alternative = AlternativeHypothesis.Greater)
+```
+
+Only the original order gives a correlation of one. With the callback, `Pairings` counts all 120 orders that keep
+the two largest observations together as ties. `PearsonPairings` compares the sums of products before rounding.
+Rearranging one sample leaves both means and both sums of squared deviations unchanged. For finite, nonconstant
+samples, the larger sum of products therefore gives the larger correlation.
+
+`IsExact` tells you whether the test visited every order. With a budget of 719 the test samples orders and
+`IsExact` is false. Both methods of choosing orders compare the supplied numbers exactly. A constant sample
+or a nonfinite value makes both `Statistic` and `PValue` NaN. The test still completes the scheduled draws.
+
+### Compare Pearson correlations without rounding the scores
+
+Both samples must have the same element type. Use `int`, `long` (F# `int64`), `decimal` or `double` (F# `float`).
+For other types, `PearsonPairings` throws `NotSupportedException` before starting progress or making any draws.
+The test expresses integer and decimal observations in whole units before it multiplies them. The samples can use
+different units because multiplying every sum of products by the same positive factor preserves the order and ties.
+
+Suppose the readings at positions 0, 1 and 2 were 0.1, 0.3 and 0.2. You can supply them as whole tenths or as
+decimals. Both give an upper p-value of 3/6. The extra zero in 0.30 leaves the value unchanged.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+
+var rng = new Philox(42);
+var upper = AlternativeHypothesis.Greater;
+int[] x = [0, 1, 2];
+int[] tenths = [1, 3, 2];
+var whole = PermutationTest.PearsonPairings(x, tenths, 6, rng, upper);
+decimal[] positions = [0m, 1m, 2m];
+decimal[] readings = [0.1m, 0.30m, 0.2m];
+var measured = PermutationTest.PearsonPairings(positions, readings, 6, rng, upper);
+long[] counts = [9007199254740992L, 9007199254740993L, 9007199254740994L];
+var large = PermutationTest.PearsonPairings(counts, counts, 6, rng, upper);
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
+
+let rng = Philox 42
+let upper = AlternativeHypothesis.Greater
+let x = [| 0; 1; 2 |]
+let tenths = [| 1; 3; 2 |]
+let whole = PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan tenths, 6, rng, upper)
+let positions = [| 0M; 1M; 2M |]
+let readings = [| 0.1M; 0.30M; 0.2M |]
+let measured = PermutationTest.PearsonPairings(ReadOnlySpan positions, ReadOnlySpan readings, 6, rng, upper)
+let counts = [| 9007199254740992L; 9007199254740993L; 9007199254740994L |]
+let large = PermutationTest.PearsonPairings(ReadOnlySpan counts, ReadOnlySpan counts, 6, rng, upper)
+```
+
+The nearest binary `double` values to 0.1, 0.2 and 0.3 have slightly unequal gaps. With those values the upper
+p-value is 2/6. The test cannot infer which decimal places the instrument recorded. Guessing them could turn
+distinct readings into ties.
+
+The three `long` counts are consecutive integers starting at 2⁵³. Only the original order gives a correlation of
+one, so `large.PValue` is 1/6. Converting the counts to `double` first merges the first two values and gives 2/6.
+
+### Ties with a callback
 
 Two assignments can have the same statistic on paper, and slightly different ones after rounding, because a `double`
 cannot hold a value such as 1000.2 exactly. As in SciPy, a difference of up to about 2e-14 times the absolute observed
@@ -141,16 +233,11 @@ For decimals, SciPy can miss ties and give a smaller p-value. The wider allowanc
 - It can also happen for a difference of very large numbers, such as 6.022e23. A `double` above about 4.5e15 is always a
   whole number, even after rounding. The wider allowance does not apply between two whole numbers.
 - If both samples of an association have an outlier more than about 10,000 times the smallest step, most pairings differ
-  only slightly. The test can count different statistics as ties, and the p-value is then too large. For example, let
-  both samples be 0, 1, 2, 3, 4 and 10,000,000, and test for a positive correlation. Only one of the 720 pairings, the
-  observed one, has a correlation that high. The test counts all 120 pairings that keep the outliers together, so the
-  p-value is 1/6 instead of 1/720. If the other values are further apart, the test counts fewer pairings.
+  only slightly. The test can count different statistics as ties, and the p-value is then too large, as in the
+  [Pearson example](#test-pearson-correlation).
 
 To avoid the first two, test integers. For values recorded to one decimal place, test tenths. For the third, use a
-larger unit, so that the numbers are smaller. To avoid the last, test integers with a statistic that is a whole number
-below about 4e13. The test does not count different whole numbers of that size as ties. For example, use the sum of
-products of the integers, which orders the pairings as their Pearson correlation does. If the sum is larger, subtract
-the observed sum in the callback, in integer arithmetic.
+larger unit, so that the numbers are smaller.
 
 ```csharp
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...
@@ -202,7 +289,8 @@ let interval =
     )
 ```
 
-`Bootstrap.Mean`, `Replicates` and `ConfidenceInterval`, and all three permutation tests, have this form.
+All permutation tests accept a seed and a worker count. So do the `Bootstrap` methods `Mean`, `Replicates`,
+`ConfidenceInterval`, `BlockReplicates` and `BlockConfidenceInterval`.
 
 An F# function that passes on both a generator and a level must state the type of one of them, for example
 `(rng: IRandomSource)`, or name the argument, as in `level = level`. Otherwise F# cannot choose between the two forms of
@@ -260,7 +348,7 @@ let snapshot = progress.Read()
 // In a task expression, use let! result = work.
 ```
 
-Use the same argument with `Bootstrap.Mean`, `Bootstrap.Replicates` and all three seeded permutation tests.
+Use the same argument with `Bootstrap.Mean`, `Bootstrap.Replicates` and all seeded permutation tests.
 The examples above still work without the monitor.
 
 - `TotalReplicates` is null until the call validates its inputs. It then gives the number of draws or exact
@@ -282,8 +370,8 @@ still read the last counts. Reusing the monitor for another call throws `Invalid
 ## Inputs and reproducibility
 
 Methods that take observations accept a span, a rank-one tensor (including strided views) or a series.
-`ConfidenceIntervalFromReplicates` takes spans. A statistic takes one or two read-only spans of the
-original element type and returns a `double`. Choose a floating-point result for integer means, for example
+`ConfidenceIntervalFromReplicates` and the methods for blocks take spans. A statistic takes one or two read-only spans
+of the original element type and returns a `double`. Choose a floating-point result for integer means, for example
 `Stats.Mean<int, double>`. Supply a deterministic callback that leaves the observations unchanged. Temporary
 buffers are reused between calls to the statistic. Individual replicates retain nonfinite results.
 
@@ -307,10 +395,10 @@ either side of each quantile. BCa adds up to `n` jackknife evaluations. A statis
 delete-one jackknife quadratic in `n`. With a generator, each subsequent omission changes one element of the scratch
 sample. With a seed, workers copy the retained observations for each omission.
 
-Permutation tests keep running tail counts and sample buffers per worker. They also store one difference per possible
-tie that depends on the final range, up to one per assignment. Exact enumeration can be expensive even for small
-samples. For example, two groups of 15 have 155,117,520 possible assignments. A randomized test with 9,999 draws limits
-the work and has a minimum one-sided p-value of 0.0001.
+Permutation tests keep running tail counts and sample buffers per worker. Tests with a callback also store one
+difference per possible tie that depends on the final range, up to one per assignment. Exact enumeration can be
+expensive even for small samples. Two groups of 15 have 155,117,520 possible assignments. A randomized test with
+9,999 draws limits the work and has a minimum one-sided p-value of 0.0001.
 
 The interval calculation reorders its own buffer. It sorts fewer than 64 replicates and otherwise selects the neighbors
 of each limit. It measures each quantile from the nearer end of the distribution to preserve small tail probabilities.

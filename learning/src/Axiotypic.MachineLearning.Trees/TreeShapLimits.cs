@@ -3,13 +3,16 @@
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Positive work and storage limits for <see cref="TreeShap.Exact"/>.</summary>
+/// <summary>Sets positive work and storage limits for <see cref="TreeShap.Exact"/>.</summary>
+/// <remarks>Row counts and array sizes are checked before predicting. Node visits are counted as the
+/// algorithm walks the trees. Exceeding any limit stops the calculation without a partial result.</remarks>
 public sealed record TreeShapLimits
 {
     /// <summary>Maximum number of reference and query rows combined. The default is ten million.</summary>
     public long MaxEvaluations { get; init; } = 10_000_000;
 
-    /// <summary>Maximum node visits across predictions and explanations. The default is one hundred million.</summary>
+    /// <summary>Gets the maximum number of split and leaf visits across predictions and paired walks.
+    /// The default is one hundred million.</summary>
     public int MaxNodeVisits { get; init; } = 100_000_000;
 
     /// <summary>Maximum bytes of array data for the result and workspace. The default is 64 MiB.</summary>

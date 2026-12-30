@@ -18,8 +18,28 @@ public static class FrameExtensions
 
     internal static IReadOnlySeries<T> RequireType<T>(this IReadOnlySeries series, string name, string parameter)
         where T : IEquatable<T> =>
-        series as IReadOnlySeries<T> ?? throw new ArgumentException(
-            $"Input '{MessageText.Describe(name)}' requires {typeof(T).Name} values.", parameter);
+        series as IReadOnlySeries<T> ?? throw WrongType(name, typeof(T), parameter);
+
+    /// <summary>Checks a series against its use before anything reads its values.</summary>
+    /// <remarks>A caller can write a series that reports a type or a length that its values do not have.</remarks>
+    /// <param name="series">A series that a <see cref="FrameColumnIndex"/> accepted.</param>
+    /// <param name="name">The name of the column, for an error.</param>
+    /// <param name="itemType">The exact type that the values need.</param>
+    /// <param name="parameter">The caller's parameter.</param>
+    /// <exception cref="ArgumentException">The type or the number of values is wrong.</exception>
+    internal static void CheckValues(this IReadOnlySeries series, string name, Type itemType, string parameter)
+    {
+        var operations = series.ItemType == itemType ? Series.OperationsFor(series) : null;
+        if (operations?.Accepts(series) != true)
+        {
+            throw WrongType(name, itemType, parameter);
+        }
+
+        operations.CheckLength(series, parameter);
+    }
+
+    private static ArgumentException WrongType(string name, Type itemType, string parameter) =>
+        new($"Input '{MessageText.Describe(name)}' requires {itemType.Name} values.", parameter);
 
     internal static ArgumentException Ambiguous(string name, string parameter) =>
         new($"Ambiguous input '{MessageText.Describe(name)}'.", parameter);

@@ -51,10 +51,12 @@ let utc () =
             DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero)
             DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours -4.0)
         |]
+    let x =
+        Axis.utc |> Axis.withTitle "Date" |> Axis.withUtcTickLabels dates [| "1 Feb 2024"; "1 Mar 2024"; "1 Apr 2024" |]
     Mark.rangeY false dates [| 1; 2; 3 |] [| 3; 4; 5 |]
     |> Mark.withKey "forecast"
     |> Panel.single
-    |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
+    |> Panel.withX x
     |> Figure.single
 
 let groupedBars () =
@@ -79,7 +81,13 @@ let step () =
     Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |] |> Figure.single |> Figure.withTitle "Units in stock"
 
 let residuals () =
+    let y =
+        Axis.linearBetween (Range<int>(-12, 12))
+        |> Axis.withTitle "Residual"
+        |> Axis.withTickLabels [| -10; 0; 10 |] [| "−10"; "0"; "10" |]
+
     Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+    |> Panel.withY y
     |> Figure.single
     |> Figure.withTitle "Residuals against fitted values"
 
@@ -155,6 +163,12 @@ let boxes () =
 let histogram () =
     [| 0.; 1.; 1.; 2.; 4. |]
     |> Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density
+    |> Panel.single
+    |> Figure.single
+
+let countHistogram () =
+    [| 0.5; 1.25; 1.5; 2. |]
+    |> Mark.histogram (Bins.edges [| 0; 1; 2; 3 |]) HistogramScale.Count
     |> Panel.single
     |> Figure.single
 

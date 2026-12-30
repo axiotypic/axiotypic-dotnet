@@ -7,7 +7,7 @@ public sealed partial class Model
 {
     /// <summary>Forecasts the next horizon rows from each of the last origins with a complete window.</summary>
     /// <remarks>
-    /// Identify observations in time order, one per period. The first training history has
+    /// Identify observations in time order, one scalar response per period. The first training history has
     /// row count minus horizon minus origins plus one rows. Each later history adds one row.
     /// For example, with ten observations, a horizon of two and three origins, the training sets contain
     /// the first six, seven and eight observations. Each fit predicts the next two observations. The forecast
@@ -20,7 +20,9 @@ public sealed partial class Model
     /// The seed reserved at each origin is options.Seed plus its zero-based position.
     /// </remarks>
     /// <exception cref="ArgumentException">The name, schedule, sampler settings or weight limit is invalid.</exception>
-    /// <exception cref="InvalidOperationException">Observation keys are missing or automatic deletion is unsafe.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The response is unsupported, keys are missing or automatic deletion is unsafe.
+    /// </exception>
     /// <exception cref="OverflowException">The prediction count, stream schedule or total score overflows.</exception>
     public ForecastValidationReport ValidateForecasts(string name, int horizon, int origins, NutsOptions options,
         Func<ValidationSplit, ValidationModel>? rebuild = null, bool refitEveryOrigin = false,
@@ -43,7 +45,9 @@ public sealed partial class Model
     /// A rejected importance update triggers a full refit. A failed rebuild or fit is recorded by origin.
     /// </remarks>
     /// <exception cref="ArgumentException">The name, cutoffs, horizon, sampler settings or weight limit is invalid.</exception>
-    /// <exception cref="InvalidOperationException">Observation keys are missing or automatic deletion is unsafe.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The response is unsupported, keys are missing or automatic deletion is unsafe.
+    /// </exception>
     /// <exception cref="OverflowException">The prediction count, stream schedule or total score overflows.</exception>
     public ForecastValidationReport ValidateForecastsAt(string name, int horizon, ReadOnlySpan<int> trainingCutoffs,
         NutsOptions options, Func<ValidationSplit, ValidationModel>? rebuild = null, bool refitEveryOrigin = false,

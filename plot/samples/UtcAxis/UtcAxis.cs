@@ -12,7 +12,8 @@ var dates = new[]
     new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
 };
 var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-var panel = Panel.Create(layer).WithX(Axis.Utc().WithTitle("Date"));
+var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates, ["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"]);
+var panel = Panel.Create(layer).WithX(x);
 var figure = Figure.Single(panel);
 
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");

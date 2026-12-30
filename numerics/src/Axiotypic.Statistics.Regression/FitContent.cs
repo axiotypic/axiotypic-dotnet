@@ -37,6 +37,47 @@ internal static class FitContent
         }, $"Standard errors: {inference.Method.Name}, which {inference.Method.Assumptions}.", options);
     }
 
+    /// <summary>Describes each column of the design. Only a column with one value has numbers.</summary>
+    /// <param name="fit">The fit, which gives every number through <see cref="EstimableFit.Estimate"/>.</param>
+    /// <param name="kept">The fit of the independent columns. Its coefficients depend on which columns were kept, so take only
+    /// the family, the link and the counts from it.</param>
+    /// <param name="options">The culture and the number of digits.</param>
+    public static RichContent Describe(EstimableFit fit, RegressionFit kept, ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var rank = fit.DesignRank;
+        var schema = rank.Schema;
+        var count = schema.ColumnCount;
+
+        // The coefficient of an aliased column never has a single value. A design can have thousands of them, and each check
+        // of a contrast reads every column, so check only the independent ones.
+        var isAliased = new bool[count];
+        foreach (var column in rank.AliasedColumns)
+        {
+            isAliased[column.Index] = true;
+        }
+
+        // This fit refuses every contrast, even if no single coefficient is estimable. One warning is then about the whole fit.
+        var refusesAll = kept is GaussianFit { DegreesOfFreedom: 0 };
+        var (rows, warnings) = Evaluate(schema, index =>
+        {
+            if (!isAliased[index] && Contrast.ForColumn(schema.Columns[index]) is var contrast && rank.IsEstimable(contrast))
+            {
+                return refusesAll ? new(null) : Row(fit.Estimate(contrast)[0]);
+            }
+
+            return new(null) { IsEstimable = false };
+        }, _ => new(null));
+        if (refusesAll)
+        {
+            warnings = [Missing(null, GaussianFit.NoDegreesOfFreedom, alsoErrors: true, alsoEstimates: true)];
+        }
+
+        return RichContent.Create(new ParagraphBlock(
+                options.Text($"The design has {count} {(count == 1 ? "column" : "columns")} and rank {rank.Rank}.")))
+            .Add(Describe(kept, schema, rows, warnings, UsualErrors, options));
+    }
+
     public static RichContent Describe(MixedModelFit fit, ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -122,6 +163,12 @@ internal static class FitContent
     private static RichContent Describe(RegressionFit fit, Func<int, CoefficientRow> test, string errors, ContentOptions options)
     {
         var (rows, warnings) = Evaluate(fit.Schema, test, index => new(fit.Coefficients[index]));
+        return Describe(fit, fit.Schema, rows, warnings, errors, options);
+    }
+
+    private static RichContent Describe(RegressionFit fit, DesignSchema schema, CoefficientRow[] rows, Block[] warnings, string errors,
+        ContentOptions options)
+    {
         List<RichText> notes = [options.Text($"{fit.ObservationCount} rows, {fit.DegreesOfFreedom} residual {DegreesOfFreedom(fit.DegreesOfFreedom)}.")];
         AddTestNotes(notes, rows, options);
         if (Array.Find(rows, row => row.Statistic is not null) is { Statistic: not null } tested)
@@ -137,6 +184,11 @@ internal static class FitContent
             notes.Add(errors);
         }
 
+        if (Array.Exists(rows, row => !row.IsEstimable))
+        {
+            notes.Add("Not estimable means that the data do not give the coefficient a single value.");
+        }
+
         var family = fit switch
         {
             GaussianFit => "Gaussian",
@@ -144,7 +196,7 @@ internal static class FitContent
             PoissonFit => "Poisson",
         };
         return RichContent.Create(warnings).Add(
-            Coefficients($"Coefficients of a {family} fit, {Scale(fit.Summary.Link)}", fit.Schema, rows, notes, options));
+            Coefficients($"Coefficients of a {family} fit, {Scale(fit.Summary.Link)}", schema, rows, notes, options));
     }
 
     /// <summary>Tests each coefficient. If the fit refuses a test, the row has less in it, and a warning gives the reason.</summary>
@@ -152,7 +204,7 @@ internal static class FitContent
         Func<int, CoefficientRow> otherwise)
     {
         var rows = new CoefficientRow[schema.ColumnCount];
-        var refused = new List<(string Term, string Reason)>();
+        var refused = new List<(int Index, string Reason)>();
         for (var i = 0; i < rows.Length; i++)
         {
             try
@@ -162,21 +214,24 @@ internal static class FitContent
             catch (Exception exception) when (exception is InvalidOperationException or OverflowException or ArgumentException)
             {
                 rows[i] = otherwise(i);
-                refused.Add((schema.Columns[i].DisplayName, exception is ArgumentException
+                refused.Add((i, exception is ArgumentException
                     ? "Its variance is not a positive, finite number." : exception.Message));
             }
         }
 
-        var hasErrors = Array.TrueForAll(rows, row => row.StandardError is not null);
+        // A row that is not estimable never has a number, and the table says so. The reasons are about the others.
+        var tested = rows.Count(row => row.IsEstimable);
+        var hasErrors = Array.TrueForAll(rows, row => row.StandardError is not null || !row.IsEstimable);
         return (rows, [.. refused.GroupBy(item => item.Reason, StringComparer.Ordinal).Select(group =>
-            Missing(group.Count() == rows.Length ? null : string.Join(", ", group.Select(item => $"'{item.Term}'")), group.Key, !hasErrors))]);
+            Missing(group.Count() == tested ? null : string.Join(", ", group.Select(item => $"'{schema.Columns[item.Index].DisplayName}'")),
+                group.Key, !hasErrors, alsoEstimates: rows[group.First().Index].Estimate is null))]);
     }
 
     private static CoefficientRow[] WithoutErrors(CoefficientVector coefficients) =>
         [.. Enumerable.Range(0, coefficients.Length).Select(index => new CoefficientRow(coefficients[index]))];
 
-    private static CalloutBlock Missing(string? terms, string reason, bool alsoErrors) => new(CalloutKind.Warning,
-        $"There are no {(alsoErrors ? "standard errors, " : "")}tests or intervals{(terms is null ? "" : $" for {terms}")}. {reason}");
+    private static CalloutBlock Missing(string? terms, string reason, bool alsoErrors, bool alsoEstimates = false) => new(CalloutKind.Warning,
+        $"There are no {(alsoEstimates ? "estimates, " : "")}{(alsoErrors ? "standard errors, " : "")}tests or intervals{(terms is null ? "" : $" for {terms}")}. {reason}");
 
     private static void AddTestNotes(List<RichText> notes, CoefficientRow[] rows, ContentOptions options)
     {
@@ -192,7 +247,16 @@ internal static class FitContent
         List<ContentColumn<int>> columns =
         [
             new("Term", index => schema.Columns[index].DisplayName) { Alignment = CellAlignment.Start },
-            new("Estimate", index => rows[index].Estimate),
+            new("Estimate", index => rows[index] switch
+            {
+                { Estimate: { } estimate } => estimate,
+                { IsEstimable: true } => "estimable",
+                _ => "not estimable",
+            })
+            {
+                // A narrow terminal keeps a number on one line only in a column that is aligned at the end.
+                Alignment = CellAlignment.End,
+            },
         ];
         Add("Std. error", row => row.StandardError);
         Add("Statistic", row => row.Statistic);
@@ -243,6 +307,10 @@ internal static class FitContent
     };
 
     /// <summary>What a row of the table shows. A number that the fit does not give is null.</summary>
-    private readonly record struct CoefficientRow(double Estimate, double? StandardError = null, double? Statistic = null,
-        double? DegreesOfFreedom = null, double? PValue = null, (double Lower, double Upper)? Limits = null);
+    private readonly record struct CoefficientRow(double? Estimate, double? StandardError = null, double? Statistic = null,
+        double? DegreesOfFreedom = null, double? PValue = null, (double Lower, double Upper)? Limits = null)
+    {
+        /// <summary>Whether the data give the coefficient a single value, even if the fit does not calculate it.</summary>
+        public bool IsEstimable { get; init; } = true;
+    }
 }

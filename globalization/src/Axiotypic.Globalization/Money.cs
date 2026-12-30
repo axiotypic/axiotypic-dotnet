@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Globalization.Text.Json;
@@ -46,7 +47,10 @@ public readonly struct Money
     /// <summary>The length of a standard format with the largest precision.</summary>
     private const int MaxStandardFormatLength = 10;
 
-    private const NumberStyles AmountNumberStyle =
+    // NumberGroupSizes returns a copy. Reuse it for read-only formats without keeping the formats alive.
+    private static readonly ConditionalWeakTable<NumberFormatInfo, int[]> s_groupSizes = new();
+
+    internal const NumberStyles AmountNumberStyle =
         NumberStyles.AllowDecimalPoint |
         NumberStyles.AllowLeadingSign |
         NumberStyles.AllowExponent |
@@ -73,6 +77,7 @@ public readonly struct Money
     /// <summary>
     /// Initializes an amount in a currency, rounded to a number of decimal places, with midpoints away from zero.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
     /// <inheritdoc cref="Money(decimal, CurrencyCode)" path="/exception"/>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals)
         : this(amount, currencyCode, decimals, MidpointRounding.AwayFromZero)
@@ -80,7 +85,11 @@ public readonly struct Money
     }
 
     /// <summary>Initializes an amount in a currency, rounded to a number of decimal places.</summary>
-    /// <inheritdoc cref="Money(decimal, CurrencyCode)" path="/exception"/>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="mode"/> is invalid, or <paramref name="currencyCode"/> is the default value and
+    /// <paramref name="amount"/> is nonzero before rounding.
+    /// </exception>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals, MidpointRounding mode)
         : this(amount, currencyCode)
     {
@@ -124,7 +133,7 @@ public readonly struct Money
 
     /// <summary>Creates zero in a currency.</summary>
     /// <param name="currencyCode">
-    /// The currency. If it was never set, the result is the default value, which cannot be added to other amounts.
+    /// The currency. If unset, the result is the default value, which cannot be added to an amount with a currency.
     /// </param>
     public static Money Zero(CurrencyCode currencyCode)
     {
@@ -259,9 +268,8 @@ public readonly struct Money
     /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
     public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio)
     {
-        // This has no params, because SplitByRatio(70, 30, 2) would then be three shares, not two shares in cents.
-        LargestRemainder.CheckRatio(ratio);
-        return SplitByRatio(ratio, GetMinorUnitDecimals(CurrencyCode));
+        // A params overload would interpret SplitByRatio(70, 30, 2) as three shares.
+        return SplitByRatioCore(ratio, null);
     }
 
     /// <summary>
@@ -277,14 +285,20 @@ public readonly struct Money
     /// <inheritdoc cref="ToMinorUnits(byte)" path="/exception"/>
     public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio, byte decimals)
     {
-        LargestRemainder.CheckRatio(ratio);
+        return SplitByRatioCore(ratio, decimals);
+    }
 
-        var units = LargestRemainder.Divide(ToMinorUnits(decimals), ratio);
+    private Money[] SplitByRatioCore(ReadOnlySpan<decimal> ratio, byte? decimals)
+    {
+        // Report a bad ratio before looking up the currency or converting the amount.
+        LargestRemainder.CheckRatio(ratio);
+        var digits = decimals ?? GetMinorUnitDecimals(CurrencyCode);
+        var units = LargestRemainder.Divide(ToMinorUnits(digits), ratio);
         var shares = new Money[units.Length];
 
         for (var i = 0; i < shares.Length; i++)
         {
-            shares[i] = FromMinorUnits(units[i], CurrencyCode, decimals);
+            shares[i] = FromMinorUnits(units[i], CurrencyCode, digits);
         }
 
         return shares;
@@ -308,6 +322,7 @@ public readonly struct Money
 
     /// <summary>Adds two amounts in the same currency.</summary>
     /// <exception cref="CurrencyMismatchException">The currencies are different.</exception>
+    /// <exception cref="OverflowException">The sum exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Add(in Money left, in Money right)
     {
         EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
@@ -322,6 +337,7 @@ public readonly struct Money
 
     /// <summary>Divides an amount by a number and keeps its currency.</summary>
     /// <exception cref="DivideByZeroException"><paramref name="divisor"/> is zero.</exception>
+    /// <exception cref="OverflowException">The quotient exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Divide(in Money dividend, decimal divisor)
     {
         return new(decimal.Divide(dividend.Amount, divisor), dividend.CurrencyCode);
@@ -334,6 +350,7 @@ public readonly struct Money
     }
 
     /// <summary>Multiplies an amount by a number and keeps its currency.</summary>
+    /// <exception cref="OverflowException">The product exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Multiply(in Money money, decimal multiplier)
     {
         return new(decimal.Multiply(money.Amount, multiplier), money.CurrencyCode);
@@ -347,6 +364,7 @@ public readonly struct Money
 
     /// <summary>Subtracts <paramref name="right"/> from <paramref name="left"/>, which has the same currency.</summary>
     /// <exception cref="CurrencyMismatchException">The currencies are different.</exception>
+    /// <exception cref="OverflowException">The difference exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Subtract(in Money left, in Money right)
     {
         EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
@@ -419,7 +437,9 @@ public readonly struct Money
     }
 
     /// <inheritdoc cref="IComparable.CompareTo(object)" />
-    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a <see cref="Money"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="obj"/> is neither a <see cref="Money"/> nor <see langword="null"/>.
+    /// </exception>
     /// <exception cref="CurrencyMismatchException"><paramref name="obj"/> has a different currency.</exception>
     int IComparable.CompareTo(object? obj)
     {
@@ -464,6 +484,8 @@ public readonly struct Money
     }
 
     /// <summary>Rounds an amount to a number of decimal places.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
+    /// <exception cref="ArgumentException"><paramref name="mode"/> is invalid.</exception>
     public static Money Round(in Money value, byte decimals, MidpointRounding mode)
     {
         return new(value.Amount, value.CurrencyCode, decimals, mode);
@@ -472,6 +494,7 @@ public readonly struct Money
     /// <summary>
     /// Rounds an amount to a number of decimal places, with midpoints away from zero.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
     public static Money Round(in Money value, byte decimals)
     {
         return new(value.Amount, value.CurrencyCode, decimals);
@@ -480,7 +503,7 @@ public readonly struct Money
     /// <summary>
     /// Rounds the amount to the decimal digits of its currency, with midpoints away from zero.
     /// </summary>
-    /// <returns>The rounded value, or this value if ISO 4217 gives the currency no minor unit.</returns>
+    /// <returns>The rounded value, or this value if it has no currency or the currency has no minor unit.</returns>
     public Money RoundToCurrencyPrecision()
     {
         return RoundToCurrencyPrecision(MidpointRounding.AwayFromZero);
@@ -489,8 +512,11 @@ public readonly struct Money
     /// <summary>
     /// Rounds the amount to the decimal digits of its currency.
     /// </summary>
-    /// <param name="mode">How to round a midpoint.</param>
-    /// <returns>The rounded value, or this value if ISO 4217 gives the currency no minor unit.</returns>
+    /// <param name="mode">The rounding rule.</param>
+    /// <returns>The rounded value, or this value if it has no currency or the currency has no minor unit.</returns>
+    /// <exception cref="ArgumentException">
+    /// The currency has a minor unit and <paramref name="mode"/> is invalid.
+    /// </exception>
     public Money RoundToCurrencyPrecision(MidpointRounding mode)
     {
         return CurrencyCode.TryGetCurrencyInfo() is { } info
@@ -524,12 +550,12 @@ public readonly struct Money
     /// <returns>The total, which is zero in the currency if there are no values.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
     /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>
+    /// <exception cref="OverflowException">A running total exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Sum(IEnumerable<Money> values, CurrencyCode currencyCode)
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        // An enumerator can take three times as long, once a process has added up more than one type of collection.
-        // A type that derives from List<Money> can enumerate other values than it stores.
+        // Avoid an enumerator for arrays and lists. A derived list may enumerate different values from those it stores.
         return values switch
         {
             Money[] array => Sum(array.AsSpan(), currencyCode),
@@ -556,7 +582,7 @@ public readonly struct Money
     /// Returns the value in the <c>C</c> format and the current culture, such as <c>GBP £1,234.50</c>.
     /// </summary>
     /// <remarks>
-    /// This rounds the amount to the decimal digits of the currency. Use the <c>G</c> format to keep every digit.
+    /// This rounds to the currency's minor unit, or to two decimals if it has none. Use <c>G</c> to keep every digit.
     /// </remarks>
     public override string ToString()
     {
@@ -571,6 +597,7 @@ public readonly struct Money
     /// </param>
     /// <param name="formatProvider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
     /// <exception cref="FormatException"><paramref name="format"/> is not supported.</exception>
+    /// <remarks>Use a trusted format. A large precision can require a very long string.</remarks>
     public string ToString(string? format, IFormatProvider? formatProvider = null)
     {
         Span<char> buffer = stackalloc char[MaxLengthAsString];
@@ -580,9 +607,9 @@ public readonly struct Money
             return new string(buffer[..charsWritten]);
         }
 
-        // Only a precision or a custom format gets here, and the text can have any length.
+        // A precision, a custom format or long separators can overflow the fixed buffer.
         Span<char> formatBuffer = stackalloc char[MaxStandardFormatLength];
-        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol).ToString();
+        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol, out _).ToString();
         var code = CurrencyCode == default ? "" : $"{CurrencyCode} ";
         return string.Concat(code, symbol, Amount.ToString(amountFormat, formatProvider));
     }
@@ -621,7 +648,7 @@ public readonly struct Money
 
         // This checks the format before the buffer, so false always means that a longer buffer will do.
         Span<char> formatBuffer = stackalloc char[MaxStandardFormatLength];
-        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol);
+        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol, out var minimumLength);
 
         if (IsDefault)
         {
@@ -649,7 +676,9 @@ public readonly struct Money
 
         length += symbol.Length;
 
-        if (!Amount.TryFormat(destination[length..], out var amountLength, amountFormat, provider))
+        // Decimal can build the full text in a temporary buffer even when the destination is small.
+        if (destination.Length - length < minimumLength
+            || !Amount.TryFormat(destination[length..], out var amountLength, amountFormat, provider))
         {
             return false;
         }
@@ -659,14 +688,16 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Gets the format to give <see cref="Amount"/>, and the symbol to write before it.
+    /// Gets the format for <see cref="Amount"/>, the symbol to write before it and a lower bound on its length.
     /// </summary>
     private ReadOnlySpan<char> GetAmountFormat(
         ReadOnlySpan<char> format,
         Span<char> buffer,
-        out ReadOnlySpan<char> symbol)
+        out ReadOnlySpan<char> symbol,
+        out int minimumLength)
     {
         symbol = default;
+        minimumLength = 0;
 
         // As in .NET, a NUL ends the format.
         if (format.IndexOf('\0') is >= 0 and var end)
@@ -703,7 +734,7 @@ public readonly struct Money
                 && (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out precision)
                     || precision > MaxPrecision)))
         {
-            throw new FormatException($"The format '{format}' is not supported.");
+            throw new FormatException("Unsupported Money format or precision.");
         }
 
         if (isCustom)
@@ -733,6 +764,8 @@ public readonly struct Money
             }
         }
 
+        // C, N and F need an integer digit and, if there is a fraction, at least one separator character.
+        minimumLength = precision == 0 ? 1 : precision + 2;
         buffer[0] = specifier;
         _ = precision.TryFormat(buffer[1..], out var precisionLength, default, CultureInfo.InvariantCulture);
         return buffer[..(precisionLength + 1)];
@@ -807,8 +840,8 @@ public readonly struct Money
     /// <para>
     /// The number can have an exponent, or thousands separators where the culture writes them. With the invariant
     /// culture, <c>EUR 1,250</c> is 1250 euros, and <c>EUR 12,50</c> is refused because it probably has a decimal
-    /// comma. So is <c>EUR 0,125</c>, because a number with separators cannot start with a zero. Text such as
-    /// <c>KWD 1,234</c> can mean either, so give a culture that writes numbers in the same way.
+    /// comma. So is <c>EUR 0,125</c>, because a grouped number cannot start with a zero. <c>KWD 1,234</c> can mean
+    /// either 1234 or 1.234, so give a culture that writes numbers in the same way.
     /// </para>
     /// <para>
     /// A minus sign goes before the number. <c>USD 5-</c> and <c>USD (5)</c> are refused, even with a culture that
@@ -869,25 +902,30 @@ public readonly struct Money
         result = default;
         s = s.Trim();
 
+        // One lookup validates the code and supplies its uppercase form and optional symbol.
         if (s.Length <= CurrencyCode.Length
-            || !CurrencyCode.TryParse(s[..CurrencyCode.Length], provider, out var currencyCode))
+            || !AsciiChar3.TryParse(s[..CurrencyCode.Length], provider, out var code)
+            || Iso4217.Find(code) is not { } currency)
         {
             return false;
         }
 
         s = s[CurrencyCode.Length..].TrimStart();
 
-        if (currencyCode.TryGetCurrencyInfo()?.Symbol is { } symbol && s.StartsWith(symbol, StringComparison.Ordinal))
+        if (currency.Symbol is { } symbol && s.StartsWith(symbol, StringComparison.Ordinal))
         {
             s = s[symbol.Length..].TrimStart();
         }
 
-        if (!decimal.TryParse(s, amountStyle, provider, out var amount) || !HasUsualSeparators(s, provider))
+        // Use the same separators for both checks, even if the provider can return different formats.
+        var format = NumberFormatInfo.GetInstance(provider);
+        if (!decimal.TryParse(s, amountStyle, format, out var amount)
+            || ((amountStyle & NumberStyles.AllowThousands) != 0 && !HasUsualSeparators(s, format)))
         {
             return false;
         }
 
-        result = new Money(amount, currencyCode);
+        result = new Money(amount, currency.Code);
         return true;
     }
 
@@ -896,13 +934,30 @@ public readonly struct Money
     /// where they are.
     /// </summary>
     /// <param name="number">A number that .NET can parse with thousands separators.</param>
-    /// <param name="provider">The culture, or <see langword="null"/> for the current culture.</param>
-    private static bool HasUsualSeparators(ReadOnlySpan<char> number, IFormatProvider? provider)
+    /// <param name="format">The number format used to parse the amount.</param>
+    private static bool HasUsualSeparators(ReadOnlySpan<char> number, NumberFormatInfo format)
     {
-        var format = NumberFormatInfo.GetInstance(provider);
+        // A custom sign can itself contain digits. As in decimal.TryParse, try the positive sign first.
+        if (StartsWithSymbol(number, format.PositiveSign))
+        {
+            number = number[format.PositiveSign.Length..];
+        }
+        else if (StartsWithSymbol(number, format.NegativeSign))
+        {
+            number = number[format.NegativeSign.Length..];
+        }
 
-        // Leave out the sign. .NET ignores NUL characters at the end, and white space before them.
-        number = number[number.IndexOfAnyInRange('0', '9')..].TrimEnd('\0').TrimEnd();
+        // Decimal has already found a digit. Skip any remaining sign or space before it.
+        while (!char.IsAsciiDigit(number[0]))
+        {
+            number = number[1..];
+        }
+
+        // The input is trimmed, but .NET also ignores spaces before trailing NULs.
+        if (number[^1] == '\0')
+        {
+            number = number.TrimEnd('\0').TrimEnd();
+        }
 
         var (digits, separators) = CountIntegerPart(number, format);
 
@@ -912,7 +967,9 @@ public readonly struct Money
         }
 
         // The sizes of the groups from the right. The last size repeats, and zero means that the rest is one group.
-        var sizes = format.NumberGroupSizes;
+        var sizes = format.IsReadOnly
+            ? s_groupSizes.GetValue(format, static info => info.NumberGroupSizes)
+            : format.NumberGroupSizes;
         var digitsAfter = 0L;
 
         for (var i = 0; i < separators; i++)
@@ -981,8 +1038,8 @@ public readonly struct Money
             }
 
             // As in .NET, text that can be either separator is the decimal separator.
-            else if (!StartsWithSeparator(number, format.NumberDecimalSeparator)
-                && StartsWithSeparator(number, format.NumberGroupSeparator))
+            else if (!StartsWithSymbol(number, format.NumberDecimalSeparator)
+                && StartsWithSymbol(number, format.NumberGroupSeparator))
             {
                 separators++;
                 number = number[format.NumberGroupSeparator.Length..];
@@ -997,24 +1054,26 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Returns whether text starts with a separator. As in .NET, a space matches the no-break spaces that some cultures
-    /// use, because few people can type those.
+    /// Matches signs and separators as the decimal parser does. It treats ordinary, no-break and narrow no-break spaces as
+    /// interchangeable, so the group sizes must be checked for all three.
     /// </summary>
-    private static bool StartsWithSeparator(ReadOnlySpan<char> text, string separator)
+    private static bool StartsWithSymbol(ReadOnlySpan<char> text, string symbol)
     {
-        if (separator.Length == 0 || text.Length < separator.Length)
+        if (symbol.Length == 0 || text.Length < symbol.Length)
         {
             return false;
         }
 
-        for (var i = 0; i < separator.Length; i++)
+        for (var i = 0; i < symbol.Length; i++)
         {
-            if (text[i] != separator[i] && !(text[i] == ' ' && separator[i] is '\u00A0' or '\u202F'))
+            if (text[i] != symbol[i] && !(IsSpace(text[i]) && IsSpace(symbol[i])))
             {
                 return false;
             }
         }
 
         return true;
+
+        static bool IsSpace(char c) => c is ' ' or '\u00A0' or '\u202F';
     }
 }

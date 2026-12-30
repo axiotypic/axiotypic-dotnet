@@ -1,13 +1,12 @@
 #!/usr/bin/env -S dotnet --
 #:project ../../src/Axiotypic.Measurements/Axiotypic.Measurements.csproj
+#:project ../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Measurements;
 using Axiotypic.Values.Units;
-
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 // The answers of a survey question, from the least to the most frequent.
 var frequency = Variable.Categorical(
@@ -28,18 +27,20 @@ var catalog = VariableCatalog.Create(frequency, practice);
 var item = catalog.Resolve<byte>(frequency.Id);
 item.Validate(10);
 var choices = (CategoryDomain<byte>)item.Domain;
+
+using var page = new ConsoleContentWriter(Console.Out);
 if (choices.TryGetRank(10, out var rank))
 {
-    Console.WriteLine($"Code 10 has rank {rank}.");
+    page.WriteLine($"Code 10 has rank {rank}.");
 }
 
 if (!item.TryValidate(30, out var issue))
 {
-    Console.WriteLine($"Code 30: {issue.Code} in {issue.DefinitionId?.Key}.");
+    page.WriteLine($"Code 30: {issue.Code} in {issue.DefinitionId?.Key}.");
 }
 
 // Convert to the storage unit before checking the bounds.
 var elapsed = new DecimalQuantity(90m, KnownUnits.Second);
 var stored = UnitConverter.ConvertExact(elapsed, practice.StorageUnit!);
 practice.Validate(stored.Amount);
-Console.WriteLine($"90 seconds are {stored.Amount} minutes.");
+page.WriteLine($"90 seconds are {stored.Amount} minutes.");

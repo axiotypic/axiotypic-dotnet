@@ -46,7 +46,7 @@ Reading a present decimal through `SeriesValue` or a frame row boxes it. Use the
 
 ```csharp
 using Axiotypic.DataFrames;
-using Axiotypic.Statistics; // for SumChecked and Mean
+using Axiotypic.Statistics; // for Mean
 
 var amounts = Series.Create([1m, 1.0000000000000001m]);
 decimal total = amounts.SumChecked();   // 2.0000000000000001
@@ -660,7 +660,7 @@ See the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/num
 
 Two score files list the same visits in different orders. A site table gives the fee for each visit.
 The [C# and F# programs](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/CombineVisits)
-show the inputs and output. All the operations below copy values and metadata. Each input needs unique,
+show the inputs and output. Joins, appends and pivots copy values and metadata. Each input needs unique,
 nonblank column names. Names are case-sensitive.
 
 ```csharp
@@ -707,15 +707,43 @@ columns and omits the right keys. Resolve every remaining name collision with `R
 In the example, the right positions are 0, -1 and 0. The middle visit had no fee row. A nonnegative
 position with a missing fee means that the site supplied a row but left the fee blank.
 
-**Match a visit within a site.** Suppose each site numbers its own visits. Site A reports a region for
+**Check coverage before joining.** Consider a visit file with sites A and B and a fee file with sites B and C.
+The amount for B is blank. Which visit lacks a fee record, and which fee record has no visit?
+
+```csharp
+ReadOnlyDataFrame twoVisits = [ReadOnlySeries.Create(["A", "B"], "site")];
+ReadOnlyDataFrame siteFees =
+[
+    ReadOnlySeries.Create(["B", "C"], "code"),
+    ReadOnlySeries.Create([double.NaN, 5], "amount"),
+];
+var site = Col.Named<string>("site");
+var code = Col.Named<string>("code");
+var check = twoVisits.ReconcileKeys(siteFees, site, code, JoinRelationship.ManyToOne);
+var needsFee = twoVisits.TakeRows(check.LeftOnly); // A
+var unusedFees = siteFees.TakeRows(check.RightOnly); // C
+```
+
+`ReconcileKeys` reads only key values. B has a record, so it matches even though its amount is missing.
+`MatchedLeft.Indices` contains 1 and `MatchedRight.Indices` contains 0. Each selection owns its positions.
+Use `check.LeftOnly.Apply(recordNumbers)` to find the original visit record numbers.
+
+`PairCount` is the number of rows an inner join would return. Two visits to B and two fee records for B
+give four pairs under `ManyToMany`. Each matched selection still lists its two rows just once. The count
+uses a 64-bit integer and needs no `maxRows` because the method never builds the pairs.
+
+**Do not pair the matched selections by position.** For left keys A, B and right keys B, A, both selections
+contain 0, 1. The pairs are (0, 1) and (1, 0). Use `JoinWithPositions` for pairs. To require an exact
+one-to-one match, choose `OneToOne` and check that `LeftOnly.Count` and `RightOnly.Count` are both zero.
+
+**Match a visit within a site.** Return to the three visits in the score files. Site A reports a region for
 visit 101. Site B can also have a visit 101. Use both columns so that only the visit at A gets its region.
 
 ```csharp
 using Axiotypic;
 
-var site = Col.Named<string>("site");
-var code = Col.Named<string>("code");
 var visit = Col.Named<int>("visit");
+var coverage = visits.ReconcileKeys(reports, [(site, code), (visit, visit)], JoinRelationship.ManyToOne);
 var regions = reports.WithColumn(Col.Named<string>("region").AllowMissing());
 var result = visits.JoinWithPositions(regions, [(site, code), (visit, visit)],
     JoinKind.Left, JoinRelationship.ManyToOne, maxRows: 3);
@@ -730,14 +758,15 @@ let code = Col.Named<string>("code")
 let visit = Col.Named<int>("visit")
 let regions = reports.WithColumn(Col.Named<string>("region").AllowMissing())
 let keys: struct (ColumnRef * ColumnRef) array = [| struct (site, code); struct (visit, visit) |]
+let coverage = visits.ReconcileKeys(reports, keys, JoinRelationship.ManyToOne)
 let result = visits.JoinWithPositions(regions, keys, JoinKind.Left, JoinRelationship.ManyToOne, maxRows = 3)
 let region = result.Frame.Column<NaValue<string>>("region")
 ```
 
-Pass one or more pairs to `Join` or `JoinWithPositions`. Each column can appear once on its side. The two
-columns in a pair must agree on type and comparison rules. Different pairs can use different types. The join
-checks every pair before reading values. It tests uniqueness on the whole key. A missing part prevents a match
-and excludes the row from the uniqueness check. The result keeps the left keys and omits all right keys.
+Pass one or more pairs to `ReconcileKeys`, `Join` or `JoinWithPositions`. Each column can appear once on its side.
+The two columns in a pair must agree on type and comparison rules. Different pairs can use different types.
+All three methods check every pair before reading values. They test uniqueness on the whole key. A missing part
+prevents a match and excludes the row from the uniqueness check. A join keeps the left keys and omits the right keys.
 
 **Prepare for a missing match.** A left join keeps the original column types. Plain text, whole numbers and Booleans
 work when every left row matches. If a gap is possible, use `WithColumn` with `AllowMissing()` on each right column
@@ -1044,9 +1073,9 @@ let months =
   `Missing` or `Zero`, it also adds the empty periods up to that day. Without it, the result says nothing about
   completeness, because a last entry on 3 April can belong to a complete month.
 
-`PeriodSequence.Create` checks that rows follow each other with one row for each period. It throws `ArgumentException`
-and names the first row that is out of order, or skips or repeats a period. Methods that depend on the order of the rows
-ask for its result. It takes the same types of date as `Resample`, with years that start in January.
+`PeriodSequence.Create` checks for one row per period, with years starting in January. It throws `ArgumentException`
+for empty input or the first row that goes back, skips or repeats a period. It accepts `DateTime`, `DateTimeOffset`
+and `DateTime64`. To use a `DateOnly`, convert it with `date.ToDateTime(TimeOnly.MinValue)`.
 
 A `DateTimeOffset` counts by the date as written, in its own offset. This differs from `Resample`, which counts in UTC.
 In London, midnight on 1 May is still 30 April in UTC, so in UTC a missing April would go unseen. `DateTime64` keeps no

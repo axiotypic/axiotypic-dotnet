@@ -25,7 +25,7 @@ public class ColumnProjection<T> : ColumnProjection where T : notnull, IEquatabl
 
     internal override ColumnProjection SelectCompleteCases(ReadOnlySpan<bool> selection, ProjectionRows rows)
     {
-        int count = selection.Length - rows.Exclusions.Count;
+        int count = rows.Indices.Count;
         var values = count == series.Length ? series : SelectValues(selection, count, SourceIndices);
         return new ColumnProjection<T>(SourceDefinition, values, rows, Precision);
     }

@@ -93,9 +93,9 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// </summary>
     /// <remarks>
     /// The <c>sent_id</c>, <c>lang</c> and <c>text</c> comments come from <see cref="Id"/>, <see cref="Language"/>
-    /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them. The sentence
-    /// keeps the supplied collection. JSON and CoNLL-U writers reject null comments and incomplete surrogate pairs
-    /// in a derived collection with a <see cref="FormatException"/>.
+    /// and <see cref="Text"/>. The writer skips comments that repeat these properties and keeps unrecognized
+    /// language tags. The sentence keeps the supplied collection. JSON and CoNLL-U writers reject null comments
+    /// and incomplete surrogate pairs in a derived collection with a <see cref="FormatException"/>.
     /// </remarks>
     [JsonPropertyName("comments")]
     public required ReadOnlyValueCollection<string> Comments
@@ -170,7 +170,14 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     {
         return !TryReadComment(comment, "sent_id", out _)
             && !TryReadComment(comment, "text", out _)
-            && (Language is null || !TryReadComment(comment, "lang", out _));
+            && (Language is null || !TryReadLanguage(comment, out _));
+    }
+
+    private static bool TryReadLanguage(ReadOnlySpan<char> comment, out LanguageTag language)
+    {
+        language = default;
+        return TryReadComment(comment, "lang", out var value)
+            && LanguageTag.TryParse(value, CultureInfo.InvariantCulture, out language);
     }
 
     // CoNLL-U writes "# key = value", but tools vary the case and the spacing.
@@ -340,7 +347,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// </summary>
     /// <exception cref="FormatException">A row is not valid, the words are not numbered in order from 1, or
     /// there is more than one sentence. For a field error the message gives the line and column name. It includes
-    /// short field values unless they contain control characters, line separators or invalid UTF-16.</exception>
+    /// short field values unless they contain control or format characters, line or paragraph separators,
+    /// or invalid UTF-16.</exception>
     public static Sentence FromConllu(string conlluDefinition)
     {
         ArgumentNullException.ThrowIfNull(conlluDefinition);
@@ -377,13 +385,13 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             {
                 hasRows = true;
 
-                if (IsEmptyNode(line))
-                {
-                    continue;
-                }
-
                 if (!tokenBuilder.IsIncomplete)
                 {
+                    if (ConlluText.IsEmptyNode(line))
+                    {
+                        continue;
+                    }
+
                     tokenRow = line;
                     tokenLineNumber = lineNumber;
                 }
@@ -419,11 +427,9 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             {
                 text ??= value.ToString();
             }
-            else if (language is null
-                && TryReadComment(line, "lang", out value)
-                && LanguageTag.TryParse(value, CultureInfo.InvariantCulture, out var tag))
+            else if (TryReadLanguage(line, out var tag))
             {
-                language = tag;
+                language ??= tag;
             }
             else
             {
@@ -463,15 +469,6 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
 
         // Keep the original column count in errors for malformed rows.
         return trimmed.IsEmpty || trimmed[0] == '#' || ConlluText.HasTenFields(trimmed) ? trimmed : line;
-    }
-
-    private static bool IsEmptyNode(ReadOnlySpan<char> row)
-    {
-        var id = new ConlluRowReader(row).Next;
-        return id.Contains('.')
-            && ConlluText.HasTenFields(row)
-            && TokenIndex.TryParse(id, CultureInfo.InvariantCulture, out var index)
-            && index.IsEmptyNode;
     }
 
     private static string JoinTokens(List<Token> tokens)

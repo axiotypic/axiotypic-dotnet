@@ -19,6 +19,7 @@ namespace Axiotypic.Statistics;
 /// <para>
 /// Use <c>TwoSample</c> to reassign observations between groups, <c>Paired</c> to swap labels within matched
 /// pairs, and <c>Pairings</c> to break the association between two variables by shuffling one of them.
+/// For Pearson correlation, <c>PearsonPairings</c> compares the sums of products exactly.
 /// </para>
 /// When the number of label assignments fits the iteration budget, the test counts them all without
 /// consuming random words. Otherwise it samples assignments independently and adds one to both the
@@ -27,10 +28,10 @@ namespace Axiotypic.Statistics;
 /// Use a deterministic statistic that leaves observations unchanged. Permutations reuse temporary storage.
 /// Exceptions from the statistic propagate to the caller.
 /// <para>
-/// Differences up to about 2e-14 times the absolute observed statistic count as ties. Unless both statistics are
-/// whole numbers, so do differences up to 1e-10 times the smaller of that absolute value and the range of all the
-/// statistics. This allows for the rounding of decimals such as 1000.2. The test stores each difference that needs
-/// the final range to decide the tie.
+/// For a callback, differences up to about 2e-14 times the absolute observed statistic count as ties.
+/// Unless both statistics are whole numbers, so do differences up to 1e-10 times the smaller of that absolute
+/// value and the range of all the statistics. This allows for the rounding of decimals such as 1000.2. The test
+/// stores each difference that needs the final range to decide the tie.
 /// </para>
 /// <para>
 /// The test can still miss ties if the observed statistic is zero apart from rounding, and the p-value is then too
@@ -39,9 +40,8 @@ namespace Axiotypic.Statistics;
 /// always a whole number. Use a larger unit for them.
 /// </para>
 /// <para>
-/// If both samples of an association have an extreme outlier, most pairings differ only slightly. The test can then
-/// count different statistics as ties, and the p-value is too large. Test integers with a statistic that is a whole
-/// number below about 4e13, such as the sum of products.
+/// If both samples have an extreme outlier, most pairings differ only slightly. A callback can count different
+/// correlations as ties and give too large a p-value. Use <c>PearsonPairings</c> for Pearson correlation.
 /// </para>
 /// </remarks>
 /// <example>
@@ -251,7 +251,7 @@ public static partial class PermutationTest
 
     /// <summary>Tests an association by permuting the observations of y relative to a fixed x.</summary>
     /// <remarks>
-    /// Use a statistic such as a correlation. For n observations there are n! pairings, counting
+    /// Use <c>PearsonPairings</c> for Pearson correlation. For n observations there are n! pairings, counting
     /// equal values at different positions separately. Each randomized draw shuffles a fresh copy of y.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The samples differ in length or are empty.</exception>
@@ -352,6 +352,12 @@ public static partial class PermutationTest
         AlternativeHypothesis alternative, bool paired)
     {
         ArgumentNullException.ThrowIfNull(statistic);
+        ValidateSamples(xLength, yLength, iterations, alternative, paired);
+    }
+
+    private static void ValidateSamples(int xLength, int yLength, int iterations,
+        AlternativeHypothesis alternative, bool paired)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
         StudentTInference.Validate(alternative);
 

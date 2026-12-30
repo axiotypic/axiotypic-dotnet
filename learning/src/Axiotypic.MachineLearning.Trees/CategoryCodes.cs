@@ -5,21 +5,23 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Turns ordered categories into the numbers that trees take.</summary>
+/// <summary>Maps named categories to numeric codes for use in a feature matrix.</summary>
 public static class CategoryCodes
 {
-    /// <summary>Returns the position of each value in an ordered set of categories, or NaN for a missing value.</summary>
+    /// <summary>Encodes each value by its zero-based position in an ordered category set.</summary>
+    /// <typeparam name="T">The type of the category keys, for example strings.</typeparam>
+    /// <param name="values">One value per row, in row order.</param>
+    /// <param name="categories">The ordered set that assigns a stable code to each known key.</param>
+    /// <returns>A new array with one code per value. Missing values give NaN. All other values outside
+    /// the set share one code equal to the size of the set.</returns>
     /// <remarks>
-    /// <para>Put the result in a column of the features, and mark it with <see cref="CategoryColumns"/>. Use one set for the
-    /// training rows and for every later row. A model knows only the numbers, so another order would give a category the number of
-    /// a different one.</para>
-    /// <para>A value outside the set gets the number of categories in the set, one more than the last position. A model that saw no
-    /// such value in training treats it as a new category.</para>
+    /// Mark the resulting feature with <see cref="CategoryColumns"/>. Reuse the same mapping for training
+    /// and prediction. The model sees only the numbers. Changing the order later can silently change their meaning.
+    /// <para>For keys A and B, the values B, C and D give codes 1, 2 and 2. If training included C, the
+    /// model already knows code 2. It cannot tell D from C or flag D as a new code.</para>
     /// </remarks>
-    /// <typeparam name="T">The type of a category, such as text or an integer.</typeparam>
-    /// <param name="values">The categories of the rows, such as the values of a series.</param>
-    /// <param name="categories">The ordered set, such as the categories of that series.</param>
-    /// <exception cref="ArgumentException">The set has no order, or its comparer is not known.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="categories"/> is null.</exception>
+    /// <exception cref="ArgumentException">The set has no order or its comparer is unknown.</exception>
     public static double[] Encode<T>(ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories)
         where T : notnull, IEquatable<T>
     {

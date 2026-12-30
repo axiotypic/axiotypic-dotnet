@@ -313,6 +313,56 @@ public sealed class RegressionSpec
         return (predictor < 0 ? tail : 1) / (1 + tail);
     }
 
+    /// <summary>Whether the rounding of the coefficients of a mixed model could change the mean of a row too much.</summary>
+    /// <remarks>
+    /// A mixed fit has one rounded number for each coefficient, and so do its files. If a very large offset made the coefficients
+    /// large, the terms of a row can cancel, with its offset or with each other. The rounding of each term then stays in what is
+    /// left. That is too much if it could be more than 0.01 residual standard deviations and also leaves fewer than about ten
+    /// digits. A fit and a saved predictor both use this step, so they refuse the same rows. A row with a missing value has no
+    /// mean, so check for one first.
+    /// </remarks>
+    /// <param name="row">The population predictors.</param>
+    /// <param name="coefficients">The population coefficients.</param>
+    /// <param name="mean">The sum of the population terms and the offset.</param>
+    /// <param name="residualScale">The residual standard deviation, or infinity to accept every row.</param>
+    internal static bool LosesDigits(ReadOnlySpan<double> row, ReadOnlySpan<double> coefficients, double mean, double residualScale)
+    {
+        if (double.IsPositiveInfinity(residualScale))
+        {
+            return false;
+        }
+
+        var size = 0.0;
+        for (var j = 0; j < row.Length; j++)
+        {
+            size += Math.Abs(row[j] * coefficients[j]);
+        }
+
+        // The second test keeps a model that fits its response exactly. Its residuals are only rounding, so the first is too strict.
+        const double Canceled = 1 << 20;
+        return size * RegressionRounding.UnitRoundoff > RegressionRounding.Largest * residualScale && size > Canceled * Math.Abs(mean);
+    }
+
+    /// <summary>Creates the error for a row that <see cref="LosesDigits"/> refuses.</summary>
+    internal static InvalidOperationException LostDigits(int row) => new(
+        $"The terms of row {row} almost cancel, with its offset or with each other. A coefficient does not have enough digits for " +
+        "what is left. Fit the model again with smaller offsets. For example, if the model has an intercept, subtract a common " +
+        "number from every offset.");
+
+    /// <summary>Multiplies a probability by the number of trials.</summary>
+    internal static double ExpectedSuccesses(double probability, double logOdds, int trials)
+    {
+        if (trials <= 1 || double.IsNormal(probability))
+        {
+            return probability * trials;
+        }
+
+        // The probability has lost digits, or has become zero. In this tail it equals the exponential of the log odds, so apply
+        // the trials between two halves of it, which stay in range.
+        var half = Math.Exp(logOdds / 2);
+        return (trials * half) * half;
+    }
+
     /// <summary>Gets the fixed contribution to the predictor of one row, or zero without an offset.</summary>
     internal double OffsetAt(int row) => Offset is { } offset ? offset.Values[row] : 0;
 
@@ -391,15 +441,16 @@ public sealed class RegressionSpec
             BinomialResponse y when y.TrialsName is null =>
                 new BinomialResponse(SelectCounts(y.Name, y.Successes, indices), y.Trials[0]),
             BinomialResponse y => new BinomialResponse(SelectCounts(y.Name, y.Successes, indices),
-                SelectCounts(y.TrialsName!, y.Trials, indices)),
+                SelectCounts(y.TrialsName!, y.Trials, indices, y.TrialsType)),
         };
 
         return new RegressionSpec(design, response, Link, Offset?.SelectRows(indices), FullColumnIndices.ToArray(), null,
             ImmutableCollectionsMarshal.AsImmutableArray(blocks));
     }
 
-    private static Counts SelectCounts(string name, ReadOnlySpan<int> values, ReadOnlySpan<int> indices)
-        => new(name, NumericInput.SelectRows(values, indices), new bool[indices.Length]);
+    // Only the type of the trials matters later, for the column that a saved predictor reads.
+    private static Counts SelectCounts(string name, ReadOnlySpan<int> values, ReadOnlySpan<int> indices, Type? itemType = null)
+        => new(name, itemType ?? typeof(int), NumericInput.SelectRows(values, indices), new bool[indices.Length]);
 
     /// <summary>Replaces the outcome of a complete specification while retaining the fixed design and offsets.</summary>
     /// <remarks>Preserves original column indices across reductions. The replacement must use the same family.</remarks>

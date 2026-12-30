@@ -277,7 +277,7 @@ public class VariableTests
     {
         var a = Variable.Custom(Id, MeasurementScale.Nominal, new Nonempty());
         var b = Variable.Custom(Id, MeasurementScale.Nominal, new Nonempty());
-        a.Validate(Guid.NewGuid());
+        a.Validate(Guid.AllBitsSet);
         Assert.False(a.TryValidate(Guid.Empty, out _));
         Assert.Equal(DomainKind.Custom, a.DescribeDomain().Kind);
         Assert.Same(a, VariableCatalog.Create(a, a).Resolve<Guid>(Id));

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
@@ -154,6 +155,11 @@ public sealed class BayesianComparisonTests
         var second = Fit(Plan(chains), Replication, ReplicationRequestWith(4101), "replication");
         var comparison = Compare(Reload(original), Reload(second));
         AssertHeldBack(comparison, RunIssueCode.NotAReplication, RunIssueCode.StreamOverlap);
+
+        // Both methods ran, so the overlap holds back only the change, although the scope of its code is a method.
+        var issues = Assert.IsType<TableBlock>(comparison.ToContent(ContentOptions.Default).Blocks[^1]);
+        Assert.Equal(IssueScope.Method, comparison.Issues[1].Scope);
+        Assert.All(issues.Rows, row => Assert.Equal("Blocks comparison", row[0].ToString()));
         Assert.Equal(original.Record.Effect(Nuts, Effect).Estimate, comparison.OriginalEffect!.Estimate);
         Assert.Equal(second.Record.Effect(Nuts, Effect).Estimate, comparison.ReplicationEffect!.Estimate);
         Assert.Null(comparison.Evidence);
@@ -321,23 +327,96 @@ public sealed class BayesianComparisonTests
     }
 
     [Fact]
-    public void TheTextHasBothEstimatesTheChangeItsProbabilityAndEachIssue()
+    public void TheContentHasBothEstimatesTheChangeItsProbabilityTheEvidenceAndEachIssue()
     {
         var original = First();
         var replication = Second(original.Record);
         var (a, b) = (original.Record.Effect(Nuts, Effect), replication.Record.Effect(Nuts, Effect));
         var comparison = Compare(original, replication);
         var change = comparison.Change!;
-        Assert.Equal(FormattableString.Invariant($"""
-            Estimand 'B-A-at-12', method 'nuts'
-            Original 'original': {a.Estimate}, from {a.Lower} to {a.Upper} at level 0.8
-            Replication 'replication': {b.Estimate}, from {b.Lower} to {b.Upper} at level 0.8
-            Change: {change.Estimate}, from {change.Lower} to {change.Upper} at level 0.8
-            Probability that the change is above zero: {Number(change, "probabilityPositive")}
-            Why the studies are independent: Other schools
-            """).ReplaceLineEndings("\n"), comparison.ToString());
-        Assert.Contains("\nChange: none\nWhy the studies are independent: Other schools\nDrawsUnavailable: ",
-            Compare(original, replication with { Draws = null }).ToString(), StringComparison.Ordinal);
+        var probability = $"The probability that the change is above zero is {Exact(Number(change, "probabilityPositive"))}.";
+        const string Independence = "Why the studies are independent: Other schools";
+        CheckTable(comparison, change);
+        Assert.Equal([probability, Independence], Paragraphs(comparison));
+        Assert.Equal(3, comparison.ToContent(ContentOptions.Default).Blocks.Length);
+
+        // Without a change there is no probability, and the issue says why.
+        var none = Compare(original, replication with { Draws = null });
+        CheckTable(none, null);
+        Assert.Equal([Independence], Paragraphs(none));
+        var issues = Assert.IsType<TableBlock>(none.ToContent(ContentOptions.Default).Blocks[^1]);
+        Assert.Equal(["Blocks comparison", "DrawsUnavailable", Assert.Single(none.Issues).Message],
+            Assert.Single(issues.Rows).Select(cell => cell.ToString()));
+
+        // "none" is in the column of the estimates. A narrow terminal still keeps each of them on one line.
+        foreach (var width in Enumerable.Range(60, 61))
+        {
+            using var output = new StringWriter { NewLine = "\n" };
+            using (var writer = new ConsoleContentWriter(output) { Terminal = new TerminalSettings { Width = width } })
+            {
+                writer.Write(none.ToContent(new() { MaxDigits = null }));
+            }
+
+            var words = output.ToString().Split([' ', '\n']);
+            Assert.All([a, b], effect => Assert.Contains(Exact(effect.Estimate), words));
+        }
+
+        // The default text has all of it too, with six digits of each number in the table.
+        foreach (var (item, parts) in new[]
+        {
+            (comparison, new[] { probability, Rounded(change.Estimate), Rounded(change.Lower), Rounded(change.Upper) }),
+            (none, ["none", "DrawsUnavailable", none.Issues[0].Message]),
+        })
+        {
+            Assert.Equal(TextContentWriter.Render(item), item.ToString());
+            Assert.All([.. parts, "Estimand 'B-A-at-12', method 'nuts'", "Original 'original'", "Replication 'replication'", "Change",
+                Rounded(a.Estimate), Rounded(a.Lower), Rounded(a.Upper), Rounded(b.Estimate), Rounded(b.Lower), Rounded(b.Upper), "0.8", Independence],
+                part => Assert.Contains(part, item.ToString(), StringComparison.Ordinal));
+        }
+
+        void CheckTable(BayesianComparison item, ReportedEffect? expected)
+        {
+            var table = Assert.IsType<TableBlock>(item.ToContent(new() { MaxDigits = null, MaxRows = 1 }).Blocks[0]);
+            Assert.Equal("Estimand 'B-A-at-12', method 'nuts'", table.Title!.ToString());
+            Assert.Equal(["Study", "Estimate", "Lower", "Upper", "Level"], table.Columns.Select(column => column.Text.ToString()));
+            Assert.Equal(3, table.Rows.Length);
+            Assert.Equal(Row("Original 'original'", a), table.Rows[0].Select(cell => cell.ToString()));
+            Assert.Equal(Row("Replication 'replication'", b), table.Rows[1].Select(cell => cell.ToString()));
+            Assert.Equal(expected is null ? ["Change", "none", "", "", ""] : Row("Change", expected), table.Rows[2].Select(cell => cell.ToString()));
+        }
+
+        static string[] Row(string study, ReportedEffect effect) =>
+            [study, Exact(effect.Estimate), Exact(effect.Lower), Exact(effect.Upper), "0.8"];
+
+        static string[] Paragraphs(BayesianComparison item) =>
+            [.. item.ToContent(ContentOptions.Default).Blocks.OfType<ParagraphBlock>().Select(block => Assert.Single(block.Lines).ToString())];
+
+        static string Exact(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+        static string Rounded(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void EachWriterEscapesTheNameOfAStudyOnce()
+    {
+        // Neither study has an estimate, so nothing needs the sampler.
+        const string Name = "a|b\n\u202Ec";
+        var original = Finish(Plan().Bind(Data(Original, Name), OriginalRequest));
+        var replication = Finish(Plan().Bind(Data(Replication, "replication"), RunRequest.Replicate(original, 9203, Name)
+            .WithExpectedGrid(ReplicationRequest.ExpectedGrid!)));
+        var comparison = Compare(new(original, null), new(replication, null));
+        Assert.Contains(@"Original 'a|b\n\u202Ec'", comparison.ToString(), StringComparison.Ordinal);
+
+        // A record keeps the line break in the evidence as an escape, so that no writer has to escape it again.
+        Assert.Contains(@"independent: a|b\u000A\u202Ec", comparison.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"a\|b\\n\\u202Ec", MarkdownContentWriter.Render(comparison), StringComparison.Ordinal);
+        Assert.Contains(@"a|b\n\u202Ec", HtmlContentWriter.Render(comparison), StringComparison.Ordinal);
+        foreach (var text in new[] { comparison.ToString(), MarkdownContentWriter.Render(comparison), HtmlContentWriter.Render(comparison) })
+        {
+            Assert.DoesNotContain('\u202E', text);
+        }
+
+        Assert.Throws<ArgumentNullException>("options", () => comparison.ToContent(null!));
     }
 
     private sealed record Study(RunRecord Record, Posterior? Draws);

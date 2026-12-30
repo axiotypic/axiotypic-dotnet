@@ -97,7 +97,7 @@ public sealed class ValueConverterTests
     }
 
     [Fact]
-    public void SentenceSnapshotCopiesCollectionsAndIgnoresTheWordsCache()
+    public void SentenceSnapshotCopiesCommentsAndSharesImmutableTokens()
     {
         var comments = new List<string> { "# text = Birds" };
         var sentence = new Sentence
@@ -112,6 +112,8 @@ public sealed class ValueConverterTests
 
         Assert.True(comparer.Equals(sentence, snapshot));
         Assert.Equal(comparer.GetHashCode(sentence), comparer.GetHashCode(snapshot));
+        Assert.Same(sentence.Tokens, snapshot.Tokens);
+        Assert.Same(originalWord, snapshot.Words[0]);
         Assert.Same(Assert.Single(sentence.Tokens[0].Attributes), Assert.Single(snapshot.Tokens[0].Attributes));
         Assert.Same(Assert.Single(originalWord.Attributes), Assert.Single(snapshot.Words[0].Attributes));
         Assert.Same(Assert.Single(originalWord.Features), Assert.Single(snapshot.Words[0].Features));
@@ -139,6 +141,43 @@ public sealed class ValueConverterTests
     }
 
     private sealed class CommentView(List<string> comments) : ReadOnlyValueCollection<string>(comments, noCopy: true);
+
+    private sealed record EditableWord : Word
+    {
+        public int Revision { get; set; }
+    }
+
+    private sealed record EditableToken : Token
+    {
+        public int Revision { get; set; }
+    }
+
+    [Fact]
+    public void SentenceSnapshotCopiesDerivedWordsInOrdinaryTokens()
+    {
+        var word = new EditableWord { Index = 1, Form = (TokenText)"a", Pos = UniversalPosTag.Noun };
+        var token = new Token { Text = word.Form, Words = [word] };
+        var sentence = new Sentence { Text = "a", Tokens = [token], Comments = [] };
+
+        var snapshot = SentenceToJsonStringConverter.Snapshot(sentence);
+        word.Revision++;
+
+        Assert.Equal(0, Assert.IsType<EditableWord>(snapshot.Words[0]).Revision);
+        Assert.NotEqual(sentence, snapshot);
+    }
+
+    [Fact]
+    public void SentenceSnapshotCopiesDerivedTokens()
+    {
+        var token = new EditableToken { Text = (TokenText)"b" };
+        var sentence = new Sentence { Text = "b", Tokens = [token], Comments = [] };
+
+        var snapshot = SentenceToJsonStringConverter.Snapshot(sentence);
+        token.Revision++;
+
+        Assert.Equal(0, Assert.IsType<EditableToken>(snapshot.Tokens[0]).Revision);
+        Assert.NotEqual(sentence, snapshot);
+    }
 
     [Fact]
     public void EmptyColumnsReturnSeparateCollectionsAcrossRows()

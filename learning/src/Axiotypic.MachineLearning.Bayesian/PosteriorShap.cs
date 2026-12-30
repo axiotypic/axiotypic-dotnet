@@ -14,16 +14,21 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// reference group, using Shapley additive explanations (SHAP) for each coefficient draw.</summary>
 /// <remarks>
 /// <para>
-/// A posterior draw is one set of plausible coefficient values given the data, model and prior.
+/// A query is a row whose prediction you want to explain. A posterior draw is one set of plausible
+/// coefficient values given the observations, the model and the prior (assumptions about the
+/// coefficients before seeing the observations).
 /// Use <see cref="Exact"/> with a named block of coefficients or <see cref="ExactFromCoefficients"/>
 /// with an array of draws stored as a tensor. Both methods require fixed effects. Within a draw the
-/// same coefficients apply to every row. Keeping them together preserves their dependence.
+/// same coefficients apply to every row. Keeping them together preserves their dependence. For
+/// example, a larger intercept might go with a smaller slope in the fitted model.
 /// </para>
 /// <para>
 /// Start with the mean prediction for the reference rows. Replace inputs with the query values one at
 /// a time and record how much the mean changes. An input's Shapley value is its average change over
 /// all possible orders. For example, with age and group, measure the change due to age twice, once
-/// when age enters first and once after group. Give these two changes equal weight.
+/// when age enters first and once after group. Give these two changes equal weight. For three
+/// inputs, each can enter first, second or last. Average the changes at each position, then give
+/// the three positions equal weight.
 /// See <see href="https://arxiv.org/abs/1705.07874">Lundberg and Lee on SHAP</see>.
 /// </para>
 /// <para>
@@ -33,17 +38,83 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// group changes nothing. The comparison depends on the reference rows and cannot establish causation.
 /// </para>
 /// <para>
-/// Choose the scale before averaging. For example, on the probability scale the method averages
-/// predicted probabilities. Converting the average log odds to a probability can give a different result.
+/// Choose the scale before averaging. For example, suppose two reference rows have predicted
+/// probabilities of 0.5 and 0.9. Their mean is 0.7. The odds of success at probability p are
+/// p / (1 − p), here 1 and 9. Averaging the natural logarithms of those odds gives ln(3).
+/// Converting back to a probability gives 3 / (1 + 3) = 0.75.
 /// The query's offset, exposure or trial count stays fixed throughout a comparison. Rates use unit exposure.
 /// </para>
 /// <para>
-/// With p original inputs, each draw uses all 2^p subsets. This makes the average over input orders
-/// exact up to rounding. Estimates across posterior draws still have sampling error and exclude random
-/// variation in a future observation. Leave the frames, arrays and tensors unchanged until the call
-/// returns. The result owns its data.
+/// With p original inputs the method considers all 2^p subsets. The average over input orders is
+/// exact up to rounding for each draw. The posterior estimates still have sampling error. They
+/// describe uncertainty in the model output and exclude random variation in future observations.
+/// Leave the frames, arrays and tensors unchanged until the call returns. The result owns its data.
 /// </para>
 /// </remarks>
+/// <example>
+/// Suppose a panel needs one unit of paint per square meter on average. The model multiplies
+/// width by height, so the contribution of each dimension depends on the other. Compare a panel
+/// measuring 3 by 2 meters with a 1 by 1 meter panel. Changing width first adds 3 − 1 = 2 units
+/// of paint. Changing width after height adds 6 − 2 = 4. Width gets their average, 3. Height gets
+/// the average of 1 and 3, or 2. The starting value plus both changes gives 1 + 3 + 2 = 6.
+/// This single draw illustrates the arithmetic without estimating uncertainty.
+/// <code language="csharp">
+/// using System.Numerics.Tensors;
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.MachineLearning.Bayesian;
+/// using Axiotypic.Statistics.Modeling;
+///
+/// ReadOnlyDataFrame panels =
+/// [
+///     ReadOnlySeries.Create([1d, 3, 1, 3], name: "width"),
+///     ReadOnlySeries.Create([1d, 1, 2, 2], name: "height"),
+///     ReadOnlySeries.Create([1d, 3, 2, 6], name: "paint"),
+/// ];
+/// var width = Formula.Continuous&lt;double&gt;("width");
+/// var height = Formula.Continuous&lt;double&gt;("height");
+/// var spec = Formula.Gaussian("paint").On(Formula.Intercept + width * height).Bind(panels);
+///
+/// // Coefficients for the intercept, width, height and their interaction.
+/// var beta = Tensor.Create&lt;double&gt;([0, 0, 0, 1], [1, 1, 4]);
+/// var result = PosteriorShap.ExactFromCoefficients(
+///     spec, beta, panels.SliceRows(0, 1), panels.SliceRows(3, 1), PredictionScale.Mean);
+/// for (var i = 0; i &lt; result.InputNames.Length; i++)
+/// {
+///     System.Console.WriteLine($"{result.InputNames[i]} adds {result.Values[0, 0, 0, i]}");
+/// }
+/// </code>
+/// In F#, the tensor shape <c>[| 1n; 1n; 4n |]</c> describes one chain, one draw and four
+/// coefficients. The suffix <c>n</c> makes each dimension a native integer. Although the model
+/// has four coefficients, the output gives just two contributions, 3 for width and 2 for height.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.DataFrames
+/// open Axiotypic.MachineLearning.Bayesian
+/// open Axiotypic.Statistics.Modeling
+///
+/// let panels =
+///     ReadOnlyDataFrame.Create(
+///         ReadOnlySeries.Create([| 1.; 3.; 1.; 3. |], name = "width"),
+///         ReadOnlySeries.Create([| 1.; 1.; 2.; 2. |], name = "height"),
+///         ReadOnlySeries.Create([| 1.; 3.; 2.; 6. |], name = "paint")
+///     )
+///
+/// let width = Formula.Continuous&lt;float&gt;("width")
+/// let height = Formula.Continuous&lt;float&gt;("height")
+/// let spec = Formula.Gaussian("paint").On(Formula.Intercept + width * height).Bind(panels)
+///
+/// // Intercept, width, height, then width times height.
+/// let beta = Tensor.Create([| 0.; 0.; 0.; 1. |], ReadOnlySpan [| 1n; 1n; 4n |])
+/// let reference = panels.SliceRows(0, 1)
+/// let query = panels.SliceRows(3, 1)
+/// let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean)
+///
+/// for i in 0 .. result.InputNames.Length - 1 do
+///     let change = result.SummarizeContribution(0, i)
+///     printfn "%s adds %g" result.InputNames[i] change.Mean
+/// </code>
+/// </example>
 public static class PosteriorShap
 {
     /// <summary>Explains each draw of a named regression coefficient block from a Bayesian model.</summary>
@@ -79,14 +150,16 @@ public static class PosteriorShap
     /// and query order, with normalized draw weights.</returns>
     /// <remarks>
     /// Reuse the specification used to declare the block. Binding the same formula again creates
-    /// a different schema. The block must account for the full linear predictor apart from any known
-    /// offset. To use draws from another source, see <see cref="ExactFromCoefficients"/>.
+    /// a different schema. The method rebuilds the linear predictor from that block and the known
+    /// offset. Any other terms you added separately to the model are missing from the explanation.
+    /// To use draws from another source, see <see cref="ExactFromCoefficients"/>.
     /// </remarks>
     /// <example>
     /// Fit a binomial model to counts out of ten. For age 12, compare the expected number of successes
-    /// in 20 trials with the average across the three training ages, also at 20 trials. The interval
-    /// describes uncertainty in the change in expected successes. Check the sampling diagnostics
-    /// before interpreting the estimates.
+    /// in 20 trials with the average across the three training ages, also at 20 trials. In each draw,
+    /// the age contribution is the difference between these two expectations. It can be fractional.
+    /// The interval describes uncertainty in that difference. Check the sampling diagnostics before
+    /// interpreting the estimates.
     /// <code language="csharp">
     /// using Axiotypic.DataFrames;
     /// using Axiotypic.MachineLearning.Bayesian;
@@ -105,14 +178,17 @@ public static class PosteriorShap
     /// var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 2));
     /// model.Observe("hits", spec, beta);
     /// var posterior = model.Sample(new NutsOptions(42) { Chains = 4, Warmup = 500, Draws = 1000 });
+    /// System.Console.WriteLine(posterior.CheckSampling());
     ///
     /// ReadOnlyDataFrame query = [ReadOnlySeries.Create([12d], name: "age")];
     /// var result = PosteriorShap.Exact(spec, posterior, "beta", training, query,
     ///     PredictionScale.ExpectedSuccesses, trials: [20]);
+    /// var baseline = result.SummarizeBaseValue(row: 0);
     /// var expected = result.SummarizePrediction(row: 0);
     /// var change = result.SummarizeContribution(row: 0, input: 0);
-    /// System.Console.WriteLine($"Expected successes out of 20: {expected.Mean:F2}");
-    /// System.Console.WriteLine($"Age contribution: {change.Mean:F2} ({change.Lower:F2} to {change.Upper:F2})");
+    /// System.Console.WriteLine($"Average over the three ages {baseline.Mean:F2} out of 20");
+    /// System.Console.WriteLine($"Expected at age 12 {expected.Mean:F2} out of 20");
+    /// System.Console.WriteLine($"Age contribution {change.Mean:F2} ({change.Lower:F2} to {change.Upper:F2})");
     /// </code>
     /// In F#, compare the same age at two trial counts. The named argument <c>trials</c> supplies
     /// one count per query. Doubling that count doubles the expected successes, the reference mean
@@ -136,6 +212,7 @@ public static class PosteriorShap
     /// let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 2.))
     /// model.Observe("hits", spec, beta)
     /// let posterior = model.Sample(NutsOptions(42UL, Chains = 4, Warmup = 500, Draws = 1000))
+    /// printfn "%O" (posterior.CheckSampling())
     ///
     /// let queries = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 12.; 12. |], name = "age"))
     /// let trials = [| 10; 20 |]
@@ -145,9 +222,11 @@ public static class PosteriorShap
     ///     )
     ///
     /// for row in 0 .. result.QueryCount - 1 do
+    ///     let baseline = result.SummarizeBaseValue(row)
     ///     let expected = result.SummarizePrediction(row)
     ///     let change = result.SummarizeContribution(row, 0)
-    ///     printfn "%d trials, %.2f expected successes, age adds %.2f" trials[row] expected.Mean change.Mean
+    ///     printfn "%d trials, reference %.2f, age 12 %.2f" trials[row] baseline.Mean expected.Mean
+    ///     printfn "Age adds %.2f successes (95%% interval %.2f to %.2f)" change.Mean change.Lower change.Upper
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -205,10 +284,18 @@ public static class PosteriorShap
     /// <returns>Reference means, predictions and signed contributions in the original chain, draw
     /// and query order, with normalized draw weights.</returns>
     /// <remarks>
+    /// <para>
+    /// Read <c>spec.Design.Schema.Columns</c> in order to match coefficients to the design. The
+    /// last dimension can be larger than the number of inputs. For example, a three-level group
+    /// with treatment coding and an intercept uses two indicator coefficients but has one contribution.
+    /// The method uses your coefficients directly. It never fits them to the response values.
+    /// </para>
+    /// <para>
     /// Only a draw supplied with weight zero may contain a nonfinite coefficient. Such a draw keeps
     /// its position with <see cref="double.NaN"/> results. A draw with finite coefficients is scored
     /// even if its weight is zero. The resource checks include every draw. Summaries skip draws with
     /// zero normalized weight, including tiny positive weights that round to zero during normalization.
+    /// </para>
     /// </remarks>
     /// <example>
     /// For the two lines 4 − x and 1 + 2x, the average prediction at the reference inputs 0 and 2 is
@@ -242,8 +329,9 @@ public static class PosteriorShap
     /// // effect.Lower is -2 and effect.Upper is 4.
     /// </code>
     /// In F#, pass the tensor dimensions as a <c>ReadOnlySpan&lt;nativeint&gt;</c>. The suffix <c>n</c>
-    /// makes <c>2n</c> a native integer. Use floating-point values for the coefficients and weights.
-    /// Only the second draw raises the prediction, and it carries three quarters of the weight.
+    /// makes <c>2n</c> a native integer. The first two dimensions of the coefficient tensor also
+    /// give the shape of the weights. Only the second draw raises the prediction. Its raw weight
+    /// of 3 becomes 3 / (1 + 3) = 0.75 after normalization.
     /// <code language="fsharp">
     /// open System
     /// open System.Numerics.Tensors
@@ -267,6 +355,9 @@ public static class PosteriorShap
     /// let result =
     ///     PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
     ///
+    /// // Select chain 0, draw 1. The same weight applies to every query in that draw.
+    /// let second = result.Weights[ReadOnlySpan [| 0n; 1n |]]
+    /// printfn "Second draw weight %g" second // 0.75
     /// let effect = result.SummarizeContribution(0, 0, level = 0.5)
     /// printfn "Mean %g, interval [%g, %g]" effect.Mean effect.Lower effect.Upper // 2.5, [-2, 4]
     /// printfn "Probability of a positive contribution: %.0f%%" (100. * effect.ProbabilityPositive) // 75%

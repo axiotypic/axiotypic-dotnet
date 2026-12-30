@@ -9,7 +9,11 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// <param name="Input">Zero-based index in the original explanation. Sorting the chart preserves this index.</param>
 /// <param name="Name">Original name of the input, which can represent a group of columns.</param>
 /// <param name="MeanAbsoluteContribution">Sum of the absolute values divided by the number of queries.
-/// For changes of +2 and -4 the mean magnitude is <c>(2 + 4) / 2 = 3</c>.</param>
+/// For changes of +2 and −4 the mean magnitude is <c>(2 + 4) / 2 = 3</c>. The signed mean
+/// would be <c>(2 − 4) / 2 = −1</c>.</param>
 /// <param name="Values">Signed changes in query order, in chart units before label rounding.
 /// For probabilities, these changes are in percentage points.</param>
+/// <remarks>Every query counts once, including repeated rows and zero contributions. The mean
+/// summarizes the supplied queries. Choosing a different set of queries can change the ranking
+/// even if the model and reference rows stay the same.</remarks>
 public sealed record ShapSeries(int Input, string Name, double MeanAbsoluteContribution, ImmutableArray<double> Values);
