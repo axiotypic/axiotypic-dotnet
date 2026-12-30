@@ -79,6 +79,16 @@ Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.Probabilities.get -
 Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.Seed.get -> ulong
 Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.Timings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.FoldTiming!>!
 Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.ErrorBound.get -> double
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Intercepts.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Iterations.get -> int
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Penalty.get -> double
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Slopes.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.MachineLearning.MultinomialLogisticClassifier
+Axiotypic.MachineLearning.MultinomialLogisticClassifier.MaxIterations.get -> int
+Axiotypic.MachineLearning.MultinomialLogisticClassifier.Penalty.get -> double
+Axiotypic.MachineLearning.MultinomialLogisticClassifier.Tolerance.get -> double
 Axiotypic.MachineLearning.ScoreInput.ClassProbabilities = 3 -> Axiotypic.MachineLearning.ScoreInput
 Axiotypic.MachineLearning.WordCounter.IncludesPairs.get -> bool
 override Axiotypic.MachineLearning.ClassLabels.Equals(object? obj) -> bool
@@ -87,6 +97,7 @@ override Axiotypic.MachineLearning.ClassLabels.ToString() -> string!
 override Axiotypic.MachineLearning.ClassShareClassifier.AcceptsWeights.get -> bool
 override Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.ToString() -> string!
 static Axiotypic.MachineLearning.Classifiers.ClassShares(Axiotypic.MachineLearning.ClassLabels! classes) -> Axiotypic.MachineLearning.ClassShareClassifier!
+static Axiotypic.MachineLearning.Classifiers.MultinomialLogistic(Axiotypic.MachineLearning.ClassLabels! classes, double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.MachineLearning.MultinomialLogisticClassifier!
 static Axiotypic.MachineLearning.ClassLabels.operator !=(Axiotypic.MachineLearning.ClassLabels? left, Axiotypic.MachineLearning.ClassLabels? right) -> bool
 static Axiotypic.MachineLearning.ClassLabels.operator ==(Axiotypic.MachineLearning.ClassLabels? left, Axiotypic.MachineLearning.ClassLabels? right) -> bool
 static Axiotypic.MachineLearning.Metrics.MulticlassDecisionsFromLabels(System.ReadOnlySpan<string!> labels, System.ReadOnlySpan<string!> predictedLabels, Axiotypic.MachineLearning.ClassLabels! classes) -> Axiotypic.MachineLearning.MulticlassConfusionMatrix!

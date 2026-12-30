@@ -408,6 +408,7 @@ half-normal or log-normal element takes one normal value. A `Uniform` element ta
 
 A beta element takes one gamma value for α and then one for β. A Student t or half-Student t element takes a normal
 value and then a gamma value of shape ν/2. An exponential element takes a gamma value of shape one.
+An inverse gamma element takes one gamma value of its shape.
 
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0

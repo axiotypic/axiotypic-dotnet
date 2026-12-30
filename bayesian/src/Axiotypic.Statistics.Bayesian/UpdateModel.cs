@@ -97,6 +97,10 @@ public sealed partial class UpdateModel
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _graph.ParameterBy(name, prior, groups);
 
+    /// <inheritdoc cref="Model.ProportionsBy"/>
+    public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
+        _graph.ProportionsBy(name, prior, groups, dimension);
+
     /// <inheritdoc cref="Model.Proportions"/>
     public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
         _graph.Proportions(name, prior, dimension);
