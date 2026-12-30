@@ -53,6 +53,16 @@ near "log density of the posterior" (log (15. / 2048.)) density
 near "derivative for the intercept" 2.5 gradient[0]
 near "derivative for the slope" 1. gradient[1]
 
+let binary = Model()
+let x = binary.FreeParameter("x")
+binary.AddLogDensity(Functions.LogInverseCloglog x)
+let miss = 1. - Functions.InverseCloglog x
+binary.Observe("miss", Binomial(DistributionInput.FromExpr miss), Response.Binomial(ReadOnlySpan<int> [| 1 |], 1))
+let derivative = Array.zeroCreate<float> 1
+let value = binary.Compile().Evaluate(ReadOnlySpan [| 4. |], Span derivative)
+near "complementary log-log density" (-exp 4.) value
+near "complementary log-log derivative" (-exp 4.) derivative[0]
+
 let repeated = DataFrame()
 repeated.Add(Series.Create([| 1.; 1. |], name = "group"))
 

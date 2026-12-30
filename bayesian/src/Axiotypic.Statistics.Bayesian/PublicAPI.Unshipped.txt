@@ -52,3 +52,5 @@ const Axiotypic.Statistics.Bayesian.ChainComparison.MaxRowRHat = 1.05 -> double
 const Axiotypic.Statistics.Bayesian.ChainComparison.MaxSettledRHat = 1.05 -> double
 const Axiotypic.Statistics.Bayesian.ChainComparison.MinLogProbability = -9.210340371976182 -> double
 override Axiotypic.Statistics.Bayesian.ChainComparison.ToString() -> string!
+static Axiotypic.Statistics.Bayesian.Functions.InverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Functions.LogInverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
