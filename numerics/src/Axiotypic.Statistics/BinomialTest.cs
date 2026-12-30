@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics;
@@ -13,8 +14,14 @@ namespace Axiotypic.Statistics;
 /// </remarks>
 public static class BinomialTest
 {
-    // The logarithm of the largest ratio of two probabilities that count as equal.
-    private static readonly double s_tie = Math.Log(1.0 + 1e-7);
+    // Two probabilities count as equal up to a ratio of 1 + 1 / TieParts.
+    private const int TieParts = 10_000_000;
+
+    // Rounding can decide the comparison of two logarithms that are closer to the cutoff than this, relative to one plus
+    // their sizes. HypergeometricDistribution uses the same margin.
+    private const double DistinctLogarithms = 1.0 / (1L << 40);
+
+    private static readonly double s_tie = Math.Log(1.0 + (1.0 / TieParts));
 
     /// <summary>Tests whether each trial succeeds with probability <paramref name="nullProbability"/>.</summary>
     /// <param name="successes">The observed number of successes.</param>
@@ -77,12 +84,24 @@ public static class BinomialTest
             return distribution.Probability(observed);
         }
 
-        // The probabilities rise to the mode and then fall. Logarithms compare those too small for a double.
+        // The probabilities rise to the mode and then fall. The product can round up to a whole number.
         var mode = (int)Math.Min(trials, Math.Floor((trials + 1.0) * distribution.SuccessProbability));
-        var limit = distribution.LogProbability(observed) + s_tie;
-        if (distribution.LogProbability(mode) <= limit)
+        if (Math.FusedMultiplyAdd(trials + 1.0, distribution.SuccessProbability, -mode) < 0.0)
+        {
+            mode--;
+        }
+
+        var logarithm = distribution.LogProbability(observed);
+        if (IsNoMoreLikely(mode))
         {
             return 1.0;
+        }
+
+        // Even all possible counts, each this unlikely, add up to less than half of the smallest double. Without this, the
+        // comparison below could take long.
+        if (logarithm < -800.0)
+        {
+            return 0.0;
         }
 
         // Without such a count on one side, its end is one past the last possible count and its tail is zero.
@@ -101,17 +120,50 @@ public static class BinomialTest
             while (Math.Abs(end - tooLikely) > 1)
             {
                 var middle = (end + tooLikely) / 2;
-                if (distribution.LogProbability((int)middle) > limit)
+                if (IsNoMoreLikely((int)middle))
                 {
-                    tooLikely = middle;
+                    end = middle;
                 }
                 else
                 {
-                    end = middle;
+                    tooLikely = middle;
                 }
             }
 
             return end;
         }
+
+        // Logarithms compare probabilities that are too small for a double.
+        bool IsNoMoreLikely(int count)
+        {
+            var other = distribution.LogProbability(count);
+            var excess = other - logarithm - s_tie;
+            return Math.Abs(excess) > DistinctLogarithms * (1.0 + Math.Abs(other) + Math.Abs(logarithm))
+                ? excess < 0.0
+                : IsNoMoreLikelyExactly(distribution, count, observed);
+        }
+    }
+
+    /// <summary>
+    /// Compares the probabilities of two counts as whole numbers, so that a count exactly at the cutoff is a tie.
+    /// </summary>
+    private static bool IsNoMoreLikelyExactly(BinomialDistribution distribution, int count, int observed)
+    {
+        // A double is a whole number of parts of a power of two.
+        var probability = distribution.SuccessProbability;
+        var power = 52 - Math.ILogB(probability);
+        var successParts = new BigInteger(Math.ScaleB(probability, power));
+        var failureParts = (BigInteger.One << power) - successParts;
+
+        // Each step from a count to the next trades one failure for a success. The ratio of the two probabilities is the
+        // product of the ratios of neighbors between them.
+        var (low, high) = count < observed ? (count, observed) : (observed, count);
+        var steps = high - low;
+        var higher = HypergeometricDistribution.Multiply(distribution.Trials - high + 1L, steps)
+            * BigInteger.Pow(successParts, steps);
+        var lower = HypergeometricDistribution.Multiply(low + 1L, steps) * BigInteger.Pow(failureParts, steps);
+        return count < observed
+            ? lower * TieParts <= higher * (TieParts + 1)
+            : higher * TieParts <= lower * (TieParts + 1);
     }
 }

@@ -49,6 +49,11 @@ BINOMIAL = [
     (100, 100, 1, 100), (50, 60, 1, 10), (150, 500, 1, 20), (900, 1000, 1, 2),
 ]  # fmt: skip
 
+# Successes, trials and a count on the other side of the mode. The probabilities to test are the two neighboring doubles
+# between which the other count stops being more likely than the observed one by more than the allowance for a tie.
+CUTOFF = [(240, 1000, 180), (180, 1000, 240), (11, 50, 3), (3, 50, 11), (31, 40, 36)]
+ALLOWANCE = Fraction(10_000_001, 10_000_000)
+
 
 def p_values(weights, observed, ties=None):
     """The p-values from whole numbers in proportion to the probabilities, and others that settle the ties."""
@@ -94,17 +99,46 @@ def mcnemar(b, c):
 
 
 def binomial(successes, trials, numerator, denominator):
-    def weigh(probability):
-        p, q = probability.numerator, probability.denominator - probability.numerator
-        return {k: comb(trials, k) * p**k * q ** (trials - k) for k in range(trials + 1)}
-
     # The library gets the nearest double, so add up its probabilities. The fraction settles which counts are tied.
     probability = numerator / denominator
-    values = p_values(weigh(Fraction(probability)), successes, weigh(Fraction(numerator, denominator)))
+    values = p_values(
+        weigh(trials, Fraction(probability)), successes, weigh(trials, Fraction(numerator, denominator))
+    )
     for alternative, name in (("less", "lower"), ("greater", "upper"), ("two-sided", "probabilityOrder")):
         theirs = stats.binomtest(successes, trials, probability, alternative=alternative).pvalue
         check(values[name], theirs, (successes, trials, numerator, denominator), name)
     return {"trials": trials, "nullProbability": probability, **values}
+
+
+def weigh(trials, probability):
+    p, q = probability.numerator, probability.denominator - probability.numerator
+    return {k: comb(trials, k) * p**k * q ** (trials - k) for k in range(trials + 1)}
+
+
+def cutoff(successes, trials, other):
+    def is_included(probability):
+        weights = weigh(trials, Fraction(probability))
+        return weights[other] <= ALLOWANCE * weights[successes]
+
+    # Bisect until no double is left between the two.
+    included, excluded = successes / trials, other / trials
+    while (middle := (included + excluded) / 2) not in (included, excluded):
+        included, excluded = (middle, excluded) if is_included(middle) else (included, middle)
+
+    for probability in (included, excluded):
+        weights = weigh(trials, Fraction(probability))
+        # Every count within the allowance ranks with the observed one.
+        limit = ALLOWANCE * weights[successes]
+        ranks = {k: 0 if w <= limit else 1 for k, w in weights.items()}
+        if ranks[other] != (0 if probability == included else 1):
+            raise ValueError(f"The cutoff for {(successes, trials, other)} is wrong.")
+        values = p_values(weights, successes, ranks)
+        yield {
+            "observed": successes,
+            "trials": trials,
+            "nullProbability": probability,
+            "probabilityOrder": values["probabilityOrder"],
+        }
 
 
 def check(ours, theirs, case, name):
@@ -118,6 +152,7 @@ if __name__ == "__main__":
         "fisher": [fisher(*t) for t in FISHER],
         "mcnemar": [mcnemar(*p) for p in MCNEMAR],
         "binomial": [binomial(*b) for b in BINOMIAL],
+        "cutoff": [case for c in CUTOFF for case in cutoff(*c)],
     }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "exact_tests.json").write_text(text, encoding="utf-8", newline="\n")

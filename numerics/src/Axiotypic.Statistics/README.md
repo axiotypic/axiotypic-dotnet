@@ -1542,9 +1542,9 @@ counts. A large index suggests overdispersion. With all counts zero, the index, 
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
-| [`BinomialTest.Exact(successes, trials, nullProbability, tail)`](#exact-test-of-one-proportion) | `binomtest` | Does a count of successes agree with this probability? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
 | [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
+| [`BinomialTest.Exact(successes, trials, nullProbability, tail)`](#exact-test-of-one-proportion) | `binomtest` | Does a count of successes agree with this probability? |
 
 ```csharp
 using Axiotypic.Statistics;

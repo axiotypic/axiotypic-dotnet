@@ -89,6 +89,39 @@ public sealed class BinomialTestTests
         Assert.Equal(1.0 - middle, test.PValue, 1e-12);
     }
 
+    [Fact]
+    public void ACountExactlyAtTheTieCutoffIsIncluded()
+    {
+        // The mode is (10000001 / 6000000) × (3 / 5) = 1 + 10⁻⁷ times as likely as the observed count.
+        Assert.Equal(1.0, OrderedPValue(10_000_001, 0.625));
+        Assert.Equal(1.0, OrderedPValue(5_999_999, 0.375));
+
+        // Moving the probability by the last digit of a double puts the mode just past the cutoff.
+        var middle = new BinomialDistribution(16_000_000, 0.625).Probability(10_000_000);
+        Assert.InRange(middle, 2e-4, 3e-4);
+        Assert.Equal(1.0 - middle, OrderedPValue(10_000_001, Math.BitDecrement(0.625)), 1e-12);
+        Assert.Equal(1.0 - middle, OrderedPValue(5_999_999, Math.BitIncrement(0.375)), 1e-12);
+
+        static double OrderedPValue(int successes, double probability) =>
+            BinomialTest.Exact(successes, 16_000_000, probability, ExactTail.ProbabilityOrder).PValue;
+    }
+
+    [Fact]
+    public void CountsOneRoundingFromTheTieCutoffMatchTheReferences()
+    {
+        // Each pair of cases has neighboring probabilities. Another count is a tie for the first and not for the second.
+        var cases = ReferenceFile.Load("exact_tests.json").GetProperty("cutoff").EnumerateArray().ToArray();
+        Assert.Equal(10, cases.Length);
+
+        foreach (var reference in cases)
+        {
+            var test = BinomialTest.Exact(
+                reference.GetProperty("observed").GetInt32(), reference.GetProperty("trials").GetInt32(),
+                reference.GetProperty("nullProbability").GetDouble(), ExactTail.ProbabilityOrder);
+            AssertClose(reference.GetProperty("probabilityOrder").GetDouble(), test, 1);
+        }
+    }
+
     [Theory]
     [InlineData(0.0, 0, 1.0, 1.0, 1.0)]
     [InlineData(0.0, 1, 1.0, 0.0, 0.0)]
@@ -120,6 +153,17 @@ public sealed class BinomialTestTests
         // Each tail is 2⁻¹⁰⁷⁵, half of the smallest double.
         Assert.Equal(0.0, BinomialTest.Exact(1075, 1075, 0.5, ExactTail.Upper).PValue);
         Assert.Equal(double.Epsilon, BinomialTest.Exact(1075, 1075, 0.5, tail).PValue);
+    }
+
+    [Theory]
+    [InlineData(1076, 2049, ExactTail.Doubled)]
+    [InlineData(1076, 2049, ExactTail.ProbabilityOrder)]
+    [InlineData(0, 2047, ExactTail.Doubled)]
+    [InlineData(0, 2047, ExactTail.ProbabilityOrder)]
+    public void UnequalTailsThatAreEachTooSmallForADoubleStillAddUp(int successes, int parts, ExactTail tail)
+    {
+        // The probabilities of the two ends are 0.423 and 0.148 times the smallest double.
+        Assert.Equal(double.Epsilon, BinomialTest.Exact(successes, 1076, parts / 4096.0, tail).PValue);
     }
 
     [Fact]
