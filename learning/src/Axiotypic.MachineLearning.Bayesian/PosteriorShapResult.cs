@@ -69,6 +69,42 @@ namespace Axiotypic.MachineLearning.Bayesian;
 ///         $"count change {counts.Values[0, 0, row, 0]:F1}");
 /// }
 /// </code>
+/// In F#, <c>log 2.</c> is the natural logarithm of 2. The model predicts the log rate, so this
+/// slope doubles the rate each time x increases by one. Pass the hours for each query as
+/// <c>exposure</c> on both scales. The rate contribution stays at 2.5 per hour. The count
+/// contribution increases from 2.5 to 7.5 when the observation period triples.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.DataFrames
+/// open Axiotypic.MachineLearning.Bayesian
+/// open Axiotypic.Statistics.Modeling
+///
+/// let reference =
+///     ReadOnlyDataFrame.Create(
+///         ReadOnlySeries.Create([| 0.; 1. |], name = "x"),
+///         ReadOnlySeries.Create([| 1.; 1. |], name = "hours"),
+///         ReadOnlySeries.Create([| 1; 2 |], name = "events")
+///     )
+///
+/// let x = Formula.Continuous&lt;float&gt;("x")
+/// let formula = Formula.Poisson("events").On(Formula.Intercept + x, offset = Formula.LogExposure("hours"))
+/// let spec = formula.Bind(reference)
+/// let queries = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 2.; 2. |], name = "x"))
+/// let beta = Tensor.Create([| 0.; log 2. |], ReadOnlySpan [| 1n; 1n; 2n |])
+/// let hours = [| 1.; 3. |]
+///
+/// let explain scale =
+///     PosteriorShap.ExactFromCoefficients(spec, beta, reference, queries, scale, exposure = hours)
+///
+/// let rates = explain PredictionScale.Rate
+/// let counts = explain PredictionScale.ExpectedCount
+///
+/// for row in 0 .. counts.QueryCount - 1 do
+///     let rate = rates.SummarizeContribution(row, 0)
+///     let count = counts.SummarizeContribution(row, 0)
+///     printfn "Hours %g, rate change %.1f, count change %.1f" hours[row] rate.Mean count.Mean
+/// </code>
 /// </example>
 public sealed class PosteriorShapResult : IContentSource
 {
@@ -201,6 +237,7 @@ public sealed class PosteriorShapResult : IContentSource
     /// <para>
     /// In F#, call <c>probabilityAbove result 0 0 0.05</c>. Supply the indices together as one span.
     /// The first two select a weight, and all four select the contribution for the same draw.
+    /// The function reuses one index array. Only the chain and draw change inside the loops.
     /// </para>
     /// <code language="fsharp">
     /// open System
@@ -292,7 +329,9 @@ public sealed class PosteriorShapResult : IContentSource
     ///     }
     /// }
     /// </code>
-    /// In F#, copy the names to an array so <c>Array.mapi</c> supplies each input's index.
+    /// In F#, <c>summaries result 0</c> returns one tuple per input for the first query. The fields
+    /// are the input name, signed mean and two interval endpoints. Copy the names from the span
+    /// to an array so <c>Array.mapi</c> can pass each name and its index to the function.
     /// <code language="fsharp">
     /// open Axiotypic.MachineLearning.Bayesian
     ///
