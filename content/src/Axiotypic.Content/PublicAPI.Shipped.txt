@@ -166,6 +166,12 @@ Axiotypic.Content.RichContent.Add(params Axiotypic.Content.Block![]! blocks) -> 
 Axiotypic.Content.RichContent.Blocks.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.Block!>
 Axiotypic.Content.RichContent.Nest(int level = 1) -> Axiotypic.Content.RichContent!
 Axiotypic.Content.RichText
+Axiotypic.Content.RichText.AppendFormatted(Axiotypic.Content.RichText? value) -> void
+Axiotypic.Content.RichText.AppendFormatted(string? value) -> void
+Axiotypic.Content.RichText.AppendFormatted<T>(T value, int alignment = 0, string? format = null) -> void
+Axiotypic.Content.RichText.AppendLiteral(string! value) -> void
+Axiotypic.Content.RichText.Equals(Axiotypic.Content.RichText? other) -> bool
+Axiotypic.Content.RichText.RichText(int literalLength, int formattedCount) -> void
 Axiotypic.Content.RichText.Runs.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.TextRun!>
 Axiotypic.Content.RunStyle
 Axiotypic.Content.RunStyle.Code = 3 -> Axiotypic.Content.RunStyle
@@ -238,6 +244,8 @@ override Axiotypic.Content.OmittedRows.Equals(object? obj) -> bool
 override Axiotypic.Content.OmittedRows.GetHashCode() -> int
 override Axiotypic.Content.OmittedRows.ToString() -> string!
 override Axiotypic.Content.RichContent.ToString() -> string!
+override Axiotypic.Content.RichText.Equals(object? obj) -> bool
+override Axiotypic.Content.RichText.GetHashCode() -> int
 override Axiotypic.Content.RichText.ToString() -> string!
 override Axiotypic.Content.TableHeading.Equals(object? obj) -> bool
 override Axiotypic.Content.TableHeading.GetHashCode() -> int
@@ -254,6 +262,7 @@ static Axiotypic.Content.ContentOptions.Default.get -> Axiotypic.Content.Content
 static Axiotypic.Content.ContentOptions.operator !=(Axiotypic.Content.ContentOptions? left, Axiotypic.Content.ContentOptions? right) -> bool
 static Axiotypic.Content.ContentOptions.operator ==(Axiotypic.Content.ContentOptions? left, Axiotypic.Content.ContentOptions? right) -> bool
 static Axiotypic.Content.HtmlContentWriter.Render(object? value, Axiotypic.Content.ContentOptions? options = null) -> string!
+static Axiotypic.Content.HtmlContentWriter.Save(string! path, Axiotypic.Content.HtmlPage? page, System.Action<Axiotypic.Content.HtmlContentWriter!>! write, Axiotypic.Content.ContentOptions? options = null) -> void
 static Axiotypic.Content.HtmlPage.operator !=(Axiotypic.Content.HtmlPage? left, Axiotypic.Content.HtmlPage? right) -> bool
 static Axiotypic.Content.HtmlPage.operator ==(Axiotypic.Content.HtmlPage? left, Axiotypic.Content.HtmlPage? right) -> bool
 static Axiotypic.Content.ImageFolder.operator !=(Axiotypic.Content.ImageFolder? left, Axiotypic.Content.ImageFolder? right) -> bool
@@ -261,19 +270,26 @@ static Axiotypic.Content.ImageFolder.operator ==(Axiotypic.Content.ImageFolder? 
 static Axiotypic.Content.ImageSource.Png(System.Action<System.IO.Stream!>! write) -> Axiotypic.Content.ImageSource!
 static Axiotypic.Content.ImageSource.Svg(System.Action<System.IO.Stream!>! write) -> Axiotypic.Content.ImageSource!
 static Axiotypic.Content.MarkdownContentWriter.Render(object? value, Axiotypic.Content.ContentOptions? options = null) -> string!
+static Axiotypic.Content.MarkdownContentWriter.Save(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder? images = null, Axiotypic.Content.ContentOptions? options = null) -> void
 static Axiotypic.Content.OmittedRows.operator !=(Axiotypic.Content.OmittedRows? left, Axiotypic.Content.OmittedRows? right) -> bool
 static Axiotypic.Content.OmittedRows.operator ==(Axiotypic.Content.OmittedRows? left, Axiotypic.Content.OmittedRows? right) -> bool
 static Axiotypic.Content.RichContent.Create(params Axiotypic.Content.Block![]! blocks) -> Axiotypic.Content.RichContent!
 static Axiotypic.Content.RichContent.Empty.get -> Axiotypic.Content.RichContent!
 static Axiotypic.Content.RichText.Add(Axiotypic.Content.RichText! left, Axiotypic.Content.RichText! right) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Code(Axiotypic.Content.RichText! text) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.Code(string! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Emphasis(Axiotypic.Content.RichText! text) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.Emphasis(string! text) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.Empty.get -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.FromRuns(params Axiotypic.Content.TextRun![]! runs) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.FromString(string! text) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.implicit operator Axiotypic.Content.RichText!(string! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Link(Axiotypic.Content.RichText! text, System.Uri! target) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.Link(string! text, System.Uri! target) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.operator !=(Axiotypic.Content.RichText? left, Axiotypic.Content.RichText? right) -> bool
 static Axiotypic.Content.RichText.operator +(Axiotypic.Content.RichText! left, Axiotypic.Content.RichText! right) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.operator ==(Axiotypic.Content.RichText? left, Axiotypic.Content.RichText? right) -> bool
+static Axiotypic.Content.RichText.Strong(Axiotypic.Content.RichText! text) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.RichText.Strong(string! text) -> Axiotypic.Content.RichText!
 static Axiotypic.Content.TableBlock.Create<TRow>(Axiotypic.Content.ContentOptions! options, System.Collections.Generic.IEnumerable<TRow>! rows, params Axiotypic.Content.ContentColumn<TRow>![]! columns) -> Axiotypic.Content.TableBlock!
 static Axiotypic.Content.TableHeading.operator !=(Axiotypic.Content.TableHeading? left, Axiotypic.Content.TableHeading? right) -> bool
@@ -282,6 +298,7 @@ static Axiotypic.Content.TerminalSettings.For(System.IO.TextWriter! output) -> A
 static Axiotypic.Content.TerminalSettings.operator !=(Axiotypic.Content.TerminalSettings? left, Axiotypic.Content.TerminalSettings? right) -> bool
 static Axiotypic.Content.TerminalSettings.operator ==(Axiotypic.Content.TerminalSettings? left, Axiotypic.Content.TerminalSettings? right) -> bool
 static Axiotypic.Content.TextContentWriter.Render(object? value, Axiotypic.Content.ContentOptions? options = null) -> string!
+static Axiotypic.Content.TextContentWriter.Save(string! path, System.Action<Axiotypic.Content.TextContentWriter!>! write, Axiotypic.Content.ContentOptions? options = null) -> void
 static Axiotypic.Content.TextRun.operator !=(Axiotypic.Content.TextRun? left, Axiotypic.Content.TextRun? right) -> bool
 static Axiotypic.Content.TextRun.operator ==(Axiotypic.Content.TextRun? left, Axiotypic.Content.TextRun? right) -> bool
 virtual Axiotypic.Content.ContentWriter.WriteEnd() -> void
