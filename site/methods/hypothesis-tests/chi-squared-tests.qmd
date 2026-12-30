@@ -63,13 +63,18 @@ correction off.
 @pearson1900 introduced the statistic and its distribution. The code takes the degrees of freedom from @fisher1922, and
 the correction from @yates1934.
 
-**Equal categories.** If all the expected counts are equal, @eq-chi-statistic becomes
+**Equal categories.** `GoodnessOfFit(observed)`, without expected counts, tests whether all categories are equally likely.
+@eq-chi-statistic then becomes
 
 $$ X^2 = \frac{k \sum_i O_i^2 - n^2}{n} . $$ {#eq-chi-equal}
 
 For counts of type `int`, `long` or `ulong`, the code calculates the top of this fraction in exact integers. It rounds
 only in the division. For counts of type `double`, whole or not, it adds up the squared distances from the mean in
 floating point and corrects for the rounding of the mean.
+
+If the caller supplies the expected counts, the code adds up the terms of @eq-chi-statistic in floating point, even if
+all the expected counts are equal. The last digits can then differ. The counts 2 and 8 give 3.6 without expected counts,
+and 3.5999999999999996 with two expected counts of 5.
 
 **Tables.** The distance of a count from its expected value is $(O_{ij} n - R_i C_j) / n$. The two products can be large
 and nearly equal, so the code keeps what the rounding of the products leaves out. If the totals are too large for a
