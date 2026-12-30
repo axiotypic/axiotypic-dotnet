@@ -6,7 +6,7 @@ using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Optimization;
 
-/// <summary>Unconstrained nonlinear least squares with adaptive Levenberg–Marquardt damping.</summary>
+/// <summary>Nonlinear least squares with adaptive Levenberg–Marquardt damping and optional parameter bounds.</summary>
 /// <remarks>Based on <see href="https://doi.org/10.1007/bfb0067700">Moré (1978), Algorithm 7.1</see>.</remarks>
 public static partial class LevenbergMarquardt
 {
@@ -54,7 +54,9 @@ public static partial class LevenbergMarquardt
     }
 
     private static LevenbergMarquardtResult Fit(ResidualJacobian? analytic, ResidualFunction? numerical,
-        ReadOnlySpan<double> initialPoint, int residualCount, LevenbergMarquardtOptions options)
+        ReadOnlySpan<double> initialPoint, int residualCount, LevenbergMarquardtOptions options,
+        ReadOnlySpan<double> lowerBounds = default, ReadOnlySpan<double> upperBounds = default,
+        CancellationToken cancellationToken = default)
     {
         if (initialPoint.IsEmpty || !VectorKernels.AllFinite(initialPoint))
         {
@@ -78,23 +80,26 @@ public static partial class LevenbergMarquardt
         var m = residualCount;
         var n = initialPoint.Length;
         var matrices = (long)m * n + (long)n * n;
-        var vectors = 6L * n + 2L * m;
+        var vectors = 6L * n + 2L * m + 2L * lowerBounds.Length;
         if (matrices > Array.MaxLength - vectors)
         {
             throw new ArgumentOutOfRangeException(nameof(residualCount), "The requested workspace is too large.");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var point = initialPoint.ToArray();
         var residuals = new double[m];
         using var buffer = new PooledBuffer<double>((int)(matrices + vectors));
-        var solver = new Solver(analytic, numerical, options, m, n, buffer.Values);
+        var solver = new Solver(analytic, numerical, options, m, n, buffer.Values,
+            lowerBounds, upperBounds, cancellationToken);
         var status = solver.Run(point, residuals);
-        return new(point, residuals, DenseMatrix.Norm(residuals), solver.Iterations, solver.Evaluations, status);
+        return new(point, residuals, DenseMatrix.Norm(residuals), solver.Iterations, solver.Evaluations, status,
+            solver.ActiveBounds(point));
 
         static bool Valid(double tolerance) => double.IsFinite(tolerance) && tolerance >= 0;
     }
 
-    private ref struct Solver
+    private ref partial struct Solver
     {
         private readonly ResidualJacobian? _analytic;
         private readonly ResidualFunction? _numerical;
@@ -109,9 +114,13 @@ public static partial class LevenbergMarquardt
         private readonly Span<double> _right;
         private readonly Span<double> _values;
         private readonly Span<double> _scratch;
+        private readonly ReadOnlySpan<double> _lower;
+        private readonly ReadOnlySpan<double> _upper;
+        private readonly CancellationToken _cancellationToken;
 
         public Solver(ResidualJacobian? analytic, ResidualFunction? numerical, LevenbergMarquardtOptions options,
-            int m, int n, Span<double> storage)
+            int m, int n, Span<double> storage, ReadOnlySpan<double> lower, ReadOnlySpan<double> upper,
+            CancellationToken cancellationToken)
         {
             _analytic = analytic;
             _numerical = numerical;
@@ -130,6 +139,13 @@ public static partial class LevenbergMarquardt
             _sizes.Clear();
             _values = storage.Slice(6 * n, m);
             _scratch = storage.Slice(6 * n + m, m);
+            // Callback code may reuse the caller's arrays. Keep the validated bounds for the entire fit.
+            storage = storage[(6 * n + 2 * m)..];
+            lower.CopyTo(storage);
+            upper.CopyTo(storage[lower.Length..]);
+            _lower = storage[..lower.Length];
+            _upper = storage[lower.Length..];
+            _cancellationToken = cancellationToken;
         }
 
         public int Iterations { get; private set; }
@@ -137,6 +153,11 @@ public static partial class LevenbergMarquardt
 
         public SolverStatus Run(Span<double> point, Span<double> residuals)
         {
+            for (var j = 0; j < _lower.Length; j++)
+            {
+                point[j] = Math.Clamp(point[j], _lower[j], _upper[j]);
+            }
+
             if (!Evaluate(point, residuals))
             {
                 return SolverStatus.NonFiniteValue;
@@ -149,6 +170,7 @@ public static partial class LevenbergMarquardt
             }
 
             double radius = 0;
+            var pendingConvergence = false;
             while (norm > 0)
             {
                 if (_numerical is not null)
@@ -162,13 +184,21 @@ public static partial class LevenbergMarquardt
 
                 // The linearized model uses residuals of unit norm. Its trust radius
                 // and step are in units of ||r||, independent of the scale of the loss.
-                // A scale of zero marks a parameter whose column has always been zero. Any
-                // other value would compare the parameter with the units of the residuals.
+                // A zero scale excludes a blocked parameter or one whose column has always
+                // been zero. An arbitrary positive scale would mix parameter and residual units.
                 PinnedPrimitives.Divide(residuals, -norm, _scratch);
-                var cosine = ScaleColumns(_scratch);
-                if (cosine <= _options.GradientTolerance)
+                var (cosine, blocked, released) = ScaleColumns(point, _scratch);
+                if (cosine <= _options.GradientTolerance || (pendingConvergence && !released))
                 {
                     return SolverStatus.Converged;
+                }
+
+                if (pendingConvergence)
+                {
+                    // The previous radius reflects a nearly stationary face. Give the newly
+                    // free columns the same initial room as at a zero start in scaled units.
+                    radius = Math.Max(radius, 1);
+                    pendingConvergence = false;
                 }
 
                 if (Iterations == _options.MaxIterations)
@@ -203,6 +233,7 @@ public static partial class LevenbergMarquardt
                 var rejection = SolverStatus.Stagnation;
                 while (true)
                 {
+                    _cancellationToken.ThrowIfCancellationRequested();
                     if (Evaluations == _options.MaxEvaluations)
                     {
                         return SolverStatus.EvaluationLimit;
@@ -214,16 +245,19 @@ public static partial class LevenbergMarquardt
                         return rejection;
                     }
 
-                    var tiny = _options.StepTolerance > 0 && length <= _options.StepTolerance * size;
                     for (var k = 0; k < point.Length; k++)
                     {
                         var j = qr.ColumnPermutation[k];
                         _trial[j] = _scales[j] == 0 ? point[j] : point[j] + ProductRatio(_step[k], norm, _scales[j]);
                     }
 
+                    var clipped = !_lower.IsEmpty &&
+                        ConstrainStep(point, norm, radius, r, qr.ColumnPermutation, ref length, ref predicted);
+                    var tiny = _options.StepTolerance > 0 && length <= _options.StepTolerance * size;
                     if (_trial.SequenceEqual(point) || length == 0)
                     {
-                        return tiny && rejection != SolverStatus.NonFiniteValue ? SolverStatus.Converged : rejection;
+                        return !clipped && tiny && rejection != SolverStatus.NonFiniteValue
+                            ? SolverStatus.Converged : rejection;
                     }
 
                     var next = VectorKernels.AllFinite(_trial) && Evaluate(_trial, _values)
@@ -240,17 +274,26 @@ public static partial class LevenbergMarquardt
                     var relative = next / norm;
                     var actual = (1 - relative) * (1 + relative);
                     var gain = predicted > 0 ? actual / predicted : 0;
-                    if (gain >= 1e-4)
+                    var accepted = gain >= 1e-4;
+                    if (accepted)
                     {
                         _trial.CopyTo(point);
                         _values.CopyTo(residuals);
                         Iterations++;
                     }
 
-                    if (tiny || (_options.FunctionTolerance > 0 && predicted <= _options.FunctionTolerance &&
-                        Math.Abs(actual) <= _options.FunctionTolerance && gain <= 2))
+                    // Clipping can make a step arbitrarily small while other coordinates still need work.
+                    if (!clipped && (tiny || (_options.FunctionTolerance > 0 && predicted <= _options.FunctionTolerance &&
+                        Math.Abs(actual) <= _options.FunctionTolerance && gain <= 2)))
                     {
-                        return SolverStatus.Converged;
+                        // A small accepted step can reverse the gradient at a bound. Check those
+                        // directions in the new linearization before accepting this stopping test.
+                        if (!blocked || !accepted)
+                        {
+                            return SolverStatus.Converged;
+                        }
+
+                        pendingConvergence = true;
                     }
 
                     if (gain < 0.25)
@@ -263,7 +306,7 @@ public static partial class LevenbergMarquardt
                         radius = 2 * length;
                     }
 
-                    if (gain >= 1e-4)
+                    if (accepted)
                     {
                         radius /= relative;
                         norm = next;
@@ -277,16 +320,19 @@ public static partial class LevenbergMarquardt
 
         private bool Evaluate(ReadOnlySpan<double> point, Span<double> residuals)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             residuals.Fill(double.NaN);
             Evaluations++;
             if (_analytic is not null)
             {
                 _jacobian.Fill(double.NaN);
                 _analytic(point, residuals, _jacobian);
+                _cancellationToken.ThrowIfCancellationRequested();
                 return VectorKernels.AllFinite(residuals) && VectorKernels.AllFinite(_jacobian);
             }
 
             _numerical!(point, residuals);
+            _cancellationToken.ThrowIfCancellationRequested();
             return VectorKernels.AllFinite(residuals);
         }
 
@@ -295,6 +341,12 @@ public static partial class LevenbergMarquardt
             point.CopyTo(_trial);
             for (var j = 0; j < point.Length; j++)
             {
+                if (!_lower.IsEmpty && _lower[j] == _upper[j])
+                {
+                    ClearColumn(j, residuals.Length);
+                    continue;
+                }
+
                 var x = point[j];
                 var size = Math.Abs(x);
                 var step = _options.DifferenceStep;
@@ -352,47 +404,98 @@ public static partial class LevenbergMarquardt
                 right = Math.BitIncrement(x);
             }
 
+            var oneSided = false;
+            var opposite = x;
+            if (!_lower.IsEmpty && (left < _lower[column] || right > _upper[column]))
+            {
+                left = Math.Max(left, _lower[column]);
+                right = Math.Min(right, _upper[column]);
+                // A clipped secant estimates the slope away from x and can reverse its sign
+                // near a bound. Use two probes on the roomier side for a quadratic estimate.
+                var far = right - x >= x - left ? right : left;
+                var near = x + 0.5 * (far - x);
+                if (double.IsFinite(near) && near != far && near != x)
+                {
+                    opposite = far == left ? right : left;
+                    left = near;
+                    right = far;
+                    oneSided = true;
+                }
+            }
+
             if (Evaluations == _options.MaxEvaluations)
             {
                 return SolverStatus.EvaluationLimit;
             }
 
             _trial[column] = left;
-            var below = double.IsFinite(left) && Evaluate(_trial, _scratch);
-            if (Evaluations == _options.MaxEvaluations && double.IsFinite(right))
+            var first = left != x && double.IsFinite(left) && Evaluate(_trial, _scratch);
+            if (Evaluations == _options.MaxEvaluations && right != x && double.IsFinite(right))
             {
                 return SolverStatus.EvaluationLimit;
             }
 
             _trial[column] = right;
-            var above = double.IsFinite(right) && Evaluate(_trial, _values);
-            if (!below && !above)
+            var second = right != x && double.IsFinite(right) && Evaluate(_trial, _values);
+            if (!first && !second && opposite != x && double.IsFinite(opposite))
+            {
+                // Both probes on the roomier side failed. The shorter side can still give a secant.
+                if (Evaluations == _options.MaxEvaluations)
+                {
+                    return SolverStatus.EvaluationLimit;
+                }
+
+                left = opposite;
+                _trial[column] = left;
+                first = Evaluate(_trial, _scratch);
+            }
+
+            if (!first && !second)
             {
                 // Leave an earlier finite estimate untouched if this was a retry.
                 return SolverStatus.NonFiniteValue;
             }
 
             flat = true;
-            var start = below ? left : x;
-            var end = above ? right : x;
-            var width = end - start;
+            var start = first ? left : x;
+            var end = second ? right : x;
             for (var i = 0; i < residuals.Length; i++)
             {
-                var low = below ? _scratch[i] : residuals[i];
-                var high = above ? _values[i] : residuals[i];
+                var low = first ? _scratch[i] : residuals[i];
+                var high = second ? _values[i] : residuals[i];
+                if (oneSided && first && second)
+                {
+                    // Extrapolate both secants back to x using the actual representable distances.
+                    var nearSlope = Slope(x, start, residuals[i], low);
+                    var farSlope = Slope(x, end, residuals[i], high);
+                    _jacobian[i * _trial.Length + column] =
+                        nearSlope + (nearSlope - farSlope) * ((start - x) / (end - start));
+                    flat &= low == residuals[i] && high == residuals[i];
+                    continue;
+                }
+
                 flat &= high == low;
-                var change = high - low;
-                _jacobian[i * _trial.Length + column] = double.IsFinite(change) && double.IsFinite(width)
-                    ? change / width : ExactProductSum.Slope(start, end, low, high);
+                _jacobian[i * _trial.Length + column] = Slope(start, end, low, high);
             }
 
             return SolverStatus.Converged;
         }
 
-        private double ScaleColumns(ReadOnlySpan<double> rhs)
+        private static double Slope(double start, double end, double low, double high)
+        {
+            var width = end - start;
+            var change = high - low;
+            return double.IsFinite(change) && double.IsFinite(width)
+                ? change / width : ExactProductSum.Slope(start, end, low, high);
+        }
+
+        private (double Cosine, bool Blocked, bool Released) ScaleColumns(ReadOnlySpan<double> point,
+            ReadOnlySpan<double> rhs)
         {
             var n = _scales.Length;
             double cosine = 0;
+            var blocked = false;
+            var released = false;
             for (var j = 0; j < n; j++)
             {
                 for (var i = 0; i < rhs.Length; i++)
@@ -400,9 +503,17 @@ public static partial class LevenbergMarquardt
                     _values[i] = _jacobian[i * n + j];
                 }
 
+                var atBound = !_lower.IsEmpty && (point[j] == _lower[j] || point[j] == _upper[j]);
+                var wasBlocked = atBound && _scales[j] == 0;
                 var length = DenseMatrix.Norm(_values);
                 if (length == 0)
                 {
+                    if (atBound)
+                    {
+                        _scales[j] = 0;
+                        blocked |= _lower[j] != _upper[j];
+                    }
+
                     continue;
                 }
 
@@ -423,10 +534,22 @@ public static partial class LevenbergMarquardt
                     projection /= DenseMatrix.Norm(_values);
                 }
 
+                // rhs = -r / ||r||, so the projection has the sign of the descent direction.
+                // Reconsider every column at the next linearization, even if it was blocked here.
+                if (atBound && ((point[j] == _lower[j] && projection <= 0) ||
+                    (point[j] == _upper[j] && projection >= 0)))
+                {
+                    ClearColumn(j, rhs.Length);
+                    _scales[j] = 0;
+                    blocked |= _lower[j] != _upper[j];
+                    continue;
+                }
+
+                released |= wasBlocked && Math.Abs(projection) > _options.GradientTolerance;
                 cosine = Math.Max(cosine, Math.Abs(projection));
             }
 
-            return cosine;
+            return (cosine, blocked, released);
         }
     }
 

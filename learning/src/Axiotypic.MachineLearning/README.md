@@ -2117,7 +2117,11 @@ let loadClassifier path =
     Pipeline.LoadClassifier<LogisticClassificationModel> file
 ```
 
-The file also holds the `LabelRule`, so a loaded model gives the same labels. Three methods read the three kinds of file:
+The file also holds the `LabelRule`, so a loaded model has the same two labels, threshold and rule for a tie. The last
+digits of a probability can still depend on the processor, the version of .NET and the other rows in the call, as they
+do without a file. A probability at the threshold can then get the other label.
+
+Three methods read the three kinds of file:
 
 | What you saved | How to load it |
 | --- | --- |
@@ -2167,9 +2171,10 @@ let laterNotes = loadedNotes.PredictProbabilities [ "green"; "Red!" ] // About 0
 let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
 ```
 
-The loaded model has exactly the fitted values of `fit` and its decision rule, which says what happens to a probability
-that equals the threshold. The last digits of a probability can still depend on the processor, the version of .NET and
-the other documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+The loaded model predicts from exactly the same words and numbers as `fit`. It has the same decision rule, which says
+what happens to a probability that equals the threshold. The last digits of a probability can still depend on the
+processor, the version of .NET and the other documents in the call, as they do without a file. A probability at the
+threshold can then get the other label.
 
 The file holds the words but no training document. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.

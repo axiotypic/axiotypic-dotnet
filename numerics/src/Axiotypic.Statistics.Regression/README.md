@@ -23,7 +23,7 @@ For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-m
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
 later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
-schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
+schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html)
 can encode the same values, but a fit accepts only rows from its own schema.
 For a program that only predicts, [make a small file](#make-a-small-file-for-predictions).
 
@@ -121,7 +121,7 @@ var throughZero = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(x3)).GetFit
 ```
 
 The second line must pass through zero at x = 0, so its slope is different. See [how to translate a formula from R or
-Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula).
+Patsy](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/write-a-formula.html).
 
 ## Print a fit
 
@@ -764,7 +764,7 @@ Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and lik
 
 ## Run logistic regression from an analysis plan
 
-An [analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies)
+An [analysis plan](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/plan-an-analysis.html)
 says what to estimate before anyone sees the data. `WaldLogit.Plan` adds logistic regression to a plan, with each
 setting that can change the result. `WaldLogit.Run` fits one study with those settings. This uses the `plan`, `data`
 and `request` from that section.
@@ -837,7 +837,7 @@ is 1. It has these settings:
 
 ### Compare a study with its replication
 
-A [replication](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#replicate-a-study)
+A [replication](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/replicate-a-study.html)
 asks the same question of new, independent data. `FrequentistComparison.Independent` says how much the estimate changed.
 It needs only the two saved records, and no rows.
 
@@ -1688,7 +1688,7 @@ let countResiduals (fit: RegressionFit) =
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
 - **Errors.** `Save` throws `NotSupportedException` and writes nothing if the schema has no saved form. `Load` throws
   `FormatException` for a file that is damaged, inconsistent, from a newer version or too large. The types,
-  comparers and limits are those of a [saved schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema).
+  comparers and limits are those of a [saved schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html).
 
 The
 [saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
@@ -1698,7 +1698,7 @@ show the exact text of version 1.
 
 A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
 what predictions need. The
-[Modeling package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+[Modeling package](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/predict-from-a-saved-regression.html)
 loads the file and predicts from a data frame.
 
 ```csharp

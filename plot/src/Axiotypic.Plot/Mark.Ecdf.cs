@@ -27,7 +27,7 @@ public static partial class Mark
 internal sealed record EcdfData<T>(Column<T> Values, MissingValues Missing) : MarkData
     where T : notnull
 {
-    public override bool SupportsLineWidth => true;
+    public override bool SupportsStroke => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
     {
