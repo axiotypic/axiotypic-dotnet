@@ -883,5 +883,322 @@
    "probabilityOrder": 0.047681865221043604,
    "tied": 2
   }
+ ],
+ "binomial": [
+  {
+   "trials": 4,
+   "nullProbability": 0.25,
+   "observed": 3,
+   "support": [
+    0,
+    4
+   ],
+   "observedProbability": 0.046875,
+   "lower": 0.99609375,
+   "upper": 0.05078125,
+   "doubled": 0.1015625,
+   "probabilityOrder": 0.05078125,
+   "tied": 1
+  },
+  {
+   "trials": 2,
+   "nullProbability": 0.3333333333333333,
+   "observed": 1,
+   "support": [
+    0,
+    2
+   ],
+   "observedProbability": 0.4444444444444444,
+   "lower": 0.888888888888889,
+   "upper": 0.5555555555555556,
+   "doubled": 1.0,
+   "probabilityOrder": 1.0,
+   "tied": 2
+  },
+  {
+   "trials": 2,
+   "nullProbability": 0.3333333333333333,
+   "observed": 0,
+   "support": [
+    0,
+    2
+   ],
+   "observedProbability": 0.4444444444444445,
+   "lower": 0.4444444444444445,
+   "upper": 1.0,
+   "doubled": 0.888888888888889,
+   "probabilityOrder": 1.0,
+   "tied": 2
+  },
+  {
+   "trials": 12,
+   "nullProbability": 0.2857142857142857,
+   "observed": 7,
+   "support": [
+    0,
+    12
+   ],
+   "observedProbability": 0.02288804468829401,
+   "lower": 0.9931294991123998,
+   "upper": 0.029758545575894222,
+   "doubled": 0.059517091151788444,
+   "probabilityOrder": 0.04739712365426554,
+   "tied": 1
+  },
+  {
+   "trials": 40,
+   "nullProbability": 0.1,
+   "observed": 0,
+   "support": [
+    0,
+    40
+   ],
+   "observedProbability": 0.014780882941434589,
+   "lower": 0.014780882941434589,
+   "upper": 1.0,
+   "doubled": 0.029561765882869177,
+   "probabilityOrder": 0.030276188355879054,
+   "tied": 1
+  },
+  {
+   "trials": 40,
+   "nullProbability": 0.9,
+   "observed": 40,
+   "support": [
+    0,
+    40
+   ],
+   "observedProbability": 0.014780882941434608,
+   "lower": 1.0,
+   "upper": 0.014780882941434608,
+   "doubled": 0.029561765882869215,
+   "probabilityOrder": 0.030276188355879047,
+   "tied": 1
+  },
+  {
+   "trials": 40,
+   "nullProbability": 0.16666666666666666,
+   "observed": 13,
+   "support": [
+    0,
+    40
+   ],
+   "observedProbability": 0.006706903574762395,
+   "lower": 0.9961307455272328,
+   "upper": 0.010576158047529594,
+   "doubled": 0.021152316095059187,
+   "probabilityOrder": 0.01669955857869928,
+   "tied": 1
+  },
+  {
+   "trials": 398,
+   "nullProbability": 0.3333333333333333,
+   "observed": 132,
+   "support": [
+    0,
+    398
+   ],
+   "observedProbability": 0.04233625210827022,
+   "lower": 0.4952907365936528,
+   "upper": 0.5470455155146174,
+   "doubled": 0.9905814731873056,
+   "probabilityOrder": 1.0,
+   "tied": 2
+  },
+  {
+   "trials": 398,
+   "nullProbability": 0.3333333333333333,
+   "observed": 133,
+   "support": [
+    0,
+    398
+   ],
+   "observedProbability": 0.04233625210827022,
+   "lower": 0.537626988701923,
+   "upper": 0.5047092634063471,
+   "doubled": 1.0,
+   "probabilityOrder": 1.0,
+   "tied": 2
+  },
+  {
+   "trials": 399,
+   "nullProbability": 0.1,
+   "observed": 39,
+   "support": [
+    0,
+    399
+   ],
+   "observedProbability": 0.06635046960711503,
+   "lower": 0.4822609996870691,
+   "upper": 0.584089469920046,
+   "doubled": 0.9645219993741382,
+   "probabilityOrder": 1.0,
+   "tied": 2
+  },
+  {
+   "trials": 399,
+   "nullProbability": 0.3,
+   "observed": 119,
+   "support": [
+    0,
+    399
+   ],
+   "observedProbability": 0.04349407047516401,
+   "lower": 0.49419401562891496,
+   "upper": 0.549300054846249,
+   "doubled": 0.9883880312578299,
+   "probabilityOrder": 1.0,
+   "tied": 2
+  },
+  {
+   "trials": 60,
+   "nullProbability": 0.01,
+   "observed": 9,
+   "support": [
+    0,
+    60
+   ],
+   "observedProbability": 8.854452090653147e-09,
+   "lower": 0.9999999995220215,
+   "upper": 9.332430681581267e-09,
+   "doubled": 1.8664861363162535e-08,
+   "probabilityOrder": 9.332430681581267e-09,
+   "tied": 1
+  },
+  {
+   "trials": 1000,
+   "nullProbability": 0.2,
+   "observed": 235,
+   "support": [
+    0,
+    1000
+   ],
+   "observedProbability": 0.0007539174543314368,
+   "lower": 0.99707986370892,
+   "upper": 0.003674053745411474,
+   "doubled": 0.007348107490822948,
+   "probabilityOrder": 0.0063644417595750905,
+   "tied": 1
+  },
+  {
+   "trials": 1000,
+   "nullProbability": 0.2,
+   "observed": 165,
+   "support": [
+    0,
+    1000
+   ],
+   "observedProbability": 0.0006139442874692964,
+   "lower": 0.002690388014163616,
+   "upper": 0.9979235562733056,
+   "doubled": 0.005380776028327232,
+   "probabilityOrder": 0.005610524305243653,
+   "tied": 1
+  },
+  {
+   "trials": 1000,
+   "nullProbability": 0.5,
+   "observed": 520,
+   "support": [
+    0,
+    1000
+   ],
+   "observedProbability": 0.011340982371187728,
+   "lower": 0.9026168357691172,
+   "upper": 0.10872414660207047,
+   "doubled": 0.21744829320414094,
+   "probabilityOrder": 0.21744829320414094,
+   "tied": 2
+  },
+  {
+   "trials": 2000,
+   "nullProbability": 0.01,
+   "observed": 3,
+   "support": [
+    0,
+    2000
+   ],
+   "observedProbability": 2.557234969105508e-06,
+   "lower": 2.976879896688401e-06,
+   "upper": 0.9999995803550724,
+   "doubled": 5.953759793376802e-06,
+   "probabilityOrder": 5.0753818497819514e-06,
+   "tied": 1
+  },
+  {
+   "trials": 1500,
+   "nullProbability": 0.7,
+   "observed": 1000,
+   "support": [
+    0,
+    1500
+   ],
+   "observedProbability": 0.0004466219224774453,
+   "lower": 0.002844110551509788,
+   "upper": 0.9976025113709677,
+   "doubled": 0.005688221103019576,
+   "probabilityOrder": 0.005272730308108765,
+   "tied": 1
+  },
+  {
+   "trials": 100,
+   "nullProbability": 0.01,
+   "observed": 100,
+   "support": [
+    0,
+    100
+   ],
+   "observedProbability": 1.000000000000002e-200,
+   "lower": 1.0,
+   "upper": 1.000000000000002e-200,
+   "doubled": 2.000000000000004e-200,
+   "probabilityOrder": 1.000000000000002e-200,
+   "tied": 1
+  },
+  {
+   "trials": 60,
+   "nullProbability": 0.1,
+   "observed": 50,
+   "support": [
+    0,
+    60
+   ],
+   "observedProbability": 2.628827192456935e-40,
+   "lower": 1.0,
+   "upper": 2.6872202598908206e-40,
+   "doubled": 5.374440519781641e-40,
+   "probabilityOrder": 2.6872202598908206e-40,
+   "tied": 1
+  },
+  {
+   "trials": 500,
+   "nullProbability": 0.05,
+   "observed": 150,
+   "support": [
+    0,
+    500
+   ],
+   "observedProbability": 1.9333185121621904e-72,
+   "lower": 1.0,
+   "upper": 2.2015432131934406e-72,
+   "doubled": 4.403086426386881e-72,
+   "probabilityOrder": 2.2015432131934406e-72,
+   "tied": 1
+  },
+  {
+   "trials": 1000,
+   "nullProbability": 0.5,
+   "observed": 900,
+   "support": [
+    0,
+    1000
+   ],
+   "observedProbability": 5.958935980362645e-162,
+   "lower": 1.0,
+   "upper": 6.701717790006296e-162,
+   "doubled": 1.3403435580012592e-161,
+   "probabilityOrder": 1.3403435580012592e-161,
+   "tied": 2
+  }
  ]
 }
