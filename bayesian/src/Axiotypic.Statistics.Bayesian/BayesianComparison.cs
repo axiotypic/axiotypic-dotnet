@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Statistics.Modeling.Plans;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -16,7 +17,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// An interval that contains zero does not show that the two studies have the same effect. It can also mean that the studies
 /// are too small to tell.
 /// </remarks>
-public sealed class BayesianComparison
+public sealed class BayesianComparison : IContentSource
 {
     // The rounding of a mean or a limit to accept, as a share of the largest draw. It is far below any simulation error.
     private const double Rounding = 1e-9;
@@ -216,9 +217,22 @@ public sealed class BayesianComparison
         bool IsNear(double recorded, double expected) => Math.Abs(recorded - expected) <= most;
     }
 
-    /// <summary>Lists both estimates, the change, why the studies are independent, and each issue.</summary>
-    /// <remarks>The text has one line for each, in English and in the same form in every culture.</remarks>
-    public override string ToString() => _pair.Describe(Original, Replication, MethodId, EstimandId, Change,
-        Change is not null && Change.Details.TryGetNumber(BayesianLogit.ProbabilityPositive, out var positive)
-            ? [FormattableString.Invariant($"Probability that the change is above zero: {positive}")] : []);
+    /// <summary>Shows both estimates, the change and its probability, the evidence for independence and the issues.</summary>
+    /// <remarks>
+    /// The first table has the original, the replication and the change. A sentence then gives the probability that the change is
+    /// above zero. It is left out if there is no change. <see cref="ContentOptions.MaxRows"/> limits the issues. All three
+    /// estimates keep their places.
+    /// </remarks>
+    /// <param name="options">The formatters, the culture and the limits.</param>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return _pair.ToContent(options, Original, Replication, MethodId, EstimandId, Change,
+            Change is not null && Change.Details.TryGetNumber(BayesianLogit.ProbabilityPositive, out var positive)
+                ? options.Text($"The probability that the change is above zero is {positive}.") : null);
+    }
+
+    /// <summary>Writes the comparison as a table in the invariant culture with the default limits.</summary>
+    /// <remarks>A program that needs the numbers can read them from the properties, which keep every digit.</remarks>
+    public override string ToString() => TextContentWriter.Render(this);
 }

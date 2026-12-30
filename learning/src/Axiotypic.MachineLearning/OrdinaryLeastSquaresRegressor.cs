@@ -8,13 +8,15 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Ordinary least squares with an intercept, using <see cref="MultipleLinearRegression"/>.</summary>
 /// <remarks>
-/// The design including its intercept must have full column rank. Wide or numerically rank-deficient
-/// designs raise <see cref="InvalidOperationException"/>.
-/// <para>
-/// A fit with weights minimizes the weighted sum of squared residuals, Σw(y − b − xᵀβ)². Multiplying every weight by the
-/// same number does not change it. If the coefficients depend on rows whose weights are more than about 10²⁴ times
-/// smaller than others, they can lose accuracy, or the design can count as rank-deficient.
-/// </para>
+/// <para>The residual in a row is the target minus the prediction. The fit chooses an intercept and slopes to minimize
+/// the sum of squared residuals. With weights, multiply each squared residual by its row weight before adding. Scaling
+/// all weights by the same positive factor leaves the solution unchanged.</para>
+/// <para>For a unique solution, no column can be a linear combination of the others. This includes the column of ones
+/// for the intercept. For example, a constant feature duplicates the intercept's role. The fit throws
+/// <see cref="InvalidOperationException"/> if there are too few rows or if the columns are numerically
+/// dependent.</para>
+/// <para>If the coefficients depend on rows whose weights are more than about 10²⁴ times smaller than others, they can
+/// lose accuracy, or the solver can treat the columns as dependent.</para>
 /// </remarks>
 public sealed class OrdinaryLeastSquaresRegressor : Regressor<OrdinaryLeastSquaresRegressionModel>
 {

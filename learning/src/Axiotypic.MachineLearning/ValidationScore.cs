@@ -4,8 +4,20 @@
 namespace Axiotypic.MachineLearning;
 
 /// <summary>A named measure, the predictions it needs and the rule for comparing plans.</summary>
-/// <remarks>Use a built-in measure or supply a metric. A metric can return NaN for an undefined score.
-/// It must allow simultaneous calls when folds run in parallel.</remarks>
+/// <remarks>
+/// A metric gives a number for one set of predictions. The comparison rule tells a search how to combine the fold
+/// scores and whether to prefer larger or smaller numbers. A metric can return NaN when undefined. It must allow
+/// simultaneous calls when folds run in parallel.
+/// </remarks>
+/// <example>
+/// Use a probability loss to choose a classifier and report its ranking quality too. The first measure decides which
+/// plan wins.
+/// <code>
+/// using Axiotypic.MachineLearning;
+///
+/// var scores = new ValidationScores(ValidationScore.BrierScore, ValidationScore.AreaUnderRocCurve);
+/// </code>
+/// </example>
 public sealed partial class ValidationScore
 {
     private readonly RegressionMetric? _metric;
@@ -14,6 +26,13 @@ public sealed partial class ValidationScore
     private readonly string? _reason;
 
     /// <summary>Names a metric of predicted values or positive-label probabilities.</summary>
+    /// <param name="name">Nonblank name, unique within the report.</param>
+    /// <param name="metric">Computes the score from targets and predictions in matching order.</param>
+    /// <param name="best">Whether to prefer the smallest or largest score.</param>
+    /// <param name="compared">Whether to compare the score on all held-out predictions or the mean of the fold
+    /// scores.</param>
+    /// <param name="input">Whether to accept any predicted values or require a classifier's positive-label
+    /// probabilities.</param>
     /// <exception cref="ArgumentException">The name is blank, the metric is null or a choice is invalid.
     /// For a ranking use <see cref="FromRanking"/>.</exception>
     public ValidationScore(string name, RegressionMetric metric, BestScore best,
@@ -32,6 +51,14 @@ public sealed partial class ValidationScore
     /// <summary>Names a metric with separate implementations for unweighted and weighted scores.</summary>
     /// <remarks>The weighted implementation receives the original weights of the rows being scored, including zeros.
     /// No metric is called when all those weights are zero. Both delegates must allow concurrent calls.</remarks>
+    /// <param name="name">Nonblank name, unique within the report.</param>
+    /// <param name="metric">Computes the score from targets and predictions in matching order.</param>
+    /// <param name="weightedMetric">Scores the same pairs with one weight per row.</param>
+    /// <param name="best">Whether to prefer the smallest or largest score.</param>
+    /// <param name="compared">Whether to compare the score on all held-out predictions or the mean of the fold
+    /// scores.</param>
+    /// <param name="input">Whether to accept any predicted values or require a classifier's positive-label
+    /// probabilities.</param>
     /// <exception cref="ArgumentException">The name is blank, a delegate is null or a choice is invalid.</exception>
     public static ValidationScore FromMetrics(string name, RegressionMetric metric,
         WeightedRegressionMetric weightedMetric, BestScore best, ComparedScore compared = ComparedScore.Pooled,
@@ -79,6 +106,11 @@ public sealed partial class ValidationScore
     }
 
     /// <summary>Creates a score that shares the ranking with other measures of the same predictions.</summary>
+    /// <param name="name">Nonblank name, unique within the report.</param>
+    /// <param name="metric">Computes a score from rows ranked by predicted positive probability.</param>
+    /// <param name="best">Whether to prefer the smallest or largest score.</param>
+    /// <param name="compared">Whether to compare the score on all held-out predictions or the mean of the fold
+    /// scores.</param>
     /// <exception cref="ArgumentException">The name is blank, the function is null or a choice is invalid.</exception>
     public static ValidationScore FromRanking(string name, Func<ScoreRanking, double> metric, BestScore best,
         ComparedScore compared = ComparedScore.MeanOfFolds) => new(name, metric, best, compared, null);
@@ -114,26 +146,37 @@ public sealed partial class ValidationScore
             BestScore.Smallest);
 
     /// <summary>Gets R² on all held-out rows. Larger is better.</summary>
+    /// <remarks>R² compares squared errors with predicting the mean of the targets being scored. It is undefined when
+    /// those targets are constant. A search needs a defined primary score on every test fold even when comparing pooled
+    /// scores.</remarks>
     public static ValidationScore RSquared { get; } =
         new(nameof(Metrics.RSquared), Metrics.RSquared, Metrics.RSquared,
             BestScore.Largest);
 
     /// <summary>Gets pooled log loss. Smaller is better.</summary>
+    /// <remarks>Average the negative natural log of the probability assigned to each observed label. Assigning zero
+    /// probability to an observed label gives infinite loss if the row has positive weight.</remarks>
     public static ValidationScore LogLoss { get; } =
         new(nameof(Metrics.LogLoss), Metrics.LogLoss, Metrics.LogLoss,
             BestScore.Smallest, input: ScoreInput.Probabilities);
 
     /// <summary>Gets the pooled Brier score. Smaller is better.</summary>
+    /// <remarks>Average the squared distance between the predicted probability and 1 when the positive label occurred
+    /// or 0 otherwise. A perfect prediction gives 0.</remarks>
     public static ValidationScore BrierScore { get; } =
         new(nameof(Metrics.BrierScore), Metrics.BrierScore, Metrics.BrierScore,
             BestScore.Smallest, input: ScoreInput.Probabilities);
 
     /// <summary>Gets the mean of the areas under the ROC curves of the folds. Larger is better.</summary>
+    /// <remarks>Each area compares rows scored by the same fitted classifier. Pooling can compare scores from different
+    /// models. Both classes need positive total weight in each fold for the mean to be defined.</remarks>
     public static ValidationScore AreaUnderRocCurve { get; } =
         new(nameof(Metrics.AreaUnderRocCurve), ranking => ranking.AreaUnderRocCurve, BestScore.Largest,
             ComparedScore.MeanOfFolds, "The area under the ROC curve needs both positive and negative rows.");
 
     /// <summary>Gets the mean of the average precisions of the folds. Larger is better.</summary>
+    /// <remarks>In each fold, average the precision at the score of each positive row, using scoring weights when
+    /// supplied. A fold with no positive row of positive weight makes the mean undefined.</remarks>
     public static ValidationScore AveragePrecision { get; } =
         new(nameof(Metrics.AveragePrecision), ranking => ranking.AveragePrecision, BestScore.Largest,
             ComparedScore.MeanOfFolds, "Average precision needs a positive row.");

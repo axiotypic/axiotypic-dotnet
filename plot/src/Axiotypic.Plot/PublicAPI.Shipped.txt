@@ -1,6 +1,7 @@
 #nullable enable
 Axiotypic.Plot.Axis
 Axiotypic.Plot.Axis.Reverse() -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithMargin(double margin) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTitle(string! title) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.AxisSharing
 Axiotypic.Plot.AxisSharing.Column = 2 -> Axiotypic.Plot.AxisSharing

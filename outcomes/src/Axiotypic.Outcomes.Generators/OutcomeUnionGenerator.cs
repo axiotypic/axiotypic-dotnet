@@ -129,24 +129,35 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
         }
 
         // While code is being edited, a class and a struct can share a name, and unions inside them a documentation ID.
-        // The declarations also hold the kind of each type, so no two unions share a hint name.
+        // Include each type's kind in the text used for the hint name.
         var (opening, indent) = Open(symbol.ContainingNamespace, scope);
-        var digest = HintDigest.Compute(opening);
-        return new UnionFacts(symbol.Name, $"OutcomeUnion.{digest}.g.cs", opening, indent, partialRequired, contracts,
-            cases.ToImmutable());
+        return new UnionFacts(symbol.Name, opening, indent, partialRequired, contracts, cases.ToImmutable());
     }
 
     private static (string? HintName, string? Source, ImmutableArray<Diagnostic> Diagnostics) Inspect(
         UnionFacts union, OutcomeUnionTargets targets)
     {
-        var (contract, missing) = union.Contracts
-            .FirstOrDefault(contract => string.Equals(contract.Name, targets.Contract, StringComparison.Ordinal));
-        if (contract is null)
+        // IContract<A> and IContract<B> share a metadata name. The union may implement only one explicitly.
+        var matched = false;
+        string? missing = null;
+        foreach (var contract in union.Contracts)
+        {
+            if (!string.Equals(contract.Name, targets.Contract, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            matched = true;
+            missing ??= contract.Missing;
+        }
+
+        if (!matched)
         {
             return (null, null, []);
         }
 
         var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
+        string? hintName = null;
         string? source = null;
         if (missing is not null)
         {
@@ -156,6 +167,7 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             }
             else
             {
+                hintName = $"OutcomeUnion.{HintDigest.Compute(union.Opening)}.g.cs";
                 source = Close(union.Opening, union.Indent, missing);
             }
         }
@@ -169,14 +181,15 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             }
         }
 
-        return (union.HintName, source, diagnostics.ToImmutable());
+        return (hintName, source, diagnostics.ToImmutable());
     }
 
-    // The AsOutcome properties that a contract declares or inherits. It has two if, say, it joins two other contracts.
+    // A contract can inherit several views. Static and private helpers do not describe the selected case.
     private static ImmutableArray<IPropertySymbol> FindOutcomes(INamedTypeSymbol contract)
     {
         return contract.AllInterfaces.Insert(0, contract)
             .SelectMany(static type => type.GetMembers("AsOutcome").OfType<IPropertySymbol>())
+            .Where(static property => property is { IsStatic: false, GetMethod.DeclaredAccessibility: Accessibility.Public })
             .ToImmutableArray();
     }
 
@@ -242,12 +255,10 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
     }
 
     // What the generator needs from a union declaration, whatever the targets.
-    private sealed class UnionFacts(string name, string hintName, string opening, int indent, Diagnostic? partialRequired,
+    private sealed class UnionFacts(string name, string opening, int indent, Diagnostic? partialRequired,
         ImmutableArray<(string Name, string? Missing)> contracts, ImmutableArray<CaseFacts> cases)
     {
         public string Name { get; } = name;
-
-        public string HintName { get; } = hintName;
 
         public string Opening { get; } = opening;
 

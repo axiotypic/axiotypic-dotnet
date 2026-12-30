@@ -5,8 +5,9 @@ using System.Runtime.InteropServices;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Counts the rows with a category that a model did not see in its training rows.</summary>
-/// <remarks>The model treats such a category as a missing value. A value that is missing is not a new category.</remarks>
+/// <summary>Counts observations containing category codes absent from the model's training rows.</summary>
+/// <remarks>New codes follow the missing direction. Neither NaN nor a known code pooled with missing
+/// values counts as new. These counts describe rows, regardless of their weights.</remarks>
 public sealed class NewCategoryCounts
 {
     internal NewCategoryCounts(int rowCount, int[] byColumn)
@@ -15,10 +16,11 @@ public sealed class NewCategoryCounts
         ByColumn = ImmutableCollectionsMarshal.AsImmutableArray(byColumn);
     }
 
-    /// <summary>Gets the number of rows with a new category in at least one column.</summary>
+    /// <summary>Gets the number of rows with at least one new code. Each affected row counts once.</summary>
     public int RowCount { get; }
 
-    /// <summary>Gets the number of rows with a new category in each column, in column order. It is 0 for a column that holds
-    /// numbers.</summary>
+    /// <summary>Gets one count per original feature column, including zero for each numeric column.</summary>
+    /// <remarks>A row with new codes in two columns contributes to both counts. Their sum can exceed
+    /// <see cref="RowCount"/>.</remarks>
     public IReadOnlyList<int> ByColumn { get; }
 }

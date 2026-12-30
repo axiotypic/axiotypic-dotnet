@@ -9,12 +9,20 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 
 /// <summary>Fits a Gaussian process whose overall variance is unknown and whose kernel is one of a short list.</summary>
 /// <remarks>
-/// One unknown variance multiplies the kernel, the covariance of the trend's coefficients and the noise together. Its
-/// scaled inverse chi-squared prior is integrated out exactly, so each kernel gives Student t predictions. The kernels
-/// are then averaged by their probabilities given the training data.
+/// One unknown variance multiplies the kernel, the covariance of the trend coefficients and
+/// the noise variance. Integrating over this multiplier gives a Student t distribution for each
+/// kernel. The fit weights these distributions by the posterior probabilities of the kernels.
+/// The predictive mean is a weighted average of means. Predictive intervals come from the whole
+/// mixture, so averaging interval endpoints generally gives the wrong answer.
 /// <para>
 /// The fit conditions on the training data once per kernel. It takes the time and memory of that many exact fits, and
 /// rejects a training covariance for the same reasons as <see cref="ExactGaussianProcessRegressor"/>.
+/// A failure for one kernel stops the fit, even if you gave that kernel very little prior weight.
+/// </para>
+/// <para>
+/// Pass <c>Fit</c> one finite response per row of a nonempty feature matrix. A trend must have
+/// one slope for each column. Kernel probabilities weight models. The fitting methods that take
+/// observation weights throw <see cref="NotSupportedException"/>.
 /// </para>
 /// </remarks>
 public sealed class UnknownScaleGaussianProcessRegressor : Regressor<UnknownScaleGaussianProcessModel>
@@ -35,17 +43,17 @@ public sealed class UnknownScaleGaussianProcessRegressor : Regressor<UnknownScal
     /// <summary>Kernels in units of the common variance scale, in the order supplied.</summary>
     public IReadOnlyList<Kernel> Kernels => _kernels.AsReadOnly();
 
-    /// <summary>Prior probability of each kernel. They sum to one.</summary>
+    /// <summary>Prior probabilities normalized to sum to one, in the order of <see cref="Kernels"/>.</summary>
     public ReadOnlySpan<double> PriorMasses => _priorMasses;
 
-    /// <summary>Variance of the independent observation noise in units of the common variance scale.</summary>
+    /// <summary>Observation noise variance when the common variance is one.</summary>
     public double RelativeNoiseVariance { get; }
 
     /// <summary>Prior for the common variance scale.</summary>
     public VarianceScalePrior Scale { get; }
 
     /// <summary>Prior for a linear trend, or null for a prior mean of zero. Its covariance is in units of the common
-    /// variance scale. Its mean is in the units of the response.</summary>
+    /// variance scale. The prior mean of the trend at each input is in response units.</summary>
     public LinearTrend? Trend { get; }
 
     /// <inheritdoc/>

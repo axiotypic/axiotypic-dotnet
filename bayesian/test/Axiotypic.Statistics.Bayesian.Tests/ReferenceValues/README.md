@@ -1,7 +1,7 @@
 # Reference values
 
 The Bayesian tests compare their results with the JSON and CSV files in this directory. Python and R scripts write
-them. The .NET build and tests only read the files, so they do not need Python, R or the network.
+most of them. The .NET build and tests only read the files, so they do not need Python, R or the network.
 The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have their own pages.
 
 | Script | Writes | Contents |
@@ -10,10 +10,13 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
 | `count_mixtures.py` | `count_mixtures.json` | [Fish per trip](#fish-per-trip): exact results for three laws of counts, by numerical integration, and the maximum of one likelihood. [`CatchModelTests`](../CatchModelTests.cs) and the test of the sample programs read them. |
+| `CheckHunters.cs` and `count_mixtures.py --hunters` | No file | Check the [published hunter counts](#published-hunter-counts) in `hunters.csv` and compare two posterior means with Table 13.6. |
+| `best_fit.py` | `best_fit.json` | [Best-fit estimates](#best-fit-estimates) of two models with their standard errors, at 40 digits. [`BestFitTests`](../BestFitTests.cs) and [`BestFitTrialTests`](../BestFitTrialTests.cs) read them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
+| `normal_probability.py` | `normal_probability.json` | [Normal probabilities](#normal-probabilities) in both tails at 700 digits, and the posterior of a signal detection model by numerical integration. [`NormalProbabilityTests`](../NormalProbabilityTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
@@ -84,13 +87,65 @@ normal density on [−12, 12] at spacing 0.1 to get 0.2289163806762373. A fixed 
 For 50,000 draws (latent seed 303, count seed 304) allow 0.05 on each mean, 0.25 on intensity variance, 0.35 on
 count variance and 0.009 on each zero frequency. The two mixtures' zero frequency intervals are disjoint.
 
-### Separate source comparison
+### Published hunter counts
 
-**C45, Christensen §13.5 and Table 13.6.** The [original comparison](../../../../docs/categorical-models-checks.md#c45)
-still needs a cleared source, two independent readings and review of all ages, trips and counts. Check 38 hunters
-and 1,302 trips before fitting. Compare the reported posterior means −0.002747 and 0.437528 against independent
-chains on those rows, allowing for sampling and rounding uncertainty. Neither the fictional counts nor a frequentist
-mixed-model fit can establish that comparison.
+[PublishedHunterTests](../PublishedHunterTests.cs) checks [C45](../../../../docs/categorical-models-checks.md#c45)
+against section 13.5 of Ronald Christensen's [Log-Linear Models and Logistic Regression](https://doi.org/10.1007/978-3-031-69038-9)
+(third edition, 2025). Table 13.5 on page 499 gives the measurements for 38 hunters. Table 13.6 on page 500 gives
+the posterior means. The published data and C45-synthetic both total 1,302 trips, but the individual rows differ.
+
+We consulted the book on December 29, 2026. The [source decision][hunter-source] allows us to transcribe only the
+measurements under the [publication rule](../../../../docs/numerical-validation.md#where-real-data-comes-from).
+The book remains under copyright. [hunters.csv](hunters.csv) records age in years, trips and total armadillo kills
+in printed row order. We kept all six zero counts and all 38 ages. The table spans 16.5 to 65.8 years, although
+the text on page 501 gives 20 to 66.
+
+We read the rows visually, then read the PDF text independently by column for [HunterData](../HunterData.cs).
+[CheckHunters.cs](CheckHunters.cs) compares every entry and checks the printed totals of 38 hunters and 1,302 trips.
+CSV SHA-256 (UTF-8, LF) `57BEBE9BD105FC8BD09AE1DF8988BE8730B47727ACB79E8E5881DE4487912561`.
+
+Run these checks from this directory. Only the second command needs Python.
+
+```shell
+dotnet run --file CheckHunters.cs --
+uv run --locked count_mixtures.py --hunters
+```
+
+Each hunter contributes one age to the mean, 1408.3 / 38 years. Trips set the exposure in the Poisson model. With age
+in years, the three coefficients have independent normal priors with mean zero and variance 1,000. The precision of
+the effects has a gamma prior with shape and rate 0.001. These are the priors on page 500. The author's
+[companion program](https://www.stat.unm.edu/~fletcher/R-LOGLIN3.pdf#page=145) uses variance 10,000 and gamma shape and
+rate 0.0001. Both fits use the sample's design in decades. Divide the quadratic coefficient by 100 to recover the
+coefficient in years. The centered test draws each effect directly. The noncentered fit uses `CatchModel.LogNormalRates`
+to multiply a standard normal draw by the standard deviation of the effects.
+
+We [set the limits][hunter-source] before fitting either form. Each uses four chains with 1,000 warm-up steps and
+10,000 retained draws per chain at target acceptance 0.95. The centered form uses seed 4501 and the noncentered form
+uses 4502. Both must pass `CheckSampling`.
+
+Table 13.6 reports posterior standard deviations s of 0.000676 and 0.098589. It gives no effective sample sizes.
+The companion program retains 50,000 draws. To allow for dependence between successive draws, we assume that the
+book's estimates have the precision of 1,000 independent draws. Each fit must give at least 4,000 effective draws for
+each mean and a Monte Carlo standard error of at most s / √4000. For each difference we allow half a unit in the last
+printed place plus four combined standard errors, `0.0000005 + 4s √(1/1000 + 1/4000)`. Numerical integration uses no
+random draws, so omit the 1/4000 term. On a finer, wider grid the two integrated means must change by less than 1e-9
+and 1e-6, respectively.
+
+| Posterior mean | Table 13.6 | Integration | Centered | Noncentered |
+| --- | ---: | ---: | ---: | ---: |
+| Quadratic coefficient per year squared | −0.002747 | −0.00272406 | −0.00272556 | −0.00272548 |
+| Standard deviation of the effects | 0.437528 | 0.435966 | 0.434926 | 0.436426 |
+
+Both forms passed the sampling checks. Changing only the priors to those in the companion program moved the integrated
+means to −0.00272394 and 0.435775. The differences from the book exceed rounding alone but fit within the allowance
+for simulation error.
+
+For a new hunter 7.5 years above the mean, fix the coefficients in years at (−1, 0.06, −0.003) and σ at 0.5.
+Draw 100,000 fresh effects with seed 4503. The average rate must be within five standard errors of
+`m = exp(xβ + σ²/2)`, where the standard error is `m √((exp(σ²) − 1) / 100000)`. Only the effect varies.
+Averaging that rate over the posterior would give an infinite mean under this prior.
+
+[hunter-source]: https://github.com/axiotypic/axiotypic-dotnet/issues/1402#issuecomment-8192720719
 
 ## Coal mining counts
 
@@ -125,9 +180,11 @@ uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked --group arviz precision.py
 uv run --locked log_sum_exp.py
+uv run --locked normal_probability.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked probability_priors.py
+uv run --locked best_fit.py
 ```
 
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
@@ -188,6 +245,19 @@ the sample. It is about 4.5 standard errors at the same effective size.
 | Leave-one-out scores of the two mixtures | 0.3 |
 
 The slow test also puts an angler with effect zero in place of a new angler. Both of those comparisons must fail.
+
+## Best-fit estimates
+
+Both datasets are invented. The priors of the models play no part.
+
+- **Recall.** On days 0, 1, 3, 7 and 14, some of 60 people recall a fact: 51, 44, 35, 22 and 12 of them. The probability
+  on day d is s × exp(−r d), with a start s between 0 and 1 and a rate r above 0.
+- **Orders.** A workshop finishes 0, 0, 1, 0, 2, 0, 3, 0, 1 and 0 orders on ten days. Nobody works on a share of the days,
+  and the count is then zero. On other days it has a Poisson distribution.
+
+The script solves the two equations in which both slopes of the log likelihood are zero, with mpmath at 40 digits. The
+standard errors come from the second derivatives at that point. As a check, it also tries a grid of 9,751 points, then
+searches from the best of them with SciPy. It stops if that search ends more than 1e-6 from the solution.
 
 ## Distributions
 
@@ -356,6 +426,33 @@ from.
 
 A share computed as the exponential of the term minus the result fails these bounds. At 1e6 the result alone has a
 rounding error of about 1e-10.
+
+## Normal probabilities
+
+`normal_probability.py` computes the probability that a standard normal value is below x from the complementary error
+function in mpmath. Each case holds this probability, the normal density at x, the logarithm of the probability and the
+slope of that logarithm. The slope is the density divided by the probability. The values of x run from -1.5e154 to
+1.5e154 and include both sides of each point where a result rounds to zero, to one or below the smallest normal
+`double`. The script stops if SciPy's `ndtr` or `log_ndtr` disagrees.
+
+Each tolerance is `16 × ε` times the size of the expected result, with no absolute floor. The one exception is a result
+below the smallest normal `double`, which can differ by one step of the smallest `double`. For a count, the scale adds
+up the sizes of the terms for successes and failures, because their slopes have opposite signs and can cancel.
+
+The second part is a model with two parameters. There are 60 hits in 100 trials with a signal and 11 false alarms in 100
+trials without one:
+
+```text
+d            ~ Normal(1, 1)
+b            ~ Normal(0, 1)
+hits         ~ Binomial(100, Φ(d / 2 − b))
+false alarms ~ Binomial(100, Φ(−d / 2 − b))
+```
+
+The script adds up the density on a grid of equally spaced points at 25 digits. It stops if a grid with half the
+spacing or a wider grid moves a result by more than 1e-14, or if SciPy's `dblquad` differs by more than 1e-7. All these
+limits are relative. The posterior means are 1.46667 for `d` and 0.48270 for `b`, and the logarithm of the evidence is
+-8.69349.
 
 ## Pareto smoothing
 

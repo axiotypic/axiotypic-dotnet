@@ -12,7 +12,7 @@ the width to get the height.
 | 1 through 4 | 4 | 3 | 4/15 | 4/5 |
 
 The second bar has four times the area of the first. It only needs to be one third taller because it is three times
-as wide.
+as wide. A thin line in the background color marks the edge between them.
 
 ## Run the sample
 

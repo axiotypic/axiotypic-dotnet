@@ -8,7 +8,7 @@ using Microsoft.ML.Data;
 
 namespace Axiotypic.MachineLearning.MLNet;
 
-/// <summary>Reads the features of the current row as one double per slot.</summary>
+/// <summary>Binds a fixed-width numeric vector to a row and expands it into doubles on each read.</summary>
 internal sealed class FeatureReader
 {
     private delegate void Fill(Span<double> destination);
@@ -27,7 +27,9 @@ internal sealed class FeatureReader
 
     public int Width { get; }
 
-    /// <summary>Copies the row, because ML.NET fills the same buffer again for the next one.</summary>
+    /// <summary>Copies the current vector into caller storage before the cursor can reuse its buffer.</summary>
+    /// <remarks>The destination needs one element per slot. Clear omitted sparse slots even if the last row
+    /// stored nonzero values there. Report the first nonfinite slot using its zero-based index.</remarks>
     public void Read(Span<double> destination)
     {
         _fill(destination);

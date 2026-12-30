@@ -3,11 +3,43 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Plot.Tests;
 
 public class ResidualTests
 {
+    [Fact]
+    public void PreparingCompletePairsDoesNotAllocateAnArrayForEverySourceRow()
+    {
+        const int count = 10_000;
+        var values = new double[count];
+        var figure = Figure.Single(Panel.Create(Mark.Residuals(values, values)));
+        var prepared = figure.Prepare();
+
+        // Two complete columns need only one run. Even one reference per pair would exceed this budget.
+        var allocated = AllocationCounter.Allocated(figure.Prepare);
+        Assert.True(allocated < count * sizeof(int), $"Allocated {allocated} bytes for {count} complete pairs.");
+
+        var table = prepared.GetTable("layer-1");
+        var rows = table.SourceRows;
+        Assert.Equal(count, rows.Length);
+        Assert.Equal(count - 1, Assert.Single(rows[^1]));
+        Assert.True(rows.Equals(table.SourceRows));
+    }
+
+    [Fact]
+    public void ATableKeepsTheSameRowsAsTheDrawingAcrossLeadingInternalAndTrailingGaps()
+    {
+        var values = new[] { double.NaN, 1, 2, double.NaN, double.NaN, 5, double.NaN };
+        var table = Figure.Single(Plots.Residuals(values, values)).Prepare().GetTable("residuals");
+
+        Assert.Equal([1, 2, 5], table.SourceRows.Select(row => Assert.Single(row)));
+        Assert.Equal([0, 3, 4, 6], table.OmittedRows);
+        Assert.Equal([1, 2, 5], table.Values<double>("fitted"));
+        Assert.Equal([1, 2, 5], table.Values<double>("residual"));
+    }
+
     [Fact]
     public void UsesTheSolversResidualsInInputOrder()
     {

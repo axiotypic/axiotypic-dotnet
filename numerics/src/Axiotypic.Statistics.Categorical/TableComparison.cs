@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -21,7 +22,7 @@ public static class TableComparison
     /// <para>
     /// Both fits must have the same axis objects in the same order, and the same counts, support, sampling plan and offsets.
     /// The method compares the two sets of fitted columns, so the models can have different codings and need not come from
-    /// <see cref="Modeling.Tables.LogLinearSpec.Reduce"/>. Either fit can be from <see cref="LogLinear.FitRestricted"/>. The
+    /// <see cref="LogLinearSpec.Reduce"/>. Either fit can be from <see cref="LogLinear.FitRestricted"/>. The
     /// method does not fit a model again.
     /// </para>
     /// <para>
@@ -68,9 +69,12 @@ public static class TableComparison
     /// <param name="fit">The fit that the caller of the public member gave as <paramref name="parameter"/>.</param>
     /// <param name="other">The other fit.</param>
     /// <param name="parameter">The name of the parameter to blame.</param>
-    internal static void CheckExperiment(TableFit fit, TableFit other, string parameter)
+    internal static void CheckExperiment(TableFit fit, TableFit other, string parameter) =>
+        CheckExperiment(fit.Spec, other.Spec, parameter);
+
+    /// <summary>Refuses two models of different experiments.</summary>
+    internal static void CheckExperiment(LogLinearSpec first, LogLinearSpec second, string parameter)
     {
-        var (first, second) = (fit.Spec, other.Spec);
         if (!first.Table.Axes.SequenceEqual(second.Table.Axes))
             throw Different("axes");
         if (!first.Table.Counts.SequenceEqual(second.Table.Counts))

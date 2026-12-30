@@ -15,7 +15,7 @@ public static partial class BayesPlots
     /// generating the simulations.
     /// </param>
     /// <param name="count">
-    /// Maximum number of simulated data sets to examine. Take the first draw from each chain, then the second from
+    /// Maximum number of simulated data sets to examine (default 50). Take the first draw from each chain, then the second from
     /// each, until reaching this limit or exhausting the draws.
     /// </param>
     /// <param name="options">
@@ -23,17 +23,19 @@ public static partial class BayesPlots
     /// data set.
     /// </param>
     /// <returns>
-    /// A thick curve for the observations and a thin curve for each simulation with a density estimate.
+    /// A thick curve for the observations and a thin curve for each simulation where the density can be estimated.
     /// </returns>
     /// <remarks>
     /// <para>
     /// Each simulation is a complete set of responses from one joint draw. Compare the locations, widths and tails of
     /// the curves. For example, if nearly all simulated curves are narrower than the observed curve, the model may
-    /// understate the variation in individual readings.
+    /// understate the variation in individual readings. Overlaying simulations shows how much the shape can vary
+    /// between data sets of the observed size. Pooling all simulated readings into one curve would hide that variation.
     /// </para>
     /// <para>
     /// A kernel density estimate smooths the sample by averaging bell curves centered on its values. The bandwidth
     /// controls their width. Area over a range estimates its probability. The height is a density and can exceed one.
+    /// A shared bandwidth makes it easier to compare shapes at the same degree of smoothing.
     /// </para>
     /// <para>
     /// Automatic bandwidth selection gives no curve for a single value or a constant sample. The description reports
@@ -43,8 +45,9 @@ public static partial class BayesPlots
     /// </remarks>
     /// <example>
     /// Compare the same replications two ways. The density plot shows the spread across readings. The probability
-    /// integral transform (PIT) plot locates each reading in its own predictive distribution.
-    /// <code>
+    /// integral transform (PIT) plot locates each reading in its own predictive distribution. Only the density
+    /// plot is limited to 20 simulated data sets. The PIT calculation uses all retained simulations.
+    /// <code language="csharp">
     /// using Axiotypic.Statistics;
     /// using Axiotypic.Statistics.Bayesian;
     /// using Axiotypic.Statistics.Bayesian.Plot;
@@ -57,6 +60,22 @@ public static partial class BayesPlots
     /// var smoothing = new KernelDensityOptions { Bandwidth = 0.4 };
     /// var densities = BayesPlots.Densities(check, count: 20, options: smoothing);
     /// var percentiles = BayesPlots.Pit(check, seed: 44);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.Plot
+    ///
+    /// let model = Model()
+    /// let mu = model.Parameter("mu", Normal(0., 2.))
+    /// let y = [| 0.2; -1.1; 0.7; 1.5; -0.4; 0.1 |]
+    /// model.Observe("reading", Normal(mu, 1.), ReadOnlySpan y)
+    /// let fit = model.Sample(NutsOptions(42UL))
+    /// let check = model.CheckPredictions(fit, "reading", 43UL)
+    /// let smoothing = KernelDensityOptions(Bandwidth = Nullable 0.4)
+    /// let densities = BayesPlots.Densities(check, count = 20, options = smoothing)
+    /// let percentiles = BayesPlots.Pit(check, 44UL)
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="check"/> is null.</exception>
@@ -152,12 +171,14 @@ public static partial class BayesPlots
     /// <para>
     /// At a horizontal position of 0.2 the diagonal has height 0.2. A curve above it there means more than 20% of the
     /// observations fell in the bottom fifth of their predictive distributions. Posterior checks can reuse the training
-    /// data. Use leave-one-out PIT values to assess held-out predictions.
+    /// data, pulling PIT values toward the middle. Use leave-one-out PIT values to assess held-out predictions.
     /// </para>
     /// <para>
     /// <see cref="PredictiveCheck.CheckCalibration"/> adjusts for the finite number of draws before testing uniformity.
-    /// The points mark the original PIT values of up to three observations contributing most to that test. They can
-    /// overlap. See <see cref="Densities"/> for a worked example.
+    /// The plot marks the original PIT values for up to three observations with the largest positive contributions.
+    /// The points can overlap or be absent. Call <c>check.CheckCalibration(seed)</c> with the same seed and inspect
+    /// <see cref="CalibrationReport.LeadingObservations"/> to identify those observations. See <see cref="Densities"/>
+    /// for a worked example.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="check"/> is null.</exception>
@@ -189,23 +210,27 @@ public static partial class BayesPlots
     /// <para>
     /// Each value estimates the probability of a response no higher than the observed one when that observation is left
     /// out. Well-calibrated continuous predictions should give roughly uniform values, so the step curve should follow
-    /// the diagonal. A high Pareto k warns that the leave-one-out approximation may be unreliable. Inspect those units
-    /// before interpreting departures from the diagonal.
+    /// the diagonal, with some random variation. The calculation reweights draws from the full fit to approximate
+    /// leaving out each observation. A high Pareto k warns that a few draws may have too much influence for that
+    /// approximation to be reliable. Check <see cref="CalibrationReport.ParetoWarnings"/> separately from the plotted
+    /// points, which identify contributions to the calibration test.
     /// </para>
     /// <para>
-    /// Use noisy simulated responses in the same chain, draw and observation order as the likelihoods. For counts use
-    /// the overload that accepts the uniforms used to break ties.
+    /// Use noisy simulated responses in the same chain, draw and observation order as the likelihoods. The seed
+    /// affects the test and which observations it highlights. The step curve uses the original PIT values. For counts
+    /// use the overload that accepts the uniforms used to break ties.
     /// </para>
     /// </remarks>
     /// <example>
-    /// Compare each reading with predictions made as if it had been left out. Keep the calibration report to identify
-    /// the observations marked on the plot.
-    /// <code>
+    /// Compare each reading with predictions made as if it had been left out. The tensor holds one simulated value
+    /// for each combination of chain, draw and reading. Inspect <c>report.LeadingObservations</c> to identify the
+    /// marked readings and <c>report.ParetoWarnings</c> to check the approximation.
+    /// <code language="csharp">
     /// using System.Numerics.Tensors;
     /// using Axiotypic.Statistics.Bayesian;
     /// using Axiotypic.Statistics.Bayesian.Plot;
     ///
-    /// double[] y = [0.2, -1.1, 0.7, 1.5, -0.4, 0.1];
+    /// double[] y = [0.8, 1.2, 0.5, 1.5, 0.6, 1.4];
     /// var model = new Model();
     /// var mu = model.Parameter("mu", new Normal(0, 2));
     /// model.Observe("y", new Normal(mu, 1), y);
@@ -216,6 +241,31 @@ public static partial class BayesPlots
     /// var values = model.LogLikelihood(fit, "y").LooPit(samples);
     /// var report = values.CheckCalibration(draws, seed: 44);
     /// var figure = BayesPlots.Pit(values, draws, seed: 44);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open System.Numerics.Tensors
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.Plot
+    ///
+    /// let y = [| 0.8; 1.2; 0.5; 1.5; 0.6; 1.4 |]
+    /// let model = Model()
+    /// let mu = model.Parameter("mu", Normal(0., 2.))
+    /// model.Observe("y", Normal(mu, 1.), ReadOnlySpan y)
+    /// let fit = model.Sample(NutsOptions(42UL))
+    /// let draws = fit.Chains * fit.Draws
+    ///
+    /// let looValues () =
+    ///     let shape = ReadOnlySpan [| nativeint fit.Chains; nativeint fit.Draws; nativeint y.Length |]
+    ///     let buffer = Array.zeroCreate&lt;float&gt; (draws * y.Length)
+    ///     let samples = TensorSpan&lt;float&gt;(buffer, shape)
+    ///     let simulated = model.Simulate(fit, 43UL)
+    ///     simulated["y"].CopyDrawsTo(samples)
+    ///     model.LogLikelihood(fit, "y").LooPit(ReadOnlyTensorSpan&lt;float&gt;(buffer, shape))
+    ///
+    /// let values = looValues ()
+    /// let report = values.CheckCalibration(draws, 44UL)
+    /// let figure = BayesPlots.Pit(values, draws, 44UL)
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
@@ -252,17 +302,18 @@ public static partial class BayesPlots
     /// <para>
     /// A count can tie many predictions. If 30% fall below it and 20% tie, a uniform draw of 0.4 puts the PIT at 0.30 +
     /// 0.4 × 0.20 = 0.38. Using the same random number for the correction keeps the placement within that tie
-    /// consistent.
+    /// consistent. For an observed range of counts, all predictions in that range count as ties.
     /// </para>
     /// <para>
     /// For a PIT value p, a draw count n and a uniform draw u, the test uses (n p + u) / (n + 1). The plot shows p. If
     /// you change the order of the values, move the uniforms with them. The correction is approximate for weighted or
-    /// dependent draws.
+    /// dependent draws. To identify the marked observations, call <c>values.CheckCalibration(draws, uniforms)</c>
+    /// with the same inputs. Inspect Pareto k warnings separately for unreliable leave-one-out estimates.
     /// </para>
     /// </remarks>
     /// <example>
     /// Generate a uniform draw per observation and keep the array for the plot.
-    /// <code>
+    /// <code language="csharp">
     /// using System;
     /// using System.Numerics.Tensors;
     /// using Axiotypic.Statistics.Bayesian;
@@ -287,6 +338,34 @@ public static partial class BayesPlots
     ///
     /// var values = model.LogLikelihood(fit, "events").LooPit(samples, uniforms);
     /// var figure = BayesPlots.Pit(values, draws, uniforms);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open System.Numerics.Tensors
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.Plot
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let counts = [| 0; 1; 2; 1; 0; 3 |]
+    /// let model = Model()
+    /// let rate = model.Parameter("rate", Gamma(2., 1.))
+    /// model.Observe("events", Poisson(rate), Response.Poisson(ReadOnlySpan counts))
+    /// let fit = model.Sample(NutsOptions(10UL))
+    /// let draws = fit.Chains * fit.Draws
+    /// let random = Random(12)
+    /// let uniforms = Array.init counts.Length (fun _ -&gt; random.NextDouble())
+    ///
+    /// let looValues () =
+    ///     let shape = ReadOnlySpan [| nativeint fit.Chains; nativeint fit.Draws; nativeint counts.Length |]
+    ///     let buffer = Array.zeroCreate&lt;float&gt; (draws * counts.Length)
+    ///     let samples = TensorSpan&lt;float&gt;(buffer, shape)
+    ///     let simulated = model.Simulate(fit, 11UL)
+    ///     simulated["events"].CopyDrawsTo(samples)
+    ///     let predictions = ReadOnlyTensorSpan&lt;float&gt;(buffer, shape)
+    ///     model.LogLikelihood(fit, "events").LooPit(predictions, ReadOnlySpan uniforms)
+    ///
+    /// let values = looValues ()
+    /// let figure = BayesPlots.Pit(values, draws, ReadOnlySpan uniforms)
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>

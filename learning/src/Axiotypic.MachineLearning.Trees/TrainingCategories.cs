@@ -5,7 +5,9 @@ using System.Runtime.InteropServices;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>The categories of one column that a model saw in its training rows.</summary>
+/// <summary>Records which category codes occurred in one feature column during fitting.</summary>
+/// <remarks>Codes identify values in the original feature matrix. Keep the mapping from labels to
+/// codes separately if you used <see cref="CategoryCodes.Encode"/>.</remarks>
 public sealed class TrainingCategories
 {
     // What a lookup gives for a category that the training rows did not have. It differs from every bin and from Missing.
@@ -34,16 +36,19 @@ public sealed class TrainingCategories
         }
     }
 
-    /// <summary>Gets the position of the column among the features.</summary>
+    /// <summary>Gets the zero-based position of the feature in the original matrix.</summary>
     public int Column { get; }
 
-    /// <summary>Gets every category in the training rows, in increasing order. Any other category is new to the model.</summary>
-    /// <remarks>With early stopping, the held-out rows do not count.</remarks>
+    /// <summary>Gets all distinct nonmissing training codes in increasing order, including <see cref="PooledCodes"/>.</summary>
+    /// <remarks>The list excludes held-out rows and rows with zero training weight. It is learned before
+    /// individual boosted trees sample their rows.</remarks>
     public IReadOnlyList<int> Codes { get; }
 
-    /// <summary>Gets the categories that always go the same way as the missing values, because the column has too many.</summary>
-    /// <remarks>A model can tell 254 categories of a column apart. If there are more, it keeps those with the most training rows,
-    /// or the most weight. Among equals it keeps those that occur first in the rows.</remarks>
+    /// <summary>Gets the known codes that always follow the missing direction because the column has more than 254 codes.</summary>
+    /// <remarks>The model keeps the 254 codes with the highest row counts or total training weights.
+    /// Earlier first appearances win ties. Pooled codes are still known, so they do not contribute to
+    /// <see cref="NewCategoryCounts"/>. This limit applies to the whole fit, independently of
+    /// <see cref="CategoryColumns.MinRows"/> at each node.</remarks>
     public IReadOnlyList<int> PooledCodes { get; }
 
     // The number of bins in use. The categories that are not pooled have the bins from 0, in the order of their codes.

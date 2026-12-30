@@ -31,6 +31,10 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
     }
 
+    /// <summary>Gets the row for observations with this total weight. The score and the information are both proportional to it.</summary>
+    internal CountRow Multiply(double weight) =>
+        new(weight * Score, Math.Sqrt(weight) * RootWeight, weight * Deviance, weight * LogKernel);
+
     /// <summary>Gets how much rounding in the linear predictors can change the deviance of the rows.</summary>
     /// <remarks>
     /// An error of e in one linear predictor changes the deviance by 2e times the score of its row. With large counts
@@ -136,20 +140,36 @@ internal sealed record CountSolution(int Iterations)
     internal required double[] Factor { get; init; }
     internal required double[] Leverage { get; init; }
     internal required CountRow[] Rows { get; init; }
+
+    // The linear predictor of each row without its offset.
+    internal required double[] Predictors { get; init; }
     internal required double Deviance { get; init; }
     internal required double LogLikelihood { get; init; }
+}
+
+/// <summary>What each row counts for in <see cref="CountSolver"/>.</summary>
+/// <param name="Values">The frequency times the precision of each row, up to a common factor.</param>
+/// <param name="Frequencies">The frequency of each row, or an empty array if every frequency is one.</param>
+/// <param name="HasEqualPrecisions">Whether the values are the frequencies times one number.</param>
+internal sealed record RowWeights(double[] Values, double[] Frequencies, bool HasEqualPrecisions)
+{
+    internal double[] Roots { get; } = Array.ConvertAll(Values, Math.Sqrt);
+    internal double[] FrequencyRoots { get; } = Array.ConvertAll(Frequencies, Math.Sqrt);
 }
 
 // Fisher scoring for canonical count models. See sections 2.1 and 2.2 of Nelder and Wedderburn (1972),
 // Generalized Linear Models, https://doi.org/10.2307/2344614. For the least-squares problem of each step, see section 2.5
 // of Green (1984), Iteratively Reweighted Least Squares for Maximum Likelihood Estimation, and Some Robust and Resistant
 // Alternatives, https://doi.org/10.1111/j.2517-6161.1984.tb01288.x.
-internal sealed class CountSolver
+// A weight multiplies the score, information and deviance of its row, so whole weights give the sums of repeated rows.
+// WeightedGlm also solves Gaussian models here, with FitGaussian. Without weights, those use LeastSquares.
+internal sealed partial class CountSolver
 {
     private const int MinVectorColumns = 8;
 
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
+    private readonly RowWeights? _weights;
     private readonly CountRow[] _rows;
     private readonly int _n;
     private readonly int _p;
@@ -164,10 +184,11 @@ internal sealed class CountSolver
     private readonly double[] _partial;
     private readonly double[] _rotation;
 
-    private CountSolver(RegressionSpec spec, FitCancellation cancellation = default)
+    private CountSolver(RegressionSpec spec, FitCancellation cancellation = default, RowWeights? weights = null)
     {
         _cancellation = cancellation;
         _spec = spec;
+        _weights = weights;
         _n = spec.Response.Count;
         _rows = new CountRow[_n];
         _p = spec.Design.ColumnCount;
@@ -201,8 +222,9 @@ internal sealed class CountSolver
         }
     }
 
+    // Null gives each row a weight of one.
     internal static FitResult<CountSolution> Fit(RegressionSpec spec, int maxIterations, double tolerance,
-        FitRecord? record, FitCancellation cancellation)
+        FitRecord? record, FitCancellation cancellation, RowWeights? weights = null)
     {
         cancellation.Check();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
@@ -225,20 +247,20 @@ internal sealed class CountSolver
         }
 
         if (spec.Design.ColumnCount > spec.Response.Count || (record?.Count?.RankTolerance is { } rankTolerance
-            && DesignRank.Find(spec.Design, rankTolerance).Rank < spec.Design.ColumnCount))
+            && DesignRank.FindWithRoots(spec.Design, rankTolerance, weights?.FrequencyRoots).Rank < spec.Design.ColumnCount))
         {
             return new RankDeficient();
         }
 
         cancellation.Check();
-        var result = new CountSolver(spec, cancellation).Run(maxIterations, tolerance, record);
+        var result = new CountSolver(spec, cancellation, weights).Run(maxIterations, tolerance, record);
         cancellation.Check();
         return result;
     }
 
     private FitResult<CountSolution> Run(int maxIterations, double tolerance, FitRecord? record)
     {
-        var design = TryFactor(_design);
+        var design = FactorDesign();
         if (design is null)
         {
             return new NotConverged(0);
@@ -264,6 +286,11 @@ internal sealed class CountSolver
         }
 
         var beta = Initial();
+        if (beta is null)
+        {
+            return new NotConverged(0);
+        }
+
         var next = new double[_p];
         var direction = new double[_p];
         var deviance = Evaluate(beta, update: true);
@@ -341,6 +368,27 @@ internal sealed class CountSolver
         }
 
         return new NotConverged(maxIterations);
+    }
+
+    // A frequency repeats its row, and then the root of the frequency takes the place of the copies. So the rank, the basis and
+    // the start are the same as with the copies.
+    private SvdFactorization? FactorDesign()
+    {
+        if (_weights is null or { Frequencies.Length: 0 })
+        {
+            return TryFactor(_design);
+        }
+
+        SetWeighted(_weights.FrequencyRoots);
+        return TryFactor(_weighted);
+    }
+
+    private void SetWeighted(double[] roots)
+    {
+        for (var i = 0; i < _n; i++)
+        {
+            PinnedPrimitives.Multiply(Row(i), roots[i], _weighted.AsSpan(i * _p, _p));
+        }
     }
 
     /// <summary>
@@ -484,7 +532,10 @@ internal sealed class CountSolver
         return m;
     }
 
-    private double[] Initial()
+    private double WeightAt(int row) => _weights is null ? 1 : _weights.Values[row];
+
+    // Null if rounding hides the rows with tiny weights.
+    private double[]? Initial()
     {
         if (_spec.Response is PoissonResponse events)
         {
@@ -506,12 +557,12 @@ internal sealed class CountSolver
             var total = 0.0;
             for (var i = 0; i < _n; i++)
             {
-                exposure += Math.Exp(_spec.OffsetAt(i) - largest);
-                total += events.Counts[i];
+                exposure += WeightAt(i) * Math.Exp(_spec.OffsetAt(i) - largest);
+                total += WeightAt(i) * events.Counts[i];
             }
 
             var constant = new double[_n];
-            Array.Fill(constant, Math.Log(Math.Max(0.5, total) / exposure) - largest);
+            Array.Fill(constant, Math.Log((total > 0 ? total : 0.5) / exposure) - largest);
             return Project(constant);
         }
 
@@ -527,14 +578,29 @@ internal sealed class CountSolver
         return Project(initial);
     }
 
-    // The transpose of the basis times η gives the coefficients of the closest predictor in the column space.
-    private double[] Project(ReadOnlySpan<double> predictor)
+    // The coefficients of the closest predictor in the column space, or null if they have no solution. The rows of the basis,
+    // repeated by their frequencies, are orthonormal. So its transpose times η gives them, unless the precisions differ.
+    private double[]? Project(ReadOnlySpan<double> predictor)
     {
         var beta = new double[_p];
+        if (_weights is { HasEqualPrecisions: false })
+        {
+            SetWeighted(_weights.Roots);
+            PinnedPrimitives.Multiply(predictor, _weights.Roots, _working);
+            if (TryFactor(_weighted) is not { } svd || svd.Rank < _p)
+            {
+                return null;
+            }
+
+            svd.Solve(_working, beta);
+            return beta;
+        }
+
         for (var i = 0; i < _n; i++)
         {
             _cancellation.CheckRow(i);
-            PinnedPrimitives.MultiplyAdd(Row(i), predictor[i], beta, beta);
+            var frequency = _weights is null or { Frequencies.Length: 0 } ? 1 : _weights.Frequencies[i];
+            PinnedPrimitives.MultiplyAdd(Row(i), frequency * predictor[i], beta, beta);
         }
 
         return beta;
@@ -586,6 +652,11 @@ internal sealed class CountSolver
             }
 
             var row = CountRow.Evaluate(_spec.Response, i, eta);
+            if (_weights is not null)
+            {
+                row = row.Multiply(_weights.Values[i]);
+            }
+
             deviance.Add(row.Deviance);
             if (update)
             {
@@ -711,20 +782,13 @@ internal sealed class CountSolver
         }
 
         // The basis is XW, so W maps the coefficients and their covariance factor back.
-        var vt = svd.CopyVT();
         var beta = new double[_p];
-        var factor = new double[vt.Length];
+        var factor = GetFactor(svd);
         for (var j = 0; j < _p; j++)
         {
-            _cancellation.Check();
             for (var m = 0; m < _p; m++)
             {
-                var weight = _rotation[j * _p + m];
-                beta[j] = Math.FusedMultiplyAdd(weight, rotated[m], beta[j]);
-                for (var k = 0; k < _p; k++)
-                {
-                    factor[j * _p + k] += weight * (vt[k * _p + m] / svd.SingularValues[k]);
-                }
+                beta[j] = Math.FusedMultiplyAdd(_rotation[j * _p + m], rotated[m], beta[j]);
             }
 
             beta[j] /= _scale[j];
@@ -746,7 +810,7 @@ internal sealed class CountSolver
             var row = u.AsSpan(i * _p, _p);
             leverage[i] = PinnedPrimitives.Dot<double>(row, row);
             logLikelihood.Add(_rows[i].LogKernel);
-            logLikelihood.Add(CountRow.LogConstant(_spec.Response, i));
+            logLikelihood.Add(WeightAt(i) * CountRow.LogConstant(_spec.Response, i));
         }
 
         return new CountSolution(iterations)
@@ -755,8 +819,30 @@ internal sealed class CountSolver
             Factor = factor,
             Leverage = leverage,
             Rows = _rows,
+            Predictors = _eta,
             Deviance = deviance,
             LogLikelihood = logLikelihood.GetSum(),
         };
+    }
+
+    // The matrix WVS⁻¹, for the weighted basis USVᵀ. The columns of the design still have to be divided by their scales.
+    private double[] GetFactor(SvdFactorization svd)
+    {
+        var vt = svd.CopyVT();
+        var factor = new double[vt.Length];
+        for (var j = 0; j < _p; j++)
+        {
+            _cancellation.Check();
+            for (var m = 0; m < _p; m++)
+            {
+                var weight = _rotation[j * _p + m];
+                for (var k = 0; k < _p; k++)
+                {
+                    factor[j * _p + k] += weight * (vt[k * _p + m] / svd.SingularValues[k]);
+                }
+            }
+        }
+
+        return factor;
     }
 }

@@ -256,7 +256,89 @@ Warning: Failure (EmptyStratum). Both treatment levels must occur for this combi
   only name.
 - **The rest is on the finding.** The text leaves out `Term`, `Scale` and `References`.
 
+## Get advice on precision
+
+Two sets of inputs can both support adjustment, and one can still give a more precise estimate. For a model that passes,
+`CheckOutcome` names single changes that are likely to help. The advice never changes whether the check passes.
+
+Suppose a lottery decides who is offered tutoring, and prior attainment affects only the score.
+
+```csharp
+var design = new DagBuilder();
+var offered = design.Observed("offered");
+var before = design.Observed("before");
+var tutored = design.Observed("tutored");
+var score = design.Observed("score");
+var trial = design.Arrow(offered, tutored).Arrow(before, score).Arrow(tutored, score).Build()
+    .TotalEffect(tutored, score);
+DataFrame scores = [
+    Series.Create([0, 0, 1, 1], name: "offered"),
+    Series.Create([0, 0, 0, 1], name: "tutored"),
+    Series.Create([52d, 61, 58, 70], name: "score")
+];
+var additive = Formula.Intercept + Formula.Continuous<int>("tutored") + Formula.Continuous<int>("offered");
+var advice = trial.CheckOutcome(Formula.Gaussian("score").On(additive).Bind(scores));
+foreach (var finding in advice.Diagnostics)
+{
+    Console.WriteLine($"{finding.Code} {finding.Variables[0].Id}");
+}
+```
+
+```fsharp
+let design = DagBuilder()
+let offered = design.Observed "offered"
+let before = design.Observed "before"
+let tutored = design.Observed "tutored"
+let score = design.Observed "score"
+
+let trial =
+    design.Arrow(offered, tutored).Arrow(before, score).Arrow(tutored, score).Build().TotalEffect(tutored, score)
+
+let scores = DataFrame()
+scores.Add(Series.Create([| 0; 0; 1; 1 |], name = "offered"))
+scores.Add(Series.Create([| 0; 0; 0; 1 |], name = "tutored"))
+scores.Add(Series.Create([| 52.; 61.; 58.; 70. |], name = "score"))
+let additive = Formula.Intercept + Formula.Continuous<int>("tutored") + Formula.Continuous<int>("offered")
+let advice = trial.CheckOutcome(Formula.Gaussian("score").On(additive).Bind(scores))
+
+for finding in advice.Diagnostics do
+    printfn "%O %s" finding.Code finding.Variables[0].Id
+```
+
+Both give this advice:
+
+```text
+PrecisionCost offered
+PrecisionGain before
+```
+
+- **`PrecisionCost` names an input to consider removing.** The offer changes who gets tutoring. Given tutoring, it says
+  nothing more about the score. Holding it fixed leaves less variation in tutoring to learn from.
+- **`PrecisionGain` names an observed variable to consider adding.** Prior attainment explains part of the score and
+  has no link to tutoring. Holding it fixed leaves less unexplained variation in the score. Your frame needs a column for
+  it. Add it as one linear term, such as `Formula.Continuous`. A factor of several levels can make the estimate less
+  precise.
+
+The advice follows from the graph, not from the data. If the graph is right, neither change raises the large-sample
+variance of the treatment coefficient in [least squares for a linear model with independent errors][precision]. The size
+of the change depends on the data, and a small sample can behave differently.
+
+- **Doubt about the graph** can be a reason to keep an input that costs precision. If the offer also affected the score
+  directly, the model would need it.
+- **Change one variable at a time**, then check again. Two changes that are each right can fail together. Take
+  `X -> Z -> W <- U -> Y` with `X -> Y`, where U is latent. A model of Y on X and Z gets the advice to remove Z and the
+  advice to add W. A model of Y on X and W fails.
+- **No advice does not mean that no other set is better.** The rules look at one change at a time. In the same graph, a
+  model of Y on X gets no advice, but adding both Z and W can make it more precise. `question.OptimalAdjustmentSet()`
+  gives the best set, but only if the treatment can affect the outcome and the variables that the set needs are
+  observed. Otherwise its `Formula` is null, so check that first. `CheckOutcome` can still give advice in both cases.
+- **Some models never get advice.** The result above covers linear models with an intercept and one linear term for each
+  input. Without an intercept, or with an interaction or a factor of three or more levels, the same change can make the
+  estimate less precise. A model with an outcome that is not Gaussian gets no advice, and nor does a report that fails or
+  is unverified.
+
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
+[precision]: https://doi.org/10.1111/rssb.12451
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Tutoring/README.md
 [scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores

@@ -18,6 +18,18 @@ public sealed class FrameImportIssue
         Reason = reason;
     }
 
+    // For a reader that finds the names and the types in the file itself, and so has no fields to bind.
+    internal FrameImportIssue(string source, int recordIndex, int inputColumn, string column, Type expectedType,
+        FrameImportReason reason)
+    {
+        Source = source;
+        RecordIndex = recordIndex;
+        InputColumn = inputColumn;
+        Column = column;
+        ExpectedType = expectedType;
+        Reason = reason;
+    }
+
     /// <summary>Gets the diagnostic label of the source.</summary>
     public string Source { get; }
 

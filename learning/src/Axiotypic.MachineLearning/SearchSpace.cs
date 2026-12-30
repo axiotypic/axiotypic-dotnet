@@ -10,6 +10,8 @@ public static class SearchSpace
 {
     /// <summary>Starts a grid with a copy of the values in the supplied order, including duplicates.</summary>
     /// <remarks>Use immutable values. The copy keeps references to objects in the list.</remarks>
+    /// <typeparam name="T">Type of the settings for one candidate plan.</typeparam>
+    /// <param name="values">Candidate settings in the order in which to try them.</param>
     /// <exception cref="ArgumentException">The list is empty, too long or contains a null or nonfinite value.</exception>
     public static SearchGrid<T> Grid<T>(IReadOnlyList<T> values) where T : notnull
     {
@@ -20,6 +22,9 @@ public static class SearchSpace
     /// <summary>Calls the sampler once per trial in order. Equal draws count as separate trials.</summary>
     /// <remarks>Each trial has its own stream. For replay, use only that stream and return immutable settings.
     /// The sampler runs when the settings are drawn, before fitting any plan.</remarks>
+    /// <typeparam name="T">Type of the settings for one candidate plan.</typeparam>
+    /// <param name="trials">Number of candidate settings to draw, including any repeats.</param>
+    /// <param name="sampler">Builds one setting from the random stream for that trial.</param>
     /// <exception cref="ArgumentNullException">The sampler is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The trial count is outside 1 through <see cref="Array.MaxLength"/>.</exception>
     public static SearchSpace<T> Sample<T>(int trials, Func<IRandomSource, T> sampler) where T : notnull

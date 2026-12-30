@@ -51,8 +51,10 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
 - **One table layout.** CommandLine, Bayesian and `BacktestReport` each had their own. All three now use the one in
   [Axiotypic.Content](../content/src/Axiotypic.Content/TableText.cs), which allows for characters that take two columns,
   long values and a console that is not Unicode.
-- **Two escapers.** `DisplayText` in Axiotypic.Content escapes characters that reverse the direction of text. `PlanText`
-  in [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/PlanText.cs) does not.
+- **Two escapers.** `DisplayText` in Axiotypic.Content and `PlanText` in
+  [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/PlanText.cs) both escape control characters and characters
+  that reverse the direction of text. They write a line break in different ways: `\n` in `DisplayText` and `\u000A` in
+  `PlanText`.
 - **Types with no output.** `Console.WriteLine(figure)` used to print `Axiotypic.Plot.Figure`.
 - **No Markdown or HTML.** There was no shared way to write a result for a pull request, a README or the
   [documentation site](documentation-site.md#examples-and-computed-output).

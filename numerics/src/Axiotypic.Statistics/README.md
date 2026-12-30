@@ -788,7 +788,69 @@ tests return NaN if the matrix fails Cholesky factorization or its estimated rec
 most the number of contrasts times 2⁻⁵².
 
 The chi-squared tests use the upper tail. They are large-sample approximations. Sparse counts, few discordances
-or little variation within strata can make them unreliable.
+or little variation within strata can make them unreliable. For a small table with two rows and two columns, use an
+exact test.
+
+### Exact tests for small tables
+
+`FisherExact.Test` compares two independent groups. `McNemar.Exact` compares two answers from the same people. Both add
+up exact probabilities and need no minimum count. You must say which counts are as extreme as the observed one:
+
+| `ExactTail` | Counts in the p-value |
+| --- | --- |
+| `Lower` | The observed count and every smaller one |
+| `Upper` | The observed count and every larger one |
+| `Doubled` | Twice the smaller of the two above, up to 1 |
+| `ProbabilityOrder` | Every count that is no more likely than the observed one |
+
+Every choice includes the observed count. `ProbabilityOrder` also includes any other count with exactly the same
+probability. Suppose 3 of 5 people in one group recover, and 7 of 8 in the other:
+
+```csharp
+using Axiotypic.Statistics;
+
+var recovery = TwoWayTable.Analyze([3, 2, 7, 1], 2, 2);
+var test = FisherExact.Test(recovery, ExactTail.ProbabilityOrder);
+var p = test.PValue;                                              // 0.510
+var observed = test.ObservedProbability;                          // 0.280
+var (fewest, most) = test.Support;                                // 2 and 5
+var fewer = FisherExact.Test(recovery, ExactTail.Lower).PValue;   // 0.315
+var twice = FisherExact.Test(recovery, ExactTail.Doubled).PValue; // 0.629
+
+var answers = TwoWayTable.Analyze([60, 28, 20, 97], 2, 2);
+var change = McNemar.Exact(answers, ExactTail.Doubled).PValue;    // 0.312
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let recovery = TwoWayTable.Analyze(ReadOnlySpan [| 3; 2; 7; 1 |], 2, 2)
+let test = FisherExact.Test(recovery, ExactTail.ProbabilityOrder)
+let p = test.PValue                                              // 0.510
+let observed = test.ObservedProbability                          // 0.280
+let struct (fewest, most) = test.Support                         // 2 and 5
+let fewer = FisherExact.Test(recovery, ExactTail.Lower).PValue   // 0.315
+let twice = FisherExact.Test(recovery, ExactTail.Doubled).PValue // 0.629
+
+let answers = TwoWayTable.Analyze(ReadOnlySpan [| 60; 28; 20; 97 |], 2, 2)
+let change = McNemar.Exact(answers, ExactTail.Doubled).PValue    // 0.312
+```
+
+Fisher's test fixes the row and column totals and looks at the first cell. `Upper` looks for an odds ratio above 1. Here
+ten people recovered in all, so the first cell can only be 2, 3, 4 or 5. The two-sided p-values differ because these four
+counts do not have symmetric probabilities. Choose the tail before you see the results. SciPy's `fisher_exact` and R's
+`fisher.test` use the probability order for a two-sided test. They also count a table that is more likely by a tiny
+relative amount, to allow for rounding. `FisherExact` compares whole numbers where rounding could matter.
+
+McNemar's exact test looks at the first row and second column, and uses only the pairs that differ. `Upper` looks for
+more pairs there than in the opposite cell. If the change is equally likely in either direction, the count is binomial
+with a probability of a half. That is symmetric, so the two-sided p-values always agree.
+
+No p-value can be smaller than the probability of the least likely count. With few observations, that can be large, so
+no result could count against the hypothesis. `Support` gives the possible counts. In Fisher's test, an empty row or
+column leaves only one possible count. In McNemar's test, that happens only if no pair differs. The p-value is then 1.
+Fisher's test takes at most `int.MaxValue` observations. McNemar's test takes at most `int.MaxValue` pairs that differ.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -915,6 +977,30 @@ It keeps the input order intact and applies the same interval rules. For BCa als
 `jackknife` with one estimate per omitted observation. A nonfinite estimate or replicate makes
 the standard error and limits NaN. A nonfinite jackknife estimate invalidates the BCa limits.
 
+If nearby values depend on each other, as months often do, single draws give an interval that is too short. Draw blocks
+of neighboring values instead:
+
+```csharp
+double[] monthly = [3, 5, 4, 8, 9, 7, 2, 1, 4, 6, 8, 5];
+DateTime[] dates = [.. Enumerable.Range(0, 12).Select(i => new DateTime(2024, 1, 1).AddMonths(i))];
+var months = PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
+var inBlocks = Bootstrap.BlockConfidenceInterval<double>(monthly, Stats.Mean, months,
+    blockLength: 3, iterations: 1_999, rng: new Philox(236));
+```
+
+```fsharp
+let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+let inBlocks =
+    Bootstrap.BlockConfidenceInterval(
+        ReadOnlySpan monthly, (fun values -> Stats.Mean<float> values), months, 3, 1_999, Philox 236UL)
+```
+
+A block that reaches the last value continues with the first, so every value is equally likely. You choose the length, and
+`BlockLength` on the result repeats it. At least two blocks must fit, and BCa is refused. In a committed
+[simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/BlockBootstrapTests.cs)
+with 120 values and a correlation of 0.8 between neighbors, single values held the true mean in 47% of cases and blocks
+of ten in 81%. Blocks help, and the intervals are still too short.
+
 ```csharp
 double[] before = [4, 9, 1, 5];
 double[] after = [2, 2, 1, 3];
@@ -931,7 +1017,7 @@ includes the observation in each tail count. Check `IsExact`, `Permutations` and
 
 To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
 for any number of workers if the statistic is deterministic. Calls can run concurrently, so the statistic must
-be safe to call from several threads.
+be safe to call from several threads. `BlockReplicates` and `BlockConfidenceInterval` take a seed in the same way.
 
 ```csharp
 var median = Bootstrap.ConfidenceInterval(sample, x => x.Median(),
@@ -961,8 +1047,9 @@ For a continuous distribution, the curve's height is a density. The area under t
 probability of a draw in that interval. For a discrete [count](#counts), a single value can have positive probability.
 
 `NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
-intervals. [More distributions](#uncertain-amounts) describe amounts, shares and spreads that are not known. All of them
-calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
+intervals. `NoncentralStudentTDistribution` describes a t statistic when there is an effect, so it gives the
+[power](#power-and-sample-size) of a t-test. [More distributions](#uncertain-amounts) describe amounts, shares and
+spreads that are not known. All of them calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -1156,8 +1243,9 @@ let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
 #### Accuracy
 
 The table gives the largest relative error found in `Density`, `CumulativeProbability` and `UpperProbability`, rounded
-up. The largest found in a mean, variance or standard deviation is 2e-15. The errors are measured against exact values
-and are not guarantees. `ProbabilityBetween` can lose more digits when its ends are close together.
+up. The largest found in a mean, variance or standard deviation is 2e-15, apart from the noncentral t distribution. The
+errors are measured against exact values and are not guarantees. `ProbabilityBetween` can lose more digits when its ends
+are close together.
 
 | Distribution | Probabilities from 1e-8 | Down to 1e-300 |
 | --- | ---: | ---: |
@@ -1165,12 +1253,17 @@ and are not guarantees. `ProbabilityBetween` can lose more digits when its ends 
 | Normal with another mean or standard deviation, half-normal, t, half-t | 2e-14 | 5e-13 |
 | Chi-squared, gamma, beta | 3e-14 | 2e-12 |
 | F | 6e-14 | 4e-12 |
+| Noncentral t, with a noncentrality up to 30 | 6e-14 | 8e-13 |
 
 - **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
   the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
   cause a much larger relative change in a tail.
 - **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
   can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
+- **Noncentral t.** The checks cover probabilities down to 1e-290. A larger noncentrality loses digits, because each
+  term subtracts it from a rounded number close to it. For probabilities from 1e-8, the errors reach 3e-12 with a
+  noncentrality of 1,000 and 2e-10 with one of 100,000. The variance has errors up to 5e-14, because two terms nearly
+  cancel.
 - **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
   one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
 - **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.
@@ -1183,6 +1276,10 @@ and are not guarantees. `ProbabilityBetween` can lose more digits when its ends 
 average rate. Its mean can be any number from 0 to `int.MaxValue`. `BinomialDistribution` describes the number of
 successes in a fixed number of trials, when they are independent and each succeeds with the same probability. It takes
 what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A count is an `int`.
+
+`HypergeometricDistribution` describes the number of successes when you draw from a finite population and put nothing
+back. Each draw changes what is left, so the draws are not independent. It takes the number of items, the number of them
+that are successes and the number drawn. `Support` gives the smallest and the largest possible count.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -1207,6 +1304,10 @@ int[] hours = calls.Sample(1000, new Philox(seed: 42));
 var faults = new BinomialDistribution(trials: 100, probability: 0.05); // Faulty parts in a box of 100.
 var tenOrMoreFaults = faults.UpperProbability(9);                      // 0.028
 var limit = faults.UpperQuantile(0.01);                                // 11, so at most 1% of boxes have more than 11.
+
+var hearts = new HypergeometricDistribution(population: 52, successes: 13, draws: 5); // Hearts in a hand of five.
+var allFive = hearts.Probability(5);                                                  // 0.000495
+var threeOrMore = hearts.UpperProbability(2);                                         // 0.093
 ```
 
 ```fsharp
@@ -1223,6 +1324,10 @@ let hours = calls.Sample(1000, Philox(seed = 42))
 let faults = BinomialDistribution(trials = 100, probability = 0.05) // Faulty parts in a box of 100.
 let tenOrMoreFaults = faults.UpperProbability 9                     // 0.028
 let limit = faults.UpperQuantile 0.01                               // 11, so at most 1% of boxes have more than 11.
+
+let hearts = HypergeometricDistribution(population = 52, successes = 13, draws = 5) // Hearts in a hand of five.
+let allFive = hearts.Probability 5                                                  // 0.000495
+let threeOrMore = hearts.UpperProbability 2                                         // 0.093
 ```
 
 For positive `k`, use `UpperProbability(k)` for more than `k` and `UpperProbability(k - 1)` for at least `k`.
@@ -1231,13 +1336,15 @@ To compare how well distributions fit some counts, add up `LogProbability` for e
 [log densities](#log-densities). It stays finite where the probability is too small for a `double`. It is minus infinity
 for a count that is not possible, such as one below zero.
 
-The quantile of 0 is 0, the smallest count. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)`
-throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that
-limit has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. A probability that is NaN
-or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+By convention, `Quantile(0)` and `UpperQuantile(1)` are 0. The smallest possible hypergeometric count can be larger, and
+`Support.Lower` gives it. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)` throw
+`OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that limit
+has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. For a hypergeometric count, both
+are the largest possible count. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
 
-`Sample` draws the same counts as `NextPoisson` or `NextBinomial` from the same source. It does not apply `Quantile` to
-a uniform draw.
+`Sample` draws the same Poisson and binomial counts as `NextPoisson` and `NextBinomial` from the same source. It does not
+apply `Quantile` to a uniform draw. The time that a hypergeometric tail or draw takes grows with the standard deviation,
+which is at most about 11,600.
 
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
@@ -1388,6 +1495,8 @@ counts. A large index suggests overdispersion. With all counts zero, the index, 
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
+| [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
+| [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
 
 ```csharp
 using Axiotypic.Statistics;
@@ -1424,6 +1533,189 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+## Power and sample size
+
+`PlannedTTest` and `PlannedProportionTest` help you to choose the size of a study before you collect data. **Power** is
+the chance that the test is significant if the true effect is the one that you assume. A study with 80% power misses
+that effect one time in five. This section starts with t-tests, and most of its advice holds for [two
+proportions](#two-proportions) too.
+
+Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.
+
+```csharp
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
+
+var test = PlannedTTest.TwoSample(standardDeviation: 10);
+double power = test.GetPower(size: 64, effect: 5);              // 0.801 with 64 people in each group.
+int? people = test.FindSize(target: 0.9, effect: 5).Size;       // 86 in each group.
+double detectable = test.FindEffect(size: 40, target: 0.8);     // 6.34 points.
+double narrow = test.GetProbabilityOfWidth(size: 71, width: 7); // 0.828
+```
+
+```fsharp
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
+
+let test = PlannedTTest.TwoSample(standardDeviation = 10.0)
+let power = test.GetPower(64, 5.0)               // 0.801 with 64 people in each group.
+let people = test.FindSize(0.9, 5.0).Size        // 86 in each group.
+let detectable = test.FindEffect(40, 0.8)        // 6.34 points.
+let narrow = test.GetProbabilityOfWidth(71, 7.0) // 0.828
+```
+
+| Method | Question |
+| --- | --- |
+| `GetPower(size, effect)` | How likely is a study of this size to find this effect? |
+| `FindSize(target, effect)` | How large must the study be? For two groups the answer is the number in each. |
+| `FindEffect(size, target)` | What is the smallest effect that a study of this size is likely to find? |
+| `GetProbabilityOfWidth(size, width)` | How likely is a confidence interval no wider than this? |
+| `GetResult(size, effect)` | What are the power and the [risks](#what-a-small-study-can-get-wrong) of this study? |
+| `GetProbabilityOfSuccess(size, effects)` | How likely is success if [the effect is uncertain](#an-uncertain-effect)? |
+
+Effects, widths and standard deviations are in the units of the data. The factories match the methods of `TTest`. For
+`OneSample` a size is the number of values, for `Paired` the number of pairs, and for `TwoSample` the number in each
+group. `Paired` takes the standard deviation of the differences. If both values of a pair have standard deviation *s* and
+correlation *r*, that is *s*√(2(1 − *r*)). Each factory also takes an `AlternativeHypothesis` and a significance level,
+which is 0.05 by default.
+
+The calculation is exact for independent values from normal populations with the standard deviation that you give. For
+two groups it also assumes equal variances, so run `TTest.TwoSample` with `equalVariances: true`. Its default is Welch's
+test, which has less power in small groups. If the variances are equal and the level is 5%, the most that it loses is 2.9
+percentage points with 5 in each group, 0.6 with 10 and 0.13 with 20. Smaller groups lose much more, up to 11 points with
+3 and 33 with 2.
+
+### Choose an effect
+
+The answer depends on the effect that you assume, so there is no default. Published advice differs.
+
+- Some authors recommend the smallest effect that would matter in practice. A study that is likely to find it is even more
+  likely to find a larger one. [Vankelecom and others (2025)](https://doi.org/10.5334/pb.1318) take this view.
+- An effect that would matter can also be larger than any that is plausible. [Gelman and Carlin
+  (2014)](https://doi.org/10.1177/1745691614551642) recommend an effect that evidence from outside the study supports.
+
+The standard deviation is a guess too. Try several values of both. This table shows the power with 64 people in each
+group.
+
+| Standard deviation | Gain of 3 | Gain of 4 | Gain of 5 | Gain of 6 |
+| --- | --- | --- | --- | --- |
+| 8 | 55.8% | 80.1% | 93.9% | 98.8% |
+| 10 | 39.1% | 61.2% | 80.1% | 92.0% |
+| 12 | 28.9% | 46.5% | 64.8% | 80.1% |
+
+Do not put the estimate of a finished study into `GetPower` to learn about that study. The result only restates its
+p-value, as [Hoenig and Heisey (2001)](https://doi.org/10.1198/000313001300339897) show.
+
+### An uncertain effect
+
+If you are unsure of the effect, describe it with a distribution. `GetProbabilityOfSuccess` averages the power over that
+distribution. It counts a study as a success only if the test is significant and the effect really has the direction that
+the test looks for. For that reason the test must be one-sided. A one-sided test at 2.5% has the same limit in that
+direction as a two-sided test at 5%.
+
+```csharp
+var upward = PlannedTTest.TwoSample(10, AlternativeHypothesis.Greater, level: 0.025);
+var gain = new NormalDistribution(mean: 5, standardDeviation: 3);
+double success = upward.GetProbabilityOfSuccess(64, gain); // 0.667, although a gain of 5 has a power of 0.801.
+PlannedSize plan = upward.FindSize(0.8, gain);             // 148 in each group, not 64.
+
+PlannedSize limited = upward.FindSize(0.9, gain, largestSize: 500); // LargestSizeTooSmall, with a probability of 0.890.
+PlannedSize ambitious = upward.FindSize(0.96, gain);                // OutOfReach, because Ceiling is 0.952.
+```
+
+```fsharp
+let upward = PlannedTTest.TwoSample(10.0, AlternativeHypothesis.Greater, level = 0.025)
+let gain = NormalDistribution(5.0, 3.0)
+let success = upward.GetProbabilityOfSuccess(64, gain) // 0.667, although a gain of 5 has a power of 0.801.
+let plan = upward.FindSize(0.8, gain)                  // 148 in each group, not 64.
+let ambitious = upward.FindSize(0.96, gain)            // OutOfReach, because Ceiling is 0.952.
+```
+
+A search can fail for two reasons, and `Status` says which one applies. `LargestSizeTooSmall` means that a larger study
+would reach the target. `OutOfReach` means that none would. Here 4.8% of the distribution lies below zero, so no study
+finds a gain with a probability above 95.2%. To count only gains that matter, pass the smallest one as `relevant`.
+
+A target of 80% asks for more here than it does with one effect, because the chance that there is no gain counts against
+the study. You can ask instead for 80% power on average over the gains alone, which some authors call the expected power.
+Multiply the target by the chance of a gain.
+
+```csharp
+int? average = upward.FindSize(0.8 * gain.UpperProbability(0), gain).Size; // 111 in each group.
+```
+
+```fsharp
+let average = upward.FindSize(0.8 * gain.UpperProbability 0.0, gain).Size // 111 in each group.
+```
+
+Say which of the two you used when you report the size.
+
+### What a small study can get wrong
+
+A small study of a small effect can mislead even when it is significant, because only estimates far from zero are.
+`GetResult` gives the chance that a significant estimate has the wrong sign. It also gives the average size of such an
+estimate as a multiple of the true effect. [Gelman and Carlin (2014)](https://doi.org/10.1177/1745691614551642) describe
+both. They are NaN if the effect is zero.
+
+```csharp
+PlannedTTestResult small = test.GetResult(size: 20, effect: 2);
+double found = small.Power;               // 0.095
+double wrongSign = small.WrongSignRate;   // 0.053
+double exaggeration = small.Exaggeration; // 3.77
+
+// A published study has a standard error of 8.1 points. Other evidence suggests an effect of about 2 points.
+PlannedTTestResult published = PlannedTTest.FromStandardError(effect: 2, standardError: 8.1);
+double publishedWrongSign = published.WrongSignRate; // 0.240
+```
+
+```fsharp
+let small = test.GetResult(20, 2.0)
+let wrongSign = small.WrongSignRate   // 0.053
+let exaggeration = small.Exaggeration // 3.77
+
+// A published study has a standard error of 8.1 points. Other evidence suggests an effect of about 2 points.
+let published = PlannedTTest.FromStandardError(effect = 2.0, standardError = 8.1)
+let publishedWrongSign = published.WrongSignRate // 0.240
+```
+
+The results hold the test, its level and the other inputs. Report them with the size, so that others can repeat the
+calculation. The text of a result prints them too, except that it names only the kind of an effect's distribution. Add its
+mean and standard deviation, or its other parameters.
+
+### Two proportions
+
+`PlannedProportionTest` plans `TwoWayTable.CompareProportions`, which compares the proportions of two independent groups.
+Suppose that 41% of patients recover at present, and that a treatment that raises this to 62% would matter.
+
+```csharp
+var trial = PlannedProportionTest.TwoSample(pooled: true);
+double chance = trial.GetPower(size: 80, first: 0.41, second: 0.62);          // 0.758 with 80 people in each group.
+int? patients = trial.FindSize(target: 0.8, first: 0.41, second: 0.62).Size;  // 91 in each group.
+double falsePositives = trial.GetPower(size: 13, first: 0.5, second: 0.5);    // 0.076, although the level is 0.05.
+```
+
+```fsharp
+let trial = PlannedProportionTest.TwoSample(pooled = true)
+let chance = trial.GetPower(80, 0.41, 0.62)          // 0.758 with 80 people in each group.
+let patients = trial.FindSize(0.8, 0.41, 0.62).Size  // 91 in each group.
+let falsePositives = trial.GetPower(13, 0.5, 0.5)    // 0.076, although the level is 0.05.
+```
+
+- **Give both proportions.** The difference alone is not enough. With 91 people in each group, the power for a gain of
+  20 points is 93.5% from 10% to 30%, and 76.3% from 40% to 60%.
+- **Name the test that you will run.** Use the same value of `pooled` in the plan and in `CompareProportions`. The
+  pooled test gives the same p-value as `ChiSquaredTest.Independence` without a continuity correction.
+- **Check the false positives of a small study.** The test uses a normal distribution for counts, so its real rate of
+  false positives differs from the level. Two equal proportions give `GetPower` that rate. With proportions of a half
+  and a level of 5%, the pooled test has 12.5% with 2 people in each group, 7.6% with 13, 4.3% with 20 and 5.6% with
+  100.
+- **The size holds for every larger study.** Counts are whole numbers, so the power can fall a little as a study grows.
+  Here groups of 86, 87 and 88 also reach 80%, but groups of 89 and 90 do not. If the search cannot show within its
+  limit of work that a size holds, `Status` is `Undecided`. That needs a target close to the level or groups of many
+  millions.
+
+`GetResult` gives the chance of a wrong sign and the exaggeration, as it does for a t-test. There is no probability of
+success for an uncertain effect yet, because that needs a one-sided test.
 
 ## Simple linear regression
 

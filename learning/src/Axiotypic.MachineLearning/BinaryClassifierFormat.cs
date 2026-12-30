@@ -11,7 +11,7 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>One format serves dense and sparse features, because one fitted classifier can take both.</remarks>
 internal static class BinaryClassifierFormat
 {
-    private const string LogisticKind = "logistic";
+    internal const string LogisticKind = "logistic";
     private const string PositiveShareKind = "positiveShare";
 
     // How far the share may be from the probability that its log odds give, as a part of the share. Rounding gives less.
@@ -129,7 +129,7 @@ internal static class BinaryClassifierFormat
                 $"{nameof(LogisticClassificationModel)}.{nameof(LogisticClassificationModel.Load)}.",
         });
 
-    private static void Write(Utf8JsonWriter json, LabelRule rule)
+    internal static void Write(Utf8JsonWriter json, LabelRule rule)
     {
         json.WriteStartObject("labelRule");
         SavedJson.WriteFiniteNumber(json, "positiveLabel", rule.PositiveLabel);
@@ -139,7 +139,7 @@ internal static class BinaryClassifierFormat
         json.WriteEndObject();
     }
 
-    private static LabelRule ReadLabelRule(SavedField field)
+    internal static LabelRule ReadLabelRule(SavedField field)
     {
         field.CheckObject("positiveLabel", "negativeLabel", "threshold", "tieIsPositive");
         var positive = field.Required("positiveLabel").FiniteNumber();
@@ -165,7 +165,11 @@ internal static class BinaryClassifierFormat
             return;
         }
 
-        var logistic = (LogisticClassificationModel)model;
+        Write(writer, (LogisticClassificationModel)model);
+    }
+
+    internal static void Write(StepWriter writer, LogisticClassificationModel logistic)
+    {
         var (centerLogOdds, centers, slopes) = logistic.State;
         writer.Json.WriteString("kind", LogisticKind);
         SavedJson.WriteFiniteNumber(writer.Json, "penalty", logistic.Penalty);
@@ -176,7 +180,7 @@ internal static class BinaryClassifierFormat
         SavedJson.WriteFiniteNumber(writer.Json, "errorBound", logistic.ErrorBound);
     }
 
-    private static LogisticClassificationModel ReadLogistic(SavedFile file, SavedField step, int features, LabelRule labelRule)
+    internal static LogisticClassificationModel ReadLogistic(SavedFile file, SavedField step, int features, LabelRule labelRule)
     {
         step.CheckObject("kind", "penalty", "centerLogOdds", "centers", "slopes", "iterations", "errorBound");
         var (penalty, iterations, errorBound) = PipelineFormat.ReadFit(step);

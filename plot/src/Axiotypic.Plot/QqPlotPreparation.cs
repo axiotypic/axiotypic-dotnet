@@ -38,7 +38,7 @@ internal sealed partial class PanelPreparation
         var x = Column.Share(theoretical.MoveToImmutable());
         var y = Column.Share(observed.MoveToImmutable());
         ImmutableArray<RowRun> runs = n == 0 ? [] : [new(0, n)];
-        _x.Add(layer.Key!, x, runs, rows);
+        _x.Add(layer.Key!, x, runs, rank => rows[rank]);
         var table = new PreparedTable([
             new FractionColumn("probability", probabilities.MoveToImmutable()),
             new PreparedColumn<double>("theoretical", x),

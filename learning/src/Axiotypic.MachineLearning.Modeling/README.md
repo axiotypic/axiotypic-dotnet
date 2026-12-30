@@ -9,6 +9,7 @@ dotnet add package Axiotypic.MachineLearning.Modeling
 
 The examples build their frames in memory, so they need no import or CSV package. Give every Axiotypic package in a
 program the same version. Follow the attendance examples in order in one C# program or F# script.
+You can [save a binary classifier](#save-a-binary-classifier) in one language and load it in the other.
 The final example about explaining a formula stands alone.
 
 For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser]. The MachineLearning packages require CoreCLR
@@ -403,6 +404,10 @@ let predictAgain (fitted: FittedFrameRidge) =
 let scores = predictAgain fitted
 ```
 
+`FittedFrameRidge` implements `IFramePredictor` from Axiotypic.Statistics.Modeling, as a
+[saved regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+does. A service can hold either and call `Predict`. `fitted.Inputs` gives the name and type of each column that it needs.
+
 The file keeps the preparation rules, design schema and ridge model. It omits the rows and the target name.
 Check `fitted.TrainingData` before sharing. Category keys and sums derived from a few observations can reveal
 personal information. Use ordinal text comparisons, with or without case. Saving an unsupported comparer or
@@ -411,6 +416,44 @@ duplicate encoded column names throws `NotSupportedException` before writing any
 Both calls accept `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Set `MaxColumns` for the number of
 encoded columns, including each indicator. A corrupt file, unknown version or limit violation during loading
 throws `FormatException`. See the [file format](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-frame-predictor).
+
+## Save a binary classifier
+
+Use the classifier `fit` and the new visit `next` from the [yes-or-no example](#predict-a-yes-or-no-outcome).
+The writer saves the feature order, fill values, scales, site mapping, coefficients and label rule together.
+The reader needs only `site` and `hours`. It matches them by name, so either column can come first.
+
+```csharp
+using var classifierFile = new System.IO.MemoryStream();
+fit.Save(classifierFile);
+classifierFile.Position = 0;
+var loaded = FittedFrameLogistic.Load(classifierFile);
+var logOddsAgain = loaded.PredictLogOdds(next);
+var probabilityAgain = loaded.PredictProbabilities(next); // about 0.516550
+var labelAgain = loaded.PredictLabels(next); // 1
+```
+
+```fsharp
+let loadAgain (model: FittedFrameLogistic) =
+    use file = new System.IO.MemoryStream()
+    model.Save(file)
+    file.Position <- 0L
+    FittedFrameLogistic.Load(file)
+
+let loaded = loadAgain fit
+let logOddsAgain = loaded.PredictLogOdds next
+let probabilityAgain = loaded.PredictProbabilities next // about 0.516550
+let labelAgain = loaded.PredictLabels next // 1
+```
+
+The reader uses the training mean for missing hours and maps C to the reserved level `Other`. If the writer
+fitted the classifier without a reserved level, the reader still rejects an unseen site. `loaded.LabelRule`
+gives the positive and negative labels, the threshold and which label wins a tie.
+
+Through `IFramePredictor`, `Predict` and `PredictInto` give the positive label's probability. Use
+`PredictLabels` for decisions. `loaded.Inputs` lists the required columns. The same stream and size limits
+apply as for ridge. Each reader rejects the other model's file. The classifier reports `SavedTrainingData.None`
+because the file holds only fitted results. Check category keys for identifying information before sharing it.
 
 ## Explain a fitted formula with Shapley values
 

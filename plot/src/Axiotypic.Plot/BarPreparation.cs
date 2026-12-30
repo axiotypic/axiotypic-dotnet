@@ -21,28 +21,11 @@ internal sealed partial class PanelPreparation
         where T : notnull
         where THeight : notnull
     {
-        var sources = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
-        var omitted = ImmutableArray.CreateBuilder<int>();
-        for (var row = 0; row < categories.Values.Length; row++)
-        {
-            if (categories.IsValid(row) && heights.IsValid(row))
-            {
-                sources.Add([row]);
-            }
-            else
-            {
-                omitted.Add(row);
-            }
-        }
-
+        var rows = new CompleteRows(runs, categories.Values.Length);
         return new([
-            KeepRows("category", categories, runs, sources.Count) with { IsCategory = true },
-            KeepRows("height", heights, runs, sources.Count),
-        ])
-        {
-            SourceRows = sources.DrainToImmutable(),
-            OmittedRows = omitted.DrainToImmutable(),
-        };
+            rows.Keep("category", categories) with { IsCategory = true },
+            rows.Keep("height", heights),
+        ], rows);
     }
 }
 

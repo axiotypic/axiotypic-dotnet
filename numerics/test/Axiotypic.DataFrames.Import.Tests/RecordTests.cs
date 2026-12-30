@@ -4,6 +4,7 @@
 using System.Data;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics;
 
 namespace Axiotypic.DataFrames.Import;
@@ -138,6 +139,45 @@ public sealed class RecordTests
         Assert.Equal(0, mapping.Read([]).RowCount);
         Assert.Equal(1, mapping.Read([("b", "9")]).RowCount);
         Assert.Equal(4, result.Frame.Column<int>("number")[1]);
+    }
+
+    [Fact]
+    public void ACheckedConverterRejectsOnlyTheRecordWithTheReservedShort()
+    {
+        var count = Col.Named<NaInt<short>>("count");
+        var field = count.Import().ConvertFrom<int>(n => checked((short)n));
+        var mapping = FrameRows.For<int>().Column(field, n => n);
+
+        var result = mapping.ReadWithReport([32766, 32767, -32768]);
+
+        Assert.Equal<NaInt<short>>([(short)32766, short.MinValue], result.Frame.Column(count));
+        Assert.Equal([0, 2], result.SourceIndices);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(1, issue.RecordIndex);
+        Assert.Equal(FrameImportReason.OutOfRange, issue.Reason);
+    }
+
+    [Fact]
+    public void ConvertingTheReservedIntegerInASelectorStopsTheRead()
+    {
+        var count = Col.Named<NaInt<int>>("count");
+        var mapping = FrameRows.For<int>().Column(count, n => n);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => mapping.ReadWithReport([1, int.MaxValue, 2]));
+    }
+
+    [Fact]
+    public void OnlyANaIntColumnReportsAnInvalidDayInAConverterAsOutOfRange()
+    {
+        static DateOnly InFebruary(int day) => new(2024, 2, day);
+        var date = Col.Named<NaValue<DateOnly>>("date").Import().ConvertFrom<int>(day => InFebruary(day));
+        var dayOfYear = Col.Named<NaInt<int>>("day").Import().ConvertFrom<int>(day => InFebruary(day).DayOfYear);
+        var dates = FrameRows.For<int>().Column(date, day => day);
+        var days = FrameRows.For<int>().Column(dayOfYear, day => day);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => dates.ReadWithReport([30]));
+        var result = days.ReadWithReport([30]);
+        Assert.Equal(FrameImportReason.OutOfRange, Assert.Single(result.Issues).Reason);
     }
 
     [Fact]

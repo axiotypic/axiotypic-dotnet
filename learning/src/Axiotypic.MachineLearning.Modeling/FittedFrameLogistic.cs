@@ -2,13 +2,17 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>A fitted encoder and a binary logistic classifier for named columns.</summary>
 /// <remarks>Prediction requires only the predictors. The fitted rules determine how to fill missing
-/// values, scale numbers and handle unseen categories. The target and split key are unnecessary.</remarks>
-public sealed class FittedFrameLogistic
+/// values, scale numbers and handle unseen categories. The target and split key are unnecessary.
+/// Through <see cref="IFramePredictor"/> the result is the probability of the positive label
+/// (<see cref="PredictionScale.Probability"/>). For the linear predictor, use <see cref="PredictLogOdds"/>.</remarks>
+public sealed class FittedFrameLogistic : IFramePredictor
 {
     internal FittedFrameLogistic(FittedFeaturePlan encoder, LogisticClassificationModel model) =>
         (Encoder, Model) = (encoder, model);
@@ -16,11 +20,45 @@ public sealed class FittedFrameLogistic
     /// <summary>Gets the learned preparation rules and schema in coefficient order.</summary>
     public FittedFeaturePlan Encoder { get; }
 
+    /// <summary>Gets the required columns in encoder order, each with the predictor role.</summary>
+    public IReadOnlyList<PredictorInput> Inputs => Encoder.PredictorInputs;
+
     /// <summary>Gets the classifier for the encoded columns, including its intercept and slopes.</summary>
     public LogisticClassificationModel Model { get; }
 
     /// <summary>Gets the labels, threshold and decision at a tie used during prediction.</summary>
     public LabelRule LabelRule => Model.LabelRule;
+
+    /// <summary>Gets what the file keeps from training. It contains fitted results only.</summary>
+    /// <remarks>The file omits the rows and the target name. Category keys can still identify people.</remarks>
+    public SavedTrainingData TrainingData => Model.TrainingData;
+
+    /// <summary>Writes the fitted encoder, classifier and decision rule and leaves the stream open.</summary>
+    /// <param name="destination">A writable stream positioned where the file should start.</param>
+    /// <param name="limits">File size and dimension limits, or null for the defaults.
+    /// Each indicator counts as a separate encoded column.</param>
+    /// <remarks>The writer checks support and limits before writing. Text comparisons must be ordinal,
+    /// with or without case sensitivity. Check <see cref="TrainingData"/> before sharing the file.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
+    /// <exception cref="NotSupportedException">A step, name or comparer cannot be saved, encoded column
+    /// names repeat or a limit is exceeded.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        FramePredictorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads a fitted classifier from the current position to the end and leaves the stream open.</summary>
+    /// <param name="source">A readable stream positioned at the first byte of the saved classifier.</param>
+    /// <param name="limits">File size and dimension limits, or null for the defaults.</param>
+    /// <returns>A classifier that takes the original predictors in any order without a target column.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="FormatException">The file is invalid, is for another model, has trailing data,
+    /// uses an unsupported version or exceeds a limit.</exception>
+    public static FittedFrameLogistic Load(Stream source, SavedFileLimits? limits = null) =>
+        FramePredictorFormat.LoadLogistic(source, limits ?? SavedFileLimits.Default);
+
+    double[] IFramePredictor.Predict(IReadOnlyDataFrame data) => PredictProbabilities(data);
+
+    void IFramePredictor.PredictInto(IReadOnlyDataFrame data, Span<double> destination) =>
+        PredictProbabilitiesInto(data, destination);
 
     /// <summary>Predicts the log odds of the positive label for each row.</summary>
     /// <param name="data">A frame with the original predictors in any order. Extra columns are ignored.</param>

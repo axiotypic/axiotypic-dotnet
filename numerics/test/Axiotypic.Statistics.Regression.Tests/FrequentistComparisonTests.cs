@@ -247,6 +247,7 @@ public sealed class FrequentistComparisonTests
         var missing = Assert.IsType<TableBlock>(none.ToContent(ContentOptions.Default).Blocks[0]);
         Assert.Equal("none", missing.Rows[1][1].ToString());
         Assert.Equal("none", missing.Rows[2][1].ToString());
+        Assert.Equal(CellAlignment.End, missing.Columns[1].Alignment);
         Assert.Contains("NotAReplication", none.ToString(), StringComparison.Ordinal);
         Assert.Contains("Blocks comparison", none.ToString(), StringComparison.Ordinal);
     }

@@ -8,12 +8,16 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
 // Decides when rounding the training covariance can spoil a prediction enough to need higher precision.
+// Nearly identical observations with little noise can have a difference with very small
+// variance. Rounding the covariance can then hide most of the uncertainty in that difference.
 // The scales bound the training standard deviations. A subnormal squared pivot widens the bounds to
 // zero and infinity, disabling shortcuts that rely on them.
 internal readonly record struct GaussianProcessCondition(double RefinementThreshold, double MinimumCrossMagnitude,
     double SmallestScale, double LargestScale)
 {
-    // Bounds a projection by its covariances: ‖L⁻¹b‖ ≤ ProjectionGain × max(|bᵢ| / √Aᵢᵢ).
+    // For training covariance A = LLᵀ and query covariances b, ‖L⁻¹b‖² is the variance
+    // explained by the observations. Bound its square root without solving a system for b.
+    // ‖L⁻¹b‖ ≤ ProjectionGain × max(|bᵢ| / √Aᵢᵢ).
     internal double ProjectionGain { get; private init; }
 
     // At this scale, errors in the training covariance can cost half the significand.

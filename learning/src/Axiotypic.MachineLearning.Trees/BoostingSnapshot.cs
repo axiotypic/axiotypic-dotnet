@@ -3,8 +3,9 @@
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>The most recent completed round of a boosted tree fit, or its state before the first round.</summary>
-/// <remarks>Round zero uses the starting prediction alone. Scores refer to the first early stopping metric.</remarks>
+/// <summary>Describes one instant in a boosted tree fit, including any completed rounds.</summary>
+/// <remarks>Round zero uses the starting prediction alone. Scores and best rounds always refer to the
+/// first early stopping metric. Without early stopping the three score-related properties stay null.</remarks>
 public sealed class BoostingSnapshot
 {
     internal BoostingSnapshot(BoostingPhase phase, int treeLimit, int completedTrees, double? score = null,
@@ -27,7 +28,7 @@ public sealed class BoostingSnapshot
     /// <summary>Gets the number of finished trees, including any that early stopping discards.</summary>
     public int CompletedTrees { get; }
 
-    /// <summary>Gets the latest held-out score, or null before scoring or without early stopping.</summary>
+    /// <summary>Gets the latest value of the first held-out metric, or null before scoring or without early stopping.</summary>
     public double? Score { get; }
 
     /// <summary>Gets the first round with the best score so far, or null before scoring or without early stopping.</summary>
@@ -37,6 +38,6 @@ public sealed class BoostingSnapshot
     /// <see cref="EarlyStoppingClassificationReport.EndedBy"/>.</remarks>
     public int? BestTreeCount { get; }
 
-    /// <summary>Gets the best held-out score so far, or null before scoring or without early stopping.</summary>
+    /// <summary>Gets the best value of the first held-out metric so far, or null before scoring or without early stopping.</summary>
     public double? BestScore { get; }
 }

@@ -11,11 +11,13 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// <summary>A straight-line trend whose intercept and slopes have a normal prior.</summary>
 /// <remarks>
 /// The trend at a feature row x is b₀ + b₁x₁ + b₂x₂ + …. Every vector and matrix here lists the intercept b₀ first, then
-/// one slope per feature in the order of the feature columns. A coefficient with variance zero is known. The prior must
-/// be proper: every variance is finite. Use a large variance for a coefficient that you know little about.
+/// one slope per feature in the order of the feature columns. A coefficient with variance zero is fixed
+/// at its mean. Use finite variances in squared coefficient units. For example, a prior standard
+/// deviation of 3 for the slope means a slope variance of 9.
 /// <para>
 /// The coefficients refer to the features that the model is fitted to. After a standardizer in a pipeline, a slope is
-/// the change in the response for one standard deviation of its feature.
+/// the change in the trend for a one-standard-deviation increase in that feature, holding the others fixed.
+/// The process around the trend can also change.
 /// </para>
 /// </remarks>
 public sealed class LinearTrend
@@ -38,12 +40,18 @@ public sealed class LinearTrend
     public ReadOnlySpan<double> Mean => _mean;
 
     /// <summary>Prior covariance matrix of the coefficients, with the intercept in the first row and column.</summary>
+    /// <remarks>Diagonal entries are variances. Entry [0, 1] is the covariance of the intercept
+    /// and first slope. With <see cref="GaussianProcessRegressors.UnknownScale"/>, multiply this matrix
+    /// by the common variance to get the coefficient covariance conditional on that variance.</remarks>
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_mean.Length, _mean.Length]);
 
     /// <summary>Describes a trend whose coefficients are independent before the data are seen.</summary>
     /// <param name="means">Prior mean of the intercept, then of each slope.</param>
     /// <param name="variances">Prior variance of the intercept, then of each slope. Zero fixes a coefficient at its
     /// mean.</param>
+    /// <returns>A trend that copies both inputs and has zero covariance between distinct coefficients.</returns>
+    /// <remarks>For example, <c>LinearTrend.Independent([5, 2], [0, 9])</c> fixes the intercept at 5.
+    /// With the fixed-scale model, the slope has prior mean 2 and standard deviation 3.</remarks>
     /// <exception cref="ArgumentException">There is no slope, the lengths differ or a mean is not finite.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A variance is negative or not finite.</exception>
     public static LinearTrend Independent(ReadOnlySpan<double> means, ReadOnlySpan<double> variances)
@@ -72,7 +80,27 @@ public sealed class LinearTrend
     /// <summary>Describes a trend whose coefficients can be correlated before the data are seen.</summary>
     /// <param name="means">Prior mean of the intercept, then of each slope.</param>
     /// <param name="covariance">Prior covariance matrix in the same order. It must be symmetric and, within rounding,
-    /// positive semidefinite. The trend keeps a copy.</param>
+    /// positive semidefinite. Every linear combination of the coefficients must have nonnegative variance.</param>
+    /// <returns>A trend that copies the means and covariance.</returns>
+    /// <example>
+    /// The intercept and slope have variances 4 and 1. Their covariance is −1, so a higher
+    /// intercept tends to go with a lower slope. At x = 1 the trend is their sum. Its variance
+    /// is <c>4 + 1 + 2 × (−1) = 3</c>. A separate kernel adds another 1.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.GaussianProcesses;
+    /// using Axiotypic.Statistics.GaussianProcesses;
+    ///
+    /// var covariance = Tensor.Create&lt;double&gt;([4, -1, -1, 1], [2, 2]);
+    /// var trend = LinearTrend.Correlated([2, 1], covariance);
+    /// var x = Tensor.Create&lt;double&gt;([1], [1, 1]);
+    /// var kernel = Kernels.Exponential(variance: 1, lengthScale: 1);
+    /// var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1, trend: trend).Fit(x, [8.0]);
+    /// var prediction = model.PredictLatent(x);
+    /// Console.WriteLine(prediction.Mean[0]); // 3 + (4/5) × (8 - 3) = 7, up to rounding
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The covariance is null.</exception>
     /// <exception cref="ArgumentException">There is no slope, a mean is not finite, or the matrix has the wrong shape or
     /// is not a covariance matrix.</exception>

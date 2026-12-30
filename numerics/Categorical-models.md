@@ -242,7 +242,7 @@ reduced means in the denominator. Subtracting two residual Pearson statistics is
 | Finite laws and simple tests | Follow the existing `BinomialDistribution` naming pattern for a proposed `MultinomialDistribution` and `HypergeometricDistribution`. Reuse `ContingencyTableStatistics` and `ChiSquaredTest.Independence`. Its default requests continuity correction. Specify the correction explicitly for the reference case. |
 | Nominal, ordered and retrospective fits | `Response.Multinomial` returns a `MultinomialResponse` outside the `Response` hierarchy. Wrap it with class labels, order and common profile design. Require a joint likelihood, reference-class invariance and the two-class reduction. Keep external class priors separate from observed class totals. |
 | Scores, selection and graphs | Operate on canonical generators and the same experiment identity. Keep a trace of thresholds, aliases, inadmissible moves and budgets. Graph structure alone supplies no causal direction. Distinguish generated scores from joint maximum likelihood. |
-| Weighted fits | Use the existing SVD for diagonal transformed responses. Project singular constraints before calling [known-covariance regression](https://github.com/axiotypic/axiotypic-dotnet/issues/816). Preserve unit scale and keep a general whitening implementation out of Categorical. |
+| Weighted fits | Solve diagonal transformed responses with about 32 digits. The existing SVD has 16. Rounding could then hide the difference between two models, or give a large chi-squared to an effect of zero. Project singular constraints before calling [known-covariance regression](https://github.com/axiotypic/axiotypic-dotnet/issues/816). Preserve unit scale and keep a general whitening implementation out of Categorical. |
 | IPF and exact tests | A margins-only fit can identify means without observed residuals or absolute likelihood constants. Keep full-cell diagnostics unavailable. Aggregate exact states by the requested statistic before ordering tails. A capped search has no exact p-value. |
 | Bayesian work | Put prior elicitation and differentiable link primitives in Bayesian. Use recorded chain order, current quantile precision and genuine deletion refits. Leave normalized evidence to [the shared contract](https://github.com/axiotypic/axiotypic-dotnet/issues/822). Follow the [Laplace decision](https://github.com/axiotypic/axiotypic-dotnet/issues/591) for the worked calculation. |
 | Correspondence and graphics | Return coordinates, masses, original keys and inertias. Test reconstruction up to sign or rotations. Use existing Plot quantiles and the [grid contract](https://github.com/axiotypic/axiotypic-dotnet/issues/1016) in consumers. No plotting reference in a numerical result. |
@@ -317,8 +317,8 @@ Avoid overloads that make existing `null`, `default` or F# array calls ambiguous
 
 ### Existing breaks to distinguish from this proposal
 
-The [Numerics contract](eng/PackageContract.jsonc) uses v0.25.0 as its package comparison baseline. The following are
-migration points of that release. Keep them out of the compatibility claim for the table work.
+The [Numerics contract](eng/PackageContract.jsonc) uses v0.26.0 as its package comparison baseline. The following are
+migration points of v0.25.0. Keep them out of the compatibility claim for the table work.
 
 | Existing migration | Caller consequence |
 | --- | --- |

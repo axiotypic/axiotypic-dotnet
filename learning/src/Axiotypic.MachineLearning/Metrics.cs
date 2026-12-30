@@ -7,22 +7,50 @@ using Axiotypic.Statistics;
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Scores for predictions of a number, and for predictions of a yes-or-no outcome.</summary>
+/// <summary>Measures prediction errors, ranks binary outcomes and counts classification decisions.</summary>
 /// <remarks>
-/// <para>Every sample needs at least one row, one prediction for each row, and finite values.</para>
-/// <para>Decision tables take the original labels and a rule. For other classification metrics, call
-/// <see cref="LabelRule.EncodeTargets(ReadOnlySpan{double})"/> to give the positive label the value 1.</para>
-/// <para>Each score has a second form that also takes one weight for each row. A row with weight 2 has the same effect
-/// as two copies of that row, and a row with weight 0 has none. The weights must be finite and not negative, with at least
-/// one above 0. Multiplying all weights by a positive factor scales totals and leaves rates and means unchanged.</para>
+/// <para>Supply at least one row. Match each prediction to the observed outcome at the same index. All inputs must be
+/// finite.</para>
+/// <para>For a binary outcome, decision tables take the original labels and a <see cref="LabelRule"/>. For losses and
+/// rankings, use <see cref="LabelRule.EncodeTargets(ReadOnlySpan{double})"/> so that 1 always represents the event
+/// whose probability or score you supply.</para>
+/// <para>Weights must be finite and nonnegative, with at least one positive weight. A zero weight excludes a row from
+/// weighted sums and rankings. Its inputs must still be valid, and decision tables still count it in their row
+/// counts.</para>
 /// </remarks>
+/// <example>
+/// Compare three errors in the units of the target. Squaring gives the error of 5 more influence on the root mean
+/// squared error than on the mean absolute error.
+/// <code>
+/// using Axiotypic.MachineLearning;
+///
+/// double[] observed = [2, 4, 8];
+/// double[] predicted = [2, 5, 3];
+/// double mean = Metrics.MeanAbsoluteError(observed, predicted);         // (0 + 1 + 5) / 3 = 2
+/// double median = Metrics.MedianAbsoluteError(observed, predicted);     // 1
+/// double rms = Metrics.RootMeanSquaredError(observed, predicted);       // sqrt(26 / 3), about 2.94
+/// </code>
+/// </example>
 public static partial class Metrics
 {
-    /// <summary>Returns the mean absolute prediction error.</summary>
+    /// <summary>Returns the mean absolute error (MAE). Take the distance between the prediction and the observed value
+    /// in each row, then average those distances.</summary>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <returns>The error in the units of the targets. Smaller is better.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite
+    /// value.</exception>
     public static double MeanAbsoluteError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
         => Error(targets, predictions, squared: false);
 
-    /// <summary>Returns the weighted mean absolute prediction error, Σw|y − p| / Σw.</summary>
+    /// <summary>Returns the weighted mean absolute error. Multiply each absolute error by its row weight and divide the
+    /// sum of those products by the total weight.</summary>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <param name="weights">One finite, nonnegative weight per row, with at least one positive weight.</param>
+    /// <returns>The error in the units of the targets. Smaller is better.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite value, or the
+    /// weights are negative or all zero.</exception>
     public static double MeanAbsoluteError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
         ReadOnlySpan<double> weights)
     {
@@ -31,22 +59,30 @@ public static partial class Metrics
             ? WeightedError(targets, predictions, weights, squared: false) : MeanAbsoluteError(targets, predictions);
     }
 
-    /// <summary>
-    /// Returns the median absolute prediction error, or the mean of the middle two for an even number of rows.
-    /// </summary>
-    /// <remarks>A few very large errors do not change it, however large they are.</remarks>
+    /// <summary>Returns the middle absolute error after sorting, or the mean of the middle two for an even number of
+    /// rows.</summary>
+    /// <remarks>Increasing the largest of three distinct errors leaves the middle one unchanged.</remarks>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <returns>The error in the units of the targets. Smaller is better.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite
+    /// value.</exception>
     public static double MedianAbsoluteError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
     {
         CheckFinite(targets, predictions);
         return MedianError(targets, predictions, []);
     }
 
-    /// <summary>
-    /// Returns the weighted median absolute prediction error: the smallest error for which the rows with an error at
-    /// most that large have more than half of the total weight.
-    /// </summary>
-    /// <remarks>If some rows have exactly half of the weight, this is the mean of the largest error among them and the
-    /// smallest error among the others.</remarks>
+    /// <summary>Returns the weighted median absolute error.</summary>
+    /// <remarks>Ignore zero weights and sort the remaining rows by absolute error. Add their weights until the total
+    /// reaches at least half the weight of all rows. If it reaches exactly half, average this error and the next.
+    /// Otherwise use this error. For example, errors 1, 3 and 9 with weights 2, 1 and 1 give (1 + 3) / 2 = 2.</remarks>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <param name="weights">One finite, nonnegative weight per row, with at least one positive weight.</param>
+    /// <returns>The error in the units of the targets. Smaller is better.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite value, or the
+    /// weights are negative or all zero.</exception>
     public static double MedianAbsoluteError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
         ReadOnlySpan<double> weights)
     {
@@ -84,11 +120,24 @@ public static partial class Metrics
             weights.IsEmpty ? Stats.Median<double>(errors) : WeightedMoments.Median(errors, weights);
     }
 
-    /// <summary>Returns the square root of the mean squared prediction error.</summary>
+    /// <summary>Returns the root mean squared error (RMSE). Square each prediction error, average the squares, then
+    /// take the square root to get back to the units of the targets.</summary>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <returns>The error in the units of the targets. Smaller is better.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite
+    /// value.</exception>
     public static double RootMeanSquaredError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
         => Error(targets, predictions, squared: true);
 
-    /// <summary>Returns the square root of the weighted mean squared prediction error, Σw(y − p)² / Σw.</summary>
+    /// <summary>Returns the weighted root mean squared error, √(Σw(y − p)² / Σw), where y is the target, p the
+    /// prediction and w the row weight.</summary>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <param name="weights">One finite, nonnegative weight per row, with at least one positive weight.</param>
+    /// <returns>The error in the units of the targets. Smaller is better.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite value, or the
+    /// weights are negative or all zero.</exception>
     public static double RootMeanSquaredError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
         ReadOnlySpan<double> weights)
     {
@@ -97,10 +146,16 @@ public static partial class Metrics
             ? WeightedError(targets, predictions, weights, squared: true) : RootMeanSquaredError(targets, predictions);
     }
 
-    /// <summary>
-    /// Returns one minus the ratio of residual to total sums of squares. This can be negative.
-    /// Constant targets, including a single observation, give NaN even for perfect predictions.
-    /// </summary>
+    /// <summary>Returns R², which compares the squared errors of the predictions with those of always predicting the
+    /// mean of the supplied targets.</summary>
+    /// <remarks>Divide the sum of squared prediction errors by the sum of squared distances from the mean, then
+    /// subtract that ratio from 1. For varying targets, 1 means a perfect fit, 0 means the same total squared error as
+    /// the mean, and a negative value means more error.</remarks>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <returns>R², or NaN if the targets are constant, even for perfect predictions.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite
+    /// value.</exception>
     public static double RSquared(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
     {
         var (meanSquare, scale) = ScaledError(targets, predictions, squared: true);
@@ -126,10 +181,15 @@ public static partial class Metrics
         return 1 - ratio * ratio;
     }
 
-    /// <summary>
-    /// Returns one minus the ratio of the weighted sums Σw(y − p)² and Σw(y − m)², where m is the weighted mean of the
-    /// targets. This can be negative. Constant targets give NaN even for perfect predictions.
-    /// </summary>
+    /// <summary>Returns weighted R², equal to 1 − Σw(y − p)² / Σw(y − m)², where y is the target, p the prediction, w
+    /// the row weight and m the weighted mean of the targets.</summary>
+    /// <remarks>A negative value means that predicting m for every row gives less weighted squared error.</remarks>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="predictions">One finite prediction per target, in matching order.</param>
+    /// <param name="weights">One finite, nonnegative weight per row, with at least one positive weight.</param>
+    /// <returns>R², or NaN if the targets with positive weight are constant, even for perfect predictions.</returns>
+    /// <exception cref="ArgumentException">The inputs are empty, differ in length or contain a nonfinite value, or the
+    /// weights are negative or all zero.</exception>
     public static double RSquared(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
         ReadOnlySpan<double> weights)
     {

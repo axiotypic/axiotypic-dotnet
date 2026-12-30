@@ -3,7 +3,6 @@
 
 using System.Collections;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Numerics;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
@@ -250,20 +249,24 @@ public sealed class AssociationTests
     public void CorrelationRatio_OfLabelsThatShareAHash_TakesLinearTime()
     {
         // The default hash of a long is its high half XOR its low half.
-        var labels = new long[200_000];
-        var values = new double[labels.Length];
-        for (var i = 0; i < labels.Length; i++)
+        var shared = new long[30_000];
+        var separate = new long[shared.Length];
+        var values = new double[shared.Length];
+        for (var i = 0; i < shared.Length; i++)
         {
-            labels[i] = ((long)i << 32) | (uint)i;
+            shared[i] = ((long)i << 32) | (uint)i;
+            separate[i] = (long)i << 32;
             values[i] = i;
         }
 
-        Assert.Single(labels.Select(label => label.GetHashCode()).Distinct());
+        Assert.Single(shared.Select(label => label.GetHashCode()).Distinct());
+        Assert.Equal(separate.Length, separate.Select(label => label.GetHashCode()).Distinct().Count());
 
-        // Comparing each label with all those before it takes a minute, and a hash with a key takes milliseconds.
-        var start = TimeProvider.System.GetTimestamp();
-        Assert.Equal(1.0, Stats.CorrelationRatio(labels, values));
-        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        // With the default hash, each label is compared with all those before it, which takes hundreds of times as long.
+        TimeRatio.AssertAtMost(4,
+            () => Assert.Equal(1.0, Stats.CorrelationRatio(shared, values)),
+            () => Assert.Equal(1.0, Stats.CorrelationRatio(separate, values)),
+            referenceRuns: 10);
     }
 
     [Fact]
@@ -566,15 +569,18 @@ public sealed class AssociationTests
     [InlineData(double.PositiveInfinity)]
     public void DistanceCorrelations_OfManyPairs_StopAtAValueThatIsNotFinite(double value)
     {
-        // Comparing every two of these pairs takes minutes. Reading them once takes milliseconds.
-        var other = Enumerable.Range(0, 300_000).Select(i => (double)i).ToArray();
+        // Finite values need the distance between every two pairs. A value that is not finite needs only one pass.
+        var other = Enumerable.Range(0, 4_000).Select(i => (double)i).ToArray();
         double[] values = [value, .. other[1..]];
-        var watch = Stopwatch.StartNew();
+        double[] finite = [-1, .. other[1..]];
+        TimeRatio.AssertAtMost(0.1, () => Check(values, double.IsNaN), () => Check(finite, double.IsFinite));
 
-        Assert.Equal(double.NaN, Stats.DistanceCorrelation(values, other));
-        Assert.Equal(double.NaN, Stats.DistanceCorrelation(other, values));
-        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(values, other));
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        void Check(double[] sample, Predicate<double> expected)
+        {
+            Assert.True(expected(Stats.DistanceCorrelation(sample, other)));
+            Assert.True(expected(Stats.DistanceCorrelation(other, sample)));
+            Assert.True(expected(Stats.BiasCorrectedSquaredDistanceCorrelation(sample, other)));
+        }
     }
 
     [Fact]

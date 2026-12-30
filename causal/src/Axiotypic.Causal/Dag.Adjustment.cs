@@ -6,7 +6,7 @@ namespace Axiotypic.Causal;
 public sealed partial class Dag
 {
     /// <summary>
-    /// Asks which observed variables allow adjustment for the total effect of the treatment on the outcome.
+    /// Asks whether adjustment or the front-door rule identifies the total effect of the treatment on the outcome.
     /// A latent endpoint gives an unsupported question whose report names the endpoint.
     /// </summary>
     /// <exception cref="ArgumentNullException">An endpoint is null.</exception>

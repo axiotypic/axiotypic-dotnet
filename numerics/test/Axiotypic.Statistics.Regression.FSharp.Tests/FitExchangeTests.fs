@@ -33,14 +33,19 @@ let private inFolder test =
     | Some folder -> test folder
     | None -> inTemporaryFolder test
 
-let private newRows (fit: RegressionFit) =
+let private newFrame =
     let series: ReadOnlySeries array =
         [|
             ReadOnlySeries.Create([| 1.0 / 3.0; -0.0; nan; 40.0 |], name = "x")
             ReadOnlySeries.Create([| "C"; "b"; "a"; "A" |], name = "k")
+            ReadOnlySeries.Create([| 1.0; 2.0; 3.0; 0.5 |], name = "exposure")
+            ReadOnlySeries.Create([| 1.0 / 3.0; 40.0; nan; 2.0 |], name = "time")
+            ReadOnlySeries.Create([| "s7"; "s0"; "s1"; "s8" |], name = "school")
         |]
 
-    fit.Schema.Transform(ReadOnlyDataFrame.Create(ReadOnlySpan series))
+    ReadOnlyDataFrame.Create(ReadOnlySpan series)
+
+let private newRows (fit: RegressionFit) = fit.Schema.Transform newFrame
 
 let private toBytes (values: float seq) = values |> Seq.collect BitConverter.GetBytes |> Array.ofSeq
 
@@ -80,6 +85,11 @@ let private countBits (fit: CountFit) =
             yield! joint fit
         ]
 
+let private savePredictor folder (name: string) (predictor: RegressionPredictor) (means: float array) =
+    File.WriteAllBytes(Path.Combine(folder, name + ".means"), toBytes means)
+    use file = File.Create(Path.Combine(folder, name + ".predictor"))
+    predictor.Save file
+
 let private save<'Fit when 'Fit :> RegressionFit and 'Fit: not null and 'Fit: not struct>
     folder
     (name: string)
@@ -90,6 +100,13 @@ let private save<'Fit when 'Fit :> RegressionFit and 'Fit: not null and 'Fit: no
     File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits fit)
     use file = File.Create(Path.Combine(folder, name + ".fit"))
     fit.Save file
+
+    let offset: Offset | null =
+        match fit :> RegressionFit with
+        | :? PoissonFit -> Offset.LogExposure(newFrame.Column<float> "exposure")
+        | _ -> null
+
+    savePredictor folder name (fit.ToPredictor()) (fit.PredictMean(newRows fit, offset))
 
 let private mixedBits (fit: MixedModelFit) =
     let series: ReadOnlySeries array = [| ReadOnlySeries.Create([| 1.0 / 3.0; 40.0; 2.0 |], name = "time") |]
@@ -118,6 +135,13 @@ let private saveMixed folder (name: string) includeKenwardRoger (spec: Regressio
     File.WriteAllBytes(Path.Combine(folder, name + ".bits"), mixedBits fit)
     use file = File.Create(Path.Combine(folder, name + ".fit"))
     fit.Save(file, includeKenwardRoger = includeKenwardRoger)
+    let schools = fit.Varying[0]
+    let keys = schools.Groups :?> GroupIndex<string>
+    let mapped =
+        schools.ForRows(schools.Schema.Transform newFrame, keys.Map(newFrame.Column<string>("school").AsReadOnlySpan()))
+
+    fit.PredictMean(fit.Schema.Transform newFrame, ReadOnlySpan [| mapped |])
+    |> savePredictor folder name (fit.ToPredictor())
 
 let private saveAllMixed folder =
     let time = Array.init 40 (fun i -> float (i % 5))
@@ -202,11 +226,16 @@ let private check<'Fit when 'Fit :> RegressionFit and 'Fit: not null> folder nam
 
     Assert.StartsWith("TrainingDataRequired. ", error.Message, StringComparison.Ordinal)
 
+let private checkPredictor folder name =
+    use file = File.OpenRead(Path.Combine(folder, name + ".predictor"))
+    let predictor = RegressionPredictor.Load file
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".means")), toBytes (predictor.Predict newFrame))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(10, Directory.GetFiles(folder).Length))
+        Assert.Equal(20, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -217,7 +246,10 @@ let Load () =
         check<BinomialFit> folder "binomial" countBits
         check<PoissonFit> folder "poisson" countBits
         checkMixed folder "mixedGaussian"
-        checkMixed folder "mixedPoisson")
+        checkMixed folder "mixedPoisson"
+
+        for name in [ "gaussian"; "binomial"; "poisson"; "mixedGaussian"; "mixedPoisson" ] do
+            checkPredictor folder name)
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

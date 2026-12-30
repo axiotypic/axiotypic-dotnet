@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>A fit or rejection and the controls that produced it.</summary>
@@ -29,7 +31,7 @@ namespace Axiotypic.Statistics.Regression;
 ///     | _ -&gt; None
 /// </code>
 /// </example>
-public sealed class RecordedFit<TFit> where TFit : class
+public sealed class RecordedFit<TFit> : IContentSource where TFit : class
 {
     internal RecordedFit(FitResult<TFit> result, FitRecord record)
     {
@@ -44,4 +46,16 @@ public sealed class RecordedFit<TFit> where TFit : class
     public FitRecord Record { get; }
     /// <inheritdoc cref="FitResult{TFit}.GetFitOrThrow"/>
     public TFit GetFitOrThrow() => Result.GetFitOrThrow();
+
+    /// <summary>Returns the content of <see cref="Result"/>, which is the fit or one warning for a failure.</summary>
+    /// <remarks>It leaves out <see cref="Record"/>, so read the controls and the decisions of the solver there.</remarks>
+    /// <param name="options">The formatters, culture and limits to use for the result and for the fit inside it.</param>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.GetContent(Result);
+    }
+
+    /// <summary>Writes the fit or the warning in the invariant culture. The text leaves out <see cref="Record"/>.</summary>
+    public override string ToString() => Result.ToString();
 }

@@ -8,9 +8,22 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>The two labels of a yes-or-no outcome, and the rule that picks one of them from a probability.</summary>
 /// <remarks>
-/// A row gets the positive label if its probability is above the threshold, and the negative label if it is below. Two
-/// rules are equal if all four values are.
+/// A probability above the threshold gives the positive label. Below it the result is negative. By default a
+/// probability of 0.5 or more gives label 1 and a lower probability gives label 0. Two rules are equal if all four
+/// values match.
 /// </remarks>
+/// <example>
+/// If 0 means failure and 1 means success, the probability of failure needs a 1 in the encoded targets wherever the
+/// original label was 0.
+/// <code>
+/// using Axiotypic.MachineLearning;
+///
+/// var failure = new LabelRule(positiveLabel: 0, negativeLabel: 1);
+/// double[] labels = [0, 1];
+/// double[] observed = failure.EncodeTargets(labels); // [1, 0]
+/// double loss = Metrics.BrierScore(observed, [0.8, 0.3]); // (0.2² + 0.3²) / 2 = 0.065
+/// </code>
+/// </example>
 public sealed record LabelRule
 {
     /// <summary>Sets both labels, the threshold and what happens at a tie.</summary>
@@ -55,12 +68,15 @@ public sealed record LabelRule
     /// <summary>Returns a new array with 1 for the positive label and 0 for the negative label, in input order.</summary>
     /// <remarks>Use the result with <see cref="Metrics"/> to score predictions of the positive label. A set of
     /// held-out rows may have only one label. The threshold applies to predictions, not to these observed labels.</remarks>
+    /// <param name="targets">Observed labels in the original coding of this rule.</param>
     /// <exception cref="ArgumentException">A target has neither label. The message names the zero-based row.</exception>
     public double[] EncodeTargets(ReadOnlySpan<double> targets) => EncodeTargets<double>(targets);
 
     /// <summary>Returns a new array with 1 for the positive label and 0 for the negative label, in input order.</summary>
     /// <remarks>As in <c>FitNumeric</c>, the comparison uses doubles. Conversion can round a target. A
     /// <see cref="BigInteger"/> outside the double range cannot match either label.</remarks>
+    /// <typeparam name="T">Numeric type of the observed labels.</typeparam>
+    /// <param name="targets">Observed labels in the original coding of this rule.</param>
     /// <exception cref="ArgumentException">A target has neither label. The message names the zero-based row.</exception>
     /// <exception cref="OverflowException">A checked conversion to double overflows.</exception>
     /// <exception cref="NotSupportedException">The number type has no conversion to double.</exception>

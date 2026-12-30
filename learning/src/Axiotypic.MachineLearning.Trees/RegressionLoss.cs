@@ -7,9 +7,10 @@ using Axiotypic.Statistics;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>What boosting makes small: how the cost of a prediction grows with its error.</summary>
-/// <remarks>With r for a target minus its prediction, each tree learns the slope of the loss, which says how far and in which
-/// direction to move the predictions. The largest errors pull hardest on the squared loss.</remarks>
+/// <summary>Defines how the cost of an error grows and which corrections a boosted regression tree learns.</summary>
+/// <remarks>Write the residual as <c>r = target − prediction</c>. A positive residual calls for a higher
+/// prediction. The different losses control how strongly a large residual influences the next tree.
+/// <see cref="Score"/> reports an error measure for comparing predictions on held-out rows.</remarks>
 public sealed class RegressionLoss : IBoostingLoss
 {
     private const double TuningConstant = 1.345;
@@ -20,15 +21,18 @@ public sealed class RegressionLoss : IBoostingLoss
     // The threshold is infinite for the squared loss and 0 for the absolute loss, the two limits of the Huber loss.
     private RegressionLoss(double threshold) => _threshold = threshold;
 
-    /// <summary>Half the squared error, r²/2. Boosting starts from the mean of the targets.</summary>
+    /// <summary>Gets the loss <c>r² / 2</c>. Boosting starts at the mean target and fits each tree to the residuals.</summary>
+    /// <remarks>Doubling an error quadruples its loss. <see cref="Score"/> reports root mean squared error.</remarks>
     public static RegressionLoss Squared { get; } = new(double.PositiveInfinity);
 
-    /// <summary>The absolute error, |r|. Boosting starts from the median of the targets.</summary>
-    /// <remarks>Each leaf moves its rows by the median of their errors. The penalties of a tree affect where it splits, but
-    /// not that median.</remarks>
+    /// <summary>Gets the loss <c>|r|</c>. Boosting starts at the median target.</summary>
+    /// <remarks>The tree chooses splits using the signs of the residuals. Each leaf then uses the median
+    /// residual of its sampled rows as its correction before applying the learning rate. Penalties can
+    /// change the splits. The median itself uses only the residuals and any row weights.</remarks>
     public static RegressionLoss Absolute { get; } = new(0);
 
-    /// <summary>Gets the error at which the Huber loss changes from squared to absolute, or null for the other losses.</summary>
+    /// <summary>Gets the absolute residual where Huber loss changes from quadratic to linear growth,
+    /// or null for squared or absolute loss.</summary>
     public double? Threshold => _threshold is > 0 and < double.PositiveInfinity ? _threshold : null;
 
     internal bool UsesMedian => _threshold == 0;
@@ -37,13 +41,15 @@ public sealed class RegressionLoss : IBoostingLoss
 
     bool IBoostingLoss.HasCurvature => false;
 
-    /// <summary>
-    /// The Huber loss, r²/2 for errors up to the threshold t and t(|r| − t/2) for larger ones. Boosting starts from the mean of
-    /// the targets.
-    /// </summary>
-    /// <remarks>An error beyond the threshold pulls on a tree only as hard as one at the threshold.</remarks>
-    /// <param name="threshold">The error at which the loss changes, in the units of the targets.
-    /// <see cref="GetHuberThreshold"/> suggests one.</param>
+    /// <summary>Creates a loss that limits how strongly large errors influence the next tree.</summary>
+    /// <param name="threshold">Positive finite cutoff in target units. <see cref="GetHuberThreshold"/> suggests one.</param>
+    /// <returns>A Huber loss with the specified cutoff.</returns>
+    /// <remarks>
+    /// For a residual <c>r</c> and cutoff <c>t</c>, the loss is <c>r² / 2</c> when <c>|r| ≤ t</c>
+    /// and <c>t × (|r| − t / 2)</c> otherwise. Boosting starts at the mean target. The tree learns
+    /// residuals clipped to the interval from <c>−t</c> to <c>t</c>. For example, with a cutoff of 2,
+    /// a residual of 5 contributes 2 to the tree's training targets but incurs a loss of 8.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The threshold is not positive and finite.</exception>
     public static RegressionLoss Huber(double threshold)
     {
@@ -56,20 +62,29 @@ public sealed class RegressionLoss : IBoostingLoss
         return new RegressionLoss(threshold);
     }
 
-    /// <summary>Works out a threshold for <see cref="Huber"/> from the spread of some targets.</summary>
+    /// <summary>Suggests a cutoff for <see cref="Huber"/> from the spread of the training targets.</summary>
+    /// <param name="targets">Finite training targets with at least two distinct values.</param>
+    /// <returns>The cutoff in target units and a flag indicating whether the mean distance was used.</returns>
     /// <remarks>
-    /// <para>The usual rule is 1.345 × 1.4826 × the median distance of the targets from their median. With the first factor,
-    /// the loss of <see href="https://doi.org/10.1214/aoms/1177703732">Huber (1964)</see> needs about 5% more rows than the
-    /// squared loss to estimate the mean of normal values as accurately. The second factor makes the median distance estimate
-    /// a standard deviation.</para>
-    /// <para>The median distance is 0 if more than half of the targets are equal. The result is then 1.345 × the mean distance from
-    /// the median, and <see cref="HuberThreshold.UsesMeanDeviation"/> is true.</para>
-    /// <para>Use only training targets. In cross-validation, a threshold from every target lets the held-out rows affect
-    /// the fits, if only through this one number.</para>
+    /// Find the median target, then the absolute distance of each target from it. The usual cutoff is
+    /// <c>1.345 × 1.4826 × median distance</c>. For normally distributed data, the factor 1.4826 puts
+    /// the median distance on the scale of a standard deviation. The 1.345 factor is a conventional choice
+    /// for <see href="https://doi.org/10.1214/aoms/1177703732">Huber loss</see>.
+    /// <para>If the median distance is zero, the cutoff is <c>1.345 × mean distance</c>. For targets
+    /// 2, 2 and 5 the distances are 0, 0 and 3, so this fallback gives 1.345. In cross-validation
+    /// compute the cutoff separately on each training set to keep test targets out of the fit.</para>
     /// </remarks>
-    /// <param name="targets">The training targets.</param>
-    /// <exception cref="ArgumentException">There are no targets, one is not finite, or all are equal.</exception>
-    /// <exception cref="OverflowException">The threshold is outside the range of a double.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.MachineLearning.Trees;
+    ///
+    /// var cutoff = RegressionLoss.GetHuberThreshold([2, 2, 5]);
+    /// var loss = RegressionLoss.Huber(cutoff.Value);
+    /// var plan = TreeRegressors.BoostedTrees(loss: loss);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentException">There are no targets, one is nonfinite or all are equal.</exception>
+    /// <exception cref="OverflowException">The cutoff cannot be represented as a positive finite double.</exception>
     public static HuberThreshold GetHuberThreshold(ReadOnlySpan<double> targets)
     {
         if (targets.IsEmpty)
@@ -122,16 +137,18 @@ public sealed class RegressionLoss : IBoostingLoss
         return sum.GetSum(targets.Length);
     }
 
-    /// <summary>
-    /// Scores predictions as this loss does. Lower is better.
-    /// </summary>
-    /// <remarks>The squared loss gives the root mean squared error and the absolute loss the mean absolute error, both in the
-    /// units of the targets. The Huber loss gives its weighted mean, in squared units.</remarks>
-    /// <param name="targets">One finite target per row.</param>
-    /// <param name="predictions">One finite prediction per row.</param>
-    /// <param name="weights">One finite weight of 0 or more per row, with at least one above 0.</param>
-    /// <exception cref="ArgumentException">The lengths differ or a value is not valid.</exception>
-    /// <exception cref="OverflowException">The score is outside the range of a double.</exception>
+    /// <summary>Scores predictions using the error measure associated with this loss. Lower is better.</summary>
+    /// <param name="targets">One finite observed value per row.</param>
+    /// <param name="predictions">One finite prediction per row, in the same order.</param>
+    /// <param name="weights">One finite nonnegative weight per row, with at least one positive weight.
+    /// Use all ones to count each row equally.</param>
+    /// <returns>Weighted root mean squared error for <see cref="Squared"/>, weighted mean absolute error
+    /// for <see cref="Absolute"/> or the weighted mean Huber loss for <see cref="Huber"/>.</returns>
+    /// <remarks>Each weighted mean divides by the sum of the weights. The first two scores are in target
+    /// units and the Huber score is in squared target units. For residuals 0 and 4 with equal weights,
+    /// the squared option gives <c>sqrt((0² + 4²) / 2)</c>, about 2.83, and the absolute option gives 2.</remarks>
+    /// <exception cref="ArgumentException">The lengths differ or a value is invalid.</exception>
+    /// <exception cref="OverflowException">The score is outside the finite double range.</exception>
     public double Score(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
     {
         if (UsesMedian)

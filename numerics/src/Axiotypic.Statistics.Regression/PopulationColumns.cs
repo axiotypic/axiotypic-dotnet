@@ -104,6 +104,24 @@ internal sealed class PopulationColumns
         return result;
     }
 
+    // The sum of the lengths of the terms X_j beta_j.
+    internal double GetTermLength(ReadOnlySpan<double> coefficients)
+    {
+        var sum = 0.0;
+        for (var j = 0; j < _p; j++)
+        {
+            var length = 0.0;
+            for (var i = 0; i <= j; i++)
+            {
+                length = double.Hypot(length, _r[i * _p + j] * coefficients[j]);
+            }
+
+            sum += length;
+        }
+
+        return sum;
+    }
+
     internal double[] Restore(ReadOnlySpan<double> rotated)
     {
         var result = rotated.ToArray();

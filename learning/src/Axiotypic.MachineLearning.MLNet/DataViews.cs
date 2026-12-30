@@ -8,18 +8,36 @@ using Microsoft.ML.Data;
 
 namespace Axiotypic.MachineLearning.MLNet;
 
-/// <summary>Converts between ML.NET views and the arrays that Axiotypic regression uses.</summary>
+/// <summary>Builds ML.NET data views from matrices and fits or runs Axiotypic regression models on views.</summary>
+/// <remarks>
+/// An <see cref="IDataView"/> describes a table through its schema and supplies rows through a cursor.
+/// The adapter reads each feature vector in slot order. A slot is one position in that vector.
+/// Use the same order and units for training and prediction. Slot names are descriptive only.
+/// <para>Import <c>Axiotypic.MachineLearning.MLNet</c> to call <see cref="Fit{TModel}"/> and
+/// <see cref="Predict"/> as extension methods.</para>
+/// </remarks>
 public static class DataViews
 {
-    /// <summary>Makes a view with a <c>Features</c> column of Double vectors and, if there are labels, a <c>Label</c>
-    /// column of Single numbers.</summary>
-    /// <remarks>The view owns a copy of its data. A label is Single because the ML.NET evaluators need that type, so it
-    /// can round.</remarks>
-    /// <param name="features">One row per observation.</param>
-    /// <param name="labels">One label per row, or null.</param>
-    /// <param name="featureNames">One name per feature, which become the slot names of the column, or null.</param>
-    /// <exception cref="ArgumentException">The lengths differ.</exception>
-    /// <exception cref="OverflowException">A label is outside the range of Single.</exception>
+    /// <summary>Copies a matrix into an ML.NET view, optionally with one regression target per row.</summary>
+    /// <param name="features">A two-dimensional tensor with one row per observation and at least one column.
+    /// Each column becomes one slot in the <c>Features</c> vector.</param>
+    /// <param name="labels">One target per row, or null to omit the <c>Label</c> column.</param>
+    /// <param name="featureNames">One name per feature in column order, or null to omit the <c>SlotNames</c>
+    /// annotation. Naming a slot does not create another column.</param>
+    /// <returns>A view in matrix row order with fixed-length <see cref="double"/> vectors and, if supplied,
+    /// scalar <see cref="float"/> labels. Later changes to the inputs leave the view unchanged.</returns>
+    /// <remarks>
+    /// The ML.NET regression evaluator expects single-precision labels. Converting a label can round it.
+    /// For example, 16,777,217 becomes 16,777,216. To train on the original double-precision targets, fit
+    /// the regressor directly on the matrix and target array.
+    /// <para>The view can contain NaN or infinity. The adapter rejects these values when it reads the
+    /// affected features or labels for regression.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
+    /// <exception cref="ArgumentException">The input is not a matrix, has no columns or has the wrong number
+    /// of labels or slot names.</exception>
+    /// <exception cref="OverflowException">A dimension or the element count exceeds <see cref="int.MaxValue"/>,
+    /// or a finite label would become infinite in single precision.</exception>
     public static IDataView FromMatrix(Tensor<double> features, double[]? labels = null, string[]? featureNames = null)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -63,13 +81,42 @@ public static class DataViews
         return new ArrayDataView(rows, columns);
     }
 
-    /// <summary>Fits a regressor to a view.</summary>
-    /// <remarks>This reads the view once, and holds all of its rows in memory for the fit.</remarks>
-    /// <param name="regressor">The estimator, such as a pipeline.</param>
-    /// <param name="view">The training rows.</param>
-    /// <param name="features">A column of Single or Double vectors with a fixed length.</param>
-    /// <param name="label">A column of Single or Double numbers.</param>
-    /// <param name="cancellationToken">Stops the read and the fit.</param>
+    /// <summary>Reads a training view once and fits an Axiotypic regressor to the collected rows.</summary>
+    /// <typeparam name="TModel">The model type produced by the regressor.</typeparam>
+    /// <param name="regressor">The training plan, such as a regression pipeline.</param>
+    /// <param name="view">Training observations with features and a numeric target for each row.</param>
+    /// <param name="features">Name of a fixed-length vector column of Single or Double values.</param>
+    /// <param name="label">Name of a scalar Single or Double column containing the observed targets.</param>
+    /// <param name="cancellationToken">Checked before reading each row and passed to the regressor.</param>
+    /// <returns>The model fitted to the full matrix and targets in cursor order.</returns>
+    /// <remarks>
+    /// Training holds all rows in memory, even when the view supplies sparse vectors. Omitted slots become
+    /// zeros. The adapter requires finite values even if the regressor itself accepts missing features.
+    /// The adapter passes through exceptions from the regressor. Ordinary least squares requires linearly
+    /// independent columns, including the intercept. No column can be a linear combination of the others.
+    /// </remarks>
+    /// <example>
+    /// Ordinary least squares chooses the line with the smallest sum of squared prediction errors.
+    /// Here all three points lie on <c>y = 1 + 2x</c>, so at <c>x = 4</c> the prediction is 9.
+    /// <code>
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.MLNet;
+    ///
+    /// var train = DataViews.FromMatrix(Tensor.Create&lt;double&gt;([1, 2, 3], [3, 1]), [3, 5, 7]);
+    /// var model = Regressors.OrdinaryLeastSquares().Fit(train);
+    /// var query = DataViews.FromMatrix(Tensor.Create&lt;double&gt;([4], [1, 1]));
+    /// var prediction = model.Predict(query)[0]; // About 9
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The regressor, view or a column name is null.</exception>
+    /// <exception cref="ArgumentException">A required column is missing or has the wrong type.</exception>
+    /// <exception cref="InvalidOperationException">For example, ordinary least squares cannot estimate
+    /// unique coefficients because the design matrix is rank deficient.</exception>
+    /// <exception cref="InvalidDataException">A feature or label is nonfinite, or a vector differs in
+    /// length from its schema.</exception>
+    /// <exception cref="OverflowException">The training data exceed the indexing range of an array.</exception>
+    /// <exception cref="OperationCanceledException">The read or fit was canceled.</exception>
     public static TModel Fit<TModel>(this IRegressor<TModel> regressor, IDataView view, string features = "Features",
         string label = "Label", CancellationToken cancellationToken = default) where TModel : IRegressionModel
     {
@@ -90,12 +137,28 @@ public static class DataViews
             cancellationToken: cancellationToken);
     }
 
-    /// <summary>Predicts every row of a view, one batch at a time, without narrowing the predictions.</summary>
-    /// <param name="model">The fitted model.</param>
-    /// <param name="view">The rows to score.</param>
-    /// <param name="features">A column of Single or Double vectors with the width of the model.</param>
-    /// <param name="batchRows">The largest number of rows to hold at once.</param>
-    /// <param name="cancellationToken">Checked before each row.</param>
+    /// <summary>Predicts one number per row in batches and returns the full set of double-precision results.</summary>
+    /// <param name="model">A fitted Axiotypic regression model.</param>
+    /// <param name="view">The rows to score. Only the feature column is read.</param>
+    /// <param name="features">Name of a fixed-length Single or Double vector column with one slot per
+    /// model feature, in training order.</param>
+    /// <param name="batchRows">Positive maximum number of input rows to buffer at a time. The default is 256.</param>
+    /// <param name="cancellationToken">Checked before reading each row. It cannot interrupt a cursor
+    /// operation or a prediction already in progress.</param>
+    /// <returns>A new array of predictions in cursor order, empty if the view has no rows.</returns>
+    /// <remarks>
+    /// The batch size limits the input buffer. The output still grows with the number of rows.
+    /// To keep the other columns and read predictions as single-precision ML.NET scores, use
+    /// <see cref="ScoredDataView"/>. To process and discard batches yourself, use <see cref="DataViewBatchReader"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The model, view or feature column name is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="batchRows"/> is less than one.</exception>
+    /// <exception cref="ArgumentException">The feature column is missing, has the wrong type or has a
+    /// different width from the model.</exception>
+    /// <exception cref="InvalidDataException">A feature is nonfinite or a row has the wrong vector length.</exception>
+    /// <exception cref="OverflowException">The buffer or result exceeds the indexing range of an array,
+    /// or a prediction is outside the finite double range.</exception>
+    /// <exception cref="OperationCanceledException">The read was canceled.</exception>
     public static double[] Predict(this IRegressionModel model, IDataView view, string features = "Features",
         int batchRows = DataViewBatchReader.DefaultBatchRows, CancellationToken cancellationToken = default)
     {

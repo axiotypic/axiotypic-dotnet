@@ -1,17 +1,20 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
 /// <summary>
-/// Univariate predictive distributions in query order. Each is a mixture of Student t distributions with the same degrees
-/// of freedom, one per kernel. With one kernel it is a single Student t distribution.
+/// One predictive distribution per query row. Each kernel contributes a Student t distribution
+/// or, at an exactly known value, a point mass. The weights are the posterior kernel probabilities.
 /// </summary>
 /// <remarks>
-/// Use <see cref="GetInterval"/> or <see cref="Quantile"/> for limits. A number of standard deviations that suits a normal
-/// distribution gives an interval that is too narrow.
+/// Each distribution describes one value on its own. A mixture can be asymmetric and its
+/// mean can differ from its median. A fixed number of standard deviations around the mean can
+/// give more or less probability than requested. Use <see cref="GetInterval"/> or <see cref="Quantile"/>
+/// to find limits from the distribution itself.
 /// </remarks>
 public sealed class StudentTMarginals
 {
@@ -49,7 +52,7 @@ public sealed class StudentTMarginals
             _variance[q] = degreesOfFreedom > 2
                 ? UnknownScaleGaussianProcessModel.Covariance(degreesOfFreedom, candidates, means, variances, q,
                     (q, _mean[q]), (q, _mean[q]))
-                : IsKnown(q) ? 0 : double.PositiveInfinity;
+                : VarianceAtLowDegreesOfFreedom(q);
         }
     }
 
@@ -63,8 +66,17 @@ public sealed class StudentTMarginals
     public ReadOnlySpan<double> Mean => _mean;
 
     /// <summary>Variance at each query row, including noise only for observation predictions.</summary>
-    /// <remarks>It covers the unknown variance scale and the differences between the kernels. For two degrees of freedom or
-    /// fewer it is infinite, unless the value is known exactly.</remarks>
+    /// <remarks>
+    /// Above two degrees of freedom, take the weighted average of the variances within kernels and
+    /// add the weighted variance of their means. For example, two equally likely kernels with means
+    /// 2 and 4 and variances 1 and 1 give mean 3 and variance 1 + 1 = 2.
+    /// <para>
+    /// With two degrees of freedom or fewer, the variance is positive infinity if any kernel
+    /// with positive posterior probability gives positive spread. Otherwise each such kernel
+    /// predicts a single value. The variance is the weighted variance of those values.
+    /// For example, equal probabilities at 2 and 4 give mean 3 and variance 1.
+    /// </para>
+    /// </remarks>
     public ReadOnlySpan<double> Variance => _variance;
 
     /// <summary>Number of latent variances, over all kernels, rounded up to zero after a small negative round-off
@@ -72,6 +84,11 @@ public sealed class StudentTMarginals
     public int ClampedVarianceCount { get; }
 
     /// <summary>Returns the probability that the value at a query row is at most <paramref name="value"/>.</summary>
+    /// <param name="query">Zero-based row index in the query matrix.</param>
+    /// <param name="value">Threshold in response units. Either infinity is allowed.</param>
+    /// <returns>The weighted average of the probabilities from each kernel.</returns>
+    /// <remarks>Subtract the result from one for the probability of strictly exceeding the threshold.
+    /// If the value is known to be 2, the cumulative probability at 2 is one.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such query row.</exception>
     /// <exception cref="ArgumentException">The value is not a number.</exception>
     public double CumulativeProbability(int query, double value)
@@ -85,9 +102,15 @@ public sealed class StudentTMarginals
         return Tail(query, value, upper: false);
     }
 
-    /// <summary>Returns the value that the quantity at a query row is at most with this probability.</summary>
-    /// <param name="query">The query row.</param>
-    /// <param name="probability">A probability above 0 and below 1.</param>
+    /// <summary>Finds a quantile of the predictive distribution at one query.</summary>
+    /// <param name="query">Zero-based row index in the query matrix.</param>
+    /// <param name="probability">A probability strictly between 0 and 1. Use 0.5 for the median.</param>
+    /// <returns>An estimate of the smallest threshold where the cumulative probability reaches
+    /// or exceeds <paramref name="probability"/>.</returns>
+    /// <remarks>Find the quantile of the mixture as a whole. A weighted average of kernel
+    /// quantiles generally gives a different value. The cumulative probability can jump at
+    /// a value that one kernel predicts exactly.</remarks>
+    /// <exception cref="OverflowException">A component quantile is outside the finite double range.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There is no such query row, or the probability is not between 0 and
     /// 1.</exception>
     public double Quantile(int query, double probability)
@@ -97,10 +120,38 @@ public sealed class StudentTMarginals
         return probability > 0.5 ? Find(query, 1 - probability, upper: true) : Find(query, probability, upper: false);
     }
 
-    /// <summary>Returns the range that holds the value at a query row with probability <paramref name="level"/>, with the
-    /// same probability on each side.</summary>
-    /// <param name="query">The query row.</param>
-    /// <param name="level">A probability such as 0.9.</param>
+    /// <summary>Finds a central predictive interval for one query row.</summary>
+    /// <param name="query">Zero-based row index in the query matrix.</param>
+    /// <param name="level">A probability strictly between 0 and 1. Use 0.9 for a 90% interval.</param>
+    /// <returns>The lower and upper quantiles. For 90% these are the 5th and 95th percentiles.</returns>
+    /// <remarks>For a continuous distribution the two tails have equal probability. If a kernel
+    /// puts all its probability at a single point, the interval can contain more than the requested
+    /// probability. Separate 90% intervals do not guarantee 90% probability of covering every query
+    /// at once.</remarks>
+    /// <example>
+    /// The function and the measurement error have equal prior variances. After one reading
+    /// of 2 at this input, the function has mean 1. Its distribution is symmetric about 1.
+    /// The updated five degrees of freedom give heavier tails than a normal distribution.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.GaussianProcesses;
+    /// using Axiotypic.Statistics.GaussianProcesses;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([0], [1, 1]);
+    /// var kernel = Kernels.Exponential(variance: 1, lengthScale: 1);
+    /// var prior = new VarianceScalePrior(degreesOfFreedom: 4, scale: 1);
+    /// var model = GaussianProcessRegressors.UnknownScale([kernel], [1], relativeNoiseVariance: 1, scale: prior)
+    ///     .Fit(x, [2.0]);
+    /// var curve = model.PredictLatent(x);
+    /// double above = 1 - curve.CumulativeProbability(query: 0, value: 1);
+    /// double median = curve.Quantile(query: 0, probability: 0.5);
+    /// var (lower, upper) = curve.GetInterval(query: 0, level: 0.9);
+    /// Console.WriteLine($"{above:P0} above {median:F1}"); // 50% above 1.0
+    /// Console.WriteLine($"{lower:F2} to {upper:F2}"); // About -0.56 to 2.56
+    /// </code>
+    /// </example>
+    /// <exception cref="OverflowException">A component quantile is outside the finite double range.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There is no such query row, or the level is not between 0 and
     /// 1.</exception>
     public (double Lower, double Upper) GetInterval(int query, double level)
@@ -111,8 +162,53 @@ public sealed class StudentTMarginals
         return (Find(query, tail, upper: false), Find(query, tail, upper: true));
     }
 
-    // Whether every kernel gives the same value without uncertainty.
-    private bool IsKnown(int query) => Array.TrueForAll(_scales, scales => scales[query] == 0);
+    // With at most two degrees of freedom, any Student t component with positive weight
+    // and positive spread gives the mixture an infinite variance.
+    private double VarianceAtLowDegreesOfFreedom(int query)
+    {
+        var allMeansEqual = true;
+        for (var i = 0; i < _candidates.Length; i++)
+        {
+            if (_candidates[i].PosteriorMass > 0 && _scales[i][query] > 0)
+            {
+                return double.PositiveInfinity;
+            }
+
+            allMeansEqual &= _means[i][query] == _means[0][query];
+        }
+
+        return allMeansEqual ? 0 : PointMassVariance(query);
+    }
+
+    // For point masses x with weights w and total weight W, the variance is
+    // (W Σwx² − (Σwx)²) / W². Keep the products exact until the division.
+    // Rounding the mean first can double the variance of two adjacent doubles.
+    private double PointMassVariance(int query)
+    {
+        var total = new ExactProductSum();
+        var sum = new ExactProductSum();
+        var squares = new ExactProductSum();
+        for (var i = 0; i < _candidates.Length; i++)
+        {
+            var weight = _candidates[i].PosteriorMass;
+            var value = _means[i][query];
+            total.AddProduct(weight, 1);
+            var term = new ExactProductSum();
+            term.AddProduct(weight, value);
+            sum.Add(term);
+            term.Multiply(value);
+            squares.Add(term);
+        }
+
+        squares.Multiply(total);
+        sum.Multiply(sum);
+        sum.Multiply(-1);
+        squares.Add(sum);
+        total.Multiply(total);
+        var variance = squares.GetSum(total);
+        return double.IsFinite(variance) ? variance
+            : throw new OverflowException("A predictive variance exceeded the range of double precision.");
+    }
 
     // The probability of a value at most the limit, or above it.
     private double Tail(int query, double value, bool upper)

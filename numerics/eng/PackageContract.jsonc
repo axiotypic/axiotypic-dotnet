@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.25.0",
+  "baseline": "v0.26.0",
 
   // Each package uses only those before it, so Numerics does not bring in the frames, and the frames do not bring in
   // Statistics. The libraries in development have no contract yet.
@@ -11,6 +11,7 @@
     "Axiotypic.DataFrames.FSharp",
     "Axiotypic.DataFrames.Import",
     "Axiotypic.DataFrames.Csv",
+    "Axiotypic.DataFrames.Spss",
     "Axiotypic.Statistics",
     "Axiotypic.Statistics.FSharp",
     "Axiotypic.Statistics.GaussianProcesses",
@@ -27,6 +28,7 @@
     "Axiotypic.DataFrames.FSharp": ["Axiotypic.DataFrames", "FSharp.Core", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.Import": ["Axiotypic.DataFrames", "Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.Csv": ["Axiotypic.DataFrames.Import", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames.Spss": ["Axiotypic.DataFrames.Import", "System.Numerics.Tensors"],
     "Axiotypic.Statistics": [
       "Axiotypic.Collections",
       "Axiotypic.Content",
@@ -93,6 +95,14 @@
       "Axiotypic.DataFrames.Import",
       "FSharp.Core"
     ],
+    "Spss.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Import", "Axiotypic.DataFrames.Spss"],
+    "Spss.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.Import",
+      "Axiotypic.DataFrames.Spss",
+      "FSharp.Core"
+    ],
     "GaussianProcesses.Tests": ["Axiotypic.Statistics.GaussianProcesses"],
     "GaussianProcesses.FSharp.Tests": ["Axiotypic.Statistics.GaussianProcesses", "FSharp.Core"],
     "Modeling.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.Statistics", "Axiotypic.Statistics.Modeling"],
@@ -123,8 +133,20 @@
   },
 
   // The date and na_date tags must survive source-generated JSON without reflection.
-  // The importers bind each column type at compile time. These must give the same results trimmed and with Native AOT.
-  "trimmedConsumers": ["DataFrames.Tests", "Arrow.Tests", "Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
+  // The importers bind each column type at compile time, and a small service can load a saved predictor.
+  // These must give the same results trimmed and with Native AOT.
+  "trimmedConsumers": [
+    "DataFrames.Tests",
+    "Arrow.Tests",
+    "Import.Tests",
+    "Import.FSharp.Tests",
+    "Csv.Tests",
+    "Csv.FSharp.Tests",
+    "Spss.Tests",
+    "Spss.FSharp.Tests",
+    "Modeling.Tests",
+    "Modeling.FSharp.Tests"
+  ],
 
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
@@ -135,6 +157,8 @@
     "Import.FSharp.Tests",
     "Csv.Tests",
     "Csv.FSharp.Tests",
+    "Spss.Tests",
+    "Spss.FSharp.Tests",
     "GaussianProcesses.Tests",
     "GaussianProcesses.FSharp.Tests",
     "Modeling.Tests",

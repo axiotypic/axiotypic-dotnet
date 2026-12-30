@@ -19,11 +19,40 @@ to check the C# and F# output for logistic and Poisson regression.
 | `gaussian_mixed.R` | `gaussian_mixed.json` | Three [NIST datasets](#gaussian-mixed-models) and fits from `nlme` and `lme4`. |
 | `gaussian_mixed.jl` | `gaussian_mixed_julia.json` | Fits to the same rows from [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/). |
 | `count_mixed.jl` and `count_mixed.R` | `count_mixed.json` | Two [Poisson mixed models](#poisson-mixed-models) from MixedModels.jl and `glmmTMB`. |
+| `weighted_models.py` | `weighted_models.json` | Seven fits with [frequencies and precisions](#weighted-models) that mpmath makes to 50 digits. |
 
 The data in `linear_models.json`, `mixed_models.json` and `robust_errors.json` are synthetic, and each script makes its
 own. `mixed_models.R` also reads two NIST datasets from `gaussian_mixed.json`. The C# tests repeat the same numbers or
 formulas, except that those of `robust_errors.json` read the data from the file. lme4, lmerTest, pbkrtest and sandwich
 use the GPL. The scripts run them, and this directory holds none of their code or data.
+
+## Weighted models
+
+`weighted_models.py` makes its own small datasets and solves the weighted score equations with Newton's method in
+[mpmath](https://mpmath.org/) to 50 digits. [WeightedReferenceTests.cs](../WeightedReferenceTests.cs) reads the data and
+the results. It allows `1e−10 + 1e−8 × |expected|`, set before the first comparison. Run the script from this directory
+with the environment of the Numerics reference values:
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked weighted_models.py
+```
+
+[GlmWorkedCheckTests.cs](../GlmWorkedCheckTests.cs) covers the part of four [worked
+checks](../../../../docs/categorical-models-checks.md) that needs weights or the common fit. Its expected values do not
+come from the solver:
+
+- **C04.** The check gives the four counts. The odds ratio, its standard error and G² follow from formulas in those
+  counts.
+- **C07.** Invented readings, compared with one row per reading and with the centered information.
+- **C14.** The synthetic grid of
+  [TableFitReferenceTests.cs](../../Axiotypic.Statistics.Categorical.Tests/TableFitReferenceTests.cs), whose deviances
+  come from a calculation on the margins.
+- **C33.** The constructed observations 1, 2, 4 and 5, with the weighted mean as the solution.
+
+These tests do not complete a comparison with the book. The [list of open
+comparisons](../../Axiotypic.Statistics.Categorical.Tests/README.md#outstanding-source-comparisons) has C04, C07 and
+C14. C33 is a constructed check, so it needs no source. Its gamma, exponential, probit and cloglog parts need links and
+variance laws that `GlmSpec` does not have yet.
 
 ## C09 synthetic injury table
 

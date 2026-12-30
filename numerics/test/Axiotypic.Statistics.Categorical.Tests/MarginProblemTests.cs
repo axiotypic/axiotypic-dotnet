@@ -84,5 +84,10 @@ public sealed class MarginProblemTests
         Assert.Throws<OverflowException>(() => MarginProblem.Create(huge, margins, maxCells: int.MaxValue));
         Assert.Throws<ArgumentOutOfRangeException>("maxCells", () =>
             MarginProblem.Create(huge[..5], margins, maxCells: int.MaxValue));
+        // The product is 2,147,483,646. An Int32 can hold it, but the longest array has 2,147,483,591 elements.
+        int[] levels = [3, 3, 7, 11, 31, 151, 331];
+        TableAxis[] edge = [axes[0], .. levels.Select((count, i) => Axis($"x{i}", count))];
+        Assert.Throws<ArgumentOutOfRangeException>("maxCells", () =>
+            MarginProblem.Create(edge, margins, maxCells: int.MaxValue));
     }
 }

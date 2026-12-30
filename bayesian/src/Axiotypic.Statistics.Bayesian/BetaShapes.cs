@@ -21,11 +21,18 @@ internal static class BetaShapes
             throw new ArgumentException("The vectors must have the same length.", nameof(concentration));
         }
 
-        if (Functions.ProbabilityInputs(mean).Logit is { } logit)
+        var (logit, probit, _) = Functions.ProbabilityInputs(mean);
+        if (logit is not null)
         {
             // Compute each tail from its own log odds. Subtracting the larger probability from one can give zero.
             return [Expr.Binary(Operation.BetaShapeFromLogit, logit, concentration),
                 Expr.Binary(Operation.BetaShapeFromLogit, -logit, concentration)];
+        }
+
+        if (probit is not null)
+        {
+            // The same holds here. Each tail has its own normal probability.
+            return [Functions.Phi(probit) * concentration, Functions.Phi(-probit) * concentration];
         }
 
         if (mean.Operation != Operation.Constant || concentration.Operation != Operation.Constant)
