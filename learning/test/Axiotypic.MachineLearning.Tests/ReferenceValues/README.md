@@ -65,6 +65,35 @@ from 0.1 to 10⁻¹². It allows 10⁻¹⁴ for rounding in the probabilities. T
 The script also writes how much log(1 + exp(x)) changes when x moves, for moves from 10⁻³⁰ to 1,000. The solver needs
 these changes to more digits than the difference of two rounded values would have.
 
+## Logistic regression for several classes
+
+[`MultinomialLogisticClassifierTests`](../MultinomialLogisticClassifierTests.cs) compares our multinomial logistic
+regression with `multinomial.json`. As for two classes, the script finds each fit by Newton's method in 60-digit
+arithmetic. It then checks the results against scikit-learn's `LogisticRegression`, with the same classes in the same
+order. The two agree to 10⁻⁷ on every probability, and to a relative 10⁻⁵ on the slopes and intercepts, so the penalty
+means the same in both. Our intercepts add up to zero over the classes. The script subtracts the mean from those of
+scikit-learn before it compares them, which changes no probability.
+
+The example data is made up, from a fixed seed. The eight problems have:
+
+- more rows than columns;
+- more columns than rows;
+- four classes and columns on scales from 0.01 to 100;
+- a column of years, which vary little beside their size;
+- a constant column and a column that is a multiple of another;
+- classes that lines separate perfectly, with a small penalty;
+- a class with 4 of the 80 rows;
+- two classes.
+
+The script also runs cross-validation with four folds of neighboring rows, with and without standardized columns, and
+gives the log loss of the held-out rows.
+
+The test of a single fit checks that the error is within the bound that the fit reports, for tolerances from 0.1 to
+10⁻¹². It allows 10⁻¹⁴ for rounding in the probabilities.
+
+The script also writes how much the log loss of a row changes when its scores move, for moves of very different sizes.
+The solver needs these changes to more digits than the difference of two rounded values would have.
+
 ## Yes-or-no predictions
 
 [`ClassificationMetricsTests`](../ClassificationMetricsTests.cs) compares the areas, curves, calibration groups, log
@@ -112,6 +141,7 @@ Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directo
 ```shell
 uv run --locked sparse_ridge.py
 uv run --locked logistic.py
+uv run --locked multinomial.py
 uv run --locked classification.py
 uv run --locked weights.py
 uv run --locked word_counts.py

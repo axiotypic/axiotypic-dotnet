@@ -452,6 +452,32 @@ public sealed class MultinomialLogisticClassifierTests
         Assert.Equal([0, 0, 1], Values(model.PredictProbabilities(Column([1e5]))));
     }
 
+    // If rounding stops a fit with more columns than half the rows, the solver gives every column a factor of its own and goes
+    // on from the same slopes. The error bound does not depend on the factors, so it must stay the same.
+    [Theory]
+    [InlineData(12, 30, true)]
+    [InlineData(30, 12, false)] // Here every column has its own factor from the start.
+    public void GivingEachColumnItsOwnFactorKeepsTheSlopes(int rows, int columns, bool shared)
+    {
+        var random = new Pcg64Dxsm(21);
+        double[] x = [.. Enumerable.Range(0, rows * columns).Select(
+            i => Math.Pow(10, i % columns % 5 - 2) * (random.NextDouble() - 0.5))];
+
+        // Seven tenths of the rows are in the first class, so the classes have different factors too.
+        int[] labels = [.. Enumerable.Range(0, rows).Select(row => row % 10 < 7 ? 0 : row % 10 == 9 ? 2 : 1)];
+        var solver = new MultinomialLogisticSolver(Tensor.Create(x, [rows, columns]).AsReadOnlyTensorSpan(), labels, 3, 0.3, Token);
+        double[] point = [.. Enumerable.Range(0, 3 * columns).Select(_ => random.NextDouble() - 0.5)];
+        double[] start = [.. point];
+        var bound = solver.MoveBase(point);
+        Assert.InRange(bound, 0.01, 100);
+        Assert.Equal(shared, solver.SeparateFactors(point));
+        Assert.Equal(shared, !start.SequenceEqual(point));
+        Assert.Equal(bound, solver.MoveBase(point), 1e-11 * bound);
+
+        // There is nothing left to separate.
+        Assert.False(solver.SeparateFactors(point));
+    }
+
     // Steep slopes can make the far row certain of the wrong class. If the search for the intercepts starts there, every
     // second derivative is exactly zero. Newton's method then has no step, although the best intercepts are far away.
     [Theory]

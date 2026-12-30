@@ -16,8 +16,8 @@ namespace Axiotypic.MachineLearning;
 // minimum, those of each feature add up to zero. Nothing settles it for the intercepts, so they are made to add up to zero.
 //
 // L-BFGS searches for the slopes only. Every evaluation first finds the best intercepts for its slopes, by Newton's method.
-// If the features separate a rare class well, its intercept hardly changes the loss, and a search for the slopes and the
-// intercepts together could take thousands of iterations.
+// If the features separate a rare class well, its intercept hardly changes the loss. A search for the slopes and the
+// intercepts together took more iterations on such problems.
 //
 // As in LogisticSolver, the solver works with the scaled columns zᵢⱼ of LogisticDesign. The slopes vₖⱼ for those come from
 // free parameters: multiply each by its element of _ratios, and then subtract the mean over the classes. Let class k have
@@ -43,7 +43,7 @@ internal sealed class MultinomialLogisticSolver
 
     private const int MaxInterceptEvaluations = 200;
 
-    // With a step of Newton's method whose elements differ by at most this, the next step has less than a tenth of it.
+    // A whole step of Newton's method lowers the loss if its elements differ by at most this.
     private const double CloseRange = 0.1;
 
     // Far below any second derivative that matters, and far enough from the smallest number to divide by.
@@ -230,7 +230,9 @@ internal sealed class MultinomialLogisticSolver
     private double GradientTolerance(double tolerance) =>
         4 * tolerance * Math.Sqrt(_rows) / PinnedPrimitives.Norm<double>(_boundFactors);
 
-    private bool SeparateFactors(Span<double> point)
+    // Gives each column a factor of its own, and changes the point so that its slopes stay the same. Returns false if the
+    // columns have their own factors already.
+    internal bool SeparateFactors(Span<double> point)
     {
         // Undo the factors before the design changes them.
         var factors = _design.Factors.ToArray();

@@ -1,8 +1,8 @@
 """Write multinomial logistic fits to small problems, and probabilities from cross-validation, from 60-digit arithmetic.
 
 Newton's method finds the minimum of the summed log loss plus half the penalty times the sum of squared slopes of every
-class. scikit-learn's LogisticRegression minimizes the same loss, so it checks the meaning of the penalty, the intercepts
-and the order of the classes.
+class. scikit-learn's LogisticRegression minimizes the same loss, so it checks the meaning of the penalty, the
+intercepts and the order of the classes.
 """
 
 import json
@@ -146,7 +146,8 @@ def held_out(x, y, classes, penalty, standardized):
         assert len(set(y[train].tolist())) == classes
         scales = [Decimal(v.numerator) / v.denominator if v else Decimal(1) for v in variances(x[train])]
         weights = scales if standardized else [Decimal(1)] * x.shape[1]
-        intercepts, slopes, _ = exact_fit(x[train], y[train], classes, [Decimal(penalty) * weight for weight in weights])
+        penalties = [Decimal(penalty) * weight for weight in weights]
+        intercepts, slopes, _ = exact_fit(x[train], y[train], classes, penalties)
         result[test] = probabilities(x[test], intercepts, slopes)
     if classes > 2:
         plan = make_pipeline(StandardScaler(), peer(penalty)) if standardized else peer(penalty)
