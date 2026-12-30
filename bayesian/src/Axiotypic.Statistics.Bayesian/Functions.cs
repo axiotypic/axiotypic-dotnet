@@ -455,8 +455,8 @@ public static class Functions
                 }
             }
 
-            if (part.Length == 1 && part.Operation is Operation.Exp or Operation.Logistic or Operation.Phi
-                or Operation.InverseCloglog)
+            if (part.Length == 1 && ResolveProbability(part).Operation is Operation.Exp or Operation.Logistic
+                or Operation.Phi or Operation.InverseCloglog or Operation.CloglogSurvival)
             {
                 return part;
             }

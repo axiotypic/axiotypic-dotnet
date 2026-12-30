@@ -48,6 +48,53 @@ public sealed class CloglogTests
     }
 
     [Fact]
+    public void APackedComplementKeepsThePredictorForLogsAndCounts()
+    {
+        static Expr Packed(Expr x) => Gather(Concat(0.5, 1 - InverseCloglog(x)), [1]);
+
+        var failure = s_cases[4].Failure;
+        Check(x => Log(Packed(x)), 4, failure, failure);
+        Check(x => new Binomial(Packed(x)).LogProbabilities(Response.Binomial([1], 1)), 4, failure, failure);
+        Check(x => Log(Gather(Concat(0.5, Gather(1 - InverseCloglog(x), [0])), [1])), 4, failure, failure);
+    }
+
+    [Fact]
+    public void SplittingFailuresAcrossRowsPreservesTheSharedPredictorsSlope()
+    {
+        // Each failure contributes −v/4. At the smallest positive v each row rounds to zero, but their slope is −1.
+        foreach (var counts in new[] { Response.Binomial([0], 4), Response.Binomial([0, 0, 0, 0], 1) })
+        {
+            Check(v => new Binomial(InverseCloglog(Log(v) - Math.Log(4))).LogProbabilities(counts),
+                double.Epsilon, -double.Epsilon, -1);
+        }
+    }
+
+    [Fact]
+    public void OverflowingWeightedCountsKeepTheirSlopesAcrossRows()
+    {
+        const double Weight = 1e308;
+        var failure = -2 * (Weight * Math.Exp(-5));
+        foreach (var counts in new[] { Response.Binomial([0], 2), Response.Binomial([0, 0], 1) })
+        {
+            Check(x => Weight * new Binomial(InverseCloglog(x)).LogProbabilities(counts), -5, failure, failure);
+        }
+
+        foreach (var counts in new[] { Response.Binomial([2], 2), Response.Binomial([1, 1], 1) })
+        {
+            Check(x => Weight * new Binomial(InverseCloglog(x)).LogProbabilities(counts),
+                4, 2 * (Weight * s_cases[4].Logarithm), 2 * (Weight * s_cases[4].Slope));
+        }
+    }
+
+    [Fact]
+    public void ASmallBetaShapeCanHaveAnOverflowingDerivativeTimesConcentration()
+    {
+        var counts = Response.Binomial([0], 1);
+        Check(x => BetaBinomial.FromMeanAndConcentration(InverseCloglog(x), 10).LogProbabilities(counts),
+            Math.Log(710), -710, -710);
+    }
+
+    [Fact]
     public void AWeightCanRestoreATinyDerivative()
     {
         // At −1000 the slope and exp(x) agree to far more than double precision.

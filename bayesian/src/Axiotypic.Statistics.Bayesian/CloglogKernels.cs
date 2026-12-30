@@ -91,6 +91,30 @@ internal static class CloglogKernels
     internal static void AccumulateCountDerivatives(ReadOnlySpan<double> x, ReadOnlySpan<double> hits,
         ReadOnlySpan<double> failures, ReadOnlySpan<double> upstream, Span<double> target)
     {
+        if (x.Length == 1 && upstream.Length > 1)
+        {
+            // A shared slope can round to zero on every row even when the sum fits. Combine the weights first.
+            var successes = new CompensatedSum();
+            var misses = new CompensatedSum();
+            for (var i = 0; i < upstream.Length; i++)
+            {
+                successes.Add(upstream[i] * hits[i]);
+                misses.Add(upstream[i] * failures[i]);
+            }
+
+            // If a weighted count overflows, the individual rows can still give a finite derivative.
+            if (double.IsFinite(successes.Value) && double.IsFinite(misses.Value))
+            {
+                var success = successes.Value == 0 ? 0 : LogSlope(x[0], Math.Exp(x[0]), successes.Value, 1);
+                var failure = misses.Value == 0 ? 0 : GammaFunctions.ScaledExp(x[0], misses.Value, 1);
+                if (double.IsFinite(success - failure))
+                {
+                    target[0] += success - failure;
+                    return;
+                }
+            }
+        }
+
         for (var i = 0; i < upstream.Length; i++)
         {
             var j = x.Length == 1 ? 0 : i;
