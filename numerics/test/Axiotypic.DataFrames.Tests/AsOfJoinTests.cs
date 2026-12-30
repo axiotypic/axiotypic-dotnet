@@ -85,18 +85,31 @@ public sealed class AsOfJoinTests
         Assert.Throws<ArgumentOutOfRangeException>("maxAge", () => Join(visit, reading, TimeSpan.FromTicks(-1)));
     }
 
-    [Fact]
-    public void TimesCompareAsInstantsWhateverTheirOffsets()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void TimesCompareAsInstantsWhateverTheirOffsets(bool leftCanBeMissing, bool rightCanBeMissing)
     {
-        var left = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([s_start.ToOffset(TimeSpan.FromHours(-5))], "visited"));
         // The wall clock shows a later time than the visit, but the first two instants are not later.
-        var right = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(
-            [s_start.AddTicks(-1).ToOffset(TimeSpan.FromHours(9)), s_start.ToOffset(TimeSpan.FromHours(2)), s_start.AddTicks(1)], "time"));
-        var time = Col.Named<DateTimeOffset>("time");
-        Assert.Equal([1], left.JoinAsOf(right, (s_visited, time), [], ExactTimes.Include, TimeSpan.Zero, 1).RightRows);
-        var before = left.JoinAsOf(right, (s_visited, time), [], ExactTimes.Exclude, TimeSpan.MaxValue, 1);
+        var (left, visited) = Times(leftCanBeMissing, "visited", s_start.ToOffset(TimeSpan.FromHours(-5)));
+        var (right, time) = Times(rightCanBeMissing, "time",
+            s_start.AddTicks(-1).ToOffset(TimeSpan.FromHours(9)), s_start.ToOffset(TimeSpan.FromHours(2)), s_start.AddTicks(1));
+        Assert.Equal([1], left.JoinAsOf(right, (visited, time), [], ExactTimes.Include, TimeSpan.Zero, 1).RightRows);
+        var before = left.JoinAsOf(right, (visited, time), [], ExactTimes.Exclude, TimeSpan.MaxValue, 1);
         Assert.Equal([0], before.RightRows);
-        Assert.Equal(TimeSpan.FromHours(9), before.Frame.Column(time)[0].Offset);
+        var kept = rightCanBeMissing
+            ? before.Frame.Column<NaValue<DateTimeOffset>>("time")[0].Value
+            : before.Frame.Column<DateTimeOffset>("time")[0];
+        Assert.Equal(TimeSpan.FromHours(9), kept.Offset);
+
+        static (ReadOnlyDataFrame Frame, ColumnRef Time) Times(bool canBeMissing, string name, params DateTimeOffset[] values)
+        {
+            var plain = Col.Named<DateTimeOffset>(name);
+            var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, name));
+            return canBeMissing ? (frame.WithColumn(plain.AllowMissing()), Col.Named<NaValue<DateTimeOffset>>(name)) : (frame, plain);
+        }
     }
 
     [Fact]
@@ -208,6 +221,18 @@ public sealed class AsOfJoinTests
     }
 
     [Fact]
+    public void EachTimeIsCheckedAgainstTheOneBeforeIt()
+    {
+        // The last time is later than the first of its group, but earlier than the second.
+        var error = Assert.Throws<ArgumentException>("left",
+            () => Join(Visits(("A", 1), ("A", 5), ("A", 3)), Readings(), TimeSpan.MaxValue));
+        Assert.Contains("left times go back from row 1 to row 2", error.Message, StringComparison.Ordinal);
+        error = Assert.Throws<ArgumentException>("right",
+            () => Join(Visits(), Readings(("A", 1), ("A", 5), ("A", 3)), TimeSpan.MaxValue));
+        Assert.Contains("right times go back from row 1 to row 2", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ARowWithAMissingKeyHasNoPlaceInTheOrder() =>
         Assert.Equal([-1, 1], Join(Visits((null!, 9), ("A", 4)), Readings((null!, 8), ("A", 4), (null!, 1)), TimeSpan.MaxValue).RightRows);
 
@@ -237,8 +262,10 @@ public sealed class AsOfJoinTests
     [Fact]
     public void OverlappingNamesAndColumnsWithoutAGapAreRejected()
     {
-        var overlapping = Readings().WithColumn(ReadOnlySeries.Create(new int[5], "visited"));
-        Assert.Throws<ArgumentException>("right", () => Join(Visits(), overlapping, TimeSpan.MaxValue));
+        // This column can store a gap, so only its name is wrong.
+        var overlapping = Readings().WithColumn(ReadOnlySeries.Create(new double[5], "visited"));
+        var overlap = Assert.Throws<ArgumentException>("right", () => Join(Visits(), overlapping, TimeSpan.MaxValue));
+        Assert.Contains("overlapping column 'visited'", overlap.Message, StringComparison.Ordinal);
         var whole = Readings().WithColumn(ReadOnlySeries.Create([1, 2, 3, 4, 5], "count"));
         var error = Assert.Throws<ArgumentException>("right", () => Join(Visits(), whole, TimeSpan.MaxValue));
         Assert.Contains("'count'", error.Message, StringComparison.Ordinal);
@@ -287,6 +314,30 @@ public sealed class AsOfJoinTests
 
         static void Check(string parameter, (ColumnRef, ColumnRef) times, (ColumnRef, ColumnRef)[] keys) =>
             Assert.Throws<ArgumentException>(parameter, () => Visits().JoinAsOf(Readings(), times, keys, ExactTimes.Include, TimeSpan.Zero, 7));
+    }
+
+    [Fact]
+    public void ATimeColumnCannotAlsoBeAKeyOnEitherSide()
+    {
+        var booked = Col.Named<DateTimeOffset>("booked");
+        var measured = Col.Named<DateTimeOffset>("measured");
+        var stored = Col.Named<DateTimeOffset>("stored");
+        ReadOnlyDataFrame visits = [ReadOnlySeries.Create([s_start], "visited"), ReadOnlySeries.Create([s_start], "booked")];
+        ReadOnlyDataFrame readings = [ReadOnlySeries.Create([s_start], "measured"), ReadOnlySeries.Create([s_start], "stored")];
+        Assert.Equal([0], Match(booked, stored).RightRows);
+        Assert.Throws<ArgumentException>("keys", () => Match(s_visited, stored));
+        Assert.Throws<ArgumentException>("keys", () => Match(booked, measured));
+
+        FrameJoin Match(ColumnRef left, ColumnRef right) =>
+            visits.JoinAsOf(readings, (s_visited, measured), [(left, right)], ExactTimes.Include, TimeSpan.Zero, 1);
+    }
+
+    [Fact]
+    public void TheResultHasTheNameOfTheLeftFrame()
+    {
+        var visits = new ReadOnlyDataFrame([.. Visits()], "visits");
+        Assert.Equal("visits", Join(visits, new ReadOnlyDataFrame([.. Readings()], "readings"), TimeSpan.MaxValue).Frame.Name);
+        Assert.Null(Join(Visits(), new ReadOnlyDataFrame([.. Readings()], "readings"), TimeSpan.MaxValue).Frame.Name);
     }
 
     [Fact]
