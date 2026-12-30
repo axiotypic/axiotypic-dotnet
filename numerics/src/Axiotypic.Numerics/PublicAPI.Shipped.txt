@@ -1,7 +1,4 @@
 #nullable enable
-<<<<<<< HEAD
-=======
->>>>>>> e4171ca44aa750066bf2a72cfa3721e5bb5b8de4a2521295ff9ad8940b2d6bb5
 abstract Axiotypic.Numerics.RandomNumbers.RandomSource.NextUInt64() -> ulong
 Axiotypic.Numerics.Conditioning.GaussianConditioning
 Axiotypic.Numerics.Conditioning.GaussianConditioningResult
