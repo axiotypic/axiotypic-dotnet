@@ -280,6 +280,83 @@ public class PathTests
         Assert.Equal(3, cubic.Bounds!.Value.Y);
     }
 
+    [Theory]
+    [InlineData(54)]
+    [InlineData(1000)]
+    [InlineData(-1000)]
+    public void AClipKeepsAQuadraticThatTouchesZeroAwayFromTheMidpoint(int exponent)
+    {
+        // At t = 2/3 the height (3t - 2)² × unit is zero. For unit = 2^54, rounding t loses two units.
+        // At the other scales, squaring the control height would overflow or round to zero.
+        var unit = Math.ScaleB(1, exponent);
+        var curve = Quadratic(new(0, 4 * unit), new(1, -2 * unit), new(2, unit));
+        var height = Math.ScaleB(unit, -54);
+        var child = new PictureBuilder(new(2, height));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(2, height));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, 0, 2, height));
+
+        Assert.Equal(0, curve.Bounds!.Value.Y);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Theory]
+    [InlineData(54)]
+    [InlineData(1000)]
+    [InlineData(-1000)]
+    public void MovingTheFarEndByOneStepMovesTheQuadraticTurnAcrossZero(int exponent)
+    {
+        // Adding d to the first height gives a minimum of d / (9 + d / unit), within one part in 10^15 of d / 9.
+        var unit = Math.ScaleB(1, exponent);
+        foreach (var far in new[] { Math.BitDecrement(4 * unit), Math.BitIncrement(4 * unit) })
+        {
+            var curve = Quadratic(new(0, far), new(1, -2 * unit), new(2, unit));
+            var expected = (far - (4 * unit)) / 9;
+            Assert.Equal(expected, curve.Bounds!.Value.Y, Math.Max(double.Epsilon, Math.Abs(expected) * 1e-15));
+        }
+    }
+
+    [Fact]
+    public void AQuadraticTurnSmallerThanTheSmallestDoubleStillCrossesZero()
+    {
+        // The first height differs from 4 × unit by four subnormal steps. The turn crosses zero by about 4/9 of one.
+        var unit = Math.ScaleB(1, -1021);
+        var far = Math.BitDecrement(4 * unit);
+        var low = Quadratic(new(0, far), new(1, -2 * unit), new(2, unit));
+        var high = Quadratic(new(0, -far), new(1, 2 * unit), new(2, -unit));
+
+        Assert.Equal(-double.Epsilon, low.Bounds!.Value.Y);
+        Assert.InRange(high.Bounds!.Value.Bottom, double.Epsilon, 4 * double.Epsilon);
+    }
+
+    [Fact]
+    public void AClipKeepsACubicThatTouchesZeroAwayFromTheMidpoint()
+    {
+        // The height is 3(3t - 1)²(1 + 2t) × unit. The minimum is exactly zero at t = 1/3.
+        var unit = Math.ScaleB(1, 108);
+        var curve = Cubic(new(0, 3 * unit), new(1, -unit), new(2, -8 * unit), new(3, 36 * unit));
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, 0, 3, 1));
+
+        Assert.Equal(0, curve.Bounds!.Value.Y);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Fact]
+    public void AOneStepChangeCanMoveACubicTurnToEitherSideOfZero()
+    {
+        // At t = 1/3 the last point has weight 1/27. Moving it by 32 changes the location of the minimum
+        // by less than 1e-16 and its height by 32/27 to within 1e-14.
+        const double Unit = 1L << 52;
+        foreach (var change in new[] { -32, 32 })
+        {
+            var curve = Cubic(new(0, 3 * Unit), new(1, -Unit), new(2, -8 * Unit), new(3, (36 * Unit) + change));
+            Assert.Equal(change / 27.0, curve.Bounds!.Value.Y, 1e-14);
+        }
+    }
+
     [Fact]
     public void BoundsHoldForVeryLargeAndVerySmallCurves()
     {

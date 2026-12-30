@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Drawing;
 
 /// <summary>Measures how far a path reaches, including the parts of a curve that pass beyond its ends.</summary>
@@ -83,16 +85,53 @@ internal static class PathBounds
 
             // Measure from the nearer end. A position close to 1 loses digits, and a large coordinate at the far end
             // would multiply that error.
-            var (near, part) = Math.Abs(after) < Math.Abs(before) ? (end, after) : (start, before);
+            var (near, far, part) = Math.Abs(after) < Math.Abs(before) ? (end, start, after) : (start, end, before);
             var t = part / (before + after);
             if (t > 0)
             {
                 var scaledNear = near * scale;
                 var origin = Origin(scaledNear, scaledControl);
-                IncludeTurn(origin, Mix(scaledNear - origin, scaledControl - origin, t), scale);
+                var offset = Mix(scaledNear - origin, scaledControl - origin, t);
+                if (origin == 0 && Math.Abs(offset) < Math.Abs(scaledNear) / 4)
+                {
+                    // Opposite signs canceled at least two leading bits. Rounding t can put a turn on the
+                    // wrong side of a clip, so evaluate the height directly.
+                    Include(QuadraticTurnNearZero(near, control, far));
+                }
+                else
+                {
+                    IncludeTurn(origin, offset, scale);
+                }
             }
 
             IncludeDeparture(near, control);
+        }
+
+        private static double QuadraticTurnNearZero(double near, double control, double far)
+        {
+            // Substituting the exact t gives (near × far - control²) / (near + far - 2 × control).
+            // The two products are close, but either can overflow or underflow. Scale them by the same
+            // power of two, bringing the control and the far end each into [1, 2) in magnitude.
+            var farExponent = Math.ILogB(far);
+            var controlExponent = Math.ILogB(control);
+            var nearExponent = (2 * controlExponent) - farExponent;
+            var a = Math.ScaleB(near, -nearExponent);
+            var b = Math.ScaleB(control, -controlExponent);
+            var c = Math.ScaleB(far, -farExponent);
+
+            // Kahan's difference of products recovers the rounding error in the square.
+            // https://doi.org/10.1090/S0025-5718-2013-02679-8
+            var square = b * b;
+            var numerator = Math.FusedMultiplyAdd(a, c, -square) - Math.FusedMultiplyAdd(b, b, -square);
+            var denominator = Math.ScaleB(near, -farExponent) + c - (2 * Math.ScaleB(control, -farExponent));
+            var scaled = numerator / denominator;
+            var result = Math.ScaleB(scaled, nearExponent);
+
+            // Scaling back can round a subnormal turn inward, even to zero. A negative control gives a minimum.
+            var restored = Math.ScaleB(result, -nearExponent);
+            return control < 0 && restored > scaled ? Math.BitDecrement(result)
+                : control > 0 && restored < scaled ? Math.BitIncrement(result)
+                : result;
         }
 
         internal void IncludeCubic(double start, double control1, double control2, double end)
@@ -190,7 +229,51 @@ internal static class PathBounds
             var middle = Mix(control1 - origin, control2 - origin, t);
             var left = Mix(Mix(start - origin, control1 - origin, t), middle, t);
             var right = Mix(middle, Mix(control2 - origin, end - origin, t), t);
-            IncludeTurn(origin, Mix(left, right, t), scale);
+            var offset = Mix(left, right, t);
+            if (origin == 0 && Math.Abs(offset) < Math.Abs(start) * 1e-14)
+            {
+                // When almost all the digits cancel, even evaluating at a rounded root can miss the turn.
+                var slope = control2 - control1;
+                var curvature = Mix(slope - (control1 - start), end - control2 - slope, t);
+                offset = CubicTurnNearZero(start, control1, control2, end, curvature, offset);
+            }
+
+            IncludeTurn(origin, offset, scale);
+        }
+
+        private static double CubicTurnNearZero(
+            double start, double control1, double control2, double end, double curvature, double estimate)
+        {
+            // Write the height in units of double.Epsilon as a t³ + 3b t² + 3c t + d.
+            var d = Outward.ToWhole(start);
+            var c = Outward.ToWhole(control1) - d;
+            var b = Outward.ToWhole(control2) - d - (2 * c);
+            var a = Outward.ToWhole(end) - d - (3 * (b + c));
+
+            // At a turn of height y, the cubic minus y has a repeated root. Its discriminant gives
+            // a²y² - 2Ny + D = 0. Thus D/(2N) is below a minimum for N > 0 and above a maximum for N < 0.
+            var p = (a * c) - (b * b);
+            var q = (a * d) - (b * c);
+            var n = (a * q) - (2 * b * p);
+            var discriminant = (q * q) - (4 * p * ((b * d) - (c * c)));
+            // Use the bound only for the turn nearer zero, when dropping a²y² costs at most about one bit
+            // of precision. This also covers a quadratic written as a cubic (a = 0).
+            if (n.IsZero || n.Sign != Math.Sign(curvature)
+                || (BigInteger.Abs(discriminant) * a * a << 50) > n * n)
+            {
+                return estimate;
+            }
+
+            // Keep a quotient that fits exactly in a double, rounding down before restoring the sign of N.
+            var denominator = 2 * BigInteger.Abs(n);
+            var shift = (int)Math.Max(0, BigInteger.Abs(discriminant).GetBitLength() - denominator.GetBitLength() - 52);
+            var quotient = BigInteger.DivRem(discriminant, denominator << shift, out var remainder);
+            if (remainder.Sign < 0)
+            {
+                quotient--;
+            }
+
+            return n.Sign * Math.ScaleB((double)quotient, shift - 1074);
         }
 
         private void IncludeTurn(double origin, double offset, double scale)
