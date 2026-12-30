@@ -112,6 +112,10 @@ Axiotypic.Statistics.PlannedTTestResult.Test.get -> string!
 Axiotypic.Statistics.PlannedTTestResult.Test.init -> void
 Axiotypic.Statistics.PlannedTTestResult.WrongSignRate.get -> double
 Axiotypic.Statistics.PlannedTTestResult.WrongSignRate.init -> void
+Axiotypic.Statistics.PValueMethod
+Axiotypic.Statistics.PValueMethod.Approximate = 2 -> Axiotypic.Statistics.PValueMethod
+Axiotypic.Statistics.PValueMethod.Automatic = 0 -> Axiotypic.Statistics.PValueMethod
+Axiotypic.Statistics.PValueMethod.Exact = 1 -> Axiotypic.Statistics.PValueMethod
 Axiotypic.Statistics.SimulatedRate
 Axiotypic.Statistics.SimulatedRate.Equals(Axiotypic.Statistics.SimulatedRate other) -> bool
 Axiotypic.Statistics.SimulatedRate.HighestRate.get -> double
@@ -183,6 +187,22 @@ Axiotypic.Statistics.StudyStatus.Canceled = 3 -> Axiotypic.Statistics.StudyStatu
 Axiotypic.Statistics.StudyStatus.Completed = 1 -> Axiotypic.Statistics.StudyStatus
 Axiotypic.Statistics.StudyStatus.Failed = 2 -> Axiotypic.Statistics.StudyStatus
 Axiotypic.Statistics.StudyStatus.NotStarted = 0 -> Axiotypic.Statistics.StudyStatus
+Axiotypic.Statistics.WilcoxonSignedRankTest
+Axiotypic.Statistics.WilcoxonSignedRankTestResult
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Alternative.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Equals(Axiotypic.Statistics.WilcoxonSignedRankTestResult other) -> bool
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Method.get -> Axiotypic.Statistics.PValueMethod
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Method.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.NegativeRankSum.get -> double
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.NegativeRankSum.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.NonzeroCount.get -> int
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.NonzeroCount.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PositiveRankSum.get -> double
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PositiveRankSum.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PValue.get -> double
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PValue.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.WilcoxonSignedRankTestResult() -> void
 override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Minimum.get -> double
@@ -202,6 +222,7 @@ override Axiotypic.Statistics.SimulatedStudy<TData>.GetHashCode() -> int
 override Axiotypic.Statistics.StudyReplicate.GetHashCode() -> int
 override Axiotypic.Statistics.StudySimulationReport<TResult>.ToString() -> string!
 override Axiotypic.Statistics.StudySimulationSnapshot.GetHashCode() -> int
+override Axiotypic.Statistics.WilcoxonSignedRankTestResult.GetHashCode() -> int
 static Axiotypic.Statistics.Bootstrap.BlockConfidenceInterval<T>(System.ReadOnlySpan<T> sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.DataFrames.PeriodSequence! periods, int blockLength, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, double level = 0.95, Axiotypic.Statistics.BootstrapIntervalMethod method = Axiotypic.Statistics.BootstrapIntervalMethod.Percentile, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided) -> Axiotypic.Statistics.BootstrapResult
 static Axiotypic.Statistics.Bootstrap.BlockConfidenceInterval<T>(System.ReadOnlySpan<T> sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.DataFrames.PeriodSequence! periods, int blockLength, int iterations, ulong seed, int maxDegreeOfParallelism, double level = 0.95, Axiotypic.Statistics.BootstrapIntervalMethod method = Axiotypic.Statistics.BootstrapIntervalMethod.Percentile, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.BootstrapResult
 static Axiotypic.Statistics.Bootstrap.BlockReplicates<T>(System.ReadOnlySpan<T> sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.DataFrames.PeriodSequence! periods, int blockLength, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> double[]!
@@ -239,6 +260,14 @@ static Axiotypic.Statistics.StudyReplicate.operator ==(Axiotypic.Statistics.Stud
 static Axiotypic.Statistics.StudySimulation.Run<TData, TResult>(System.Collections.Generic.IReadOnlyList<int>! sizes, int replicates, ulong seed, System.Func<int, Axiotypic.Numerics.RandomNumbers.IRandomSource!, Axiotypic.Statistics.SimulatedStudy<TData>>! generate, System.Func<TData, Axiotypic.Statistics.StudyReplicate, System.Threading.CancellationToken, TResult>! analyze, int maxDegreeOfParallelism = -1, Axiotypic.Statistics.StudySimulationProgress? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.StudySimulationReport<TResult>!>!
 static Axiotypic.Statistics.StudySimulationSnapshot.operator !=(Axiotypic.Statistics.StudySimulationSnapshot left, Axiotypic.Statistics.StudySimulationSnapshot right) -> bool
 static Axiotypic.Statistics.StudySimulationSnapshot.operator ==(Axiotypic.Statistics.StudySimulationSnapshot left, Axiotypic.Statistics.StudySimulationSnapshot right) -> bool
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Differences<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! differences, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic, bool continuityCorrection = true) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Differences<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> differences, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic, bool continuityCorrection = true) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Differences<T>(System.ReadOnlySpan<T> differences, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic, bool continuityCorrection = true) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Paired<TX, TY>(Axiotypic.DataFrames.IReadOnlySeries<TX>! x, Axiotypic.DataFrames.IReadOnlySeries<TY>! y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic, bool continuityCorrection = true) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Paired<TX, TY>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic, bool continuityCorrection = true) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Paired<TX, TY>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic, bool continuityCorrection = true) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTestResult.operator !=(Axiotypic.Statistics.WilcoxonSignedRankTestResult left, Axiotypic.Statistics.WilcoxonSignedRankTestResult right) -> bool
+static Axiotypic.Statistics.WilcoxonSignedRankTestResult.operator ==(Axiotypic.Statistics.WilcoxonSignedRankTestResult left, Axiotypic.Statistics.WilcoxonSignedRankTestResult right) -> bool
 ~override Axiotypic.Statistics.KruskalWallisTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.KruskalWallisTestResult.ToString() -> string
 ~override Axiotypic.Statistics.PlannedProportionTestResult.Equals(object obj) -> bool
@@ -255,3 +284,5 @@ static Axiotypic.Statistics.StudySimulationSnapshot.operator ==(Axiotypic.Statis
 ~override Axiotypic.Statistics.StudyReplicate.ToString() -> string
 ~override Axiotypic.Statistics.StudySimulationSnapshot.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.StudySimulationSnapshot.ToString() -> string
+~override Axiotypic.Statistics.WilcoxonSignedRankTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.WilcoxonSignedRankTestResult.ToString() -> string

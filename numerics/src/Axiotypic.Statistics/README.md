@@ -1501,6 +1501,7 @@ counts. A large index suggests overdispersion. With all counts zero, the index, 
 | `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
+| [`WilcoxonSignedRankTest.Paired(x, y)`](#compare-pairs-by-rank) | `wilcoxon` | Are the differences between pairs symmetric about zero? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
@@ -1542,6 +1543,54 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+### Compare pairs by rank
+
+`WilcoxonSignedRankTest.Paired` compares two measurements of each subject, such as before and after a change. It ranks the
+sizes of the differences, and compares the ranks of the positive ones with those of the negative ones. Use `Differences`
+if you already have the differences.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] before = [10, 12, 9, 11, 14, 10];
+double[] after = [11, 15, 9, 16, 12, 14];
+
+var pairs = WilcoxonSignedRankTest.Paired(after, before);
+var gains = pairs.PositiveRankSum;  // 13
+var losses = pairs.NegativeRankSum; // 2
+var chance = pairs.PValue;          // 6/32 = 0.1875
+var method = pairs.Method;          // Exact
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let before = [| 10.; 12.; 9.; 11.; 14.; 10. |]
+let after = [| 11.; 15.; 9.; 16.; 12.; 14. |]
+
+let pairs = WilcoxonSignedRankTest.Paired(ReadOnlySpan after, ReadOnlySpan before)
+let gains = pairs.PositiveRankSum  // 13
+let losses = pairs.NegativeRankSum // 2
+let chance = pairs.PValue          // 6/32 = 0.1875
+```
+
+The test subtracts the second value from the first, so passing the later measurements first makes a gain positive.
+
+- **What it tests.** If nothing changed, each difference is as likely to be positive as negative, whatever its size. A
+  small p-value is evidence of a shift only if the differences are symmetric about some value.
+- **Zeros and ties.** Differences of zero are dropped first. Equal sizes get their mean rank.
+- **Rounded measurements.** Subtraction can change which differences are equal. As `double` values, 0.3 − 0.2 and
+  0.2 − 0.1 differ in their last digits. Pass `decimal` values or whole numbers to keep such ties.
+- **Method.** The p-value is exact for up to 200 differences that are not zero, also with ties. Above that, it comes from
+  a normal approximation. Pass a `PValueMethod` to choose. A requested exact calculation takes at most 1,000.
+- **Continuity correction.** The approximation moves the rank sum half a unit towards its mean. SciPy does not, unless
+  you ask. To match it, set `continuityCorrection: false`. SciPy also approximates smaller samples, from 51 differences
+  without ties or zeros and from 14 with them.
+- **All zeros.** The exact p-value is 1, and the approximate one is NaN.
+- **Input.** An empty sample, samples of different lengths, or a missing or infinite value throw
+  `NumericsArgumentException`.
 
 ### Compare several samples by rank
 
