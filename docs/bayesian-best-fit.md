@@ -11,13 +11,13 @@ published analysis, to compare two models with a likelihood ratio test and to ge
 | Choice | Benefit | Cost or risk | Decision |
 | --- | --- | --- | --- |
 | Add a method to the library | It names each estimate, gives standard errors and checks the fit. | It can report the wrong estimates without a warning. A public method is hard to remove. | Yes |
-| Document a recipe | It needs no new API. Users see every search. | Users write the ranges, the starting points and the checks. | Only to explain the search |
+| Document a recipe | It needs no new API. Users see every search. | Users write the ranges, the starting points and the checks. | No, now that the method exists |
 | Do neither | There is one way to fit a model. | Users do not learn that the parts already work together, or that `Converged` is not enough. | No |
 
 ## Why add a method
 
-- **The checks are easy to leave out.** In both failures below, each search reports `Converged`. A user of the recipe
-  must know to vary the starting points and the tolerance. A method does this every time.
+- **The checks are easy to leave out.** In both failures below, each search reports `Converged`. A user of a recipe must
+  know to vary the starting points and the tolerance. A method does this every time.
 - **The checks pass.** The issue allows a method only if it reports both failures. This one does, and it matches
   independent estimates and standard errors. See [the evidence](#the-evidence).
 
