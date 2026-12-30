@@ -9,6 +9,9 @@ Axiotypic.Statistics.BinomialTestResult.Proportion.get -> double
 Axiotypic.Statistics.BinomialTestResult.Successes.get -> int
 Axiotypic.Statistics.BinomialTestResult.Tail.get -> Axiotypic.Statistics.ExactTail
 Axiotypic.Statistics.BinomialTestResult.Trials.get -> int
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.NegativeBinomialDistribution(double mean, double precision) -> void
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Precision.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution
 Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
@@ -42,6 +45,10 @@ Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 override Axiotypic.Statistics.BinomialTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.StandardDeviation.get -> double
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Variance.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double

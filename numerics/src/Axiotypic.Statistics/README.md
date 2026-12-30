@@ -1349,6 +1349,15 @@ what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A 
 back. Each draw changes what is left, so the draws are not independent. It takes the number of items, the number of them
 that are successes and the number drawn. `Support` gives the smallest and the largest possible count.
 
+`NegativeBinomialDistribution` describes a count that varies more than a Poisson count with the same mean. It takes the
+mean μ, from 0 to `int.MaxValue`, and the precision r, which is any positive finite number. The variance is μ + μ² / r,
+so a smaller precision gives more variation. As the precision grows, the distribution approaches the Poisson
+distribution. With a mean of zero the count is always zero.
+
+If r is an integer, a negative binomial count is also the number of failures before success number r, in independent
+trials that each succeed with probability r / (r + μ). With r = 1 this is a geometric distribution that starts at 0. For
+the same distribution in SciPy, use `nbinom` with `n` = r, `p` = r / (r + μ) and `loc` = 0.
+
 | Method | SciPy name | Result |
 | --- | --- | --- |
 | `Probability(k)` | `pmf` | The probability of exactly `k` |
@@ -1376,6 +1385,12 @@ var limit = faults.UpperQuantile(0.01);                                // 11, so
 var hearts = new HypergeometricDistribution(population: 52, successes: 13, draws: 5); // Hearts in a hand of five.
 var allFive = hearts.Probability(5);                                                  // 0.000495
 var threeOrMore = hearts.UpperProbability(2);                                         // 0.093
+
+var visits = new NegativeBinomialDistribution(mean: 6, precision: 3); // Visits in a year, which differ between people.
+var variance = visits.Variance;                                       // 18, and 6 for a Poisson count.
+var none = visits.Probability(0);                                     // 1/27, about 0.037
+var moreThanTenVisits = visits.UpperProbability(10);                  // 0.139
+var most = visits.UpperQuantile(0.01);                                // 19, so at most 1% of people make more than 19.
 ```
 
 ```fsharp
@@ -1396,6 +1411,12 @@ let limit = faults.UpperQuantile 0.01                               // 11, so at
 let hearts = HypergeometricDistribution(population = 52, successes = 13, draws = 5) // Hearts in a hand of five.
 let allFive = hearts.Probability 5                                                  // 0.000495
 let threeOrMore = hearts.UpperProbability 2                                         // 0.093
+
+let visits = NegativeBinomialDistribution(mean = 6., precision = 3.) // Visits in a year, which differ between people.
+let variance = visits.Variance                                       // 18, and 6 for a Poisson count.
+let none = visits.Probability 0                                      // 1/27, about 0.037
+let moreThanTenVisits = visits.UpperProbability 10                   // 0.139
+let most = visits.UpperQuantile 0.01                                 // 19, so at most 1% of people make more than 19.
 ```
 
 For positive `k`, use `UpperProbability(k)` for more than `k` and `UpperProbability(k - 1)` for at least `k`.
@@ -1405,14 +1426,17 @@ To compare how well distributions fit some counts, add up `LogProbability` for e
 for a count that is not possible, such as one below zero.
 
 By convention, `Quantile(0)` and `UpperQuantile(1)` are 0. The smallest possible hypergeometric count can be larger, and
-`Support.Lower` gives it. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)` throw
-`OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that limit
-has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. For a hypergeometric count, both
-are the largest possible count. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+`Support.Lower` gives it. A Poisson or negative binomial count has no upper limit, so `Quantile(1)` and
+`UpperQuantile(0)` throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`. A Poisson
+count has one only if its mean is near that limit. A negative binomial count can have one with a much smaller mean, if
+the precision is small. For a binomial count, `Quantile(1)` and `UpperQuantile(0)` are the number of trials, or 0 if no
+trial can succeed. For a hypergeometric count, both are the largest possible count. A probability that is NaN or outside
+0 to 1 throws `ArgumentOutOfRangeException`.
 
 `Sample` draws the same Poisson and binomial counts as `NextPoisson` and `NextBinomial` from the same source. It does not
-apply `Quantile` to a uniform draw. The time that a hypergeometric tail or draw takes grows with the standard deviation,
-which is at most about 11,600.
+apply `Quantile` to a uniform draw. For a negative binomial count, it draws a mean from a gamma distribution and then a
+Poisson count with that mean. It throws `OverflowException` if either is above `int.MaxValue`. The time that a
+hypergeometric tail or draw takes grows with the standard deviation, which is at most about 11,600.
 
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
