@@ -254,12 +254,16 @@ files must still load. Keep a compatibility fixture under the rules for each for
 
 ## Stage 4. Combine sources and grow beyond one frame
 
-**10. Combine and reshape.** Support inner, left and full joins on one or more pairs of typed columns. Check types
+**10. Combine and reshape.** Support inner, left, full and right joins on one or more pairs of typed columns. Check types
 and comparison rules within each pair before reading any values. Match and check uniqueness on the whole key,
 including unmatched keys in the uniqueness check. A row with any missing part neither matches nor counts as
 a duplicate. Keep the left key names. Count all output rows with checked arithmetic and stop at the caller's
-row limit. Keep left order, then right order within a match. A full join adds unmatched right rows in right
-input order after the left join rows. Return both source positions on request. Use -1 for the absent side.
+row limit. Inner, left and full joins follow left order, then right order within a match. A full join adds
+unmatched right rows in right input order after the left join rows.
+
+A right join follows right order, then left order within a match. Keep each unmatched right row once in place.
+Count matching pairs and unmatched right rows against the limit. Keep relationship checks, errors and both
+source positions relative to the original inputs. Return positions on request. Use -1 for the absent side.
 
 Keep the left spelling for matches. When a row occurs only on the right, copy each right key part into
 the corresponding left column, including missing parts. In that case apply the append checks to each pair,
