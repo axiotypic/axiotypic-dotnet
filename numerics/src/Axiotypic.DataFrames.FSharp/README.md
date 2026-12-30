@@ -290,6 +290,20 @@ A match keeps the left spelling. A right-only row supplies its own key parts for
 key pairs must agree on category levels, including unused ones, category order and value labels. The same rules
 apply to `Frame.join`, `Frame.joinOn` and `Frame.joinOnWithPositions`.
 
+### Keep every fee record
+
+Use a right join to follow the fee file. Each fee record gets one row per matching visit in visit order.
+A fee without a visit keeps its place. A visit without a fee drops out.
+
+```fsharp
+let byFee = twoVisits |> Frame.joinWithPositions JoinKind.Right JoinRelationship.ManyToOne 2 site code siteFees
+let feeSites = byFee.Frame.Column(site) // B, C
+```
+
+The left positions are 1, -1. The right positions are 0, 1. B has a record with a blank amount. C has no visit.
+`ManyToOne` still requires unique present keys in the fee file. Each pair and each unmatched fee record counts
+toward the limit. Only left non-key columns can need gaps. The key and metadata rules match those for a full join.
+
 ### Match more than one column
 
 Return to the three visits in the score files. When sites number visits independently, match the site and
