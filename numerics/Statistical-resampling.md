@@ -289,7 +289,8 @@ let interval =
     )
 ```
 
-`Bootstrap.Mean`, `Replicates` and `ConfidenceInterval`, and all permutation tests, have this form.
+All permutation tests accept a seed and a worker count. So do the `Bootstrap` methods `Mean`, `Replicates`,
+`ConfidenceInterval`, `BlockReplicates` and `BlockConfidenceInterval`.
 
 An F# function that passes on both a generator and a level must state the type of one of them, for example
 `(rng: IRandomSource)`, or name the argument, as in `level = level`. Otherwise F# cannot choose between the two forms of
@@ -369,8 +370,8 @@ still read the last counts. Reusing the monitor for another call throws `Invalid
 ## Inputs and reproducibility
 
 Methods that take observations accept a span, a rank-one tensor (including strided views) or a series.
-`ConfidenceIntervalFromReplicates` takes spans. A statistic takes one or two read-only spans of the
-original element type and returns a `double`. Choose a floating-point result for integer means, for example
+`ConfidenceIntervalFromReplicates` and the methods for blocks take spans. A statistic takes one or two read-only spans
+of the original element type and returns a `double`. Choose a floating-point result for integer means, for example
 `Stats.Mean<int, double>`. Supply a deterministic callback that leaves the observations unchanged. Temporary
 buffers are reused between calls to the statistic. Individual replicates retain nonfinite results.
 

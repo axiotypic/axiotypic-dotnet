@@ -89,9 +89,10 @@ internal static class FigureContent
                 }
 
                 tables.Add(Table(options, name, table, layer.Source));
-                if (table.OutlierRows.Any(rows => !rows.IsEmpty))
+                var outliers = table.OutlierRows.Sum(rows => rows.Length);
+                if (outliers > 0)
                 {
-                    tables.Add(Outliers(options, name, layer));
+                    tables.Add(Outliers(options, name, table, outliers));
                 }
             }
         }
@@ -128,7 +129,7 @@ internal static class FigureContent
 
         Note(table.UnderflowRows.Length, "below the first edge");
         Note(table.OverflowRows.Length, "above the last edge");
-        return Limited(options, name, table.Columns[0].Length, [.. columns], notes.ToImmutable());
+        return Limited(options, name, table.Columns[0].Length, Enumerable.Range, [.. columns], notes.ToImmutable());
 
         void Note(int count, string place)
         {
@@ -139,37 +140,43 @@ internal static class FigureContent
         }
     }
 
-    private static TableBlock Outliers(ContentOptions options, string name, PreparedLayer layer)
+    private static TableBlock Outliers(ContentOptions options, string name, PreparedTable table, int count)
     {
-        var table = layer.Table!;
         var category = table.Columns[0];
-        var values = layer.Channels[1];
-
-        // In the channels of a box plot, the outliers of a box come after its summary.
-        var points = new List<(int Box, int Row, int Place)>();
-        for (var box = 0; box < table.OutlierRows.Length; box++)
-        {
-            var first = layer.Runs[box].Start + PreparedLayer.BoxSummaryLength;
-            points.AddRange(table.OutlierRows[box].Select((row, index) => (box, row, first + index)));
-        }
-
-        return Limited(options, $"{name}, {PreparedTable.Outliers}", points.Count,
+        return Limited(options, $"{name}, {PreparedTable.Outliers}", count, Rows,
             [
-                new(category.Name, point => category.Display(points[point].Box)),
-                new("row", point => points[point].Row),
-                new("value", point => values.Display(points[point].Place)) { Alignment = CellAlignment.End },
+                new(category.Name, point => category.Display(point.Box)),
+                new("row", point => table.OutlierRows[point.Box][point.Index]),
+                new("value", point => table.DisplayOutlier!(point.Box, point.Index)) { Alignment = CellAlignment.End },
             ],
             []);
+
+        // Skip whole boxes without listing the points omitted by the row limit.
+        IEnumerable<(int Box, int Index)> Rows(int skip, int take)
+        {
+            for (var box = 0; take > 0; box++)
+            {
+                var length = table.OutlierRows[box].Length;
+                for (var index = skip; index < length && take > 0; index++, take--)
+                {
+                    yield return (box, index);
+                }
+
+                skip = Math.Max(0, skip - length);
+            }
+        }
     }
 
     /// <summary>Makes a table of the first and last rows, up to the limit in the options.</summary>
-    private static TableBlock Limited(
-        ContentOptions options, string title, int count, ContentColumn<int>[] columns, ImmutableArray<RichText> notes)
+    private static TableBlock Limited<TRow>(
+        ContentOptions options, string title, int count, Func<int, int, IEnumerable<TRow>> rows,
+        ContentColumn<TRow>[] columns, ImmutableArray<RichText> notes)
     {
         var shown = Math.Min(count, options.MaxRows ?? count);
         var last = shown / 2;
         var first = shown - last;
-        return new(TableBlock.Create(options, [.. Enumerable.Range(0, first), .. Enumerable.Range(count - last, last)], columns))
+        var selected = shown == count ? rows(0, count) : rows(0, first).Concat(rows(count - last, last));
+        return new(TableBlock.Create(options, selected, columns))
         {
             Title = title,
             Notes = notes,

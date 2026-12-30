@@ -138,8 +138,13 @@ public class ColumnTests
         // The set accepts "LOW", but a copy with default equality would not.
         var hidden = new ReadOnlySet<string>(new HashSet<string>(["low", "high"], StringComparer.OrdinalIgnoreCase));
 
-        Assert.Throws<ArgumentException>(
-            "values", () => Column.FromSeries(new ReadOnlySeries<string>(["LOW"], categories: ReadOnlyCategorySet.Create(hidden))));
+        var invalid = new ReadOnlySeries<string>(["LOW"], categories: ReadOnlyCategorySet.Create(hidden));
+        var valid = new Series<int>([1]);
+        Assert.Throws<ArgumentException>("values", () => Column.FromSeries(invalid));
+        Assert.Throws<ArgumentException>("x", () => Plots.Points(invalid, valid));
+        Assert.Throws<ArgumentException>("y", () => Plots.Points(valid, invalid));
+        Assert.Throws<ArgumentException>("x", () => Plots.Line(invalid, valid));
+        Assert.Throws<ArgumentException>("y", () => Plots.Line(valid, invalid));
 
         // Without such a row, nothing is lost.
         var same = Column.FromSeries(new ReadOnlySeries<string>(["low"], categories: ReadOnlyCategorySet.Create(hidden)));

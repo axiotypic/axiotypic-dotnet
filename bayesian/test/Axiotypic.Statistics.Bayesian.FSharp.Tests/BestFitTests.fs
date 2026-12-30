@@ -1,0 +1,86 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+/// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates".
+module Axiotypic.Statistics.Bayesian.FSharp.Tests.BestFitTests
+
+open System
+open Xunit
+open Axiotypic.Numerics.Optimization
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Bayesian.Functions
+
+let private bestFit (model: CompiledModel) (from: float array) tolerance =
+    let loss =
+        ObjectiveGradient(fun point gradient ->
+            let logLikelihood = model.Evaluate(point, gradient)
+
+            for i in 0 .. gradient.Length - 1 do
+                gradient[i] <- -gradient[i]
+
+            -logLikelihood)
+
+    Lbfgs.Minimize(loss, ReadOnlySpan<float>(from), LbfgsOptions(GradientTolerance = tolerance))
+
+[<Fact>]
+let ``Every start and tolerance gives the same estimates`` () =
+    let days = [| 0.; 1.; 3.; 7.; 14. |]
+    let recalled = [| 51; 44; 35; 22; 12 |] // Out of 60 people on each day.
+
+    let model =
+        bayes {
+            let! u = freeParameterOn "u" (Dimension("coordinate", 2))
+            let start = Logistic u[0] // Between 0 and 1.
+            let rate = Exp u[1] // Greater than 0.
+            let share = start * Exp(-rate * days)
+            do! observeSuccesses "recalled" (Binomial share) (Response.Binomial(recalled, 60))
+        }
+        |> build
+
+    let compiled = model.Compile()
+
+    // The C# tests compare these with a reference at 40 digits.
+    for from in [ [| 0.; -2. |]; [| -2.; 1. |]; [| 2.; -4. |] ] do
+        for tolerance in [ 1e-6; 1e-9 ] do
+            let fit = bestFit compiled from tolerance
+            let best = fit.Point.ToArray()
+            Assert.True fit.Converged
+            Assert.Equal(0.834178, 1. / (1. + exp -best[0]), 1e-6)
+            Assert.Equal(0.110446, exp best[1], 1e-6)
+            Assert.Equal(-10.919447, -fit.Value, 1e-6)
+
+[<Fact>]
+let ``A smaller tolerance moves an estimate without a limit`` () =
+    let certain =
+        bayes {
+            let! logOdds = freeParameter "logOdds"
+            do! observeSuccesses "hits" (Binomial(Logistic logOdds)) (Response.Binomial([| 20 |], 20))
+        }
+        |> build
+
+    let compiled = certain.Compile()
+
+    for tolerance in [ 1e-6; 1e-9 ] do
+        let fit = bestFit compiled [| 0. |] tolerance
+        Assert.True fit.Converged
+        Assert.InRange(fit.Point.Span[0], log (20. / tolerance), log (20. / tolerance) + 1.)
+
+[<Fact>]
+let ``Starts can agree on the fit but not on the estimates`` () =
+    let groups =
+        bayes {
+            let! v = freeParameterOn "v" (Dimension("coordinate", 5))
+            let effects = Exp v[1] * v[[| 2; 3; 4 |]] // The spread times one number for each group.
+            do! observeSuccesses "hits" (Binomial(Logistic(v[0] + effects))) (Response.Binomial([| 12; 17; 6 |], 20))
+        }
+        |> build
+
+    let compiled = groups.Compile()
+
+    for logSpread, spread in [ -2., 0.19; 0., 1.16; 2., 7.03 ] do
+        let fit = bestFit compiled [| 0.; logSpread; 0.; 0.; 0. |] 1e-6
+        Assert.True fit.Converged
+        Assert.Equal(-4.783974, -fit.Value, 1e-6)
+        Assert.Equal(spread, exp fit.Point.Span[1], 0.05 * spread)

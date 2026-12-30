@@ -137,13 +137,16 @@ public sealed class DiagnosticCodeTests
     }
 
     [Fact]
-    public void New_WithAString_KeepsThatInstance()
+    public void Reading_a_string_keeps_that_instance()
     {
         var first = string.Concat("KEEP", "000001".AsSpan());
         var second = string.Concat("KEEP", "000001".AsSpan());
 
         Assert.Same(first, new DiagnosticCode(first).ToString());
         Assert.Same(second, new DiagnosticCode(second).ToString());
+        Assert.Same(first, DiagnosticCode.ParseInvariant(first).ToString());
+        Assert.True(DiagnosticCode.TryParse(second, out var parsed));
+        Assert.Same(second, parsed.ToString());
     }
 
     [Fact]
