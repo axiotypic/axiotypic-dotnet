@@ -48,8 +48,10 @@ The scale from low to high is the best of six pairs of hues, all measured agains
   [machado2010.py](https://github.com/colour-science/colour/blob/v0.4.7/colour/blindness/datasets/machado2010.py), a
   file of a Python color library that attributes them to Machado. They apply to linear light here. The library warns that
   the matrix for tritan vision is an approximation.
-- **OKLab** uses the numbers in [the code of its author](https://github.com/bottosson/bottosson.github.io/blob/master/misc/ok_color.h),
-  which has the MIT license.
+- **OKLab** uses the numbers in
+  [the code of its author](https://github.com/bottosson/bottosson.github.io/blob/7561fbab5/misc/ok_color.h).
+
+The [notice](THIRD-PARTY-NOTICES.txt) has the licenses of the color blindness matrices and of OKLab.
 
 These numbers predict which colors look different. They are not a test with readers. Small markers are harder to compare
 than large areas. The data table gives the exact values.

@@ -37,6 +37,8 @@ internal static class ColorMath
         [7918.0 / 409605, 87881.0 / 737289, 1001167.0 / 1053270],
     ];
 
+    // THIRD-PARTY-NOTICES.txt has the licenses of the matrices for color blindness and OKLab.
+    //
     // Machado, Oliveira and Fernandes at severity 1.0, as published in colour-science 0.4.7,
     // https://github.com/colour-science/colour/blob/v0.4.7/colour/blindness/datasets/machado2010.py. The matrices apply to linear light
     // here. That library warns that the one for tritan vision is an approximation.
@@ -50,7 +52,7 @@ internal static class ColorMath
         [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]];
 
     // The inverse of OKLab by Björn Ottosson, whose code has the MIT license,
-    // https://github.com/bottosson/bottosson.github.io/blob/master/misc/ok_color.h.
+    // https://github.com/bottosson/bottosson.github.io/blob/7561fbab5/misc/ok_color.h.
     private static readonly double[][] _fromOklab =
         [[1, 0.3963377774, 0.2158037573], [1, -0.1055613458, -0.0638541728], [1, -0.0894841775, -1.2914855480]];
 
