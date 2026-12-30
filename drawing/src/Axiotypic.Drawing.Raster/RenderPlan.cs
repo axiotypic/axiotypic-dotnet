@@ -44,7 +44,7 @@ internal sealed class RenderPlan
                 foreach (var mark in _marks)
                 {
                     _limit.Step();
-                    scanner.Paint(band, top, mark.Shape, mark.Offset, mark.Clip, mark.Color);
+                    if (mark.Pen is { } pen) scanner.PaintParts(band, top, _height, mark.Tile!, mark.Path!, mark.Transform, pen, mark.Clip, mark.Color); else scanner.Paint(band, top, mark.Shape, mark.Offset, mark.Clip, mark.Color);
                 }
 
                 for (var row = 0; row < count; row++)
@@ -103,6 +103,8 @@ internal sealed class RenderPlan
                 case PictureCommand.Fill fill:
                     Add(Shape.Create(fill.Path, transform, null, _limit), fill.Color, default, clip);
                     break;
+                case PictureCommand.Stroke stroke when Flags.Parts && stroke.Path.Points.Length > 2000:
+                    _marks.Add(new(null!, Scanlines.Color(stroke.Pen.Color), default, clip, stroke.Path, stroke.Pen, transform, new())); break;
                 case PictureCommand.Stroke stroke:
                     Add(Shape.Create(stroke.Path, transform, stroke.Pen, _limit), stroke.Pen.Color, default, clip);
                     break;
@@ -157,5 +159,5 @@ internal sealed class RenderPlan
         _marks.Add(new(shape, Scanlines.Color(color), offset, clip));
     }
 
-    private readonly record struct Mark(Shape Shape, Vector4 Color, PointD Offset, Clip? Clip);
+    private readonly record struct Mark(Shape Shape, Vector4 Color, PointD Offset, Clip? Clip, Path2D? Path = null, Pen? Pen = null, Affine2D Transform = default, Scanlines.Tile? Tile = null);
 }

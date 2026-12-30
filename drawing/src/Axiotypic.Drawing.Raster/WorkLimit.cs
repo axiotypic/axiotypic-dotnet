@@ -17,7 +17,7 @@ internal sealed class WorkLimit(CancellationToken cancellationToken)
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        if (_steps > 16_000_000)
+        Flags.Steps = _steps; if (_steps > 16_000_000 && !Flags.NoLimit)
         {
             throw new InvalidOperationException("The picture needs too many drawing operations.");
         }
@@ -25,7 +25,7 @@ internal sealed class WorkLimit(CancellationToken cancellationToken)
 
     internal void Edge()
     {
-        if (++_edges > 2_000_000)
+        if (++_edges > 2_000_000 && !Flags.NoLimit)
         {
             throw new InvalidOperationException("The picture needs more than two million edges.");
         }
@@ -33,8 +33,8 @@ internal sealed class WorkLimit(CancellationToken cancellationToken)
 
     internal void Scan(int count)
     {
-        _samples += count;
-        if (_samples > 1_000_000_000)
+        _samples += count; Flags.Scans = _samples;
+        if (_samples > 1_000_000_000 && !Flags.NoLimit)
         {
             throw new InvalidOperationException("The picture needs too many scanline operations.");
         }

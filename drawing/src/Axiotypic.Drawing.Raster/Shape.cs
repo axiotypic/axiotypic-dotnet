@@ -17,9 +17,10 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
 
     internal bool ConstantAcrossRow { get; private set; } = true;
 
-    internal static Shape Create(Path2D path, Affine2D transform, Pen? pen, WorkLimit limit)
+    internal static Shape Create(Path2D path, Affine2D transform, Pen? pen, WorkLimit limit, Action<Shape>? sink = null, double from = double.NegativeInfinity, double to = double.PositiveInfinity)
     {
         var shape = new Shape(transform, pen is null ? path.FillRule : FillRule.NonZero, limit);
+        shape._sink = sink; shape.From = from; shape.To = to;
         var stroke = pen is null ? null : new Stroke(shape, pen, transform, limit);
         var points = path.Points;
         var start = default(PointD);
@@ -69,6 +70,7 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
             Finish(false);
         }
 
+        if (sink is not null) { shape._sink = null; if (shape.Edges.Count > 0) { shape.Edges.Sort(static (a, b) => a.Top.CompareTo(b.Top)); sink(shape); } return shape; }
         shape.Edges.Sort(static (a, b) => a.Top.CompareTo(b.Top));
         return shape;
 
@@ -134,6 +136,10 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
         }
     }
 
+    private Action<Shape>? _sink; internal double From = double.NegativeInfinity, To = double.PositiveInfinity;
+    // Only between whole polygons, each of which is closed.
+    internal void Flush() { if (_sink is { } sink && Edges.Count >= Flags.Part) { Edges.Sort(static (a, b) => a.Top.CompareTo(b.Top)); sink(this); Edges.Clear(); Bottom = double.NegativeInfinity; } }
+
     // Every part of a stroke winds the same way. Nonzero winding then paints an overlap only once.
     internal void Polygon(ReadOnlySpan<PointD> points)
     {
@@ -150,9 +156,10 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
         limit.Step();
         var from = transform.Transform(a);
         var to = transform.Transform(b);
+        if (_sink is not null && Flags.Cull && (Math.Max(from.Y, to.Y) <= From || Math.Min(from.Y, to.Y) >= To)) return;
         if (from.Y != to.Y)
         {
-            limit.Edge();
+            if (_sink is null) limit.Edge();
             var down = from.Y < to.Y;
             var (p, q) = down ? (from, to) : (to, from);
             ConstantAcrossRow &= p.X == q.X && double.IsInteger(p.Y) && double.IsInteger(q.Y);

@@ -107,6 +107,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         var previous = closed ? Unit(vertices[0].Point - vertices[last].Point) : default;
         for (var i = 0; i <= last; i++)
         {
+            shape.Flush();
             var vertex = vertices[i];
             var point = vertex.Point;
             var next = vertices[i == last ? 0 : i + 1].Point;

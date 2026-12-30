@@ -1,0 +1,10 @@
+using System.Diagnostics; using System.Security.Cryptography; using Axiotypic.Drawing; using Axiotypic.Drawing.Raster; using Axiotypic.Plot;
+// mode n scale capMB repeats: one case per process, so that the peak memory belongs to it
+var (mode, n, scale, cap, repeats) = (args[0], int.Parse(args[1]), double.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]));
+var r = new Random(1); double[] x = [.. Enumerable.Range(0, n)], y = [.. x.Select(_ => r.NextDouble())]; var pic = Figure.Single(Plots.Line(x, y)).Layout().Picture;
+Flags.Bucket = true; Flags.Cull = true; Flags.Cap = (long)cap << 20; Flags.Part = 200_000; Flags.Parts = mode == "parts"; Flags.NoLimit = mode == "whole";
+long Peak() => long.Parse(File.ReadLines("/proc/self/status").First(l => l.StartsWith("VmHWM")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) / 1024;
+var before = Peak(); var t = new List<double>(); var hash = "";
+try { for (var i = 0; i < repeats + 1; i++) { Flags.Passes = 0; var w = Stopwatch.StartNew(); using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); var m = new MemoryStream(); PngWriter.Write(pic, m, scale); if (i > 0 || repeats == 0) t.Add(w.Elapsed.TotalMilliseconds); hash = Convert.ToHexString(SHA256.HashData(m.GetBuffer().AsSpan(0, (int)m.Length)))[..12]; } t.Sort();
+Console.WriteLine(FormattableString.Invariant($"{n,7} scale {scale} {mode,-5} cap {cap,3} MB: {t[t.Count / 2],6:F0} ms, peak process memory {Peak()} MB (before {before}), passes {Flags.Passes}, steps {Flags.Steps / 1e6:F1}M, scans {Flags.Scans / 1e6:F0}M, {hash}")); }
+catch (InvalidOperationException e) { Console.WriteLine($"{n,7} scale {scale} {mode,-5} cap {cap,3} MB: {e.Message}"); }

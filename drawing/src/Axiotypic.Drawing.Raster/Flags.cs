@@ -1,0 +1,1 @@
+namespace Axiotypic.Drawing.Raster; public static class Flags { public static bool Bucket, Parts, Cull, NoLimit; public static int Part = 200_000; public static int Peak, Passes; public static long Cap = 64L << 20; public static int Steps, Edges; public static long Scans; }
