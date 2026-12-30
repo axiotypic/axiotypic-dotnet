@@ -217,10 +217,10 @@ What the run can reach depends on the system:
   be running, because it cannot tell.
 - **Linux and macOS.** A program whose output is captured gets a session of its own. The run stops that session and the
   program's process tree. It cannot reach a program that has moved to another session and whose parent has ended, as a
-  daemon does. On macOS the parent can also end because the run asked it to. On Linux the run remembers what it asked, so
-  it can still kill that. The run reports a program out of its reach only if that program still holds the output open. In
-  the terminal there is no separate session, so the run stops only the process tree. It does not report what it could not
-  reach.
+  daemon does. On Linux it can if that program shares a process group with another one that the run finds. On macOS the
+  parent can also end because the run asked it to. On Linux the run remembers what it asked, so it can still kill that.
+  The run reports a program out of its reach only if that program still holds the output open. In the terminal there is
+  no separate session, so the run stops only the process tree. It does not report what it could not reach.
 - **Linux process groups.** If a child outlives its parent in a different process group, the runner needs a Linux process
   handle to stop it individually. On kernels before 5.3 or when the system refuses the handle, the child can keep running.
   If the runner can still see it in the session, it reports an incomplete stop.

@@ -37,6 +37,9 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
             .Select(directory => int.TryParse(Path.GetFileName(directory), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
             .Where(id => id > 0);
 
+    /// <summary>Those of all processes that this program can see and that have not ended.</summary>
+    public static IEnumerable<LinuxProcess> Running() => Ids().Select(Find).OfType<LinuxProcess>().Where(process => process.IsRunning);
+
     /// <summary>The process with a number, or <see langword="null"/> if there is none that this program can see.</summary>
     /// <exception cref="IOException">This program has too many files open.</exception>
     public static LinuxProcess? Find(int id)

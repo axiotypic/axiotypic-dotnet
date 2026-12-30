@@ -33,11 +33,25 @@ internal sealed partial class UnixSession
         // As in IsMember, macOS does not find one that has ended.
         isLinux ? LinuxProcess.Find(id) is { IsRunning: true } : GetSession(id) >= 0;
 
+    /// <summary>The number of the process group that a process is in, if everything in the group belongs to the run.</summary>
+    /// <param name="id">The number of a process below the program, or of the program itself.</param>
+    /// <returns>
+    /// The number, or <see langword="null"/> if the process is in this program's own session, as in the terminal. Its group can
+    /// then have this program in it. The program, or something below it, has made any other session.
+    /// </returns>
+    public static int? FindOwnGroup(int id)
+    {
+        var session = GetSession(id);
+        // The system takes 1, once negated, for every process there is. It says 0 for a session that it does not show.
+        return session > 1 && session != GetSession(0) && GetGroup(id) is > 1 and var group ? group : null;
+    }
+
     /// <summary>Asks each process in the session to end, once.</summary>
     /// <param name="hasProgramEnded">As in <see cref="Kill(bool)"/>.</param>
     /// <param name="isLinux">As in <see cref="KillMembers"/>.</param>
-    /// <returns>Whether there was anything to ask.</returns>
-    public bool Ask(bool hasProgramEnded, bool isLinux)
+    /// <param name="asked">The process groups that have been asked already, or null if none has.</param>
+    /// <returns>Whether there was anything else to ask.</returns>
+    public bool Ask(bool hasProgramEnded, bool isLinux, HashSet<int>? asked = null)
     {
         // As in Kill, the number is then that of another program.
         if (hasProgramEnded && IsNumberInUse())
@@ -45,7 +59,8 @@ internal sealed partial class UnixSession
             return false;
         }
 
-        var hasAny = UnixSignal.IsThere(-_id, UnixSignal.Terminate);
+        asked ??= [];
+        var hasAny = asked.Add(_id) && UnixSignal.IsThere(-_id, UnixSignal.Terminate);
         if (!CanList)
         {
             return hasAny;
@@ -53,7 +68,7 @@ internal sealed partial class UnixSession
 
         try
         {
-            foreach (var id in ProcessIds(isLinux).Where(id => GetGroup(id) != _id))
+            foreach (var id in ProcessIds(isLinux).Where(id => !asked.Contains(GetGroup(id))))
             {
                 hasAny |= Signal(id, UnixSignal.Terminate, hasProgramEnded, isLinux);
             }
