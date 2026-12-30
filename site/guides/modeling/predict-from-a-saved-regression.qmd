@@ -1,0 +1,83 @@
+---
+title: Predict from a saved regression
+description: Load a small file and predict from a data frame, without the package that fitted the model.
+---
+
+A program that only predicts does not need the package that fitted the model. `RegressionPredictor` loads one small file,
+takes a data frame and gives a mean for each row. To make the file, call `ToPredictor` on a
+[fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#make-a-small-file-for-predictions).
+
+{{< include _examples.qmd >}}
+
+## Save a predictor and use it
+
+The file in the example has a Poisson model of visits. Site `a` had two visits in 4 hours, and site `b` had nine in 3
+hours. The example fits the model and saves the predictor. The rest needs only this package.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/SavedPredictor/SavedPredictor.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/SavedPredictor/SavedPredictor.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SavedPredictor/SavedPredictor.txt >}}
+```
+
+The predicted counts are for the hours in each row. The rates are for one hour.
+
+The numbers have the same bits as those of `PredictMean` on the fit, on the same kind of processor. `Predict` without a
+scale uses the scale of `PredictMean`, and `predictor.DefaultScale` [names it](model-counts.qmd#name-the-scale-of-a-prediction).
+
+The comparison with `PredictMean` holds within one process, also after a save and a load. In another process, the last
+digits can depend on the processor, which of its instructions .NET uses, the operating system and the version of .NET.
+
+## Supply the columns
+
+`predictor.Inputs` gives the name, the type and the roles of each column that a frame needs. Names and types
+must match exactly. Extra columns are ignored. To report every problem with the columns at once, call
+`frame.Check(FrameSchema.Create([.. predictor.Inputs]))`.
+
+| Problem | Result |
+| --- | --- |
+| A number or a category is missing, also in the column of the offset, exposure or trials | NaN for that row |
+| A category is unknown | `ArgumentException` that names the column and the row |
+| A group is unknown or missing | The same |
+| An exposure is not positive, or a number is infinite | The same |
+| A column is missing, appears twice or has another type | `ArgumentException` that names the column |
+| The fit has groups and a [very large offset](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#very-large-offsets), so the mean would have too few digits | `InvalidOperationException` that names the row |
+
+## Predict expected successes
+
+A binomial model gives the probability of one success. To multiply it by the trials of each row,
+use `PredictionScale.ExpectedSuccesses`. The predictor must know the column with the number of trials. It takes the name
+from the fit, or from `PredictorOptions.TrialsColumn`.
+
+## Use one interface for several models
+
+`IFramePredictor` has `Inputs`, `Predict` and `PredictInto`. The
+[ridge regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#save-a-fitted-predictor)
+of MachineLearning has the same interface, so one service can hold both kinds of model. In the
+example, `Score` in C# and `score` in F# take any of them.
+
+## Share the file
+
+The file has no training rows, and `predictor.TrainingData` is `None`. That does not make it anonymous.
+Category and group keys can be names. If a group had one training row, its effect describes that row. The file of a
+Gaussian fit can hold one training response and one value of each predictor exactly.
+
+Errors, types and limits are those of a [saved schema](save-a-schema.qmd).
+[Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-predictor)
+lists the fields.

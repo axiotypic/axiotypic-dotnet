@@ -1,0 +1,7 @@
+Run: Partial
+  wald: Succeeded
+  nuts: NotAttempted
+Log odds ratio: 1.239, 95% interval -0.452 to 2.930
+Replay: Inconclusive
+  wald: Match
+  nuts: Inconclusive

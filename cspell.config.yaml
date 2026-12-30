@@ -226,6 +226,7 @@ words:
   - epsrel
   - equipartition
   - erfinv
+  - errstate
   - Eshof
   - estimability
   - estimand
@@ -415,6 +416,7 @@ words:
   - leggauss
   - levenberg
   - Lewandowski
+  - Lewandowsky
   - lfilter
   - liang
   - libjpeg
@@ -514,6 +516,7 @@ words:
   - ncdf
   - ndraws
   - ndtr
+  - ndtri
   - nedev
   - Nelder
   - Nesterov
@@ -547,6 +550,7 @@ words:
   - nonfinite
   - nonhorizontal
   - nonid
+  - nonincreasing
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -625,6 +629,7 @@ words:
   - precomposed
   - precomputes
   - predeclare
+  - predeclared
   - PreliZ
   - Pregibon
   - prespecified
@@ -714,6 +719,7 @@ words:
   - Schipf
   - Schucany
   - Silvapulle
+  - sivula
   - Skaug
   - SLATEC
   - spss
@@ -835,6 +841,7 @@ words:
   - untimed
   - upem
   - uplo
+  - Vandenberghe
   - vander
   - Vankelecom
   - vanzee

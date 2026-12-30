@@ -11,7 +11,8 @@ namespace Axiotypic.MachineLearning;
 /// separates its neighbors, so it can change the prediction. An empty document and a document with no known words
 /// give the same prediction. Prediction borrows the document list for the duration of the call.</remarks>
 /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
-public sealed class FittedTextClassificationPipeline<TModel> where TModel : ISparseBinaryClassificationModel
+public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRule
+    where TModel : ISparseBinaryClassificationModel
 {
     internal FittedTextClassificationPipeline(FittedWordCounter wordCounter, FittedSparseScaler? scaler, TModel model)
     {
@@ -49,6 +50,9 @@ public sealed class FittedTextClassificationPipeline<TModel> where TModel : ISpa
     /// has no saved form, the steps have different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BinaryClassifierFormat.Save(destination, WordCounter, Scaler, Model, limits ?? SavedFileLimits.Default);
+
+    void ISaveWithLabelRule.Save(Stream destination, SavedFileLimits limits, LabelRule rule) =>
+        BinaryClassifierFormat.Save(destination, WordCounter, Scaler, Model, limits, rule);
 
     /// <summary>Returns the probability of the positive label for each document.</summary>
     /// <param name="documents">Documents in prediction order.</param>

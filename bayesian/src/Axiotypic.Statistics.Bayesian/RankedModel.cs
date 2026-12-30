@@ -31,8 +31,9 @@ public sealed class RankedModel
     /// </summary>
     /// <remarks>
     /// This is false for the best model, and for every model when there is only one unit. It is a rule of thumb. When two
-    /// models make similar predictions, the standard error is too unreliable to judge a small difference. See Sivula et
-    /// al. (2025), https://doi.org/10.1214/25-BA1569. It can also be too small with few units, or if a score has warnings.
+    /// models make similar predictions, the standard error is too unreliable to judge a small difference. See
+    /// <see href="https://doi.org/10.1214/25-BA1569">Sivula et al. (2025)</see>, section 6. It can also be too
+    /// small with few units, or if a score has warnings.
     /// </remarks>
     public bool IsClearlyWorse
         => -Comparison.ElpdDifference > SmallDifference && -Comparison.ElpdDifference > 2 * Comparison.StandardError;
