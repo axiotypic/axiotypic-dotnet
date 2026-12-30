@@ -54,7 +54,8 @@ damped series starts with a gap for this reason, and a filter that starts at the
 
 `structural_settings.json` holds eight series whose variances are unknown. Five come from `structural.json`. The other
 three are simulated: two years, ten years, and six years with a slope that changes twice as fast as the range of
-settings allows. The script writes the file in several minutes.
+settings allows. The script takes several minutes. The number of threads that NumPy uses can change the last digits, and
+the best setting a little more where the likelihood is flat.
 
 | Value | Source |
 | --- | --- |
