@@ -63,6 +63,29 @@ public class DiagnosticRowTests
     }
 
     [Fact]
+    public void AViolinPlotNamesTheRowOfAPointButNoneForAQuartile()
+    {
+        // The first row has no value, so a row number is not a place among the points.
+        var tall = Axis.Linear(new Range<double>(0, Huge));
+        var points = Plots.Violin(Column.Copy(["a", "b", "b"]), Column.Copy([double.NaN, 3, 7]), MissingValues.Omit);
+        Assert.Contains(Warn(points.WithY(tall)).Row, new int?[] { 1, 2 });
+        Assert.Null(Warn(Plots.Violin([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).WithY(tall)).Row);
+    }
+
+    [Fact]
+    public void AViolinThatCollapsesGivesAWarningWithoutARow()
+    {
+        // The three quartiles are equal, so only the ends of the curve show that the shape has no height.
+        int[] sample = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2];
+        var warning = Warn(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(0, Huge))));
+        Assert.Equal(("y", null), (warning.Channel, warning.Row));
+        Assert.Contains("violin", warning.Message, StringComparison.Ordinal);
+
+        // A curve that the axis leaves out has nothing to lose.
+        FixedTextLayout.Create(Figure.Single(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(Huge, 2 * Huge)))).Prepare());
+    }
+
+    [Fact]
     public void AResidualNamesItsObservationEvenAfterAnOmittedPair()
     {
         // The second pair has no residual. The last two share a position, and the last is the third row of the table.

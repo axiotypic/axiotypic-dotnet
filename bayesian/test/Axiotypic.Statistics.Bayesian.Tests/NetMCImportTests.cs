@@ -432,7 +432,7 @@ public sealed class NetMCImportTests
               "trainingData": "derived",
               "content": {
                 "format": "axiotypic.posterior",
-                "version": 3,
+                "version": 5,
                 "kind": "imported",
                 "chains": 2,
                 "draws": 5,

@@ -670,7 +670,8 @@ let missed = decisions.GetCount(actual = "above", predicted = "expected") // 1
 
 `PredictProbabilities` returns a matrix with one row per observation and one column per class. `PredictLabels` returns
 the class with the largest probability in each row. The labels are strings, and they must match exactly, including
-upper and lower case. A target that is not a declared class is an error, and the message names its row.
+upper and lower case. A target that is not a declared class is an error. The message names its row but does not repeat
+the label, because a label can hold data about a person.
 
 **Ties.** If two classes share the largest probability, the prediction is the one declared first. Two probabilities tie
 only if they are exactly equal. Apart from ties, another order of the classes only moves the columns.
@@ -814,7 +815,8 @@ Choosing between plans, saved files, sparse features and documents do not suppor
 
 Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `MulticlassClassificationModel`. The base
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
-probabilities row by row, in class order.
+probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
+probabilities of a row must not depend on the other rows.
 
 ## Validate a plan
 
@@ -1799,9 +1801,39 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and
-[`Save`](#save-a-classifier-for-documents) on `final` itself to use the chosen threshold. The probability model keeps the
-threshold of its plan, and so does a file from its own `Save`.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and `Save`
+on `final` itself, because the probability model keeps the threshold of its plan. The file then holds the chosen
+threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
+
+```csharp
+using (var file = File.Create("alarms.pipeline"))
+{
+    final.Save(file);
+}
+
+using var savedAlarms = File.OpenRead("alarms.pipeline");
+var loadedAlarms = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedAlarms);
+double[] laterAlarms = loadedAlarms.PredictLabels(["my parcel is late", "thanks"]); // 1 and 0
+```
+
+```fsharp
+open System.IO
+
+let saveAlarms (selection: ThresholdSelection<FittedTextClassificationPipeline<LogisticClassificationModel>>) path =
+    use file = File.Create path
+    selection.Save file
+
+let loadAlarms path =
+    use file = File.OpenRead path
+    TextPipeline.LoadClassifier<LogisticClassificationModel> file
+
+saveAlarms final "alarms.pipeline"
+let loadedAlarms = loadAlarms "alarms.pipeline"
+let laterAlarms = loadedAlarms.PredictLabels [ "my parcel is late"; "thanks" ] // 1 and 0
+```
+
+`final.ProbabilityModel.Save` also works, but [that file](#save-a-classifier-for-documents) holds the plan's threshold of
+0.5. The first message has a probability of about 0.341, so a model from that file would raise no alarm for it.
 
 To count some messages more than others in the cost, pass `search.WithWeights(weights, WeightUse.ScoreOnly)`. The word
 counter rejects fitting weights.

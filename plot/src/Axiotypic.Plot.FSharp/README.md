@@ -38,6 +38,10 @@ For a layer over columns, use `Mark.stepColumns`. Choose `StepPosition.Start` to
 Use `Plots.boxPlot values` for one sample or `Plots.boxPlotBy categories values` to compare groups.
 The [box plot table][box-plots] gives exact quartiles, whiskers and the source rows of outliers.
 
+Use `Plots.violin values` or `Plots.violinBy categories values` to see the shape of each sample.
+For limits, a bandwidth or equal widths, pass `ViolinOptions` to `Plots.violinWith` or `Plots.violinByWith`.
+The [violin plot table][violins] gives the bandwidth, the width and the quartiles.
+
 Use `Plots.area baseline x y` or `Mark.areaColumns baseline x y` to [fill an area to a baseline][area].
 The curve can cross the baseline. A missing observation breaks the fill.
 
@@ -58,6 +62,8 @@ each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across 
 Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
 For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
 UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the request.
+
+Use `Axis.withGridLines true` to [continue each tick across the plot area][grid-lines].
 
 `Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
 `Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
@@ -117,8 +123,10 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
+[violins]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-violin-plots
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
+[grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [area]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fill-an-area-to-a-baseline

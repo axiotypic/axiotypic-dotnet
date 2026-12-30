@@ -259,10 +259,12 @@ public interface IMulticlassClassificationModel
 
 * **Class order.** The caller declares the classes. A plan never collects them from the targets, because a fold that
   lacks a class would then move the columns after it. The plan, the model, the held-out probabilities and the confusion
-  matrix use the declared order. Labels are strings and compare by their exact characters.
+  matrix use the declared order. Labels are strings and compare by their exact characters. The error for a label that is
+  not declared does not repeat it, because it can hold data about a person.
 * **Decisions.** The prediction is the class with the largest probability. Equal probabilities go to the class declared
   first. No tolerance decides what is equal, so rounding can break a tie that is exact on paper. The baseline adds
-  weights exactly to avoid this.
+  weights exactly to avoid this. `PredictLabels` finds the probabilities for a batch of rows at a time, because those of
+  every row can need far more memory than the features.
 * **A class without a training row.** The fit fails, and so does a class whose rows all have weight 0. Validation checks
   every fold before the first fit and names the lowest fold that fails, with its missing classes. A test fold may lack a
   class.
@@ -283,8 +285,8 @@ Standardization learns each training column's mean and **population** standard d
 regressor use compensated arithmetic to preserve small variations around a large offset. For example, an equal mix
 of 10¹² and 10¹² + 1 centers at 10¹² + 0.5 and standardizes to −1 and 1. A saved transform keeps the rounding remainder
 of the mean and uses scale one for a constant feature. The standardizer rejects missing values and infinities. For a
-data frame, `ImputeMean()` fills missing values before standardization. It uses the observed training values and
-rejects an all-missing column.
+data frame, `ImputeMean()` or `ImputeMedian()` fills missing values before scaling. Both use the observed training
+values and reject an all-missing column.
 
 With intercept `b` and transformed features `Z`, minimize `||y − b − Zw||² + λ||w||²`. Use a finite positive `λ` for
 ridge. By default the intercept is unpenalized, so it absorbs constant training columns. Omit those columns from the
@@ -401,6 +403,8 @@ scaling, apply the fitted design schema directly. Reject two scaling requests fo
 | Owner | Spread | Constant column |
 | --- | --- | --- |
 | MachineLearning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
+| MachineLearning.Modeling `ScaleByRange` | Maximum minus minimum | As for `Standardize` |
+| MachineLearning.Modeling `ScaleByInterquartileRange` | Upper minus lower quartile, interpolated with `QuantileMethod.Linear` | As for `Standardize`. If the values differ but the quartiles are equal, reject the column. |
 | Modeling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
 
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.

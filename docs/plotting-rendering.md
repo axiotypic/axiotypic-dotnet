@@ -251,6 +251,11 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
+**Grid lines.** Draw a [grid](plotting-api.md#grid-lines) at the final tick positions, after layout has settled them. A
+grid therefore moves no tick, label or margin. Paint it after the background and before the axes and layers. Record the
+lines of both axes as one path, so that they stay equally faint where they cross. Clip them to the plot area. Use the
+axis color at about a sixth of its opacity in both themes.
+
 **Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
 on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
 rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the
@@ -319,6 +324,14 @@ the final limits using the scale of the marks. Keep them through every layout at
 aligns shared axes. Localize generated labels and keep literal text as supplied. When space runs out,
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
+
+**Long titles.** Typography sets one line at a time, so break the title and measure each line. Break only at U+0020, and
+only when one line does not fit. Try two lines, then three. For each count, choose the breaks that make the longest line
+shortest. That choice does not depend on the room, so a larger page never needs more lines. Typography can refuse a part
+of a title that it accepts as a whole, for example when a font feature has no forms for digits alone. Leave out breaks
+that give such a line. Settle the figure title, then the vertical title, then the horizontal title, because the lines of
+each take room from the next. If three lines do not fit, report the need of the longest line and quote the title. Never
+shrink or cut it. Shared axes reserve the deepest and widest titles of their group.
 
 **Independent panels.** Reserve the measured figure title once. Divide the rest of the page into equal cells with eight
 logical units between neighbors. Count cells from one, left to right and then top to bottom. A blank reserves its space
