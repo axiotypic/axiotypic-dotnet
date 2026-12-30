@@ -170,6 +170,12 @@ public sealed class FitRecord
             var record = fit.Deserialize(FitRecordJson.Default.FitRecord);
             if (record?.Mixed is { } mixed)
             {
+                // The deserializer skips the name of a property that the writer leaves out, whatever its value.
+                if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.UseSeveralStarts), out _))
+                {
+                    throw new FormatException("A fit record does not store the choice of several starting points.");
+                }
+
                 // Version 1 has no field for the formula, because there was only one.
                 if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.CovarianceMethod), out _) != (version > 1))
                 {
