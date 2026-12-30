@@ -13,7 +13,7 @@ public static partial class Validation
         var scoring = new Scoring(scores, classifier: true);
         scoring.CheckRows(targets.Length);
         var run = FitOptions.Resolve(options);
-        var encoded = EncodeFrameLabels(scores, rule, targets);
+        var encoded = EncodeFrameLabels(scores, rule, targets, nameof(scores));
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFrameFolds(rule, encoded, assignments, split, scoring.FitWeights);
         RejectFrameFitWeights(scoring);
@@ -28,7 +28,7 @@ public static partial class Validation
     {
         var scoring = new Scoring(scores, classifier: true);
         scoring.CheckRows(targets.Length);
-        var encoded = EncodeFrameLabels(scores, rule, targets);
+        var encoded = EncodeFrameLabels(scores, rule, targets, nameof(scores));
         var run = FitOptions.Resolve(options);
         var validation = new RepeatedRun(scoring, encoded, split, run, rule, nameof(split), cancellationToken);
 
@@ -63,8 +63,40 @@ public static partial class Validation
         return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions, history.Counts);
     }
 
+    // The fits of one plan in a search: on the rows of a fold, then on every row if the plan wins.
+    internal readonly record struct FramePlanFit<TModel>(FoldFit<TModel> Fold, Func<FitOptions, TModel> AllRows);
+
+    internal static ThresholdSelection<TModel> SelectFrameThreshold<TPlan, TModel>(IReadOnlyList<TPlan> plans,
+        Func<TPlan, LabelRule> ruleOf, int rows, ValidationSplit split, ThresholdSearch search, FitOptions? options,
+        Func<TPlan[], (double[] Labels, FramePlanFit<TModel>[] Fits)> bind, CancellationToken cancellationToken)
+        where TPlan : class
+        => new(FrameCandidates(plans, ruleOf, rows, new Scoring(search), bind, cancellationToken).Select(split, options));
+
+    // Keep the outer refits. A frame classifier holds only its feature rules and coefficients.
+    internal static NestedValidationResult EvaluateFrameThreshold<TPlan, TModel>(IReadOnlyList<TPlan> plans,
+        Func<TPlan, LabelRule> ruleOf, int rows, ValidationSplit outerSplit,
+        Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search, FitOptions? options,
+        Func<TPlan[], (double[] Labels, FramePlanFit<TModel>[] Fits)> bind, CancellationToken cancellationToken)
+        where TPlan : class
+        => FrameCandidates(plans, ruleOf, rows, new Scoring(search) { KeepModels = true }, bind, cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options);
+
+    // Check the plans before binding their columns. The search copies the list, so both use the same plans.
+    private static PlanSearch<TModel> FrameCandidates<TPlan, TModel>(IReadOnlyList<TPlan> plans,
+        Func<TPlan, LabelRule> ruleOf, int rows, Scoring scoring,
+        Func<TPlan[], (double[] Labels, FramePlanFit<TModel>[] Fits)> bind, CancellationToken cancellationToken)
+        where TPlan : class
+    {
+        var candidates = CheckSelection(plans, scoring, rows, _ => RejectFrameFitWeights(scoring), cancellationToken);
+        var rule = SharedLabels(candidates, ruleOf, scoring);
+        var (labels, fits) = bind(candidates);
+        return new(scoring, EncodeFrameLabels(scoring.Scores!, rule, labels, "search"), rule,
+            Array.ConvertAll(fits, fit => fit.Fold), (i, run) => fits[i].AllRows(run), cancellationToken);
+    }
+
     // Reject an unknown label at its source row. Only the split checks know where a class is missing.
-    private static double[] EncodeFrameLabels(ValidationScores scores, LabelRule rule, double[] data)
+    private static double[] EncodeFrameLabels(ValidationScores scores, LabelRule rule, double[] data,
+        string scoresParameter)
     {
         foreach (var score in scores.All)
         {
@@ -72,7 +104,7 @@ public static partial class Validation
                 (rule.PositiveLabel != decision.PositiveLabel || rule.NegativeLabel != decision.NegativeLabel))
             {
                 throw new ArgumentException($"The labels for '{score.Name}' must match the classifier's labels.",
-                    nameof(scores));
+                    scoresParameter);
             }
         }
 

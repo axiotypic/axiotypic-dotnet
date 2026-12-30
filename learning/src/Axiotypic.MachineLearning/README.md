@@ -362,7 +362,8 @@ printfn $"{report.Predictions[4]:F6}" // 0.428100
 Inspect `report.FoldModels[0].WordCounter.Words` to see which words the fold learned. Both copies of `green` and
 the empty document give zero counts in every column. The intercept alone sets their probability of label 1.
 `PredictProbabilities` returns that probability, `PredictLogOdds` returns its log odds and `PredictLabels` applies the
-classifier's decision rule. Here both decisions in `cases` are 0.
+classifier's decision rule. Here both decisions in `cases` are 0. To classify documents in another program,
+[save the classifier](#save-a-classifier-for-documents).
 
 To scale the counts, insert `.Then(Transforms.ScaleSparse())` before the classifier. Each fold learns its own scales.
 To keep each author's documents together, create `grouped` with `Splits.GroupKFold` and the author IDs. Call
@@ -2053,6 +2054,47 @@ do not know which classifier a pipeline holds, put `IBinaryClassificationModel` 
 **Privacy.** `TrainingData` is `None`, but the means, scales and slopes can still describe one row, as for
 [a sparse model](#save-a-sparse-model). The errors, limits and advice on files from other people are the same as for a
 pipeline that ends in a regressor.
+
+### Save a classifier for documents
+
+A classifier fitted to documents saves its words, any scales, its coefficients and its decision rule in one file.
+`TextPipeline.LoadClassifier` reads it. This continues the [example with red and blue](#classify-documents).
+
+```csharp
+using (var file = File.Create("notes.pipeline"))
+{
+    fit.Save(file);
+}
+
+using var savedNotes = File.OpenRead("notes.pipeline");
+var loadedNotes = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedNotes);
+double[] laterNotes = loadedNotes.PredictProbabilities(["green", "Red!"]); // About 0.428 and 0.625
+double[] laterDecisions = loadedNotes.PredictLabels(["green", "Red!"]); // 0 and 1
+```
+
+```fsharp
+open System.IO
+
+let saveNotes (model: FittedTextClassificationPipeline<LogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadNotes path =
+    use file = File.OpenRead path
+    TextPipeline.LoadClassifier<LogisticClassificationModel> file
+
+saveNotes fit "notes.pipeline"
+let loadedNotes = loadNotes "notes.pipeline"
+let laterNotes = loadedNotes.PredictProbabilities [ "green"; "Red!" ] // About 0.428 and 0.625
+let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
+```
+
+The loaded model has exactly the fitted values of `fit` and its decision rule, which says what happens to a probability
+that equals the threshold. The last digits of a probability can still depend on the processor, the version of .NET and
+the other documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+
+The file holds the words but no training document. The advice on
+[privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
 
 ## Data and ownership
 
