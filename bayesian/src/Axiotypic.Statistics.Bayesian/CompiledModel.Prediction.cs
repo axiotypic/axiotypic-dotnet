@@ -542,6 +542,9 @@ public sealed partial class CompiledModel
         private readonly Expr[] _roots;
         private readonly double[] _inputs;
 
+        // The position of the mean among the roots, or null for random values. Category counts have no root for it.
+        private readonly int? _mean;
+
         // Compile sets these fields.
         private ArraySegment<Step> _plan;
         private int[] _offsets = [];
@@ -578,6 +581,9 @@ public sealed partial class CompiledModel
             }
 
             _roots = inputs;
+            // Category counts and ordered answers get their expected values from several inputs, not from one mean.
+            _mean = draws || spec.Categories is not null || spec.Answers is not null ? null
+                : spec.Multivariate is not null || spec.ProcessTerms is not null ? 0 : inputs.Length - 1;
         }
 
         /// <summary>The number of new-group values that the outcome can read, or zero if it reads none.</summary>
@@ -630,6 +636,9 @@ public sealed partial class CompiledModel
         internal void Generate(ReadOnlySpan<double> position, Span<double> workspace, Span<double> values,
             IRandomSource? rng, int chain, int draw, ReadOnlySpan<double> innovations = default)
         {
+            // After a rejected value, go on only as far as the mean, to find out whether it is finite.
+            var end = _mean is { } index ? _offsets[index] : 0;
+            Expr? rejected = null;
             foreach (var step in _plan)
             {
                 var output = workspace.Slice(step.Start, step.Node.Length);
@@ -645,11 +654,14 @@ public sealed partial class CompiledModel
                     step.Forward(position, workspace, output);
                 }
 
-                if (!IsAccepted(output, step.AllowsLogOfZero))
+                if (rejected is null && !IsAccepted(output, step.AllowsLogOfZero))
                 {
-                    throw new ArithmeticException(step.Node.Process is { } processNode
-                        ? $"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}."
-                        : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+                    rejected = step.Node;
+                }
+
+                if (rejected is not null && (step.Start >= end || rejected.Process is not null))
+                {
+                    throw Rejected(rejected, workspace, chain, draw);
                 }
             }
 
@@ -721,6 +733,22 @@ public sealed partial class CompiledModel
             }
 
             GenerateCounts(_spec.Counts!, workspace, values, rng, chain, draw);
+        }
+
+        // Explains why the plan stopped. A response can have valid inputs and no mean, such as a Student t response with one
+        // degree of freedom.
+        private ArithmeticException Rejected(Expr node, ReadOnlySpan<double> workspace, int chain, int draw)
+        {
+            if (node.Process is { } process)
+            {
+                return new($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
+            }
+
+            var hasNoMean = _mean is { } mean
+                && !Numerics.VectorKernels.AllFinite(workspace.Slice(_offsets[mean], _roots[mean].Length));
+            return new(hasNoMean
+                ? $"The mean of '{_spec.Name}' does not exist or is not finite at chain {chain}, draw {draw}."
+                : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
         }
 
         // The plan has refused any predictor that is not finite and any thresholds that do not increase.
