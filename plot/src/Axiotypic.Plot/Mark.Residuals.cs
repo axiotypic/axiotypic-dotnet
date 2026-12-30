@@ -31,5 +31,7 @@ public static partial class Mark
 
 internal sealed record ResidualData(Column<double> Fitted, Column<double> Residuals) : MarkData
 {
+    public override bool SupportsMarker => true;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Residuals(layer, this);
 }
