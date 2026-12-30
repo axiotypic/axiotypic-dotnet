@@ -193,6 +193,9 @@ public sealed class DirichletTests
         var p = model.Proportions("p", new Dirichlet(2, 3, 4));
         model.Observe("words", new Multinomial(p), Response.Multinomial([[10, 20, 30]]));
         var fit = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        Assert.Equal(3, fit.Estimates.Count);
+        Assert.Equal(2, fit.ParameterCount);
+        Assert.Equal(12.31, 2 * fit.ParameterCount - 2 * fit.LogLikelihood, 0.005);
         for (var j = 0; j < 3; j++)
         {
             var expected = (j + 1.0) / 6;
@@ -200,6 +203,83 @@ public sealed class DirichletTests
             Assert.Equal(expected, estimate.Value, 1e-6);
             Assert.Equal(Math.Sqrt(expected * (1 - expected) / 60), estimate.StandardError!.Value, 1e-6);
         }
+    }
+
+    [Theory]
+    [InlineData(10, 0, 0)]
+    [InlineData(0, 10, 0)]
+    [InlineData(0, 0, 10)]
+    public void AnEmptyRemainderHasNoFurtherSplits(int a, int b, int c)
+    {
+        var model = new Model();
+        var p = model.Proportions("p", new Dirichlet(1, 1, 1));
+        int[] counts = [a, b, c];
+        model.Observe("y", new Multinomial(p), Response.Multinomial([counts]));
+        var fit = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        Assert.Equal(0, fit.LogLikelihood, 1e-10);
+        for (var i = 0; i < counts.Length; i++)
+        {
+            var estimate = fit.Estimates[i];
+            Assert.Equal(counts[i] / 10.0, estimate.Value);
+            Assert.Equal(RangePosition.AtEdge, estimate.Position);
+            Assert.Null(estimate.StandardError);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void AnUnidentifiedSplitIsFlatWhenItStillDividesAPositiveTotal(int trials)
+    {
+        var model = new Model();
+        var p = model.Proportions("p", new Dirichlet(1, 1, 1));
+        if (trials == 0)
+        {
+            model.Observe("y", new Multinomial(p), Response.Multinomial([[0, 0, 0]]));
+        }
+        else
+        {
+            model.Observe("y", new Binomial(p[0]), Response.Binomial([1], trials));
+        }
+
+        Assert.IsType<FlatLikelihood>(model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).Value);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AShareNearZeroAndItsComplementKeepTheirStandardErrors(int category)
+    {
+        var model = new Model();
+        var p = model.Proportions("p", new Dirichlet(1, 1));
+        model.Observe("y", new Normal(Functions.Log(p[category]), 1), [-40.0]);
+        var fit = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        var small = Math.Exp(-40);
+        Assert.Equal(small, fit.Estimates[category].Value, small * 1e-6);
+        foreach (var estimate in fit.Estimates)
+        {
+            Assert.Equal(small, estimate.StandardError!.Value, small * 1e-6);
+            Assert.Equal(RangePosition.NearEdge, estimate.Position);
+        }
+    }
+
+    [Fact]
+    public void UniformSharesGiveConstantWeightsUnderEitherPriorPower()
+    {
+        var model = new Model();
+        var p = model.Proportions("p", new Dirichlet([.. Enumerable.Repeat<DistributionInput>(1, 10)]));
+        model.Observe("y", new Multinomial(p), Response.Multinomial([[.. Enumerable.Repeat(1, 10)]]));
+        var fit = model.Sample(new NutsOptions(1690) { Chains = 1, Warmup = 200, Draws = 1000 }, cancellationToken: Token);
+        var density = model.LogPrior(fit, Token)["p"];
+        Assert.Equal(Math.Log(362880), density[0, 0], 1e-12);
+        for (var i = 1; i < fit.Draws; i++)
+        {
+            Assert.Equal(density[0, 0], density[0, i]);
+        }
+
+        var result = model.Sensitivity(fit, cancellationToken: Token);
+        Assert.Equal(double.NegativeInfinity, result.WeakerPrior.UpdateDiagnostics.WeightCheck.ParetoK);
+        Assert.Equal(double.NegativeInfinity, result.StrongerPrior.UpdateDiagnostics.WeightCheck.ParetoK);
     }
 
     [Fact]

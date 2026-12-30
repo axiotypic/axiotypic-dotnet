@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
@@ -35,7 +37,10 @@ public sealed partial class Model
         // sampling target, but remove it from the density on the declared proportions for LogPrior.
         var target = Functions.Sum(Beta.LogOddsTerms(coordinates, splits.Inputs[0], splits.Inputs[1]));
         AddPrior(target);
-        _priors.Add(new(target - Functions.Sum(Functions.Log(values)), splits));
+        // Subtracting rounded sums would give unequal weights to draws from a uniform prior.
+        var density = prior.IsUniform ? Expr.Constant(GammaFunctions.LogGamma(prior.Count))
+            : target - Functions.Sum(Functions.Log(values));
+        _priors.Add(new(density, splits));
         return values;
     }
 }

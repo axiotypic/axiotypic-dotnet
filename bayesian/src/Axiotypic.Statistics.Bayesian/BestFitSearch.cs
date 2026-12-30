@@ -88,7 +88,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         }
 
         var agree = ends.Count(end => end.Loss <= peaks[0].Loss + SameFit);
-        BestFit[] fits = [.. peaks.Select(peak => new BestFit(peak.Estimates, -peak.Loss, starts.Count, agree))];
+        BestFit[] fits = [.. peaks.Select(peak => new BestFit(peak.Estimates, _d, -peak.Loss, starts.Count, agree))];
         return fits.Length == 1 ? fits[0] : new SeveralBestFits(Array.AsReadOnly(fits));
     }
 
@@ -221,6 +221,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         // Where a coordinate began to fade, and the direction of its edge.
         var edges = new double?[_d];
         var rises = new bool[_d];
+        var deferred = new List<(int Start, int FirstFlat)>();
         // The final loss must not be higher. A move to the edges must not raise it either.
         var most = Loss(end, new double[_d]) + SameFit;
         double[]? before = null;
@@ -228,6 +229,16 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         {
             if (Newton(point, free, out failure) is not { } parabola)
             {
+                if (failure.Value is FlatLikelihood && step == 0)
+                {
+                    DeferFlatSplits(point, edges, deferred);
+                    if (deferred.Count > 0)
+                    {
+                        free = [.. free.Where(j => edges[j] is null)];
+                        continue;
+                    }
+                }
+
                 return (null, failure);
             }
 
@@ -275,6 +286,15 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
 
         (Peak?, BestFitResult) Finish(double[] peak, double[] errors, Parabola? shape = null)
         {
+            // Only an earlier split at its upper edge leaves nothing for the flat splits to divide.
+            foreach (var (start, firstFlat) in deferred)
+            {
+                if (!rises.AsSpan(start, firstFlat - start).Contains(true))
+                {
+                    return (null, new FlatLikelihood());
+                }
+            }
+
             var loss = Loss(peak, new double[_d]);
             if (!(loss <= most))
             {
@@ -284,6 +304,38 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             var result = new Peak([.. peak.Select((x, j) => edges[j] ?? x)], loss,
                 [.. errors.Select((error, j) => edges[j] is null ? error : (double?)null)], rises);
             return (result with { Estimates = Estimates(result, shape) }, default);
+        }
+    }
+
+    // A count of zero in every remaining category can leave the last splits absent from the likelihood.
+    // Hold these coordinates fixed while checking whether the preceding splits take the whole total.
+    private void DeferFlatSplits(double[] point, double?[] edges, List<(int Start, int FirstFlat)> deferred)
+    {
+        var slope = new double[_d];
+        Loss(point, slope);
+        foreach (var block in target.Parameters)
+        {
+            if (block.Transform != ParameterTransform.StickBreaking)
+            {
+                continue;
+            }
+
+            var width = block.Length / (block.ValueCount - block.Length);
+            for (var start = block.Offset; start < block.Offset + block.Length; start += width)
+            {
+                var end = start + width;
+                var first = end;
+                while (first > start + 1 && slope[first - 1] == 0 && Bend(point, first - 1, 0) == 0)
+                {
+                    first--;
+                    edges[first] = point[first];
+                }
+
+                if (first < end)
+                {
+                    deferred.Add((start, first));
+                }
+            }
         }
     }
 
@@ -539,12 +591,17 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
 
         var gradient = new double[block.Length];
         var remaining = 1.0;
+        var whole = true;
+        var empty = false;
         for (var i = 0; i < estimates.Length; i++)
         {
-            var fraction = i == logits.Length ? 1 : VariableDraws.Logistic(logits[i]);
+            // A finite split can round to one while its complement is still measurable.
+            var logit = i == logits.Length ? double.PositiveInfinity : logits[i];
+            var fraction = VariableDraws.Logistic(logit);
+            var complement = VariableDraws.Logistic(-logit);
             var p = remaining * fraction;
             var name = block.ElementName(i);
-            if (p is 0 or 1)
+            if (empty || double.IsNegativeInfinity(logit) || (whole && double.IsPositiveInfinity(logit)))
             {
                 estimates[i] = new BestFitEstimate(name, p, null, RangePosition.AtEdge);
             }
@@ -558,7 +615,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
 
                 if (i < logits.Length)
                 {
-                    gradient[i] = p * (1 - fraction);
+                    gradient[i] = p * complement;
                 }
 
                 var error = shape!.StandardError(block.Offset, gradient);
@@ -566,7 +623,9 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
                 estimates[i] = new BestFitEstimate(name, p, error, near ? RangePosition.NearEdge : RangePosition.Inside);
             }
 
-            remaining *= 1 - fraction;
+            remaining *= complement;
+            empty |= double.IsPositiveInfinity(logit);
+            whole &= double.IsNegativeInfinity(logit);
         }
     }
 
