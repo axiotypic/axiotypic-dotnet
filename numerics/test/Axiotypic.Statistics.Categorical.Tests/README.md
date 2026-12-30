@@ -161,6 +161,7 @@ equations with the integer design and does not use the library.
 | C04 | For 309 of 500 against 319 of 600, the likelihood ratio is 8.3223195507 and the other two statistics are 3689455/444624, for every plan. |
 | C08 | In a 2 × 3 × 2 table, the test of `[1][2][3]` against `[1][23]` equals the test of independence in the margin of factors 2 and 3. |
 | C10 | In the C09 table, `[AB][AC]` against `[AB][AC][BC]` gives a likelihood ratio of 15.4662995358, a Pearson statistic of 453818/29925 and a score statistic of 2057913904238/135713288025. The difference between the residual Pearson statistics is 14.9424128767. |
+| C11 | The three deviances of the synthetic four-factor table give likelihood ratios 28.44064630 and 1.90057019 on six and four degrees of freedom. Reversing the first axis and changing the coding leave both tests unchanged. |
 | C14, C37 | The likelihood ratio and score tests equal those of the grouped logistic regression. |
 | C35 | In the C29 table, the dependent column does not add a degree of freedom. Against the saturated model, the statistics equal the deviance and Pearson statistic of the smaller model. |
 
@@ -268,6 +269,21 @@ Then draw 20,000 sets of eight binomial rows whose log odds are a straight line 
 With small counts, the methods that use the logs of observed counts reject a true model less often than 5%. That run is
 not part of the test suite.
 
+## Correlated functions
+
+[GskFitTests](GskFitTests.cs) uses the same absolute and relative tolerances as the diagonal fits. These are synthetic
+checks. The outstanding source comparisons below still apply.
+
+| Case | Independent reference |
+| --- | --- |
+| C36, shared counts | Three independent Poisson counts of 100 give functions with derivatives 0.1 times the rows (1,0,0), (1,1,0), (0,0,1). Subtracting the first row from the second gives identity covariance. For function values (1,5,4) and predictor (0,1,2), the line has intercept 1/6, slope 7/3 and sum of squares 25/6. The two-sided normal tail at √(25/6) gives the probability. |
+| C36, shared total | For shares (0.5,0.3,0.2) of 100, fit (t,t,1−2t). On differences that sum to zero the quadratic form is the sum of squared differences times 100 divided by the respective observed shares. Minimizing gives t = 15/38, variance 3/7600 and sum of squares 100/19. |
+| C36, two strata | For groups of 100, the shares 0.3 and 0.6 have variances 0.0021 and 0.0024. Their weighted mean is 0.44 with variance 0.00112. Including the two complementary shares leaves one constraint and the same sum of squares of 20. |
+| C38, fixed directions | The saturated difference of the first two shares has variance (0.8 − 0.2²)/100. Their individual indicator coefficients with an intercept are aliased. A common mean for all three is fixed at 1/3 with sum of squares 400/27. A design whose columns sum to zero cannot fit the total. |
+
+Other checks duplicate a function, compare disjoint profiles with diagonal weights, refuse a zero variance and reject
+a matrix with three pairwise correlations of −0.75. The variance of their sum would be negative.
+
 ## Fits from margins
 
 [IpfTests](IpfTests.cs), [IpfFailureTests](IpfFailureTests.cs) and [MarginProblemTests](MarginProblemTests.cs) use the
@@ -304,6 +320,40 @@ The failure checks need no numerical reference. Each one follows from the totals
   cases, so they can differ from each other in at most 4. The margin says 18.
 - A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
 - A limit of one sweep, and offsets so far apart that their difference is not finite.
+
+## Fits from design column totals
+
+[MatrixIpfTests](MatrixIpfTests.cs) and [MatrixIpfFailureTests](MatrixIpfFailureTests.cs) use the same synthetic
+references and tolerances as the margin tests. Compare fitted counts, probabilities and first-sweep errors to absolute
+10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude. Require every scaled error of the last sweep to be at most
+10⁻¹² with the default settings. Compare ranks and column positions exactly. The F# consumer checks counts to 10⁻⁹.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | Use the 12 indicators for the three pair margins. Compare the first sweep to the fractions above and the fit to the eight integer means and four event probabilities. The history also agrees with grouped updates. |
+| C12 | Multiply both completions above by the transposed design. Both give the 21 totals and the same 18 means from the 60-digit calculation. Transferring one count between two totals contradicts a shared margin. |
+| C35 | Cross scores −1, 0, 1 with −1, 0, 1, 2. The means are four times two raised to the product of the scores, so every adjacent odds ratio is two. Add (1, −2, 1, 0) to the first row and subtract it from the second. This preserves both margins and the product total of 42. Check the means against Poisson scoring too, then reorder, repeat and rescale the score. |
+| C35 | In a 2 × 3 × 2 table take the outer product of (1, 2), (1, 2, 3) and (2, 3). Add alternating ones to a binary subtable. Every pair margin stays the same. Indicators and sum contrasts give the original means and rank ten. |
+| C35 | For 36 unordered pairs of independent ratings with probabilities 1/6, 2/6 and 3/6, double the off-diagonal products. The expected counts are 1, 4, 6, 4, 12 and 9. An equal pair contributes twice to one rating total. |
+
+With just the column (−1, 1) and an offset along it, the means have product one. Their difference is the supplied
+total, so the positive solution follows from a quadratic equation. With an intercept too, a score equal to the grand
+total forces the first mean to zero. Even loose stopping tolerances must refuse this fit.
+
+Additional checks use exact relations between the totals or the log counts.
+
+- A sum of 62 and a difference of 56 give counts of 3 and 59. A sum of 34 and a difference of 32 give 1 and 33.
+- If two contrasts have zero totals, their sum also has total zero. Adding the sum preserves the fit of three ones.
+- When the first mean and the first plus three times the second both equal six, the second must be zero.
+- Adding a multiple of a design column to the offset leaves the model unchanged. For the columns (1, 1, 0) and
+  (1, 0, 1), totals of two and a shift of ±10²⁰ along the second column still give three ones. Doubling the second
+  exposure and raising the first total to three give (1, 2, 1).
+- A total of 10¹⁴ for one row cannot make 100 and 101 compatible totals for another row.
+- With an intercept and equal offsets, starting counts must be equal even for offsets of 10¹⁴ or −10²⁰.
+- Two contrasts require three equal means. The offsets sum to zero and each update preserves that sum of log means.
+  The answer is three ones, although one count overflows after the first sweep.
+- Exposures of 10 and 100,000 ones sum to 100,010. One sweep with an intercept or with a constant score of two must
+  retain the starting means at the default tolerance.
 
 ## Maps of two-way tables
 

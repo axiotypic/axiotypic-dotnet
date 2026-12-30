@@ -11,6 +11,7 @@ For mini-batches, compute a gradient and pass it to an SGD or Adam step.
 | A local minimum in one or more unconstrained variables | `Lbfgs.Minimize` | A smooth, deterministic objective and its gradient |
 | A local minimum with individual parameter bounds | `LbfgsB.Minimize` | The same objective and gradient, with a lower and upper bound for each variable |
 | A nonlinear least-squares fit | `LevenbergMarquardt.Minimize` | Smooth, deterministic residuals and an optional Jacobian |
+| [A fit with parameter bounds](#nonlinear-least-squares-with-bounds) | `LevenbergMarquardt.MinimizeBounded` | The same residuals, with a closed interval for each parameter |
 | A minimum on a closed interval | `ScalarMinimization.Brent` | A continuous, unimodal function, finite at both ends and throughout the interval |
 | A zero inside a bracket | `RootFinding.Brent` | A continuous function with opposite signs at the ends or a zero at an endpoint |
 | A zero with predictable interval reduction | `RootFinding.Bisection` | The same assumptions as Brent–Dekker |
@@ -361,8 +362,7 @@ The trust region uses Jacobian column norms to scale each parameter. A parameter
 only once a residual has depended on it. If its derivatives stay zero, it keeps its starting value. Each linearization
 uses column-pivoted Householder QR. Givens rotations update the triangular system as the damping changes. This dense
 method needs O(mn + n²) storage. If the Jacobian lacks full column rank, several parameter vectors may give the same
-predictions. Check identifiability before interpreting individual estimates. For parameter bounds, minimize the squared
-loss with L-BFGS-B and supply the gradient `Jᵀr` for the half-squared loss.
+predictions. Check identifiability before interpreting individual estimates.
 
 | `LevenbergMarquardtOptions` | Default | Effect |
 | --- | ---: | --- |
@@ -376,6 +376,68 @@ loss with L-BFGS-B and supply the gradient `Jᵀr` for the half-squared loss.
 Zero disables the function or step test. With `GradientTolerance` set to zero, the gradient test passes only at
 an exact zero. Keep at least one tolerance positive. A zero residual ends the fit immediately. Convergence can
 also occur on a flat part of a nonlinear model. Compare the costs from different starting points.
+
+### Nonlinear least squares with bounds
+
+Use `MinimizeBounded` to keep the amplitude and decay rate nonnegative. With the callbacks above, both fits give
+the same interior solution. If the observations rise instead, for example `[1, 2, 3, 4]`, the best decay curve is
+constant at 2.5. The rate is exactly zero and `ActiveBounds.Span[1]` is `ActiveBound.Lower`.
+
+```csharp
+double[] upper = [double.PositiveInfinity, double.PositiveInfinity];
+var analyticFit = LevenbergMarquardt.MinimizeBounded(Decay, [6, 0], observed.Length, [0, 0], upper);
+var numericalFit = LevenbergMarquardt.MinimizeBounded(Residuals, [6, 0], observed.Length, [0, 0], upper);
+```
+
+In F#, the same two overloads can fit a single parameter. The residual is `x - 3`. At the solution of 2 the derivative
+of its square is −2. Any feasible move away from this upper bound increases the cost.
+
+```fsharp
+open System
+open Axiotypic.Numerics.Optimization
+
+let fitBoth () =
+    let model = ResidualFunction(fun point residuals -> residuals[0] <- point[0] - 3.0)
+    let analytic =
+        ResidualJacobian(fun point residuals jacobian ->
+            model.Invoke(point, residuals)
+            jacobian[0] <- 1.0)
+    let start = ReadOnlySpan<float>([| 0.0 |])
+    let lower = ReadOnlySpan<float>([| 0.0 |])
+    let upper = ReadOnlySpan<float>([| 2.0 |])
+    let first = LevenbergMarquardt.MinimizeBounded(analytic, start, 1, lower, upper)
+    let second = LevenbergMarquardt.MinimizeBounded(model, start, 1, lower, upper)
+    first, second
+```
+
+Supply one lower and one upper bound per parameter. Use negative infinity for a missing lower bound and positive
+infinity for a missing upper bound. Equal finite endpoints fix a parameter. The solver copies the bounds and moves
+each finite starting value into its interval before the first callback. Every trial and difference probe stays inside
+the box. Numerical derivatives skip fixed coordinates. Near a limit, the solver fits a quadratic through the current
+value and two probes on the side with more room. If both probes give non-finite residuals, the solver tries the other
+side when it has room and the evaluation budget permits. A single finite probe gives a secant. An analytic callback
+must fill every Jacobian column, including fixed columns.
+
+For the cost gradient `g = Jᵀr`, a positive component at a lower bound or a negative one at an upper bound points to
+descent outside the box. The solver leaves those parameters and fixed parameters out of the scaled gradient test and
+step. Before stopping on a small accepted step or cost change, the solver rechecks blocked directions at the new
+point. If a parameter can now leave its bound and its scaled gradient exceeds the tolerance, the fit continues.
+With numerical derivatives the extra probes count toward the evaluation budget.
+
+The free columns use the same scaling as the unconstrained fit. When a step crosses a bound, the solver compares the
+predicted cost decrease of the clipped step with that of a projected gradient step. This is a local method for
+individual bounds.
+
+Check `Status` before interpreting `Point`. Each entry of `ActiveBounds` reports exact equality with a limit as
+`Lower`, `Upper` or `Fixed`, and `None` otherwise. The array is empty for `Minimize`. Twice `Cost` gives the residual
+sum of squares. `Evaluations` counts every callback, including probes and rejected trials. On `EvaluationLimit` or
+`IterationLimit` the point and residuals are the last accepted pair, or the projected start and its residuals.
+
+A non-finite initial evaluation stops the fit with `NonFiniteValue`. A non-finite trial shrinks the trust region.
+If only one probe gives finite residuals the derivative uses that side. If no usable probe gives finite residuals
+the fit stops with `NonFiniteValue`. To interrupt the fit, pass options (or `null` for defaults) and a
+`CancellationToken` as the last two arguments. Cancellation is checked before and after callbacks and between trials.
+It throws `OperationCanceledException` and returns no partial result.
 
 ## Scalar searches
 
@@ -432,7 +494,7 @@ Invalid arguments throw before the search begins. Exceptions from callbacks prop
 
 On a budget limit the minimizer reports the best sample seen and the root solver reports
 its best current endpoint. Vector solvers report the last accepted point on failure,
-or the starting point if no step succeeded, after projection for L-BFGS-B.
+or the starting point if no step succeeded, after projection for bounded fits.
 
 ## Validation
 
@@ -444,6 +506,7 @@ cd numerics/test/Axiotypic.Numerics.Tests/ReferenceValues
 uv run --locked lbfgs.py
 uv run --locked lbfgsb.py
 uv run --locked levenberg_marquardt.py
+uv run --locked bounded_least_squares.py
 uv run --locked nist_nonlinear.py
 uv run --locked optimization_models.py
 uv run --locked scalar_minimization.py
@@ -459,6 +522,10 @@ uv run --locked stochastic_optimizers.py
   independent NumPy calculation enumerates feasible faces of the box and solves for their free coordinates.
 - Nonlinear least-squares tests compare both derivative modes with SciPy's `least_squares(method="lm")` using
   complex-step derivatives. NumPy's `lstsq` checks the linear cases, including designs with columns on different scales.
+- Bounded decay fits compare both derivative modes with
+  [SciPy's `least_squares`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.least_squares.html)
+  using `method="trf"` and complex-step derivatives. The generator checks the residual sums, parameters and cost
+  gradients against hand calculations. SciPy counts numerical derivative calls separately from its evaluation limit.
 - Gaussian likelihood tests compare the fitted coefficients and log scale with NumPy least squares and SciPy's normal
   log density. Both root methods solve the scale score equation, while the scalar minimizer fits the same log scale
   directly. Logistic tests cover fits with and without a penalty, including separated responses. SciPy solves the score
