@@ -40,6 +40,9 @@ internal sealed class ItemFitter
     // A flat direction belongs to an item that holds at least this much of it.
     private const double LeastPart = 0.2;
 
+    // The most that an item can add to the choice of the direction of the scale, in standard errors of its slope.
+    private const double LargestVote = 2;
+
     // Keep the second derivatives for the next step if the last one made the steps this much shorter.
     private const double GoodProgress = 0.1;
 
@@ -249,10 +252,8 @@ internal sealed class ItemFitter
 
             if (isFresh && length <= Precision)
             {
-                if (Values.Slopes.Sum() < 0)
+                if (TurnReversedScales(factor))
                 {
-                    // The model cannot tell a scale from its mirror image. Choose the one in which most items agree.
-                    Values = new ItemValues([.. Values.Slopes.Select(slope => -slope)], Values.Intercepts);
                     Weigh();
                     factor = null;
                     continue;
@@ -289,6 +290,49 @@ internal sealed class ItemFitter
         }
 
         return false;
+    }
+
+    /// <summary>Turns a scale round if its mirror image agrees with more of the items.</summary>
+    /// <remarks>
+    /// <para>
+    /// The model cannot tell a scale from its mirror image. In a two-parameter fit this holds for each set of linked items by
+    /// itself, so each set chooses its own direction.
+    /// </para>
+    /// <para>
+    /// Each item votes for the direction in which its slope is positive. A vote counts for more if the slope is clearly
+    /// different from zero, so that many items that measure almost nothing cannot outvote a few good ones. It has a limit, so
+    /// that one steep item cannot outvote several others.
+    /// </para>
+    /// </remarks>
+    /// <returns>Whether any slope changed.</returns>
+    private bool TurnReversedScales(CholeskyFactorization factor)
+    {
+        if (Values.Slopes.All(slope => slope >= 0))
+        {
+            return false;
+        }
+
+        if (_isShared)
+        {
+            Values = new ItemValues([.. Values.Slopes.Select(slope => -slope)], Values.Intercepts);
+            return true;
+        }
+
+        var covariance = factor.GetInverse();
+        var sets = _data.LinkItems();
+        var (votes, sums) = (new double[Values.Count], new double[Values.Count]);
+        for (var item = 0; item < Values.Count; item++)
+        {
+            var slope = Values.Slopes[item];
+            votes[sets.Find(item)] += Math.Clamp(slope / Math.Sqrt(covariance[2 * item, 2 * item]), -LargestVote, LargestVote);
+            sums[sets.Find(item)] += slope;
+        }
+
+        // If the votes are equal, the sum of the slopes decides.
+        var isReversed = votes.Zip(sums, (vote, sum) => vote < 0 || (vote == 0 && sum < 0)).ToArray();
+        Values = new ItemValues([.. Values.Slopes.Select((slope, item) => isReversed[sets.Find(item)] ? -slope : slope)],
+            Values.Intercepts);
+        return isReversed.Contains(true);
     }
 
     /// <summary>Takes a step, or the largest part of it that does not make the fit worse.</summary>
@@ -362,10 +406,19 @@ internal sealed class ItemFitter
     /// <param name="parts">How much of the flat direction belongs to each item.</param>
     private bool SetAsideFlatItem(double[] parts)
     {
-        // Two items that the same people answered, and nothing else, share a flat direction. So the item with the largest part
-        // is the one to set aside even if it does not hold all of it. If many items share it, the cause is not an item.
+        // Items that nobody links share no value in a two-parameter fit. So if several linked sets have a flat direction, any mix
+        // of these is flat too, and each item can hold a small part of it. Look only at the part in one of the sets.
         var largest = Array.IndexOf(parts, parts.Max());
-        return largest == Values.Count || parts[largest] < LeastPart
+        var whole = 1.0;
+        if (!_isShared)
+        {
+            var sets = _data.LinkItems();
+            whole = Enumerable.Range(0, Values.Count).Where(item => sets.Find(item) == sets.Find(largest)).Sum(item => parts[item]);
+        }
+
+        // Several items of a set can share a flat direction. So the item with the largest part is the one to set aside even if it
+        // does not hold all of it. If many items share it, the cause is not an item.
+        return largest == Values.Count || parts[largest] < LeastPart * whole
             ? Fail(ItemFitError.FlatLikelihood)
             : SetAside(largest, UnresolvedReason.FlatLikelihood);
     }

@@ -7,6 +7,9 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// <remarks>It leaves out the items that the fit has set aside, and the people who then have no answer.</remarks>
 internal sealed class FitData
 {
+    // Look at the token once for each group of this many people, a power of two.
+    private const int PeoplePerCheck = 1 << 12;
+
     private FitData(int[] personStarts, int[] personItems, bool[] personAnswers,
         int[] itemStarts, int[] itemPeople, bool[] itemAnswers, int[] yesCounts)
     {
@@ -42,50 +45,26 @@ internal sealed class FitData
     internal int[] YesCounts { get; }
 
     /// <summary>
-    /// Counts the sets of items that no person links. Two items are linked if a person answered both, or if a chain of such
+    /// Sorts the items into sets that no person links. Two items are linked if a person answered both, or if a chain of such
     /// pairs joins them.
     /// </summary>
-    internal int CountLinkedSets()
+    internal LinkedSets LinkItems()
     {
-        // Each item points to another in its set, or to itself. Join the sets of the items of each person.
-        var next = new int[ItemCount];
-        for (var item = 0; item < next.Length; item++)
-        {
-            next[item] = item;
-        }
-
-        var sets = next.Length;
+        var sets = new LinkedSets(ItemCount);
         for (var person = 0; person < PersonCount; person++)
         {
             var items = PersonItems.AsSpan(PersonStarts[person]..PersonStarts[person + 1]);
-            var first = FindLast(items[0]);
             foreach (var item in items[1..])
             {
-                var last = FindLast(item);
-                if (last != first)
-                {
-                    next[last] = first;
-                    sets--;
-                }
+                sets.Link(items[0], item);
             }
         }
 
         return sets;
-
-        int FindLast(int item)
-        {
-            while (next[item] != item)
-            {
-                next[item] = next[next[item]];
-                item = next[item];
-            }
-
-            return item;
-        }
     }
 
     /// <summary>Arranges the answers to the items in <paramref name="kept"/>, which are places in increasing order.</summary>
-    internal static FitData Create(ItemResponses responses, ReadOnlySpan<int> kept)
+    internal static FitData Create(ItemResponses responses, ReadOnlySpan<int> kept, CancellationToken cancellationToken)
     {
         var placeOf = new int[responses.Items.Count];
         Array.Fill(placeOf, -1);
@@ -100,6 +79,11 @@ internal sealed class FitData
         var count = 0;
         for (var person = 0; person < responses.People.Count; person++)
         {
+            if (person % PeoplePerCheck == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var before = count;
             foreach (var place in responses.GetAnswers(person).Items.Span)
             {
@@ -131,6 +115,11 @@ internal sealed class FitData
         var row = 0;
         for (var person = 0; person < responses.People.Count; person++)
         {
+            if (person % PeoplePerCheck == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var (places, answers) = responses.GetAnswers(person);
             var start = at;
             for (var i = 0; i < places.Length; i++)

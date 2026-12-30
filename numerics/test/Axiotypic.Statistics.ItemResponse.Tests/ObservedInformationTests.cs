@@ -19,7 +19,7 @@ public sealed class ObservedInformationTests
         // People who answered every item, and people who answered half of them, take different paths through the code.
         var responses = new AnswerRows().Add(ItemFitTests.MakeBank(Items).Simulate(300, seed: 8, cancellationToken: Token),
             (person, item) => person % 2 == 0 || (person + item) % 4 < 2).ToResponses();
-        var data = FitData.Create(responses, [.. Enumerable.Range(0, Items)]);
+        var data = FitData.Create(responses, [.. Enumerable.Range(0, Items)], TestContext.Current.CancellationToken);
 
         // These are not the values that fit best, so the first derivatives are not zero.
         double[] values = isShared
@@ -74,7 +74,7 @@ public sealed class ObservedInformationTests
             rows.Add($"other {person}", "alone", person < expected * Others ? 1 : 0);
         }
 
-        var data = FitData.Create(rows.ToResponses(), [.. Enumerable.Range(0, Items + 1)]);
+        var data = FitData.Create(rows.ToResponses(), [.. Enumerable.Range(0, Items + 1)], TestContext.Current.CancellationToken);
         var values = new ItemValues([.. bank.Items.Select(item => item.Discrimination), slope],
             [.. bank.Items.Select(item => item.Intercept), -slope * difficulty]);
         var (information, _, _) = GetInformation(data, values, isShared: false);

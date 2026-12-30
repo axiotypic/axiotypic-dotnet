@@ -62,7 +62,8 @@ public sealed class ItemFit : IContentSource
     /// <remarks>
     /// An answer to two items by one person links them, and links can form chains. With one set, the answers themselves place
     /// all the items on one scale. With more, the difficulties in different sets can be compared only if the people who
-    /// answered each set have the same spread of ability. The fit assumes that they do, and the answers cannot check it.
+    /// answered each set have the same mean and spread of ability. The fit assumes that they do, and the answers cannot check
+    /// it.
     /// </remarks>
     public int LinkedSetCount { get; }
 
@@ -98,7 +99,7 @@ public sealed class ItemFit : IContentSource
         ];
         if (LinkedSetCount > 1)
         {
-            notes.Add(options.Text($"No person links the {LinkedSetCount} sets of items. The fit assumes that the people who answered each set have the same spread of ability."));
+            notes.Add(options.Text($"No person links the {LinkedSetCount} sets of items. The fit assumes that the people who answered each set have the same mean and spread of ability."));
         }
 
         if (!_unresolved.IsEmpty)
