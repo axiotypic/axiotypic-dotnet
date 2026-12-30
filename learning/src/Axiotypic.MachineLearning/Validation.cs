@@ -28,6 +28,20 @@ namespace Axiotypic.MachineLearning;
 /// var report = Validation.CrossValidate(Regressors.Mean(), x, y, split, Metrics.MeanAbsoluteError);
 /// double error = report.PooledScore; // 4
 /// </code>
+/// In F#, a named score specifies both the measure and how to combine the fold results. Pass the plan so
+/// each fold learns its own mean.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.MachineLearning
+///
+/// let x = Tensor.Create([| 1.; 2.; 3.; 4. |], ReadOnlySpan&lt;nativeint&gt;([| 4n; 1n |]))
+/// let y = [| 1.; 3.; 5.; 7. |]
+/// let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+/// let split = Splits.KFold(2, shuffle = false)
+/// let report = Validation.CrossValidate(scores, Regressors.Mean(), x, y, split)
+/// let error = report.PooledScore // 4
+/// </code>
 /// </example>
 public static partial class Validation
 {

@@ -478,13 +478,15 @@ sign, and with few numbers in each group it is well above zero even for unrelate
 of the point-biserial correlation. If the series of groups has categories, their set decides which labels are one
 group. A set that ignores case makes one group of "A" and "a".
 
-**P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
-numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman, Kendall
-and concordance correlations. For the distance correlations and the correlation ratio, only a large result shows a
-connection, so pass `AlternativeHypothesis.Greater`.
+**P-values.** For Pearson correlation, use `PermutationTest.PearsonPairings`. Both samples must have the same type,
+either `double`, `int`, `long` or `decimal`. The test compares sums of products exactly, even when different
+correlations round to the same number. For other measures that take two sequences of numbers, pass a callback to
+`PermutationTest.Pairings`. The default counts results that are extreme in either direction, which suits Pearson,
+Spearman, Kendall and concordance correlations. For distance correlations and the correlation ratio, only a large
+result shows a connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
-distance correlation or a correlation ratio and round the square to 13 decimal places. For the Pearson, concordance and
+distance correlation or a correlation ratio and round the square to 13 decimal places. For the concordance and
 bias-corrected correlations, round the result itself. Spearman and Kendall need neither. Results count as tied if
 they round to the same number. Rounding too coarsely can make the p-value too large, especially with outliers.
 If the means are far apart, all permutations can give concordance correlations that round to zero. Use Pearson
@@ -1009,7 +1011,7 @@ double[] after = [2, 2, 1, 3];
 var change = PermutationTest.Paired(before, after,
     (x, y) => Stats.Mean(x) - Stats.Mean(y),
     iterations: 999, rng: new Philox(292)); // All 16 within-pair swaps.
-var association = PermutationTest.Pairings(before, after, Stats.PearsonCorrelation,
+var association = PermutationTest.PearsonPairings(before, after,
     iterations: 999, rng: new Philox(292)); // All 24 matches with before held fixed.
 ```
 
@@ -1049,9 +1051,10 @@ For a continuous distribution, the curve's height is a density. The area under t
 probability of a draw in that interval. For a discrete [count](#counts), a single value can have positive probability.
 
 `NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
-intervals. `NoncentralStudentTDistribution` describes a t statistic when there is an effect, so it gives the
-[power](#power-and-sample-size) of a t-test. [More distributions](#uncertain-amounts) describe amounts, shares and
-spreads that are not known. All of them calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
+intervals. `NoncentralStudentTDistribution` and `NoncentralFDistribution` describe a t and an F statistic when there is
+an effect, so they give the [power](#power-and-sample-size) of a test. [More distributions](#uncertain-amounts)
+describe amounts, shares and spreads that are not known. All of them calculate in `double`. Degrees of freedom can be
+fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -1256,16 +1259,19 @@ are close together.
 | Chi-squared, gamma, beta | 3e-14 | 2e-12 |
 | F | 6e-14 | 4e-12 |
 | Noncentral t, with a noncentrality up to 30 | 6e-14 | 8e-13 |
+| Noncentral F, with a noncentrality up to 1,000 | 2e-14 | 6e-13 |
 
 - **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
   the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
   cause a much larger relative change in a tail.
 - **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
   can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
-- **Noncentral t.** The checks cover probabilities down to 1e-290. A larger noncentrality loses digits, because each
+- **Noncentral t.** The checks cover probabilities down to 1e-276. A larger noncentrality loses digits, because each
   term subtracts it from a rounded number close to it. For probabilities from 1e-8, the errors reach 3e-12 with a
   noncentrality of 1,000 and 2e-10 with one of 100,000. The variance has errors up to 5e-14, because two terms nearly
   cancel.
+- **Noncentral F.** The checks cover probabilities down to 1e-287. For probabilities from 1e-8, the errors reach 2e-13
+  with a noncentrality of 100,000 to a million.
 - **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
   one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
 - **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.
@@ -1541,7 +1547,8 @@ column totals. Other types may need extra storage proportional to the number of 
 `PlannedTTest` and `PlannedProportionTest` help you to choose the size of a study before you collect data. **Power** is
 the chance that the test is significant if the true effect is the one that you assume. A study with 80% power misses
 that effect one time in five. This section starts with t-tests, and most of its advice holds for [two
-proportions](#two-proportions) too.
+proportions](#two-proportions) too. For a regression, or for groups of different sizes, see [planned tests of a
+term](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#plan-a-test-of-a-term).
 
 Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.
 

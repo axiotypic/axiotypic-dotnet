@@ -1,14 +1,13 @@
 #!/usr/bin/env -S dotnet --
 #:project ../../src/Axiotypic.Observations/Axiotypic.Observations.csproj
+#:project ../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Measurements;
 using Axiotypic.Observations;
 using Axiotypic.Values.Units;
-
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 var practice = Variable.Quantity(
     new DefinitionId("training.practice", 1),
@@ -23,7 +22,6 @@ CatalogJson.Write(definitions, catalog);
 definitions.Position = 0;
 var catalogLimits = new CatalogJsonLimits(maxBytes: 1_048_576, maxDepth: 12, maxDefinitions: 100, maxCategories: 2_000);
 var restored = CatalogJson.Read(definitions, catalogLimits);
-Console.WriteLine($"Definitions: {restored.Definitions.Count}");
 
 // Write the definitions and the observations together, then read them back.
 var batch = ObservationBatch.Create(
@@ -42,4 +40,7 @@ var limits = new ObservationDatasetLimits(
     maxRows: 10_000);
 var dataset = ObservationJson.ReadDataset(stream, limits);
 var timings = (ObservationBatch<decimal>)dataset.Batches[0];
-Console.WriteLine($"Rows: {timings.Count}, first value: {timings[0].Value} minutes");
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"Definitions: {restored.Definitions.Count}");
+page.WriteLine($"Rows: {timings.Count}, first value: {timings[0].Value} minutes");

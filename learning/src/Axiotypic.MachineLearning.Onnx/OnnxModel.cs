@@ -7,8 +7,14 @@ namespace Axiotypic.MachineLearning.Onnx;
 
 /// <summary>Builds one chain of standard ONNX operators and the constant tensors they use.</summary>
 /// <param name="precision">The element type to declare for matrices and use when writing constants.</param>
-/// <remarks>The field numbers refer to the enclosing message in <c>onnx.proto</c>. For example,
-/// field 1 of <c>GraphProto</c> holds nodes and field 1 of each <c>NodeProto</c> lists its inputs.</remarks>
+/// <remarks>
+/// A node names an operation and connects its inputs and output by name. Each node here reads
+/// a matrix and a constant. The matrix comes from the caller or the preceding node. The graph
+/// stores the constant as an initializer so the caller supplies only the original features.
+/// <para>Field numbers are local to the enclosing message in the
+/// <see href="https://github.com/onnx/onnx/blob/main/onnx/onnx.proto">ONNX schema</see>.
+/// Field 1 of <c>GraphProto</c> holds nodes. Field 1 of each <c>NodeProto</c> lists its inputs.</para>
+/// </remarks>
 internal sealed class OnnxModel(OnnxPrecision precision)
 {
     private const int IrVersion = 8;
@@ -20,10 +26,13 @@ internal sealed class OnnxModel(OnnxPrecision precision)
     /// <param name="operation">The ONNX operator name, such as <c>Sub</c> or <c>MatMul</c>.</param>
     /// <param name="left">The graph input name or the result name returned by the preceding call.</param>
     /// <param name="constant">The name of the tensor that supplies the second input.</param>
-    /// <param name="values">The tensor elements in row-major order, converted to the graph's precision.</param>
+    /// <param name="values">Row-major doubles. The writer converts them to the graph's precision.</param>
     /// <param name="shape">The tensor dimensions. Their product must equal the number of elements.</param>
     /// <param name="result">The name to give the node and its output.</param>
     /// <returns><paramref name="result"/>, ready to use as the next operator's left input.</returns>
+    /// <remarks>For <c>P</c> features, the standardizer uses vectors of shape <c>[P]</c> that apply
+    /// to each row. The slopes have shape <c>[P, 1]</c> so matrix multiplication keeps a column
+    /// dimension even for a single prediction. Adding a one-element intercept preserves that shape.</remarks>
     public string Apply(string operation, string left, string constant, double[] values, ReadOnlySpan<long> shape,
         string result)
     {

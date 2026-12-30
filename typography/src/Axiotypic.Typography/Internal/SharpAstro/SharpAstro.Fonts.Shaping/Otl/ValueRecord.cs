@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
 
 namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
@@ -8,79 +10,23 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 // Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/ValueRecord.cs
 // Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
-/// <summary>
-/// A GPOS ValueRecord: the placement/advance adjustments a positioning subtable
-/// applies to a glyph. Fields present are selected by a ValueFormat bitmask, so a
-/// record's on-disk size is variable (<see cref="Size"/>). We read the four
-/// horizontal-layout fields and skip the four Device/VariationIndex offset fields —
-/// device tables are hinting-grid deltas (irrelevant to SDF/scalable rendering) and
-/// variation deltas are the deferred IVT path (plan non-goal).
-///
-/// <para>Values are in font design units and are <em>deltas</em>: XPlacement/YPlacement
-/// shift the glyph's drawn position; XAdvance changes the pen advance. This maps
-/// straight onto <see cref="ShapeBuffer"/>'s delta arrays — the engine never stores an
-/// absolute advance (that stays with the renderer's glyph cache, per the A2 contract).</para>
-/// </summary>
-internal readonly record struct ValueRecord(short XPlacement, short YPlacement, short XAdvance, short YAdvance)
+/// <summary>GPOS placement and advance adjustments for horizontal layout, in font units.</summary>
+internal readonly record struct ValueRecord(short XPlacement, short YPlacement, short XAdvance)
 {
-    /// <summary>Byte size of a record with this ValueFormat (2 bytes per set bit).</summary>
+    // Each set bit in the low byte adds one 16-bit field. The high byte is reserved.
+    // https://learn.microsoft.com/typography/opentype/spec/gpos
     public static int Size(ushort valueFormat)
+        => valueFormat <= byte.MaxValue ? BitOperations.PopCount(valueFormat) * 2
+            : throw LayoutException.Damaged("sets reserved position flags");
+
+    public static ValueRecord Read(ref BigEndianReader reader, ushort valueFormat)
     {
-        var bits = 0;
-        var v = valueFormat;
-        while (v != 0) { bits += v & 1; v >>= 1; }
-        return bits * 2;
-    }
+        short x = (valueFormat & 1) != 0 ? reader.ReadInt16() : (short)0;
+        short y = (valueFormat & 2) != 0 ? reader.ReadInt16() : (short)0;
+        short advance = (valueFormat & 4) != 0 ? reader.ReadInt16() : (short)0;
 
-    /// <summary>
-    /// Read a ValueRecord from <paramref name="r"/> per <paramref name="valueFormat"/>,
-    /// advancing the reader past the full record (including skipped device-table offsets).
-    /// </summary>
-    public static ValueRecord Read(ref BigEndianReader r, ushort valueFormat)
-    {
-        // Bit order (low→high): XPlacement, YPlacement, XAdvance, YAdvance,
-        // XPlaDevice, YPlaDevice, XAdvDevice, YAdvDevice.
-        short xPla = 0, yPla = 0, xAdv = 0, yAdv = 0;
-        if ((valueFormat & 0x01) != 0)
-        {
-            xPla = r.ReadInt16();
-        }
-
-        if ((valueFormat & 0x02) != 0)
-        {
-            yPla = r.ReadInt16();
-        }
-
-        if ((valueFormat & 0x04) != 0)
-        {
-            xAdv = r.ReadInt16();
-        }
-
-        if ((valueFormat & 0x08) != 0)
-        {
-            yAdv = r.ReadInt16();
-        }
-
-        if ((valueFormat & 0x10) != 0)
-        {
-            r.Skip(2); // XPlaDevice
-        }
-
-        if ((valueFormat & 0x20) != 0)
-        {
-            r.Skip(2); // YPlaDevice
-        }
-
-        if ((valueFormat & 0x40) != 0)
-        {
-            r.Skip(2); // XAdvDevice
-        }
-
-        if ((valueFormat & 0x80) != 0)
-        {
-            r.Skip(2); // YAdvDevice
-        }
-
-        return new ValueRecord(xPla, yPla, xAdv, yAdv);
+        // Skip the vertical advance and device or variation offsets so the next record starts at the right byte.
+        reader.Skip(Size((ushort)(valueFormat & ~7)));
+        return new ValueRecord(x, y, advance);
     }
 }

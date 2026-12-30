@@ -3,24 +3,35 @@
 
 namespace Axiotypic.MachineLearning.Onnx;
 
-/// <summary>Chooses the floating-point type shared by the input, learned constants and output of an ONNX graph.</summary>
-/// <remarks>The choice applies when exporting an already fitted pipeline. Supply a matrix of the chosen
-/// type to the runtime and read the predictions in that same type. Check accuracy on representative rows
-/// before switching precision.</remarks>
+/// <summary>Chooses the floating-point type of the ONNX input, learned constants and predictions.</summary>
+/// <remarks>
+/// Choose the precision when calling <see cref="OnnxExporter.Export{TModel}"/> after fitting.
+/// The graph expects a matrix of that type. The caller converts the inputs and reads the result
+/// in the same type. Compare predictions on representative rows before changing precision.
+/// </remarks>
 public enum OnnxPrecision
 {
-    /// <summary>Use 64-bit <see cref="double"/> values, the default. This preserves the pipeline's
-    /// reported coefficients, though the pipeline can use extra precision during prediction.</summary>
+    /// <summary>Use 64-bit values, the default. Use <c>double</c> in C# or <c>float</c> in F#.</summary>
+    /// <remarks>The graph stores the slopes and intercept reported by the fitted model.
+    /// They can already contain rounding error. For example, a slope too small for a
+    /// <see cref="double"/> can be zero in the graph even when the pipeline can use its
+    /// more precise value to predict.</remarks>
     Double,
 
-    /// <summary>Use 32-bit <see cref="float"/> values. Export rounds the constants and the caller supplies
-    /// single-precision inputs.</summary>
+    /// <summary>Use 32-bit values. Use <c>float</c> in C# or <c>float32</c> in F#.</summary>
     /// <remarks>
-    /// Two distinct observations can round to the same input. For example, 1,000,000,000 and 1,000,000,008
-    /// both round to 1,000,000,000 as floats. Standardizing those inputs in the graph cannot recover the difference.
-    /// <para>Export fails if a stored mean, scale, slope or intercept becomes nonfinite or a nonzero one
-    /// rounds to zero. Scales must also be normal floats, excluding the very small values with reduced precision
-    /// called subnormal numbers. Corrections to the means must stay finite but can round to zero.</para>
+    /// <para>
+    /// Near one billion, adjacent single-precision values are 64 apart. Both 1,000,000,000
+    /// and 1,000,000,008 round to 1,000,000,000. The graph then sees the same input twice.
+    /// To isolate this effect, run the original pipeline on both the original values and
+    /// the values rounded to single precision and converted back to double.
+    /// </para>
+    /// <para>
+    /// Export rejects a stored mean, scale, slope or intercept that becomes nonfinite
+    /// or changes from a nonzero value to zero. A scale must also remain a normal number.
+    /// A subnormal number is so close to zero that it has fewer significant bits.
+    /// The extra correction to a rounded mean must remain finite but can round to zero.
+    /// </para>
     /// </remarks>
     Single,
 }

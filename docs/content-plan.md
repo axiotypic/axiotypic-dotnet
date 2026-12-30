@@ -36,14 +36,14 @@ page.Write figure
 All but `ConsoleContentWriter` have a `Render` method for a single value, such as `HtmlContentWriter.Render(frame)`, which
 returns a string. A string has no terminal, so `TextContentWriter.Render` does that job.
 
-To write a file, let the writer close it:
+To write a file, give `Save` a function. An error in it leaves any old file as it was:
 
 ```csharp
-using var page = new MarkdownContentWriter(new StreamWriter("report.md")) { CloseOutput = true };
+MarkdownContentWriter.Save("report.md", page => page.Write(frame));
 ```
 
 ```fsharp
-use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput = true)
+MarkdownContentWriter.Save("report.md", fun page -> page.Write frame)
 ```
 
 ## Starting point
@@ -192,8 +192,12 @@ public abstract class ContentWriter : IDisposable
   chooses that one. F# can also call `Write` with `$"..."`, but the text is made first, in the invariant culture, and a
   `RichText` inside it loses its style.
 - **A block has no options.** In C#, `new ParagraphBlock($"Mean {mean:F2}")` would make a `string` first, in the current
-  culture. So each block that takes `RichText` also takes a handler that accepts only strings and `RichText`. A number
-  there does not compile, and the message says to use `options.Text`.
+  culture. So `RichText` is itself a handler that accepts only strings and `RichText`. A number there does not compile,
+  and the message says to use `options.Text`. This also covers list items, headings, cells, titles and notes. The first
+  design had a handler on three blocks alone, and a number anywhere else followed the culture of the machine. A handler
+  has to add each part to the text, so the first read of a `RichText` completes it. After that, adding a part throws.
+- **The compiler still misses some strings.** C# makes `$"..." + "..."` and `known ? $"..." : "..."` into a `string`
+  before anything converts it. Only an analyzer could find a number there.
 - **The protected member is not called `Render`.** Each writer has a static `Render` that takes any value. Inside that
   class, C# would choose the static method for `Render(block)`, and the block would not be written.
 - **A line holds only inline content.** `$"The data: {frame}"` cannot put a table inside a sentence. In the trial it
@@ -210,6 +214,10 @@ public abstract class ContentWriter : IDisposable
   [property with the same name and default](https://learn.microsoft.com/dotnet/api/system.xml.xmlwritersettings.closeoutput).
   The same rule covers images. The writer creates the stream for an image, so the writer closes it and the function that
   fills it does not.
+- **`Save` takes a function, because `Dispose` cannot see an error.** `using` disposes of a writer after an error too, and
+  that ends the page. In a trial, half a report had taken the place of a good one and ended with `</html>`. `Save` knows
+  that the document is complete when the function returns. It then puts the new file in the place of the old one, after
+  any images. The writer could have had a method to call at the end, but a caller who forgets it would lose the report.
 
 ### 3. Build the console writer ourselves
 

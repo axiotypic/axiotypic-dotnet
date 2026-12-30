@@ -35,8 +35,19 @@ book:
         - methods/optimization/levenberg-marquardt.qmd
         - methods/optimization/root-finding.qmd
         - methods/optimization/scalar-minimization.qmd
+    - part: Integration
+      chapters:
+        - methods/integration/trapezoid-simpson.qmd
+        - methods/integration/gauss-legendre.qmd
+        - methods/integration/gauss-hermite.qmd
+        - methods/integration/gauss-kronrod.qmd
+        - methods/integration/endpoint-singularities.qmd
     - part: Differential equations
       chapters:
+        - methods/differential-equations/fixed-steps.qmd
+        - methods/differential-equations/bogacki-shampine.qmd
+        - methods/differential-equations/dormand-prince.qmd
+        - methods/differential-equations/step-size.qmd
         - methods/differential-equations/event-location.qmd
     - part: Linear algebra
       chapters:

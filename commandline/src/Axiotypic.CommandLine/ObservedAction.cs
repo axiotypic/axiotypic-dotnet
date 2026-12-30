@@ -23,22 +23,9 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
     /// </remarks>
     public static void Observe(Command root)
     {
-        // Subcommands can have more than one parent, and the graph can even contain a cycle.
-        var seen = new HashSet<Command>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<Command>();
-        pending.Push(root);
-        while (pending.TryPop(out var command))
+        foreach (var command in CommandTree.All(root))
         {
-            if (!seen.Add(command))
-            {
-                continue;
-            }
-
             ObserveActions(command);
-            foreach (var child in command.Subcommands)
-            {
-                pending.Push(child);
-            }
         }
     }
 

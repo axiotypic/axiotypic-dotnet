@@ -60,6 +60,10 @@ EF Core must not write to a computed column. A column that EF Core declares as c
 For a view, the comparison only checks that the view or table and its columns exist. Both tables and views are
 checked for primitive collections accidentally mapped as scalar JSON strings.
 
+Foreign keys match by the referenced table and the pairs of dependent and referenced columns. A relationship
+excluded with `ExcludeForeignKeyFromMigrations()` fails the comparison only if SQL declares that same constraint.
+Other constraints on those columns are compared separately.
+
 A simple `check ([column] is not null)` makes the column required, even when joined to other tests by `AND`.
 The comparison does not infer nullability from alternatives joined by `OR` or from branches of a `CASE`.
 It rejects checks nested more than 128 groups deep and requires a single `model.xml` of at most 256 MiB
@@ -68,7 +72,7 @@ uncompressed, with no document type declaration.
 Four rules only report differences by default.
 
 - `DeleteBehavior`: a foreign key's delete action differs.
-- `UnmodeledForeignKey`: the project has a foreign key that the model does not.
+- `UnmodeledForeignKey`: the project has an extra foreign key whose dependent columns are all mapped.
 - `FixedLength`: one side is fixed-length and the other is not.
 - `UnmappedRequiredColumn`: a required column without a default is missing from a writable table mapping.
 

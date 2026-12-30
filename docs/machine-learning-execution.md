@@ -23,7 +23,7 @@ and `.OnnxRuntime` are proposals. The other components exist, though not with ev
 | `Axiotypic.MachineLearning.Neural` | MachineLearning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
 | `Axiotypic.MachineLearning.Modeling` | MachineLearning, MachineLearning.Explainability, Statistics.Modeling and Statistics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Statistics.Regression`. |
 | `Axiotypic.MachineLearning.Bayesian` | MachineLearning.Modeling and Bayesian. Explain predictions across posterior draws and summarize their contributions. |
-| `Axiotypic.MachineLearning.FSharp` | MachineLearning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
+| `Axiotypic.MachineLearning.FSharp` (proposed) | Optional functions over MachineLearning and FSharp.Core. [F# callers use the core package directly](machine-learning-api.md#f-as-a-release-criterion). |
 | `Axiotypic.MachineLearning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
 
 Place the two numerical extensions in `numerics/src/`. Each references the base library. Keep all Numerics projects free

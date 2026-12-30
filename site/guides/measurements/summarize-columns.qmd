@@ -34,7 +34,8 @@ Both print this output.
 {{< include ../../../measurements/samples/Summaries/Summaries.txt >}}
 ```
 
-The median code is 40, the lower middle category.
+The table lists the answers in declaration order. Nobody chose "Sometimes", so its count is zero. The median code is
+40, the lower middle category.
 
 ## Bind an existing survey column
 

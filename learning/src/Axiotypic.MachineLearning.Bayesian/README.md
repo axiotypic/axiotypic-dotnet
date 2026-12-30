@@ -21,10 +21,19 @@ You can include categories and interactions, as in the example below. Models wit
 
 ## Using the library from F#
 
-Reference the same project from your F# application and `open Axiotypic.MachineLearning.Bayesian`. To try
-the fitted model in F# Interactive, run `dotnet fsi learning/samples/PosteriorShap/PosteriorShap.fsx` from the
-repository root. The [script][script] builds and loads the local libraries. The [sample guide][paired] shows
-how to compare the contributions of age and group within each draw.
+For an F# application, add a project reference to [Axiotypic.MachineLearning.Bayesian][project] and
+`open Axiotypic.MachineLearning.Bayesian`. C# and F# use the same assembly and namespace. Run the F# blocks in
+the fitted example in order, then start a new program for the example with supplied draws.
+
+To try the fitted model in F# Interactive, run this command from the repository root.
+
+```shell
+dotnet fsi --use:learning/samples/PosteriorShap/PosteriorShap.fsx
+```
+
+The [script][script] builds and loads the local libraries, fits the model and leaves `result` at the prompt.
+Follow the [sample guide][paired] to compare contributions or predictions using that fit. The examples below
+build their own data frames in an application.
 
 ## How a prediction is divided among inputs
 
@@ -122,6 +131,7 @@ Console.WriteLine(result); // Rank the inputs by magnitude.
 ```
 
 ```fsharp
+open System
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.MachineLearning.Bayesian
 open Axiotypic.Statistics.Modeling
@@ -194,11 +204,11 @@ orders. A finite set of posterior draws still gives an estimate. Check for diver
 Correlated draws can carry less information than independent ones. The [sample][sample] shows how to check
 effective sample sizes, including those in the tails that determine interval endpoints.
 
-### Compare contributions within each draw in C#
+### Compare contributions within each draw
 
-Continue the fitted C# example above. How often does group add more than five percentage points? How often does
-age add more than group? To compare two contributions, use the **same chain, draw and query** for both. The
-separate intervals cannot tell you how often one exceeds the other.
+Continue the fitted example in your language. How often does group add more than five percentage points?
+How often does age add more than group? Use the **same chain, draw and query** for both contributions.
+The separate intervals cannot tell you how often one exceeds the other.
 
 ```csharp
 var ageIndex = result.InputNames.IndexOf("age");
@@ -240,6 +250,41 @@ Console.WriteLine($"Age has the larger signed contribution in {ageLarger:P1} of 
 Console.WriteLine($"Age has the larger magnitude in {ageLargerMagnitude:P1} of draws");
 ```
 
+In F#, `FlattenTo` copies the tensor into a flat array. The weights are in chain and draw order. Each weight
+corresponds to one block of contributions, ordered by query and then input. For two queries and two inputs,
+each block has four entries. Here we have one query, so each block has just two entries. Use `InputNames`
+to locate age and group even though the query lists group first.
+
+For draw index `i` in the flat array, `start` skips the earlier draws and then the earlier queries in this
+draw. The function adds the weights of the draws that pass the test. They sum to the estimated probability
+of the event because the weights of all draws sum to one.
+
+```fsharp
+let names = result.InputNames.ToArray()
+let ageIndex = names |> Array.findIndex ((=) "age")
+let groupIndex = names |> Array.findIndex ((=) "group")
+let weights = Array.zeroCreate<float> (result.Chains * result.Draws)
+let values = Array.zeroCreate<float> (weights.Length * result.QueryCount * names.Length)
+result.Weights.FlattenTo(Span weights)
+result.Values.FlattenTo(Span values)
+
+let shareWhen row test =
+    weights
+    |> Array.indexed
+    |> Array.sumBy (fun (i, weight) ->
+        let start = (i * result.QueryCount + row) * names.Length
+        if weight > 0. && test values[start + ageIndex] values[start + groupIndex] then weight
+        else 0.)
+
+let aboveFivePoints = shareWhen 0 (fun _ groupChange -> groupChange > 0.05)
+let ageLarger = shareWhen 0 (fun a g -> a > g)
+let ageLargerMagnitude = shareWhen 0 (fun a g -> abs a > abs g)
+
+printfn "Group adds more than five points in %.1f%% of draws" (100. * aboveFivePoints)
+printfn "Age has the larger signed contribution in %.1f%% of draws" (100. * ageLarger)
+printfn "Age has the larger magnitude in %.1f%% of draws" (100. * ageLargerMagnitude)
+```
+
 In one run, group raised the prediction in 71.8% of draws but added more than five percentage points in only
 46.6%. Age had the larger signed contribution in 95.2% of draws and the larger magnitude in 91.5%. For example,
 if age adds three points and group subtracts five, +3 exceeds −5 but its magnitude of 3 is smaller than 5.
@@ -247,9 +292,9 @@ if age adds three points and group subtracts five, +3 exceeds −5 but its magni
 The draws here have equal weights. With unequal weights the same sums give the share of the total weight
 that meets each condition. Skip zero weights before reading contributions because zero times `NaN` is still `NaN`.
 
-### Change the reference group in C#
+### Change the reference group
 
-What changes if we compare the same query with group B alone? Reuse the model and query from the fitted C#
+What changes if we compare the same query with group B alone? Reuse the model and query from the fitted
 example. Rows 3 through 5 of the training frame are the three rows in B, counting from zero.
 
 ```csharp
@@ -259,6 +304,16 @@ Console.WriteLine($"Reference mean in B {withinB.SummarizeBaseValue(0).Mean:P2}"
 Console.WriteLine($"Prediction {withinB.SummarizePrediction(0).Mean:P2}");
 var groupInB = withinB.SummarizeContribution(0, withinB.InputNames.IndexOf("group"));
 Console.WriteLine($"Group contribution {100 * groupInB.Mean:F2} percentage points");
+```
+
+```fsharp
+let groupB = reference.SliceRows(3, 3)
+let withinB = PosteriorShap.Exact(spec, posterior, "beta", groupB, query, PredictionScale.Probability)
+let groupInput = withinB.InputNames.ToArray() |> Array.findIndex ((=) "group")
+let groupInB = withinB.SummarizeContribution(0, groupInput)
+printfn "Reference mean in B %.2f%%" (100. * withinB.SummarizeBaseValue(0).Mean)
+printfn "Prediction %.2f%%" (100. * withinB.SummarizePrediction(0).Mean)
+printfn "Group contribution %.2f percentage points" (100. * groupInB.Mean)
 ```
 
 The prediction stays the same in every draw. The starting value now averages predictions over the three ages
@@ -310,6 +365,8 @@ System.Console.WriteLine(result); // Mean absolute contribution of x is 3.5.
 In F#, `[| 1n; 2n; 2n |]` gives the tensor dimensions as native integers. It describes one chain, two draws
 and two coefficients per draw. To read a value, pass all its indices in a single `ReadOnlySpan<nativeint>`.
 For example, `[| 0n; 1n; 0n; 0n |]` selects the first chain, second draw, first query and first input.
+Use this form to read individual entries without copying the whole tensor. The code below reads the second
+draw's weight, starting value and contribution using the same first two indices.
 
 ```fsharp
 open System
@@ -331,6 +388,8 @@ let weights = Tensor.Create([| 1.; 3. |], ReadOnlySpan<nativeint>([| 1n; 2n |]))
 let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
 let effect = result.SummarizeContribution(0, 0, level = 0.5)
 printfn "Mean %g, interval [%g, %g]" effect.Mean effect.Lower effect.Upper
+let weight = result.Weights[ReadOnlySpan<nativeint>([| 0n; 1n |])]
+printfn "Second draw weight %g" weight // 0.75
 let start = result.BaseValues[ReadOnlySpan<nativeint>([| 0n; 1n; 0n |])]
 let change = result.Values[ReadOnlySpan<nativeint>([| 0n; 1n; 0n; 0n |])]
 printfn "%g" (start + change) // Second draw, 3 + 4 = 7.

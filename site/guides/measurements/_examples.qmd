@@ -6,7 +6,10 @@
 ## Before you run the example
 
 The [family README](https://github.com/axiotypic/axiotypic-dotnet/blob/main/measurements/README.md#install) says how to
-install the packages. The example is a complete program from the
+install the packages. The example uses `ConsoleContentWriter` to print its results. If your project does not reference
+`Axiotypic.Measurements.Numerics`, add `Axiotypic.Content` at the same version as the other packages.
+
+The example is a complete program from the
 [repository](https://github.com/axiotypic/axiotypic-dotnet/tree/main/measurements/samples). In your own project, leave
 out the lines at the top that start with `#`. They load the libraries from the repository.
 :::

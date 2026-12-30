@@ -1,0 +1,105 @@
+---
+title: The Dormand–Prince method
+description: Solve a differential equation with steps that adapt to a tolerance, the default method.
+apis:
+  - Axiotypic.Numerics.DifferentialEquations.OdeMethod
+---
+
+## Definition
+
+`OdeMethod.RK45` is the default method. It solves
+
+$$ \frac{dy}{dt} = f(t, y) , \qquad y(t_0) = y_0 , $$ {#eq-dormand-ode}
+
+with an *embedded pair* of Runge–Kutta methods of orders 5 and 4. The two methods use the same slopes with different
+weights [@stepanov2022, section 1]. The difference between them estimates the error of the step, and the solver uses it
+to [choose the next step](step-size.qmd).
+
+[The page on fixed steps](fixed-steps.qmd#definition) explains slopes and order.
+
+## Algorithm
+
+The source code names @dormand1980 as the source of the pair, and @shampine1986 as the source of the polynomial for
+values between the steps.
+
+::: {.callout-note}
+
+## Citation not checked
+
+We could not open the papers by @dormand1980 and @shampine1986, so nobody has yet compared the code with them for this
+page. The comparison here is with two programs that name the same papers. They are
+[DOPRI5](https://github.com/scipy/scipy/blob/v1.10.0/scipy/integrate/dop/dopri5.f) by Hairer and Wanner, in the copy
+that SciPy 1.10.0 contains, and the class
+[`RK45`](https://github.com/scipy/scipy/blob/v1.18.1/scipy/integrate/_ivp/rk.py) in SciPy 1.18.1. We also checked the
+order of both formulas and of the polynomial with exact fractions, against the conditions in @stepanov2022 [Table 1]. We
+read version 2 of that paper on arXiv.
+:::
+
+### One step
+
+The slopes $k_1$ to $k_6$ are at the fractions 0, 1/5, 3/10, 4/5, 8/9 and 1 of a step of size $h$. The weights that lead
+to each slope are those of DOPRI5. The new state is $y_{\text{new}} = y + h g$, where
+
+$$ g = \tfrac{35}{384} k_1 + \tfrac{500}{1113} k_3 + \tfrac{125}{192} k_4 - q , $$ {#eq-dormand-step}
+
+$$ q = \tfrac{2187}{6784} k_5 - \tfrac{11}{84} k_6 , $$ {#eq-dormand-step-rest}
+
+and the last slope is $k_7 = f(t + h, y_{\text{new}})$. This result has order 5. The difference from the formula of
+order 4 is $e = h d$, where
+
+$$ d = \tfrac{71}{57600} k_1 - \tfrac{71}{16695} k_3 + \tfrac{71}{1920} k_4 - r , $$ {#eq-dormand-error}
+
+$$ r = \tfrac{17253}{339200} k_5 - \tfrac{22}{525} k_6 + \tfrac1{40} k_7 . $$ {#eq-dormand-error-rest}
+
+The solver keeps the result of order 5 and uses $e$ as its error estimate. The slope $k_7$ is also $k_1$ of the next
+step. So each step after the first needs six new slopes.
+
+### Values between the steps
+
+Let $s$ be the fraction of the step that has passed. The code starts from the cubic that has the right value and the
+right slope at both ends. It then adds
+
+$$ h\, s^2 (1 - s)^2 \sum_{i \ne 2} c_i k_i . $$ {#eq-dormand-dense}
+
+The extra term and its slope are zero at both ends, so the ends do not change. The constants $c_i$, for $i$ equal to 1
+and 3 to 7, are those of DOPRI5. The polynomial has order 4 inside the step, and needs no more calls of $f$.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code writes each average of slopes as a multiple of $k_1$ plus weighted differences from $k_1$. | If $f$ is constant, the differences are zero. The result is then a straight line and the error estimate is exactly 0. |
+| The code scales the slopes if they are very large or very small. | A sum can overflow, or lose digits near zero, although the new state is a valid `double`. |
+| DOPRI5 can detect a [stiff problem](fixed-steps.qmd#accuracy-and-limits). The code does not. | Not recorded in the source code. |
+
+: Differences from DOPRI5 {tbl-colwidths="[60,40]"}
+
+[The page on the step size](step-size.qmd#departures) lists the differences in choosing steps.
+
+## Accuracy and limits
+
+- **The error estimate is for one step.** It says nothing directly about the error at the final time, which can grow or
+  shrink on the way. Solve again with tighter tolerances to check a result.
+- **The estimate is for the formula of order 4.** The solver keeps the result of order 5, which is usually more
+  accurate.
+- **Values between the steps have order 4.** At tight tolerances they can be less accurate than the steps.
+- **Jumps.** The formulas assume that $f$ is smooth. Stop at a jump in $f$ and start a new solve there.
+- **Stiff problems.** The solver takes very small steps and can reach its limit of steps.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 12 systems at 33 times each, with a relative tolerance of $10^{-10}$ | SciPy's `DOP853`, a method of order 8, at tighter tolerances | $3 \times 10^{-9} \max(1, \lvert y \rvert)$, or $2 \times 10^{-8} \max(1, \lvert y \rvert)$ for the Lorenz system |
+| One step of each system, at five times inside or at the end of the step | SciPy's `RK45`, including the number of calls | $3 \times 10^{-14} \max(1, \lvert y \rvert)$, with equal calls |
+| $y' = y$ with 32 and 64 steps | The order 5, from the exact solution | 0.12 |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/OdeReferenceTests.cs),
+the [tests of the order and the error](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/AdaptiveStepTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/ode.py).
+
+## References {.unnumbered}

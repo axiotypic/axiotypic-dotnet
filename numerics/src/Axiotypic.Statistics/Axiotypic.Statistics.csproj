@@ -21,6 +21,7 @@
          shares the search for the shapes of a distribution. -->
     <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Benchmarks" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling" />

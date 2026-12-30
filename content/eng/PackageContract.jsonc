@@ -15,8 +15,9 @@
   "trimmedConsumers": ["Writing.Tests"],
   "browserConsumers": ["Writing.Tests"],
 
-  // A block does not know the culture, so a number in its text must not compile.
+  // Neither a block nor RichText knows the culture, so a number in the text of one must not compile.
   "failingBuilds": [
-    { "consumer": "Writing.Tests", "property": "CheckBlockNumber", "error": "error CS0619:.*Use options\\.Text" }
+    { "consumer": "Writing.Tests", "property": "CheckBlockNumber", "error": "error CS0619:.*Use options\\.Text" },
+    { "consumer": "Writing.Tests", "property": "CheckTextNumber", "error": "error CS0619:.*'RichText\\.AppendFormatted.*Use options\\.Text" }
   ]
 }

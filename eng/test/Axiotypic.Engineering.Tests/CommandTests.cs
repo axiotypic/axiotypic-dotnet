@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Processes.Tests;
 
 namespace Axiotypic.Engineering.Tests;
 
@@ -31,16 +32,13 @@ public sealed class CommandTests : IDisposable
         Assert.Equal(isPackable, Command.IsPackable(TemporaryDirectory.Source, project));
     }
 
-    /// <summary>
-    /// No machine starts dotnet within a millisecond. The program runs in the checkout, because Windows may refuse to
-    /// delete a temporary directory just after a program in it was stopped.
-    /// </summary>
     [Fact]
     [Trait("Tier", "Functional")]
     public void StopsAProgramAtTheLimit()
     {
+        // The helper waits for a minute. On a busy runner a short command can finish before the timeout is observed.
         Assert.Throws<TimeoutException>(
-            () => Command.Capture(TemporaryDirectory.Source.Root, TimeSpan.FromMilliseconds(1), "dotnet", "--info"));
+            () => Command.Capture(TemporaryDirectory.Source.Root, TimeSpan.FromSeconds(1), TestProgram.FullPath, "wait"));
     }
 
     /// <summary>One command holds the feed's token, so no package from nuget.org can be part of its build.</summary>

@@ -66,9 +66,15 @@ internal sealed class SourceText
     /// <param name="styleStarts">Positions in the text, in order.</param>
     public ImmutableArray<ScriptRun> SplitRuns(params ReadOnlySpan<int> styleStarts)
     {
+        var scripts = UnicodeLookup.SplitScripts(Text);
+        if (styleStarts.IsEmpty)
+        {
+            return [.. scripts];
+        }
+
         var runs = ImmutableArray.CreateBuilder<ScriptRun>();
         var nextStyle = 0;
-        foreach (var run in UnicodeLookup.SplitScripts(Text))
+        foreach (var run in scripts)
         {
             var start = run.Source.Start;
             for (; nextStyle < styleStarts.Length; nextStyle++)

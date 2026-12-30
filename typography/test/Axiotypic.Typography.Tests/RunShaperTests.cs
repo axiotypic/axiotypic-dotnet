@@ -115,13 +115,48 @@ public class RunShaperTests
     }
 
     [Fact]
+    public void TheLastAdvanceWidthAppliesToAllRemainingGlyphs()
+    {
+        var file = LayoutFont.Create(500, 600, 700);
+        file.Tables["hhea"] = TrueTypeFile.Words([.. new int[17], 2]);
+        file.Tables["hmtx"] = TrueTypeFile.Words(500, 0, 600, 0, 70);
+        var style = new TextStyle(file.Load(), 1000);
+
+        Assert.Equal([600, 600], ShapeText(style, "AB").Select(glyph => glyph.Advance));
+    }
+
+    [Fact]
+    public void TheAdjustedAdvanceMustFitInFontUnits()
+    {
+        var style = new TextStyle(LayoutFont.Create(500, 500).Load(), 1000);
+        var run = new ScriptRun(new(0, 1), "Latn");
+        var buffer = BufferOf("A");
+        buffer.AddPosition(0, int.MaxValue - 500, 0, 0);
+        Assert.Equal(int.MaxValue, Assert.Single(RunShaper.Shape(style, run, buffer)).Advance);
+
+        buffer = BufferOf("A");
+        buffer.AddPosition(0, int.MaxValue - 499, 0, 0);
+        var error = Assert.Throws<TypographyException>(() => RunShaper.Shape(style, run, buffer));
+        Assert.Equal(TextDiagnosticCode.LimitExceeded, Assert.Single(error.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void TheLowestVerticalOffsetIsPositiveOnThePage()
+    {
+        var style = new TextStyle(LayoutFont.Create(500).Load(), 1000);
+        var glyphs = RunShaper.Scale(style, [new(0, 0, 500, 0, int.MinValue)]);
+
+        Assert.Equal(2_147_483_648d, Assert.Single(glyphs).OffsetY);
+    }
+
+    [Fact]
     public void ALengthIsScaledOnce()
     {
         // The font has 1000 units per em. A third of a unit is not exact, so adding scaled advances would drift.
         var style = new TextStyle(LayoutFont.Create([500]).Load(), 10.0 / 3);
         var run = Enumerable.Repeat(new ShapedGlyph(0, 0, 333, -7, 9), 1000).ToArray();
 
-        var glyphs = RunShaper.Scale(style, [.. run]);
+        var glyphs = RunShaper.Scale(style, run);
 
         var scale = 10.0 / 3 / 1000;
         Assert.Equal(new PositionedGlyph(0, 0, 0, -7 * scale, -9 * scale, 333 * scale), glyphs[0]);
@@ -138,7 +173,7 @@ public class RunShaperTests
         var buffer = new ShapeBuffer();
         run.AddTo(buffer);
 
-        var glyphs = RunShaper.Scale(style, RunShaper.Shape(style, run.Run, buffer));
+        var glyphs = RunShaper.Scale(style, RunShaper.Shape(style, run.Run, buffer).AsSpan());
 
         // The ligature covers the three letters from position 4.
         Assert.Equal([36, 57, 3, 82, 1654, 70, 72], glyphs.Select(glyph => glyph.GlyphId));

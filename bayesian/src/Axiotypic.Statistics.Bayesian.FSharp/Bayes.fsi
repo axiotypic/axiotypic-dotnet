@@ -883,6 +883,29 @@ module ModelProgram =
     /// The scales or correlation structure do not match the block, or the design is incomplete.
     /// </exception>
     val groupEffects: name: string -> block: VaryingBlock -> prior: GaussianGroupPrior -> Step<GroupEffect>
+    /// <summary>Lets the coefficients of a block vary by group, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model and return the deviations from the population coefficients.
+    /// <c>GroupCoordinates.StandardNormal</c> is the form of <c>groupEffects</c>. It usually samples better with few rows
+    /// per group. <c>GroupCoordinates.GroupMeans</c> samples the coefficient of each group around the population
+    /// coefficient. It usually samples better with many rows per group.
+    /// <para>
+    /// Pass the population coefficients of the same regression. A varying column uses the coefficient of the population
+    /// column with the same name. If there is none, its population value is zero.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The scales or correlation structure do not match the block, the design is incomplete, or the coefficients belong
+    /// to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val groupEffectsWith:
+        name: string ->
+        block: VaryingBlock ->
+        prior: GaussianGroupPrior ->
+        coefficients: CoefficientExpr ->
+        coordinates: GroupCoordinates ->
+            Step<GroupEffect>
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>
     /// Multiply each predictor by its coefficient, then add the products and any known offset. This sum is the linear

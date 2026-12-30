@@ -6,6 +6,20 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>Starts a pipeline for sparse features, with a transformation fitted on each training partition.</summary>
+/// <example>
+/// This F# example stores only the last entry of a column containing 0 and 4. The population standard deviation
+/// is 2. Dividing by 2 leaves the zero in place and changes 4 to 2.
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.MachineLearning
+/// open Axiotypic.Numerics.LinearAlgebra
+///
+/// let x = SparseMatrix.FromCoordinates(2, 1, ReadOnlySpan [| 1 |], ReadOnlySpan [| 0 |], ReadOnlySpan [| 4. |])
+/// let plan = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(1.))
+/// let model = plan.Fit(x, ReadOnlySpan [| 1.; 3. |])
+/// let scale = model.Scaler.Scales[0] // 2
+/// </code>
+/// </example>
 public sealed class SparsePipeline
 {
     private SparsePipeline(SparseScaler scaler) => Scaler = scaler;

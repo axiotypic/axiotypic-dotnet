@@ -138,7 +138,8 @@ var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concen
   finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm before or
   after a lookup. For example, use `Functions.Log(1 - p[groups])` for the log probability of failure in each row.
 - `1 - p` rounds to 0 for log odds above about 36.7. Both `FromMeanAndConcentration` methods use the log odds of a
-  beta parameter or a `Functions.Logistic` expression to compute each shape directly. This also works through a
+  beta parameter or a `Functions.Logistic` expression to compute each shape directly. `1 - Functions.Phi(x)` rounds to
+  0 for x above about 8.3, so for a mean of `Functions.Phi(x)` both methods use x instead. This also works through a
   complement or a lookup. If a shape itself rounds to zero, constant inputs throw `ArgumentOutOfRangeException`.
   For expressions, the fit rejects the position and a draw or update throws `ArithmeticException`.
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
