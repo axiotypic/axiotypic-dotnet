@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -51,8 +52,14 @@ public sealed class Weibull : RealDistribution
         return LogTimeTerms(logTime) - logTime;
     }
 
-    internal override double Draw(ReadOnlySpan<double> inputs, IRandomSource rng) =>
-        Math.Log(inputs[1]) + (Math.Log(-Math.Log(rng.NextOpenDouble())) / inputs[0]);
+    internal override double Draw(ReadOnlySpan<double> inputs, IRandomSource rng)
+    {
+        var probability = rng.NextOpenDouble();
+        var time = new WeibullDistribution(inputs[0], inputs[1]).Quantile(probability);
+        // Keep the same draw on the log scale if the time overflows or loses precision near zero.
+        return double.IsNormal(time) ? Math.Log(time)
+            : Math.Log(inputs[1]) + (Math.Log(-VectorFunctions.LogOnePlus(-probability)) / inputs[0]);
+    }
 
     // H(b) - H(a) = H(b) (1 - exp(-shape log(b/a))). Keep its log even when both hazards underflow.
     private static (double Log, double ShapeSlope) Increment(Interval row, double shape, double scale)

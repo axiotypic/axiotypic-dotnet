@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Distributions;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed class LimitedLifetimeTests
@@ -37,6 +40,30 @@ public sealed class LimitedLifetimeTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new Weibull(-1, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Weibull(1, 0));
         Assert.Throws<ArgumentException>(() => law.LogDensities([0.0]));
+    }
+
+    [Fact]
+    public void WeibullDrawsUseTheSameProbabilitiesAsTheStandaloneDistribution()
+    {
+        var reference = new WeibullDistribution(2, 3);
+        var law = new Weibull(2, 3);
+        foreach (var probability in new[] { 0.25, 0.875 })
+        {
+            var time = reference.Sample(new SequenceSource(probability));
+            Assert.Equal(Math.Log(time), law.Draw([2, 3], new SequenceSource(probability)));
+        }
+    }
+
+    [Theory]
+    [InlineData(0.25, 0.0)]
+    [InlineData(0.875, double.PositiveInfinity)]
+    public void AWeibullLogTimeCanStayFiniteWhenTheTimeRoundsToZeroOrInfinity(double probability, double rounded)
+    {
+        const double Shape = 0.0001;
+        var time = new WeibullDistribution(Shape, 1).Quantile(probability);
+        Assert.Equal(rounded, time);
+        var logTime = new Weibull(Shape, 1).Draw([Shape, 1], new SequenceSource(probability));
+        Assert.Equal(Math.Log(-Math.Log(1 - probability)) / Shape, logTime, 1e-10);
     }
 
     [Fact]
