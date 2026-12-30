@@ -46,12 +46,27 @@ MOMENTS = pd.DataFrame(
     }
 )
 
+# SPSS stores the codes of a text of more than 8 bytes in records of their own.
+CODES = pd.DataFrame(
+    {
+        "answer": [1.0, 5.0, 98.0, 99.0, None, 2.5],
+        "same": [1.0, 2.0, 97.0, 98.0, 1.0, 2.0],
+        "wait": [899.0, 900.0, 999.0, -1.0, 1000.0, 12.0],
+        "low": [-5.0, 0.0, -0.5, 1.0, -1e300, None],
+        "short": ["yes", "no", "ref", "", "yes", "dk"],
+        "nine": ["refused", "other", "", "refused x", "123456789", "é"],
+        "wide": ["refused" + "x" * 20, "refused", "", "don't", "refused", "no"],
+        "longest": ["refused", "é" * 150, "x" * 252, "x", "", "refused" + "é" * 130],
+    }
+)
+
 FILES = {
     "survey.sav": SURVEY / "survey.sav",
     "survey-uncompressed.sav": SURVEY / "survey-uncompressed.sav",
     "wide.sav": HERE / "wide.sav",
     "texts.sav": HERE / "texts.sav",
     "moments.sav": HERE / "moments.sav",
+    "codes.sav": HERE / "codes.sav",
     # pyreadstat cannot read haven/datetime.sav, because a date in it is out of range.
     **{f"haven/{path.name}": path for path in sorted((HERE / "haven").glob("*.sav")) if path.stem != "datetime"},
 }
@@ -78,8 +93,14 @@ def plain(value, display):
     return value.isoformat() if isinstance(value, date) else value
 
 
+def end(value):
+    """One end of a range of missing codes. JSON has no infinity."""
+    return str(value) if value in (float("inf"), float("-inf")) else value
+
+
 def describe(path):
-    frame, meta = pyreadstat.read_sav(path, user_missing=True)
+    frame, _ = pyreadstat.read_sav(path)
+    kept, meta = pyreadstat.read_sav(path, user_missing=True)
     return {
         "label": meta.file_label or None,
         "rows": len(frame),
@@ -90,6 +111,10 @@ def describe(path):
                 "level": meta.variable_measure[name],
                 "format": meta.original_variable_types[name],
                 "values": [plain(value, meta.original_variable_types[name]) for value in frame[name]],
+                # The same with each missing code as a value.
+                "kept": [plain(value, meta.original_variable_types[name]) for value in kept[name]],
+                "labels": [[value, label] for value, label in meta.variable_value_labels.get(name, {}).items()],
+                "missing": [[end(part["lo"]), end(part["hi"])] for part in meta.missing_ranges.get(name, [])],
             }
             for name in frame.columns
         ],
@@ -109,6 +134,30 @@ write(
     "moments.sav",
     MOMENTS,
     variable_format={"american": "ADATE10", "moment": "DATETIME20", "iso": "YMDHMS19", "clock": "TIME8"},
+)
+write(
+    "codes.sav",
+    CODES,
+    variable_value_labels={
+        "answer": {1: "Bad", 5: "Good", 98: "Don't know", 99: "Refused"},
+        "same": {1: "One", 97: "No answer", 98: "No answer"},
+        "wait": {999: "Not recorded"},
+        "short": {"yes": "Yes", "ref": "Refused"},
+        "nine": {"refused": "Would not say", "other": "Something else"},
+        "wide": {"refused": "Would not say", "refused" + "x" * 20: "Twenty"},
+        # pyreadstat cuts this to 120 bytes, in the middle of a letter.
+        "longest": {"refused": "x" + "é" * 100},
+    },
+    missing_ranges={
+        "answer": [98, 99],
+        "same": [97, 98],
+        "wait": [{"lo": 900, "hi": 999}, -1],
+        "low": [{"lo": float("-inf"), "hi": -0.5}],
+        "short": ["ref", "dk"],
+        "nine": ["refused"],
+        "wide": ["refused", "don't"],
+        "longest": ["refused"],
+    },
 )
 
 record = {

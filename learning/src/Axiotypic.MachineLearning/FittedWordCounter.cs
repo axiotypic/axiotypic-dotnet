@@ -44,6 +44,8 @@ public sealed class FittedWordCounter
     /// <remarks>Words that are not in the list are left out. A document without any word of the list gives a row of
     /// zeros.</remarks>
     /// <returns>A matrix with one row for each document and one column for each word.</returns>
+    /// <param name="documents">Documents in input order. Words outside the fitted vocabulary contribute no
+    /// counts.</param>
     /// <exception cref="ArgumentException">A document is null.</exception>
     public SparseMatrix<double> Transform(IReadOnlyList<string> documents)
     {

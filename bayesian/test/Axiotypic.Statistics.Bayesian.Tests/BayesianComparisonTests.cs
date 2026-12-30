@@ -348,6 +348,19 @@ public sealed class BayesianComparisonTests
         Assert.Equal(["Blocks comparison", "DrawsUnavailable", Assert.Single(none.Issues).Message],
             Assert.Single(issues.Rows).Select(cell => cell.ToString()));
 
+        // "none" is in the column of the estimates. A narrow terminal still keeps each of them on one line.
+        foreach (var width in Enumerable.Range(60, 61))
+        {
+            using var output = new StringWriter { NewLine = "\n" };
+            using (var writer = new ConsoleContentWriter(output) { Terminal = new TerminalSettings { Width = width } })
+            {
+                writer.Write(none.ToContent(new() { MaxDigits = null }));
+            }
+
+            var words = output.ToString().Split([' ', '\n']);
+            Assert.All([a, b], effect => Assert.Contains(Exact(effect.Estimate), words));
+        }
+
         // The default text has all of it too, with six digits of each number in the table.
         foreach (var (item, parts) in new[]
         {

@@ -158,6 +158,23 @@ public sealed class GaussianTests
     }
 
     [Fact]
+    public void AnUnrepresentableConfidenceIntervalReportsOverflow()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame data = [
+            Series.Create([0, 0, 1, 1], name: "t"),
+            Series.Create([-5e307, 5e307, -5e307, 5e307], name: "y")
+        ];
+        var recipe = Formula.Gaussian("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
+        var comparison = question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
+        // The difference is zero, but the 95% t interval extends 4.30 times sqrt(2) times 5e307 in each direction.
+        Assert.Throws<OverflowException>(() => comparison.FitGaussian());
+    }
+
+    [Fact]
     public void EachFitterRequiresItsOwnResponse()
     {
         var terms = Formula.Intercept + Formula.Continuous<int>("t");

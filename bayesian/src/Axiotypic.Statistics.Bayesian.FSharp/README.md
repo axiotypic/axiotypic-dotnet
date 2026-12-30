@@ -105,6 +105,9 @@ score after each visit and compares the last update with a joint refit. [CustomD
 sensor's bias and the noise in a single reading. [Rethinking][rethinking] translates models from *Statistical
 Rethinking*.
 
+[ItemResponse][item-response] estimates how hard each word is, how well it separates children and how able each child is.
+It scores new children and looks for pairs of words that the model does not explain.
+
 [ChangeYear][change-year] sums over the possible years of a change in the accident rate. [NormalMixture][normal-mixture]
 sums over two possible instruments for each reading. Both scripts use `addLogDensity` and record the conditional
 probabilities with `deterministic`.
@@ -327,8 +330,8 @@ shows the group keys. See [Name the elements in a summary][core-names].
 
 - If an input has the same element names as the new parameter in another order, building the model throws an
   `ArgumentException`. Group keys count as names. To change the order, look up the elements in the new order, as in
-  `level[order]`. `coefficients` pairs inputs with the columns by position and compares no names. See
-  [Pair the inputs of a distribution][core-pairs].
+  `level[order]`. `coefficients` checks the order of prior inputs against one another and pairs them with design
+  columns by position, without checking column names. See [Pair the inputs of a distribution][core-pairs].
 - To choose between two kinds of prior, give the result a common type, as in
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
 - The sampler needs continuous parameters. Use count distributions such as `BetaBinomial` for observations and
@@ -941,6 +944,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[item-response]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ItemResponse/README.md
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output

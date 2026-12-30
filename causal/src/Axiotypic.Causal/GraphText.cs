@@ -5,7 +5,7 @@ using Axiotypic.Content;
 
 namespace Axiotypic.Causal;
 
-/// <summary>Describes graphs, what they imply and what an adjustment check found, for the writers of content.</summary>
+/// <summary>Describes graphs, implied independencies and identification reports for the writers of content.</summary>
 internal static class GraphText
 {
     private const string LatentMark = " (latent)";
@@ -25,9 +25,16 @@ internal static class GraphText
     }
 
     /// <summary>The verdict and a callout for each finding.</summary>
-    public static RichContent Describe(AdjustmentReport report, ContentOptions options)
+    public static RichContent Describe(AdjustmentReport report, ContentOptions options) =>
+        Describe(report.Diagnostics.Count(item => !item.IsAdvisory), options,
+            report.Diagnostics.Select(d => Callout(d.Code.ToString(), d.Message, d.Variables, d.Path, d.IsForward, d.IsAdvisory, options)));
+
+    public static RichContent Describe(FrontDoorReport report, ContentOptions options) =>
+        Describe(report.Diagnostics.Count, options,
+            report.Diagnostics.Select(d => Callout(d.Code.ToString(), d.Message, d.Variables, d.Path, d.IsForward, false, options)));
+
+    private static RichContent Describe(int failures, ContentOptions options, IEnumerable<CalloutBlock> findings)
     {
-        var failures = report.Diagnostics.Count(finding => !finding.IsAdvisory);
         // A report can also come from a question alone, so the verdict must not say that a set of variables passed.
         var verdict = failures switch
         {
@@ -35,8 +42,7 @@ internal static class GraphText
             1 => "Failed. The report has 1 failure.",
             _ => options.Text($"Failed. The report has {failures} failures."),
         };
-        return RichContent.Create(
-            [new ParagraphBlock(verdict), .. report.Diagnostics.Select(finding => Callout(finding, options))]);
+        return RichContent.Create([new ParagraphBlock(verdict), .. findings]);
     }
 
     /// <summary>The number of independent pairs, a list of them, and what the list leaves out.</summary>
@@ -78,22 +84,23 @@ internal static class GraphText
     public static RichText Names(IReadOnlyList<DagVariable> variables) => Join(variables.Select(Name), ", ");
 
     /// <summary>The path of a finding, with the direction of each arrow. The finding must have a path.</summary>
-    public static RichText Route(AdjustmentDiagnostic finding) => Follow(finding.Path!, finding);
+    public static RichText Route(AdjustmentDiagnostic finding) => Follow(finding.Path, finding.IsForward);
 
-    private static CalloutBlock Callout(AdjustmentDiagnostic finding, ContentOptions options)
+    private static CalloutBlock Callout(string code, string message, IReadOnlyList<DagVariable> variables,
+        IReadOnlyList<DagVariable> path, Func<DagVariable, DagVariable, bool> isForward, bool advisory, ContentOptions options)
     {
-        var text = options.Text($"{RichText.Code(finding.Code.ToString())}: {finding.Message}");
-        if (finding.Variables.Count > 0)
+        var text = options.Text($"{RichText.Code(code)}: {message}");
+        if (variables.Count > 0)
         {
-            text += (finding.Variables.Count == 1 ? " Variable: " : " Variables: ") + Names(finding.Variables) + ".";
+            text += (variables.Count == 1 ? " Variable: " : " Variables: ") + Names(variables) + ".";
         }
 
-        if (finding.Path is { Count: > 1 })
+        if (path.Count > 1)
         {
-            text += " Path: " + Route(finding) + ".";
+            text += " Path: " + Follow(path, isForward) + ".";
         }
 
-        return new CalloutBlock(finding.IsAdvisory ? CalloutKind.Note : CalloutKind.Warning, text);
+        return new CalloutBlock(advisory ? CalloutKind.Note : CalloutKind.Warning, text);
     }
 
     private static RichText Describe(IndependenceStatement statement) =>
@@ -107,12 +114,12 @@ internal static class GraphText
     private static IEnumerable<RichText> Isolated(Dag graph) =>
         graph.Variables.Where(variable => graph.Parents(variable).Count == 0 && graph.Children(variable).Count == 0).Select(Name);
 
-    private static RichText Follow(IReadOnlyList<DagVariable> path, AdjustmentDiagnostic finding)
+    private static RichText Follow(IReadOnlyList<DagVariable> path, Func<DagVariable, DagVariable, bool> isForward)
     {
         List<RichText> parts = [Name(path[0])];
         for (var i = 1; i < path.Count; i++)
         {
-            parts.Add(finding.IsForward(path[i - 1], path[i]) ? " -> " : " <- ");
+            parts.Add(isForward(path[i - 1], path[i]) ? " -> " : " <- ");
             parts.Add(Name(path[i]));
         }
 

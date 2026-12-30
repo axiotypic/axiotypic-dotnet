@@ -74,6 +74,27 @@ internal static class ByteOrder
                     {
                         Reverse(size, length);
                     }
+                    else if (subtype is 21 or 22)
+                    {
+                        // Codes of long texts. Their numbers stand between texts of any length.
+                        for (int end = position + length; position < end;)
+                        {
+                            Skip(Int32()); // The name.
+                            if (subtype == 21)
+                            {
+                                _ = Int32();
+                                for (int texts = 2 * Int32(); texts > 0; texts--)
+                                {
+                                    Skip(Int32());
+                                }
+                            }
+                            else
+                            {
+                                int codes = file[position++];
+                                Skip(codes * Int32());
+                            }
+                        }
+                    }
                     else
                     {
                         position += size * length;
@@ -115,6 +136,8 @@ internal static class ByteOrder
             Reverse(4, 1);
             return value;
         }
+
+        void Skip(int count) => position += count;
 
         void Reverse(int size, int count)
         {

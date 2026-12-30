@@ -33,6 +33,9 @@ internal sealed class SavBytes(ReadOnlyMemory<byte> data)
         return bytes;
     }
 
+    // Reads a record of its own, with the same order of bytes.
+    internal SavBytes Part(ReadOnlyMemory<byte> bytes) => new(bytes) { IsBigEndian = IsBigEndian };
+
     internal int Int32() => ToInt32(Take(sizeof(int)).Span);
 
     internal double Double() => ToDouble(Take(sizeof(double)).Span);

@@ -11,10 +11,13 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
 | `count_mixtures.py` | `count_mixtures.json` | [Fish per trip](#fish-per-trip): exact results for three laws of counts, by numerical integration, and the maximum of one likelihood. [`CatchModelTests`](../CatchModelTests.cs) and the test of the sample programs read them. |
 | `CheckHunters.cs` and `count_mixtures.py --hunters` | No file | Check the [published hunter counts](#published-hunter-counts) in `hunters.csv` and compare two posterior means with Table 13.6. |
+| `best_fit.py` | `best_fit.json` | [Best-fit estimates](#best-fit-estimates) of two models with their standard errors, at 40 digits. [`BestFitTests`](../BestFitTests.cs) and [`BestFitTrialTests`](../BestFitTrialTests.cs) read them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
+| `group_average.py` | `group_average.json` | [Averages over a group effect](#averages-over-a-group-effect), by numerical integration at 25 digits. [`GroupAverageTests`](../GroupAverageTests.cs) reads them. |
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
+| `normal_probability.py` | `normal_probability.json` | [Normal probabilities](#normal-probabilities) in both tails at 700 digits, and the posterior of a signal detection model by numerical integration. [`NormalProbabilityTests`](../NormalProbabilityTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
@@ -177,10 +180,13 @@ uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked --group arviz precision.py
+uv run --locked group_average.py
 uv run --locked log_sum_exp.py
+uv run --locked normal_probability.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked probability_priors.py
+uv run --locked best_fit.py
 ```
 
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
@@ -194,6 +200,22 @@ from loadings, factor correlations and residual variances. For each row it selec
 the determinant and quadratic form with mpmath at 60 digits. It checks the log density against SciPy and uses
 `mp.diff` to differentiate the total, including the LKJ prior on the logit scale. The absolute tolerance of 1e-12
 allows for rounding in the double precision matrix operations on these small examples.
+
+## Averages over a group effect
+
+Each case is one group with a few or many rows. The script multiplies the likelihoods of the rows at one value of the
+effect and integrates the product over the normal prior of the effect, which has mean 0.3 and standard deviation 1.2.
+All the numbers are invented.
+
+| List | Response | Groups |
+| --- | --- | --- |
+| `yesNo` | Yes or no answers to questions with known slopes and difficulties | Mixed answers, all yes, all no, and 1, 20 or 200 rows |
+| `counts` | Poisson counts with rate exp(effect) | No events, few events and many |
+| `studentT` | Measurements with Student t noise, 4 degrees of freedom and scale 0.25 | Rows close together, and rows so far apart that the product has a shoulder or two peaks |
+
+mpmath integrates between points around each peak. SciPy's adaptive integration must agree to one part in 10⁹. The
+integral stops 30 standard deviations from the mean of the prior, which leaves out less than exp(-440) of its area.
+`LogLikelihood` halves its steps until that changes the logarithm by at most 1e-6, so the tests allow that much.
 
 ## Negative binomial posterior
 
@@ -242,6 +264,19 @@ the sample. It is about 4.5 standard errors at the same effective size.
 
 The slow test also puts an angler with effect zero in place of a new angler. Both of those comparisons must fail.
 
+## Best-fit estimates
+
+Both datasets are invented. The priors of the models play no part.
+
+- **Recall.** On days 0, 1, 3, 7 and 14, some of 60 people recall a fact: 51, 44, 35, 22 and 12 of them. The probability
+  on day d is s × exp(−r d), with a start s between 0 and 1 and a rate r above 0.
+- **Orders.** A workshop finishes 0, 0, 1, 0, 2, 0, 3, 0, 1 and 0 orders on ten days. Nobody works on a share of the days,
+  and the count is then zero. On other days it has a Poisson distribution.
+
+The script solves the two equations in which both slopes of the log likelihood are zero, with mpmath at 40 digits. The
+standard errors come from the second derivatives at that point. As a check, it also tries a grid of 9,751 points, then
+searches from the best of them with SciPy. It stops if that search ends more than 1e-6 from the solution.
+
 ## Distributions
 
 The script evaluates the textbook formulas. They are differences of log gamma values. For large inputs those values are
@@ -272,6 +307,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
 | `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
+| `repeatedCounts` | Log probability and derivatives for the log mean and the precision, by the method that looks up what depends only on the count | Counts from 0 to 65,536, precisions from 2e-8 to 9e7 and log means of ±300 |
 | `negativeBinomialRanges` | Log of a sum of negative binomial probabilities, and its derivatives | Both limits included, ranges that start at zero, means from 1e-300 to 1e300, precisions from 1e-100 to 1e100 and log means of ±1000 |
 
 The beta and log-normal densities include the change of variables from the value to its coordinate. For observed values
@@ -350,6 +386,12 @@ The same factor of 16 × ε applies to these distributions:
   For positive counts it also includes 1 and the logs of r and k + 1. The log mean derivative scale is
   `(k + μ) r / (r + μ)`. Divide by μ for a mean. The precision derivative scale is
   `k / (r (k + r)) + d(r, (r + k) r / (r + μ)) / r`. Both terms tend to zero as r grows.
+- A model with many rows and few different counts looks up the terms of the negative binomial that depend only on the
+  count. This is faster and less accurate, because the terms are larger than their sum. Write `e` for `μ / r`, `p` for
+  `e / (1 + e)` and `a` for `1 + |ln μ| + |ln r|`, which allows for the rounding of `ln μ - ln r`. The log probability
+  scale is `a + k (1 + |ln μ|) + ln k! + (k + r) (ln(1 + k/r) + ln(1 + e) + p a)`. The log mean derivative scale is
+  `(k + r e) / (1 + e) + (k + r) p a / (1 + e)`. The precision derivative scale is
+  `ψ(r + k) - ψ(r) + ln(1 + e) + (k + r e) / (r (1 + e)) + p a (1 + (k + r) / (r (1 + e)))`.
 - For a negative binomial range, sum the masses and their derivatives at 700 digits. Use the upper limit for k in the
   log probability scale and average the derivative scales over the counts conditional on the range. For a range from
   zero, use the absolute log probability and absolute derivatives so that losing a small tail fails the check.
@@ -409,6 +451,33 @@ from.
 
 A share computed as the exponential of the term minus the result fails these bounds. At 1e6 the result alone has a
 rounding error of about 1e-10.
+
+## Normal probabilities
+
+`normal_probability.py` computes the probability that a standard normal value is below x from the complementary error
+function in mpmath. Each case holds this probability, the normal density at x, the logarithm of the probability and the
+slope of that logarithm. The slope is the density divided by the probability. The values of x run from -1.5e154 to
+1.5e154 and include both sides of each point where a result rounds to zero, to one or below the smallest normal
+`double`. The script stops if SciPy's `ndtr` or `log_ndtr` disagrees.
+
+Each tolerance is `16 × ε` times the size of the expected result, with no absolute floor. The one exception is a result
+below the smallest normal `double`, which can differ by one step of the smallest `double`. For a count, the scale adds
+up the sizes of the terms for successes and failures, because their slopes have opposite signs and can cancel.
+
+The second part is a model with two parameters. There are 60 hits in 100 trials with a signal and 11 false alarms in 100
+trials without one:
+
+```text
+d            ~ Normal(1, 1)
+b            ~ Normal(0, 1)
+hits         ~ Binomial(100, Φ(d / 2 − b))
+false alarms ~ Binomial(100, Φ(−d / 2 − b))
+```
+
+The script adds up the density on a grid of equally spaced points at 25 digits. It stops if a grid with half the
+spacing or a wider grid moves a result by more than 1e-14, or if SciPy's `dblquad` differs by more than 1e-7. All these
+limits are relative. The posterior means are 1.46667 for `d` and 0.48270 for `b`, and the logarithm of the evidence is
+-8.69349.
 
 ## Pareto smoothing
 

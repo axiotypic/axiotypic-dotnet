@@ -12,8 +12,8 @@ public sealed class EmulatorSampleTests
     public async Task TheEmulatorKnowsNewTimesBetterThanNewSettings()
     {
         Assert.Equal([
-            "The design has 45 runs: 9 settings at 5 times.",
-            "Test | Error | Interval width | Missed | Predictions",
+            "The design has 45 rows from 9 settings at 5 times.",
+            "Test | RMSE | Interval width | Missed | Predictions",
             "Held-out settings | 0.1136 | 0.6977 | 0 | 45",
             "Held-out times, 4 to 8 | 0.0073 | 0.0529 | 0 | 27",
             "Held-out times, 2 and 10 | 0.0470 | 0.1142 | 2 | 18",

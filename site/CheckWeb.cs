@@ -18,7 +18,21 @@ using Axiotypic.Engineering;
 
 // Records contain mistakes. If the record is wrong and the entry is right, copy the line of the failure here from the
 // report, in a raw string. It fails again when the entry or the record changes.
-HashSet<string> accepted = [];
+HashSet<string> accepted =
+[
+    // The record has the year of a later electronic edition.
+    """
+    cohen1988 (https://doi.org/10.4324/9780203771587): year: "1988", but Crossref has "2013"
+    """,
+    """
+    silverman1986 (https://doi.org/10.1201/9781315140919): year: "1986", but Crossref has "2018"
+    """,
+
+    // The record misspells the name.
+    """
+    grieve1873 (https://doi.org/10.1097/00000441-187301000-00038): authors: "Robert Grieve", but Crossref has "EOBERT GRIEVE"
+    """,
+];
 
 var site = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var repository = Path.GetFullPath(Path.Combine(site, ".."));

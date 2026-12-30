@@ -44,6 +44,40 @@ module MeasuredPlot =
     val withYLimitsDecimal:
         lower: decimal<'Y> -> upper: decimal<'Y> -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
 
+    /// Sets tick positions in the horizontal axis's units.
+    val withXTicks: values: float<'X> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets tick positions in the vertical axis's units.
+    val withYTicks: values: float<'Y> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets tick positions in the horizontal axis's units with one literal label per position.
+    val withXTickLabels:
+        values: float<'X> array -> labels: string array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets tick positions in the vertical axis's units with one literal label per position.
+    val withYTickLabels:
+        values: float<'Y> array -> labels: string array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets decimal tick positions in the horizontal axis's units.
+    val withXTicksDecimal: values: decimal<'X> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets decimal tick positions in the vertical axis's units.
+    val withYTicksDecimal: values: decimal<'Y> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets decimal tick positions in the horizontal axis's units with one literal label per position.
+    val withXTickLabelsDecimal:
+        values: decimal<'X> array -> labels: string array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets decimal tick positions in the vertical axis's units with one literal label per position.
+    val withYTickLabelsDecimal:
+        values: decimal<'Y> array -> labels: string array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Clears the horizontal tick request.
+    val withAutomaticXTicks: panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Clears the vertical tick request.
+    val withAutomaticYTicks: panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
     /// Sets the titles of the horizontal and the vertical axis and keeps their limits. The text is shown as it is, so write
     /// the units in it.
     val withTitles: x: string -> y: string -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>

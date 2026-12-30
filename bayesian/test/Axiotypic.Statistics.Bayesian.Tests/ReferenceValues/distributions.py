@@ -492,6 +492,30 @@ def negative_binomial_case(events, mean, precision, is_log=False):
     )
 
 
+def repeated_count_case(events, log_mean, precision):
+    k, h, r = map(mpf, (events, log_mean, precision))
+    odds = exp(h) / r
+    share = odds / (1 + odds)
+    value = loggamma(r + k) - loggamma(r) - loggamma(k + 1) - r * log1p(odds) - k * log1p(1 / odds)
+    dm = (k - r * odds) / (1 + odds)
+    digamma_gain = psi(0, r + k) - psi(0, r)
+    dr = digamma_gain - log1p(odds) - dm / r
+    # Rounding log(mean / precision) moves the odds by this many relative rounding errors.
+    argument = 1 + fabs(h) + fabs(log(r))
+    size = (k + r * odds) / (1 + odds)
+    return case(
+        f"events={events} log mean={log_mean!r} precision={precision!r}",
+        [events, log_mean, precision],
+        value,
+        argument + k * (1 + fabs(h)) + loggamma(k + 1) + (k + r) * (log1p(k / r) + log1p(odds) + share * argument),
+        [dm, dr],
+        [
+            size + (k + r) * share / (1 + odds) * argument,
+            digamma_gain + log1p(odds) + size / r + share * (1 + (k + r) / (r * (1 + odds))) * argument,
+        ],
+    )
+
+
 def negative_binomial_range_case(lower, upper, mean, precision, is_log=False):
     m, r = mpf(mean), mpf(precision)
     if is_log:
@@ -601,6 +625,25 @@ def main():
         ],
         "negativeBinomialLog": [
             negative_binomial_case(*c, is_log=True) for c in [(3, -1000, 2), (2, 1000, 1.5), (4, 0.2, 0.1)]
+        ],
+        "repeatedCounts": [
+            repeated_count_case(*c)
+            for c in [
+                (0, 0.9, 1.7),
+                (3, 0.9, 1.7),
+                (0, -20, 0.3),
+                (1, -20, 0.3),
+                (0, 25, 0.7),
+                (40, 3.6, 5),
+                (7, 2, 1e-3),
+                (3, 0.9, 2e-8),
+                (3, 0.9, 9e7),
+                (1000, 6.85, 52),
+                (65536, 11, 2.5),
+                (65536, 11.09, 9e7),
+                (12, -300, 2),
+                (12, 300, 2),
+            ]
         ],
         "negativeBinomialRanges": [
             negative_binomial_range_case(*c)

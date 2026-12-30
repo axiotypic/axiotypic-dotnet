@@ -1,7 +1,8 @@
 # Load data from databases and files
 
 [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) ·
-[CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) · [Data frame design](data-frames.md)
+[CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) ·
+[SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) · [Data frame design](data-frames.md)
 
 `Axiotypic.DataFrames.Import` reads any `DbDataReader`. It has no database driver of its own, so you add the one for
 your source. This page has a recipe for each source below. We ran every recipe with the versions shown.
@@ -15,7 +16,8 @@ your source. This page has a recipe for each source below. We ran every recipe w
 | Parquet and JSON Lines files | `DuckDB.NET.Data.Full` 2.0.1 | [Parquet and JSON Lines](#parquet-and-json-lines) |
 | Excel workbooks | `Sylvan.Data.Excel` 0.5.8 | [Excel](#excel) |
 
-For CSV, use the [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md). It needs no driver.
+For CSV, use the [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md), and for SPSS surveys the
+[SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md). Neither needs a driver.
 
 Every recipe loads the same table of five visits:
 

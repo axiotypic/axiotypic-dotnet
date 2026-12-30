@@ -79,9 +79,12 @@ public static class LogisticEstimation
         // For logits a >= b, p(a) - p(b) = p(a) p(-b) (1 - exp(b - a)). Keep both tails
         // and use expm1 to retain close contrasts. One term is always zero and the other fixes the sign.
         var lower = Functions.Min(controlLogit, treatedLogit);
-        var change = Functions.Expm1(lower - controlLogit) - Functions.Expm1(lower - treatedLogit);
+        var delta = LogitChange(comparison, beta, treatedLogit, controlLogit);
+        var change = Functions.Expm1(Functions.Min(delta, 0)) - Functions.Expm1(Functions.Min(-delta, 0));
         var difference = Functions.Max(treated, control) * spec.InverseLink(-lower) * change;
-        model.Deterministic("difference", Functions.Sum(difference) / count);
+        // The final cumulative sum keeps the rounding correction when strata have opposite effects.
+        var total = Functions.CumulativeSum(difference)[count - 1];
+        model.Deterministic("difference", total / count);
 
         var posterior = model.Sample(options, cancellationToken: cancellationToken);
         observe?.Invoke(LogisticStep.Sampled);
@@ -89,6 +92,30 @@ public static class LogisticEstimation
         var summary = Summarize(comparison, posterior, observe, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return new(comparison, posterior, summary);
+    }
+
+    private static Expr LogitChange(OutcomeComparison comparison, CoefficientExpr beta, Expr treated, Expr control)
+    {
+        var columns = comparison.TreatmentColumns;
+        int rows = comparison.ContrastRowCount;
+        var weights = new double[checked(rows * columns.Length)];
+        int index = 0;
+        for (int row = 0; row < rows; row++)
+        {
+            foreach (int column in columns)
+            {
+                double weight = comparison.TreatedRows[row, column] - comparison.ControlRows[row, column];
+                if (!double.IsFinite(weight))
+                {
+                    // Opposite extreme design values can overflow before multiplication by a small coefficient.
+                    return treated - control;
+                }
+
+                weights[index++] = weight;
+            }
+        }
+
+        return Functions.Dot(new ReadOnlyTensorSpan<double>(weights, [rows, columns.Length]), beta.Values[columns]);
     }
 
     private static IReadOnlyList<EffectRow> Summarize(OutcomeComparison comparison, Posterior posterior,

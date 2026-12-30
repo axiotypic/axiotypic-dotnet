@@ -22,8 +22,10 @@
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
     <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
+    <Compile Include="../../samples/Diffusion/DiffusionModel.cs" Link="DiffusionModel.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/batch_comparison.json"
              Link="ReferenceValues/batch_comparison.json" CopyToOutputDirectory="PreserveNewest" />

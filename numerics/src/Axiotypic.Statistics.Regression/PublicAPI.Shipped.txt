@@ -53,7 +53,39 @@ Axiotypic.Statistics.Regression.EstimableFit.DegreesOfFreedom.get -> int
 Axiotypic.Statistics.Regression.EstimableFit.DesignRank.get -> Axiotypic.Statistics.Regression.DesignRank!
 Axiotypic.Statistics.Regression.EstimableFit.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> Axiotypic.Statistics.Regression.ContrastEstimate!
 Axiotypic.Statistics.Regression.EstimableFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
+Axiotypic.Statistics.Regression.EstimableFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.EstimableFit.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.WaldTestResult
+Axiotypic.Statistics.Regression.ExtendedGlmError
+Axiotypic.Statistics.Regression.ExtendedGlmError.MissingData = 0 -> Axiotypic.Statistics.Regression.ExtendedGlmError
+Axiotypic.Statistics.Regression.ExtendedGlmError.NotConverged = 3 -> Axiotypic.Statistics.Regression.ExtendedGlmError
+Axiotypic.Statistics.Regression.ExtendedGlmError.RankDeficient = 1 -> Axiotypic.Statistics.Regression.ExtendedGlmError
+Axiotypic.Statistics.Regression.ExtendedGlmError.Separated = 2 -> Axiotypic.Statistics.Regression.ExtendedGlmError
+Axiotypic.Statistics.Regression.ExtendedGlmFit
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Coefficients.get -> Axiotypic.Statistics.Modeling.CoefficientVector!
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Regression.ExtendedGlmFit.DegreesOfFreedom.get -> long
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Deviance.get -> double
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Dispersion.get -> double?
+Axiotypic.Statistics.Regression.ExtendedGlmFit.FittedValues.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Iterations.get -> int
+Axiotypic.Statistics.Regression.ExtendedGlmFit.LogLikelihood.get -> double?
+Axiotypic.Statistics.Regression.ExtendedGlmFit.ObservationCount.get -> long
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Ordinary.get -> Axiotypic.Statistics.Regression.RegressionFit?
+Axiotypic.Statistics.Regression.ExtendedGlmFit.PredictMean(Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Modeling.Offset? offset = null) -> double[]!
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Rank.get -> int
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Residuals.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Schema.get -> Axiotypic.Statistics.Modeling.DesignSchema!
+Axiotypic.Statistics.Regression.ExtendedGlmFit.Specification.get -> Axiotypic.Statistics.Regression.GlmSpec!
+Axiotypic.Statistics.Regression.ExtendedGlmResult
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Failure
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Failure.AliasedColumn.get -> Axiotypic.Statistics.Modeling.DesignColumn?
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Failure.Error.get -> Axiotypic.Statistics.Regression.ExtendedGlmError
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Failure.Iterations.get -> int?
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Failure.Missing.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.MissingObservation>!
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Failure.Specification.get -> Axiotypic.Statistics.Regression.GlmSpec!
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Fitted
+Axiotypic.Statistics.Regression.ExtendedGlmResult.Fitted.Fit.get -> Axiotypic.Statistics.Regression.ExtendedGlmFit!
+Axiotypic.Statistics.Regression.ExtendedGlmResult.GetFitOrThrow() -> Axiotypic.Statistics.Regression.ExtendedGlmFit!
 Axiotypic.Statistics.Regression.FitRecord
 Axiotypic.Statistics.Regression.FitRecord.Columns.get -> System.Collections.Immutable.ImmutableArray<int>
 Axiotypic.Statistics.Regression.FitRecord.Count.get -> Axiotypic.Statistics.Regression.CountFitOptions?
@@ -84,6 +116,7 @@ Axiotypic.Statistics.Regression.FitResult<TFit>.FitResult(Axiotypic.Statistics.R
 Axiotypic.Statistics.Regression.FitResult<TFit>.FitResult(Axiotypic.Statistics.Regression.Separated! value) -> void
 Axiotypic.Statistics.Regression.FitResult<TFit>.FitResult(TFit! value) -> void
 Axiotypic.Statistics.Regression.FitResult<TFit>.GetFitOrThrow() -> TFit!
+Axiotypic.Statistics.Regression.FitResult<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.FitResult<TFit>.Value.get -> object?
 Axiotypic.Statistics.Regression.FitStatus
 Axiotypic.Statistics.Regression.FitStatus.MissingData = 1 -> Axiotypic.Statistics.Regression.FitStatus
@@ -126,6 +159,7 @@ Axiotypic.Statistics.Regression.FrequentistComparison.OriginalEffect.get -> Axio
 Axiotypic.Statistics.Regression.FrequentistComparison.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
 Axiotypic.Statistics.Regression.FrequentistComparison.Replication.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
 Axiotypic.Statistics.Regression.FrequentistComparison.ReplicationEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Regression.FrequentistComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.FTestResult
 Axiotypic.Statistics.Regression.FTestResult.Deconstruct(out double Statistic, out int NumeratorDegreesOfFreedom, out int DenominatorDegreesOfFreedom, out double PValue) -> void
 Axiotypic.Statistics.Regression.FTestResult.DenominatorDegreesOfFreedom.get -> int
@@ -153,6 +187,15 @@ Axiotypic.Statistics.Regression.GaussianFit.RSquared.get -> double
 Axiotypic.Statistics.Regression.GaussianFit.TTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.TTestResult
 Axiotypic.Statistics.Regression.GeneralizedLinearMixedModel
 Axiotypic.Statistics.Regression.GeneralizedLinearModel
+Axiotypic.Statistics.Regression.Glm
+Axiotypic.Statistics.Regression.GlmSpec
+Axiotypic.Statistics.Regression.GlmSpec.Design.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
+Axiotypic.Statistics.Regression.GlmSpec.Link.get -> Axiotypic.Statistics.Regression.MeanLink!
+Axiotypic.Statistics.Regression.GlmSpec.Missing.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.MissingObservation>!
+Axiotypic.Statistics.Regression.GlmSpec.Offset.get -> Axiotypic.Statistics.Modeling.Offset?
+Axiotypic.Statistics.Regression.GlmSpec.Response.get -> Axiotypic.Statistics.Modeling.Response!
+Axiotypic.Statistics.Regression.GlmSpec.Variance.get -> Axiotypic.Statistics.Regression.VarianceLaw!
+Axiotypic.Statistics.Regression.GlmSpec.Weights.get -> Axiotypic.Statistics.Modeling.ObservationWeights?
 Axiotypic.Statistics.Regression.GroupPredictionRows
 Axiotypic.Statistics.Regression.GroupPredictionRows.Design.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
 Axiotypic.Statistics.Regression.GroupPredictionRows.Effects.get -> Axiotypic.Statistics.Regression.FittedGroupEffects!
@@ -229,6 +272,8 @@ Axiotypic.Statistics.Regression.MarginalEstimate.StandardError.get -> double
 Axiotypic.Statistics.Regression.MarginalEstimate.StandardError.init -> void
 Axiotypic.Statistics.Regression.MarginalEstimate.Statistic.get -> double
 Axiotypic.Statistics.Regression.MarginalEstimate.Statistic.init -> void
+Axiotypic.Statistics.Regression.MeanLink
+Axiotypic.Statistics.Regression.MeanLink.Name.get -> string!
 Axiotypic.Statistics.Regression.MissingData
 Axiotypic.Statistics.Regression.MissingData.<Clone>$() -> Axiotypic.Statistics.Regression.MissingData!
 Axiotypic.Statistics.Regression.MissingData.Deconstruct(out System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.MissingObservation>! Observations) -> void
@@ -241,8 +286,14 @@ Axiotypic.Statistics.Regression.MixedContrastEstimate.Contrast.get -> Axiotypic.
 Axiotypic.Statistics.Regression.MixedContrastEstimate.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Regression.MixedContrastEstimate.this[int row].get -> Axiotypic.Statistics.Regression.SatterthwaiteTTest
 Axiotypic.Statistics.Regression.MixedContrastEstimate.Values.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedCovarianceMethod.Automatic = 0 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedCovarianceMethod.Curvature = 2 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedCovarianceMethod.KnownVariances = 1 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
 Axiotypic.Statistics.Regression.MixedFitOptions
 Axiotypic.Statistics.Regression.MixedFitOptions.<Clone>$() -> Axiotypic.Statistics.Regression.MixedFitOptions!
+Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.init -> void
 Axiotypic.Statistics.Regression.MixedFitOptions.Equals(Axiotypic.Statistics.Regression.MixedFitOptions? other) -> bool
 Axiotypic.Statistics.Regression.MixedFitOptions.Factorization.get -> Axiotypic.Statistics.Regression.MixedModelFactorization
 Axiotypic.Statistics.Regression.MixedFitOptions.Factorization.init -> void
@@ -264,6 +315,7 @@ Axiotypic.Statistics.Regression.MixedModelFactorization.Sparse = 2 -> Axiotypic.
 Axiotypic.Statistics.Regression.MixedModelFit
 Axiotypic.Statistics.Regression.MixedModelFit.Coefficients.get -> Axiotypic.Statistics.Modeling.CoefficientVector!
 Axiotypic.Statistics.Regression.MixedModelFit.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Regression.MixedModelFit.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
 Axiotypic.Statistics.Regression.MixedModelFit.Dispersion.get -> double
 Axiotypic.Statistics.Regression.MixedModelFit.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> Axiotypic.Statistics.Regression.MixedContrastEstimate!
 Axiotypic.Statistics.Regression.MixedModelFit.Factorization.get -> Axiotypic.Statistics.Regression.MixedModelFactorization
@@ -287,6 +339,7 @@ Axiotypic.Statistics.Regression.MixedModelFit.Save(System.IO.Stream! destination
 Axiotypic.Statistics.Regression.MixedModelFit.Schema.get -> Axiotypic.Statistics.Modeling.DesignSchema!
 Axiotypic.Statistics.Regression.MixedModelFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
 Axiotypic.Statistics.Regression.MixedModelFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.MixedModelFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Regression.MixedModelFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Statistics.Regression.MixedModelFit.TTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.SatterthwaiteTTest
 Axiotypic.Statistics.Regression.MixedModelFit.Varying.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Regression.FittedGroupEffects!>!
@@ -316,6 +369,7 @@ Axiotypic.Statistics.Regression.PairsBootstrap.Refits.get -> Axiotypic.Statistic
 Axiotypic.Statistics.Regression.PairsBootstrap.Replicates.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Regression.PairsBootstrapReplicate!>!
 Axiotypic.Statistics.Regression.PairsBootstrap.Seed.get -> ulong
 Axiotypic.Statistics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+Axiotypic.Statistics.Regression.PairsBootstrap.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.PairsBootstrapReplicate
 Axiotypic.Statistics.Regression.PairsBootstrapReplicate.Estimates.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Regression.PairsBootstrapReplicate.Status.get -> Axiotypic.Statistics.Regression.FitStatus?
@@ -344,6 +398,7 @@ Axiotypic.Statistics.Regression.ParametricBootstrapTest.Replicates.get -> System
 Axiotypic.Statistics.Regression.ParametricBootstrapTest.Seed.get -> ulong
 Axiotypic.Statistics.Regression.ParametricBootstrapTest.Statistic.get -> double
 Axiotypic.Statistics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.ParametricBootstrapTest.UpperBound.get -> double
 Axiotypic.Statistics.Regression.PermutationScheme
 Axiotypic.Statistics.Regression.PermutationScheme.ExchangeableResponses = 0 -> Axiotypic.Statistics.Regression.PermutationScheme
@@ -368,6 +423,7 @@ Axiotypic.Statistics.Regression.RecordedFit<TFit>
 Axiotypic.Statistics.Regression.RecordedFit<TFit>.GetFitOrThrow() -> TFit!
 Axiotypic.Statistics.Regression.RecordedFit<TFit>.Record.get -> Axiotypic.Statistics.Regression.FitRecord!
 Axiotypic.Statistics.Regression.RecordedFit<TFit>.Result.get -> Axiotypic.Statistics.Regression.FitResult<TFit!>
+Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.RefitPolicy
 Axiotypic.Statistics.Regression.RefitPolicy.Explicit = 2 -> Axiotypic.Statistics.Regression.RefitPolicy
 Axiotypic.Statistics.Regression.RefitPolicy.InheritObserved = 1 -> Axiotypic.Statistics.Regression.RefitPolicy
@@ -383,6 +439,7 @@ Axiotypic.Statistics.Regression.RegressionFit.Save(System.IO.Stream! destination
 Axiotypic.Statistics.Regression.RegressionFit.Schema.get -> Axiotypic.Statistics.Modeling.DesignSchema!
 Axiotypic.Statistics.Regression.RegressionFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
 Axiotypic.Statistics.Regression.RegressionFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.RegressionFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Statistics.Regression.RegressionFit.WithErrors(Axiotypic.Statistics.Regression.ErrorMethod! method) -> Axiotypic.Statistics.Regression.RobustInference!
 Axiotypic.Statistics.Regression.RegressionPermutationTest
@@ -398,6 +455,7 @@ Axiotypic.Statistics.Regression.RegressionPermutationTest.Seed.get -> ulong
 Axiotypic.Statistics.Regression.RegressionPermutationTest.Statistic.get -> double
 Axiotypic.Statistics.Regression.RegressionPermutationTest.Statistics.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Statistics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange?
+Axiotypic.Statistics.Regression.RegressionPermutationTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.RegressionPermutationTest.UpperBound.get -> double
 Axiotypic.Statistics.Regression.RobustInference
 Axiotypic.Statistics.Regression.RobustInference.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
@@ -477,6 +535,8 @@ Axiotypic.Statistics.Regression.Separated.Equals(Axiotypic.Statistics.Regression
 Axiotypic.Statistics.Regression.Separated.Iterations.get -> int
 Axiotypic.Statistics.Regression.Separated.Iterations.init -> void
 Axiotypic.Statistics.Regression.Separated.Separated(int Iterations) -> void
+Axiotypic.Statistics.Regression.VarianceLaw
+Axiotypic.Statistics.Regression.VarianceLaw.Name.get -> string!
 Axiotypic.Statistics.Regression.WaldLogit
 Axiotypic.Statistics.Regression.WaldLogitResult
 Axiotypic.Statistics.Regression.WaldLogitResult.Fit.get -> Axiotypic.Statistics.Regression.RecordedFit<Axiotypic.Statistics.Regression.BinomialFit!>?
@@ -509,8 +569,11 @@ override Axiotypic.Statistics.Regression.CountFitOptions.Equals(object? obj) -> 
 override Axiotypic.Statistics.Regression.CountFitOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.CountFitOptions.ToString() -> string!
 override Axiotypic.Statistics.Regression.ErrorMethod.ToString() -> string!
+override Axiotypic.Statistics.Regression.EstimableFit.ToString() -> string!
+override Axiotypic.Statistics.Regression.ExtendedGlmResult.Failure.ToString() -> string!
 override Axiotypic.Statistics.Regression.FitResult<TFit>.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.FitResult<TFit>.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!
 override Axiotypic.Statistics.Regression.FittedInterval.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.FrequentistComparison.ToString() -> string!
 override Axiotypic.Statistics.Regression.FTestResult.GetHashCode() -> int
@@ -527,6 +590,7 @@ override Axiotypic.Statistics.Regression.KenwardRogerFTest.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.KenwardRogerTTest.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.LikelihoodRatioTest.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.MarginalEstimate.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.MeanLink.ToString() -> string!
 override Axiotypic.Statistics.Regression.MissingData.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.MissingData.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.MissingData.ToString() -> string!
@@ -537,11 +601,15 @@ override Axiotypic.Statistics.Regression.MixedModelFit.ToString() -> string!
 override Axiotypic.Statistics.Regression.NotConverged.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.NotConverged.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.NotConverged.ToString() -> string!
+override Axiotypic.Statistics.Regression.PairsBootstrap.ToString() -> string!
 override Axiotypic.Statistics.Regression.ParametricBootstrapReplicate.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToString() -> string!
 override Axiotypic.Statistics.Regression.PopulationEstimate.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.RankDeficient.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.RankDeficient.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.RankDeficient.ToString() -> string!
+override Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToString() -> string!
+override Axiotypic.Statistics.Regression.RegressionPermutationTest.ToString() -> string!
 override Axiotypic.Statistics.Regression.RobustInference.ToString() -> string!
 override Axiotypic.Statistics.Regression.RobustTest.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.RobustTest.GetHashCode() -> int
@@ -555,6 +623,7 @@ override Axiotypic.Statistics.Regression.ScoreTest.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.Separated.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.Separated.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.Separated.ToString() -> string!
+override Axiotypic.Statistics.Regression.VarianceLaw.ToString() -> string!
 override Axiotypic.Statistics.Regression.WaldTestResult.GetHashCode() -> int
 override sealed Axiotypic.Statistics.Regression.RegressionFit.ToString() -> string!
 static Axiotypic.Statistics.Regression.CountFitOptions.operator !=(Axiotypic.Statistics.Regression.CountFitOptions? left, Axiotypic.Statistics.Regression.CountFitOptions? right) -> bool
@@ -562,6 +631,7 @@ static Axiotypic.Statistics.Regression.CountFitOptions.operator ==(Axiotypic.Sta
 static Axiotypic.Statistics.Regression.DesignRank.Find(Axiotypic.Statistics.Modeling.DesignMatrix! design, double tolerance = 1E-13) -> Axiotypic.Statistics.Regression.DesignRank!
 static Axiotypic.Statistics.Regression.ErrorMethod.Groups(Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Regression.ErrorMethod!
 static Axiotypic.Statistics.Regression.ErrorMethod.Groups<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! groups) -> Axiotypic.Statistics.Regression.ErrorMethod!
+static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!
 static Axiotypic.Statistics.Regression.ErrorMethod.UnequalVariance(Axiotypic.Statistics.Regression.LeverageCorrection correction = Axiotypic.Statistics.Regression.LeverageCorrection.HC3) -> Axiotypic.Statistics.Regression.ErrorMethod!
 static Axiotypic.Statistics.Regression.FitRecord.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Regression.FitRecord!
 static Axiotypic.Statistics.Regression.FitResult<TFit>.operator !=(Axiotypic.Statistics.Regression.FitResult<TFit!> left, Axiotypic.Statistics.Regression.FitResult<TFit!> right) -> bool
@@ -589,6 +659,10 @@ static Axiotypic.Statistics.Regression.GeneralizedLinearModel.FitPoisson(Axiotyp
 static Axiotypic.Statistics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Statistics.Modeling.RegressionSpec! spec, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.PoissonFit!>
 static Axiotypic.Statistics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Statistics.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.PoissonFit!>
 static Axiotypic.Statistics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!
+static Axiotypic.Statistics.Regression.Glm.Fit(Axiotypic.Statistics.Regression.GlmSpec! spec) -> Axiotypic.Statistics.Regression.ExtendedGlmResult!
+static Axiotypic.Statistics.Regression.Glm.Fit(Axiotypic.Statistics.Regression.GlmSpec! spec, Axiotypic.Statistics.Regression.CountFitOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.ExtendedGlmResult!
+static Axiotypic.Statistics.Regression.GlmSpec.Create(Axiotypic.Statistics.Modeling.DesignMatrix! design, Axiotypic.Statistics.Modeling.Response! response, Axiotypic.Statistics.Regression.MeanLink! link, Axiotypic.Statistics.Regression.VarianceLaw! variance, Axiotypic.Statistics.Modeling.Offset? offset = null, Axiotypic.Statistics.Modeling.ObservationWeights? weights = null) -> Axiotypic.Statistics.Regression.GlmSpec!
+static Axiotypic.Statistics.Regression.GlmSpec.From(Axiotypic.Statistics.Modeling.RegressionSpec! regression, Axiotypic.Statistics.Modeling.ObservationWeights? weights = null) -> Axiotypic.Statistics.Regression.GlmSpec!
 static Axiotypic.Statistics.Regression.KenwardRogerFTest.operator !=(Axiotypic.Statistics.Regression.KenwardRogerFTest left, Axiotypic.Statistics.Regression.KenwardRogerFTest right) -> bool
 static Axiotypic.Statistics.Regression.KenwardRogerFTest.operator ==(Axiotypic.Statistics.Regression.KenwardRogerFTest left, Axiotypic.Statistics.Regression.KenwardRogerFTest right) -> bool
 static Axiotypic.Statistics.Regression.KenwardRogerTTest.operator !=(Axiotypic.Statistics.Regression.KenwardRogerTTest left, Axiotypic.Statistics.Regression.KenwardRogerTTest right) -> bool
@@ -598,6 +672,9 @@ static Axiotypic.Statistics.Regression.LikelihoodRatioTest.operator !=(Axiotypic
 static Axiotypic.Statistics.Regression.LikelihoodRatioTest.operator ==(Axiotypic.Statistics.Regression.LikelihoodRatioTest left, Axiotypic.Statistics.Regression.LikelihoodRatioTest right) -> bool
 static Axiotypic.Statistics.Regression.MarginalEstimate.operator !=(Axiotypic.Statistics.Regression.MarginalEstimate left, Axiotypic.Statistics.Regression.MarginalEstimate right) -> bool
 static Axiotypic.Statistics.Regression.MarginalEstimate.operator ==(Axiotypic.Statistics.Regression.MarginalEstimate left, Axiotypic.Statistics.Regression.MarginalEstimate right) -> bool
+static Axiotypic.Statistics.Regression.MeanLink.Identity.get -> Axiotypic.Statistics.Regression.MeanLink!
+static Axiotypic.Statistics.Regression.MeanLink.Log.get -> Axiotypic.Statistics.Regression.MeanLink!
+static Axiotypic.Statistics.Regression.MeanLink.Logit.get -> Axiotypic.Statistics.Regression.MeanLink!
 static Axiotypic.Statistics.Regression.MissingData.operator !=(Axiotypic.Statistics.Regression.MissingData? left, Axiotypic.Statistics.Regression.MissingData? right) -> bool
 static Axiotypic.Statistics.Regression.MissingData.operator ==(Axiotypic.Statistics.Regression.MissingData? left, Axiotypic.Statistics.Regression.MissingData? right) -> bool
 static Axiotypic.Statistics.Regression.MixedFitOptions.operator !=(Axiotypic.Statistics.Regression.MixedFitOptions? left, Axiotypic.Statistics.Regression.MixedFitOptions? right) -> bool
@@ -630,6 +707,9 @@ static Axiotypic.Statistics.Regression.ScoreTest.operator !=(Axiotypic.Statistic
 static Axiotypic.Statistics.Regression.ScoreTest.operator ==(Axiotypic.Statistics.Regression.ScoreTest left, Axiotypic.Statistics.Regression.ScoreTest right) -> bool
 static Axiotypic.Statistics.Regression.Separated.operator !=(Axiotypic.Statistics.Regression.Separated? left, Axiotypic.Statistics.Regression.Separated? right) -> bool
 static Axiotypic.Statistics.Regression.Separated.operator ==(Axiotypic.Statistics.Regression.Separated? left, Axiotypic.Statistics.Regression.Separated? right) -> bool
+static Axiotypic.Statistics.Regression.VarianceLaw.Binomial.get -> Axiotypic.Statistics.Regression.VarianceLaw!
+static Axiotypic.Statistics.Regression.VarianceLaw.Constant.get -> Axiotypic.Statistics.Regression.VarianceLaw!
+static Axiotypic.Statistics.Regression.VarianceLaw.Poisson.get -> Axiotypic.Statistics.Regression.VarianceLaw!
 static Axiotypic.Statistics.Regression.WaldLogit.Plan(string! id, Axiotypic.Statistics.Regression.CountFitOptions! options, double level, params string![]! estimandIds) -> Axiotypic.Statistics.Modeling.Plans.MethodSpec!
 static Axiotypic.Statistics.Regression.WaldLogit.Run(Axiotypic.Statistics.Modeling.Plans.BoundAnalysis! bound, string! methodId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.WaldLogitResult!
 static Axiotypic.Statistics.Regression.WaldTestResult.operator !=(Axiotypic.Statistics.Regression.WaldTestResult left, Axiotypic.Statistics.Regression.WaldTestResult right) -> bool

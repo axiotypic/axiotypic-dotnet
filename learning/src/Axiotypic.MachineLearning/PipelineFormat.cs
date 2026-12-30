@@ -96,21 +96,15 @@ internal static class PipelineFormat
         var file = SavedFile.Read(source, s_format, limits);
         var version = s_format.Check(file.Content);
         var (features, steps) = ReadStart(file.Content);
-        var count = steps.Count();
-        var position = 0;
-        foreach (var step in steps.Value.EnumerateArray())
-        {
-            CheckKind(steps.At(step, position++));
-        }
-
-        if (count != 2 || KindOf(steps.At(0)) != StandardizerKind || KindOf(steps.At(1)) == StandardizerKind)
+        var kinds = ReadKinds(steps, 2, StandardizerKind, RidgeKind, LeastSquaresKind, MeanKind);
+        if (kinds is not [StandardizerKind, not StandardizerKind])
         {
             throw SavedFileError.Load(SavedFileError.UnsupportedContent,
                 $"This library reads one standardizer and then one model at {steps.Path}.");
         }
 
         var standardizer = ReadStandardizer(file, steps.At(0), features);
-        IRegressionModel model = KindOf(steps.At(1)) switch
+        IRegressionModel model = kinds[1] switch
         {
             RidgeKind => RidgeFormat.Read(file, steps.At(1), features, version),
             LeastSquaresKind => ReadLeastSquares(file, steps.At(1), features),
@@ -187,13 +181,31 @@ internal static class PipelineFormat
 
     public static string KindOf(SavedField step) => step.Required("kind").Text();
 
-    private static void CheckKind(SavedField step)
+    // Report unknown steps even in an unsupported order. An overlong sequence cannot match any
+    // supported order, so check its names without retaining them and return an empty sequence.
+    public static string[] ReadKinds(SavedField steps, int maxSteps, params ReadOnlySpan<string> supported)
     {
-        var kind = KindOf(step);
-        if (kind is not (StandardizerKind or RidgeKind or LeastSquaresKind or MeanKind))
+        var count = steps.Count();
+        var kinds = count <= maxSteps ? new string[count] : [];
+        var position = 0;
+        foreach (var element in steps.Value.EnumerateArray())
         {
-            throw UnknownStep(step, kind);
+            var step = steps.At(element, position);
+            var kind = KindOf(step);
+            if (!supported.Contains(kind))
+            {
+                throw UnknownStep(step, kind);
+            }
+
+            if (position < kinds.Length)
+            {
+                kinds[position] = kind;
+            }
+
+            position++;
         }
+
+        return kinds;
     }
 
     // Quote only a short, plain name, because the text can come from anyone.

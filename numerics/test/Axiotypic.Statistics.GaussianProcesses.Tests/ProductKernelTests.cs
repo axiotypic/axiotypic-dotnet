@@ -237,6 +237,24 @@ public sealed class ProductKernelTests
     }
 
     [Fact]
+    public void ACallerCannotChangeTheNamesUsedToCombineKernels()
+    {
+        var names = s_names.ToArray();
+        var kernel = Kernels.Linear(1).OnColumns(s_space, names);
+        names[0] = "west";
+
+        Assert.Equal(s_names, kernel.FeatureNames);
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.ICollection)kernel.FeatureNames).SyncRoot);
+        Assert.Throws<ArgumentException>("right", () => kernel + Kernels.Linear(1).OnColumns(s_time, names));
+    }
+
+    [Fact]
+    public void AColumnPositionMustLeaveRoomForTheColumnCount()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("columns", () => Kernels.Linear(1).OnColumns([int.MaxValue]));
+    }
+
+    [Fact]
     public void InvalidColumnsAreRejected()
     {
         var kernel = Kernels.Exponential(1, 1);

@@ -63,6 +63,18 @@ public static partial class Validation
     /// The default is root mean squared error. A held-out set with no weight gets a score of NaN.
     /// Every training fold must contain both labels among the rows that count. All folds are checked before fitting.
     /// </remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="weights">One finite, nonnegative weight per row, with at least one positive weight.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="metric">Scores encoded labels against positive-label probabilities. Null selects root mean
+    /// squared error.</param>
+    /// <param name="weightUse">Whether to weight fitting, scoring or both.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="NotSupportedException">The fits need weights and the plan cannot use them.</exception>
     /// <exception cref="ArgumentException">The shape, a feature, a label, a weight or the split is invalid, or a
     /// training fold lacks either label.</exception>

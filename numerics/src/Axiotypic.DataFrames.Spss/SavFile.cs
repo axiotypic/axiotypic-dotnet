@@ -31,7 +31,7 @@ internal static class SavFile
             }
         }
 
-        var frame = ReadOnlyDataFrame.Create([.. columns.Select(column => column.ToSeries())]);
+        var frame = ReadOnlyDataFrame.Create([.. columns.SelectMany(column => column.ToSeries())]);
         return new(frame, dictionary.Label, dictionary.WeightColumn, [.. dictionary.Columns.Select(column => column.Variable)]);
     }
 }

@@ -106,7 +106,8 @@ public class GalleryTests
     [Fact]
     public void Residuals()
     {
-        var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
+        var y = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual").WithTicks([-10, 0, 10], ["−10", "0", "10"]);
+        var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
         var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
 
         Compare("residuals", figure, Gallery.residuals());
@@ -205,6 +206,15 @@ public class GalleryTests
         var layer = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density);
 
         Compare("histogram", Figure.Single(Panel.Create(layer)), Gallery.histogram());
+    }
+
+    [Fact]
+    public void CountHistogram()
+    {
+        var layer = Mark.Histogram([0.5, 1.25, 1.5, 2], Bins.Edges([0, 1, 2, 3]), HistogramScale.Count);
+
+        var (layout, _) = Compare("count-histogram", Figure.Single(Panel.Create(layer)), Gallery.countHistogram());
+        Assert.Equal(["0", "1", "2"], layout.Labels.Where(label => label.Role == LabelRole.YTick).Select(label => label.Text));
     }
 
     [Fact]

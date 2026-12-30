@@ -33,6 +33,37 @@ let ``reads typed columns and their descriptions`` () =
     Assert.Equal(data.Variables[5], data.Variable height)
 
 [<Fact>]
+let ``reads codes, labels and reasons`` () =
+    use file = survey ()
+    let data = SpssFrames.Read file
+    let satisfaction = Col.Named<float> "satisfaction"
+    let described = data.Variable satisfaction
+    let missing =
+        [
+            for code in described.Codes do
+                if code.IsMissing then code.Value.ToFloat64(), code.Label
+        ]
+    Assert.Equal<(float * (string | null)) list>([ 98.0, "Don't know"; 99.0, "Refused" ], missing)
+    Assert.Equal("Very poor", data.Frame.Column(satisfaction).ValueLabels[1.0])
+
+    match described.ReasonColumn with
+    | null -> failwith "The survey declares missing codes."
+    | name ->
+        let reasons = data.Frame.Column(Col.Named<NaValue<string>> name)
+        let present =
+            [
+                for reason in reasons do
+                    if not reason.IsNa then reason.Value
+            ]
+        Assert.Equal<string list>([ "Don't know"; "Refused" ], List.sort present)
+
+    let range = data.Variable("wait").MissingRange
+    Assert.Equal(Nullable(SpssMissingRange(900.0, 999.0)), range)
+    let options = SpssOptions(MissingCodes = SpssMissingCodes.Keep, ReasonSuffix = "_why")
+    use again = survey ()
+    Assert.Equal(6, SpssFrames.Read(again, options).Frame.ColumnCount)
+
+[<Fact>]
 let ``takes options and a token`` () =
     task {
         let token = TestContext.Current.CancellationToken

@@ -247,6 +247,15 @@ public class SentenceTests
     }
 
     [Fact]
+    public void AnEmptyNodeInARangeMustFollowItsWord()
+    {
+        const string range = "1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_";
+        var node = Row("1.1", "x");
+        Assert.Throws<FormatException>(() => Sentence.FromConllu(Lines(range, node, Row("1", "a"), Row("2", "b"))));
+        Assert.Throws<FormatException>(() => Sentence.FromConllu(Lines(range, Row("1", "a"), Row("2.1", "x"), Row("2", "b"))));
+    }
+
+    [Fact]
     public void FromConlluRefusesAnEmptyNodeWithoutTenColumns()
     {
         Assert.Throws<FormatException>(() => Sentence.FromConllu(Lines(Row("1", "I"), "1.1\t_\t_")));
@@ -370,6 +379,17 @@ public class SentenceTests
         Assert.Null(sentence.Language);
         Assert.Equal(["# lang = not a tag"], sentence.Comments);
         Assert.Equal(conllu, sentence.ToString());
+    }
+
+    [Fact]
+    public void OnlyValidLanguageCommentsSetOrRepeatTheLanguage()
+    {
+        var sentence = Sentence.FromConllu(Lines(
+            "# sent_id = s1", "# lang = not a tag", "# lang = de", "# lang = fr", "# lang = ?", Row("1", "a")));
+
+        Assert.Equal("de", sentence.Language?.ToString());
+        Assert.Equal(["# lang = not a tag", "# lang = ?"], sentence.Comments);
+        Assert.Equal(sentence, Sentence.FromConllu(sentence.ToString()));
     }
 
     [Fact]

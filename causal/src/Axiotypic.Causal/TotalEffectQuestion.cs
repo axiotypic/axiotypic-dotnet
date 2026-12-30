@@ -3,9 +3,9 @@
 
 namespace Axiotypic.Causal;
 
-/// <summary>One treatment and outcome on an immutable graph, checked by the adjustment criterion.</summary>
+/// <summary>One treatment and outcome on an immutable graph, for adjustment and front-door queries.</summary>
 /// <remarks>
-/// Only the endpoints and adjustment variables must be observed. Latent variables remain in all graph searches.
+/// The endpoints and members of a proposed set must be observed. Latent variables remain in all graph searches.
 /// See Shpitser, VanderWeele and Robins (2010), https://arxiv.org/abs/1203.3515.
 /// </remarks>
 public sealed partial class TotalEffectQuestion
@@ -69,6 +69,25 @@ public sealed partial class TotalEffectQuestion
         && _fromTreatment[v.Index] is not null && _toOutcome[v.Index] is not null;
 
     private bool Forbidden(DagVariable v) => _fromOutcome[v.Index] is not null || _fromMediator[v.Index] is not null;
+
+    // Both criteria accept a sequence once and report each member in declaration order.
+    // Latent members belong in the report, while foreign handles and endpoints are argument errors.
+    private (IReadOnlyList<DagVariable> Set, bool[] Included) ReadSet(IEnumerable<DagVariable> variables, string name)
+    {
+        var included = new bool[Graph.Variables.Count];
+        foreach (var variable in variables)
+        {
+            ArgumentNullException.ThrowIfNull(variable, name);
+            if (!variable.BelongsTo(Graph.Variables) || variable == Treatment || variable == Outcome)
+            {
+                throw new ArgumentException("Use variables from this graph other than the endpoints.", name);
+            }
+
+            included[variable.Index] = true;
+        }
+
+        return ([.. Graph.Variables.Where(v => included[v.Index])], included);
+    }
 
     // Each root points to itself. Sharing route prefixes keeps even a long chain linear in space.
     private DagVariable?[] Routes(IEnumerable<DagVariable> roots,

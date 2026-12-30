@@ -87,6 +87,7 @@ words:
   - backtesting
   - backtests
   - Bakirov
+  - Balakrishnan
   - barycenters
   - Bateman
   - baydin
@@ -114,6 +115,7 @@ words:
   - blazor
   - bluestein
   - bobyqa
+  - Boeck
   - bogacki
   - Bolin
   - Bowdler
@@ -127,12 +129,14 @@ words:
   - Businger
   - bvls
   - byref
+  - causaleffect
   - cdist
   - Chandrupatla
   - chebyfit
   - chisquare
   - chordality
   - chordless
+  - chunksize
   - chwirut
   - Cinelli
   - citeproc
@@ -182,6 +186,7 @@ words:
   - discordances
   - discordants
   - dismissable
+  - DLMF
   - docfx
   - dois
   - Dongarra
@@ -213,8 +218,10 @@ words:
   - Enright
   - enso
   - entrywise
+  - EOBERT
   - epsabs
   - epsrel
+  - equipartition
   - erfinv
   - Eshof
   - estimability
@@ -259,6 +266,7 @@ words:
   - fval
   - gammainc
   - gammaln
+  - gammaprod
   - Garbow
   - gdef
   - gelman
@@ -277,6 +285,7 @@ words:
   - Gneiting
   - golay
   - goldfarb
+  - Gorinova
   - Golub
   - gonnet
   - Gosset
@@ -342,6 +351,7 @@ words:
   - interquartile
   - interventional
   - intraclass
+  - invertlaplace
   - irank
   - irfft
   - IRLS
@@ -353,9 +363,11 @@ words:
   - IVXLCDM
   - jacobians
   - Jarratt
+  - Jiang
   - Joffrain
   - jsonlite
   - Jørgensen
+  - Kachergis
   - Kackar
   - kahan
   - Kallioinen
@@ -372,6 +384,7 @@ words:
   - Kleene
   - Kleiber
   - Koehler
+  - Kotz
   - Kreiner
   - Kristensen
   - krmodcomp
@@ -427,6 +440,7 @@ words:
   - Maathuis
   - mackinnon
   - majumdar
+  - Makransky
   - Mandel
   - marginaleffects
   - Margossian
@@ -460,11 +474,13 @@ words:
   - minibatch
   - minibatches
   - minqa
+  - mirt
   - misalign
   - misra
   - missingness
   - mnorm
   - Modrák
+  - Molenaar
   - Moler
   - momiq
   - monic
@@ -503,8 +519,10 @@ words:
   - nonadditivity
   - nonbinary
   - nonblank
+  - noncenter
   - noncentered
   - noncentering
+  - noncentrality
   - noncolor
   - nonconstant
   - nonconvergence
@@ -514,6 +532,7 @@ words:
   - nonestimable
   - nonfinite
   - nonhorizontal
+  - nonid
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -563,6 +582,7 @@ words:
   - pathspecs
   - pbkrtest
   - pchip
+  - pdag
   - pdist
   - pdtr
   - pearsonr
@@ -615,9 +635,11 @@ words:
   - Raftery
   - ranef
   - rankdata
+  - Rasch
   - rasterizer
   - rasterizes
   - rasterizing
+  - Ratcliff
   - rcond
   - rcoreteam
   - recentered
@@ -651,6 +673,7 @@ words:
   - rint
   - Riutort
   - Rizzo
+  - Robnik
   - Rodríguez
   - rootfinding
   - rootogram
@@ -670,6 +693,7 @@ words:
   - Rutishauser
   - rvalue
   - Schipf
+  - Schucany
   - Silvapulle
   - Skaug
   - SLATEC
@@ -686,12 +710,14 @@ words:
   - savitzky
   - sblrc
   - scanline
+  - scanlines
   - Schaalje
   - Schittkowski
   - Schreiber
   - sdcb
   - Sealy
   - Sebastiani
+  - Seljak
   - semidefinite
   - Seyboldt
   - sfnt

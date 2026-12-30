@@ -124,6 +124,20 @@ public class WordTests
     }
 
     [Fact]
+    public void MissingFeaturesAndAttributesUseTheSharedEmptyCollections()
+    {
+        var token = Token.ParseInvariant(EmptyRow);
+        var word = new Word { Index = 1, Form = token.Text, Pos = UniversalPosTag.Noun };
+
+        Assert.Same(ReadOnlyWordFeatureValueCollection.Empty, token.Words[0].Features);
+        Assert.Same(ReadOnlyAttributeValueCollection.Empty, token.Attributes);
+        Assert.Same(token.Attributes, token.Words[0].Attributes);
+        Assert.Same(token.Attributes, word.Attributes);
+        Assert.Same(token.Words[0].Features, word.Features);
+        Assert.Same(token.Attributes, new Token { Text = word.Form }.Attributes);
+    }
+
+    [Fact]
     public void JsonNullCollectionsAreReadAsEmpty()
     {
         const string word = """{"id":1,"form":"word","lemma":"word","upos":"NOUN","head":0,"deprel":"root","feats":null,"misc":null}""";

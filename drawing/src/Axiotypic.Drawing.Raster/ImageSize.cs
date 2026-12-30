@@ -15,14 +15,17 @@ internal readonly record struct ImageSize(int Width, int Height)
             throw new ArgumentOutOfRangeException(nameof(scale), "Use a positive finite scale.");
         }
 
-        var width = Math.Ceiling(picture.Size.Width * scale);
-        var height = Math.Ceiling(picture.Size.Height * scale);
+        var width = Pixels(picture.Size.Width);
+        var height = Pixels(picture.Size.Height);
         if (width is <= 0 or > 65_536 || height is <= 0 or > 65_536 || width * height > 64_000_000)
         {
             throw new ArgumentOutOfRangeException(nameof(picture), "The scaled page is empty or too large.");
         }
 
         return new((int)width, (int)height);
+
+        // A positive dimension still rounds up to one pixel if the product underflows.
+        double Pixels(double length) => length == 0 ? 0 : Math.Max(1, Math.Ceiling(length * scale));
     }
 
     internal void Validate(Span<byte> destination, int stride)

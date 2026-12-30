@@ -20,6 +20,8 @@
     <!-- Import fields retain source and null rules when FrameSchema captures a ColumnRef. -->
     <InternalsVisibleTo Include="Axiotypic.DataFrames.Import" />
     <InternalsVisibleTo Include="Axiotypic.DataFrames.Tests" />
+    <!-- CSV checks missing tokens against the schema's index of column names. -->
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Csv" />
     <!-- These libraries share the lookup and the order of categories. -->
     <InternalsVisibleTo Include="Axiotypic.DataFrames.Arrow" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning" />

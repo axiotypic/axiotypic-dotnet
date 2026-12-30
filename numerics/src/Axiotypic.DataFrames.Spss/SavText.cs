@@ -59,6 +59,13 @@ internal sealed class SavText
     internal string Decode(ReadOnlySpan<byte> bytes, string where, bool isFull = false) =>
         TryDecode(bytes, isFull) ?? throw Invalid(where);
 
+    // The bytes of a field, without the padding at its end. A program that cuts a text fills the field.
+    internal string DecodeField(ReadOnlySpan<byte> field, string where, bool mayBeCut = true)
+    {
+        var bytes = Trim(field);
+        return Decode(bytes, where, isFull: mayBeCut && bytes.Length == field.Length);
+    }
+
     // Null if the bytes do not fit the encoding. Programs cut a text to fit its field, even in the middle of a letter. So if
     // the text fills its field, leave out a letter that is not complete at the end.
     internal string? TryDecode(ReadOnlySpan<byte> bytes, bool isFull)
