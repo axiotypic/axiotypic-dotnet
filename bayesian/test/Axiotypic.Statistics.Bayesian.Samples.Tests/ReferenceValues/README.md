@@ -267,6 +267,52 @@ These limits, seeds and numbers of datasets were set before the first run. Two c
 2. The study left 2% to 4% of fits with a warning, mostly an R-hat just above 1.01. The tests allow warnings in 5% of the
    fits with the normal model, in 10% of the calibration fits and in three of the rounded datasets that have a posterior.
 
+## GrowthDiscrepancy
+
+[`GrowthDiscrepancyTests`](../GrowthDiscrepancyTests.cs) checks the
+[sample](../../../samples/GrowthDiscrepancy/README.md) against [sums over a grid](../GrowthReference.cs). The sums use
+neither the code of the sample nor the model library. The test makes the same readings from the same seeds.
+
+- **What the sum covers.** The final height has a normal prior and multiplies the curve, so its integral has a closed
+  form. The two readings on a day enter through their average and their difference. That leaves the midpoint, the time
+  scale, the noise, and the size and length of the gap. The sum gives the mean, the SD and the probability below the
+  truth for every quantity in the tables.
+- **Accuracy.** With steps 1.4 times smaller, no mean or SD moved by more than 0.3% of a posterior SD. Both edges of
+  an axis together must hold less than 0.0001 of the probability. In SciPy 1.18.1, `multivariate_normal.logpdf` with
+  the 32 × 32 covariance gives −75.91791010242304 for the first dataset at one point, and the grid code agrees to 13
+  digits. A fast test checks a second point.
+
+| Quantity | Limit |
+| --- | --- |
+| One dataset, mean | Exact SD / 8, with an effective sample size (ESS) of at least 1,600 |
+| One dataset, SD | 1.5 times that |
+| 20 datasets, average mean | 5 × average SD / √(400 × 20) |
+| 20 datasets, average SD | 1.5 times that |
+| Intervals that contain the truth | A range, from the exact probability of each dataset and its error at an ESS of 400 or 1,600 |
+| Fits with a warning | None for one dataset. In 20 datasets, 4 with the larger gap and 2 with the others |
+
+Each limit is five standard errors at the stated ESS. The sampling check asks for 400. An SD has a larger error than a
+mean if the tails are long, so it gets 1.5 times the limit.
+
+The formula, the true gap, the days, the seeds and the limits for the means were set before the first fit. A trial
+then used another formula, another gap and seeds from 3826000. It led to these choices, all before the first fit to
+the data of the sample:
+
+1. The first priors for the size of the gap were half-normal, with scales 10 and 2. They allow a gap of zero, where
+   the other settings are known far better than elsewhere. The sampler cannot suit both. All 20 fits with the larger
+   gap had a warning, and 12 with the smaller. The log-normal priors stay away from zero.
+2. One chain got stuck far from the readings, because the sampler starts every parameter near zero. The final height
+   and the midpoint are now sampled in standard units.
+3. The target acceptance is 0.98 instead of 0.9, with 1,000 draws from each chain. In 40 trial datasets that left two
+   warnings with the larger gap and none with the others. The allowed numbers of warnings come from this.
+
+Two checks changed later. The sum showed that passing the size of the gap as its variance moves the mean final height
+by 0.38, inside the limit of 0.70, but reduces its SD from 5.60 to 2.98. The deliberate mistake is therefore checked
+with the SD. That came before the first fit to these data. After it, the range for the counts was made narrower,
+because the first rule could not reject a count that was too high.
+
+The first run had no warnings and passed every limit.
+
 ## QuickStart
 
 ### Origin
