@@ -1,5 +1,7 @@
 #nullable enable
 Axiotypic.MachineLearning.Clusterers
+Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.KMeansClusterer
 Axiotypic.MachineLearning.KMeansClusterer.ClusterCount.get -> int
 Axiotypic.MachineLearning.KMeansClusterer.Fit(System.Numerics.Tensors.Tensor<double>! features, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.KMeansModel!
@@ -19,3 +21,4 @@ Axiotypic.MachineLearning.KMeansModel.Iterations.get -> int
 Axiotypic.MachineLearning.KMeansModel.SumOfSquaredDistances.get -> double
 static Axiotypic.MachineLearning.Clusterers.KMeans(int clusters, int starts = 10, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!
 static Axiotypic.MachineLearning.Clusterers.KMeansFrom(System.Numerics.Tensors.Tensor<double>! initialCenters, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!
+static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
