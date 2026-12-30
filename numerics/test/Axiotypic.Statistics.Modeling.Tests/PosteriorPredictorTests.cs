@@ -86,7 +86,7 @@ public sealed class PosteriorPredictorTests
     public void AWeightedAverageKeepsItsDigits(double[] values, double[] weights, double expected)
     {
         ArgumentNullException.ThrowIfNull(weights);
-        Assert.Equal(expected, Weighted(weights).Average(values));
+        Assert.Equal(expected, Weighted(weights).Average(values, PredictionScale.Mean));
     }
 
     [Theory]
@@ -108,7 +108,7 @@ public sealed class PosteriorPredictorTests
         var values = new double[32];
         (values[0], values[8], values[16]) = (1e17, 1, -1e17);
         var posterior = Weighted(values) with { Weights = null };
-        Assert.Equal(1d / values.Length, posterior.Average(values));
+        Assert.Equal(1d / values.Length, posterior.Average(values, PredictionScale.LinearPredictor));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class PosteriorPredictorTests
         // The weights sum to 1 + 2^-31, within the allowance of the file. The two products sum to MaxValue.
         var extra = Math.ScaleB(1, -32);
         var posterior = Weighted([1 + extra, extra]);
-        Assert.Equal(double.MaxValue / (1 + (2 * extra)), posterior.Average([double.MaxValue, -double.MaxValue]));
+        Assert.Equal(double.MaxValue / (1 + (2 * extra)), posterior.Average([double.MaxValue, -double.MaxValue], PredictionScale.Mean));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class PosteriorPredictorTests
     {
         // Fourteen draws have twice the weight of the last one.
         var weights = Enumerable.Range(0, 15).Select(i => (i < 14 ? 1 : 0.5) / 14.5).ToArray();
-        Assert.Equal(1, Weighted(weights).Average([.. Enumerable.Repeat(1d, 15)]));
+        Assert.Equal(1, Weighted(weights).Average([.. Enumerable.Repeat(1d, 15)], PredictionScale.Probability));
     }
 
     private static PredictorPosterior Weighted(double[] weights) => new()

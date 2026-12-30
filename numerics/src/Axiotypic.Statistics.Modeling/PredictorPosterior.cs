@@ -55,12 +55,17 @@ internal sealed record PredictorPosterior
     }
 
     /// <summary>Calculates the average over the draws of finite numbers.</summary>
-    public double Average(ReadOnlySpan<double> values)
+    public double Average(ReadOnlySpan<double> values, PredictionScale scale)
     {
-        // Large numbers of opposite signs can cancel. Keep the digits that each addition rounds away.
         var sum = new NeumaierSum<double>();
         if (Weights is not { } weights)
         {
+            // Probabilities, rates and expected counts cannot cancel.
+            if (scale is PredictionScale.Probability or PredictionScale.Rate or PredictionScale.ExpectedCount or PredictionScale.ExpectedSuccesses)
+            {
+                return Stats.Mean<double>(values);
+            }
+
             // Keep the fast mean for long rows when cancellation can cost at most two bits.
             // The largest magnitude bounds the mean of the absolute values.
             if (values.Length >= VectorKernels.MinimumLength)
@@ -72,6 +77,7 @@ internal sealed record PredictorPosterior
                 }
             }
 
+            // Opposite signs can cancel. Keep the digits that each addition rounds away.
             foreach (var value in values)
             {
                 sum.Add(value);

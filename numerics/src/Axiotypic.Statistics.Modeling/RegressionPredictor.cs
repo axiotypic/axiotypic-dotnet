@@ -263,7 +263,7 @@ public sealed class RegressionPredictor : IFramePredictor
             var draws = new double[posterior.DrawCount];
             for (var i = 0; i < results.Length; i++)
             {
-                results[i] = PredictRow(posterior, frame, i, scale, draws) ? posterior.Average(draws) : double.NaN;
+                results[i] = PredictRow(posterior, frame, i, scale, draws) ? posterior.Average(draws, scale) : double.NaN;
                 CheckPrediction(!double.IsInfinity(results[i]), i);
             }
 
