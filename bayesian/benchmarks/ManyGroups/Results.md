@@ -19,122 +19,130 @@ explains them. Compare times only between fits that passed.
 
 ## Fits
 
-| Model | Parameters | Sampler | Form | Warm-up | Draws | Seed | Time (s) | Steps per warm-up iteration | Steps per draw | R-hat | Bulk ESS | Tail ESS | Divergences | ESS per 1,000 retained gradients | ESS per 1,000 gradients | Result |
-| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `linear` | 1,006 | nutpie | standard | 1,000 | 1,000 | 1 | 1.5 | 27 | 26 | 1.008 | 807 | 1612 | 0 | 7.84 | 3.86 | Passed |
-| `linear` | 1,006 | nutpie | standard | 1,000 | 1,000 | 2 | 1.4 | 27 | 26 | 1.007 | 659 | 1368 | 0 | 6.27 | 3.10 | Passed |
-| `linear` | 1,006 | nutpie | standard | 1,000 | 1,000 | 3 | 1.0 | 27 | 26 | 1.007 | 730 | 1289 | 0 | 7.07 | 3.43 | Passed |
-| `linear` | 1,006 | Axiotypic | standard | 1,000 | 1,000 | 1 | 5.6 | 52 | 31 | 1.005 | 1071 | 1770 | 0 | 8.64 | 3.21 | Passed |
-| `linear` | 1,006 | Axiotypic, step at target | standard | 0 | 1,000 | 1 | 1.9 |  | 31 | 1.001 | 1090 | 1807 | 0 | 8.79 | 8.79 | Passed |
-| `linear` | 1,006 | Axiotypic | standard | 1,000 | 1,000 | 2 | 5.3 | 51 | 31 | 1.003 | 1044 | 1786 | 0 | 8.42 | 3.19 | Passed |
-| `linear` | 1,006 | Axiotypic, step at target | standard | 0 | 1,000 | 2 | 2.6 |  | 31 | 1.004 | 1228 | 1991 | 0 | 9.91 | 9.91 | Passed |
-| `linear` | 1,006 | Axiotypic | standard | 1,000 | 1,000 | 3 | 5.4 | 55 | 31 | 1.005 | 1114 | 1776 | 0 | 8.98 | 3.26 | Passed |
-| `linear` | 1,006 | Axiotypic, step at target | standard | 0 | 1,000 | 3 | 1.9 |  | 27 | 1.005 | 953 | 1414 | 0 | 8.82 | 8.82 | Passed |
-| `items` | 1,000 | nutpie | standard | 1,000 | 1,000 | 1 | 20.2 | 25 | 26 | 1.006 | 588 | 924 | 0 | 5.60 | 2.85 | Passed |
-| `items` | 1,000 | nutpie | standard | 1,000 | 1,000 | 2 | 21.2 | 26 | 26 | 1.013 | 443 | 902 | 0 | 4.25 | 2.14 | Failed: R-hat |
-| `items` | 1,000 | nutpie | standard | 1,000 | 1,000 | 3 | 19.7 | 25 | 26 | 1.004 | 513 | 1132 | 0 | 4.91 | 2.49 | Passed |
-| `items` | 1,000 | Axiotypic | standard | 1,000 | 1,000 | 1 | 19.3 | 43 | 31 | 1.004 | 869 | 1414 | 0 | 7.01 | 2.95 | Passed |
-| `items` | 1,000 | Axiotypic, step at target | standard | 0 | 1,000 | 1 | 7.5 |  | 31 | 1.003 | 773 | 1609 | 0 | 6.24 | 6.24 | Passed |
-| `items` | 1,000 | Axiotypic | standard | 1,000 | 1,000 | 2 | 16.5 | 43 | 31 | 1.004 | 742 | 1363 | 0 | 5.98 | 2.52 | Passed |
-| `items` | 1,000 | Axiotypic, step at target | standard | 0 | 1,000 | 2 | 6.9 |  | 31 | 1.007 | 916 | 1269 | 0 | 7.39 | 7.39 | Passed |
-| `items` | 1,000 | Axiotypic | standard | 1,000 | 1,000 | 3 | 15.9 | 40 | 31 | 1.005 | 757 | 1361 | 0 | 6.11 | 2.66 | Passed |
-| `items` | 1,000 | Axiotypic, step at target | standard | 0 | 1,000 | 3 | 7.2 |  | 30 | 1.005 | 722 | 1389 | 0 | 5.93 | 5.93 | Passed |
-| `growth` | 970 | nutpie | standard | 1,000 | 1,000 | 1 | 19.0 | 38 | 31 | 1.156 | 24 | 56 | 22 | 0.20 | 0.09 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | nutpie | standard | 1,000 | 1,000 | 2 | 16.6 | 39 | 31 | 1.078 | 48 | 138 | 22 | 0.39 | 0.17 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | nutpie | standard | 1,000 | 1,000 | 3 | 21.3 | 37 | 31 | 1.039 | 87 | 147 | 29 | 0.70 | 0.32 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic | standard | 1,000 | 1,000 | 1 | 283.6 | 202 | 159 | 1.006 | 841 | 1607 | 15 | 1.32 | 0.58 | Failed: divergences |
-| `growth` | 970 | Axiotypic, step at target | standard | 0 | 1,000 | 1 | 85.0 |  | 127 | 1.013 | 737 | 1428 | 21 | 1.45 | 1.45 | Failed: divergences, R-hat |
-| `growth` | 970 | Axiotypic | standard | 1,000 | 1,000 | 2 | 197.0 | 200 | 149 | 1.006 | 809 | 1168 | 22 | 1.35 | 0.58 | Failed: divergences |
-| `growth` | 970 | Axiotypic, step at target | standard | 0 | 1,000 | 2 | 77.2 |  | 127 | 1.006 | 904 | 1921 | 35 | 1.79 | 1.79 | Failed: divergences |
-| `growth` | 970 | Axiotypic | standard | 1,000 | 1,000 | 3 | 263.9 | 204 | 163 | 1.005 | 786 | 1412 | 3 | 1.21 | 0.54 | Failed: divergences |
-| `growth` | 970 | Axiotypic, step at target | standard | 0 | 1,000 | 3 | 78.3 |  | 127 | 1.010 | 853 | 1552 | 10 | 1.68 | 1.68 | Failed: divergences |
-| `linear` | 5,006 | nutpie | standard | 500 | 500 | 1 | 4.1 | 42 | 31 | 1.019 | 242 | 473 | 0 | 3.91 | 1.66 | Failed: R-hat, bulk ESS |
-| `linear` | 5,006 | nutpie | standard | 500 | 500 | 2 | 3.6 | 37 | 31 | 1.029 | 221 | 676 | 0 | 3.57 | 1.62 | Failed: R-hat, bulk ESS |
-| `linear` | 5,006 | Axiotypic | standard | 500 | 500 | 1 | 32.0 | 141 | 31 | 1.022 | 295 | 610 | 0 | 4.76 | 0.86 | Failed: R-hat, bulk ESS |
-| `linear` | 5,006 | Axiotypic | standard | 500 | 500 | 2 | 27.1 | 133 | 31 | 1.014 | 259 | 508 | 0 | 4.17 | 0.79 | Failed: R-hat, bulk ESS |
-| `linear` | 15,006 | Axiotypic | standard | 500 | 500 | 1 | 144.9 | 209 | 47 | 1.029 | 182 | 369 | 0 | 1.91 | 0.35 | Failed: R-hat, bulk ESS, tail ESS |
-| `items` | 5,000 | nutpie | standard | 500 | 500 | 1 | 55.7 | 35 | 31 | 1.049 | 60 | 175 | 0 | 0.96 | 0.45 | Failed: R-hat, bulk ESS, tail ESS |
-| `items` | 5,000 | nutpie | standard | 500 | 500 | 2 | 72.4 | 40 | 31 | 1.082 | 33 | 48 | 0 | 0.54 | 0.24 | Failed: R-hat, bulk ESS, tail ESS |
-| `items` | 5,000 | Axiotypic | standard | 500 | 500 | 1 | 109.4 | 113 | 63 | 1.028 | 135 | 389 | 0 | 1.07 | 0.38 | Failed: R-hat, bulk ESS, tail ESS |
-| `items` | 5,000 | Axiotypic | standard | 500 | 500 | 2 | 110.5 | 120 | 63 | 1.044 | 129 | 258 | 0 | 1.02 | 0.35 | Failed: R-hat, bulk ESS, tail ESS |
-| `items` | 15,000 | Axiotypic | standard | 500 | 500 | 1 | 780.4 | 199 | 101 | 1.046 | 58 | 120 | 0 | 0.29 | 0.10 | Failed: R-hat, bulk ESS, tail ESS |
-| `growth` | 4,990 | nutpie | standard | 500 | 500 | 1 | 104.0 | 62 | 61 | 1.153 | 21 | 52 | 2 | 0.18 | 0.09 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 4,990 | nutpie | standard | 500 | 500 | 2 | 105.9 | 63 | 60 | 1.075 | 43 | 98 | 2 | 0.36 | 0.18 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic | means | 1,000 | 1,000 | 1 | 142.4 | 109 | 79 | 1.501 | 8 | 19 | 38 | 0.02 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic | means | 1,000 | 1,000 | 2 | 185.8 | 124 | 99 | 1.407 | 9 | 13 | 51 | 0.02 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic | means | 1,000 | 1,000 | 3 | 165.9 | 121 | 93 | 1.236 | 13 | 19 | 195 | 0.03 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic | mixed | 1,000 | 1,000 | 1 | 248.8 | 151 | 185 | 1.402 | 9 | 14 | 20 | 0.01 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic | mixed | 1,000 | 1,000 | 2 | 186.0 | 144 | 119 | 1.289 | 12 | 68 | 144 | 0.03 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic | mixed | 1,000 | 1,000 | 3 | 158.3 | 148 | 127 | 1.157 | 20 | 26 | 5 | 0.04 | 0.02 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic, WindowedFisher | standard | 1,000 | 1,000 | 1 | 133.8 | 79 | 55 | 1.025 | 187 | 313 | 1 | 0.85 | 0.35 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic, WindowedFisher | standard | 1,000 | 1,000 | 2 | 161.6 | 78 | 47 | 1.036 | 106 | 73 | 89 | 0.56 | 0.21 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 4,990 | Axiotypic | standard | 500 | 500 | 1 | 2101.3 | 521 | 510 | 1.003 | 586 | 874 | 10 | 0.57 | 0.28 | Failed: divergences |
-| `linear` | 1,006 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 1 |  | 37 | 31 | 1.002 | 997 | 1642 | 0 | 8.04 | 3.67 | Passed |
-| `linear` | 1,006 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 2 |  | 35 | 31 | 1.003 | 1127 | 2103 | 0 | 9.12 | 4.28 | Passed |
-| `linear` | 1,006 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 3 |  | 32 | 31 | 1.003 | 1174 | 1853 | 0 | 9.53 | 4.65 | Passed |
-| `items` | 1,000 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 1 |  | 32 | 31 | 1.015 | 788 | 1402 | 0 | 6.35 | 3.13 | Failed: R-hat |
-| `items` | 1,000 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 2 |  | 31 | 31 | 1.004 | 912 | 1549 | 0 | 7.37 | 3.70 | Passed |
-| `items` | 1,000 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 3 |  | 32 | 31 | 1.005 | 659 | 1525 | 0 | 5.32 | 2.63 | Passed |
-| `linear` | 5,006 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 1 |  | 64 | 31 | 1.011 | 255 | 426 | 0 | 4.11 | 1.34 | Failed: R-hat, bulk ESS |
-| `linear` | 5,006 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 2 |  | 56 | 31 | 1.019 | 248 | 449 | 0 | 4.00 | 1.43 | Failed: R-hat, bulk ESS |
-| `items` | 5,000 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 1 |  | 60 | 63 | 1.031 | 159 | 283 | 0 | 1.27 | 0.65 | Failed: R-hat, bulk ESS, tail ESS |
-| `items` | 5,000 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 2 |  | 54 | 63 | 1.024 | 183 | 406 | 0 | 1.45 | 0.78 | Failed: R-hat, bulk ESS |
-| `growth` | 970 | nutpie, low_rank | standard | 1,000 | 1,000 | 1 | 211.8 | 41 | 31 | 1.023 | 103 | 94 | 5 | 0.83 | 0.36 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | nutpie, low_rank | standard | 1,000 | 1,000 | 2 | 224.3 | 74 | 31 | 1.082 | 50 | 26 | 113 | 0.41 | 0.12 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic, LowRankFisher | standard | 1,000 | 1,000 | 1 | 102.5 | 79 | 39 | 1.053 | 71 | 67 | 6 | 0.45 | 0.15 | Failed: divergences, R-hat, bulk ESS, tail ESS |
-| `growth` | 970 | Axiotypic, LowRankFisher | standard | 1,000 | 1,000 | 2 | 91.0 | 74 | 38 | 1.102 | 30 | 102 | 0 | 0.20 | 0.07 | Failed: R-hat, bulk ESS, tail ESS |
-| `items` | 1,000 | Axiotypic | item means | 1,000 | 1,000 | 1 | 16.7 | 36 | 25 | 1.001 | 1434 | 1790 | 0 | 14.34 | 5.86 | Passed |
-| `items` | 1,000 | Axiotypic | item means | 1,000 | 1,000 | 2 | 16.5 | 36 | 31 | 1.002 | 1570 | 2512 | 0 | 12.67 | 5.88 | Passed |
-| `items` | 1,000 | Axiotypic | item means | 1,000 | 1,000 | 3 | 17.1 | 37 | 23 | 1.003 | 1335 | 2118 | 0 | 14.28 | 5.55 | Passed |
-| `items` | 5,000 | Axiotypic | item means | 500 | 500 | 1 | 81.3 | 80 | 31 | 1.004 | 764 | 1121 | 0 | 12.32 | 3.44 | Passed |
-| `items` | 5,000 | Axiotypic | item means | 500 | 500 | 2 | 84.8 | 85 | 31 | 1.002 | 786 | 1123 | 0 | 12.67 | 3.40 | Passed |
-| `linear` | 5,006 | nutpie | standard | 1,000 | 2,000 | 1 | 14.2 | 37 | 31 | 1.005 | 1123 | 2000 | 0 | 4.53 | 2.82 | Passed |
-| `linear` | 5,006 | nutpie | standard | 1,000 | 2,000 | 2 | 10.8 | 35 | 31 | 1.003 | 945 | 1667 | 0 | 3.81 | 2.44 | Passed |
-| `linear` | 5,006 | Axiotypic | standard | 1,000 | 2,000 | 1 | 65.6 | 87 | 31 | 1.002 | 964 | 1955 | 0 | 3.89 | 1.61 | Passed |
-| `linear` | 5,006 | Axiotypic | standard | 1,000 | 2,000 | 2 | 63.4 | 83 | 31 | 1.004 | 1070 | 2040 | 0 | 4.32 | 1.84 | Passed |
-| `growth` | 970 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 1 |  | 183 | 158 | 1.007 | 868 | 835 | 31 | 1.37 | 0.64 | Failed: divergences |
-| `growth` | 970 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 2 |  | 177 | 159 | 1.006 | 653 | 1521 | 3 | 1.03 | 0.49 | Failed: divergences |
-| `growth` | 970 | Axiotypic | whole curve | 1,000 | 1,000 | 1 | 80.9 | 95 | 63 | 1.006 | 565 | 1172 | 0 | 2.24 | 0.89 | Passed |
-| `growth` | 970 | Axiotypic | whole curve | 1,000 | 1,000 | 2 | 80.0 | 93 | 63 | 1.006 | 808 | 1732 | 1 | 3.21 | 1.30 | Failed: divergences |
-| `growth` | 970 | Axiotypic | whole curve | 1,000 | 1,000 | 3 | 80.8 | 88 | 63 | 1.002 | 953 | 1677 | 0 | 3.78 | 1.58 | Passed |
-| `growth` | 4,990 | Axiotypic | whole curve | 500 | 500 | 1 | 563.3 | 254 | 127 | 1.012 | 446 | 696 | 2 | 1.76 | 0.59 | Failed: divergences, R-hat |
-| `growth` | 4,990 | Axiotypic | whole curve | 500 | 500 | 2 | 952.1 | 369 | 127 | 1.009 | 273 | 511 | 1 | 1.08 | 0.28 | Failed: divergences, bulk ESS |
-| `growth` | 970 | nutpie | whole curve | 1,000 | 1,000 | 1 | 18.9 | 33 | 31 | 1.005 | 710 | 1023 | 0 | 5.72 | 2.77 | Passed |
-| `growth` | 970 | nutpie | whole curve | 1,000 | 1,000 | 2 | 25.2 | 34 | 31 | 1.006 | 634 | 1335 | 0 | 5.11 | 2.44 | Passed |
-| `growth` | 970 | nutpie | whole curve | 1,000 | 1,000 | 3 | 20.5 | 33 | 31 | 1.008 | 640 | 1374 | 0 | 5.16 | 2.50 | Passed |
-| `growth` | 970 | Axiotypic, WindowedFisher | whole curve | 1,000 | 1,000 | 1 | 54.1 | 66 | 31 | 1.005 | 622 | 994 | 0 | 5.01 | 1.60 | Passed |
-| `growth` | 970 | Axiotypic, WindowedFisher | whole curve | 1,000 | 1,000 | 2 | 57.0 | 64 | 31 | 1.015 | 376 | 952 | 0 | 3.02 | 0.98 | Failed: R-hat, bulk ESS |
-| `growth` | 970 | Axiotypic, WindowedFisher | whole curve | 1,000 | 1,000 | 3 | 54.4 | 64 | 31 | 1.012 | 517 | 935 | 0 | 4.17 | 1.37 | Failed: R-hat |
+| Model | Parameters | Sampler | Form | Warm-up | Draws | Seed | Time (s) | Steps per warm-up iteration | Steps per draw | R-hat | Bulk ESS | Smallest for | Tail ESS | Divergences | ESS per 1,000 retained gradients | ESS per 1,000 gradients | Result |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| `linear` | 1,006 | nutpie | standard | 1,000 | 1,000 | 1 | 1.5 | 27 | 26 | 1.008 | 807 | `a` | 1612 | 0 | 7.84 | 3.86 | Passed |
+| `linear` | 1,006 | nutpie | standard | 1,000 | 1,000 | 2 | 1.4 | 27 | 26 | 1.007 | 659 | `a` | 1368 | 0 | 6.27 | 3.10 | Passed |
+| `linear` | 1,006 | nutpie | standard | 1,000 | 1,000 | 3 | 1.0 | 27 | 26 | 1.007 | 730 | `a` | 1289 | 0 | 7.07 | 3.43 | Passed |
+| `linear` | 1,006 | Axiotypic | standard | 1,000 | 1,000 | 1 | 5.6 | 52 | 31 | 1.005 | 1071 | `a` | 1770 | 0 | 8.64 | 3.21 | Passed |
+| `linear` | 1,006 | Axiotypic, step at target | standard | 0 | 1,000 | 1 | 1.9 |  | 31 | 1.001 | 1090 | `s0` | 1807 | 0 | 8.79 | 8.79 | Passed |
+| `linear` | 1,006 | Axiotypic | standard | 1,000 | 1,000 | 2 | 5.3 | 51 | 31 | 1.003 | 1044 | `s0` | 1786 | 0 | 8.42 | 3.19 | Passed |
+| `linear` | 1,006 | Axiotypic, step at target | standard | 0 | 1,000 | 2 | 2.6 |  | 31 | 1.004 | 1228 | `a` | 1991 | 0 | 9.91 | 9.91 | Passed |
+| `linear` | 1,006 | Axiotypic | standard | 1,000 | 1,000 | 3 | 5.4 | 55 | 31 | 1.005 | 1114 | `a` | 1776 | 0 | 8.98 | 3.26 | Passed |
+| `linear` | 1,006 | Axiotypic, step at target | standard | 0 | 1,000 | 3 | 1.9 |  | 27 | 1.005 | 953 | `a` | 1414 | 0 | 8.82 | 8.82 | Passed |
+| `items` | 1,000 | nutpie | standard | 1,000 | 1,000 | 1 | 20.2 | 25 | 26 | 1.006 | 588 | `mean` | 924 | 0 | 5.60 | 2.85 | Passed |
+| `items` | 1,000 | nutpie | standard | 1,000 | 1,000 | 2 | 21.2 | 26 | 26 | 1.013 | 443 | `mean` | 902 | 0 | 4.25 | 2.14 | Failed: R-hat |
+| `items` | 1,000 | nutpie | standard | 1,000 | 1,000 | 3 | 19.7 | 25 | 26 | 1.004 | 513 | `mean` | 1132 | 0 | 4.91 | 2.49 | Passed |
+| `items` | 1,000 | Axiotypic | standard | 1,000 | 1,000 | 1 | 19.3 | 43 | 31 | 1.004 | 869 | `mean` | 1414 | 0 | 7.01 | 2.95 | Passed |
+| `items` | 1,000 | Axiotypic, step at target | standard | 0 | 1,000 | 1 | 7.5 |  | 31 | 1.003 | 773 | `mean` | 1609 | 0 | 6.24 | 6.24 | Passed |
+| `items` | 1,000 | Axiotypic | standard | 1,000 | 1,000 | 2 | 16.5 | 43 | 31 | 1.004 | 742 | `mean` | 1363 | 0 | 5.98 | 2.52 | Passed |
+| `items` | 1,000 | Axiotypic, step at target | standard | 0 | 1,000 | 2 | 6.9 |  | 31 | 1.007 | 916 | `mean` | 1269 | 0 | 7.39 | 7.39 | Passed |
+| `items` | 1,000 | Axiotypic | standard | 1,000 | 1,000 | 3 | 15.9 | 40 | 31 | 1.005 | 757 | `mean` | 1361 | 0 | 6.11 | 2.66 | Passed |
+| `items` | 1,000 | Axiotypic, step at target | standard | 0 | 1,000 | 3 | 7.2 |  | 30 | 1.005 | 722 | `mean` | 1389 | 0 | 5.93 | 5.93 | Passed |
+| `growth` | 970 | nutpie | standard | 1,000 | 1,000 | 1 | 19.0 | 38 | 31 | 1.156 | 24 | `a` | 56 | 22 | 0.20 | 0.09 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | nutpie | standard | 1,000 | 1,000 | 2 | 16.6 | 39 | 31 | 1.078 | 48 | `a` | 138 | 22 | 0.39 | 0.17 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | nutpie | standard | 1,000 | 1,000 | 3 | 21.3 | 37 | 31 | 1.051 | 83 | `curve.z[0]` | 147 | 29 | 0.67 | 0.30 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic | standard | 1,000 | 1,000 | 1 | 320.1 | 202 | 159 | 1.006 | 841 | `s0` | 1607 | 15 | 1.32 | 0.58 | Failed: divergences |
+| `growth` | 970 | Axiotypic, step at target | standard | 0 | 1,000 | 1 | 99.6 |  | 127 | 1.013 | 737 | `s0` | 1428 | 21 | 1.45 | 1.45 | Failed: divergences, R-hat |
+| `growth` | 970 | Axiotypic | standard | 1,000 | 1,000 | 2 | 240.2 | 200 | 149 | 1.006 | 809 | `s0` | 1058 | 22 | 1.35 | 0.58 | Failed: divergences |
+| `growth` | 970 | Axiotypic, step at target | standard | 0 | 1,000 | 2 | 87.9 |  | 127 | 1.006 | 904 | `s0` | 1921 | 35 | 1.79 | 1.79 | Failed: divergences |
+| `growth` | 970 | Axiotypic | standard | 1,000 | 1,000 | 3 | 277.1 | 204 | 163 | 1.005 | 786 | `s0` | 1412 | 3 | 1.21 | 0.54 | Failed: divergences |
+| `growth` | 970 | Axiotypic, step at target | standard | 0 | 1,000 | 3 | 66.0 |  | 127 | 1.010 | 853 | `s1` | 1552 | 10 | 1.68 | 1.68 | Failed: divergences |
+| `linear` | 5,006 | nutpie | standard | 500 | 500 | 1 | 4.1 | 42 | 31 | 1.019 | 242 | `a` | 473 | 0 | 3.91 | 1.66 | Failed: R-hat, bulk ESS |
+| `linear` | 5,006 | nutpie | standard | 500 | 500 | 2 | 3.6 | 37 | 31 | 1.029 | 221 | `s0` | 676 | 0 | 3.57 | 1.62 | Failed: R-hat, bulk ESS |
+| `linear` | 5,006 | Axiotypic | standard | 500 | 500 | 1 | 32.0 | 141 | 31 | 1.022 | 295 | `a` | 610 | 0 | 4.76 | 0.86 | Failed: R-hat, bulk ESS |
+| `linear` | 5,006 | Axiotypic | standard | 500 | 500 | 2 | 27.1 | 133 | 31 | 1.014 | 259 | `a` | 508 | 0 | 4.17 | 0.79 | Failed: R-hat, bulk ESS |
+| `linear` | 15,006 | Axiotypic | standard | 500 | 500 | 1 | 144.9 | 209 | 47 | 1.029 | 182 | `a` | 369 | 0 | 1.91 | 0.35 | Failed: R-hat, bulk ESS, tail ESS |
+| `items` | 5,000 | nutpie | standard | 500 | 500 | 1 | 55.7 | 35 | 31 | 1.049 | 60 | `mean` | 175 | 0 | 0.96 | 0.45 | Failed: R-hat, bulk ESS, tail ESS |
+| `items` | 5,000 | nutpie | standard | 500 | 500 | 2 | 72.4 | 40 | 31 | 1.082 | 33 | `mean` | 48 | 0 | 0.54 | 0.24 | Failed: R-hat, bulk ESS, tail ESS |
+| `items` | 5,000 | Axiotypic | standard | 500 | 500 | 1 | 109.4 | 113 | 63 | 1.028 | 135 | `mean` | 389 | 0 | 1.07 | 0.38 | Failed: R-hat, bulk ESS, tail ESS |
+| `items` | 5,000 | Axiotypic | standard | 500 | 500 | 2 | 110.5 | 120 | 63 | 1.044 | 129 | `mean` | 258 | 0 | 1.02 | 0.35 | Failed: R-hat, bulk ESS, tail ESS |
+| `items` | 15,000 | Axiotypic | standard | 500 | 500 | 1 | 780.4 | 199 | 101 | 1.046 | 58 | `mean` | 120 | 0 | 0.29 | 0.10 | Failed: R-hat, bulk ESS, tail ESS |
+| `growth` | 4,990 | nutpie | standard | 500 | 500 | 1 | 104.0 | 62 | 61 | 1.166 | 20 | `curve.z[0]` | 52 | 2 | 0.16 | 0.08 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 4,990 | nutpie | standard | 500 | 500 | 2 | 105.9 | 63 | 60 | 1.075 | 43 | `a` | 84 | 2 | 0.36 | 0.18 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic | means | 1,000 | 1,000 | 1 | 137.5 | 109 | 79 | 1.501 | 8 | `b` | 19 | 38 | 0.02 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic | means | 1,000 | 1,000 | 2 | 165.8 | 124 | 99 | 1.407 | 9 | `b` | 13 | 51 | 0.02 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic | means | 1,000 | 1,000 | 3 | 159.4 | 121 | 93 | 1.236 | 13 | `b` | 19 | 195 | 0.03 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic | mixed | 1,000 | 1,000 | 1 | 225.2 | 151 | 185 | 1.402 | 9 | `a` | 14 | 20 | 0.01 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic | mixed | 1,000 | 1,000 | 2 | 155.6 | 144 | 119 | 1.289 | 12 | `a` | 68 | 144 | 0.03 | 0.01 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic | mixed | 1,000 | 1,000 | 3 | 176.0 | 148 | 127 | 1.157 | 20 | `a` | 26 | 5 | 0.04 | 0.02 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic, WindowedFisher | standard | 1,000 | 1,000 | 1 | 75.0 | 79 | 55 | 1.025 | 187 | `a` | 313 | 1 | 0.85 | 0.35 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic, WindowedFisher | standard | 1,000 | 1,000 | 2 | 84.9 | 78 | 47 | 1.037 | 106 | `b` | 73 | 89 | 0.56 | 0.21 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 4,990 | Axiotypic | standard | 500 | 500 | 1 | 2011.9 | 521 | 510 | 1.006 | 586 | `s0` | 874 | 10 | 0.57 | 0.28 | Failed: divergences |
+| `linear` | 1,006 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 1 |  | 37 | 31 | 1.002 | 997 | `a` | 1642 | 0 | 8.04 | 3.67 | Passed |
+| `linear` | 1,006 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 2 |  | 35 | 31 | 1.003 | 1127 | `s0` | 2103 | 0 | 9.12 | 4.28 | Passed |
+| `linear` | 1,006 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 3 |  | 32 | 31 | 1.003 | 1174 | `a` | 1853 | 0 | 9.53 | 4.65 | Passed |
+| `items` | 1,000 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 1 |  | 32 | 31 | 1.015 | 788 | `mean` | 1402 | 0 | 6.35 | 3.13 | Failed: R-hat |
+| `items` | 1,000 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 2 |  | 31 | 31 | 1.004 | 912 | `mean` | 1549 | 0 | 7.37 | 3.70 | Passed |
+| `items` | 1,000 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 3 |  | 32 | 31 | 1.005 | 659 | `mean` | 1525 | 0 | 5.32 | 2.63 | Passed |
+| `linear` | 5,006 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 1 |  | 64 | 31 | 1.011 | 255 | `a` | 426 | 0 | 4.11 | 1.34 | Failed: R-hat, bulk ESS |
+| `linear` | 5,006 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 2 |  | 56 | 31 | 1.019 | 248 | `s0` | 449 | 0 | 4.00 | 1.43 | Failed: R-hat, bulk ESS |
+| `items` | 5,000 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 1 |  | 60 | 63 | 1.031 | 159 | `mean` | 283 | 0 | 1.27 | 0.65 | Failed: R-hat, bulk ESS, tail ESS |
+| `items` | 5,000 | Axiotypic, Position, first mass: gradient | standard | 500 | 500 | 2 |  | 54 | 63 | 1.024 | 183 | `mean` | 406 | 0 | 1.45 | 0.78 | Failed: R-hat, bulk ESS |
+| `growth` | 970 | nutpie, low_rank | standard | 1,000 | 1,000 | 1 | 211.8 | 41 | 31 | 1.023 | 103 | `a` | 94 | 5 | 0.83 | 0.36 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | nutpie, low_rank | standard | 1,000 | 1,000 | 2 | 224.3 | 74 | 31 | 1.082 | 50 | `a` | 26 | 113 | 0.41 | 0.12 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic, LowRankFisher | standard | 1,000 | 1,000 | 1 | 89.5 | 79 | 39 | 1.053 | 71 | `a` | 67 | 6 | 0.45 | 0.15 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic, LowRankFisher | standard | 1,000 | 1,000 | 2 | 68.2 | 74 | 38 | 1.120 | 25 | `curve.z[0]` | 102 | 0 | 0.17 | 0.06 | Failed: R-hat, bulk ESS, tail ESS |
+| `items` | 1,000 | Axiotypic | item means | 1,000 | 1,000 | 1 | 16.7 | 36 | 25 | 1.001 | 1434 | `s0` | 1790 | 0 | 14.34 | 5.86 | Passed |
+| `items` | 1,000 | Axiotypic | item means | 1,000 | 1,000 | 2 | 16.5 | 36 | 31 | 1.002 | 1570 | `s0` | 2512 | 0 | 12.67 | 5.88 | Passed |
+| `items` | 1,000 | Axiotypic | item means | 1,000 | 1,000 | 3 | 17.1 | 37 | 23 | 1.003 | 1335 | `s0` | 2118 | 0 | 14.28 | 5.55 | Passed |
+| `items` | 5,000 | Axiotypic | item means | 500 | 500 | 1 | 81.3 | 80 | 31 | 1.004 | 764 | `s0` | 1121 | 0 | 12.32 | 3.44 | Passed |
+| `items` | 5,000 | Axiotypic | item means | 500 | 500 | 2 | 84.8 | 85 | 31 | 1.002 | 786 | `s0` | 1123 | 0 | 12.67 | 3.40 | Passed |
+| `linear` | 5,006 | nutpie | standard | 1,000 | 2,000 | 1 | 14.2 | 37 | 31 | 1.005 | 1123 | `a` | 2000 | 0 | 4.53 | 2.82 | Passed |
+| `linear` | 5,006 | nutpie | standard | 1,000 | 2,000 | 2 | 10.8 | 35 | 31 | 1.003 | 945 | `a` | 1667 | 0 | 3.81 | 2.44 | Passed |
+| `linear` | 5,006 | Axiotypic | standard | 1,000 | 2,000 | 1 | 65.6 | 87 | 31 | 1.002 | 964 | `a` | 1955 | 0 | 3.89 | 1.61 | Passed |
+| `linear` | 5,006 | Axiotypic | standard | 1,000 | 2,000 | 2 | 63.4 | 83 | 31 | 1.004 | 1070 | `a` | 2040 | 0 | 4.32 | 1.84 | Passed |
+| `growth` | 970 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 1 |  | 183 | 158 | 1.007 | 868 | `s0` | 835 | 31 | 1.37 | 0.64 | Failed: divergences |
+| `growth` | 970 | Axiotypic, Position, first mass: gradient | standard | 1,000 | 1,000 | 2 |  | 177 | 159 | 1.006 | 653 | `s0` | 1521 | 3 | 1.03 | 0.49 | Failed: divergences |
+| `growth` | 970 | Axiotypic | whole curve | 1,000 | 1,000 | 1 | 96.1 | 95 | 63 | 1.004 | 720 | `s0` | 1704 | 0 | 2.86 | 1.14 | Passed |
+| `growth` | 970 | Axiotypic | whole curve | 1,000 | 1,000 | 2 | 93.2 | 93 | 63 | 1.006 | 1165 | `s0` | 2181 | 1 | 4.62 | 1.87 | Failed: divergences |
+| `growth` | 970 | Axiotypic | whole curve | 1,000 | 1,000 | 3 | 92.5 | 88 | 63 | 1.004 | 1347 | `s0` | 2070 | 0 | 5.35 | 2.23 | Passed |
+| `growth` | 4,990 | Axiotypic | whole curve | 500 | 500 | 1 | 586.9 | 254 | 127 | 1.010 | 655 | `s0` | 1190 | 2 | 2.58 | 0.86 | Failed: divergences |
+| `growth` | 4,990 | Axiotypic | whole curve | 500 | 500 | 2 | 1024.0 | 369 | 127 | 1.008 | 503 | `s1` | 1138 | 1 | 1.98 | 0.51 | Failed: divergences |
+| `growth` | 970 | nutpie | whole curve | 1,000 | 1,000 | 1 | 18.9 | 33 | 31 | 1.008 | 662 | `curve.z[4]` | 1024 | 0 | 5.34 | 2.58 | Passed |
+| `growth` | 970 | nutpie | whole curve | 1,000 | 1,000 | 2 | 25.2 | 34 | 31 | 1.010 | 574 | `curve.z[4]` | 1151 | 0 | 4.63 | 2.21 | Failed: R-hat |
+| `growth` | 970 | nutpie | whole curve | 1,000 | 1,000 | 3 | 20.5 | 33 | 31 | 1.009 | 694 | `curve.z[4]` | 1016 | 0 | 5.60 | 2.71 | Passed |
+| `growth` | 970 | Axiotypic, WindowedFisher | whole curve | 1,000 | 1,000 | 1 | 71.0 | 66 | 31 | 1.007 | 556 | `curve.z[4]` | 865 | 0 | 4.49 | 1.43 | Passed |
+| `growth` | 970 | Axiotypic, WindowedFisher | whole curve | 1,000 | 1,000 | 2 | 65.5 | 64 | 31 | 1.010 | 546 | `s0` | 925 | 0 | 4.39 | 1.43 | Failed: R-hat |
+| `growth` | 970 | Axiotypic, WindowedFisher | whole curve | 1,000 | 1,000 | 3 | 73.3 | 64 | 31 | 1.012 | 483 | `curve.z[4]` | 822 | 0 | 3.89 | 1.27 | Failed: R-hat |
+| `growth` | 970 | Axiotypic, LowRankFisher | standard | 500 | 1,000 | 1 | 84.6 | 118 | 46 | 1.023 | 145 | `a` | 234 | 3 | 0.78 | 0.34 | Failed: divergences, R-hat, bulk ESS, tail ESS |
+| `growth` | 970 | Axiotypic, LowRankFisher | standard | 500 | 1,000 | 2 | 80.3 | 111 | 39 | 1.013 | 161 | `a` | 416 | 0 | 1.03 | 0.43 | Failed: R-hat, bulk ESS |
+| `growth` | 970 | Axiotypic | standard | 500 | 1,000 | 1 | 268.0 | 251 | 186 | 1.004 | 1099 | `s0` | 2071 | 4 | 1.48 | 0.88 | Failed: divergences |
+| `growth` | 970 | Axiotypic | standard | 500 | 1,000 | 2 | 274.8 | 239 | 160 | 1.005 | 789 | `s0` | 1353 | 10 | 1.23 | 0.70 | Failed: divergences |
+| `growth` | 970 | nutpie, second run | whole curve | 1,000 | 1,000 | 1 | 25.8 | 33 | 31 | 1.006 | 539 | `curve.z[4]` | 914 | 0 | 4.35 | 2.09 | Passed |
+| `growth` | 970 | nutpie, second run | whole curve | 1,000 | 1,000 | 2 | 30.3 | 34 | 31 | 1.006 | 573 | `curve.z[4]` | 1232 | 0 | 4.62 | 2.21 | Passed |
+| `growth` | 970 | nutpie, second run | whole curve | 1,000 | 1,000 | 3 | 24.5 | 33 | 31 | 1.010 | 647 | `curve.z[4]` | 1061 | 0 | 5.22 | 2.53 | Failed: R-hat |
 
 ## Forms and masses
 
-| Model | Parameters | Form | Mass | Seeds | Passed | Passed by the control | Bulk ESS per retained gradient / control, geometric mean | Bulk ESS per gradient / control, geometric mean |
-| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `growth` | 970 | means | Position | 3 | 0 | 0 | 0.02 | 0.02 |
-| `growth` | 970 | mixed | Position | 3 | 0 | 0 | 0.02 | 0.02 |
-| `growth` | 970 | standard | WindowedFisher | 2 | 0 | 0 | 0.52 | 0.47 |
-| `linear` | 1,006 | standard | Position, first mass: gradient | 3 | 3 | 3 | 1.02 | 1.30 |
-| `items` | 1,000 | standard | Position, first mass: gradient | 3 | 2 | 3 | 0.99 | 1.15 |
-| `linear` | 5,006 | standard | Position, first mass: gradient | 2 | 0 | 0 | 0.91 | 1.68 |
-| `items` | 5,000 | standard | Position, first mass: gradient | 2 | 0 | 0 | 1.29 | 1.94 |
-| `growth` | 970 | standard | LowRankFisher | 2 | 0 | 0 | 0.23 | 0.17 |
-| `items` | 1,000 | item means | Position | 3 | 3 | 3 | 2.16 | 2.13 |
-| `items` | 5,000 | item means | Position | 2 | 2 | 0 | 11.94 | 9.31 |
-| `growth` | 970 | standard | Position, first mass: gradient | 2 | 0 | 0 | 0.89 | 0.96 |
-| `growth` | 970 | whole curve | Position | 3 | 2 | 0 | 2.32 | 2.16 |
-| `growth` | 4,990 | whole curve | Position | 1 | 0 | 0 | 3.06 | 2.06 |
-| `growth` | 970 | whole curve | WindowedFisher | 3 | 1 | 0 | 3.08 | 2.28 |
+| Model | Parameters | Form | Mass | Warm-up | Draws | Seeds | Passed | Passed by the control | Bulk ESS per retained gradient / control, geometric mean | Bulk ESS per gradient / control, geometric mean |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `growth` | 970 | means | Position | 1,000 | 1,000 | 3 | 0 | 0 | 0.02 | 0.02 |
+| `growth` | 970 | mixed | Position | 1,000 | 1,000 | 3 | 0 | 0 | 0.02 | 0.02 |
+| `growth` | 970 | standard | WindowedFisher | 1,000 | 1,000 | 2 | 0 | 0 | 0.52 | 0.47 |
+| `linear` | 1,006 | standard | Position, first mass: gradient | 1,000 | 1,000 | 3 | 3 | 3 | 1.02 | 1.30 |
+| `items` | 1,000 | standard | Position, first mass: gradient | 1,000 | 1,000 | 3 | 2 | 3 | 0.99 | 1.15 |
+| `linear` | 5,006 | standard | Position, first mass: gradient | 500 | 500 | 2 | 0 | 0 | 0.91 | 1.68 |
+| `items` | 5,000 | standard | Position, first mass: gradient | 500 | 500 | 2 | 0 | 0 | 1.29 | 1.94 |
+| `growth` | 970 | standard | LowRankFisher | 1,000 | 1,000 | 2 | 0 | 0 | 0.21 | 0.16 |
+| `items` | 1,000 | item means | Position | 1,000 | 1,000 | 3 | 3 | 3 | 2.16 | 2.13 |
+| `items` | 5,000 | item means | Position | 500 | 500 | 2 | 2 | 0 | 11.94 | 9.31 |
+| `growth` | 970 | standard | Position, first mass: gradient | 1,000 | 1,000 | 2 | 0 | 0 | 0.89 | 0.96 |
+| `growth` | 970 | whole curve | Position | 1,000 | 1,000 | 3 | 2 | 0 | 3.19 | 2.97 |
+| `growth` | 4,990 | whole curve | Position | 500 | 500 | 1 | 0 | 0 | 4.49 | 3.02 |
+| `growth` | 970 | whole curve | WindowedFisher | 1,000 | 1,000 | 3 | 1 | 0 | 3.28 | 2.44 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 2 | 0 | 0 | 0.67 | 0.49 |
 
 ## Spread and steps
 
 | Model | Parameters | Form | Parameter | Posterior standard deviation | Standard deviation given all others | Ratio | Steps per draw, mean over seeds |
 | --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
 | `growth` | 970 | standard | `a` | 0.3 | 0.013 | 23.2 | 157 |
-| `growth` | 970 | whole curve | `a` | 0.046 | 0.013 | 3.6 | 63 |
+| `growth` | 970 | whole curve | `curve.z[4]` | 0.73 | 0.15 | 4.8 | 63 |
 | `growth` | 970 | means | `b` | 0.22 | 0.015 | 14.8 | 90 |
-| `growth` | 970 | mixed | `b` | 0.18 | 0.013 | 14.1 | 143 |
+| `growth` | 970 | mixed | `curve.z[0]` | 1 | 0.067 | 15.2 | 143 |
 | `growth` | 4,990 | standard | `a` | 0.29 | 0.0056 | 51.1 | 510 |
-| `growth` | 4,990 | whole curve | `a` | 0.02 | 0.0056 | 3.6 | 127 |
+| `growth` | 4,990 | whole curve | `curve.z[4]` | 0.62 | 0.067 | 9.3 | 127 |
 | `linear` | 1,006 | standard | `a` | 0.046 | 0.016 | 2.9 | 31 |
 | `linear` | 5,006 | standard | `a` | 0.021 | 0.0071 | 3.0 | 31 |
 | `linear` | 15,006 | standard | `a` | 0.012 | 0.0041 | 2.9 | 47 |
@@ -146,71 +154,90 @@ explains them. Compare times only between fits that passed.
 
 ## Steps by group of fits
 
-| Model | Parameters | Form | Mass | Warm-up | Draws | Chains | Acceptance, range | Step that meets the target / final step, geometric mean | Range | Steps per draw at the final step | At the target |
-| --- | ---: | --- | --- | ---: | ---: | ---: | --- | ---: | --- | ---: | ---: |
-| `linear` | 1,006 | standard | Position | 1,000 | 1,000 | 12 | 0.893–0.931 | 1.06 | 0.86–1.26 | 31 | 30 |
-| `items` | 1,000 | standard | Position | 1,000 | 1,000 | 12 | 0.909–0.940 | 1.09 | 1.01–1.42 | 31 | 31 |
-| `growth` | 970 | standard | Position | 1,000 | 1,000 | 12 | 0.841–0.975 | 1.16 | 0.90–1.72 | 158 | 127 |
-| `linear` | 5,006 | standard | Position | 500 | 500 | 8 | 0.891–0.936 | 1.07 | 0.92–1.16 | 31 | 31 |
-| `linear` | 15,006 | standard | Position | 500 | 500 | 4 | 0.896–0.921 | 0.98 | 0.96–1.00 | 47 | 59 |
-| `items` | 5,000 | standard | Position | 500 | 500 | 8 | 0.907–0.934 | 1.09 | 0.97–1.21 | 63 | 55 |
-| `items` | 15,000 | standard | Position | 500 | 500 | 4 | 0.921–0.941 | 1.11 | 1.03–1.16 | 101 | 95 |
-| `growth` | 970 | means | Position | 1,000 | 1,000 | 12 | 0.656–0.973 | 1.07 | 0.63–1.79 | 90 | 80 |
-| `growth` | 970 | mixed | Position | 1,000 | 1,000 | 12 | 0.764–0.981 | 1.16 | 0.73–1.84 | 143 | 126 |
-| `growth` | 970 | standard | WindowedFisher | 1,000 | 1,000 | 8 | 0.786–0.961 | 1.13 | 0.80–1.43 | 51 | 35 |
-| `growth` | 4,990 | standard | Position | 500 | 500 | 4 | 0.910–0.960 | 1.20 | 1.08–1.39 | 508 | 334 |
-| `growth` | 970 | standard | LowRankFisher | 1,000 | 1,000 | 8 | 0.846–0.969 | 1.01 | 0.67–1.71 | 38 | 36 |
-| `items` | 1,000 | item means | Position | 1,000 | 1,000 | 12 | 0.877–0.928 | 1.03 | 0.89–1.21 | 26 | 27 |
-| `items` | 5,000 | item means | Position | 500 | 500 | 8 | 0.888–0.924 | 1.02 | 0.92–1.15 | 31 | 31 |
-| `linear` | 5,006 | standard | Position | 1,000 | 2,000 | 8 | 0.891–0.931 | 1.03 | 0.89–1.12 | 31 | 31 |
-| `growth` | 970 | whole curve | Position | 1,000 | 1,000 | 12 | 0.880–0.966 | 1.22 | 0.96–1.54 | 63 | 63 |
-| `growth` | 4,990 | whole curve | Position | 500 | 500 | 8 | 0.898–0.959 | 1.23 | 0.93–1.62 | 127 | 127 |
-| `growth` | 970 | whole curve | WindowedFisher | 1,000 | 1,000 | 12 | 0.878–0.952 | 1.07 | 0.86–1.40 | 31 | 31 |
+| Model | Parameters | Form | Mass | Warm-up | Draws | Chains | Acceptance, range | Step that meets the target / final step, geometric mean | Range | Steps per draw at the final step | At the target | Trial transitions | Divergences at the final step | Divergences at the target |
+| --- | ---: | --- | --- | ---: | ---: | ---: | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| `linear` | 1,006 | standard | Position | 1,000 | 1,000 | 12 | 0.893–0.931 | 1.06 | 0.86–1.26 | 31 | 30 | 1200 | 0 | 0 |
+| `items` | 1,000 | standard | Position | 1,000 | 1,000 | 12 | 0.909–0.940 | 1.09 | 1.01–1.42 | 31 | 31 | 1200 | 0 | 0 |
+| `growth` | 970 | standard | Position | 1,000 | 1,000 | 12 | 0.841–0.975 | 1.16 | 0.90–1.72 | 158 | 127 | 1200 | 4 | 5 |
+| `linear` | 5,006 | standard | Position | 500 | 500 | 8 | 0.891–0.936 | 1.07 | 0.92–1.16 | 31 | 31 | 800 | 0 | 0 |
+| `linear` | 15,006 | standard | Position | 500 | 500 | 4 | 0.896–0.921 | 0.98 | 0.96–1.00 | 47 | 59 | 400 | 0 | 0 |
+| `items` | 5,000 | standard | Position | 500 | 500 | 8 | 0.907–0.934 | 1.09 | 0.97–1.21 | 63 | 55 | 800 | 0 | 0 |
+| `items` | 15,000 | standard | Position | 500 | 500 | 4 | 0.921–0.941 | 1.11 | 1.03–1.16 | 101 | 95 | 400 | 0 | 0 |
+| `growth` | 970 | means | Position | 1,000 | 1,000 | 12 | 0.656–0.973 | 1.07 | 0.63–1.79 | 90 | 80 | 1200 | 38 | 14 |
+| `growth` | 970 | mixed | Position | 1,000 | 1,000 | 12 | 0.764–0.981 | 1.16 | 0.73–1.84 | 143 | 126 | 1200 | 15 | 8 |
+| `growth` | 970 | standard | WindowedFisher | 1,000 | 1,000 | 8 | 0.786–0.961 | 1.13 | 0.80–1.43 | 51 | 35 | 800 | 6 | 3 |
+| `growth` | 4,990 | standard | Position | 500 | 500 | 4 | 0.910–0.960 | 1.20 | 1.08–1.39 | 508 | 334 | 400 | 3 | 8 |
+| `growth` | 970 | standard | LowRankFisher | 1,000 | 1,000 | 8 | 0.846–0.969 | 1.01 | 0.67–1.71 | 38 | 36 | 800 | 4 | 2 |
+| `items` | 1,000 | item means | Position | 1,000 | 1,000 | 12 | 0.877–0.928 | 1.03 | 0.89–1.21 | 26 | 27 | 1200 | 0 | 0 |
+| `items` | 5,000 | item means | Position | 500 | 500 | 8 | 0.888–0.924 | 1.02 | 0.92–1.15 | 31 | 31 | 800 | 0 | 0 |
+| `linear` | 5,006 | standard | Position | 1,000 | 2,000 | 8 | 0.891–0.931 | 1.03 | 0.89–1.12 | 31 | 31 | 800 | 0 | 0 |
+| `growth` | 970 | whole curve | Position | 1,000 | 1,000 | 12 | 0.880–0.966 | 1.22 | 0.96–1.54 | 63 | 63 | 1200 | 0 | 1 |
+| `growth` | 4,990 | whole curve | Position | 500 | 500 | 8 | 0.898–0.959 | 1.23 | 0.93–1.62 | 127 | 127 | 800 | 0 | 2 |
+| `growth` | 970 | whole curve | WindowedFisher | 1,000 | 1,000 | 12 | 0.878–0.952 | 1.07 | 0.86–1.40 | 31 | 31 | 1200 | 0 | 1 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 8 | 0.901–0.979 | 1.24 | 0.97–2.17 | 43 | 31 | 800 | 0 | 0 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 8 | 0.907–0.959 | 1.22 | 0.98–1.47 | 173 | 126 | 800 | 1 | 5 |
+
+## Low-rank corrections
+
+| Model | Parameters | Warm-up | Draws | Seed | Rank in each chain while it kept draws |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `growth` | 970 | 1,000 | 1,000 | 1 | 0, 0, 0, 0 |
+| `growth` | 970 | 1,000 | 1,000 | 2 | 0, 0, 0, 0 |
+| `growth` | 970 | 500 | 1,000 | 1 | 4, 4, 4, 4 |
+| `growth` | 970 | 500 | 1,000 | 2 | 4, 4, 4, 4 |
 
 ## Longer final windows
 
-| Model | Form | Mass | Chains | Updates | Tuned step / step that meets the target, geometric mean | Spread of the log ratio |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| `linear` | standard | Position | 12 | 50 | 0.93 | 0.13 |
-| `linear` | standard | Position | 12 | 100 | 0.99 | 0.11 |
-| `linear` | standard | Position | 12 | 200 | 1.02 | 0.09 |
-| `linear` | standard | Position | 12 | 400 | 1.02 | 0.09 |
-| `items` | standard | Position | 12 | 50 | 0.92 | 0.07 |
-| `items` | standard | Position | 12 | 100 | 0.97 | 0.08 |
-| `items` | standard | Position | 12 | 200 | 0.99 | 0.06 |
-| `items` | standard | Position | 12 | 400 | 0.98 | 0.06 |
-| `growth` | standard | Position | 12 | 50 | 0.81 | 0.26 |
-| `growth` | standard | Position | 12 | 100 | 0.91 | 0.13 |
-| `growth` | standard | Position | 12 | 200 | 0.97 | 0.07 |
-| `growth` | standard | Position | 12 | 400 | 1.00 | 0.07 |
-| `growth` | means | Position | 12 | 50 | 0.81 | 0.18 |
-| `growth` | means | Position | 12 | 100 | 0.94 | 0.21 |
-| `growth` | means | Position | 12 | 200 | 0.94 | 0.20 |
-| `growth` | means | Position | 12 | 400 | 0.99 | 0.21 |
-| `growth` | mixed | Position | 12 | 50 | 0.85 | 0.25 |
-| `growth` | mixed | Position | 12 | 100 | 0.96 | 0.25 |
-| `growth` | mixed | Position | 12 | 200 | 1.06 | 0.16 |
-| `growth` | mixed | Position | 12 | 400 | 1.00 | 0.18 |
-| `growth` | standard | WindowedFisher | 8 | 50 | 0.99 | 0.20 |
-| `growth` | standard | WindowedFisher | 8 | 100 | 1.01 | 0.16 |
-| `growth` | standard | WindowedFisher | 8 | 200 | 1.02 | 0.12 |
-| `growth` | standard | WindowedFisher | 8 | 400 | 1.08 | 0.10 |
-| `growth` | standard | LowRankFisher | 8 | 50 | 0.94 | 0.14 |
-| `growth` | standard | LowRankFisher | 8 | 100 | 1.00 | 0.09 |
-| `growth` | standard | LowRankFisher | 8 | 200 | 1.08 | 0.07 |
-| `growth` | standard | LowRankFisher | 8 | 400 | 1.07 | 0.08 |
-| `items` | item means | Position | 12 | 50 | 0.90 | 0.11 |
-| `items` | item means | Position | 12 | 100 | 0.94 | 0.07 |
-| `items` | item means | Position | 12 | 200 | 0.98 | 0.10 |
-| `items` | item means | Position | 12 | 400 | 0.98 | 0.08 |
-| `growth` | whole curve | Position | 12 | 50 | 0.79 | 0.14 |
-| `growth` | whole curve | Position | 12 | 100 | 0.83 | 0.07 |
-| `growth` | whole curve | Position | 12 | 200 | 0.93 | 0.07 |
-| `growth` | whole curve | Position | 12 | 400 | 0.96 | 0.05 |
-| `growth` | whole curve | WindowedFisher | 12 | 50 | 0.95 | 0.10 |
-| `growth` | whole curve | WindowedFisher | 12 | 100 | 0.97 | 0.09 |
-| `growth` | whole curve | WindowedFisher | 12 | 200 | 0.99 | 0.06 |
-| `growth` | whole curve | WindowedFisher | 12 | 400 | 1.02 | 0.06 |
+| Model | Form | Mass | Warm-up | Chains | Updates | Tuned step / step that meets the target, geometric mean | Spread of the log ratio |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `linear` | standard | Position | 1,000 | 12 | 50 | 0.93 | 0.13 |
+| `linear` | standard | Position | 1,000 | 12 | 100 | 0.99 | 0.11 |
+| `linear` | standard | Position | 1,000 | 12 | 200 | 1.02 | 0.09 |
+| `linear` | standard | Position | 1,000 | 12 | 400 | 1.02 | 0.09 |
+| `items` | standard | Position | 1,000 | 12 | 50 | 0.92 | 0.07 |
+| `items` | standard | Position | 1,000 | 12 | 100 | 0.97 | 0.08 |
+| `items` | standard | Position | 1,000 | 12 | 200 | 0.99 | 0.06 |
+| `items` | standard | Position | 1,000 | 12 | 400 | 0.98 | 0.06 |
+| `growth` | standard | Position | 1,000 | 12 | 50 | 0.81 | 0.26 |
+| `growth` | standard | Position | 1,000 | 12 | 100 | 0.91 | 0.13 |
+| `growth` | standard | Position | 1,000 | 12 | 200 | 0.97 | 0.07 |
+| `growth` | standard | Position | 1,000 | 12 | 400 | 1.00 | 0.07 |
+| `growth` | means | Position | 1,000 | 12 | 50 | 0.81 | 0.18 |
+| `growth` | means | Position | 1,000 | 12 | 100 | 0.94 | 0.21 |
+| `growth` | means | Position | 1,000 | 12 | 200 | 0.94 | 0.20 |
+| `growth` | means | Position | 1,000 | 12 | 400 | 0.99 | 0.21 |
+| `growth` | mixed | Position | 1,000 | 12 | 50 | 0.85 | 0.25 |
+| `growth` | mixed | Position | 1,000 | 12 | 100 | 0.96 | 0.25 |
+| `growth` | mixed | Position | 1,000 | 12 | 200 | 1.06 | 0.16 |
+| `growth` | mixed | Position | 1,000 | 12 | 400 | 1.00 | 0.18 |
+| `growth` | standard | WindowedFisher | 1,000 | 8 | 50 | 0.99 | 0.20 |
+| `growth` | standard | WindowedFisher | 1,000 | 8 | 100 | 1.01 | 0.16 |
+| `growth` | standard | WindowedFisher | 1,000 | 8 | 200 | 1.02 | 0.12 |
+| `growth` | standard | WindowedFisher | 1,000 | 8 | 400 | 1.08 | 0.10 |
+| `growth` | standard | LowRankFisher | 1,000 | 8 | 50 | 0.94 | 0.14 |
+| `growth` | standard | LowRankFisher | 1,000 | 8 | 100 | 1.00 | 0.09 |
+| `growth` | standard | LowRankFisher | 1,000 | 8 | 200 | 1.08 | 0.07 |
+| `growth` | standard | LowRankFisher | 1,000 | 8 | 400 | 1.07 | 0.08 |
+| `items` | item means | Position | 1,000 | 12 | 50 | 0.90 | 0.11 |
+| `items` | item means | Position | 1,000 | 12 | 100 | 0.94 | 0.07 |
+| `items` | item means | Position | 1,000 | 12 | 200 | 0.98 | 0.10 |
+| `items` | item means | Position | 1,000 | 12 | 400 | 0.98 | 0.08 |
+| `growth` | whole curve | Position | 1,000 | 12 | 50 | 0.79 | 0.14 |
+| `growth` | whole curve | Position | 1,000 | 12 | 100 | 0.83 | 0.07 |
+| `growth` | whole curve | Position | 1,000 | 12 | 200 | 0.93 | 0.07 |
+| `growth` | whole curve | Position | 1,000 | 12 | 400 | 0.96 | 0.05 |
+| `growth` | whole curve | WindowedFisher | 1,000 | 12 | 50 | 0.95 | 0.10 |
+| `growth` | whole curve | WindowedFisher | 1,000 | 12 | 100 | 0.97 | 0.09 |
+| `growth` | whole curve | WindowedFisher | 1,000 | 12 | 200 | 0.99 | 0.06 |
+| `growth` | whole curve | WindowedFisher | 1,000 | 12 | 400 | 1.02 | 0.06 |
+| `growth` | standard | LowRankFisher | 500 | 8 | 50 | 0.92 | 0.16 |
+| `growth` | standard | LowRankFisher | 500 | 8 | 100 | 0.96 | 0.14 |
+| `growth` | standard | LowRankFisher | 500 | 8 | 200 | 0.94 | 0.10 |
+| `growth` | standard | LowRankFisher | 500 | 8 | 400 | 0.93 | 0.06 |
+| `growth` | standard | Position | 500 | 8 | 50 | 0.83 | 0.16 |
+| `growth` | standard | Position | 500 | 8 | 100 | 0.91 | 0.14 |
+| `growth` | standard | Position | 500 | 8 | 200 | 1.00 | 0.09 |
+| `growth` | standard | Position | 500 | 8 | 400 | 1.01 | 0.06 |
 
 ## Gradients in warm-up
 
@@ -409,3 +436,19 @@ explains them. Compare times only between fits that passed.
 | `growth` | 970 | whole curve | WindowedFisher | 1,000 | 1,000 | 3 | 1 | 0.1454 | 0.918 | 31 | 0.1557 | 1.07 | 31 |
 | `growth` | 970 | whole curve | WindowedFisher | 1,000 | 1,000 | 3 | 2 | 0.1676 | 0.884 | 31 | 0.1586 | 0.95 | 31 |
 | `growth` | 970 | whole curve | WindowedFisher | 1,000 | 1,000 | 3 | 3 | 0.1219 | 0.941 | 31 | 0.1569 | 1.29 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 1 | 0 | 0.1021 | 0.932 | 60 | 0.1241 | 1.22 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 1 | 1 | 0.0630 | 0.979 | 63 | 0.1364 | 2.17 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 1 | 2 | 0.1319 | 0.917 | 31 | 0.1433 | 1.09 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 1 | 3 | 0.1219 | 0.901 | 31 | 0.1183 | 0.97 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 2 | 0 | 0.1181 | 0.942 | 31 | 0.1450 | 1.23 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 2 | 1 | 0.1208 | 0.919 | 31 | 0.1347 | 1.11 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 2 | 2 | 0.0968 | 0.945 | 63 | 0.1325 | 1.37 | 31 |
+| `growth` | 970 | standard | LowRankFisher | 500 | 1,000 | 2 | 3 | 0.1336 | 0.905 | 31 | 0.1469 | 1.10 | 31 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 1 | 0 | 0.0225 | 0.959 | 255 | 0.0331 | 1.47 | 127 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 1 | 1 | 0.0358 | 0.907 | 127 | 0.0350 | 0.98 | 127 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 1 | 2 | 0.0242 | 0.959 | 236 | 0.0356 | 1.47 | 127 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 1 | 3 | 0.0277 | 0.935 | 127 | 0.0349 | 1.26 | 127 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 2 | 0 | 0.0282 | 0.914 | 127 | 0.0280 | 0.99 | 126 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 2 | 1 | 0.0227 | 0.951 | 255 | 0.0311 | 1.37 | 125 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 2 | 2 | 0.0262 | 0.935 | 131 | 0.0331 | 1.26 | 126 |
+| `growth` | 970 | standard | Position | 500 | 1,000 | 2 | 3 | 0.0314 | 0.930 | 127 | 0.0337 | 1.07 | 127 |

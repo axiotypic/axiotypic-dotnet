@@ -97,15 +97,15 @@ internal static class Report
         }
 
         Start("Longer final windows",
-            "Model", "Form", "Mass", ">Chains", ">Updates",
+            "Model", "Form", "Mass", ">Warm-up", ">Chains", ">Updates",
             ">Tuned step / step that meets the target, geometric mean", ">Spread of the log ratio");
-        foreach (var group in curves.Select(row => row.Curve).Where(curve => curve.LongerWindows.Count > 0)
-            .GroupBy(curve => (curve.Model, curve.Form, curve.Mode)))
+        foreach (var group in curves.Where(row => row.Curve.LongerWindows.Count > 0)
+            .GroupBy(row => (row.Curve.Model, row.Curve.Form, row.Curve.Mode, row.Own.Fit.Warmup), row => row.Curve))
         {
             foreach (var updates in group.First().LongerWindows.Keys)
             {
                 double[] logs = [.. group.Select(curve => Math.Log(curve.LongerWindows[updates] / curve.TargetStep))];
-                Console.WriteLine($"| `{group.Key.Model}` | {group.Key.Form} | {group.Key.Mode} | {logs.Length} | {updates} | "
+                Console.WriteLine($"| `{group.Key.Model}` | {group.Key.Form} | {group.Key.Mode} | {group.Key.Warmup:N0} | {logs.Length} | {updates} | "
                     + $"{Math.Exp(logs.Average()):F2} | {Fits.Deviation(logs):F2} |");
             }
         }
@@ -129,17 +129,18 @@ internal static class Report
         var control = fits.Where(fit => fit is { Form: "standard", Mode: "Position" })
             .ToDictionary(fit => (fit.Model, fit.Coordinates, fit.Warmup, fit.Draws, fit.Seed));
         Start("Forms and masses",
-            "Model", ">Parameters", "Form", "Mass", ">Seeds", ">Passed", ">Passed by the control",
+            "Model", ">Parameters", "Form", "Mass", ">Warm-up", ">Draws", ">Seeds", ">Passed", ">Passed by the control",
             ">Bulk ESS per retained gradient / control, geometric mean",
             ">Bulk ESS per gradient / control, geometric mean");
         foreach (var group in fits.Where(fit => fit.Engine == "Axiotypic" && fit.Warmup > 0 && fit is not { Form: "standard", Mode: "Position" or "Position, first mass: unit" })
             .Where(fit => control.ContainsKey((fit.Model, fit.Coordinates, fit.Warmup, fit.Draws, fit.Seed)))
-            .GroupBy(fit => (fit.Model, fit.Coordinates, fit.Form, fit.Mode)))
+            .GroupBy(fit => (fit.Model, fit.Coordinates, fit.Form, fit.Mode, fit.Warmup, fit.Draws)))
         {
             FitRow[] controls = [.. group.Select(fit => control[(fit.Model, fit.Coordinates, fit.Warmup, fit.Draws, fit.Seed)])];
             var retained = group.Zip(controls, (a, b) => Math.Log(Rate(a, a.Steps) / Rate(b, b.Steps))).Average();
             var total = group.Zip(controls, (a, b) => Math.Log(Rate(a, a.WarmupSteps + a.Steps) / Rate(b, b.WarmupSteps + b.Steps))).Average();
-            Console.WriteLine($"| `{group.Key.Model}` | {group.Key.Coordinates:N0} | {group.Key.Form} | {group.Key.Mode} | {controls.Length} | "
+            Console.WriteLine($"| `{group.Key.Model}` | {group.Key.Coordinates:N0} | {group.Key.Form} | {group.Key.Mode} | "
+                + $"{group.Key.Warmup:N0} | {group.Key.Draws:N0} | {controls.Length} | "
                 + $"{group.Count(fit => fit.Failures.Count == 0)} | {controls.Count(fit => fit.Failures.Count == 0)} | "
                 + $"{Math.Exp(retained):F2} | {Math.Exp(total):F2} |");
         }
@@ -160,6 +161,8 @@ internal static class Report
             {
                 continue;
             }
+
+            own = [.. own.Where(fit => (fit.Warmup, fit.Draws) == (own[0].Warmup, own[0].Draws))];
 
             // The curvature belongs to the coordinates that the form samples, so the spread must too.
             var (name, spread) = own[0].Main.Select(pair => (pair.Key, Spread: own[0].Sampled?.GetValueOrDefault(pair.Key, pair.Value.Deviation) ?? pair.Value.Deviation))

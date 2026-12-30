@@ -4,11 +4,6 @@
 134–160 seconds to sample with this library and 10–14 seconds with nutpie, whose fits did not pass the checks. This
 study times three models with about 1,000, 5,000 and 15,000 parameters, and says what to change.
 
-**The `growth` results below are out of date.** We found two faults in how they were made and are running those fits
-again. The checks left out the 24 weights of the curve and compared different quantities between the two forms. The
-low-rank trial of this library dropped its correction before it kept any draws. The results for `linear`, `items` and
-the gradient times do not change.
-
 ## Answers
 
 1. **Which operations take the time in one gradient?** In `growth` the beta-binomial likelihood takes about 90% at every
@@ -27,13 +22,21 @@ the gradient times do not change.
 
 **The largest cause was not on the list.** In `growth`, the level `a` and the curve can trade off against each other.
 That leaves a narrow ridge, and the sampler needs many short steps to move along it. We wrote the same model with the
-level and the slope of the whole curve in place of `a` and `b`. The steps per draw fell from 157 to 63. Two of three
-fits passed the checks, where none had passed before. With 4,990 parameters the steps fell from 510 to 127, but no fit
-of that size passed. nutpie gained as well: its three fits went from failing to passing.
+level and the slope of the whole curve in place of `a` and `b`, and judged both forms on the same quantities. With 970
+parameters:
 
-**On equal terms nutpie is still about four times as fast for this model.** It takes 19–25 seconds in the new form, with
-all checks passed. We need 2.4 times as many gradients for the same number of draws, because of the steps per draw (63
-against 31) and a longer warm-up. Each gradient in the fit, with the other work of the sampler, takes 1.6 times as long.
+- The steps per draw fell from 157 to 63.
+- The effective sample size (ESS) per gradient after warm-up rose 3.2 times. This is the number of independent draws
+  that would be as informative.
+- Two of three fits passed the checks, where none had passed before. The third had one divergence, against 3 to 22 in
+  the standard form.
+
+With 4,990 parameters the steps fell from 510 to 127. Neither fit of that size passed, because of one and two
+divergences. nutpie gained as well. Two of its three fits passed in each of two runs, where none had passed before.
+
+**nutpie is still three to four times as fast for this model.** Its fits that passed took 19–30 seconds in the new form,
+and ours took 81–96. We need 2.4 times as many gradients for the same number of draws, because of the steps per draw (63
+against 31) and a longer warm-up.
 
 ## What to change
 
@@ -41,17 +44,17 @@ Each of these needs its own task.
 
 | Change | Evidence | What to check first |
 | --- | --- | --- |
-| Offer the whole-curve form for approximate curves, or describe it in the guide | 2.3 times the ESS per gradient after warm-up in `growth` with 970 parameters, about 3 times with 4,990 (one seed), and the only `growth` fits that passed | Other curves and bases, and how summaries should name the sampled values |
+| Offer the whole-curve form for approximate curves, or describe it in the guide | 3.2 times the ESS per gradient after warm-up in `growth` with 970 parameters, 4.5 times with 4,990 (one seed), and the only `growth` fits that passed | Other curves and bases, and how summaries should name the sampled values. A smaller ridge between the weights of the curve remains. |
 | Start the mass from the gradient at the first point | 2.0 to 2.3 times fewer warm-up gradients at 5,000 parameters, and 1.1 to 1.5 times at 1,000 | A larger trial with a rule set in advance. One of 12 fits lost its pass. |
 | Compute the beta-binomial likelihood for several rows at once | It takes 90% of the `growth` gradient | An [earlier trial](../BetaBinomialPerformance/README.md#what-changed) sped up only part of the work and was slower for larger shapes. The logs and exponentials must be included. |
 | Make lookups, sums and products cheaper when the density is cheap | The `linear` gradient takes about three times as long as nutpie's | Whether to join these steps into one loop, and the cost of clearing blocks |
-| Test a longer window for the final step | The right step would save 1.245 times the steps in `growth` with 970 parameters and 1.52 times with 4,990. After 200 updates the tuned step was 3% short on average, against 19% after 50. | Whether whole fits get faster once the longer window is paid for. It would save nothing in the whole-curve form, so try that first. |
+| Test a longer window for the final step | The right step would save 1.245 times the steps in `growth` with 970 parameters and 1.52 times with 4,990. After 200 updates the tuned step was 3% short on average, against 19% after 50. **The longer step also gave more divergences:** 21, 35 and 10 with 970 parameters, against 15, 22 and 3. | Whether sampling stays as reliable, and whether whole fits get faster once the longer window is paid for. It would save nothing in the whole-curve form, so try that first. |
 
 **Leave these as they are.**
 
 - **The target of 0.9.** The answers above give no reason to try other values again.
 - **The kind of mass.** Fisher and low-rank mass took fewer steps, but in the standard form they gave less ESS per
-  gradient.
+  gradient. No fit with them passed there.
 - **The standard normal form as the default for groups.** The guide already says when to use group means.
 - **The basis product in `growth`.** It takes at most 4% of the gradient.
 
@@ -135,6 +138,10 @@ steps per draw by at least 1.25 times.
   The second is one fit with four chains.
 - **The count can jump.** The sampler doubles its path until the path turns back, so a chain takes about 255 or about
   511 steps and little in between. One chain needed a step only 1.08 times as long to go from 509 to 251.
+- **Fewer steps may cost reliability.** We sampled again at the target step in the three standard fits with 970
+  parameters. Divergences rose in each, from 15 to 21, from 22 to 35 and from 3 to 10. In the trial transitions with
+  4,990 parameters they rose from 3 to 8 of 400. This does not show that a longer window would cause more divergences,
+  but a trial must check it. `linear` and `items` had none at either step.
 
 ## What sets the number of steps
 
@@ -145,9 +152,9 @@ The number of parameters is not the main reason. `growth` takes 157 steps per dr
 Each has a wide posterior. If you hold all other parameters still, it can move only a little. The step must fit the
 narrow direction, and the path must cover the wide one. A long path of short steps is the result.
 
-We compared two spreads for each main parameter. One is its posterior standard deviation. The other is its standard
-deviation when all other parameters are known, from the curvature of the density at one point. The table gives the
-parameter with the largest ratio.
+We compared two spreads for each parameter that all groups share. One is its posterior standard deviation. The other is
+its standard deviation when all other parameters are known, from the curvature of the density at one point. The table
+gives the parameter with the largest ratio.
 
 | Model | Parameters | Parameter | Posterior | Given all others | Ratio | Steps per draw |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -159,19 +166,23 @@ parameter with the largest ratio.
 | `items` | 15,000 | `mean` | 0.13 | 0.0061 | 21 | 101 |
 | `growth` | 970 | `a` | 0.30 | 0.013 | 23 | 157 |
 | `growth` | 4,990 | `a` | 0.29 | 0.0056 | 51 | 510 |
+| `growth`, whole curve | 970 | `curve.z[4]` | 0.73 | 0.15 | 4.8 | 63 |
+| `growth`, whole curve | 4,990 | `curve.z[4]` | 0.62 | 0.067 | 9.3 | 127 |
 
 - **In `growth`, `a` and the curve share one job.** The curve can take up a level of its own, so the data fix the sum of
   the two and not `a` alone. The slope `b` has the same problem, with a ratio of 14 at 970 parameters. More rows fix the
   sum better, but not `a`, so the ratio and the steps grow with the data.
 - **In `items`, `mean` and the 57 item effects do the same.** There are always 57 items, so the posterior of `mean`
   stays wide. More answers make everything around it narrower, and the ratio grows with the data.
+- **In the whole-curve form a smaller ridge remains.** The curve is a sum of 24 waves. Over the range of the data the
+  third and the fifth wave look much alike, so their weights trade off. Their correlation is 0.81 with 970 parameters
+  and 0.83 with 4,990. That explains why the steps still double from 63 to 127.
 - **In `linear` the number of groups grows with the data,** so the ratio stays near 3. Its steps still rise from 31 to
   47. Size alone also shortens the step. In theory, with independent parameters, it shrinks with the
       [fourth root of their number](https://arxiv.org/abs/1001.4460).
 
 The ratio is a rough guide. It looks at one parameter at a time, so it can miss a ridge that runs through many. That
-happens in the group means form of `growth` below. It also does not explain why the whole-curve form of `growth` took 63
-steps per draw with 970 parameters and 127 with 4,990, at a ratio of 3.6 both times. We did not find that cause.
+happens in the group means form of `growth` below.
 
 ## The form of the model
 
@@ -183,9 +194,9 @@ forms below give the same density for the same parameters, once the change of va
 | `growth` | 970 | Standard normal values | 3 | 0 | 157 | 786–841 | 1.29 |
 | `growth` | 970 | Group means | 3 | 0 | 90 | 8–13 | 0.03 |
 | `growth` | 970 | Mixed | 3 | 0 | 143 | 9–20 | 0.02 |
-| `growth` | 970 | Whole curve | 3 | 2 | 63 | 565–953 | 3.01 |
+| `growth` | 970 | Whole curve | 3 | 2 | 63 | 720–1,347 | 4.13 |
 | `growth` | 4,990 | Standard normal values | 1 | 0 | 510 | 586 | 0.57 |
-| `growth` | 4,990 | Whole curve | 2 | 0 | 127 | 273–446 | 1.38 |
+| `growth` | 4,990 | Whole curve | 2 | 0 | 127 | 503–655 | 2.26 |
 | `items` | 1,000 | Standard normal values | 3 | 3 | 31 | 742–869 | 6.35 |
 | `items` | 1,000 | Item means | 3 | 3 | 26 | 1,335–1,570 | 13.7 |
 | `items` | 5,000 | Standard normal values | 2 | 0 | 63 | 129–135 | 1.05 |
@@ -200,7 +211,8 @@ forms below give the same density for the same parameters, once the change of va
   about 165 answers or more, so its level is well known. This also follows the guide's advice.
 - **The whole-curve form makes `growth` much better.** It samples the level and the slope of the whole curve in place of
   `a` and `b`. The model shifts their priors to match, so the posterior is the same. The posterior standard deviation of
-  the sampled level is 0.045, against 0.30 for `a`.
+  the sampled level is 0.046, against 0.30 for `a`. The checks and the ESS in the table use the original `a` and `b`,
+  which we work out from each draw.
 
 ## The mass
 
@@ -209,23 +221,29 @@ uses the gradients. Its scale lies between the posterior spread and the spread g
 steps on a ridge. We tried that kind of mass here ("Fisher"), and a low-rank mass in both libraries that can also follow
 a few ridges.
 
-| Sampler | Seeds | Steps per draw | Smallest bulk ESS | Per 1,000 gradients after warm-up |
-| --- | ---: | ---: | ---: | ---: |
-| Axiotypic, default mass | 3 | 157 | 786–841 | 1.29 |
-| Axiotypic, Fisher mass | 2 | 51 | 106–187 | 0.69 |
-| Axiotypic, low-rank mass | 2 | 38 | 30–71 | 0.30 |
-| nutpie, default mass | 3 | 31 | 24–87 | 0.38 |
-| nutpie, low-rank mass | 2 | 31 | 50–103 | 0.58 |
+| Sampler | Warm-up | Seeds | Steps per draw | Smallest bulk ESS | Per 1,000 gradients after warm-up |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Axiotypic, default mass | 1,000 | 3 | 157 | 786–841 | 1.29 |
+| Axiotypic, Fisher mass | 1,000 | 2 | 51 | 106–187 | 0.69 |
+| Axiotypic, default mass | 500 | 2 | 173 | 789–1,099 | 1.35 |
+| Axiotypic, low-rank mass | 500 | 2 | 43 | 145–161 | 0.90 |
+| nutpie, default mass | 1,000 | 3 | 31 | 24–83 | 0.37 |
+| nutpie, low-rank mass | 1,000 | 2 | 31 | 50–103 | 0.58 |
 
-All of these fits are for `growth` with 970 parameters in the standard form, and all failed the checks.
+All of these fits are for `growth` with 970 parameters in the standard form and 1,000 draws, and all failed the checks.
 
 - **Fewer steps did not mean a better fit.** nutpie takes a fifth of the steps, but each draw moves only a short way
   along the ridge. For `a` it gets about a seventh of the ESS per gradient. For the concentration and the scales, which
   are not on the ridge, it gets about 4.5 times as much.
-- **Low-rank mass did not follow the ridge** in either library, with default settings. We expected it to help and were
-  wrong.
-- **In the whole-curve form Fisher mass may help.** It halved the steps per draw to 31 and gave about a third more ESS
-  per gradient, but one of three fits passed, against two with the default mass.
+- **Low-rank mass did not remove the ridge** in either library, with default settings. `a` still had the smallest ESS in
+  every fit. In this library it gave about two thirds of the ESS per gradient of the default mass.
+- **This library's low-rank mass needs a short warm-up.** It drops the correction if its last window has more than 200
+  draws. Our first trial used 1,000 warm-up iterations, whose last window has 500, so its draws used no correction at
+  all. With 500 iterations all eight chains used four directions. [Results.md](Results.md#low-rank-corrections) has
+  both.
+- **In the whole-curve form Fisher mass did not help.** It halved the steps per draw to 31 and gave about the same ESS
+  per gradient after warm-up, but less once warm-up is counted. One of three fits passed, against two with the default
+  mass.
 
 ## Warm-up
 
@@ -253,14 +271,15 @@ exactly.
 
 ## Whole fits
 
-Times compare only for fits that pass the same checks. This table has every such group of fits. The rate is the smallest
-bulk ESS of the main parameters per second, including warm-up.
+Times compare only for fits that pass the same checks. This table has every such group of fits. The times and rates
+cover only the fits that passed. The rate is the smallest bulk ESS of the shared parameters per second, including
+warm-up.
 
 | Model | Parameters | Form | Sampler | Passed | Time (s) | ESS per second |
 | --- | ---: | --- | --- | ---: | ---: | ---: |
-| `growth` | 970 | Whole curve | nutpie | 3 of 3 | 18.9–25.2 | 25–38 |
-| `growth` | 970 | Whole curve | Axiotypic | 2 of 3 | 80.8–80.9 | 7–12 |
-| `growth` | 970 | Whole curve | Axiotypic, Fisher mass | 1 of 3 | 54.1 | 12 |
+| `growth` | 970 | Whole curve | nutpie | 2 of 3 | 25.8–30.3 | 19–21 |
+| `growth` | 970 | Whole curve | Axiotypic | 2 of 3 | 92.5–96.1 | 7–15 |
+| `growth` | 970 | Whole curve | Axiotypic, Fisher mass | 1 of 3 | 71.0 | 8 |
 | `linear` | 1,006 | Standard | nutpie | 3 of 3 | 1.0–1.5 | 482–742 |
 | `linear` | 1,006 | Standard | Axiotypic | 3 of 3 | 5.3–5.6 | 192–205 |
 | `linear` | 5,006 | Standard, 1,000 warm-up and 2,000 draws | nutpie | 2 of 2 | 10.8–14.2 | 79–88 |
@@ -269,6 +288,10 @@ bulk ESS of the main parameters per second, including warm-up.
 | `items` | 1,000 | Standard | Axiotypic | 3 of 3 | 15.9–19.3 | 45–48 |
 | `items` | 1,000 | Item means | Axiotypic | 3 of 3 | 16.5–17.1 | 78–95 |
 | `items` | 5,000 | Item means | Axiotypic | 2 of 2 | 81.3–84.8 | 9 |
+
+The three `growth` rows come from one evening. In an earlier run that day the machine was faster. The same Axiotypic
+fits took 81 seconds, and two of three nutpie fits passed, in 18.9 and 20.5 seconds. nutpie does not repeat its draws
+for a fixed seed, so those are other fits.
 
 **These groups of fits had no pass.** [Results.md](Results.md#fits) gives the checks that each one failed.
 
@@ -289,8 +312,8 @@ the same ones in PyMC.
 | `linear` | Normal measurements, eight per group, with a level and a slope that correlate | 4,000, 20,000, 60,000 | 1,006, 5,006, 15,006 |
 | `items` | Right or wrong answers, ten per pupil, from 57 items | 9,400, 49,400, 149,400 | 1,000, 5,000, 15,000 |
 
-The **main parameters** are the ones that no group owns, such as the population level and the concentration. The checks
-apply to them alone.
+The **shared parameters** are the ones that no group owns, such as the population level and the concentration. The
+checks apply to them alone.
 
 ## How we measured
 
@@ -317,15 +340,17 @@ apply to them alone.
 
 The [plan](https://github.com/axiotypic/axiotypic-dotnet/issues/1599#issuecomment-8222910047) fixed the models, sizes,
 seeds, measures and rules before the main runs. We added these after we saw the main results: the table of spreads, the
-warm-up trial, the low-rank mass, the item means, the whole-curve form and the longer `linear` fits. They explain the
-main results and suggest changes. They had no rules set in advance.
+warm-up trial, the low-rank mass, the item means, the whole-curve form, the longer `linear` fits and the fits of
+`growth` with 500 warm-up iterations and 1,000 draws. They explain the main results and suggest changes. They had no
+rules set in advance.
 
 ## Limits
 
 - **One machine.** It is a shared virtual machine with four processors (Intel Xeon at 2.1 GHz), Linux x64 and .NET SDK
-  11.0.101, using the Release JIT with default settings. The library was at commit fca57c5b. We repeated two fits at
-  commit ff2891d9, and they took the same steps and gave the same summaries. The issue used a faster desktop computer.
-  The ratios can differ there.
+  11.0.101, using the Release JIT with default settings. The library was at commit fca57c5b. We ran this library's
+  `growth` fits again at commit ff2891d9 to score them on the shared parameters, and each took the same number of steps
+  as before. The recorded times are from the second run. The issue used a faster desktop computer. The ratios can differ
+  there.
 - **Few seeds.** Each group has one to three. The data are simulated, with one dataset for each model and size.
 - **Two departures from the plan.** We ran one seed of `growth` with 4,990 parameters in the standard form, not two, and
   no fit with 15,084. The larger fit would take hours and would fail its checks with so few draws. The gradient was
