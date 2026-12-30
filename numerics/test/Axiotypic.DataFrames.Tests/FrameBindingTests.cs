@@ -452,6 +452,12 @@ public sealed class FrameBindingTests
         Assert.Equal([0], check.RightOnly.Indices);
         Assert.Equal(0, check.PairCount);
 
+        var matching = new CountingFrame(ReadOnlySeries.Create([1], "id"), new MetadataOnly { Name = "amount" });
+        var match = left.ReconcileKeys(matching, id, id, JoinRelationship.OneToOne);
+        Assert.Equal([0], match.MatchedLeft.Indices);
+        Assert.Equal([0], match.MatchedRight.Indices);
+        Assert.Equal(1, match.PairCount);
+
         var repeated = new CountingFrame(key, new MetadataOnly { Name = "id" });
         var blank = new CountingFrame(key, new MetadataOnly { Name = " " });
         var shorter = new CountingFrame(key, ReadOnlySeries.Create(Array.Empty<int>(), "count"));
