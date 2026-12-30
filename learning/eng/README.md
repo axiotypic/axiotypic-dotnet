@@ -20,7 +20,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
-| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression in C# |
+| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression for two and for three classes in C# |
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
@@ -37,6 +37,10 @@ Both Pipelines consumers count words with accents, and predict from documents be
 no form of the program changes the words. They also predict from other number types, cross-validate with two workers and
 reject a damaged file. One ridge query makes the model solve again from exact sums. A loaded pipeline must predict the
 same bits as the one that was saved. Other values may differ from the expected value by at most 1e-12.
+
+In the example with three classes, each class has its own column. That makes the best slopes easy to work out by hand. With
+the penalty in the program, the class of a row gets the probability 1/2 and each of the others 1/4. The programs also
+choose between two penalties, and check that a loaded classifier keeps the order of its classes.
 
 Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against
