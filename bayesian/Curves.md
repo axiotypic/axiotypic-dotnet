@@ -186,8 +186,9 @@ let fit = model.Sample(NutsOptions(17UL))
 - **The parameters.** The length scale and variance can be parameters with any prior, calculations or numbers. Two
   curves can share one. The variance is not a standard deviation, so square a standard deviation once.
 - **The prior for the length scale.** An inverse gamma prior makes a length scale near zero very unlikely, and allows a
-  long one. Data with no close pairs of inputs cannot rule out a very short length scale, so the prior has to. Here
-  about 95% of the prior lies [between 2.5 and 6.5](Priors.md#use-an-inverse-gamma-prior-for-a-length-scale).
+  long one. When the length scale is much shorter than the gaps between distinct inputs, the data tell us little about
+  how short it is. Use the prior to express which short scales are plausible. Here about 95% of the prior lies
+  [between 2.5 and 6.5](Priors.md#use-an-inverse-gamma-prior-for-a-length-scale).
 - **The inputs.** `Values` has one value per input, in order. Rows with the same input share one value, which the
   model evaluates once. `At` gives the same curve at other inputs, which need not be known in advance. An input
   outside the interval raises `ArgumentOutOfRangeException`, because the waves say nothing about the curve there.

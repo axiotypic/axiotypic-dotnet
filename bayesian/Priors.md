@@ -82,9 +82,9 @@ A value has an `InverseGamma(shape, scale)` distribution if its reciprocal has a
 shape, and with the scale as its rate. The density at x is proportional to x^(−shape − 1) exp(−scale/x). As x approaches
 zero it falls faster than any power of x, so tiny values are very unlikely. The upper tail is longer.
 
-That suits the length scale of [a curve](Curves.md#choose-the-interval-and-the-number-of-functions). Data cannot rule out
-a length scale much shorter than the gaps between the inputs, because a curve that changes that fast can pass through
-every point. This prior is about 95% sure that the length scale is between 2.5 and 6.5:
+That suits the length scale of [a curve](Curves.md#choose-the-interval-and-the-number-of-functions). When the length
+scale is much shorter than the gaps between distinct inputs, the data tell us little about how short it is. Use the
+prior to express which short scales are plausible. This one puts about 95% of its probability between 2.5 and 6.5:
 
 ```csharp
 using Axiotypic.Statistics.Distributions;
@@ -117,7 +117,10 @@ To fit your own range, change the two inputs until both probabilities suit you. 
 quantile. A larger shape, with the scale raised in proportion, makes the range narrower.
 
 - **The mean** is scale/(shape − 1), and exists only for a shape above 1. With a smaller shape its integral is infinite.
-  `PredictExpectedResponse` then throws `ArithmeticException`, and the message says why. `Simulate` still works.
+  `PredictExpectedResponse` then throws `ArithmeticException`, and the message says why. `Simulate` needs no mean.
+- **A draw can overflow** if the shape is far below 1, because the upper tail is then so long. With a shape of 0.01 and
+  a scale of 1, about one draw in 1,200 is above the largest `double`. `SamplePrior` and `Simulate` then throw
+  `ArithmeticException`. They do not draw again, because leaving out the largest values would bias the sample.
 - **The variance** is scale²/((shape − 1)² (shape − 2)), and exists only for a shape above 2.
 - **An average of draws is always a number**, even where the mean or variance does not exist. Without a mean, it does not
   settle as you add draws. `Summary` reports such averages without a warning, so read its quantiles instead.
