@@ -61,6 +61,9 @@ public sealed class TrainingCategories
     /// <see cref="CategoryColumns.MinRows"/> at each node.</remarks>
     public IReadOnlyList<int> PooledCodes { get; }
 
+    // The positions in Codes of the codes with a bin of their own. A code's place in this list is its bin.
+    internal int[] KeptPositions => [.. Enumerable.Range(0, _codes.Length).Where(i => _bins[i] != BinnedColumn.Missing)];
+
     // A checked value always maps to one of the 256 positions in a split's category set.
     internal int Encode(double value) => double.IsNaN(value) ? BinnedColumn.Missing : GetBin((int)value);
 
@@ -138,6 +141,20 @@ public sealed class TrainingCategories
     // Multiplicative hashing with floor(2^32 / golden ratio). See Knuth, The Art of Computer Programming,
     // vol. 3, section 6.4, https://www-cs-faculty.stanford.edu/~knuth/taocp.html.
     private static int FirstSlot(int code, int shift) => (int)(unchecked((uint)code * 2_654_435_769u) >> shift);
+
+    // Rebuilds what a fit learned. The codes are increasing and not negative, and so are the positions of the kept ones.
+    // The table gets no more than 16 bytes per code, so a short list with a large code cannot use much memory.
+    internal static TrainingCategories Restore(int column, int[] codes, ReadOnlySpan<int> keptPositions)
+    {
+        var bins = new byte[codes.Length];
+        Array.Fill(bins, BinnedColumn.Missing);
+        for (var bin = 0; bin < keptPositions.Length; bin++)
+        {
+            bins[keptPositions[bin]] = (byte)bin;
+        }
+
+        return new TrainingCategories(column, codes, bins, (int)Math.Min(TableLimit, 16L * codes.Length));
+    }
 
     // The codes are not negative, apart from -1 for a missing one. This needs only one column at a time and no doubles, so that a
     // caller can supply a column of integers. Without weights every row counts once.
