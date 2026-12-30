@@ -118,7 +118,7 @@ public sealed class Layer
     /// <summary>Sets the shape of points, residuals, the points of a Q–Q plot or the outliers of a box plot.</summary>
     /// <param name="shape">The shape. By default the place of the series chooses it.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="shape"/> is unknown.</exception>
-    /// <exception cref="InvalidOperationException">The layer draws no points.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no configurable marker.</exception>
     public Layer WithMarker(MarkerShape shape)
     {
         if (!Enum.IsDefined(shape))
@@ -136,7 +136,7 @@ public sealed class Layer
     /// It leaves out the outline of a titled point, which is always 1.5 units wide.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="diameter"/> is outside this range or not finite.</exception>
-    /// <exception cref="InvalidOperationException">The layer draws no points.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no configurable marker.</exception>
     public Layer WithMarkerSize(double diameter)
     {
         // The widest marker of this size fits inside a legend sample with its outline.
@@ -154,7 +154,7 @@ public sealed class Layer
     /// The pattern, or <see cref="FillPattern.Plain"/> for none. By default the place of the series chooses it.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pattern"/> is unknown.</exception>
-    /// <exception cref="InvalidOperationException">The layer has no fill, or it is a band or an area, which is always plain.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no configurable fill pattern.</exception>
     public Layer WithFillPattern(FillPattern pattern)
     {
         if (!Enum.IsDefined(pattern))
@@ -220,7 +220,7 @@ public sealed class Layer
     {
         if (!Data.SupportsMarker)
         {
-            throw new InvalidOperationException("This layer draws no points.");
+            throw new InvalidOperationException("This layer has no configurable marker.");
         }
     }
 }
