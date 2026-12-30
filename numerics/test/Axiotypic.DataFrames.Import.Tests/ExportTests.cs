@@ -78,6 +78,16 @@ public sealed class ExportTests
         }
     }
 
+    // Anyone can derive a series from the base class without giving it typed values.
+    [Fact]
+    public void ASeriesWithoutValuesOfItsTypeFailsBeforeTheFirstRow()
+    {
+        var frame = Frame(new ReadOnlySeries<int>([1], "id"), new UntypedSeries());
+        var error = Assert.Throws<ArgumentException>("frame", () => frame.AsDataReader());
+        Assert.Contains("Column 1 ('count')", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("common database type", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void IntegersSurviveARoundTrip()
     {
@@ -402,5 +412,16 @@ public sealed class ExportTests
 
         using var nulls = frame.AsDataReader();
         Assert.Equal(values.Select(CategorySet.IsMissing), nulls.Cast<IDataRecord>().Select(row => row.IsDBNull(0)));
+    }
+
+    private sealed class UntypedSeries() : ReadOnlySeries(SeriesDataType.Int32, typeof(int), 1, "count")
+    {
+        public override bool HasValueLabels => false;
+
+        public override SeriesValue GetValue(int index) => SeriesValue.FromInt32(42);
+
+        protected override IReadOnlyValueLabelCollection GetReadOnlyValueLabelCollection() => throw new NotSupportedException();
+
+        protected override IReadOnlyCategorySet GetReadOnlyCategorySet() => throw new NotSupportedException();
     }
 }

@@ -24,8 +24,9 @@ public sealed class SqlServerTests : DatabaseTests
     private protected override FrameSchema SavedSchema { get; } = FrameSchema.Create(CaseId, Site, Hours.NullAs(double.NaN), Fee,
         Score, Visited.Import().ConvertFrom<DateTime>(static time => DateOnly.FromDateTime(time)), Person);
 
+    // The default is not in the guide. It shows that a missing number of hours stays missing.
     private protected override string SavedVisits => """
-        table #saved_visits (case_id nvarchar(9) primary key, site nvarchar(9) not null, hours float, fee numeric(9, 2),
+        table #saved_visits (case_id nvarchar(9) primary key, site nvarchar(9) not null, hours float default 0, fee numeric(9, 2),
             score int, visited date not null, person nvarchar(36) not null)
         """;
 
@@ -63,12 +64,18 @@ public sealed class SqlServerTests : DatabaseTests
     [InlineData(SeriesDataType.NaBool, "bit", "True")]
     [InlineData(SeriesDataType.NaChar, "nchar(1)", "x")]
     [InlineData(SeriesDataType.NaString, "nvarchar(9)", "x")]
-    [InlineData(SeriesDataType.NaDateOnly, "date", "02/29/2024 00:00:00")]
-    [InlineData(SeriesDataType.NaDateTime, "datetime2", "02/29/2024 10:30:00")]
-    [InlineData(SeriesDataType.NaDateTimeOffset, "datetimeoffset", "02/29/2024 10:30:00 +00:00")]
-    [InlineData(SeriesDataType.NaDateTime64, "datetime2", "02/29/2024 10:30:00")]
+    [InlineData(SeriesDataType.NaDateOnly, "date", "2024-02-29 00:00 Unspecified")]
+    [InlineData(SeriesDataType.NaDateTime, "datetime2", "2024-02-29 10:30 Unspecified")]
+    [InlineData(SeriesDataType.NaDateTimeOffset, "datetimeoffset", "2024-02-29 10:30 +00:00")]
+    [InlineData(SeriesDataType.NaDateTime64, "datetimeoffset", "2024-02-29 10:30 +00:00")]
     public Task EachTypeOfColumnIsSavedAsTheGuideSays(SeriesDataType dataType, string columnType, string expected) =>
         CheckSavedAsync("table #saved", columnType, dataType, expected);
+
+    [Theory]
+    [InlineData("datetimeoffset", "2024-02-29 08:30 +00:00")]
+    [InlineData("datetime2", "2024-02-29 08:30 Unspecified")]
+    public Task OnlyAColumnWithAnOffsetStaysInUtc(string columnType, string expected) =>
+        CheckSavedUtcAsync("table #saved", columnType, expected);
 
     /// <summary>The guide warns about this. The recipe maps the columns by name.</summary>
     [Theory]
@@ -108,7 +115,7 @@ public sealed class SqlServerTests : DatabaseTests
 
     private protected override async Task SaveAsync(DbConnection connection, string table, ReadOnlyDataFrame frame)
     {
-        using var bulk = new SqlBulkCopy((SqlConnection)connection) { DestinationTableName = table };
+        using var bulk = new SqlBulkCopy((SqlConnection)connection, SqlBulkCopyOptions.KeepNulls, null) { DestinationTableName = table };
         using var rows = frame.AsDataReader();
         for (var i = 0; i < rows.FieldCount; i++)
         {

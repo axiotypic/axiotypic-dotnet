@@ -176,7 +176,10 @@ using Microsoft.Data.SqlClient;
 
 static async Task SaveVisits(ReadOnlyDataFrame visits, SqlConnection connection, CancellationToken ct)
 {
-    using var bulk = new SqlBulkCopy(connection) { DestinationTableName = "saved_visits" };
+    using var bulk = new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null)
+    {
+        DestinationTableName = "saved_visits",
+    };
     await using var rows = visits.AsDataReader();
     for (var i = 0; i < rows.FieldCount; i++)
     {
@@ -197,7 +200,8 @@ open Microsoft.Data.SqlClient
 
 let saveVisits (visits: ReadOnlyDataFrame) (connection: SqlConnection) (ct: CancellationToken) =
     task {
-        use bulk = new SqlBulkCopy(connection, DestinationTableName = "saved_visits")
+        use bulk =
+            new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null, DestinationTableName = "saved_visits")
         use rows = visits.AsDataReader()
 
         for i in 0 .. rows.FieldCount - 1 do
@@ -207,7 +211,8 @@ let saveVisits (visits: ReadOnlyDataFrame) (connection: SqlConnection) (ct: Canc
     }
 ```
 
-Keep the loop. Without it, `SqlBulkCopy` matches columns by position and ignores their names. The [guide][saving] has
+Keep the loop. Without it, `SqlBulkCopy` matches columns by position and ignores their names. Keep `KeepNulls` too.
+Without it, SQL Server replaces a missing value with the default of its column, if there is one. The [guide][saving] has
 the statements that create each table, and recipes for PostgreSQL and SQLite.
 
 The reader gives a column a wider type if some databases lack its own type. The wider type holds each value exactly.

@@ -60,11 +60,17 @@ public sealed class PostgreSqlTests : DatabaseTests
     [InlineData(SeriesDataType.NaChar, "text", "x")]
     [InlineData(SeriesDataType.NaString, "text", "x")]
     [InlineData(SeriesDataType.NaDateOnly, "date", "02/29/2024")]
-    [InlineData(SeriesDataType.NaDateTime, "timestamp", "02/29/2024 10:30:00")]
-    [InlineData(SeriesDataType.NaDateTimeOffset, "timestamptz", "02/29/2024 10:30:00")]
-    [InlineData(SeriesDataType.NaDateTime64, "timestamptz", "02/29/2024 10:30:00")]
+    [InlineData(SeriesDataType.NaDateTime, "timestamp", "2024-02-29 10:30 Unspecified")]
+    [InlineData(SeriesDataType.NaDateTimeOffset, "timestamptz", "2024-02-29 10:30 Utc")]
+    [InlineData(SeriesDataType.NaDateTime64, "timestamptz", "2024-02-29 10:30 Utc")]
     public Task EachTypeOfColumnIsSavedAsTheGuideSays(SeriesDataType dataType, string columnType, string expected) =>
         CheckSavedAsync("temporary table saved", columnType, dataType, expected);
+
+    [Theory]
+    [InlineData("timestamptz", "2024-02-29 08:30 Utc")]
+    [InlineData("timestamp", "2024-02-29 08:30 Unspecified")]
+    public Task OnlyATimestampWithATimeZoneStaysInUtc(string columnType, string expected) =>
+        CheckSavedUtcAsync("temporary table saved", columnType, expected);
 
     /// <summary>A binary copy converts nothing, so the guide warns that each column must have the type of its field.</summary>
     [Fact]

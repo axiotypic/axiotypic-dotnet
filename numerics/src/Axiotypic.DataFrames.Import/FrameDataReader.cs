@@ -38,6 +38,14 @@ internal sealed class FrameDataReader : DbDataReader
                     $"Columns {match.First} and {second} both have the name '{MessageText.Describe(name)}'.", nameof(frame));
             }
 
+            // Anyone can derive a series from the base class and report a type without supplying values of it.
+            if (!Series.OperationsFor(series).Accepts(series))
+            {
+                throw new ArgumentException(
+                    $"Column {i} ('{MessageText.Describe(name)}') reports the type {series.ItemType} but does not supply values of it.",
+                    nameof(frame));
+            }
+
             _columns[i] = OutputTypes.TryBind(series, name, keepNaN, out var column)
                 ? column
                 : throw new ArgumentException(

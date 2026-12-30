@@ -154,14 +154,34 @@ public abstract class DatabaseTests
         await ExecuteAsync(connection, $"create {table} (x {columnType})");
         await SaveAsync(connection, NameIn(table), ReadOnlyDataFrame.Create(Sample(dataType)));
 
-        await using var command = Command(connection, $"select x from {NameIn(table)}");
+        // A database returns rows in any order unless the query sets one.
+        await using var command = Command(connection, $"select x from {NameIn(table)} order by case when x is null then 1 else 0 end");
         await using var reader = await command.ExecuteReaderAsync(ct);
         Assert.True(await reader.ReadAsync(ct));
-        Assert.Equal(expected, Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture));
+        Assert.Equal(expected, Describe(reader.GetValue(0)));
         Assert.True(await reader.ReadAsync(ct));
         Assert.True(await reader.IsDBNullAsync(0, ct));
         Assert.False(await reader.ReadAsync(ct));
     }
+
+    /// <summary>Saves half past eight in UTC, and checks whether the driver still says that it is in UTC.</summary>
+    private protected async Task CheckSavedUtcAsync(string table, string columnType, string expected)
+    {
+        await using var connection = await ConnectAsync();
+        await ExecuteAsync(connection, $"create {table} (x {columnType})");
+        var time = new DateTime(2024, 2, 29, 8, 30, 0, DateTimeKind.Utc);
+        await SaveAsync(connection, NameIn(table), ReadOnlyDataFrame.Create(new ReadOnlySeries<DateTime>([time], "x")));
+        await using var command = Command(connection, $"select x from {NameIn(table)}");
+        Assert.Equal(expected, Describe(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+    }
+
+    // The clock time alone would not show that a value has lost its time zone.
+    private static string? Describe(object? value) => value switch
+    {
+        DateTime time => string.Create(CultureInfo.InvariantCulture, $"{time:yyyy-MM-dd HH:mm} {time.Kind}"),
+        DateTimeOffset time => string.Create(CultureInfo.InvariantCulture, $"{time:yyyy-MM-dd HH:mm zzz}"),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture),
+    };
 
     // The largest number of each integer type, because that is the one that a narrower column would lose.
     private static ReadOnlySeries Sample(SeriesDataType dataType)

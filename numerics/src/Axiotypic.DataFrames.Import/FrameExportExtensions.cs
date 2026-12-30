@@ -25,7 +25,8 @@ public static class FrameExportExtensions
     /// counts it as a value. A <c>NaFloat&lt;T&gt;</c> column always supplies <see cref="DBNull"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
     /// <exception cref="ArgumentException">A column has a blank or repeated name, holds <see cref="Int128"/> or
-    /// <see cref="UInt128"/>, or differs in length from the first column.</exception>
+    /// <see cref="UInt128"/>, does not supply values of the type that it reports, or differs in length from the first
+    /// column.</exception>
     public static DbDataReader AsDataReader(this IReadOnlyDataFrame frame, bool keepNaN = false)
     {
         ArgumentNullException.ThrowIfNull(frame);

@@ -91,7 +91,7 @@ let ``a frame saved to SQLite comes back unchanged`` () =
         // SQLite returns each whole number as a long.
         let narrow (value: int64) = NaInt<int>(Checked.int value)
         let schema = FrameSchema.Create(site, hours.NullAs(nan), visits.Import().ConvertFrom<int64>(narrow))
-        use query = connection.CreateCommand(CommandText = "select * from saved")
+        use query = connection.CreateCommand(CommandText = "select * from saved order by rowid")
         use! reader = query.ExecuteReaderAsync(ct)
         let! saved = reader.ReadFrameAsync(schema, ct)
         Assert.Equal<string>(frame.Column(site), saved.Column(site))

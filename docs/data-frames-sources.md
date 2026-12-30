@@ -544,14 +544,14 @@ wraps.
 | `ulong` | `decimal` | `numeric(20, 0)` | `numeric(20, 0)` | `text` |
 | `Half`, `float` | `float` | `real` | `real` | `real` |
 | `double` | `double` | `double precision` | `float` | `real` |
-| `decimal` | `decimal` | `numeric` | `numeric` | `text` |
+| `decimal` | `decimal` | `numeric` | `numeric(p, s)` | `text` |
 | `bool` | `bool` | `boolean` | `bit` | `integer` |
 | `char` | `string` | `text` | `nchar(1)` | `text` |
-| `string` | `string` | `text` | `nvarchar` | `text` |
+| `string` | `string` | `text` | `nvarchar(n)` | `text` |
 | `DateOnly` | `DateOnly` | `date` | `date` | `text` |
-| `DateTime` | `DateTime` | `timestamp` | `datetime2` | `text` |
+| `DateTime` with no time zone | `DateTime` | `timestamp` | `datetime2` | `text` |
+| `DateTime` in UTC, `DateTime64` | `DateTime` in UTC | `timestamptz` | `datetimeoffset` | `text` |
 | `DateTimeOffset` | `DateTimeOffset` | `timestamptz` | `datetimeoffset` | `text` |
-| `DateTime64` | `DateTime` in UTC | `timestamptz` | `datetime2` | `text` |
 | `Int128`, `UInt128` | an error | | | |
 
 - **Missing values become null, and so does NaN.** SQL Server and SQLite cannot store NaN. PostgreSQL stores it as a
@@ -565,6 +565,10 @@ wraps.
   `ArgumentException` that names the column, before the first row. Convert a 128-bit column first, for example with
   `frame.WithColumn(total.Map("total", n => checked((decimal)n)))` in C# or
   `frame.WithColumn(total.Map("total", fun n -> Int128.op_Explicit n: decimal))` in F#.
+- **A `DateTime` can lose its time zone.** A `DateTime` says whether it is in UTC, in local time or neither. If you save
+  08:30 in UTC to a `timestamp` or `datetime2` column, it comes back as 08:30 with no time zone, and later code can take
+  it for local time. SQLite's text does not record the time zone either. Convert local times with `ToUniversalTime` before
+  you save them. `COPY` writes 08:30 local time to a `timestamptz` column as 08:30 in UTC, which is another moment.
 - **Databases round.** A `numeric(9, 2)` column in PostgreSQL or SQL Server stores 12.345 as 12.35 without an error.
   PostgreSQL keeps times to the microsecond, and a `DateTime` can hold a tenth of that.
 
@@ -713,7 +717,10 @@ async Task SaveToSqlServerAsync(ReadOnlyDataFrame frame, string connectionString
 {
     await using var connection = new SqlConnection(connectionString);
     await connection.OpenAsync(ct);
-    using var bulk = new SqlBulkCopy(connection) { DestinationTableName = "saved_visits" };
+    using var bulk = new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null)
+    {
+        DestinationTableName = "saved_visits",
+    };
     await using var rows = frame.AsDataReader();
     for (var i = 0; i < rows.FieldCount; i++)
     {
@@ -729,7 +736,8 @@ let saveToSqlServer (frame: ReadOnlyDataFrame) (connectionString: string) (ct: C
     task {
         use connection = new SqlConnection(connectionString)
         do! connection.OpenAsync(ct)
-        use bulk = new SqlBulkCopy(connection, DestinationTableName = "saved_visits")
+        use bulk =
+            new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepNulls, null, DestinationTableName = "saved_visits")
         use rows = frame.AsDataReader()
 
         for i in 0 .. rows.FieldCount - 1 do
@@ -739,8 +747,14 @@ let saveToSqlServer (frame: ReadOnlyDataFrame) (connectionString: string) (ct: C
     }
 ```
 
-**Keep the loop that maps the columns by name.** Without it, `SqlBulkCopy` matches columns by position and ignores their
-names. If two columns of the same type are in another order in the table, their values change places with no error.
+- **Keep the loop that maps the columns by name.** Without it, `SqlBulkCopy` matches columns by position and ignores their
+  names. If two columns of the same type are in another order in the table, their values change places with no error.
+- **Keep `KeepNulls`.** Without it, SQL Server replaces a missing value with the default of its column. If the default of
+  `hours` were 0, the average of the five visits would be 0.8 instead of 1.
+- **Give each `numeric` and `nvarchar` column a size.** A plain `numeric` means `numeric(18, 0)`, which rounds 12.50 to
+  13. A plain `nvarchar` means `nvarchar(1)`, which cannot hold `001`. In `numeric(p, s)`, `s` is the most digits that any
+  value has after the point, and `p` is `s` plus the most digits before it, up to 38. In `nvarchar(n)`, `n` is the largest
+  `Length` of the text, up to 4,000. Use `nvarchar(max)` for longer text.
 
 ## Run the checks
 
