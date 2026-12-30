@@ -108,6 +108,62 @@ public sealed class IpfFailureTests
     }
 
     [Fact]
+    public void ACountBelowTheRoundingOfItsMarginCanStillBeAForcedZero()
+    {
+        // The last row and column each need the whole of the opposite total. Nothing remains for cell zero.
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 2)];
+        CountTable[] margins = [CountTable.Create([axes[0]], [1, 1]), CountTable.Create([axes[1]], [1, 1])];
+        var problem = MarginProblem.Create(axes, margins, CellMask.Create([true, true, true, false]),
+            Offset.Fixed([-50, 0, 0, 0]));
+        var diagnostics = Failure(Ipf.Fit(problem, new IpfOptions { MaxSweeps = 2 }, Token),
+            MarginFitError.NotConverged).Diagnostics!;
+        Assert.True(diagnostics.SmallestFittedCount > 0);
+        Assert.True(diagnostics.SmallestFittedCount <= diagnostics.LargestCorrection);
+    }
+
+    [Theory]
+    [InlineData(100, 0.05)]
+    [InlineData(2_000_000_000_000, IpfOptions.DefaultTolerance)]
+    [InlineData(1_000_000_000_000_000_000, IpfOptions.DefaultTolerance)]
+    public void ASharedCellCannotHaveTwoDifferentTotals(long count, double tolerance)
+    {
+        // The grand totals agree, but only the diagonal is possible. Its first cell must equal both count and count + 1.
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 2)];
+        CountTable[] margins = [CountTable.Create([axes[0]], [count, count]), CountTable.Create([axes[1]], [count + 1, count - 1])];
+        var support = CellMask.Create([true, false, false, true]);
+        var options = new IpfOptions { Tolerance = tolerance, MaxSweeps = 2 };
+        var failure = Failure(Ipf.Fit(MarginProblem.Create(axes, margins, support), options, Token), MarginFitError.NotConverged);
+        Assert.True(failure.Diagnostics!.MaximumScaledMarginError <= tolerance);
+
+        margins[1] = CountTable.Create([axes[1]], [count, count]);
+        Assert.Equal(2, Regular(Ipf.Fit(MarginProblem.Create(axes, margins, support), options, Token)).Rank);
+    }
+
+    [Fact]
+    public void DependentMarginsCanNeedMoreThanSixtyFourBits()
+    {
+        // The first three binary axes have an even number of ones. The fourth repeats the first, so their totals agree.
+        // The first three margins give a determinant of two. Twice the last margin's first total exceeds Int64.
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 2), Axis("c", 2), Axis("d", 2)];
+        var support = CellMask.Create([.. Enumerable.Range(0, 16).Select(i => i is 0 or 6 or 11 or 13)]);
+        const long unit = 1_000_000_000_000_000_000;
+        CountTable[] margins =
+        [
+            CountTable.Create([axes[0]], [6 * unit, 2 * unit]),
+            CountTable.Create([axes[1]], [4 * unit, 4 * unit]),
+            CountTable.Create([axes[2]], [4 * unit, 4 * unit]),
+            CountTable.Create([axes[3]], [6 * unit, 2 * unit])
+        ];
+        var options = new IpfOptions { MaxSweeps = 2 };
+        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins, support), options, Token));
+        Assert.Equal(4, fit.Rank);
+
+        margins[3] = CountTable.Create([axes[3]], [(6 * unit) + 1, (2 * unit) - 1]);
+        var failure = Failure(Ipf.Fit(MarginProblem.Create(axes, margins, support), options, Token), MarginFitError.NotConverged);
+        Assert.True(double.IsPositiveInfinity(failure.Diagnostics!.LargestCorrection));
+    }
+
+    [Fact]
     public void ACountBelowTheRoundingOfTheTotalsIsNotResolved()
     {
         // The exact fit has a count of one next to a total of 3e18. A double cannot hold that total to within one.

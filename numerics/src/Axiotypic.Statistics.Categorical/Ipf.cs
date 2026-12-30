@@ -9,9 +9,9 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>Fits a log-linear model from its margins by iterative proportional fitting.</summary>
 /// <remarks>
 /// <para>
-/// Each step multiplies the fitted counts that belong to a total by one factor, so that they add up to it. That spoils the
-/// margins before it a little less each time. A sweep takes every margin once. The result has the largest Poisson or multinomial
-/// likelihood of the model, and equals that of <see cref="LogLinear"/> for any table with these margins.
+/// Each step multiplies the fitted counts that belong to a total by one factor, so that they add up to it. A later step
+/// can disturb earlier totals. A sweep takes every margin once. The fitted counts match those from <see cref="LogLinear"/>
+/// for any table with these margins, support and offset, up to the accuracy of the fits.
 /// </para>
 /// <para>
 /// A finite fit exists only if a table of positive numbers has the given margins. See
@@ -34,8 +34,9 @@ public static class Ipf
     /// <returns>The fitted counts, or the reason why there are none. A fit that reaches its last sweep keeps the errors of all
     /// sweeps, but no counts.</returns>
     /// <remarks>
-    /// This proves that margins are incompatible if two of them disagree or a positive total has no cell to go to. Three or more
-    /// margins can also contradict each other when every pair agrees. The fit then does not converge.
+    /// The fit checks whether margins agree on shared totals and whether every positive total has a possible cell.
+    /// If impossible cells make more totals depend on one another, the fit checks those equalities in whole numbers
+    /// before accepting a result. A conflict at that stage gives <see cref="MarginFitError.NotConverged"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the request. No partial result is returned.</exception>
@@ -66,8 +67,8 @@ public static class Ipf
         if (cells.Length == 0)
             return new MarginFitResult.Failure(MarginFitError.EmptySupport, problem, options, bytes);
 
-        var (rank, correction) = model.Solve(cancellationToken);
-        var cycle = new MarginCycle(problem, cells, slices);
+        var (rank, correction, basis) = model.Solve(cancellationToken);
+        var cycle = new MarginCycle(problem, cells, slices, basis, cancellationToken);
         var history = new List<double>();
         while (true)
         {
@@ -78,6 +79,12 @@ public static class Ipf
             var converged = check.Scaled <= options.Tolerance && check.Smallest > change;
             if (!converged && history.Count < options.MaxSweeps && double.IsFinite(check.Scaled))
                 continue;
+
+            if (converged && !model.HasConsistentTotals(cells, rank, cancellationToken))
+            {
+                converged = false;
+                change = double.PositiveInfinity;
+            }
 
             var diagnostics = new SweepDiagnostics([.. history], check, change);
             cancellationToken.ThrowIfCancellationRequested();

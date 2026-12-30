@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
@@ -14,6 +15,7 @@ internal sealed class MarginModel
 {
     private readonly MarginProblem _problem;
     private readonly TableAxis[] _axes;
+    private readonly uint[] _sets;
     private readonly double _signedTerms;
     private readonly int _largestMargin;
 
@@ -23,16 +25,12 @@ internal sealed class MarginModel
         _problem = problem;
         // An axis with one level adds nothing. The others have at least two, so an array of cells has fewer than 31 of them.
         _axes = [.. problem.Axes.Where(axis => axis.LevelCount > 1)];
+        _sets = MarginEquations.AxisSets(problem);
         var terms = new HashSet<uint>();
-        foreach (var margin in problem.Margins)
+        for (var i = 0; i < _sets.Length; i++)
         {
-            _largestMargin = Math.Max(_largestMargin, margin.Counts.Length);
-            uint axes = 0;
-            for (var i = 0; i < _axes.Length; i++)
-            {
-                if (margin.Axes.Any(axis => axis.Name == _axes[i].Name))
-                    axes |= 1u << i;
-            }
+            _largestMargin = Math.Max(_largestMargin, problem.Margins[i].Counts.Length);
+            var axes = _sets[i];
 
             // A margin has at least as many totals as subsets, so this takes no longer than reading it.
             for (var term = axes; ; term = (term - 1) & axes)
@@ -65,26 +63,41 @@ internal sealed class MarginModel
     /// <summary>Estimates the bytes of the buffers for a fit, or null if a required array cannot be indexed.</summary>
     internal long? EstimateBytes()
     {
-        long cells = _problem.Support.Length, rows = _problem.PossibleCells, totals = 0;
+        Int128 cells = _problem.Support.Length, rows = _problem.PossibleCells, totals = 0;
         foreach (var margin in _problem.Margins)
             totals += margin.Counts.Length;
 
-        // The logs, the counts, the restored table and three values for each total. Then the indices of the possible cells and
-        // of their totals, and flags for the checks.
-        var bytes = (sizeof(double) * ((2 * rows) + cells + (3 * totals))) + (sizeof(int) * rows * (1L + _problem.Margins.Count))
-            + rows + (2 * totals);
+        // Each margin has its log targets. The largest sets the space for peaks and two-double sums.
+        var bytes = (sizeof(double) * ((2 * rows) + cells + totals + (3L * _largestMargin)))
+            + (sizeof(int) * (rows * (1L + _sets.Length) + _sets.Length)) + rows + (2 * totals);
         if (IsComplete || rows == 0)
-            return bytes;
+            return bytes <= long.MaxValue ? (long)bytes : null;
 
-        return bytes + TableWorkspace.Estimate(_problem.Support.Length, _problem.PossibleCells, ColumnCount, _axes.Length);
+        // The rank calculation and the exact check of dependent totals never hold their buffers at the same time.
+        var design = TableWorkspace.Estimate(_problem.Support.Length, _problem.PossibleCells, ColumnCount, _axes.Length);
+        if (design is null)
+            return null;
+        bytes += Math.Max(design.Value, SupportWorkspace.Estimate(_problem, _sets, ColumnCount));
+        return bytes <= long.MaxValue ? (long)bytes : null;
+    }
+
+    // Pairwise agreement covers all dependencies on a complete table. If removing cells lowered the rank, it can
+    // force further equalities. Check those exactly, even when a discrepancy of one fits the sweep tolerance.
+    internal bool HasConsistentTotals(int[] cells, int rank, CancellationToken cancellationToken)
+    {
+        if (rank == ColumnCount)
+            return true;
+        var equations = MarginEquations.FromMargins(_problem, cells, _sets, cancellationToken);
+        return IntegerSimplex.HasConsistentTotals(equations.Problem, rank, cancellationToken);
     }
 
     /// <summary>Finds the rank and how strongly an error in a margin can change a cell.</summary>
     /// <returns>
-    /// The rank, and a factor. If no total has an absolute error above e, then changing each cell by at most the factor times e
-    /// can remove every error.
+    /// The rank and a factor for consistent totals. If no total has an absolute error above e, then a change of at most
+    /// the factor times e in each cell can remove every error. A table with impossible cells also supplies the independent
+    /// design columns for reducing large offsets.
     /// </returns>
-    internal (int Rank, double Correction) Solve(CancellationToken cancellationToken)
+    internal (int Rank, double Correction, DesignMatrix? Basis) Solve(CancellationToken cancellationToken)
     {
         if (IsComplete)
         {
@@ -92,7 +105,7 @@ internal sealed class MarginModel
             // table of N cells the projection is a sum over the terms T and the subsets U of T, with alternating signs, of the
             // average of z over the cells that share the levels of U. That average is a sum of at most M errors divided by N,
             // where M is the size of the largest margin.
-            return (ColumnCount, _signedTerms * _largestMargin / _problem.Support.Length);
+            return (ColumnCount, _signedTerms * _largestMargin / _problem.Support.Length, null);
         }
 
         // Every term of the model is a term of this specification. It needs a table, but no counts.
@@ -116,6 +129,6 @@ internal sealed class MarginModel
             basis.Matrix.RowSpan(row).CopyTo(values.AsSpan(row * rank));
         var singular = SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(values, [rows, rank]));
         cancellationToken.ThrowIfCancellationRequested();
-        return (rank, Math.Sqrt(rank) * _largestMargin / TensorPrimitives.Min<double>(singular));
+        return (rank, Math.Sqrt(rank) * _largestMargin / TensorPrimitives.Min<double>(singular), basis.Matrix);
     }
 }

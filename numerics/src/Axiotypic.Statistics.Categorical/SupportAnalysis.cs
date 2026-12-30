@@ -103,9 +103,7 @@ public static class SupportAnalysis
         if (problem.PossibleCells > options.MaxCells)
             return NotStarted(SupportError.CellLimit, options.MaxCells, problem.PossibleCells);
         var sets = MarginEquations.AxisSets(problem);
-        var bytes = SupportWorkspace.Estimate(problem.Support.Length, problem.PossibleCells,
-            sets.Zip(problem.Margins).DistinctBy(pair => pair.First).Select(pair => (long)pair.Second.Counts.Length),
-            options.MaxConstraints);
+        var bytes = SupportWorkspace.Estimate(problem, sets, options.MaxConstraints);
         if (bytes > options.MaxWorkspaceBytes)
             return NotStarted(SupportError.WorkspaceLimit, options.MaxWorkspaceBytes, bytes);
 

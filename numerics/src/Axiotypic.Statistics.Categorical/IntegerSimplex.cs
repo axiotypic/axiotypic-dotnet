@@ -8,6 +8,26 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>A simplex method in whole numbers, so no sign depends on rounding.</summary>
 internal sealed class IntegerSimplex : IFeasibilitySolver
 {
+    // A fit from margins needs only the elimination step. Each independent equation costs one pivot.
+    internal static bool HasConsistentTotals(FeasibilityProblem problem, int rank, CancellationToken cancellationToken)
+    {
+        var options = new SupportOptions { MaxConstraints = rank, MaxPivots = rank };
+        try
+        {
+            return Check<long>();
+        }
+        catch (OverflowException)
+        {
+            return Check<BigInteger>();
+        }
+
+        bool Check<T>() where T : struct, IBinaryInteger<T>
+        {
+            var tableau = new Tableau<T>(problem, options, 0, cancellationToken);
+            return tableau.SelectEquations() is null && tableau.Pivots == rank;
+        }
+    }
+
     public FeasibilityAnswer Solve(FeasibilityProblem problem, SupportOptions options, CancellationToken cancellationToken)
     {
         var pivots = 0;
@@ -88,7 +108,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
         internal FeasibilityAnswer Solve() => SelectEquations() ?? FindPoint() ?? Extend();
 
         // Keep the equations that do not follow from earlier ones, each solved for its first cell.
-        private FeasibilityAnswer? SelectEquations()
+        internal FeasibilityAnswer? SelectEquations()
         {
             var coefficients = new List<(int Cell, long Value)>[_problem.Targets.Length];
             for (var i = 0; i < coefficients.Length; i++)

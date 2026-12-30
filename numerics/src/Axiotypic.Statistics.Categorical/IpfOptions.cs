@@ -19,15 +19,15 @@ public sealed record IpfOptions
     /// absolute value of the given total. <see cref="MatrixIpf"/> first divides each nonzero column and its total by the
     /// largest absolute entry of the column.</summary>
     /// <remarks>
-    /// Each sweep removes a share of the error that is left. If that share is small, the fitted counts can be much less accurate
-    /// than the margins. The default is small for that reason.
+    /// If the errors fall slowly from sweep to sweep, the fitted counts can be much less accurate than the margins.
     /// </remarks>
     public double Tolerance { get; init; } = DefaultTolerance;
 
     /// <summary>Gets the budget in bytes for the numerical buffers.</summary>
     /// <remarks>
-    /// A table with impossible cells also needs a design matrix to count its parameters. A complete table does not. The error
-    /// history is not in the estimate. It takes about eight bytes for each completed sweep.
+    /// A table with impossible cells needs a design matrix to count its parameters and may need an exact check of
+    /// dependent totals. As in <see cref="SupportOptions.MaxWorkspaceBytes"/>, the estimate omits extra digits of large
+    /// integers. The error history takes about eight bytes per completed sweep outside the estimate.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = LogLinearOptions.DefaultMaxWorkspaceBytes;
 

@@ -18,7 +18,7 @@ public enum MarginFitError
     /// <summary>A total is zero, but it has possible cells. The largest likelihood would need fitted counts of zero there, so
     /// there is no finite fit.</summary>
     EmptySlice,
-    /// <summary>The last sweep left the question open. More sweeps can be necessary, a cell can have a fitted count of zero, or
-    /// the margins can be incompatible in a way that comparing them in pairs does not show.</summary>
+    /// <summary>The fit needs more sweeps or precision, the totals force a zero count, or the totals conflict in a way that
+    /// a pairwise comparison cannot detect.</summary>
     NotConverged,
 }

@@ -212,6 +212,44 @@ public sealed class IpfTests
     }
 
     [Fact]
+    public void AColumnOffsetCannotEraseAnAssociation()
+    {
+        // Adding the same amount to the two log means of the last column leaves the odds ratio at 1/4.
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 2)];
+        CountTable[] margins = [CountTable.Create([axes[0]], [2, 2]), CountTable.Create([axes[1]], [2, 2])];
+        var offset = Offset.Fixed([0, 1e20, Math.Log(4), 1e20]);
+        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins, offset: offset)));
+        AllNear([2.0 / 3, 4.0 / 3, 4.0 / 3, 2.0 / 3], fit.FittedCounts);
+    }
+
+    [Fact]
+    public void AColumnShiftCancelsWhenRowsStartAtDifferentColumns()
+    {
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 3)];
+        CountTable[] margins = [CountTable.Create([axes[0]], [4, 2]), CountTable.Create([axes[1]], [2, 2, 2])];
+        var support = CellMask.Create([true, true, true, false, true, true]);
+        var offset = Offset.Fixed([0, 1e20, 0, 0, 1e20, 0]);
+        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins, support, offset)));
+
+        // The first column is fixed. The other two have the same odds and split evenly.
+        AllNear([2, 1, 1, 0, 1, 1], fit.FittedCounts);
+    }
+
+    [Fact]
+    public void ALongMarginPreservesAnAlreadySolvedTotal()
+    {
+        // The largest exposure is ten. Dividing by it leaves a sum of 1 + 100,000 × 0.1.
+        TableAxis[] axes = [Axis("a", 1), Axis("b", 100_001)];
+        var margin = CountTable.Create([axes[0]], [100_010]);
+        var exposures = Enumerable.Repeat(1.0, 100_001).ToArray();
+        exposures[0] = 10;
+        var problem = MarginProblem.Create(axes, [margin], offset: Offset.LogExposure(exposures));
+        var fit = Regular(Ipf.Fit(problem, new IpfOptions { MaxSweeps = 1 }, Token));
+        Assert.InRange(Math.Abs(fit.FittedCounts[0] - 10), 0, 1e-12);
+        Assert.InRange(Math.Abs(fit.FittedCounts[^1] - 1), 0, 1e-13);
+    }
+
+    [Fact]
     public void ImpossibleCellsStayAtZeroAndReduceTheRank()
     {
         TableAxis[] axes = [Axis("from", 4), Axis("to", 4)];
