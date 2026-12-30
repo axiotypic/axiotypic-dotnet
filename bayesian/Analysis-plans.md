@@ -208,6 +208,8 @@ that as rough. The score of the full model has a warning for two of the nine row
 - The plans take the row keys, the successes or the trials from columns with different names.
 - The scores leave out different rows together, or one is LOO and the other WAIC.
 - The draws of a method did not pass their check, or a part of the check could not run.
+- You put a value of your own into a score with [`WithExactRefits`](Held-out-data.md#score-an-entire-new-group).
+  Nothing shows which row it is for. `RefitFlagged` takes the held-out rows from the score, so you can compare its result.
 - A score comes from a model that no plan was bound for. [Keys that you supply](Model-comparison.md#explain-a-score-difference-by-unit)
   cannot show which study its rows are from.
 - A score comes from a file. The file does not hold the rows.

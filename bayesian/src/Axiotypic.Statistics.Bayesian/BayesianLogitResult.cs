@@ -43,7 +43,8 @@ public sealed class BayesianLogitResult
     /// Score it with <see cref="PointwiseLogLikelihood.Loo"/>, and give the scores of two models to
     /// <see cref="ModelComparison.Compare"/>. The two plans can have different inputs or priors. The comparison refuses them unless
     /// they were bound to the same version of the same study, with the same row keys, successes and trials in the same order.
-    /// It also refuses draws that did not pass <see cref="Check"/>.
+    /// It also refuses draws that did not pass <see cref="Check"/>, and values that you supplied with
+    /// <see cref="PredictiveScore.WithExactRefits"/>.
     /// </para>
     /// <para>
     /// The names of the study and its version are what the caller gave to <see cref="StudyData.FromFrame"/>. A file with these

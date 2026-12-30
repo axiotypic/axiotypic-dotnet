@@ -217,8 +217,9 @@ public sealed class ModelComparison : IContentSource
     /// Group labels can differ when they assign the same rows to each unit.
     /// <para>
     /// A score from <see cref="BayesianLogitResult.LogLikelihood"/> also has the study that its plan was bound to. Compare it only
-    /// with another such score. Both must have the same study, version and column of row keys, and both sets of draws must have
-    /// passed the check in their plan.
+    /// with another such score. Both must have the same study and version, and the same columns of row keys, successes and trials.
+    /// Both sets of draws must have passed the check in their plan. A value from <see cref="PredictiveScore.WithExactRefits"/>
+    /// has no study, so a score with one is refused.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The scores differ in something that must be the same, or one of them is not reliable

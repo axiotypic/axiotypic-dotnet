@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
@@ -98,14 +99,64 @@ public sealed class StudyScoreTests
         AssertRefused("different studies, 'original' and 'copy'", reference, Loo(Run(Bind(plan, id: "copy"))));
         AssertRefused("different versions of 'original', 'v1' and 'v2'", reference, Loo(Run(Bind(plan, revision: "v2"))));
         AssertRefused("different columns, 'cell' and 'label'", reference, Loo(Run(Bind(PlanWith(false, key: "label")))));
-        AssertRefused("The response scales differ.", reference, Loo(Run(Bind(PlanWith(false, successes: "hits")))));
-        AssertRefused("The response scales differ.", reference, Loo(Run(Bind(PlanWith(false, trials: "tries")))));
+        AssertRefused("The successes come from different columns, 'successes' and 'hits'.", reference, Loo(Run(Bind(PlanWith(false, successes: "hits")))));
+        AssertRefused("The trials come from different columns, 'trials' and 'tries'.", reference, Loo(Run(Bind(PlanWith(false, trials: "tries")))));
+
+        // The names of both pairs give the text 'a' out of 'b' out of 'c'.
+        AssertRefused("The successes come from different columns", Loo(Run(Bind(PlanWith(false, successes: "a", trials: "b' out of 'c")))),
+            Loo(Run(Bind(PlanWith(false, successes: "a' out of 'b", trials: "c")))));
 
         AssertRefused("The held-out rows differ.", likelihood.ByGroup([1, 1, 1, 2, 2, 2, 3, 3, 3]).Loo(Token), likelihood.ByGroup([1, 1, 2, 2, 1, 2, 3, 3, 3]).Loo(Token));
         Assert.Throws<ArgumentException>("candidate", () => ModelComparison.Compare(reference, likelihood.Waic(Token)));
         Assert.Equal(0, ModelComparison.Compare(reference, Loo(Run(Bind(plan)))).ElpdDifference);
 
         static PredictiveScore Refit(AnalysisPlan plan, Cell[] cells) => Loo(Run(Bind(plan, cells)));
+    }
+
+    [Fact]
+    public void AScoreWithReplacedValuesIsNoLongerThatOfItsStudy()
+    {
+        const string Reason = "A score has values from WithExactRefits, and nothing shows that they are for the rows of its study.";
+        var plan = PlanWith(hasInteraction: false);
+        var first = Loo(Run(Bind(plan)));
+        var other = Loo(Run(Bind(plan, [Original[0] with { Successes = 3 }, .. Original[1..]])));
+        AssertRefused("The observed values or their order differ.", first, other);
+
+        // One value of the other study would change the comparison.
+        var mixed = first.WithExactRefits(new Dictionary<int, double> { [0] = other.Pointwise[0].Elpd });
+        Assert.NotEqual(first.Elpd, mixed.Elpd);
+        AssertRefused(Reason, first, mixed);
+        AssertRefused(Reason, mixed, mixed.WithExactRefits(new Dictionary<int, double> { [1] = -1 }));
+        Assert.Equal(0, ModelComparison.Compare(first, first.WithExactRefits(new Dictionary<int, double>())).ElpdDifference);
+    }
+
+    [Fact]
+    public void AScoreWithCheckedRefitsIsStillThatOfItsStudy()
+    {
+        var bound = Bind(PlanWith(hasInteraction: true));
+        var wide = Loo(Run(bound, Wide));
+        Assert.NotEqual(0, wide.WarningCount);
+        var design = bound.Specification.Design;
+        var report = wide.RefitFlagged(new NutsOptions(7150) { Warmup = 50, Draws = 50 }, split =>
+        {
+            var model = new Model();
+            var coefficients = model.Parameter("coefficients", new Normal(0, 3), new Dimension("column", design.ColumnCount));
+            return split.Prepare(model, Chance(split.TrainingRows), Chance(split.HeldOutRows));
+
+            Binomial Chance(IReadOnlyList<int> rows)
+            {
+                var values = rows.SelectMany(row => Enumerable.Range(0, design.ColumnCount).Select(column => design[row, column])).ToArray();
+                return new(Functions.Logistic(Functions.Dot(new ReadOnlyTensorSpan<double>(values, [rows.Count, design.ColumnCount]), coefficients)));
+            }
+        }, checks: s_loose, cancellationToken: Token);
+        Assert.True(report.IsComplete, report.ToString());
+
+        var reference = Loo(Run(bound));
+        var comparison = ModelComparison.Compare(reference, report.Score);
+        Assert.True(comparison.HasExactRefits);
+        Assert.Equal(report.Score.Elpd - reference.Elpd, comparison.ElpdDifference, 1e-12);
+        AssertRefused("different versions of 'original'", Loo(Run(Bind(PlanWith(true), revision: "v2"))), report.Score);
+        AssertRefused("values from WithExactRefits", reference, report.Score.WithExactRefits(new Dictionary<int, double> { [0] = -1 }));
     }
 
     [Fact]
@@ -225,8 +276,16 @@ public sealed class StudyScoreTests
     {
         var frame = Frame(cells);
         frame.Add(Series.Create(cells.Select(cell => cell.Id).ToArray(), name: "label"));
-        frame.Add(Series.Create(cells.Select(cell => cell.Successes).ToArray(), name: "hits"));
-        frame.Add(Series.Create(cells.Select(cell => cell.Trials).ToArray(), name: "tries"));
+        foreach (var name in new[] { "hits", "a", "a' out of 'b" })
+        {
+            frame.Add(Series.Create(cells.Select(cell => cell.Successes).ToArray(), name: name));
+        }
+
+        foreach (var name in new[] { "tries", "c", "b' out of 'c" })
+        {
+            frame.Add(Series.Create(cells.Select(cell => cell.Trials).ToArray(), name: name));
+        }
+
         return StudyData.FromFrame(id, revision, frame).WithUnit("age", "year");
     }
 
