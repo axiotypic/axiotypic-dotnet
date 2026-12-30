@@ -18,11 +18,12 @@ public sealed class ItemFit : IContentSource
     private readonly ImmutableArray<UnresolvedItem> _unresolved;
     private readonly Lazy<ItemBank> _bank;
 
-    internal ItemFit(ItemModel model, ImmutableArray<FittedItem> items, ImmutableArray<AbilityGroup> groups,
+    internal ItemFit(ItemModel model, AbilityShape shape, ImmutableArray<FittedItem> items, ImmutableArray<AbilityGroup> groups,
         ImmutableArray<UnresolvedItem> unresolved, AbilityPrior prior, bool hasErrors, double logLikelihood, int personCount,
         int nodeCount, int linkedSetCount)
     {
         Model = model;
+        Shape = shape;
         _items = items;
         _groups = groups;
         _unresolved = unresolved;
@@ -38,6 +39,11 @@ public sealed class ItemFit : IContentSource
     /// <summary>Gets the model.</summary>
     public ItemModel Model { get; }
 
+    /// <summary>
+    /// Gets the shape of the spread of ability. The prior of <see cref="Bank"/> holds the curve itself.
+    /// </summary>
+    public AbilityShape Shape { get; }
+
     /// <summary>Gets the items that have values, in the order of the answers.</summary>
     public IReadOnlyList<FittedItem> Items => _items;
 
@@ -48,8 +54,8 @@ public sealed class ItemFit : IContentSource
     public IReadOnlyList<AbilityGroup> Groups => _groups;
 
     /// <summary>
-    /// Gets whether <see cref="Items"/> have standard errors. A fit with more than one group has none, because no simulation
-    /// has shown yet that its intervals would hold the true values as often as they should.
+    /// Gets whether <see cref="Items"/> have standard errors. A fit with more than one group or an estimated shape has none,
+    /// because no simulation has shown yet that its intervals would hold the true values as often as they should.
     /// </summary>
     public bool HasErrors { get; }
 
@@ -126,7 +132,9 @@ public sealed class ItemFit : IContentSource
 
         if (!HasErrors)
         {
-            notes.Add("A fit with groups gives no standard errors.");
+            notes.Add(Shape == AbilityShape.Estimated
+                ? "The fit estimated the shape of ability. It gives no standard errors."
+                : "A fit with groups gives no standard errors.");
         }
 
         if (!_unresolved.IsEmpty)

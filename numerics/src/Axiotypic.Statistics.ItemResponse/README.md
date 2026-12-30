@@ -173,7 +173,8 @@ model placed them in 398. With discriminations of 0.8 to 2, the two-parameter mo
 
 - **Everyone comes from one population.** If age or expected ability decided who got which items, [name the
   groups](#name-the-groups-if-age-chose-the-items).
-- **Ability follows a normal curve.** With groups, each group has a normal curve of its own.
+- **Ability follows a normal curve.** You can also [let the fit estimate the
+  shape](#check-the-result-with-another-shape-of-ability).
 - **People can answer different items.** A missing row means that the item was not asked.
 - **If a first score chose the next items, include the answers behind that score.** We simulated 2,000 people and 40
   items, where a score below 5 on the first ten items led to ten more items instead of 30. Over 120 such sets, the largest
@@ -253,6 +254,41 @@ Over everyone, ability still has a mean of 0 and a standard deviation of 1. `fit
 the groups, so two people with the same answers get the same score. To use the curve of one group, pass its mean and
 standard deviation to [`WithPrior`](#use-the-spread-of-one-group).
 
+### Check the result with another shape of ability
+
+If ability is far from normal, a normal curve puts the items in the wrong places. `AbilityShape.Estimated` bends the
+curve with two numbers, which the fit finds along with the items. The curve can then lean to one side, be flatter than
+normal, or have two humps.
+
+```csharp
+var bent = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated);
+Console.WriteLine(bent is ItemFitResult.Failure { Error: ItemFitError.UnresolvedShape });  // True
+```
+
+```fsharp
+match ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated) with
+| :? ItemFitResult.Fitted as result -> printfn "%O" result.Fit
+| :? ItemFitResult.Failure as failure -> printfn "%O" failure.Error
+| _ -> ()
+```
+
+The 1,000 people and eight words of the sample do not settle the shape, so this fit fails. Then use the normal curve, or
+ask more items. We simulated 100 sets of 1,000 people and 10 items with each of two true shapes:
+
+| True ability | Sets that settled the shape | Value | Largest average error, normal curve | Largest average error, estimated shape |
+| --- | --- | --- | --- | --- |
+| Exponential, far from normal | 99 | Discrimination | 1.51 | 0.39 |
+| | | Difficulty | 0.79 | 0.29 |
+| Normal | 60 | Discrimination | 0.08 | 0.17 |
+| | | Difficulty | 0.08 | 0.08 |
+
+The estimated shape helps a lot if ability is far from normal, but it does not remove the error. It costs some accuracy
+if ability is normal. So run both shapes. If the items hardly move, keep the normal curve. If they move, look closer at
+who answered and at the items that moved most. The fit can also refuse a longer test if the people form two groups that
+lie far apart.
+
+You cannot combine an estimated shape with groups.
+
 ### Look at the items that were set aside
 
 Some answers cannot place an item. One such item can spoil the values of the others, so the fit removes it and starts
@@ -266,7 +302,7 @@ again. `Unresolved` lists these items, and the bank leaves them out.
 | `NoPositiveDiscrimination` | A yes was not more likely from people with more ability | Check whether the answers were coded the wrong way round |
 
 If too few items are left, or the answers show no shared ability, the result is a `Failure` with the reason. The same
-happens if the answers do not settle a group. `GetFitOrThrow` throws in that case.
+happens if the answers do not settle a group or an estimated shape. `GetFitOrThrow` throws in that case.
 
 ### Trust the errors within limits
 
@@ -275,8 +311,8 @@ away from its best one. For 500 simulated people and 10 items, 95% intervals hel
 1,000 sets on average, and the true difficulty in 95.6%. For the Rasch model the shares were 95.4% and 95.1%. This trial
 had no items that almost everyone said yes to, or almost no one.
 
-A fit with more than one group gives no errors, because no trial has shown yet that their intervals hold. `HasErrors` is
-then `false`, and each error is NaN.
+A fit with more than one group or with an estimated shape gives no errors, because no trial has shown yet that their
+intervals hold. `HasErrors` is then `false`, and each error is NaN.
 
 ## Know what the error of a score leaves out
 

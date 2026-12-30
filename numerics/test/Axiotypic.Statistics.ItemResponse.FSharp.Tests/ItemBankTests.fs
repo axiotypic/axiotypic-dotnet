@@ -104,6 +104,14 @@ let ``a fit can give each group its own curve`` () =
     Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", text)
 
 [<Fact>]
+let ``a fit can estimate the shape of ability`` () =
+    let sample = bank.Simulate(people = 1_000, seed = 42UL)
+
+    match ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated) with
+    | :? ItemFitResult.Failure as failure -> Assert.Equal(ItemFitError.UnresolvedShape, failure.Error)
+    | _ -> Assert.Fail "Eight items do not settle the shape."
+
+[<Fact>]
 let ``answers that give no fit name the reason`` () =
     let child = Series.Create [| "Zoe"; "Zoe"; "Adam"; "Adam" |]
     let word = Series.Create [| "milk"; "jump"; "milk"; "jump" |]

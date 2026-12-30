@@ -20,7 +20,10 @@ internal abstract class AbilityCurves
     /// <summary>The largest ability that a sum over the curves needs, on either side of 0.</summary>
     internal abstract double Range { get; }
 
-    /// <summary>Whether the values of every curve are within the limits of a bank.</summary>
+    /// <summary>The error of a fit in which the answers do not settle a curve.</summary>
+    internal abstract ItemFitError Unresolved { get; }
+
+    /// <summary>Whether the values of every curve are within the limits of a fit.</summary>
     /// <param name="curve">A curve with a value outside them, or −1.</param>
     internal abstract bool AreWithinLimits(out int curve);
 

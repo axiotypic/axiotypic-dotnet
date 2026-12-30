@@ -78,6 +78,9 @@ internal sealed class ItemFitter
 
     internal AbilityCurves Curves => _curves;
 
+    /// <summary>Gets the values on a scale where ability has a mean of 0 and a standard deviation of 1 over everyone.</summary>
+    internal ItemValues GetStandardValues() => _curves.Standardize(Values);
+
     internal double LogLikelihood { get; private set; }
 
     internal int NodeCount => _likelihood.NodeCount;
@@ -267,6 +270,13 @@ internal sealed class ItemFitter
                     continue;
                 }
 
+                var layout = new ValueLayout(Values.Count, _isShared, _curves.FreeCount);
+                if (_curves is BentCurve bent &&
+                    bent.CountPeopleBehind(factor, layout.ItemRows) < _settings.FewestPeopleBehindShape)
+                {
+                    return FailCurve(0);
+                }
+
                 _factor = factor;
                 _ = FindItemWithoutPositiveSlope();
                 return true;
@@ -346,21 +356,23 @@ internal sealed class ItemFitter
 
     private bool FindSteepItem()
     {
+        var slopes = GetStandardValues().Slopes;
         var steepest = 0;
-        for (var item = 1; item < Values.Count; item++)
+        for (var item = 1; item < slopes.Length; item++)
         {
-            if (Math.Abs(Values.Slopes[item]) > Math.Abs(Values.Slopes[steepest]))
+            if (Math.Abs(slopes[item]) > Math.Abs(slopes[steepest]))
             {
                 steepest = item;
             }
         }
 
-        if (Math.Abs(Values.Slopes[steepest]) <= LargestSlope)
+        if (Math.Abs(slopes[steepest]) <= LargestSlope)
         {
             return false;
         }
 
-        return _isShared
+        // A normal curve already settled every item before a fit of the shape, so the shape is the cause.
+        return _curves is BentCurve ? FailCurve(0) : _isShared
             ? Fail(ItemFitError.FlatLikelihood)
             : SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination);
     }
@@ -374,6 +386,12 @@ internal sealed class ItemFitter
         // is the one to set aside even if it does not hold all of it. If many items share it, the cause is not an item. A
         // group whose place is not settled takes all the items that only it answered along, so it need not hold a large part.
         var largest = Array.IndexOf(items, items.Max());
+        if (_curves is BentCurve)
+        {
+            // A normal curve already settled every item before a fit of the shape, so the shape is the cause.
+            return FailCurve(0);
+        }
+
         if (curves.Length > 0 && curves.Max() > items[largest])
         {
             return FailCurve(_curves.GetFreeCurve(Array.IndexOf(curves, curves.Max())));
@@ -386,17 +404,18 @@ internal sealed class ItemFitter
 
     private bool FindItemWithoutPositiveSlope()
     {
-        var item = Array.IndexOf(Values.Slopes, Values.Slopes.Min());
-        if (Values.Slopes[item] >= SmallestSlope)
+        var values = GetStandardValues();
+        var item = Array.IndexOf(values.Slopes, values.Slopes.Min());
+        if (values.Slopes[item] >= SmallestSlope)
         {
             // An item with a slope of almost zero can have a difficulty that the bank cannot hold.
             item = 0;
-            while (item < Values.Count && Math.Abs(Values.Intercepts[item] / Values.Slopes[item]) <= LargestDifficulty)
+            while (item < values.Count && Math.Abs(values.Intercepts[item] / values.Slopes[item]) <= LargestDifficulty)
             {
                 item++;
             }
 
-            if (item == Values.Count)
+            if (item == values.Count)
             {
                 return false;
             }
@@ -410,7 +429,7 @@ internal sealed class ItemFitter
     private bool FailCurve(int curve)
     {
         FailedCurve = curve;
-        return Fail(ItemFitError.UnresolvedGroup);
+        return Fail(_curves.Unresolved);
     }
 
     private bool Fail(ItemFitError error)

@@ -123,4 +123,14 @@ public sealed class ReadmeTests
         Assert.Equal((-0.20, -0.61), (Math.Round(one.Items[2].Difficulty, 2), Math.Round(two.Items[2].Difficulty, 2)));
         Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", two.Groups[0].ToString());
     }
+
+    [Fact]
+    public void TheSampleDoesNotSettleTheShape()
+    {
+        var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
+
+        var bent = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated, cancellationToken: Token);
+
+        Assert.True(bent is ItemFitResult.Failure { Error: ItemFitError.UnresolvedShape });
+    }
 }

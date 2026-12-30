@@ -54,7 +54,8 @@ public sealed class ItemBank : IContentSource
 
     /// <summary>
     /// Gets the spread of ability that <see cref="ScoreMethod.PosteriorMean"/>, <see cref="ScoreMethod.PosteriorMode"/> and
-    /// <see cref="Simulate"/> use. It is <see cref="AbilityPrior.StandardNormal"/> unless <see cref="WithPrior"/> changed it.
+    /// <see cref="Simulate"/> use. It is <see cref="AbilityPrior.StandardNormal"/> unless <see cref="WithPrior"/> changed it, or
+    /// the bank comes from a fit with groups or an estimated shape.
     /// </summary>
     public AbilityPrior Prior { get; }
 
@@ -339,7 +340,8 @@ public sealed class ItemBank : IContentSource
         ReplicateLoop.Run(people, maxDegreeOfParallelism, () => this, (person, bank) =>
         {
             // The order of the draws is part of the replay contract: a uniform value for the curve if the prior mixes
-            // several, a normal value for the ability, and then a uniform value for each item.
+            // several, a normal value for the ability, and then a uniform value for each item. A curve with an estimated
+            // shape takes one uniform value for the ability instead.
             var random = PhiloxStreams.Create(seed, RandomStreamOperation.NumericsItemResponses, job: person);
             var ability = bank.DrawAbility(random);
             abilities[person] = ability;
@@ -480,6 +482,11 @@ public sealed class ItemBank : IContentSource
 
     private double DrawAbility(Philox random)
     {
+        if (Prior.Bend is { } bend)
+        {
+            return Prior.Means[0] + Prior.Deviations[0] * bend.Sample(random);
+        }
+
         var weights = Prior.Weights;
         var curve = 0;
         if (weights.Length > 1)

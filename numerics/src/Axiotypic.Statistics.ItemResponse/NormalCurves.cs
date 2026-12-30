@@ -60,6 +60,8 @@ internal sealed class NormalCurves : AbilityCurves
         }
     }
 
+    internal override ItemFitError Unresolved => ItemFitError.UnresolvedGroup;
+
     /// <summary>Creates a curve for each group, all with a mean of 0 and a standard deviation of 1.</summary>
     internal static NormalCurves Create(FitData data)
     {

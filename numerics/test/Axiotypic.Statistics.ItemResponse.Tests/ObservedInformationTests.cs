@@ -115,6 +115,55 @@ public sealed class ObservedInformationTests
     }
 
     [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void TheDerivativesForAShapeMatchDifferences(ItemModel model)
+    {
+        const int Items = 6;
+        const double Step = 1e-3;
+        var isShared = model == ItemModel.Rasch;
+        var responses = ItemFitTests.MakeBank(Items).Simulate(300, seed: 9, cancellationToken: Token);
+        var data = FitData.Create(responses, [.. Enumerable.Range(0, Items)]);
+        double[] values = isShared
+            ? [.. Enumerable.Range(0, Items).Select(i => 2.0 - 0.5 * i), 1.3, -0.9, 1.6]
+            : [.. Enumerable.Range(0, 2 * Items).Select(i => i % 2 == 0 ? 0.8 + 0.1 * i : 2.0 - 0.25 * i), -0.9, 1.6];
+
+        var (_, gradient, matrix) = Evaluate(values);
+
+        for (var row = 0; row < values.Length; row++)
+        {
+            Assert.Equal((GetValue((row, 1)) - GetValue((row, -1))) / (2 * Step), gradient[row], 1e-3);
+            for (var column = values.Length - 2; column < values.Length; column++)
+            {
+                var difference = GetValue((row, 1), (column, 1)) - GetValue((row, 1), (column, -1)) -
+                    GetValue((row, -1), (column, 1)) + GetValue((row, -1), (column, -1));
+                Assert.Equal(-difference / (4 * Step * Step), matrix[row * values.Length + column], 1e-2);
+            }
+        }
+
+        double GetValue(params ReadOnlySpan<(int Place, int Sign)> moves)
+        {
+            double[] moved = [.. values];
+            foreach (var (place, sign) in moves)
+            {
+                moved[place] += sign * Step;
+            }
+
+            return Evaluate(moved).LogLikelihood;
+        }
+
+        (double LogLikelihood, double[] Gradient, double[] Matrix) Evaluate(double[] at)
+        {
+            var items = isShared
+                ? new ItemValues([.. Enumerable.Repeat(at[Items], Items)], at[..Items])
+                : new ItemValues([.. at[..^2].Where((_, i) => i % 2 == 0)], [.. at[..^2].Where((_, i) => i % 2 == 1)]);
+            var (information, sums, curveSums, logLikelihood) = GetInformation(data, items, isShared,
+                new BentCurve(new BentNormal(at[^2], at[^1])));
+            return (logLikelihood, ObservedInformation.GetGradient(sums, curveSums, isShared), information.Matrix.ToArray());
+        }
+    }
+
+    [Theory]
     [InlineData(1.0, 0.0)]
     [InlineData(1.0, 0.7)]
     [InlineData(3.0, -0.4)]
