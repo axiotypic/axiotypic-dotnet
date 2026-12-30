@@ -29,18 +29,18 @@ shows the memory that a matrix with every distance would need.
 | Rows | Features | Clusters | Workers | Time per iteration (ms) | Allocated (MiB) | Peak growth (MiB) | All distances (MiB) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 200,000 | 10 | 8 | 1 | 25.2 | 2.4 | 7.8 | 12.2 |
-| 200,000 | 10 | 64 | 1 | 63.9 | 2.6 | 9.9 | 97.7 |
-| 200,000 | 10 | 512 | 1 | 364.8 | 4.3 | 12.2 | 781.2 |
+| 200,000 | 10 | 64 | 1 | 63.9 | 2.8 | 9.9 | 97.7 |
+| 200,000 | 10 | 512 | 1 | 364.8 | 5.5 | 12.2 | 781.2 |
 | 200,000 | 10 | 8 | 4 | 16.5 | 2.8 | 12.4 | 12.2 |
-| 200,000 | 10 | 64 | 4 | 31.1 | 3.1 | 14.8 | 97.7 |
-| 200,000 | 10 | 512 | 4 | 122.3 | 6.9 | 20.0 | 781.2 |
+| 200,000 | 10 | 64 | 4 | 31.1 | 3.2 | 14.8 | 97.7 |
+| 200,000 | 10 | 512 | 4 | 122.3 | 8.0 | 20.0 | 781.2 |
 | 50,000 | 10 | 64 | 4 | 14.0 | 1.3 | 13.7 | 24.4 |
-| 50,000 | 100 | 64 | 4 | 56.1 | 2.1 | 12.1 | 24.4 |
+| 50,000 | 100 | 64 | 4 | 56.1 | 2.7 | 12.1 | 24.4 |
 
 A fit keeps the closest center of each row and its squared distance. They take 12 bytes per row, or 2.3 MiB for 200,000
-rows. The rest of the allocation holds the centers and the sums behind the next ones. Up to 32 parts of the rows each
-have their own sums, so this part grows with the number of clusters and features. The memory for distances grows only
-with the number of workers.
+rows. The rest of the allocation holds the centers and the two sets of sums behind the next ones. Up to 32 parts of the
+rows each have their own sums, so this part grows with the number of clusters and features. The memory for distances
+grows only with the number of workers.
 
 Four workers took 34% to 66% of the time of one. The gain was smallest with 8 clusters.
 
@@ -79,3 +79,7 @@ These figures are indicative only. They come from a shared virtual machine (four
 Linux, .NET SDK 11.0.101) on December 30, 2026, with Release JIT and the default runtime settings. Between runs, the
 times with four workers differed by up to 63%, and the times with one worker by up to 35%. The first call in a process
 took 1.1 to 2.8 times as long as a later one.
+
+The solver has since gained the second set of sums, which finds centers that lost digits. The allocations are from after
+that change, and the times and peaks from before it. Both versions had the same times and peaks within the noise of three
+runs, on another machine.

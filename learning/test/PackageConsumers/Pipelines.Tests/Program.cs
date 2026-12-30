@@ -79,8 +79,8 @@ using (var file = new MemoryStream())
     }
 }
 
-// A classifier, on dense features, after column scales and alone. The rows mirror each other, so a slope of ln 3 gives the
-// probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
+// A classifier, on dense features, after column scales, on documents and alone. The rows mirror each other, so a slope
+// of ln 3 gives the probabilities 1/4 and 3/4, and this penalty makes it the best one. The label 7 is the positive one.
 var rule = new LabelRule(positiveLabel: 7, negativeLabel: 2, threshold: 0.7);
 var logistic = Classifiers.Logistic(0.5 / Math.Log(3), rule, tolerance: 1e-13);
 var ages = Matrix([-1d, 1], 1);
@@ -98,6 +98,18 @@ CheckClassifier("sparse classifier with scaling", sparseClassifier.PredictProbab
     var loaded = SparsePipeline.LoadClassifier<ISparseBinaryClassificationModel>(file);
     return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
 });
+
+// One document has no word and the other has a word twice. The counts 0 and 2 mirror each other around their mean, as
+// the ages do, so the probabilities are 1/4 and 3/4 again.
+string[] notes = ["", newDocuments[0]];
+var textClassifier = TextPipeline.Start(Transforms.CountWords()).Then(logistic).Fit(notes, [2, 7]);
+CheckClassifier("text classifier", textClassifier.PredictProbabilities(notes), textClassifier.PredictLabels(notes),
+    textClassifier.Save, file =>
+{
+    var loaded = TextPipeline.LoadClassifier<ISparseBinaryClassificationModel>(file);
+    return (loaded.PredictProbabilities(notes), loaded.PredictLabels(notes));
+});
+
 var classifierAlone = logistic.Fit(sparseAges, [2, 7]);
 CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparseAges),
     classifierAlone.PredictLabels(sparseAges), classifierAlone.Save, file =>
