@@ -24,14 +24,35 @@ public sealed class MulticlassConfusionMatrix
     {
         Classes = classes;
         RowCount = actual.Length;
-        var cells = new ConfusionMatrix.Cell[checked(classes.Count * classes.Count)];
-        for (var row = 0; row < actual.Length; row++)
+        _counts = new int[checked(classes.Count * classes.Count)];
+        _weights = new double[_counts.Length];
+        if (weights.IsEmpty)
         {
-            cells[actual[row] * classes.Count + predicted[row]].Add(weights.IsEmpty ? 1 : weights[row]);
+            // Without weights the sums are the counts. An exact sum for every cell would need four times the memory of the
+            // result, which matters with many classes.
+            var hits = 0;
+            for (var row = 0; row < actual.Length; row++)
+            {
+                _counts[actual[row] * classes.Count + predicted[row]]++;
+                hits += actual[row] == predicted[row] ? 1 : 0;
+            }
+
+            for (var i = 0; i < _counts.Length; i++)
+            {
+                _weights[i] = _counts[i];
+            }
+
+            TotalWeight = RowCount;
+            Accuracy = RowCount == 0 ? double.NaN : (double)hits / RowCount;
+            return;
         }
 
-        _counts = new int[cells.Length];
-        _weights = new double[cells.Length];
+        var cells = new ConfusionMatrix.Cell[_counts.Length];
+        for (var row = 0; row < actual.Length; row++)
+        {
+            cells[actual[row] * classes.Count + predicted[row]].Add(weights[row]);
+        }
+
         var correct = default(ExactProductSum);
         var total = default(ExactProductSum);
         for (var i = 0; i < cells.Length; i++)
@@ -99,7 +120,8 @@ public sealed class MulticlassConfusionMatrix
         ArgumentNullException.ThrowIfNull(predicted);
         return Find(actual, nameof(actual)) * Classes.Count + Find(predicted, nameof(predicted));
 
+        // The label can come from data about people, so the message does not repeat it.
         int Find(string label, string parameter) => Classes.IndexOf(label) is var column and >= 0
-            ? column : throw new ArgumentException($"The class '{label}' was not declared.", parameter);
+            ? column : throw new ArgumentException($"The label is not one of the {Classes.Count} declared classes.", parameter);
     }
 }

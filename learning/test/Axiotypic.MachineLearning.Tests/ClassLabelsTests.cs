@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.MachineLearning;
 
@@ -35,6 +36,9 @@ public sealed class ClassLabelsTests
 
         Refuse(["A", "B", "C", "B"], "The classes at index 1 and 3 are both 'B'.");
         Refuse(["A", null!, null!], "The class at index 1 is null.");
+
+        // A label cannot add a line to a log.
+        Refuse(["A\nB", "A\nB"], "The classes at index 0 and 1 are both 'A\\u000aB'.");
 
         static void Refuse(string[] labels, string message)
         {
@@ -128,6 +132,48 @@ public sealed class ClassLabelsTests
         var error = Assert.Throws<ArgumentException>("probabilities",
             () => classes.PickLabels(Tensor.Create([0.5, 0.5, first, second], [2, 2])));
         Assert.StartsWith("Row 1 must have probabilities from 0 to 1 that add up to 1.", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheOrderOfTheClassesDoesNotDecideWhetherARowIsAccepted()
+    {
+        // The sum is 0.99999, which is at the limit. A plain sum gives 0.99999 in one order and 0.9999899999999999 in the
+        // other.
+        Assert.True(Accepts(0.1, 0.2, 0.69999));
+        Assert.True(Accepts(0.1, 0.69999, 0.2));
+
+        // Rows whose sum is a few units in the last place from the limit, on either side.
+        var random = new Philox(1486);
+        var accepted = 0;
+        const int Rows = 500;
+        for (var i = 0; i < Rows; i++)
+        {
+            double[] row = [.. Enumerable.Range(0, 6).Select(_ => random.NextDouble() / 6), 0];
+            row[^1] = 1 + (i % 2 == 0 ? 1e-5 : -1e-5) - row.Sum() + random.NextInt32(-4, 5) * Math.ScaleB(1, -53);
+            var expected = Accepts(row);
+            accepted += expected ? 1 : 0;
+            for (var order = 0; order < 10; order++)
+            {
+                random.Shuffle<double>(row);
+                Assert.Equal(expected, Accepts(row));
+            }
+        }
+
+        // The rows reach both sides.
+        Assert.InRange(accepted, Rows / 10, Rows - Rows / 10);
+
+        static bool Accepts(params double[] row)
+        {
+            var classes = new ClassLabels(row.Select((_, column) => $"class {column}"));
+            try
+            {
+                return classes.PickLabels(Tensor.Create(row, [1, row.Length])).Length == 1;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
     }
 
     [Fact]

@@ -46,8 +46,13 @@ public sealed class MulticlassMetricsTests
         Assert.Equal(0, decisions.GetCount(actual: "B", predicted: "A"));
         Assert.Equal(2, decisions.GetWeight(actual: "A", predicted: "B"));
         Assert.Equal(1.0 / 3, decisions.Accuracy);
-        Assert.Throws<ArgumentException>("actual", () => decisions.GetCount("D", "A"));
-        Assert.Throws<ArgumentException>("predicted", () => decisions.GetWeight("A", "D"));
+
+        // An undeclared label can come from data about a person, so the message does not repeat it.
+        var unknown = Assert.Throws<ArgumentException>("actual", () => decisions.GetCount("private", "A"));
+        Assert.StartsWith("The label is not one of the 3 declared classes.", unknown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("private", unknown.Message, StringComparison.Ordinal);
+        unknown = Assert.Throws<ArgumentException>("predicted", () => decisions.GetWeight("A", "private"));
+        Assert.DoesNotContain("private", unknown.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentNullException>("actual", () => decisions.GetCount(null!, "A"));
         Assert.Throws<ArgumentNullException>("predicted", () => decisions.GetWeight("A", null!));
     }
@@ -116,6 +121,31 @@ public sealed class MulticlassMetricsTests
         // Equal weights give the same bits as none.
         Assert.Equal(MulticlassMetrics.LogLoss(y, probabilities, s_classes),
             MulticlassMetrics.LogLoss(y, probabilities, s_classes, [0.1, 0.1, 0.1, 0.1]));
+    }
+
+    [Fact]
+    public void WeightsOfOneGiveTheSameTableAsNone()
+    {
+        string[] y = ["A", "B", "C", "B", "A", "C", "C"];
+        string[] predicted = ["A", "C", "C", "B", "B", "C", "A"];
+        var none = MulticlassMetrics.DecisionsFromLabels(y, predicted, s_classes);
+        var ones = MulticlassMetrics.DecisionsFromLabels(y, predicted, s_classes, [1, 1, 1, 1, 1, 1, 1]);
+        Assert.Equal(4 / 7.0, none.Accuracy);
+        Assert.Equal(ones.Accuracy, none.Accuracy);
+        Assert.Equal(7, none.TotalWeight);
+        Assert.Equal(ones.TotalWeight, none.TotalWeight);
+        Assert.Equal(Values(ones.Counts), Values(none.Counts));
+        Assert.Equal(Values(ones.Weights), Values(none.Weights));
+    }
+
+    [Fact]
+    public void AnUnweightedTableAllocatesLittleMoreThanItsCells()
+    {
+        // The counts and weights of 1,024 classes need 12 MiB.
+        var classes = new ClassLabels(Enumerable.Range(0, 1024).Select(i => $"class {i}"));
+        string[] y = ["class 7"];
+        var allocated = AllocationCounter.Allocated(() => MulticlassMetrics.DecisionsFromLabels(y, y, classes));
+        Assert.InRange(allocated, 12L << 20, 13L << 20);
     }
 
     [Theory]

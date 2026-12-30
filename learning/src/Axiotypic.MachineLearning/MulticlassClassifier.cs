@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning;
 
@@ -31,6 +32,8 @@ public abstract class MulticlassClassifier<TModel> : IWeightedMulticlassClassifi
     public ClassLabels Classes { get; }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The derived class returned a model with other classes, or with another
+    /// order.</exception>
     public TModel Fit(Tensor<double> features, string[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default)
     {
@@ -44,14 +47,16 @@ public abstract class MulticlassClassifier<TModel> : IWeightedMulticlassClassifi
         var encoded = Classes.EncodeTargets(targets);
         if (Classes.FindMissing(encoded) is { } missing)
         {
-            throw new ArgumentException($"No training row has the class '{missing}'. A classifier needs rows of every "
-                + "declared class.", nameof(targets));
+            throw new ArgumentException($"No training row has the class '{MessageText.Describe(missing)}'. A classifier "
+                + "needs rows of every declared class.", nameof(targets));
         }
 
         return FitPositive(view, encoded, [], run, cancellationToken);
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The derived class returned a model with other classes, or with another
+    /// order.</exception>
     public TModel FitWeighted(Tensor<double> features, string[] targets, double[] weights, FitOptions? options = null,
         CancellationToken cancellationToken = default)
     {
@@ -76,8 +81,8 @@ public abstract class MulticlassClassifier<TModel> : IWeightedMulticlassClassifi
         var encoded = rows is null ? all : Array.ConvertAll(rows, row => all[row]);
         if (Classes.FindMissing(encoded) is { } missing)
         {
-            throw new ArgumentException($"No training row with positive weight has the class '{missing}'. A classifier "
-                + "needs rows of every declared class.", nameof(weights));
+            throw new ArgumentException($"No training row with positive weight has the class "
+                + $"'{MessageText.Describe(missing)}'. A classifier needs rows of every declared class.", nameof(weights));
         }
 
         if (rows is null)
@@ -97,6 +102,7 @@ public abstract class MulticlassClassifier<TModel> : IWeightedMulticlassClassifi
             ? FitWeightedCore(features, targets, weights, options, cancellationToken)
             : FitCore(features, targets, options, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        ModelClassesException.ThrowIfDifferent(model.Classes, Classes);
         return model;
     }
 

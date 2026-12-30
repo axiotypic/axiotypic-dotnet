@@ -699,7 +699,9 @@ weights in each cell. In a weighted fit, every class needs a row with a weight a
 
 **Write your own classifier.** Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from
 `MulticlassClassificationModel`. `FitCore` gets the zero-based column of each row's label. The model only has to write
-the probabilities. The base class checks them and picks the labels.
+the probabilities. The base class checks them and picks the labels. The model must have the classes of its plan in the
+same order, or the fit fails. `PredictLabels` asks for the probabilities of a batch of rows at a time to save memory, so
+the result for a row must not depend on the other rows.
 
 A classifier for several classes cannot yet be a step of a pipeline, use sparse features or be saved.
 

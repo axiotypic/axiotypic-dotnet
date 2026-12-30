@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning;
 
@@ -32,7 +33,11 @@ internal static class ProbabilityRows
     internal static bool TryPick(ReadOnlySpan<double> probabilities, out int column)
     {
         column = 0;
-        var sum = 0.0;
+
+        // Sum the difference from 1 and keep the rounding errors. A plain sum can round to either side of the limit, so
+        // another order of the classes could then change whether a row is accepted.
+        var difference = new NeumaierSum<double>();
+        difference.Add(-1);
         for (var i = 0; i < probabilities.Length; i++)
         {
             // The comparison is false for NaN.
@@ -41,13 +46,13 @@ internal static class ProbabilityRows
                 return false;
             }
 
-            sum += probabilities[i];
+            difference.Add(probabilities[i]);
             if (probabilities[i] > probabilities[column])
             {
                 column = i;
             }
         }
 
-        return Math.Abs(sum - 1) <= SumTolerance;
+        return Math.Abs(difference.GetSum()) <= SumTolerance;
     }
 }

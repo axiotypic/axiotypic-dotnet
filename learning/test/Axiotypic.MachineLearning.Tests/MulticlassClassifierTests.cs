@@ -109,6 +109,18 @@ public sealed class MulticlassClassifierTests
     }
 
     [Fact]
+    public void AMissingClassCannotAddALineToAMessage()
+    {
+        var plan = Classifiers.ClassShares(new("A", "B\nC"));
+        var absent = Assert.Throws<ArgumentException>("targets", () => plan.Fit(Column(1, 2), ["A", "A"], cancellationToken: Token));
+        Assert.StartsWith("No training row has the class 'B\\u000aC'.", absent.Message, StringComparison.Ordinal);
+        var weightless = Assert.Throws<ArgumentException>("weights",
+            () => plan.FitWeighted(Column(1, 2), ["A", "B\nC"], [1, 0], cancellationToken: Token));
+        Assert.StartsWith("No training row with positive weight has the class 'B\\u000aC'.", weightless.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TrainingRefusesInvalidInputs()
     {
         var plan = Classifiers.ClassShares(s_classes);
@@ -185,6 +197,51 @@ public sealed class MulticlassClassifierTests
         Assert.Throws<ArgumentException>("destination",
             () => model.PredictProbabilitiesInto(Tensor.Create(shared, 0, [1, 1], []), shared.AsSpan(0, 3)));
         Assert.Equal([1, 2, 3, 4], shared);
+
+        // The number of probabilities is too large for an int, and so for any buffer.
+        var many = new GivenColumn(new(Enumerable.Range(0, 1024).Select(i => $"class {i}")));
+        Assert.Throws<ArgumentException>("destination",
+            () => many.PredictProbabilitiesInto(Column(new double[1 << 21]), new double[1]));
+    }
+
+    [Fact]
+    public void LabelsArePickedForABatchOfRowsAtATime()
+    {
+        // All the probabilities at once would need 1,600 KB.
+        var classes = new ClassLabels(Enumerable.Range(0, 1024).Select(i => $"class {i}"));
+        double[] columns = [.. Enumerable.Range(0, 200).Select(row => (double)(row * 37 % 1024))];
+        var model = new GivenColumn(classes);
+        string[] expected = [.. columns.Select(column => $"class {column}")];
+        Assert.Equal(expected, model.PredictLabels(Column(columns)));
+        Assert.InRange(model.LargestBatch, 1, 1 << 16);
+        Assert.Equal(expected, classes.PickLabels(model.PredictProbabilities(Column(columns))));
+
+        // A row with more classes than a batch holds values still gets a label, and an error names the row of the input.
+        var wide = new GivenColumn(new(Enumerable.Range(0, 70_000).Select(i => $"class {i}")));
+        Assert.Equal(["class 69999", "class 3"], wide.PredictLabels(Column(69_999, 3)));
+        columns[150] = -1;
+        var error = Assert.Throws<InvalidOperationException>(() => model.PredictLabels(Column(columns)));
+        Assert.StartsWith("The model gave row 150 values", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFittedModelMustHaveTheClassesOfItsPlan()
+    {
+        var plan = new RecordingClassifier(s_classes, modelClasses: new("C", "B", "A"), acceptsWeights: true);
+        foreach (var fit in new Action[]
+        {
+            () => plan.Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: Token),
+            () => plan.FitWeighted(Column(1, 2, 3), ["A", "B", "C"], [1, 1, 1], cancellationToken: Token),
+            () => plan.FitWeighted(Column(1, 2, 3), ["A", "B", "C"], [1, 2, 1], cancellationToken: Token),
+        })
+        {
+            var error = Assert.ThrowsAny<InvalidOperationException>(fit);
+            Assert.StartsWith("The fitted model does not have the classes of its plan", error.Message, StringComparison.Ordinal);
+        }
+
+        // An equal list is enough.
+        var equal = new RecordingClassifier(s_classes, modelClasses: new("A", "B", "C"));
+        Assert.Equal(s_classes, equal.Fit(Column(1, 2, 3), ["A", "B", "C"], cancellationToken: Token).Classes);
     }
 
     [Fact]
@@ -257,8 +314,11 @@ public sealed class MulticlassClassifierTests
     }
 
     // Records what the base passes on.
-    private sealed class RecordingClassifier(ClassLabels classes, Action? onFit = null) : MulticlassClassifier<GivenColumn>(classes)
+    private sealed class RecordingClassifier(ClassLabels classes, Action? onFit = null, ClassLabels? modelClasses = null,
+        bool acceptsWeights = false) : MulticlassClassifier<GivenColumn>(classes)
     {
+        public override bool AcceptsWeights => acceptsWeights;
+
         public int[] Targets { get; private set; } = [];
 
         public ulong? Seed { get; private set; }
@@ -269,15 +329,23 @@ public sealed class MulticlassClassifierTests
             Targets = targets.ToArray();
             Seed = options.Seed;
             onFit?.Invoke();
-            return new(Classes);
+            return new(modelClasses ?? Classes);
         }
+
+        protected override GivenColumn FitWeightedCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> targets,
+            ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken) =>
+            FitCore(features, targets, options, cancellationToken);
     }
 
     // Gives probability 1 to the column that the feature names.
     private sealed class GivenColumn(ClassLabels classes) : MulticlassClassificationModel(1, classes)
     {
+        // The most values that one call had to write.
+        public int LargestBatch { get; private set; }
+
         protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
         {
+            LargestBatch = Math.Max(LargestBatch, destination.Length);
             for (var i = 0; i < destination.Length; i++)
             {
                 destination[i] = features[i / Classes.Count, 0] == i % Classes.Count ? 1 : 0;

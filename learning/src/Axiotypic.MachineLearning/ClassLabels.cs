@@ -4,6 +4,7 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning;
 
@@ -68,8 +69,8 @@ public sealed class ClassLabels : IReadOnlyList<string>, IEquatable<ClassLabels>
 
             if (!_columns.TryAdd(label, i))
             {
-                throw new ArgumentException($"The classes at index {_columns[label]} and {i} are both '{label}'.",
-                    nameof(labels));
+                throw new ArgumentException($"The classes at index {_columns[label]} and {i} are both "
+                    + $"'{MessageText.Describe(label)}'.", nameof(labels));
             }
         }
     }

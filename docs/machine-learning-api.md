@@ -267,8 +267,9 @@ public interface IMulticlassClassificationModel
   10⁻⁵ of 1. That allows single precision, and rounding to six decimals with fewer than 20 classes. It rejects the scores
   of separate binary models that nobody scaled to one distribution. No check changes a value.
 * **Label and ties.** The label is the class with the highest probability. An exact tie goes to the class declared
-  first, so the order of declaration is the only setting. A decision that depends on the costs of each mistake needs
-  another rule, which can use the probabilities.
+  first, so the order of declaration is the only setting. `PredictLabels` finds the probabilities for a batch of rows at
+  a time, because those of every row can need far more memory than the features. A decision that depends on the costs of
+  each mistake needs another rule, which can use the probabilities.
 * **Baseline.** `Classifiers.ClassShares` gives every row the training shares. For the labels A, A, B, C they are 1/2,
   1/4 and 1/4. It sums the weights exactly, so the order of the rows and classes does not change a share.
 * **Scores.** `MulticlassMetrics` has the log loss and the confusion matrix. Actual classes are on the rows. The matrix

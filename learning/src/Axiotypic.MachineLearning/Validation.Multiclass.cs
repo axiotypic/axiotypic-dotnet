@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning;
 
@@ -134,16 +135,22 @@ public static partial class Validation
             var testRows = RowsWhere(place => place == fold);
             var training = SelectRows(features, trainRows, cancellationToken);
             var labels = Array.ConvertAll(trainRows, row => targets[row]);
-            var model = fitWeights is null
-                ? plan.Fit(training, labels, fitOptions, cancellationToken)
-                : ((IWeightedMulticlassClassifier<TModel>)plan).FitWeighted(training, labels,
-                    RowWeights.Select(fitWeights, trainRows), fitOptions, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (model.Classes != classes)
+            TModel model;
+            try
             {
-                // The columns of the model would otherwise be read as other classes.
+                model = fitWeights is null
+                    ? plan.Fit(training, labels, fitOptions, cancellationToken)
+                    : ((IWeightedMulticlassClassifier<TModel>)plan).FitWeighted(training, labels,
+                        RowWeights.Select(fitWeights, trainRows), fitOptions, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // A plan that does not derive from MulticlassClassifier may not have checked this.
+                ModelClassesException.ThrowIfDifferent(model.Classes, classes);
+            }
+            catch (ModelClassesException error)
+            {
                 throw new InvalidOperationException($"The model of fold {fold} does not have the classes of its plan in the "
-                    + "same order.");
+                    + "same order.", error);
             }
 
             var estimates = new double[checked(testRows.Length * classes.Count)];
@@ -219,8 +226,8 @@ public static partial class Validation
             [var only] => $"Only row {only} has it{weight}, so no fold can hold out that row.",
             _ => "Splits.StratifiedKFold spreads the rows of each class over the folds.",
         };
-        throw new ArgumentException($"The training rows of fold {firstFold} have no examples of class '{classes[missing]}'"
-            + $"{weight}. A classifier needs rows of every declared class. {advice}",
+        throw new ArgumentException($"The training rows of fold {firstFold} have no examples of class "
+            + $"'{MessageText.Describe(classes[missing])}'{weight}. A classifier needs rows of every declared class. {advice}",
             weights is not null ? nameof(weights) : rows.Length == 0 ? "targets" : "split");
     }
 }

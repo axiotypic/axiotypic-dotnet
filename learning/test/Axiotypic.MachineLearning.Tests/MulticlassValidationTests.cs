@@ -91,6 +91,16 @@ public sealed class MulticlassValidationTests
     }
 
     [Fact]
+    public void AMissingClassCannotAddALineToAMessage()
+    {
+        string[] y = ["A", "A", "B\nC", "B\nC"];
+        var error = Assert.Throws<ArgumentException>("split", () => Validation.CrossValidate(
+            Classifiers.ClassShares(new("A", "B\nC")), Column(4), y, Splits.FromAssignments([0, 1, 1, 1]), cancellationToken: Token));
+        Assert.StartsWith("The training rows of fold 1 have no examples of class 'B\\u000aC'.", error.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ADeclaredClassWithoutRowsIsAFaultOfTheTargets()
     {
         string[] y = ["A", "B", "A", "B"];
@@ -253,6 +263,15 @@ public sealed class MulticlassValidationTests
         var error = Assert.Throws<InvalidOperationException>(
             () => Validation.CrossValidate(plan, Column(6), y, Splits.KFold(2, shuffle: false), options, Token));
         Assert.StartsWith("The model of fold 0 does not have the classes of its plan", error.Message, StringComparison.Ordinal);
+        error = Assert.Throws<InvalidOperationException>(() => Validation.CrossValidateWeighted(plan, Column(6), y,
+            [1, 2, 1, 2, 1, 2], Splits.KFold(2, shuffle: false), options: options, cancellationToken: Token));
+        Assert.StartsWith("The model of fold 0 does not have the classes of its plan", error.Message, StringComparison.Ordinal);
+
+        // Fold 0 is right here. This plan implements the interface itself, so only the validation checks its models.
+        var direct = new CertainClassifier(s_classes, fit => fit == 0 ? s_classes : new("C", "B", "A"));
+        error = Assert.Throws<InvalidOperationException>(
+            () => Validation.CrossValidate(direct, Column(6), y, Splits.KFold(2, shuffle: false), cancellationToken: Token));
+        Assert.StartsWith("The model of fold 1 does not have the classes of its plan", error.Message, StringComparison.Ordinal);
 
         // An equal list is enough.
         var equal = new FirstFeatureClassifier(s_classes, modelClasses: new("A", "B", "C"));
@@ -420,12 +439,15 @@ public sealed class MulticlassValidationTests
     }
 
     // Is certain of the class whose column is the remainder of the row, except that it gives row 3 the class B.
-    private sealed class CertainClassifier(ClassLabels classes) : IMulticlassClassifier<CertainModel>
+    private sealed class CertainClassifier(ClassLabels classes, Func<int, ClassLabels>? classesOfFit = null)
+        : IMulticlassClassifier<CertainModel>
     {
+        private int _fits;
+
         public ClassLabels Classes => classes;
 
         public CertainModel Fit(Tensor<double> features, string[] targets, FitOptions? options = null,
-            CancellationToken cancellationToken = default) => new(classes);
+            CancellationToken cancellationToken = default) => new(classesOfFit?.Invoke(_fits++) ?? classes);
     }
 
     private sealed class CertainModel(ClassLabels classes) : MulticlassClassificationModel(1, classes)
