@@ -173,7 +173,8 @@ public class SharedGridTests
         var layers = prepared.Panels.SelectMany(panel => panel.Layers).ToArray();
         Assert.Equal([0, 1, 1, 0], layers.Select(layer => layer.Series));
         var first = LegendEntry.Group([.. layers])[0];
-        Assert.True(first.Lines && first.Points);
+        Assert.NotNull(first.Lined);
+        Assert.NotNull(first.Pointed);
         var layout = Layout(grid);
         var legend = layout.Labels.Where(label => label.Role == LabelRole.Legend);
         Assert.Equal(["Observed", "Model"], legend.Select(label => label.Text));

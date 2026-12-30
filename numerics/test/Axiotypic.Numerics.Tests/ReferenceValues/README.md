@@ -70,6 +70,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `reverse_mode.py` | `reverse_mode.json` | NumPy and SciPy [forward values and reverse derivatives](../../../src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) for networks with repeated rows and shared weights. |
 | `stochastic_optimizers.py` | `stochastic_optimizers.json` | NumPy [SGD and Adam steps](../../../Optimization.md#stochastic-gradient-updates) with Gaussian and logistic gradients checked by SciPy. |
 | `levenberg_marquardt.py` | `levenberg_marquardt.json` | SciPy's nonlinear least-squares fits. NumPy checks the linear cases. |
+| `bounded_least_squares.py` | `bounded_least_squares.json` | SciPy fits two synthetic decay curves with nonnegative parameters. The script checks both against solutions by hand. |
 | `nist_nonlinear.py` | `nist_nonlinear.json` | The observations, starting points and certified results of NIST's 27 nonlinear regression datasets. |
 | `optimization_models.py` | `optimization_models.json` | Gaussian fits from NumPy and logistic and Poisson fits from SciPy, with their objective values. |
 | `scalar_minimization.py` | `scalar_minimization.json` | Minima on an interval from SciPy, checked against NumPy. |

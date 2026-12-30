@@ -121,8 +121,8 @@ public static class BayesianLogit
     /// <param name="cancellationToken">Stops the sampler.</param>
     /// <exception cref="ArgumentException">The plan has no such method, or the method is of another kind.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of workers is neither -1 nor positive.</exception>
-    /// <exception cref="NotSupportedException">The method has a version or settings that this library does not know, or its random
-    /// streams are not those of its chains.</exception>
+    /// <exception cref="NotSupportedException">The method has a version or settings that this library does not know, or it is not
+    /// blocked and its random streams are not those of its chains.</exception>
     public static BayesianLogitResult Run(BoundAnalysis bound, string methodId, int maxDegreeOfParallelism = -1,
         CancellationToken cancellationToken = default)
     {
@@ -130,13 +130,14 @@ public static class BayesianLogit
         ArgumentNullException.ThrowIfNull(methodId);
         CheckWorkers(maxDegreeOfParallelism);
 
-        var block = bound.FindBlock(methodId);
-        var (method, prior, recipe, level) = Read(bound.Plan, methodId);
-        if (block is not null)
+        if (bound.FindBlock(methodId) is { } block)
         {
+            // A plan that names no streams can be what blocks the method, so only a method that runs must name them.
+            _ = ReadSettings(bound.Plan, methodId);
             return new(MethodOutcome.Blocked(bound, methodId, block));
         }
 
+        var (method, prior, recipe, level) = Read(bound.Plan, methodId);
         var options = recipe.ToOptions(bound.Request.Seed, maxDegreeOfParallelism);
         return Sample(bound, method, prior, recipe, level, target => NutsSampler.SampleRecorded(target, options, null, cancellationToken), cancellationToken);
     }

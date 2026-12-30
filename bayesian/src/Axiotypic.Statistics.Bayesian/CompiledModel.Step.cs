@@ -13,7 +13,7 @@ public sealed partial class CompiledModel
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
+        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool IsLogSumTerm)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -63,7 +63,7 @@ public sealed partial class CompiledModel
                     break;
             }
 
-            if (AllowsLogOfZero)
+            if (IsLogSumTerm)
             {
                 RefuseOverflow(Node, x, y, output);
             }
@@ -190,6 +190,10 @@ public sealed partial class CompiledModel
                 case Operation.BetaShapeFromLogit:
                     BetaShapes.FromLogit(x, y, output);
                     return;
+                case Operation.BetaShapeFromCloglog:
+                case Operation.BetaShapeFromCloglogSurvival:
+                    CloglogKernels.BetaShape(node.Operation, x, y, output);
+                    return;
                 case Operation.ScaledLogistic:
                     var interval = new Interval(node.Data![0], node.Data[1]);
                     for (var i = 0; i < output.Length; i++)
@@ -206,6 +210,12 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogPhi:
                     NormalKernels.LogProbability(x, output);
+                    return;
+                case Operation.InverseCloglog:
+                case Operation.LogInverseCloglog:
+                case Operation.CloglogSurvival:
+                case Operation.LogCloglogSurvival:
+                    CloglogKernels.Evaluate(node.Operation, x, output);
                     return;
                 case Operation.LogGamma:
                     BetaKernels.LogGamma(x, output);
@@ -263,6 +273,10 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.BinomialOfProbit:
                     NormalKernels.LogCounts(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), output);
+                    return;
+                case Operation.BinomialOfCloglog:
+                    CloglogKernels.LogCounts(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
                     return;
                 case Operation.PoissonRange:
@@ -452,6 +466,10 @@ public sealed partial class CompiledModel
                 case Operation.BetaShapeFromLogit:
                     BetaShapes.AccumulateDerivatives(upstream, x, output, dx, dy);
                     return;
+                case Operation.BetaShapeFromCloglog:
+                case Operation.BetaShapeFromCloglogSurvival:
+                    CloglogKernels.AccumulateShapeDerivatives(node.Operation, x, y, upstream, dx, dy);
+                    return;
                 case Operation.Max:
                 case Operation.Min:
                     VectorKernels.AccumulateExtremumDerivatives(upstream, x, y, output, dx, dy);
@@ -576,6 +594,10 @@ public sealed partial class CompiledModel
                     NormalKernels.AccumulateCountDerivatives(x, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), upstream, dx);
                     return;
+                case Operation.BinomialOfCloglog:
+                    CloglogKernels.AccumulateCountDerivatives(x, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 1, first, upstream.Length), upstream, dx);
+                    return;
                 case Operation.Poisson:
                     PoissonKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, dx);
                     return;
@@ -602,6 +624,12 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogPhi:
                     NormalKernels.AccumulateLogProbabilityDerivative(dx, upstream, x);
+                    return;
+                case Operation.InverseCloglog:
+                case Operation.LogInverseCloglog:
+                case Operation.CloglogSurvival:
+                case Operation.LogCloglogSurvival:
+                    CloglogKernels.AccumulateDerivatives(node.Operation, x, upstream, dx);
                     return;
                 case Operation.Logistic:
                     // Preserve small derivatives even when the positive-tail probability rounds to one.

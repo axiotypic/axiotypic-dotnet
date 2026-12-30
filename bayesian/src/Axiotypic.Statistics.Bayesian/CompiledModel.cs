@@ -72,7 +72,18 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     internal void EvaluateOutputs(ReadOnlySpan<double> position, Span<double> workspace, VariableDraws[] variables,
         int chain, int draw, int start)
     {
-        foreach (var step in _outputSteps)
+        RunOutputs(_outputSteps, position, workspace, chain, draw);
+        for (var i = 0; i < Outputs.Count; i++)
+        {
+            var values = workspace.Slice(_outputOffsets[i], Outputs[i].Expression.Length);
+            variables[start + i].Store(chain, draw, values, ParameterTransform.Identity);
+        }
+    }
+
+    // Runs the forward plan of calculations that a user named. The caller checks that the results are finite.
+    private static void RunOutputs(Step[] plan, ReadOnlySpan<double> position, Span<double> workspace, int chain, int draw)
+    {
+        foreach (var step in plan)
         {
             var result = workspace.Slice(step.Start, step.Node.Length);
             step.Forward(position, workspace, result);
@@ -80,12 +91,6 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             {
                 throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
             }
-        }
-
-        for (var i = 0; i < Outputs.Count; i++)
-        {
-            var values = workspace.Slice(_outputOffsets[i], Outputs[i].Expression.Length);
-            variables[start + i].Store(chain, draw, values, ParameterTransform.Identity);
         }
     }
 

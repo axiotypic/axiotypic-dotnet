@@ -95,6 +95,7 @@ internal sealed partial class FigureLayout
     {
         var shape = figure.Shape;
         var spaces = new SharedSpace[figure.Panels.Length];
+        var edge = FindEdge(figure.Panels.AsSpan());
         var legends = figure.Panels.Select(panel => shape.Sharing.Legend ? [] : LegendEntry.Group(panel.Layers)).ToArray();
         for (var i = 0; i < spaces.Length; i++)
         {
@@ -114,7 +115,7 @@ internal sealed partial class FigureLayout
         while (true)
         {
             var height = text.Ascent + text.Descent;
-            var layouts = figure.Panels.Select((panel, i) => new FigureLayout("panel", null, panel, size, text, legends[i])).ToArray();
+            var layouts = figure.Panels.Select((panel, i) => new FigureLayout("panel", null, panel, size, text, legends[i], edge)).ToArray();
             foreach (var group in shape.Groups(shape.Sharing.Y))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -188,7 +189,8 @@ internal sealed partial class FigureLayout
         }
 
         var valid = true;
-        var left = Padding + SampleWidth + Gap;
+        var sampleWidth = legend.Max(entry => entry.MinimumWidth);
+        var left = Padding + sampleWidth + Gap;
         foreach (var entry in legend)
         {
             var layer = entry.Layer;
@@ -224,7 +226,7 @@ internal sealed partial class FigureLayout
             var label = new PlacedLabel(LabelRole.Legend, title, new(left, y + text.Ascent), new(left, y, text.Measure(title), line));
             labels.Add(label);
             text.Draw(page, label, PanelPainter.Ink(figure.Theme));
-            PanelPainter.Sample(page, entry, figure.Theme, new(Padding, y, SampleWidth, line));
+            PanelPainter.Sample(page, entry, figure.Theme, new(Padding, y, sampleWidth, line));
             y += height + Gap;
         }
 
