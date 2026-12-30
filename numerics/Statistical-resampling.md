@@ -276,9 +276,11 @@ spans. An inline score may need the types of its parameters, as in
   can lose ties. Prefer whole numbers or decimals.
 - **Tails.** The two-sided p-value doubles the smaller tail, as in every other permutation test. If only a large score is
   evidence, as with a distance, use `AlternativeHypothesis.Greater`.
-- **Undefined scores.** If any score is null, NaN or infinite, the p-value is NaN. The test still makes all its draws.
-  In F#, `None` is null. The test does not look inside a tuple or a type of your own. For those, use a nullable score
-  and return null. The estimate can be infinite without affecting the p-value.
+- **Undefined scores.** If any score is undefined, the p-value is NaN. The test still makes all its draws. A score is
+  undefined if it is null (`None` in F#), a missing value such as `NaInt<int>.Na`, or a NaN or infinite floating-point or
+  complex number. For `NaFloat<T>` and `Complex<T>`, the check for nonfinite numbers covers `double`, `float` and `Half`.
+  The test does not look inside a tuple or a type of your own. For those, use a nullable score and return null. The
+  estimate can be infinite without affecting the p-value.
 - **Contradictions.** The test compares each score with the original one in both directions. If swapping them does not
   reverse the order, it throws `InvalidOperationException`. It cannot detect an order that is consistent and wrong.
 - **Several workers.** The score and the comparer run on several threads at the same time, so they must not change

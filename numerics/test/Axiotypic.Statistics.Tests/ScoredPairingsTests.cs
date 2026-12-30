@@ -142,10 +142,30 @@ public sealed class ScoredPairingsTests
         Check(BFloat16.NaN, BFloat16.One);
         Check(NFloat.NegativeInfinity, 1);
         Check<double?>(double.NaN, 1);
+        Check(Decimal32.NaN, Decimal32.One);
+        Check(Decimal64.PositiveInfinity, Decimal64.One);
+        Check(Decimal128.NegativeInfinity, Decimal128.One);
         Check<long?>(null, 1);
         Check(null, "1");
+        Check<NaFloat<double>>(NaFloat<double>.Na, 1.0);
+        Check<NaFloat<double>>(double.PositiveInfinity, 1.0);
+        Check<NaFloat<float>>(float.NegativeInfinity, 1f);
+        Check<NaFloat<Half>>(Half.PositiveInfinity, Half.One);
+        Check<NaFloat<double>?>(NaFloat<double>.Na, new NaFloat<double>(1));
+        Check(NaInt<int>.Na, new NaInt<int>(1));
+        Check<NaValue<DateTime>>(NaValue<DateTime>.Na, DateTime.UnixEpoch);
 
-        static void Check<TScore>(TScore undefined, TScore defined)
+        // Complex numbers have no order of their own. These orders put every undefined value level with one.
+        Check(Complex.NaN, Complex.One, Level<Complex>());
+        Check(Complex.Infinity, Complex.One, Level<Complex>());
+        Check<Complex?>(Complex.NaN, Complex.One, Level<Complex?>());
+        Check(new Complex<double>(1, double.NaN), new Complex<double>(1, 0), Level<Complex<double>>());
+        Check(new Complex<float>(float.PositiveInfinity, 1), new Complex<float>(1, 0), Level<Complex<float>>());
+        Check(new Complex<Half>(Half.NaN, Half.One), new Complex<Half>(Half.One, Half.Zero), Level<Complex<Half>>());
+
+        static Comparer<TScore> Level<TScore>() => Comparer<TScore>.Create((_, _) => 0);
+
+        static void Check<TScore>(TScore undefined, TScore defined, IComparer<TScore>? comparer = null)
         {
             long[] x = [0, 1, 2];
             long[] y = [5, 6, 7];
@@ -157,7 +177,7 @@ public sealed class ScoredPairingsTests
                 {
                     var progress = new ResamplingProgress();
                     var exact = PermutationTest.Pairings(x, y, FirstAsDouble, Score, 6, 42, workers,
-                        progress: progress, cancellationToken: Token);
+                        comparer: comparer, progress: progress, cancellationToken: Token);
                     Assert.True(double.IsNaN(exact.PValue));
                     Assert.Equal(5, exact.Statistic);
                     Assert.Equal(new ResamplingSnapshot(6, 6, false), progress.Read());
@@ -174,7 +194,7 @@ public sealed class ScoredPairingsTests
                     drawn |= shuffled[0] == bad;
                 }
 
-                var sampled = PermutationTest.Pairings(x, y, FirstAsDouble, Score, 5, rng);
+                var sampled = PermutationTest.Pairings(x, y, FirstAsDouble, Score, 5, rng, comparer: comparer);
                 Assert.Equal(drawn, double.IsNaN(sampled.PValue));
                 Assert.Equal(5, sampled.Permutations);
                 Assert.Equal(reference.NextUInt32(), rng.NextUInt32());

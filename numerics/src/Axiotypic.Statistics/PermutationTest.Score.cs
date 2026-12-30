@@ -39,14 +39,19 @@ public static partial class PermutationTest
     /// <param name="y">The sample to permute. The test shuffles a copy.</param>
     /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
     /// it once, for the original pairs. The value does not affect the p-value, even if it is nonfinite.</param>
-    /// <param name="score">The value to count. The test calls it for the original pairs and for each permutation.</param>
+    /// <param name="score">The value to count. The test calls it for the original pairs and for each permutation.
+    /// A score is undefined if it is null, a missing value such as <see cref="NaInt{T}.Na"/>, or a NaN or infinite
+    /// floating-point or complex number. For <see cref="NaFloat{T}"/> and <see cref="Complex{T}"/>, the test recognizes
+    /// infinity, and NaN in a complex number, only if they hold <see cref="double"/>, <see cref="float"/> or
+    /// <see cref="Half"/>. It does not look inside a tuple or any other type. For those, return a nullable score and use
+    /// null for an undefined one.</param>
     /// <param name="iterations">The most permutations to evaluate.</param>
     /// <param name="rng">The generator to use when the budget cannot cover all orders.</param>
     /// <param name="alternative">The tail or tails to count.</param>
     /// <param name="comparer">The order of the scores, or null for the order that <typeparamref name="TScore"/>
     /// defines.</param>
     /// <returns>The estimate for the original pairs and the p-value of their score. The p-value is NaN if any score
-    /// is null, NaN or infinite.</returns>
+    /// is undefined, as <paramref name="score"/> describes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="statistic"/>, <paramref name="score"/> or
     /// <paramref name="rng"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="comparer"/> is null and <typeparamref name="TScore"/>
@@ -130,7 +135,12 @@ public static partial class PermutationTest
     /// <param name="y">The sample to permute. The test shuffles a copy.</param>
     /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
     /// it once, for the original pairs. The value does not affect the p-value, even if it is nonfinite.</param>
-    /// <param name="score">The value to count. The test calls it for the original pairs and for each permutation.</param>
+    /// <param name="score">The value to count. The test calls it for the original pairs and for each permutation.
+    /// A score is undefined if it is null, a missing value such as <see cref="NaInt{T}.Na"/>, or a NaN or infinite
+    /// floating-point or complex number. For <see cref="NaFloat{T}"/> and <see cref="Complex{T}"/>, the test recognizes
+    /// infinity, and NaN in a complex number, only if they hold <see cref="double"/>, <see cref="float"/> or
+    /// <see cref="Half"/>. It does not look inside a tuple or any other type. For those, return a nullable score and use
+    /// null for an undefined one.</param>
     /// <param name="iterations">The most permutations to evaluate.</param>
     /// <param name="seed">The seed that replays the draws. Exact enumeration makes none.</param>
     /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
@@ -140,7 +150,7 @@ public static partial class PermutationTest
     /// <param name="progress">Counts the permutations that finish, or null. Pass a fresh monitor to each call.</param>
     /// <param name="cancellationToken">Stops the test between permutations.</param>
     /// <returns>The estimate for the original pairs and the p-value of their score. The p-value is NaN if any score
-    /// is null, NaN or infinite.</returns>
+    /// is undefined, as <paramref name="score"/> describes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="statistic"/> or <paramref name="score"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="comparer"/> is null and <typeparamref name="TScore"/>
     /// defines no order.</exception>
@@ -272,6 +282,8 @@ public static partial class PermutationTest
             return order;
         }
 
+        // Keep this list in step with the documentation of the overloads. The JIT and AOT compilers remove the cases
+        // that cannot match TScore. A generic call to INumberBase.IsFinite would need reflection.
         private static bool IsDefined(TScore score) => score switch
         {
             null => false,
@@ -280,7 +292,22 @@ public static partial class PermutationTest
             Half value => Half.IsFinite(value),
             BFloat16 value => BFloat16.IsFinite(value),
             NFloat value => NFloat.IsFinite(value),
+            Decimal32 value => Decimal32.IsFinite(value),
+            Decimal64 value => Decimal64.IsFinite(value),
+            Decimal128 value => Decimal128.IsFinite(value),
+            Complex value => Complex.IsFinite(value),
+            Complex<double> value => IsFinite(value),
+            Complex<float> value => IsFinite(value),
+            Complex<Half> value => IsFinite(value),
+            NaFloat<double> value => IsFinite(value),
+            NaFloat<float> value => IsFinite(value),
+            NaFloat<Half> value => IsFinite(value),
+            INaValue value => value.HasValue,
             _ => true,
         };
+
+        // Some types implement IsFinite explicitly.
+        private static bool IsFinite<TNumber>(TNumber value)
+            where TNumber : INumberBase<TNumber> => TNumber.IsFinite(value);
     }
 }
