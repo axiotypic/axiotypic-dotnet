@@ -208,6 +208,10 @@ public sealed class EarlyStoppingClassifierTests
         Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, scores: []));
         Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, scores: [null!]));
         Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, scores: [ValidationScore.LogLoss, ValidationScore.LogLoss]));
+        var several = Assert.Throws<ArgumentException>("scores",
+            () => Plan.StopEarly(holdout, scores: [ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy]));
+        Assert.StartsWith("The score 'Accuracy' needs a classifier with several declared classes.", several.Message,
+            StringComparison.Ordinal);
         Assert.Throws<ArgumentOutOfRangeException>(() => Plan.StopEarly(holdout, patience: 0));
 
         // The rows to train on, and then those held out, are all negative.

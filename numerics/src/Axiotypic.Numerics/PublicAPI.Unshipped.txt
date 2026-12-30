@@ -10,6 +10,14 @@ Axiotypic.Numerics.RandomNumbers.HaltonSequence.Dimension.get -> int
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.Fill(System.Span<double> destination) -> void
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.HaltonSequence(int dimension, long startIndex = 0) -> void
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.NextIndex.get -> long?
+Axiotypic.Numerics.RandomNumbers.SobolSequence
+Axiotypic.Numerics.RandomNumbers.SobolSequence.Dimension.get -> int
+Axiotypic.Numerics.RandomNumbers.SobolSequence.Fill(System.Span<double> destination) -> void
+Axiotypic.Numerics.RandomNumbers.SobolSequence.FillBlock(System.Span<double> destination) -> void
+Axiotypic.Numerics.RandomNumbers.SobolSequence.NextIndex.get -> long
+Axiotypic.Numerics.RandomNumbers.SobolSequence.SobolSequence(int dimension, long startIndex = 0) -> void
+const Axiotypic.Numerics.RandomNumbers.SobolSequence.MaxDimension = 64 -> int
+const Axiotypic.Numerics.RandomNumbers.SobolSequence.PointCount = 9007199254740992 -> long
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualFunction! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualFunction! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? options) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualFunction! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
