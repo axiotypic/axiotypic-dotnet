@@ -18,6 +18,17 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
     // Null if only the caller says which study the rows are from.
     internal ScoredStudy? Study { get; init; }
 
+    /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
+    internal string[]? Answers { get; init; }
+
+    /// <summary>Describes a response of a model, so that every score of it holds the same information.</summary>
+    internal static ScoringTarget For(ObservedFactor observed, int[]? groups = null) =>
+        new(observed.Name, observed.Kind, observed.Data, observed.Trials, groups, observed.UpperCounts,
+            observed.Terms.Multivariate?.Columns ?? 1, observed.Target)
+        {
+            Answers = observed.Answers,
+        };
+
     internal string? Mismatch(ScoringTarget other)
     {
         if (ScoredStudy.FindMismatch(Study, other.Study) is { } difference)
@@ -44,6 +55,11 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
         if (Columns != other.Columns || !Data.AsSpan().SequenceEqual(other.Data))
         {
             return "The observed values or their order differ.";
+        }
+
+        if (OrderedLogistic.LabelMismatch(Answers, other.Answers) is { } labels)
+        {
+            return labels;
         }
 
         if (!Trials.AsSpan().SequenceEqual(other.Trials))
