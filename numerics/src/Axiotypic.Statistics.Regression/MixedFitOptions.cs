@@ -16,6 +16,7 @@ public sealed record MixedFitOptions
     [JsonRequired]
     public MixedModelMethod Method { get; init; }
     /// <summary>Gets the outer iteration budget, shared by restarts.</summary>
+    /// <remarks>A Gaussian fit can search from several points. Each of them has this budget.</remarks>
     [JsonRequired]
     public int MaxIterations { get; init; } = 300;
     /// <summary>Gets the positive finite search tolerance. It defaults to 1e-6 and is capped at 0.2.</summary>
