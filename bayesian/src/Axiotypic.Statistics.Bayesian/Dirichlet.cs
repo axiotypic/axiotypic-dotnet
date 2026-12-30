@@ -36,6 +36,9 @@ public sealed class Dirichlet
 
     internal int Count => _shapes.Length;
 
+    internal bool IsUniform => _shapes.All(shape => shape.Value.Operation == Operation.Constant
+        && shape.Value.Data!.All(value => value == 1));
+
     internal Beta Splits(object owner, string parameter, Dimension? groups)
     {
         DistributionInputs.Validate(owner, groups?.Length ?? 1, groups, parameter, _shapes);
