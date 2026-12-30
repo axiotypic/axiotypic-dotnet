@@ -95,7 +95,7 @@ public sealed class ResamplingProgressTests
         double[] sample = [1, 3, 7, 19];
         const int Draws = 1_000;
         var progress = new ResamplingProgress();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ResamplingSnapshot? early = null;
         using var resume = new ManualResetEventSlim();
         var calls = 0;
         double Statistic(ReadOnlySpan<double> values)
@@ -107,28 +107,20 @@ public sealed class ResamplingProgressTests
             }
             else if (call == 3)
             {
-                // One replicate has finished, even though the first one to start is still running.
-                entered.SetResult();
+                // This worker has finished one replicate, even though the first one to start is still running.
+                early = progress.Read();
+                resume.Set();
             }
 
             return Stats.Mean(values);
         }
 
-        var work = Task.Run(() => Bootstrap.Replicates(sample, Statistic, progress, Draws, 811, 2, token), token);
-        ResamplingSnapshot early;
-        try
-        {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
-            early = progress.Read();
-        }
-        finally
-        {
-            resume.Set();
-        }
-
-        var result = await work.ConfigureAwait(true);
-        Assert.InRange(early.CompletedReplicates, 1, Draws - 1);
-        Assert.Equal(Draws, early.TotalReplicates);
+        // The second worker needs a thread from the pool. Give it the thread of this test: run the first worker on a
+        // thread outside the pool, and await the result.
+        var result = await Task.Factory.StartNew(
+            () => Bootstrap.Replicates(sample, Statistic, progress, Draws, 811, 2, token), token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(true);
+        Assert.Equal(new ResamplingSnapshot(1, Draws, false), early);
         Assert.Equal(Bootstrap.Replicates(sample, Stats.Mean, Draws, 811, 1, token), result);
         Assert.Equal(new ResamplingSnapshot(Draws, Draws, false), progress.Read());
     }
@@ -200,7 +192,7 @@ public sealed class ResamplingProgressTests
     }
 
     [Fact]
-    public void AnEarlierReplicateCheckingTheTokenCannotHideAnotherWorkersFailure()
+    public async Task AnEarlierReplicateCheckingTheTokenCannotHideAnotherWorkersFailure()
     {
         double[] sample = [0.3, 8.1, 1.7, 5.2, 2.9, -1.4, 11.6, 7.3, 6.8, 3.5, 17.1];
         var first = Bootstrap.Replicates(sample, Stats.Mean, 1, 7, 1, Token)[0];
@@ -233,8 +225,11 @@ public sealed class ResamplingProgressTests
         }
 
         var progress = new ResamplingProgress();
-        var error = Assert.Throws<FormatException>(() =>
-            Bootstrap.Replicates(sample, Statistic, progress, 600, 7, 2, source.Token));
+
+        // Give the thread of this test to the second worker, as above.
+        var error = await Assert.ThrowsAsync<FormatException>(() => Task.Factory.StartNew(
+            () => Bootstrap.Replicates(sample, Statistic, progress, 600, 7, 2, source.Token), Token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default)).ConfigureAwait(true);
         Assert.Same(failure, error);
         Assert.Equal(0, active);
         Assert.Equal(new ResamplingSnapshot(0, 600, false), progress.Read());

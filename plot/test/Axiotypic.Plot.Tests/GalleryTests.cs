@@ -208,6 +208,15 @@ public class GalleryTests
     }
 
     [Fact]
+    public void CountHistogram()
+    {
+        var layer = Mark.Histogram([0.5, 1.25, 1.5, 2], Bins.Edges([0, 1, 2, 3]), HistogramScale.Count);
+
+        var (layout, _) = Compare("count-histogram", Figure.Single(Panel.Create(layer)), Gallery.countHistogram());
+        Assert.Equal(["0", "1", "2"], layout.Labels.Where(label => label.Role == LabelRole.YTick).Select(label => label.Text));
+    }
+
+    [Fact]
     public void RulesAndRectangles()
     {
         var boxes = Mark.Rectangles([0, 1], [1, 3], [-1, 0], [2, 1]);

@@ -218,24 +218,9 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
         var sum = new ExactProductSum();
         for (var i = 0; i < candidates.Length; i++)
         {
-            if (candidates[i].PosteriorMass == 0)
-            {
-                continue;
-            }
-
             var within = new ExactProductSum();
-            if (degreesOfFreedom > 2)
-            {
-                within.AddProduct(candidates[i].VarianceScale, covariances[i][entry]);
-                within.Multiply(degreesOfFreedom / (degreesOfFreedom - 2));
-            }
-            else if (covariances[i][entry] > 0)
-            {
-                // Only marginal variances are requested at these degrees of freedom. A point mass
-                // contributes only to the variation between means, but any spread gives infinite variance.
-                return double.PositiveInfinity;
-            }
-
+            within.AddProduct(candidates[i].VarianceScale, covariances[i][entry]);
+            within.Multiply(degreesOfFreedom / (degreesOfFreedom - 2));
             var between = ExactProductSum.Difference(means[i][first.Index], first.Mean);
             between.Multiply(ExactProductSum.Difference(means[i][second.Index], second.Mean));
             within.Add(between);

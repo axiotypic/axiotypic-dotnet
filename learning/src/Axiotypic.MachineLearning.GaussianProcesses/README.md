@@ -497,18 +497,19 @@ even though they share the same function value.
 ### When a variance is infinite
 
 With two or fewer updated degrees of freedom, a Student t component with positive spread has infinite variance.
-The marginal `Variance` reports positive infinity if any kernel with positive posterior probability gives positive
-spread. You can still use quantiles and draws. The joint `Covariance` property throws `InvalidOperationException`
-whenever the degrees of freedom are at most two.
+If even one such component has positive posterior probability, the marginal `Variance` reports positive infinity.
+You can still use quantiles and draws. The joint `Covariance` property throws `InvalidOperationException` whenever
+the degrees of freedom are at most two.
 
 Suppose you have one noiseless reading of 2 at `x = 1` and a prior with 0.5 degrees of freedom. The updated
 degrees of freedom are 1.5. At the training input, the function value is known. Its variance is zero and
 every central latent interval is `[2, 2]`.
 
-If each kernel predicts a single value, `Variance` measures how much those values differ. Give `Kernels.Constant(1)`
-and `Kernels.Linear(1)` equal weight in the noiseless example. At `x = 2`, the constant function must still be 2,
-while the line through the origin must reach 4. Each has probability one half. The mean is 3, the variance is 1
-and the 90% interval is `[2, 4]`.
+If each kernel predicts a single value at a query, `Variance` measures how much those values differ, weighted
+by their posterior probabilities. Give `Kernels.Constant(1)` and `Kernels.Linear(1)` equal weight in the noiseless
+example. Both kernels fit the reading equally well. At `x = 2`, the constant function must still be 2, while the
+line through the origin must reach 4. Each value has probability one half. The mean is 3 and the variance is
+`0.5 × (2 − 3)² + 0.5 × (4 − 3)² = 1`. The 90% interval is `[2, 4]`.
 
 ## Cancel a prediction
 

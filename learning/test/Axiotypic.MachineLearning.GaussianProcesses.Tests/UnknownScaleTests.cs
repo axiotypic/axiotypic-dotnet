@@ -380,31 +380,76 @@ public sealed class UnknownScaleTests
         }
     }
 
-    [Fact]
-    public void CertainKernelPredictionsCanStillDisagree()
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void DisagreementBetweenPointPredictionsContributesToVariance(double degrees)
     {
-        // Both kernels give unit variance at x = 1, so the observation leaves their probabilities equal.
-        // At x = 2 the constant is 2 and the line through the origin is 4.
-        foreach (var priorDegrees in new[] { 0.5, 1, 2 })
-        {
-            var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Linear(1)], [1, 1], 0,
-                new VarianceScalePrior(priorDegrees, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
-            var result = model.PredictLatent(Rows(1, 1, 2), Token);
-            Assert.Equal(3, result.Mean[1]);
-            Assert.Equal(0, result.Variance[0]);
-            Assert.Equal(1, result.Variance[1]);
-            Assert.Equal((2, 4), result.GetInterval(1, 0.9));
-        }
+        // Both kernels give the same density at x = 1. At x = 2 the constant stays at 2 and
+        // the line through the origin reaches 4. Their equal probabilities give variance 1.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Linear(1)], [1, 1], 0,
+            new VarianceScalePrior(degrees, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+        var queries = Rows(1, 1, 2);
+        var latent = model.PredictLatent(queries, Token);
+
+        Assert.Equal(degrees + 1, latent.DegreesOfFreedom);
+        Assert.Equal(0, latent.Variance[0]);
+        Assert.Equal(3, latent.Mean[1]);
+        Assert.Equal((2, 4), latent.GetInterval(1, 0.9));
+        Assert.Equal(1, latent.Variance[1]);
+        Assert.Equal(latent.Variance, model.PredictObservations(queries, Token).Variance);
     }
 
     [Fact]
-    public void AZeroMassKernelDoesNotMakeTheVarianceInfinite()
+    public void PointPredictionsUseThePosteriorKernelProbabilities()
     {
-        // The exponential kernel would give a positive spread away from the training row.
-        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Exponential(1, 1)],
-            [2, double.Epsilon], 0, new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
-        Assert.Equal(0, model.Candidates[1].PosteriorMass);
-        Assert.Equal(0, model.PredictLatent(Rows(1, 2), Token).Variance[0]);
+        // For a prior with one degree of freedom the response has a Cauchy distribution.
+        // At y = 2 its density is proportional to s / (s² + 4) for scale s. The two scales
+        // 2 and 1 give odds of 5 to 4, so the variance of the values 2 and 4 is (5/9)(4/9)(4 − 2)².
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(4), Kernels.Linear(1)], [1, 1], 0,
+            new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+        var observed = model.PredictObservations(Rows(1, 2), Token);
+
+        Assert.Equal(80.0 / 81, observed.Variance[0], 1e-14);
+    }
+
+    [Fact]
+    public void TheVarianceOfAdjacentPointPredictionsSurvivesRoundingTheirMean()
+    {
+        // The predictions 2^52 and 2^52 + 1 are adjacent doubles. Each is half a unit
+        // from the true mean, even though the reported mean rounds to the smaller value.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Linear(1)], [1, 1], 0,
+            new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [Math.ScaleB(1, 52)], cancellationToken: Token);
+        var latent = model.PredictLatent(Rows(1, Math.BitIncrement(1)), Token);
+
+        Assert.Equal(0.25, latent.Variance[0]);
+    }
+
+    [Fact]
+    public void PointPredictionVarianceChecksOverflowAfterAveraging()
+    {
+        var y = Math.ScaleB(1, 511);
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Linear(1)], [1, 1], 0,
+            new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [y], cancellationToken: Token);
+
+        // At x = 3 the two points y and 3y are each y from their mean. At x = 5 the distance doubles.
+        Assert.Equal(y * y, model.PredictLatent(Rows(1, 3), Token).Variance[0]);
+        Assert.Throws<OverflowException>(() => model.PredictLatent(Rows(1, 5), Token));
+    }
+
+    [Theory]
+    [InlineData(1e-300, 0.0)]
+    [InlineData(1e-200, double.PositiveInfinity)]
+    public void OnlyPositivePosteriorMassCanGiveInfiniteVariance(double mass, double expected)
+    {
+        // At the training site the second kernel has about 5e-50 times the density of the first.
+        // The smaller weight therefore rounds to zero. Only the second kernel has spread at x = 2.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Exponential(1e100, 1)],
+            [1, mass], 0, new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+
+        Assert.Equal(expected > 0, model.Candidates[1].PosteriorMass > 0);
+        Assert.Equal(expected, model.PredictLatent(Rows(1, 2), Token).Variance[0]);
     }
 
     [Fact]
