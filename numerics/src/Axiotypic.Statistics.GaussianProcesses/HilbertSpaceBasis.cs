@@ -396,8 +396,9 @@ public sealed class HilbertSpaceBasis
         _ => throw new ArgumentOutOfRangeException(nameof(accuracy), accuracy, "The accuracy is not defined."),
     };
 
-    // A new basis and the range that it reports must share these roundings.
-    private static double Shortest(double halfWidth, double count, double waves) => waves * (halfWidth / count);
+    // A new basis and the range that it reports must share these roundings. The number of waves is two or four, so
+    // the division by it is exact and the length scale rounds once. Two roundings can lose a third of a tiny one.
+    private static double Shortest(double halfWidth, double count, double waves) => halfWidth / (count / waves);
 
     // An end can round to a value just outside the interval. No length scale is negative.
     private static double Longest(double halfWidth, double reach, double margin) => Math.Max(0, halfWidth - reach) / margin;

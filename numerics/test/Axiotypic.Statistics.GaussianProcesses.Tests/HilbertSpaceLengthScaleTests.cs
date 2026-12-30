@@ -89,6 +89,28 @@ public sealed class HilbertSpaceLengthScaleTests
         }
     }
 
+    // At the bottom of the range of a double, a quotient can round by a third of its value.
+    [Theory]
+    [InlineData(HilbertSpaceAccuracy.Standard, 2, 2)]
+    [InlineData(HilbertSpaceAccuracy.Strict, 3, 4)]
+    public void TheSmallestLengthScalesKeepTheirRange(HilbertSpaceAccuracy accuracy, int margin, int waves)
+    {
+        for (var i = 1; i <= 100; i++)
+        {
+            var s = i * double.Epsilon;
+            var basis = HilbertSpaceBasis.ForLengthScales(0, 0, s, s, accuracy);
+            Assert.Equal((margin * s, margin * waves), (basis.HalfWidth, basis.Count));
+            Assert.Equal((s, s), basis.GetLengthScaleRange(0, 0, accuracy));
+
+            for (var j = 1; j <= 20; j++)
+            {
+                var wider = HilbertSpaceBasis.ForLengthScales(0, j * double.Epsilon, s, 1.5 * s, accuracy);
+                var range = wider.GetLengthScaleRange(0, j * double.Epsilon, accuracy);
+                Assert.True(range.Shortest <= s && 1.5 * s <= range.Longest);
+            }
+        }
+    }
+
     [Fact]
     public void ABasisThatIsTooSmallReportsARangeThatLeavesOutTheRequest()
     {
