@@ -5,6 +5,7 @@ module Axiotypic.Statistics.Categorical.FSharp.Tests.ExactConditionalTests
 
 open System
 open System.Threading
+open Axiotypic.Statistics
 open Axiotypic.Statistics.Categorical
 open Axiotypic.Statistics.Modeling.Tables
 open Xunit
@@ -83,3 +84,57 @@ let ``whole-number sums can replace a model`` () =
     with
     | :? ExactResult.Complete as result -> Assert.Equal(11. / 75., result.Test.PValue, 1e-12)
     | other -> failwith $"Expected a p-value, not {other}"
+
+let private dose = TableAxis.Create("dose", [| 0; 5; 20 |])
+let private improved = TableAxis.Create("improved", [| "no"; "yes" |])
+
+let private trial = CountTable.Create([| dose; improved |], [| 5L; 0L; 4L; 1L; 1L; 4L |])
+
+let private model terms = LogLinearSpec.Create(trial, terms, SamplingPlan.FixedBy(dose))
+
+let private noEffect = model (GeneratorSet.Maximal(Generator.Of(dose), Generator.Of(improved)))
+
+let private totalDose = IntegerStatistics.Create(6, ReadOnlySpan [| 0L; 0L; 0L; 5L; 0L; 20L |])
+
+[<Fact>]
+let ``a trend with the dose adds up the tables with the same total dose`` () =
+    // In 26 of the C(15, 5) ways to choose the five who improved, their total dose is at least 85.
+    let reduced = ConditionalProblem.Create(noEffect)
+
+    match ExactConditional.Compare(reduced, totalDose, ExactTail.Upper, cancellationToken = token ()) with
+    | :? ExactResult.Complete as result ->
+        Assert.Equal(26. / 3003., result.Test.PValue, 1e-12)
+        Assert.Equal((21L, 18L, 85.), (result.TableCount, result.Test.OutcomeCount, result.Test.Statistic.Value))
+    | other -> failwith $"Expected a p-value, not {other}"
+
+    match ExactConditional.Enumerate(reduced, cancellationToken = token ()) with
+    | :? EnumerationResult.Complete as result ->
+        let law = result.Distribution.GroupBy(totalDose)
+        Assert.Equal(18, law.Count)
+        Assert.Equal<int64>([| 85L |], law.Outcome(law.ObservedIndex.Value).ToArray())
+        Assert.Equal(26. / 3003., law.Test(ExactTail.Upper).PValue, 1e-12)
+    | other -> failwith $"Expected every table, not {other}"
+
+[<Fact>]
+let ``two models are compared only if one contains the other`` () =
+    let full = model (GeneratorSet.Maximal(Generator.Of(dose, improved)))
+
+    // The larger model fixes every count, so each table is a group of its own.
+    match
+        ExactConditional.Compare(noEffect, full, cancellationToken = token ()),
+        ExactConditional.Test(
+            ConditionalProblem.Create(noEffect),
+            TableOrdering.Probability,
+            cancellationToken = token ()
+        )
+    with
+    | (:? ExactResult.Complete as groups), (:? ExactResult.Complete as tables) ->
+        Assert.Equal(tables.Test.PValue, groups.Test.PValue)
+        Assert.Equal(21L, groups.Test.OutcomeCount)
+    | other -> failwith $"Expected two p-values, not {other}"
+
+    Assert.Throws<ArgumentException>(
+        "reduced",
+        fun () -> ExactConditional.Compare(full, noEffect, cancellationToken = token ()) |> ignore
+    )
+    |> ignore

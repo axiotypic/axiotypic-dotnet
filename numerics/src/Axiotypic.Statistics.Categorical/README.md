@@ -881,6 +881,58 @@ p-value is more than twice as large.
 - **Offsets.** An offset for a cell multiplies the weight of a table by e to the power of the offset, once for each
   count in the cell. Give an offset only for effects that you know.
 
+### Compare two models exactly
+
+`ExactConditional.Compare` asks whether a model needs something more. The totals of the smaller model stay fixed. Each
+table with those totals has a value of the statistics that the larger model adds. The test adds up the probabilities of
+the tables with the same value, and only then puts the values in order.
+
+Here three groups of five people had different doses. The added statistic is the total dose of those who improved.
+
+```csharp
+var dose = TableAxis.Create<int>("dose", [0, 5, 20]);
+var improved = TableAxis.Create<string>("improved", ["no", "yes"]);
+var trial = CountTable.Create([dose, improved], [5, 0, 4, 1, 1, 4]);
+var noEffect = LogLinearSpec.Create(trial, GeneratorSet.Maximal(Generator.Of(dose), Generator.Of(improved)),
+    SamplingPlan.FixedBy(dose));
+
+var totalDose = IntegerStatistics.Create(6, [0, 0, 0, 5, 0, 20]);
+if (ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper)
+    is ExactResult.Complete { Test: var trend } search)
+{
+    Console.WriteLine($"{search.TableCount} {trend.OutcomeCount} {trend.Statistic} {trend.PValue:F4}"); // 21 18 85 0.0087
+}
+```
+
+```fsharp
+let dose = TableAxis.Create("dose", [| 0; 5; 20 |])
+let improved = TableAxis.Create("improved", [| "no"; "yes" |])
+let trial = CountTable.Create([| dose; improved |], [| 5L; 0L; 4L; 1L; 1L; 4L |])
+
+let noEffect =
+    LogLinearSpec.Create(trial, GeneratorSet.Maximal(Generator.Of(dose), Generator.Of(improved)), SamplingPlan.FixedBy(dose))
+
+let totalDose = IntegerStatistics.Create(6, ReadOnlySpan [| 0L; 0L; 0L; 5L; 0L; 20L |])
+
+match ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper) with
+| :? ExactResult.Complete as search ->
+    let trend = search.Test
+    printfn $"{search.TableCount} {trend.OutcomeCount} {trend.Statistic.Value} %.4f{trend.PValue}" // 21 18 85 0.0087
+| _ -> ()
+```
+
+- **Direction.** With one added statistic, `ExactTail.Upper` looks for more improvement at higher doses. `Lower`,
+  `Doubled` and `ProbabilityOrder` are the other choices.
+- **Two models.** `Compare(reduced, full)` takes two `LogLinearSpec` values and compares the totals of the larger one.
+  It orders them by probability, because several totals have no single direction. The larger model must contain the
+  smaller one.
+- **Fractions.** Scores such as 1/3 go in `IntegerStatistics.FromRatios`, which makes them whole without rounding. There
+  is no version for floating-point scores, because rounding would decide which tables tie.
+- **The whole distribution.** `Enumerate` and then `GroupBy` give the probability of each value. `Test` on the result
+  gives the same p-value as `Compare`.
+- **Tables and groups differ.** The order of the groups can give another p-value than the order of the tables. The first
+  asks about the added statistics, and the second about any difference from the smaller model.
+
 ### Limits on the search
 
 The number of tables grows fast. Two factors with four levels each and 24 observations can share their totals with
@@ -1028,5 +1080,5 @@ full table still limit its size. The estimate leaves out the separate array in w
 `EnumerationBudget.MaxWorkspaceBytes` limits the same kind of estimate for `ExactConditional`. The search starts with 64
 bytes for each weight that is not zero in a fixed sum, 256 for each possible cell and each sum, and 16 for each cell of
 the full table. It adds 16 for each cell and each sum whenever it goes one choice deeper. With an offset, the logs take
-16 for each count that a cell can have. `Enumerate` also keeps each table and its weight, which `Test` does not. On one
-machine a search of a million states took between one and three seconds.
+16 for each count that a cell can have. `Enumerate` also keeps each table and its weight, and `Compare` keeps each
+group. `Test` keeps neither. On one machine a search of a million states took between one and three seconds.

@@ -74,12 +74,17 @@ internal sealed class TableSearch
     /// <summary>Gets the largest count of each cell that the start leaves.</summary>
     internal ReadOnlySpan<long> Highest => _highest;
 
+    /// <summary>Gets the equations. Empty if the search stopped before it stored them.</summary>
+    internal FeasibilityProblem Problem => _problem;
+
     /// <summary>Gets the counts of the current table. The next step overwrites them.</summary>
     internal ReadOnlySpan<long> Table => _now.Lower;
 
     /// <summary>Takes some of the storage budget, or stops the search if there is not enough.</summary>
     internal bool Reserve(long bytes)
     {
+        if (Error is not null)
+            return false;
         var requested = (long)Int128.Min((Int128)_bytes + bytes, long.MaxValue);
         if (requested > _budget.MaxWorkspaceBytes)
             return Stop(EnumerationError.WorkspaceLimit, _budget.MaxWorkspaceBytes, requested);

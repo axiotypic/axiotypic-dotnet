@@ -28,10 +28,12 @@ Axiotypic.Statistics.Categorical.CollapseStatus.Preserved = 1 -> Axiotypic.Stati
 Axiotypic.Statistics.Categorical.CollapseStatus.Unknown = 0 -> Axiotypic.Statistics.Categorical.CollapseStatus
 Axiotypic.Statistics.Categorical.ConditionalDistribution
 Axiotypic.Statistics.Categorical.ConditionalDistribution.Count.get -> int
+Axiotypic.Statistics.Categorical.ConditionalDistribution.GroupBy(Axiotypic.Statistics.Categorical.IntegerStatistics! statistics) -> Axiotypic.Statistics.Categorical.ConditionalDistribution!
 Axiotypic.Statistics.Categorical.ConditionalDistribution.ObservedIndex.get -> int?
 Axiotypic.Statistics.Categorical.ConditionalDistribution.Outcome(int index) -> System.ReadOnlySpan<long>
 Axiotypic.Statistics.Categorical.ConditionalDistribution.OutcomeLength.get -> int
 Axiotypic.Statistics.Categorical.ConditionalDistribution.Probabilities.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.ConditionalDistribution.Test(Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.Categorical.ConditionalTest!
 Axiotypic.Statistics.Categorical.ConditionalProblem
 Axiotypic.Statistics.Categorical.ConditionalProblem.Observed.get -> Axiotypic.Statistics.Modeling.Tables.CountTable?
 Axiotypic.Statistics.Categorical.ConditionalProblem.Offset.get -> Axiotypic.Statistics.Modeling.Offset?
@@ -430,6 +432,8 @@ static Axiotypic.Statistics.Categorical.CorrespondenceAnalysis.Fit(Axiotypic.Sta
 static Axiotypic.Statistics.Categorical.EmpiricalLogits.Fit(Axiotypic.Statistics.Modeling.RegressionSpec! spec, double added = 0) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Categorical.CategoricalWlsFit!>
 static Axiotypic.Statistics.Categorical.EnumerationBudget.operator !=(Axiotypic.Statistics.Categorical.EnumerationBudget? left, Axiotypic.Statistics.Categorical.EnumerationBudget? right) -> bool
 static Axiotypic.Statistics.Categorical.EnumerationBudget.operator ==(Axiotypic.Statistics.Categorical.EnumerationBudget? left, Axiotypic.Statistics.Categorical.EnumerationBudget? right) -> bool
+static Axiotypic.Statistics.Categorical.ExactConditional.Compare(Axiotypic.Statistics.Categorical.ConditionalProblem! reduced, Axiotypic.Statistics.Categorical.IntegerStatistics! additional, Axiotypic.Statistics.ExactTail tail, Axiotypic.Statistics.Categorical.EnumerationBudget? budget = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.ExactResult!
+static Axiotypic.Statistics.Categorical.ExactConditional.Compare(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! reduced, Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! full, Axiotypic.Statistics.Categorical.EnumerationBudget? budget = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.ExactResult!
 static Axiotypic.Statistics.Categorical.ExactConditional.Enumerate(Axiotypic.Statistics.Categorical.ConditionalProblem! problem, Axiotypic.Statistics.Categorical.EnumerationBudget? budget = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.EnumerationResult!
 static Axiotypic.Statistics.Categorical.ExactConditional.Test(Axiotypic.Statistics.Categorical.ConditionalProblem! problem, Axiotypic.Statistics.Categorical.TableOrdering ordering, Axiotypic.Statistics.Categorical.EnumerationBudget? budget = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.ExactResult!
 static Axiotypic.Statistics.Categorical.GskTransform.Delta(Axiotypic.Statistics.Modeling.Tables.TableSample! sample, System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> values, System.ReadOnlySpan<double> derivatives, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Statistics.Categorical.TableEstimate!

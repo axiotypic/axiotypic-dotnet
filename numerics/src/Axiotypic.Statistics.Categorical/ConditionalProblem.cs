@@ -42,8 +42,8 @@ public sealed class ConditionalProblem
     private ConditionalProblem(MarginProblem margins)
         : this(margins.Support.Length, Possible(margins.Support), null, margins.Offset) => _margins = margins;
 
-    private ConditionalProblem(CountTable table, IntegerStatistics statistics, Offset? offset)
-        : this(table.Counts.Length, Possible(table.Support), table, offset) => _statistics = statistics;
+    private ConditionalProblem(CountTable table, int[] cells, IntegerStatistics statistics, Offset? offset)
+        : this(table.Counts.Length, cells, table, offset) => _statistics = statistics;
 
     /// <summary>Gets the observed table, or null if only its margins are known.</summary>
     public CountTable? Observed { get; }
@@ -112,8 +112,11 @@ public sealed class ConditionalProblem
             }
         }
 
-        return new ConditionalProblem(table, statistics, offset);
+        return new ConditionalProblem(table, Possible(table.Support), statistics, offset);
     }
+
+    /// <summary>Replaces the fixed sums of a problem with an observed table by other ones, for the same cells.</summary>
+    internal ConditionalProblem Replace(IntegerStatistics statistics) => new(Observed!, _cells, statistics, Offset);
 
     /// <summary>Gets the observed count of each cell that can hold one.</summary>
     /// <param name="parameter">The caller's name for this problem.</param>

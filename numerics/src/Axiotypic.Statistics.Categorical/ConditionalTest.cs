@@ -36,6 +36,10 @@ public sealed record ConditionalTest
     /// <summary>Gets the number of outcomes that the test compared.</summary>
     public long OutcomeCount { get; }
 
-    /// <summary>Gets the observed statistic, or null if the test ordered the outcomes by their probabilities.</summary>
+    /// <summary>Gets the observed Pearson statistic, deviance or single whole-number statistic. Null if there is none.</summary>
+    /// <remarks>
+    /// If <see cref="IntegerStatistics.FromRatios"/> made the statistic, this is the whole number. Divide it by the one in
+    /// <see cref="IntegerStatistics.Multipliers"/> to return to the original scale.
+    /// </remarks>
     public double? Statistic { get; }
 }
