@@ -22,12 +22,8 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// </summary>
 internal static class GsubApplier
 {
-    // Ligatures with more components than this are not supported (real ligatures are 2–4;
-    // the cap bounds the stack buffer for matched component indices).
+    // Bound the stack buffers for matched component indices and output glyphs and classes.
     private const int MaxComponents = 16;
-
-    // Multiple-substitution sequences longer than this are not supported (real decompositions
-    // are 2–4 glyphs; the cap bounds the stack buffers for the output glyphs/classes).
     private const int MaxSequence = 32;
 
     public static bool Apply(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
@@ -143,8 +139,8 @@ internal static class GsubApplier
     /// <summary>
     /// Type 2 — one glyph expands to a sequence (e.g. a <c>ccmp</c> decomposition). The
     /// output glyphs share the input's cluster; <c>i</c> advances past them all. A
-    /// zero-length sequence deletes the glyph (<c>i</c> stays, now pointing at the glyph
-    /// that shifted into place — HarfBuzz's behavior).
+    /// zero-length sequence deletes the glyph and leaves <c>i</c> in place. OpenType
+    /// forbids empty sequences, but some fonts use them and HarfBuzz accepts them.
     /// </summary>
     private static bool ApplyMultiple(ReadOnlySpan<byte> subtable, ShapingFont font, ShapeBuffer buffer, ref int i)
     {

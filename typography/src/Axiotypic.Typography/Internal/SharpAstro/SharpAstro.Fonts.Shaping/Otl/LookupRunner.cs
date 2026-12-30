@@ -162,14 +162,13 @@ internal sealed class LookupRunner
     }
 
     /// <summary>
-    /// Apply the lookup at <paramref name="lookupIndex"/> at a fixed <paramref name="position"/>
-    /// — a contextual lookup's nested action. Returns whether it applied; the buffer may grow
-    /// or shrink. The feature mask isn't re-checked (the enclosing context already decided to
-    /// run), but lookupFlag skipping inside the nested lookup still applies.
+    /// Apply a contextual lookup's nested action at <paramref name="position"/>. The enclosing
+    /// lookup has already checked the feature mask. The nested lookup uses its own flags.
     /// </summary>
+    /// <returns>The position after the output, or the original position for a deletion or no match.</returns>
     /// <exception cref="LayoutException">The font has no lookup at the index, or it is damaged or unsupported.</exception>
     /// <exception cref="TypographyException">The font nests or runs more lookups than the limits allow.</exception>
-    public bool ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, int depth)
+    public int ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, int depth)
     {
         if ((uint)lookupIndex >= (uint)_table.Lookups.Length)
         {
@@ -184,7 +183,7 @@ internal sealed class LookupRunner
 
         if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length)
         {
-            return false;
+            return position;
         }
 
         if (depth >= MaxNestingDepth)
@@ -193,8 +192,13 @@ internal sealed class LookupRunner
         }
 
         buffer.CountNestedLookup();
-        var i = position;
-        return ApplyLookup(lookup, buffer, ref i, depth + 1);
+        // The outer lookup can match a glyph that the nested lookup ignores.
+        if (!Skips(lookup, buffer, position))
+        {
+            ApplyLookup(lookup, buffer, ref position, depth + 1);
+        }
+
+        return position;
     }
 
     private string Describe(Lookup lookup) => $"Lookup {lookup.Index} in table '{_table.Name}'";

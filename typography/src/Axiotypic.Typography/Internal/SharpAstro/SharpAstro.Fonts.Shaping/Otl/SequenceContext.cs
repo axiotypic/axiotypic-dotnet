@@ -440,8 +440,13 @@ internal static class SequenceContext
 
             var position = positions[seqIndex];
             var before = buffer.Length;
-            runner.ApplyNested(lookupIndex, buffer, position, depth);
+            var after = runner.ApplyNested(lookupIndex, buffer, position, depth);
             var change = buffer.Length - before;
+            if (change == 0)
+            {
+                continue;
+            }
+
             end += change;
             if (end < position)
             {
@@ -450,7 +455,10 @@ internal static class SequenceContext
                 end = position;
             }
 
-            count = ChangeSequence(positions, count, seqIndex + 1, change);
+            // A ligature keeps its first slot. A deletion removes that slot too, so the
+            // next matched glyph takes its place even when the lookup skipped marks.
+            var next = after == position && change < 0 ? seqIndex : seqIndex + 1;
+            count = ChangeSequence(positions, count, next, change);
         }
 
         return end;
