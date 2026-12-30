@@ -9,6 +9,34 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>Transforms new frames using the preparation and column layout learned on training rows.</summary>
+/// <remarks>
+/// Call <see cref="Transform"/> to get a new matrix or <see cref="TransformInto"/> to reuse storage.
+/// Both look up predictors by name and preserve row order. The plan fixes the order of the output
+/// columns, even if a new frame lists its predictors in a different order.
+/// </remarks>
+/// <example>
+/// Trace an indicator back to its original input. The site produces two columns, so the
+/// third design column comes from the second predictor. Indices start at zero.
+/// <code language="csharp">
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.MachineLearning.Modeling;
+/// using Axiotypic.Statistics;
+///
+/// ReadOnlyDataFrame data =
+/// [
+///     ReadOnlySeries.Create([2d, 4], "hours"),
+///     ReadOnlySeries.Create(["A", "C"], "site")
+/// ];
+/// var encoder = Features.Combine(
+///     Col.Named&lt;double&gt;("hours").ImputeMean(),
+///     Col.Named&lt;string&gt;("site").Trim().Treatment("A", ["A", "B", "C"])).Fit(data);
+///
+/// var column = encoder.Schema.Columns[2];
+/// string label = column.DisplayName; // site[C]
+/// string source = encoder.Features[column.TermId].Source.Name; // site
+/// double indicator = encoder.Transform(data)[1, 2]; // 1
+/// </code>
+/// </example>
 public sealed class FittedFeaturePlan
 {
     internal FittedFeaturePlan(DesignSchema schema, FittedFeature[] features) =>
@@ -54,7 +82,9 @@ public sealed class FittedFeaturePlan
     /// <param name="destination">A two-dimensional tensor with one row per observation and
     /// <c>Schema.ColumnCount</c> columns. Each indicator needs its own column.</param>
     /// <remarks>The method checks the destination shape before preparing the predictors. It uses temporary
-    /// storage for prepared columns, so a preparation failure leaves the destination unchanged.</remarks>
+    /// storage for prepared columns, so a preparation failure leaves the destination unchanged. For
+    /// two observations and three encoded columns, use a tensor of shape <c>[2, 3]</c>. Its six
+    /// positions must refer to separate elements. Row-major and column-major storage both work.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a predictor is incompatible, or the destination has
     /// the wrong shape or shares storage between rows or columns.</exception>

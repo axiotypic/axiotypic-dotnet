@@ -7,8 +7,12 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>Describes how to turn one named predictor into one or more numeric columns.</summary>
-/// <remarks>Use <see cref="Features.Combine"/> to apply several branches to the same rows.
-/// A branch specifies a rule. Fitting the plan learns the values that rule needs from the training rows.</remarks>
+/// <remarks>
+/// Each rule in a <see cref="FeaturePlan"/> is called a branch. For example, a branch for a duration
+/// can fill missing values and produce one column. A branch for a site with three possible names
+/// produces two columns that indicate which site a row belongs to. Use <see cref="Features.Combine"/>
+/// to choose the branches and their order. The plan learns values such as the mean duration when you fit it.
+/// </remarks>
 public abstract class Feature
 {
     internal Feature(ColumnRef source) => Source = source;

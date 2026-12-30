@@ -7,11 +7,22 @@ namespace Axiotypic.MachineLearning.Modeling;
 
 public static partial class FrameValidation
 {
-    // Scores come first for positional F# calls. Named ridge calls identify the classifier by the name "plan".
+    // Scores come first for positional F# calls. The ridge overload takes a plan first.
 #pragma warning disable RS0026 // The required first arguments distinguish classifier and ridge calls.
     /// <summary>Scores the probabilities of the positive label on rows left out of each fit.</summary>
-    /// <remarks>Metrics receive 1 for the positive label and 0 for the other label. If you keep the models,
-    /// <c>FoldModels[FoldAssignments[i]]</c> made the prediction for tested row <c>i</c>.</remarks>
+    /// <remarks>
+    /// <para>
+    /// Metrics receive 1 for the positive label and 0 for the other label, even when the
+    /// original labels are different. A Brier score averages squared probability errors.
+    /// For a positive case with predicted probability 0.6, the squared error is
+    /// <c>(0.6 − 1)² = 0.16</c>. Accuracy instead counts that decision as correct at a
+    /// threshold of 0.5. The first measure in <paramref name="scores"/> gives the pooled score.
+    /// </para>
+    /// <para>
+    /// With <see cref="ValidationScores.KeepModels"/>, <c>FoldModels[FoldAssignments[i]]</c>
+    /// made the prediction for tested row <c>i</c>. Skip rows with assignment −1.
+    /// </para>
+    /// </remarks>
     /// <param name="scores">Measures and reporting options. Decision scores must use the classifier's labels.
     /// Use <see cref="WeightUse.ScoreOnly"/> to weight scores without changing any fit.</param>
     /// <param name="classifier">The feature rules, classifier and positive label to use for each training set.</param>
@@ -39,12 +50,18 @@ public static partial class FrameValidation
     }
 
     /// <summary>Fits a frame classifier on repeated or explicit training sets and scores each test set.</summary>
+    /// <remarks>
+    /// Within a repetition the method averages probabilities for the same row before computing
+    /// the pooled score. For example, probabilities 0.3 and 0.9 give 0.6. At the default threshold
+    /// this gives a positive decision for the pooled accuracy, even though the two splits disagree.
+    /// Each split still scores its own prediction. Both labels must occur in every training set.
+    /// </remarks>
     /// <param name="scores">Measures and reporting options. Decision scores must use the classifier's labels.
     /// Use <see cref="WeightUse.ScoreOnly"/> to weight scores without changing any fit.</param>
     /// <param name="classifier">The feature rules, classifier and positive label to use for each training set.</param>
     /// <param name="data">The frame in the row order used by the splits.</param>
     /// <param name="target">The outcome column. Each training set must contain both labels.</param>
-    /// <param name="split">Repeated draws of a rule or explicit lists of training and test rows.</param>
+    /// <param name="split">Repeated draws of a rule, forward windows or explicit lists of training and test rows.</param>
     /// <param name="options">Optional seed and positive worker limit.</param>
     /// <param name="splitKey">A column to exclude from predictors and outcome. The split determines the groups.</param>
     /// <param name="cancellationToken">A token for canceling validation.</param>
