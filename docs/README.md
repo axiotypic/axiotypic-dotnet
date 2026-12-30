@@ -26,6 +26,7 @@ rules that the streams share.
 | Bayesian inference | [Why the library has no Laplace approximation](bayesian-laplace.md) | [Why it should have a method for best-fit estimates](bayesian-best-fit.md) |
 | Exploring Bayesian models | [Checks, summaries and figures with the range of ArviZ](bayesian-exploration.md) | [Review of ArviZ](bayesian-exploration-review.md) and [implementation plan](bayesian-exploration-plan.md) |
 | Bayesian workflow | [Checking assumptions and comparing conclusions across fits](bayesian-workflow.md) | [Implementation plan across exploration and replication](bayesian-workflow-plan.md) |
+| Diagnosing Bayesian models | [From a failed check to a better model](bayesian-diagnosis.md) | [Trial of rules that name a cause](bayesian-diagnosis/README.md) |
 | Statistical replication | [One scientific question across independent studies](statistical-replication.md) | [Implementation plan](statistical-replication-plan.md) |
 | Categorical models | [Log-linear models and logistic regression](categorical-models-plan.md) | [Methods and worked checks](categorical-models-checks.md) |
 | Item response models | [Plan](item-response-plan.md) | |
