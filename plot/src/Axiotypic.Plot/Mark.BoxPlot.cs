@@ -69,7 +69,9 @@ internal sealed record BoxPlotData<TKey, T>(Column<TKey> Categories, Column<T> V
     where TKey : notnull
     where T : notnull
 {
-    public override bool SupportsLineWidth => true;
+    public override bool SupportsStroke => true;
+
+    public override bool SupportsMarker => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.BoxPlot(layer, this);
 }

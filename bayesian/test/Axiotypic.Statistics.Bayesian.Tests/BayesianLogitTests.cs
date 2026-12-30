@@ -254,6 +254,24 @@ public sealed class BayesianLogitTests
     }
 
     [Fact]
+    public void AnEarlierRunWithUnknownStreamsBlocksTheMethodBeforeItDraws()
+    {
+        // The plan of another program does not say which random numbers its method drew. A replication has the same plan.
+        var plan = PlanWith(Method().WithUnknownStreams());
+        var first = plan.Bind(Data(Original, "original"), OriginalRequest);
+        var original = Save(first, MethodOutcome.Failed(first, Nuts, "Another program ran this method."));
+        var bound = plan.Bind(Data(Replication, "replication"),
+            RunRequest.Replicate(original, 9203, "Other schools").WithExpectedGrid(ReplicationRequest.ExpectedGrid!));
+
+        var result = BayesianLogit.Run(bound, Nuts, cancellationToken: new CancellationToken(canceled: true));
+        Assert.Equal(MethodStatus.Blocked, result.Outcome.Status);
+        Assert.StartsWith("StreamIdentityUnknown: ", result.Outcome.Reason, StringComparison.Ordinal);
+        AssertNoDraws(result);
+        Assert.Null(result.Sampling);
+        Assert.Equal(result.Outcome.Reason, Save(bound, result.Outcome).Outcomes[0].Reason);
+    }
+
+    [Fact]
     public async Task ACanceledSamplerIsRecordedAsCanceled()
     {
         var bound = Bind(Method());

@@ -16,10 +16,10 @@ using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 
-// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with F# and explains a fitted
-// formula. The package checks also publish this program trimmed, with Native AOT and for the browser, and every form must
-// print the same lines. A calculated value is checked to a tolerance and printed with six decimals. A loaded predictor
-// must give the same bits as the original.
+// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with F#, fits a classifier and
+// explains a fitted formula. The package checks also publish this program trimmed, with Native AOT and for the browser,
+// and every form must print the same lines. A calculated value is checked to a tolerance and printed with six decimals.
+// A loaded predictor must give the same bits as the original.
 const double Tolerance = 1e-12;
 
 var hours = Col.Named<double>("hours");
@@ -64,6 +64,8 @@ CheckNoTrainingRows();
 CheckHeldOutRows();
 CheckInputs();
 CheckSkewedHours();
+CheckClassifier();
+CheckClassifierSearch();
 CheckExplanation();
 
 void CheckExchange()
@@ -180,6 +182,90 @@ void CheckSkewedHours()
         Near($"ninety hours by {label}", (90 - center) / scale, encoded[2, 0]);
         SameBits($"the predictor with {label}", model.Predict(later), loaded.Predict(later));
     }
+}
+
+void CheckClassifier()
+{
+    // The two visits mirror each other, so the penalty makes the difference between their log odds 2 ln 3. The hours carry
+    // 4/5 of it and the site 1/5. The label 7 marks a missed visit.
+    ReadOnlyDataFrame rows =
+    [
+        ReadOnlySeries.Create([3d, 1], "hours"),
+        ReadOnlySeries.Create([" B ", "A"], "site"),
+        ReadOnlySeries.Create([7d, 2], "missed"),
+    ];
+    var model = ClassifierPlan(0.625 / Math.Log(3)).Fit(rows, Col.Named<double>("missed"));
+
+    // The next visits have no outcome, and their columns are in another order. The mean fills the missing hours.
+    ReadOnlyDataFrame next =
+    [
+        ReadOnlySeries.Create(["B", "A", " C "], "site"),
+        ReadOnlySeries.Create([3d, 1, double.NaN], "hours"),
+    ];
+    var chances = model.PredictProbabilities(next);
+    Near("chance to miss, site B, three hours", 0.75, chances[0]);
+    Near("chance to miss, site A, one hour", 0.25, chances[1]);
+    Near("chance to miss, unknown site, hours missing", 1 / (1 + Math.Pow(3, 0.2)), chances[2]);
+    var loaded = Reload(model.Save);
+    SameBits("the loaded classifier", chances, loaded.PredictProbabilities(next));
+    SameBits("the log odds of the loaded classifier", model.PredictLogOdds(next), loaded.PredictLogOdds(next));
+    Rejects<ArgumentException>("a classifier without its site", "site", () => loaded.PredictLabels(next.DropColumns(site)));
+}
+
+void CheckClassifierSearch()
+{
+    // Three people made the same four visits. The last two visits have both outcomes, so their probability is 1/2. After
+    // training on one person, the first two have 3/4 and 1/4. After two people, the first probability p solves
+    // 8(1 - p) = ln(p / (1 - p)) / ln 3. The site says nothing about the outcome.
+    int[] people = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2];
+    double[] eachHours = [3, 1, double.NaN, double.NaN];
+    string[] eachSite = ["A", "A", "B", "B"];
+    double[] eachMissed = [7, 2, 2, 7];
+    ReadOnlyDataFrame rows =
+    [
+        ReadOnlySeries.Create([.. eachHours, .. eachHours, .. eachHours], "hours"),
+        ReadOnlySeries.Create([.. eachSite, .. eachSite, .. eachSite], "site"),
+        ReadOnlySeries.Create([.. eachMissed, .. eachMissed, .. eachMissed], "missed"),
+        ReadOnlySeries.Create(people, "person"),
+    ];
+    var missed = Col.Named<double>("missed");
+    var person = Col.Named<int>("person");
+    FrameLogisticPlan[] plans = [ClassifierPlan(1 / Math.Log(3)), ClassifierPlan(2)];
+
+    // A false alarm costs 4 and a miss costs 1, so it is best to flag only the first visit of each person and miss the
+    // last one. Both penalties cost the same, so the first one wins.
+    var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(7, 2), falsePositiveCost: 4, falseNegativeCost: 1));
+    var byPerson = Splits.GroupKFold(3, people, shuffle: false);
+    var nested = FrameValidation.EvaluateThreshold(plans, rows, missed, byPerson,
+        training => Splits.GroupKFold(2, [.. training.Select(row => people[row])], shuffle: false), search, splitKey: person);
+    Near("threshold chosen without the first person", 0.75, nested.Selections[0].LabelRule!.Threshold);
+    Near("cost on held-out people", 3, nested.Outer.PooledScore);
+    var chosen = FrameValidation.SelectThreshold(plans, rows, missed, byPerson, search, splitKey: person);
+    var cutoff = chosen.LabelRule.Threshold;
+    Near("chosen threshold", 1 - (Math.Log(cutoff / (1 - cutoff)) / (8 * Math.Log(3))), cutoff);
+
+    // The saved selection holds the chosen rule. The plan's own threshold of 0.9 would flag nothing.
+    var next = Visits([3, 1], ["C", "B"]);
+    var loaded = Reload(chosen.Save);
+    Require(chosen.BestIndex == 0 && loaded.LabelRule == chosen.LabelRule, "The loaded classifier has another rule.");
+    SameBits("the loaded selection", chosen.ProbabilityModel.PredictProbabilities(next), loaded.PredictProbabilities(next));
+    SameBits("the decisions of the selection", [7, 2], chosen.PredictLabels(next));
+    SameBits("the decisions of the loaded selection", [7, 2], loaded.PredictLabels(next));
+    SameBits("the decisions of the plan's own rule", [2, 2], chosen.ProbabilityModel.PredictLabels(next));
+    Console.WriteLine("classifier: the saved selection keeps its decisions");
+}
+
+FrameLogisticPlan ClassifierPlan(double penalty) => Features.Combine(
+    hours.ImputeMean().Standardize(),
+    site.Trim().Treatment(reference: "A", levels: ["A", "B"], unknownLevel: "other"))
+    .Then(Classifiers.Logistic(penalty, new LabelRule(7, 2, threshold: 0.9), tolerance: 1e-13));
+
+static FittedFrameLogistic Reload(Action<Stream, SavedFileLimits?> save)
+{
+    using var file = new MemoryStream();
+    save(file, null);
+    file.Position = 0;
+    return FittedFrameLogistic.Load(file);
 }
 
 void CheckExplanation()

@@ -252,38 +252,66 @@ public sealed class SavedFrameLogisticTests
 
     // The F# project runs this test as either writer or reader in a fresh process.
     // Run on its own, the same test checks an in-memory round trip.
-    [Fact]
-    public void Exchange()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Exchange(bool tieIsPositive)
     {
-        var rule = new LabelRule(0, 1, 0.4, false);
-        var path = Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_READ");
-        if (path is not null)
+        var name = tieIsPositive ? ".positive" : ".negative";
+        if (Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_READ") is { } input)
         {
-            foreach (var name in new[] { path, path + ".scaled" })
-            {
-                using var input = File.OpenRead(name);
-                var loaded = FittedFrameLogistic.Load(input);
-                Assert.Equal(rule, loaded.LabelRule);
-                Assert.Equal(File.ReadAllBytes(name + ".bits"), Outputs(loaded));
-            }
-
+            CheckTie(File.ReadAllBytes(input + name), File.ReadAllBytes(input + name + ".bits"));
             return;
         }
 
-        // The second model has the rules that use a median, a range and quartiles.
-        var output = Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_WRITE");
-        foreach (var (fitted, suffix) in new[] { (Fit(rule: rule), ""), (FitScaled(rule), ".scaled") })
+        // The rule does not change the fit, so the first row then lies exactly on the threshold.
+        var threshold = Fit(rule: new LabelRule(0, 1, 0.4)).PredictProbabilities(Query)[0];
+        var fitted = Fit(rule: new LabelRule(0, 1, threshold, tieIsPositive));
+        var expected = Outputs(fitted);
+        var bytes = Save(fitted);
+        if (Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_WRITE") is { } output)
         {
-            var expected = Outputs(fitted);
-            var bytes = Save(fitted);
-            if (output is not null)
-            {
-                File.WriteAllBytes(output + suffix, bytes);
-                File.WriteAllBytes(output + suffix + ".bits", expected);
-            }
-
-            Assert.Equal(expected, Outputs(Load(bytes)));
+            File.WriteAllBytes(output + name, bytes);
+            File.WriteAllBytes(output + name + ".bits", expected);
         }
+
+        CheckTie(bytes, expected);
+
+        void CheckTie(byte[] file, byte[] outputs)
+        {
+            var loaded = Load(file);
+            var tied = loaded.PredictProbabilities(Query)[0];
+            Assert.Equal(1 - 0.516550, tied, 1e-6);
+            Assert.Equal(new LabelRule(0, 1, tied, tieIsPositive), loaded.LabelRule);
+            Assert.Equal(tieIsPositive ? 0 : 1, loaded.PredictLabels(Query)[0]);
+            Assert.Equal(outputs, Outputs(loaded));
+        }
+    }
+
+    // The same exchange for a model with the rules that use a median, a range and quartiles.
+    [Fact]
+    public void ExchangeScaled()
+    {
+        const string Name = ".scaled";
+        var rule = new LabelRule(0, 1, 0.4, false);
+        if (Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_READ") is { } input)
+        {
+            var loaded = Load(File.ReadAllBytes(input + Name));
+            Assert.Equal(rule, loaded.LabelRule);
+            Assert.Equal(File.ReadAllBytes(input + Name + ".bits"), Outputs(loaded));
+            return;
+        }
+
+        var fitted = FitScaled(rule);
+        var expected = Outputs(fitted);
+        var bytes = Save(fitted);
+        if (Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_WRITE") is { } output)
+        {
+            File.WriteAllBytes(output + Name, bytes);
+            File.WriteAllBytes(output + Name + ".bits", expected);
+        }
+
+        Assert.Equal(expected, Outputs(Load(bytes)));
     }
 
     private static FittedFrameLogistic FitScaled(LabelRule rule)

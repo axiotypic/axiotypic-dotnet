@@ -28,15 +28,28 @@ public static partial class Validation
             Compared = compared;
         }
 
-        internal Scoring(ValidationScores scores, bool classifier)
+        internal Scoring(ValidationScores scores, bool classifier, ClassLabels? classes = null)
         {
             ArgumentNullException.ThrowIfNull(scores);
-            if (!classifier && scores.All.Any(score => score.Input != ScoreInput.Values))
+            if (classes is not null)
+            {
+                if (scores.All.FirstOrDefault(score => score.Multiclass is null) is { } other)
+                {
+                    throw new ArgumentException($"The score '{other.Name}' does not support several declared classes. Use "
+                        + "ValidationScore.LogLoss or ValidationScore.MulticlassAccuracy.", nameof(scores));
+                }
+            }
+            else if (!classifier && scores.All.Any(score => score.Input != ScoreInput.Values))
             {
                 throw new ArgumentException("Probabilities and rankings need a binary classifier.", nameof(scores));
             }
+            else if (scores.All.FirstOrDefault(score => score.Input == ScoreInput.ClassProbabilities) is { } several)
+            {
+                throw several.NeedsSeveralClasses(nameof(scores));
+            }
 
             Scores = scores;
+            Classes = classes;
             KeepModels = scores.KeepModels;
             FitWeights = scores.FitWeights;
             ScoreWeights = scores.ScoreWeights;
@@ -47,6 +60,11 @@ public static partial class Validation
         internal BestScore Best { get; }
 
         internal ComparedScore Compared { get; }
+
+        // The columns of the predictions if there are several classes. Otherwise each row has one prediction.
+        internal ClassLabels? Classes { get; }
+
+        internal int Outputs => Classes?.Count ?? 1;
 
         internal RowMetric? Single { get; }
 
@@ -154,7 +172,8 @@ public static partial class Validation
     }
 
     // Each fold writes to its own slot. Only the final pooled score sees predictions from different folds.
-    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing, bool curve = false)
+    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing, bool curve = false,
+        ClassLabels? classes = null)
     {
         private readonly ScoreValue[][] _heldOut = new ScoreValue[folds][];
         private readonly ScoreValue[][]? _training = curve || scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
@@ -170,6 +189,7 @@ public static partial class Validation
             CancellationToken cancellationToken)
         {
             var noWeight = RowWeights.AllZero(weights);
+            var observed = classes is null ? null : Array.ConvertAll(targets, position => (int)position);
             ScoreRanking? ranking = null;
             Dictionary<LabelRule, ConfusionMatrix.Counts>? decisions = null;
             var values = new ScoreValue[scores.All.Count];
@@ -179,6 +199,8 @@ public static partial class Validation
                 var score = scores.All[i];
                 values[i] = noWeight
                     ? new ScoreValue(double.NaN, targets.Length, "Every row being scored has weight 0.")
+                    : observed is not null
+                    ? new ScoreValue(score.Multiclass!(observed, predictions, classes!.Count, weights), observed.Length, null)
                     : score.Measure(targets, predictions, weights, ref ranking, ref decisions);
                 if (i == 0 && comparing && !training && values[i].UndefinedReason is { } reason)
                 {

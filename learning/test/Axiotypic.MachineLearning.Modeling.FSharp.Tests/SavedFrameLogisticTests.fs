@@ -16,7 +16,7 @@ open Xunit
 
 let private rule = LabelRule(positiveLabel = 0., negativeLabel = 1., threshold = 0.4, tieIsPositive = false)
 
-let private fit () =
+let private fit rule =
     let visits =
         ReadOnlyDataFrame.Create(
             ReadOnlySeries.Create([| 0.; 2.; nan; 2. |], "hours"),
@@ -64,7 +64,7 @@ let private outputs (model: FittedFrameLogistic) =
 [<Fact>]
 let TheLoadedPredictorNeedsOnlyTheOriginalInputs () =
     use stream = new MemoryStream()
-    let original = fit ()
+    let original = fit rule
     stream.WriteByte(42uy)
     original.Save(stream)
     stream.Position <- 1L
@@ -85,29 +85,65 @@ let TheLoadedPredictorNeedsOnlyTheOriginalInputs () =
     Assert.Throws<FormatException>(fun () -> FittedFrameLogistic.Load(stream, limits) |> ignore) |> ignore
     Assert.Throws<NotSupportedException>(fun () -> loaded.Save(stream, limits)) |> ignore
 
-// A reader sees only the fitted models and the three output arrays produced before saving.
-[<Fact>]
-let Exchange () =
+let private checkTie tieIsPositive (stream: Stream) (expected: byte array) =
+    let loaded = FittedFrameLogistic.Load stream
+    let tied = loaded.PredictProbabilities(query)[0]
+    Assert.Equal(1. - 0.516550, tied, 1e-6)
+    Assert.Equal(LabelRule(0., 1., tied, tieIsPositive), loaded.LabelRule)
+    Assert.Equal((if tieIsPositive then 0. else 1.), loaded.PredictLabels(query)[0])
+    Assert.Equal<byte>(expected, outputs loaded)
+
+// A reader sees only the fitted model and the three output arrays produced before saving.
+[<Theory>]
+[<InlineData(true)>]
+[<InlineData(false)>]
+let Exchange (tieIsPositive: bool) =
+    let name = if tieIsPositive then ".positive" else ".negative"
+
     match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_READ" with
     | null ->
-        for original, suffix in [ fit (), ""; fitScaled (), ".scaled" ] do
-            let expected = outputs original
-            use stream = new MemoryStream()
-            original.Save(stream)
-            match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
-            | null -> ()
-            | path ->
-                File.WriteAllBytes(path + suffix, stream.ToArray())
-                File.WriteAllBytes(path + suffix + ".bits", expected)
+        // The rule does not change the fit, so the first row then lies exactly on the threshold.
+        let threshold = (fit rule).PredictProbabilities(query)[0]
+        let original = fit (LabelRule(0., 1., threshold, tieIsPositive))
+        let expected = outputs original
+        use stream = new MemoryStream()
+        original.Save(stream)
+        match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
+        | null -> ()
+        | path ->
+            File.WriteAllBytes(path + name, stream.ToArray())
+            File.WriteAllBytes(path + name + ".bits", expected)
 
-            stream.Position <- 0L
-            Assert.Equal<byte>(expected, outputs (FittedFrameLogistic.Load stream))
+        stream.Position <- 0L
+        checkTie tieIsPositive stream expected
     | path ->
-        for name in [ path; path + ".scaled" ] do
-            use stream = File.OpenRead name
-            let loaded = FittedFrameLogistic.Load stream
-            Assert.Equal(rule, loaded.LabelRule)
-            Assert.Equal<byte>(File.ReadAllBytes(name + ".bits"), outputs loaded)
+        use stream = File.OpenRead(path + name)
+        checkTie tieIsPositive stream (File.ReadAllBytes(path + name + ".bits"))
+
+// The second model has the rules that use a median, a range and quartiles.
+[<Fact>]
+let ExchangeScaled () =
+    let name = ".scaled"
+
+    match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_READ" with
+    | null ->
+        let original = fitScaled ()
+        let expected = outputs original
+        use stream = new MemoryStream()
+        original.Save(stream)
+        match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
+        | null -> ()
+        | path ->
+            File.WriteAllBytes(path + name, stream.ToArray())
+            File.WriteAllBytes(path + name + ".bits", expected)
+
+        stream.Position <- 0L
+        Assert.Equal<byte>(expected, outputs (FittedFrameLogistic.Load stream))
+    | path ->
+        use stream = File.OpenRead(path + name)
+        let loaded = FittedFrameLogistic.Load stream
+        Assert.Equal(rule, loaded.LabelRule)
+        Assert.Equal<byte>(File.ReadAllBytes(path + name + ".bits"), outputs loaded)
 
 let private run (project: string) (variable: string) (path: string) =
     task {
@@ -129,7 +165,7 @@ let private run (project: string) (variable: string) (path: string) =
         start.Environment[variable] <- path
         start.ArgumentList.Add(Path.Combine(directory, project + ".dll"))
         start.ArgumentList.Add "--filter-method"
-        start.ArgumentList.Add "*.SavedFrameLogisticTests.Exchange"
+        start.ArgumentList.Add "*.SavedFrameLogisticTests.Exchange*"
         use child = nonNull (Process.Start start)
         let errors = child.StandardError.ReadToEndAsync()
         let! output = child.StandardOutput.ReadToEndAsync()

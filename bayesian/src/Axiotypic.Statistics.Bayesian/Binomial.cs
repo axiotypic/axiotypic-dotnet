@@ -12,23 +12,19 @@ namespace Axiotypic.Statistics.Bayesian;
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). If you have the log odds, pass
 /// <see cref="Functions.Logistic"/> of them. The counts then use the log odds themselves. These have no limits, and they
 /// still tell probabilities apart where they are so close to 1 that a double rounds them to 1. The same holds for the
-/// argument of <see cref="Functions.Phi"/>, as in a probit model.
+/// argument of <see cref="Functions.Phi"/> or <see cref="Functions.InverseCloglog"/>.
 /// </remarks>
 public sealed class Binomial : SuccessDistribution
 {
-    private readonly Expr? _logit;
-    private readonly Expr? _probit;
-    private readonly Expr? _logProbability;
-
     /// <summary>Specifies the probability of success, common to all rows or with one value per row.</summary>
     /// <remarks>
     /// The log probability of a count is minus infinity where the probability is exactly 0 and there are successes, or
     /// exactly 1 and there are failures. If the expression leaves the range 0 to 1, a fit rejects the position. An
     /// update or a prediction throws <see cref="ArithmeticException"/>. If the expression is a beta value or a
-    /// <see cref="Functions.Logistic"/>, this uses its log odds. If the expression is a <see cref="Functions.Phi"/> or
-    /// a <see cref="Functions.Exp"/>, this uses its argument, so a probability too small for a double keeps its
-    /// logarithm. All of these also work through <see cref="Functions.Gather"/>. The log odds and the argument of
-    /// <see cref="Functions.Phi"/> also work through a complement such as <c>1 - p</c>. Any other calculation on the
+    /// <see cref="Functions.Logistic"/>, this uses its log odds. For <see cref="Functions.Phi"/>,
+    /// <see cref="Functions.InverseCloglog"/> and <see cref="Functions.Exp"/> this uses the argument, so a probability
+    /// too small for a double keeps its logarithm. All of these also work through <see cref="Functions.Gather"/>.
+    /// All except the exponential also work through a complement such as <c>1 - p</c>. Any other calculation on the
     /// result, such as a product with a sensitivity, uses the rounded probability.
     /// </remarks>
     /// <param name="probability">A probability from 0 to 1. A constant outside that range throws.</param>
@@ -37,26 +33,18 @@ public sealed class Binomial : SuccessDistribution
     /// </exception>
     /// <exception cref="ArgumentNullException">The probability is a null expression.</exception>
     public Binomial(DistributionInput probability)
-        : this(Resolve(probability.AsExpression(nameof(probability))))
+        : base(("probability", Resolve(probability.AsExpression(nameof(probability)))))
     {
     }
 
-    private Binomial((Expr Probability, Expr? Logit, Expr? Probit, Expr? LogProbability) inputs)
-        : base(("probability", inputs.Probability)) =>
-        (_logit, _probit, _logProbability) = (inputs.Logit, inputs.Probit, inputs.LogProbability);
-
-    // Finds the log odds, the probit or the logarithm that the probability was calculated from, before it rounds.
-    private static (Expr Probability, Expr? Logit, Expr? Probit, Expr? LogProbability) Resolve(Expr probability)
+    private static Expr Resolve(Expr probability)
     {
         if (probability.Operation == Operation.Constant && Array.Exists(probability.Data!, p => p is not (>= 0 and <= 1)))
         {
             throw new ArgumentOutOfRangeException(nameof(probability), "The probability must be between 0 and 1.");
         }
 
-        var (logit, probit, logarithm) = Functions.ProbabilityInputs(probability);
-        var resolved = logit is not null ? Functions.Logistic(logit)
-            : probit is not null ? Functions.Phi(probit) : Functions.ValueFromLog(probability, logarithm);
-        return (resolved, logit, probit, logarithm);
+        return Functions.ResolveProbability(probability);
     }
 
     internal override string Name => "Binomial";
@@ -66,18 +54,27 @@ public sealed class Binomial : SuccessDistribution
     internal override Expr LogTerms(BinomialResponse counts)
     {
         var rows = counts.Count;
+        var link = Probability.Operation;
+        // For the survival probability exchange hits and misses. Their binomial coefficient is the same.
+        var hits = link == Operation.CloglogSurvival ? rows : 0;
+        var misses = rows - hits;
         var data = new double[checked(3 * rows)];
         for (var i = 0; i < rows; i++)
         {
-            data[i] = counts.Successes[i];
-            data[rows + i] = counts.Trials[i] - counts.Successes[i];
+            data[hits + i] = counts.Successes[i];
+            data[misses + i] = counts.Trials[i] - counts.Successes[i];
             data[2 * rows + i] = counts.LogCombinations(i);
         }
 
-        return _logit is not null ? new Expr(Operation.BinomialOfLogit, rows, _logit, data: data)
-            : _probit is not null ? new Expr(Operation.BinomialOfProbit, rows, _probit, data: data)
-            : _logProbability is not null ? new Expr(Operation.BinomialOfLog, rows, _logProbability, data: data)
-            : new Expr(Operation.Binomial, rows, Probability, data: data);
+        var operation = link switch
+        {
+            Operation.Logistic => Operation.BinomialOfLogit,
+            Operation.Phi => Operation.BinomialOfProbit,
+            Operation.InverseCloglog or Operation.CloglogSurvival => Operation.BinomialOfCloglog,
+            Operation.Exp => Operation.BinomialOfLog,
+            _ => Operation.Binomial,
+        };
+        return new Expr(operation, rows, operation == Operation.Binomial ? Probability : Probability.Left, data: data);
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => BinomialKernels.IsProbability(inputs[0]);

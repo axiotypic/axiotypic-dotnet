@@ -77,9 +77,13 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     internal (double CenterLogOdds, double[] Centers, double[] Slopes) State => (_centerLogOdds, _centers, _slopes);
 
     /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
-    /// <remarks>The new model gives exactly the predictions of the original. It cannot continue training. Use
-    /// <see cref="Pipeline.LoadClassifier{TModel}"/> or <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a model
-    /// that was saved with its pipeline.</remarks>
+    /// <remarks>
+    /// The new model predicts from exactly the same numbers as the original and has the same decision rule. The last
+    /// digits of a probability can still depend on the processor, the version of .NET and the other rows in the call,
+    /// as they do without a file. A probability at the threshold can then get the other label.
+    /// <para>The new model cannot continue training. Use <see cref="Pipeline.LoadClassifier{TModel}"/> or
+    /// <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a model that was saved with its pipeline.</para>
+    /// </remarks>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or
