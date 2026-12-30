@@ -94,6 +94,21 @@ public static partial class Validation
             (i, run) => candidates[i].Fit(all, targets, run, cancellationToken), cancellationToken);
     }
 
+    private static PlanSearch<FittedTextClassificationPipeline<TModel>> Candidates<TModel>(
+        IReadOnlyList<TextClassificationPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
+        Scoring scoring, CancellationToken cancellationToken)
+        where TModel : ISparseBinaryClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        ArgumentNullException.ThrowIfNull(targets);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RejectTextFitWeights, cancellationToken);
+        var all = CheckDocuments(documents, targets, cancellationToken);
+        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
+        return new(scoring, scoring.EncodeTraining(rule, targets), rule,
+            Array.ConvertAll(candidates, plan => FoldFitOf(plan, all, targets, cancellationToken)),
+            (i, run) => candidates[i].Fit(all, targets, run, cancellationToken), cancellationToken);
+    }
+
     // Array.AsReadOnly exposes the training array through ICollection.SyncRoot. The builder must not be able
     // to substitute a held-out row before the inner fits or the outer refit.
     private static TSplit BuildInnerSplit<TSplit>(Func<IReadOnlyList<int>, TSplit> builder, int[] training)
