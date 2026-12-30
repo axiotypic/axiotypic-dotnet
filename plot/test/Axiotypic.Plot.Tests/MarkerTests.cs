@@ -30,6 +30,122 @@ public class MarkerTests
     }
 
     [Theory]
+    [InlineData(1.5)]
+    [InlineData(1.9)]
+    [InlineData(3)]
+    [InlineData(10)]
+    [InlineData(16)]
+    public void EachMarkerHasTheAreaOfADiscOfItsDiameter(double diameter)
+    {
+        var expected = Math.PI * diameter * diameter / 4;
+        foreach (var shape in Enum.GetValues<MarkerShape>())
+        {
+            Layer Set(Layer points) => points.WithMarker(shape).WithMarkerSize(diameter);
+            var untitled = MeasureAreas(0, titled: false, PlotTheme.Light, Set).Mark;
+            var (titled, sample) = MeasureAreas(0, titled: true, PlotTheme.Light, Set);
+            Assert.All([untitled, titled, sample], area => Assert.Equal(expected, area, 0.05 * expected));
+        }
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(16)]
+    public void DashesShowBesideALargeMarkerInALegendSample(double diameter)
+    {
+        foreach (var shape in Enum.GetValues<MarkerShape>())
+        {
+            var looks = Enum.GetValues<LineDashes>().Select(dashes =>
+            {
+                var line = Mark.Line(Column.Copy([0, 10]), Column.Copy([5, 5])).WithTitle("Group").WithDashes(dashes);
+                var points = Mark.Points(Column.Copy([5]), Column.Copy([5])).WithTitle("Group").WithMarker(shape).WithMarkerSize(diameter);
+                return ReadInk(Panel.Create(line, points));
+            }).ToArray();
+
+            // A solid line shows on each side of the marker. Dashes also have a gap that is not beside the marker.
+            Assert.Equal(3, looks[0].Count);
+            Assert.All(looks[1..], look => Assert.True(look.Count > 3));
+            Assert.Equal(6, looks.Select(look => string.Join(' ', look)).Distinct().Count());
+        }
+
+        // Finds where the ink starts and ends along the middle of the sample, from left to right.
+        static List<(int Start, int End)> ReadInk(Panel panel)
+        {
+            var layout = Draw(panel, PlotTheme.Light);
+            using var bitmap = layout.ToBitmap(PixelsPerUnit, TestContext.Current.CancellationToken);
+            var label = layout.Labels.Single(label => label.Role == LabelRole.Legend).Box;
+            var runs = new List<(int Start, int End)>();
+            var start = -1;
+            for (var x = 0; x < (int)(label.X * PixelsPerUnit); x++)
+            {
+                var ink = Read(bitmap, new((x + 0.5) / PixelsPerUnit, label.Y + (label.Height / 2))) != Colors.White;
+                if (ink && start < 0)
+                {
+                    start = x;
+                }
+                else if (!ink && start >= 0)
+                {
+                    runs.Add((start, x));
+                    start = -1;
+                }
+            }
+
+            Assert.Equal(-1, start);
+            return runs;
+        }
+    }
+
+    [Theory]
+    [InlineData(MarkerShape.Disc)]
+    [InlineData(MarkerShape.Triangle)]
+    [InlineData(MarkerShape.InvertedTriangle)]
+    public void ALargeMarkerFitsOnThePageAtEveryLimit(MarkerShape shape)
+    {
+        // Without ticks and titles, nothing else keeps the plot area away from the edges.
+        var axis = Axis.Linear(new Range<int>(0, 10)).WithTicks<int>([]);
+        var points = Mark.Points(Column.Copy([0, 10]), Column.Copy([0, 10])).WithMarker(shape).WithMarkerSize(16);
+        var panel = Panel.Create(points).WithX(axis).WithY(axis);
+        var small = Panel.Create(points.WithMarkerSize(6)).WithX(axis).WithY(axis);
+        var reach = Marker.Create(shape, 16).Reach + Marker.OutlineWidth;
+
+        Assert.All(FindRoom(Figure.Single(panel)), room => Assert.True(room >= reach));
+        Assert.All(FindRoom(Figure.Single(small)), room => Assert.Equal(8, room, 1e-9));
+
+        // Each cell of a grid cuts off what leaves it. Panels with common axes stay in line.
+        var grid = Figure.Grid(1, 2, panel, small);
+        Assert.All(FindRoom(grid).Take(4), room => Assert.True(room >= reach));
+        var shared = FindRoom(grid.WithSharedX().WithSharedY());
+        Assert.All(shared, room => Assert.True(room >= reach));
+        Assert.Equal(shared[..4], shared[4..]);
+
+        static double[] FindRoom(Figure figure)
+        {
+            var layout = FigureLayout.Create(
+                figure.Prepare(), new(200, 100), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
+            Assert.Empty(diagnostics);
+            Assert.NotNull(layout);
+            return [.. layout.Panels.SelectMany(panel => new[]
+            {
+                panel.PlotArea.X - panel.Bounds.X, panel.PlotArea.Y - panel.Bounds.Y,
+                panel.Bounds.Right - panel.PlotArea.Right, panel.Bounds.Bottom - panel.PlotArea.Bottom,
+            }.Select(room => Math.Round(room, 9)))];
+        }
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(1e-200)]
+    [InlineData(1e-9)]
+    public void ATinyMarkerDraws(double diameter)
+    {
+        foreach (var shape in Enum.GetValues<MarkerShape>())
+        {
+            var points = Mark.Points(Column.Copy([5]), Column.Copy([5])).WithTitle("Group").WithMarker(shape).WithMarkerSize(diameter);
+            using var bitmap = Draw(Panel.Create(points), PlotTheme.Light).ToBitmap(1, TestContext.Current.CancellationToken);
+            Assert.Equal(100, bitmap.Width);
+        }
+    }
+
+    [Theory]
     [InlineData(PlotTheme.Light)]
     [InlineData(PlotTheme.Dark)]
     public void AnOutlineSeparatesAMarkerFromALineOfItsOwnColor(PlotTheme theme)
@@ -50,11 +166,12 @@ public class MarkerTests
         Rgba32 Pixel(double right) => Read(bitmap, new(center.X + right, center.Y));
     }
 
-    private static (double Mark, double Sample) MeasureAreas(int style, bool titled, PlotTheme theme)
+    private static (double Mark, double Sample) MeasureAreas(int style, bool titled, PlotTheme theme, Func<Layer, Layer>? set = null)
     {
         // The empty layers before the mark give it a later place, and draw nothing.
         var empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
         var points = Mark.Points(Column.Copy([5]), Column.Copy([5]));
+        points = set?.Invoke(points) ?? points;
         var layout = Draw(Panel.Create([.. Enumerable.Repeat(empty, style), titled ? points.WithTitle("Group") : points]), theme);
         using var bitmap = layout.ToBitmap(PixelsPerUnit, TestContext.Current.CancellationToken);
 
@@ -68,7 +185,7 @@ public class MarkerTests
     /// <summary>Adds up how far each pixel around a marker is from the background, as a share of the color at its center.</summary>
     private static double Measure(RasterBitmap bitmap, PointD center, PlotTheme theme)
     {
-        const int Reach = 8 * PixelsPerUnit;
+        const int Reach = 12 * PixelsPerUnit;
         var background = PanelPainter.Background(theme);
         var full = Difference(Read(bitmap, center));
         var total = 0.0;

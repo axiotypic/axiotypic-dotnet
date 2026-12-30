@@ -43,6 +43,35 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Fixed scores
+
+[ScoreTermsTests](ScoreTermsTests.cs) uses synthetic tables. Check ranks, degrees of freedom and design columns
+exactly. For estimates, fitted counts, deviances and likelihoods allow 10⁻¹⁰ plus 10⁻⁸ times the absolute reference.
+Require scaled errors at most 10⁻⁹ for both the ordinary margins and the score equations. The F# check uses absolute
+10⁻⁹ for counts and 10⁻⁸ for the deviance difference.
+
+- **C26, two axes.** Number rows and columns from zero. The means 16 × 2^((i−1)(j−1)) have the observed margins and
+  the observed sum of ij times count. For independence take the product of the margins divided by 584. For separate
+  row slopes start all means at one. Scale each column to its observed total. Within each row multiply cell j by
+  exp(bj), bisecting b between −10 and 10 for 60 steps to match the observed mean of j. Scale the row to its total.
+  Repeat until no cell changes by more than 10⁻¹². For column slopes transpose the counts first. The two deviances are
+  7.423734626359 and 6.945133991342. In the layered example, swapping the counts in the second layer makes the pooled
+  cross product balance at a common coefficient of zero, while the separate odds ratios are 9 and 1/9.
+- **C26, age and opinion.** The four groups have identical totals for each opinion. Sum over groups and fit the three
+  proportions within each age. Relative to the first opinion use two logits with intercepts and age minus 3.5. For
+  degree two also use squared centered age minus 35/12. For the categorical fit take the observed proportions by age.
+  Divide the resulting counts by four for each group. The deviances on the original 72 cells are 33.19604605248,
+  33.07894484812 and 25.79639455107. Degree five spans the six age levels with the intercept.
+- **C16, decided votes.** Use 40 trials for each of 24 profiles. Fit a binary logit with four group intercepts and
+  either five age indicators or age minus 3.5. To tie the first two groups, use one intercept for both. Keep all
+  trials and residuals separate. In the smaller example two groups share odds of 1/2 because their combined yes count
+  is 30 out of 90. Their fitted yes counts are 10 and 20, including a group with no observed yes votes.
+
+For both logit references start the coefficients at zero. For each coefficient in turn solve for zero weighted
+residual sum by bisection on a change between −10 and 10, using the predictor as the weight. Stop when every change
+in one pass is below 10⁻¹⁴. Compute G² as twice the sum of count times log(count/mean) over positive counts, using
+binary64 throughout. The original cholesterol, opinion and voting data still need clearance and independent review.
+
 ## Graphs and margins
 
 [ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
@@ -161,6 +190,7 @@ equations with the integer design and does not use the library.
 | C04 | For 309 of 500 against 319 of 600, the likelihood ratio is 8.3223195507 and the other two statistics are 3689455/444624, for every plan. |
 | C08 | In a 2 × 3 × 2 table, the test of `[1][2][3]` against `[1][23]` equals the test of independence in the margin of factors 2 and 3. |
 | C10 | In the C09 table, `[AB][AC]` against `[AB][AC][BC]` gives a likelihood ratio of 15.4662995358, a Pearson statistic of 453818/29925 and a score statistic of 2057913904238/135713288025. The difference between the residual Pearson statistics is 14.9424128767. |
+| C11 | The three deviances of the synthetic four-factor table give likelihood ratios 28.44064630 and 1.90057019 on six and four degrees of freedom. Reversing the first axis and changing the coding leave both tests unchanged. |
 | C14, C37 | The likelihood ratio and score tests equal those of the grouped logistic regression. |
 | C35 | In the C29 table, the dependent column does not add a degree of freedom. Against the saturated model, the statistics equal the deviance and Pearson statistic of the smaller model. |
 
@@ -267,6 +297,21 @@ Then draw 20,000 sets of eight binomial rows whose log odds are a straight line 
 
 With small counts, the methods that use the logs of observed counts reject a true model less often than 5%. That run is
 not part of the test suite.
+
+## Correlated functions
+
+[GskFitTests](GskFitTests.cs) uses the same absolute and relative tolerances as the diagonal fits. These are synthetic
+checks. The outstanding source comparisons below still apply.
+
+| Case | Independent reference |
+| --- | --- |
+| C36, shared counts | Three independent Poisson counts of 100 give functions with derivatives 0.1 times the rows (1,0,0), (1,1,0), (0,0,1). Subtracting the first row from the second gives identity covariance. For function values (1,5,4) and predictor (0,1,2), the line has intercept 1/6, slope 7/3 and sum of squares 25/6. The two-sided normal tail at √(25/6) gives the probability. |
+| C36, shared total | For shares (0.5,0.3,0.2) of 100, fit (t,t,1−2t). On differences that sum to zero the quadratic form is the sum of squared differences times 100 divided by the respective observed shares. Minimizing gives t = 15/38, variance 3/7600 and sum of squares 100/19. |
+| C36, two strata | For groups of 100, the shares 0.3 and 0.6 have variances 0.0021 and 0.0024. Their weighted mean is 0.44 with variance 0.00112. Including the two complementary shares leaves one constraint and the same sum of squares of 20. |
+| C38, fixed directions | The saturated difference of the first two shares has variance (0.8 − 0.2²)/100. Their individual indicator coefficients with an intercept are aliased. A common mean for all three is fixed at 1/3 with sum of squares 400/27. A design whose columns sum to zero cannot fit the total. |
+
+Other checks duplicate a function, compare disjoint profiles with diagonal weights, refuse a zero variance and reject
+a matrix with three pairwise correlations of −0.75. The variance of their sum would be negative.
 
 ## Fits from margins
 

@@ -59,8 +59,10 @@ public sealed class Pipeline
     }
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
-    /// <remarks>The new pipeline gives exactly the predictions of the original. It cannot continue training. Use
-    /// <see cref="LoadClassifier{TModel}"/> for a pipeline that ends in a classifier.</remarks>
+    /// <remarks>The new pipeline predicts from exactly the same numbers as the original. The last digits of a
+    /// prediction can still depend on the processor and the version of .NET, as they do without a file. The new
+    /// pipeline cannot continue training. Use <see cref="LoadClassifier{TModel}"/> for a pipeline that ends in a
+    /// classifier.</remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="IRegressionModel"/> to accept any of them.</typeparam>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
@@ -71,9 +73,13 @@ public sealed class Pipeline
 
     /// <summary>Reads one saved pipeline that ends in a classifier, and leaves the stream open.</summary>
     /// <remarks>
-    /// It reads to the end of the stream. The new pipeline gives exactly the predictions of the original, with the same
-    /// labels and threshold. It cannot continue training. Use <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a
-    /// pipeline with column scales, and <see cref="LogisticClassificationModel.Load"/> for a model that was saved alone.
+    /// It reads to the end of the stream. The new pipeline predicts from exactly the same numbers as the original and
+    /// has the same decision rule. The last digits of a probability can still depend on the processor, the version of
+    /// .NET and the other rows in the call, as they do without a file. A probability at the threshold can then get the
+    /// other label.
+    /// <para>The new pipeline cannot continue training. Use <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a
+    /// pipeline with column scales, and <see cref="LogisticClassificationModel.Load"/> for a model that was saved
+    /// alone.</para>
     /// </remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="IBinaryClassificationModel"/> to accept any of
     /// them.</typeparam>

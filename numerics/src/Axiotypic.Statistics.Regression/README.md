@@ -23,7 +23,7 @@ For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-m
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
 later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
-schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
+schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html)
 can encode the same values, but a fit accepts only rows from its own schema.
 For a program that only predicts, [make a small file](#make-a-small-file-for-predictions).
 
@@ -121,7 +121,7 @@ var throughZero = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(x3)).GetFit
 ```
 
 The second line must pass through zero at x = 0, so its slope is different. See [how to translate a formula from R or
-Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula).
+Patsy](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/write-a-formula.html).
 
 ## Print a fit
 
@@ -762,9 +762,90 @@ says how to run it.
 Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and likelihood ratio p-values are
 0.82390 and 0.82585.
 
+## Check a logistic regression
+
+Use the grouped `counts` specification from [the example above](#fit-logistic-regression). Each row contains ten
+trials. The association measures compare individual outcomes, so a success and a failure from the same row tie.
+The area under the ROC curve gives such a pair half credit. Leverage and residuals describe a whole row.
+
+```csharp
+var logistic = GeneralizedLinearModel.FitBinomial(counts).GetFitOrThrow();
+var check = new LogitDiagnostics(logistic);
+double area = check.Association.Auc;
+double? residual = check.Rows[0].StandardizedPearson;
+var predictions = check.Predict(counts.Design, [5, 5, 5, 5, 5, 5, 5, 5, 5]);
+double expected = predictions[0].Expected;
+var calibration = Calibration.FixedBins(logistic);
+var step = CaseDeletion.OneStep(logistic, 0);
+var refit = CaseDeletion.Refit(logistic, 0);
+```
+
+```fsharp
+let check = LogitDiagnostics full
+let area = check.Association.Auc
+let residual = check.Rows[0].StandardizedPearson
+let predictions = check.Predict(counts.Design, ReadOnlySpan (Array.create 9 5))
+let expected = predictions[0].Expected
+let calibration = Calibration.FixedBins full
+let step = CaseDeletion.OneStep(full, 0)
+let refit = CaseDeletion.Refit(full, 0)
+```
+
+For one trial, omit the trial counts in `Predict`. For new observations, use the fitted schema to encode the rows.
+`Extrapolated` flags a value outside the training range of an encoded column. New combinations of values can still
+be far from every observation. A missing predictor gives a missing prediction.
+
+`FixedBins` uses tenths by default. A boundary belongs to the interval on its right, with 1 in the last interval.
+Every interval has an observed success count and two expected counts. `Fitted` adds the predicted probabilities over
+trials. `Midpoint` assigns each trial the midpoint of its interval. Each discrepancy adds the squared difference in
+counts divided by the expected count, for successes alone. Empty intervals contribute zero. With few trials per
+profile, especially one, a chi-squared test on the row deviances or Pearson residuals can be misleading.
+
+Both deletions omit the entire first row and keep the fitted schema. `CoefficientChanges` and `ProbabilityChanges`
+subtract the original values from the values after deletion. The probabilities include the prediction for the omitted
+row. Check `Status` first. An exact refit can report separation even when one scoring step gives finite coefficients.
+At unit leverage the standardized residuals are null and there is no one-step estimate.
+
+### Rank subsets
+
+Force age into every subset and retain the two best. The intercept stays in every model that started with one.
+All columns of a categorical term enter together, and an interaction requires both main effects.
+
+```csharp
+Term[] forced = [logistic.Schema.Term("age")];
+var exact = SubsetSearch.Exact(counts, forced, keep: 2);
+var scores = SubsetSearch.Score(counts, forced);
+var working = SubsetSearch.WorkingResponse(logistic, forced, keep: 2);
+var best = exact.Ranked[0];
+```
+
+```fsharp
+let forced = [| full.Schema.Term "age" |]
+let exact = SubsetSearch.Exact(counts, forced, keep = 2)
+let scores = SubsetSearch.Score(counts, forced)
+let working = SubsetSearch.WorkingResponse(full, forced, keep = 2)
+let best = exact.Ranked[0]
+```
+
+| Method | Ranking | What the method fits |
+| --- | --- | --- |
+| `Exact` | Smallest AIC | Each subset by maximum likelihood |
+| `Score` | Largest efficient score statistic | Only the forced model. Compare additions of the same size. |
+| `WorkingResponse` | Smallest Mallows’s Cₚ | Each subset by weighted least squares at the full fit |
+
+`Ranked` lists successes and `Failures` lists the terms and reason for each unsuccessful evaluation. A score needs
+no candidate estimates. The working coefficients are a single scoring step and can differ from a refit. Cₚ uses
+the binomial dispersion of one unless you supply a common scale. Its sample size counts rows. Keep the grouping
+fixed when comparing criteria.
+
+With a limit on the number of results, the working search can skip branches. Removing columns cannot decrease the
+weighted residual sum of squares when the weights and response stay fixed. Adding the smallest remaining penalty
+therefore gives a lower bound on Cₚ. Pass `useBounds: false` in C# or `useBounds = false` in F# to enumerate every
+subset. Searches allow up to 20 optional terms and can grow exponentially.
+
 ## Run logistic regression from an analysis plan
 
-An [analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies)
+An [analysis plan](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/plan-an-analysis.html)
 says what to estimate before anyone sees the data. `WaldLogit.Plan` adds logistic regression to a plan, with each
 setting that can change the result. `WaldLogit.Run` fits one study with those settings. This uses the `plan`, `data`
 and `request` from that section.
@@ -837,7 +918,7 @@ is 1. It has these settings:
 
 ### Compare a study with its replication
 
-A [replication](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#replicate-a-study)
+A [replication](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/replicate-a-study.html)
 asks the same question of new, independent data. `FrequentistComparison.Independent` says how much the estimate changed.
 It needs only the two saved records, and no rows.
 
@@ -1056,6 +1137,56 @@ The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/
 compare frequencies with repeated rows, and precisions with rows multiplied by a square root.
 [Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
 compares seven weighted fits with a calculation to 50 digits.
+
+## Fit correlated observations
+
+Use `GeneralizedLeastSquares.Fit` when you have a covariance matrix for Gaussian errors. Give the observations and
+the covariance their own row identifiers in order. They must match exactly. The matrix must be symmetric and positive
+definite. You can reuse it for another model on the same observations.
+
+Here the first two errors share a component of variance one. Subtracting the first row from the second leaves three
+independent errors of variance one. The slope changes from 1.5 for ordinary least squares to 7/3.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+
+var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2]).Build();
+var spec = new RegressionSpec(design, Response.Gaussian([1d, 5, 4]), Link.Identity);
+var matrix = new NumericMatrix<double>([1, 1, 0, 1, 2, 0, 0, 0, 1], 3, 3);
+var errors = new ObservationCovariance([4, 6, 9], matrix.AsReadOnlyTensorSpan());
+var fit = GeneralizedLeastSquares.Fit(spec, [4, 6, 9], errors, CovarianceScale.Known).GetFitOrThrow();
+var means = fit.MeanCovariance(design);
+var predictions = fit.PredictiveCovariance(design, [4, 6, 9], errors);
+Console.WriteLine($"{means[1, 1]:F1} {predictions[1, 1]:F1}"); // 0.5 2.5
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1.; 2. |]).Build()
+let spec = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 1.; 5.; 4. |]), Link.Identity)
+let matrix = NumericMatrix<float>([| 1.; 1.; 0.; 1.; 2.; 0.; 0.; 0.; 1. |], 3, 3)
+let errors = ObservationCovariance(ReadOnlySpan [| 4; 6; 9 |], matrix.AsReadOnlyTensorSpan())
+let ids = [| 4; 6; 9 |]
+let fit = GeneralizedLeastSquares.Fit(spec, ReadOnlySpan ids, errors, CovarianceScale.Known).GetFitOrThrow()
+let means = fit.MeanCovariance(design)
+let predictions = fit.PredictiveCovariance(design, ReadOnlySpan ids, errors)
+printfn $"%.1f{means[1, 1]} %.1f{predictions[1, 1]}" // 0.5 2.5
+```
+
+`Residuals` are in the original units. `WhitenedResiduals` use the same Cholesky solve as the adjusted response and
+design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`,
+the fit estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6.
+That needs more observations than coefficients.
+
+`MeanCovariance` accounts for estimating the coefficients. `PredictiveCovariance` adds the error covariance of a new
+sample independent of the training sample, here a repeat at the same predictor values. Supply the new covariance
+under the same scale convention. A fixed offset adds no uncertainty.
 
 ## Bootstrap a nested test
 
@@ -1638,7 +1769,7 @@ let countResiduals (fit: RegressionFit) =
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
 - **Errors.** `Save` throws `NotSupportedException` and writes nothing if the schema has no saved form. `Load` throws
   `FormatException` for a file that is damaged, inconsistent, from a newer version or too large. The types,
-  comparers and limits are those of a [saved schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema).
+  comparers and limits are those of a [saved schema](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/save-a-schema.html).
 
 The
 [saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
@@ -1648,7 +1779,7 @@ show the exact text of version 1.
 
 A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
 what predictions need. The
-[Modeling package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+[Modeling package](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/predict-from-a-saved-regression.html)
 loads the file and predicts from a data frame.
 
 ```csharp

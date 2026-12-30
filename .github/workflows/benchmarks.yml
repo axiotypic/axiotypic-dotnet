@@ -1,0 +1,158 @@
+name: Benchmarks
+
+# Times the Bayesian models of bayesian/benchmarks/PyMCComparison on each runner, compares this commit with an older one
+# on the same machine, and gathers the results of every runner in one report. Start it by hand. A label can stand for
+# machines with different processors, so only the comparison on one machine can show a slowdown.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runners:
+        description: JSON array of runner labels, such as ["xcode-27"]. Empty means the list in the workflow.
+        required: false
+        type: string
+        default: ''
+      select:
+        description: Parts and models to time, separated by spaces. Empty means all of them.
+        required: false
+        type: string
+        default: ''
+      baseline:
+        description: Commit, tag or remote branch to compare with, such as origin/main. Empty skips the comparison.
+        required: false
+        type: string
+        default: ''
+      select-versions:
+        description: Parts and models for the comparison with the baseline. Empty means all of them.
+        required: false
+        type: string
+        default: ''
+  # A change to the harness or to this workflow runs a short version on every runner.
+  pull_request:
+    paths:
+      - 'bayesian/benchmarks/PyMCComparison/**'
+      - '!bayesian/benchmarks/PyMCComparison/**/*.md'
+      - '!bayesian/benchmarks/PyMCComparison/results/**'
+      - '.github/workflows/benchmarks.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  HARNESS: bayesian/benchmarks/PyMCComparison/Compare.cs
+
+jobs:
+  time:
+    name: time (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # To add a runner to every run, add its label here.
+        runner: >-
+          ${{ fromJSON(inputs.runners
+          || '["ubuntu-26.04", "ubuntu-26.04-arm", "windows-2025-vs2026", "windows-11-vs2026-arm", "xcode-27"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 240 }}
+    steps:
+      # The harness reads the last commit that changed a library, and the source of the baseline.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # CI runs the analyzers on the libraries. Stop the build servers, so that nothing else runs during the timings.
+      - name: Build
+        run: |
+          dotnet build "$HARNESS" --configuration Release -p:RunAnalyzers=false
+          dotnet build-server shutdown
+
+      # The name of the file becomes the name of the machine in the report.
+      - name: Time this commit
+        env:
+          RUNNER_LABEL: ${{ matrix.runner }}
+          SELECT: >-
+            ${{ github.event_name == 'pull_request' && 'gradients matched launch schools radon --repeats 1'
+            || inputs.select }}
+        run: |
+          read -ra select <<< "$SELECT"
+          dotnet run --no-build --file "$HARNESS" --configuration Release -- \
+            run "artifacts/benchmarks/$RUNNER_LABEL.jsonl" --no-python "${select[@]}"
+
+      # Exits with 1 when a model is slower beyond the limit. The table still reaches the report.
+      - name: Compare with the baseline
+        if: github.event_name == 'pull_request' || inputs.baseline != ''
+        env:
+          RUNNER_LABEL: ${{ matrix.runner }}
+          BASELINE: ${{ inputs.baseline || github.event.pull_request.base.sha }}
+          SELECT: >-
+            ${{ github.event_name == 'pull_request' && 'gradients schools radon' || inputs.select-versions }}
+        run: |
+          read -ra select <<< "$SELECT"
+          dotnet run --no-build --file "$HARNESS" --configuration Release -- \
+            versions "$BASELINE" "${select[@]}" | tee "artifacts/benchmarks/$RUNNER_LABEL.versions.md"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: benchmarks-${{ matrix.runner }}
+          path: artifacts/benchmarks
+          if-no-files-found: error
+          # A second attempt of the job replaces the results of the first.
+          overwrite: true
+
+  # Runs even when a runner failed, and then reports the others.
+  report:
+    needs: time
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: benchmarks-*
+          path: artifacts/benchmarks
+          merge-multiple: true
+
+      - name: Write the report
+        run: |
+          dotnet build "$HARNESS" --configuration Release -p:RunAnalyzers=false
+          cd artifacts/benchmarks
+          {
+            echo "## This commit on each runner"
+            echo
+            dotnet run --no-build --file "$GITHUB_WORKSPACE/$HARNESS" --configuration Release -- report ./*.jsonl
+            if ls ./*.versions.md > /dev/null 2>&1; then
+              echo "## Compared with the baseline on the same machine"
+              echo
+              cat ./*.versions.md
+            fi
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmarks
+          path: artifacts/benchmarks
+          overwrite: true
