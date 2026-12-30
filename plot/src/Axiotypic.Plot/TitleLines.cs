@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 
 namespace Axiotypic.Plot;
 
@@ -33,22 +34,33 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
         // Written so that NaN, which huge text can give, does not fit.
         var length = text.Measure(title);
         var whole = new TitleLines([title], length, 1, length <= room);
-
-        // A break saves only the spaces around it. Do not measure the parts of a title that is far too long,
-        // because the cost of that grows faster than the title.
-        if (whole.Fits || !(length <= 2 * MaxLines * room))
+        if (whole.Fits)
         {
             return whole;
         }
 
+        // Do not measure the parts of a title that is far too long, because the cost of that grows faster than the title.
+        // Three lines leave out the spaces at both ends and in two gaps, so only the rest has to be far too long.
         var words = FindWords(title);
+        var limit = 2 * MaxLines * room;
+        if (!(length <= limit) && !(text.Measure(RemoveWidestGaps(title, words)) <= limit))
+        {
+            return whole;
+        }
+
+        var search = new Search(title, words, text);
         var tried = whole;
 
         // One line can fit without the spaces around the title.
         for (var count = 1; count <= Math.Min(MaxLines, words.Length); count++)
         {
-            var (lines, longest) = Split(words, count);
-            tried = new(lines, longest, count, longest <= room);
+            // Some numbers of lines can have no breaks that leave only lines that can be drawn.
+            var (lines, longest) = search.Split(count);
+            if (longest <= tried.Need)
+            {
+                tried = new(lines, longest, count, longest <= room);
+            }
+
             if (tried.Fits)
             {
                 return tried;
@@ -57,23 +69,54 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
 
         // One line keeps a title that fails from causing other faults.
         return tried with { Lines = whole.Lines };
+    }
 
-        (ImmutableArray<string> Lines, double Longest) Split(ReadOnlySpan<Range> part, int count)
+    /// <summary>Returns the title without the spaces at its ends and in its two widest gaps.</summary>
+    private static string RemoveWidestGaps(string title, Range[] words)
+    {
+        var breaks = Enumerable.Range(1, words.Length - 1)
+            .OrderByDescending(i => words[i].Start.Value - words[i - 1].End.Value).Take(MaxLines - 1).Order().ToArray();
+        var result = new StringBuilder();
+        var first = 0;
+        foreach (var next in breaks.Append(words.Length))
+        {
+            result.Append(title[words[first].Start..words[next - 1].End]);
+            first = next;
+        }
+
+        return result.ToString();
+    }
+
+    /// <summary>Finds the breaks that make the longest line as short as possible.</summary>
+    private sealed class Search(string title, Range[] words, TextMeasurer text)
+    {
+        private bool _failed;
+
+        /// <summary>Returns the lines and the length of the longest, which is infinite if no breaks leave only lines that can be drawn.</summary>
+        public (ImmutableArray<string> Lines, double Longest) Split(int count)
+        {
+            _failed = false;
+            var best = SplitByLength(0, count);
+
+            // A line that cannot be drawn has no length to compare, so it can lead that search past the best breaks.
+            return _failed ? TryAll(0, count, double.PositiveInfinity) : best;
+        }
+
+        private (ImmutableArray<string> Lines, double Longest) SplitByLength(int start, int count)
         {
             if (count == 1)
             {
-                var line = title[part[0].Start..part[^1].End];
-                return ([line], text.Measure(line));
+                return ([Line(start, words.Length)], Measure(start, words.Length));
             }
 
             // More words make the first line longer and the rest shorter. Find where the first line becomes the longest.
             // The best break is there or one word before.
-            var low = 1;
-            var high = part.Length - count + 1;
+            var low = start + 1;
+            var high = words.Length - count + 1;
             while (low < high)
             {
                 var middle = (low + high) / 2;
-                if (Split(part[..middle], 1).Longest >= Split(part[middle..], count - 1).Longest)
+                if (Measure(start, middle) >= SplitByLength(middle, count - 1).Longest)
                 {
                     high = middle;
                 }
@@ -83,25 +126,67 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
                 }
             }
 
-            var best = BreakAfter(part, low);
-            if (low > 1 && BreakAfter(part, low - 1) is var earlier && earlier.Longest < best.Longest)
+            var best = BreakAt(low);
+            if (low > start + 1 && BreakAt(low - 1) is var earlier && earlier.Longest < best.Longest)
             {
                 best = earlier;
             }
 
             return best;
 
-            (ImmutableArray<string> Lines, double Longest) BreakAfter(ReadOnlySpan<Range> part, int first)
+            (ImmutableArray<string> Lines, double Longest) BreakAt(int next)
             {
-                var start = Split(part[..first], 1);
-                var rest = Split(part[first..], count - 1);
-                return ([.. start.Lines, .. rest.Lines], Math.Max(start.Longest, rest.Longest));
+                var (lines, longest) = SplitByLength(next, count - 1);
+                return ([Line(start, next), .. lines], Math.Max(Measure(start, next), longest));
             }
+        }
+
+        /// <summary>Tries every break that can give lines shorter than the limit.</summary>
+        private (ImmutableArray<string> Lines, double Longest) TryAll(int start, int count, double limit)
+        {
+            (ImmutableArray<string> Lines, double Longest) best = ([], double.PositiveInfinity);
+            if (count == 1)
+            {
+                var length = Measure(start, words.Length);
+                return length < limit ? ([Line(start, words.Length)], length) : best;
+            }
+
+            for (var next = start + 1; next <= words.Length - count + 1; next++)
+            {
+                var length = Measure(start, next);
+                if (double.IsPositiveInfinity(length))
+                {
+                    continue;
+                }
+
+                if (length >= limit)
+                {
+                    break;
+                }
+
+                var (lines, longest) = TryAll(next, count - 1, limit);
+                if (longest < limit)
+                {
+                    limit = Math.Max(length, longest);
+                    best = ([Line(start, next), .. lines], limit);
+                }
+            }
+
+            return best;
+        }
+
+        private string Line(int start, int end) => title[words[start].Start..words[end - 1].End];
+
+        private double Measure(int start, int end)
+        {
+            var length = text.MeasureDrawable(Line(start, end));
+            _failed |= double.IsPositiveInfinity(length);
+            return length;
         }
     }
 
     /// <summary>Finds the parts between spaces. No other character, such as a no-break space, separates them.</summary>
-    private static ReadOnlySpan<Range> FindWords(string title)
+    private static Range[] FindWords(string title)
     {
         var words = new List<Range>();
         var start = 0;
@@ -120,7 +205,7 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
             start = i + 1;
         }
 
-        return words.ToArray();
+        return [.. words];
 
         // A combining mark after a space is drawn on the space, so the two stay together.
         bool IsBreak(int index) => title[index] == ' '

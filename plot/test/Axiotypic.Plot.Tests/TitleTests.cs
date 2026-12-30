@@ -36,6 +36,9 @@ public class TitleTests
     [InlineData("  aaaa   bbb  ", 30, "aaaa|bbb")]
     [InlineData("a b   cccccc d e", 60, "a b|cccccc d e")]
     [InlineData("aaaa   ", 24, "aaaa")]
+    [InlineData("a  b  c", 6, "a|b|c")]
+    [InlineData("  a                  b                  c  ", 6, "a|b|c")]
+    [InlineData("a                  b c", 18, "a|b c")]
     [InlineData("aaaa\u00A0bbb cc", 48, "aaaa\u00A0bbb|cc")]
     [InlineData("aaaa \u0301bbb cc", 54, "aaaa \u0301bbb|cc")]
     public void ATitleBreaksOnlyAtSpacesAndOnlyWhenItMust(string title, double room, string expected)
@@ -46,63 +49,108 @@ public class TitleTests
         Assert.True(lines.Fits);
     }
 
-    [Fact]
-    public void TheLinesAreAsFewAndAsShortAsAnyBreaksAllow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLinesAreAsFewAndAsShortAsAnyBreaksAllow(bool someLinesFail)
     {
+        // A line of digits alone cannot be drawn if someLinesFail is set, as with a font feature that needs a letter beside it.
+        var text = new CountingMeasurer(line => someLinesFail && !line.Contains('x', StringComparison.Ordinal));
         var random = new Philox(11);
-        for (var i = 0; i < 2000; i++)
+        var (broken, spaced, refused) = (0, 0, 0);
+        for (var i = 0; i < 4000; i++)
         {
-            var words = Enumerable.Range(0, 1 + random.NextInt32(9)).Select(_ => new string('x', 1 + random.NextInt32(9))).ToArray();
-            var title = string.Join(' ', words);
-            var room = 6.0 * (1 + random.NextInt32(40));
-            if (title.Length * 6 > 6 * room)
+            var title = "x";
+            for (var word = random.NextInt32(8); word > 0; word--)
             {
-                continue;
+                // Some gaps are wide enough to put a title that fits far above any limit on its whole length.
+                title += new string(' ', random.NextInt32(5) == 0 ? 1 + random.NextInt32(60) : 1);
+                title += new string(random.NextInt32(3) == 0 ? '1' : 'x', 1 + random.NextInt32(9));
             }
 
-            // Try every place for zero, one and two breaks.
-            var shortest = Enumerable.Range(1, 3).Select(count => Shortest(words, count) * 6.0).ToArray();
+            title += new string(' ', random.NextInt32(4) == 0 ? random.NextInt32(80) : 0);
+            var room = 6.0 * (1 + random.NextInt32(40));
+            var lines = TitleLines.Break(title, room, text);
+
+            // Try every place for zero, one and two breaks. The title itself can keep the spaces after it.
+            var shortest = Enumerable.Range(1, 3).Select(count => Shortest(title.TrimEnd(), count)).ToArray();
             var expected = Array.FindIndex(shortest, length => length <= room) + 1;
-            var lines = TitleLines.Break(title, room, _text);
             Assert.Equal(expected > 0, lines.Fits);
             if (expected > 0)
             {
                 Assert.Equal(expected, lines.Lines.Length);
-                Assert.Equal(title, string.Join(' ', lines.Lines));
-                Assert.Equal(shortest[expected - 1], lines.Lines.Max(line => line.Length * 6.0));
+                Assert.Equal(title.Replace(" ", "", StringComparison.Ordinal), string.Concat(lines.Lines).Replace(" ", "", StringComparison.Ordinal));
+                Assert.Equal(shortest[expected - 1], lines.Lines.Max(line => line.TrimEnd().Length * 6.0));
+                Assert.All(lines.Lines, line => Assert.True(double.IsFinite(text.MeasureDrawable(line))));
+                broken += expected > 1 ? 1 : 0;
+                spaced += title.Length * 6 > 6 * room ? 1 : 0;
             }
             else
             {
                 Assert.Equal([title], lines.Lines);
-                Assert.Equal(shortest.Min(), lines.Need);
+                Assert.True(lines.Need > room);
+                refused++;
             }
         }
 
-        static double Shortest(ReadOnlySpan<string> words, int count)
+        Assert.All([broken, spaced, refused], count => Assert.True(count > 100, $"Only {count} titles."));
+
+        double Shortest(string rest, int count)
         {
             if (count == 1)
             {
-                return words.Length == 0 ? double.PositiveInfinity : string.Join(' ', words.ToArray()).Length;
+                return text.MeasureDrawable(rest);
             }
 
             var best = double.PositiveInfinity;
-            for (var first = 1; first < words.Length; first++)
+            for (var i = 1; i < rest.Length; i++)
             {
-                best = Math.Min(best, Math.Max(Shortest(words[..first], 1), Shortest(words[first..], count - 1)));
+                if (rest[i] == ' ' && rest[i - 1] != ' ')
+                {
+                    best = Math.Min(best, Math.Max(text.MeasureDrawable(rest[..i]), Shortest(rest[i..].TrimStart(), count - 1)));
+                }
             }
 
             return best;
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EachLineCanBeDrawnOnItsOwn(bool grid)
+    {
+        // The font has the Serbian forms only for Cyrillic, so it cannot set the year on a line of its own with this feature.
+        var style = new TextStyle(DejaVuSans.Regular, 12) { Language = "sr", Features = [new("locl")] };
+        var figure = (grid ? Figure.Grid(2, 1, Panel.Create(), Panel.Create()) : Figure.Single(Panel.Create())).WithTitle("Од маја 2026");
+        var prepared = figure.Prepare();
+        var layout = prepared.Layout(new(80, 200), style, CultureInfo.InvariantCulture, Token);
+        Assert.Equal(["Од", "маја 2026"], Texts(layout, LabelRole.FigureTitle));
+
+        // With 60 units of room, only the three words on their own are short enough.
+        Assert.False(prepared.TryLayout(new(76, 200), style, CultureInfo.InvariantCulture, out _, out var faults));
+        var fault = Assert.Single(faults);
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
+        Assert.Contains("'Од маја 2026', needs 62 units of width on 2 lines", fault.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
-    public void ATitleThatIsFarTooLongIsMeasuredOnce()
+    public void SpacesAfterATitleTakeNoRoom()
+    {
+        var figure = Figure.Single(Panel.Create().WithX(Axis.Linear().WithTitle("Year".PadRight(80))));
+        var layout = figure.Prepare().Layout(new(65, 200), _style, CultureInfo.InvariantCulture, Token);
+        Assert.Equal(["Year"], Texts(layout, LabelRole.XTitle));
+    }
+
+    [Fact]
+    public void ATitleThatIsFarTooLongIsNotMeasuredInParts()
     {
         var text = new CountingMeasurer();
         var lines = TitleLines.Break(string.Concat(Enumerable.Repeat("word ", 100_000)), 600, text);
 
+        // Once as it is, and once without the spaces that breaks can remove.
         Assert.False(lines.Fits);
-        Assert.Equal(1, text.Calls);
+        Assert.Equal(2, text.Calls);
     }
 
     [Fact]
@@ -339,7 +387,7 @@ public class TitleTests
         }
     }
 
-    private sealed class CountingMeasurer : TextMeasurer
+    private sealed class CountingMeasurer(Predicate<string>? fails = null) : TextMeasurer
     {
         public int Calls { get; private set; }
 
@@ -350,7 +398,13 @@ public class TitleTests
         public override double Measure(string text)
         {
             Calls++;
-            return text.Length * 6;
+            return fails?.Invoke(text) == true ? 0 : text.Length * 6;
+        }
+
+        public override double MeasureDrawable(string text)
+        {
+            var length = Measure(text);
+            return length == 0 ? double.PositiveInfinity : length;
         }
     }
 }
