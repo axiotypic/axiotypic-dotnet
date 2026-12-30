@@ -159,3 +159,25 @@ let ``an averaged level can be fitted to an array and tested on past data`` () =
 
     Assert.Equal("Local level (averaged)", report.Method.Name)
     Assert.Equal(first.Total.Point, report.Method.Total.Predictions[0].Point)
+
+[<Fact>]
+let ``a damped trend and a season forecast a year from fixed variances`` () =
+    let method =
+        Forecasters.Structural(
+            Trend.Damped,
+            season = 12,
+            levelVariance = 4.0,
+            measurementVariance = 9.0,
+            seasonVariance = 1.0,
+            damping = 0.9
+        )
+    let forecast = method.Fit(income).Forecast(horizon = 12)
+    let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
+
+    Assert.Equal("Level, damped trend and season (12)", method.Name)
+    Assert.Equal(12, forecast.Horizon)
+    Assert.True(low < forecast.Total.Point && forecast.Total.Point < high)
+
+    let error = Assert.Throws<ArgumentException>(fun () -> method.Fit(Array.init 12 float) |> ignore)
+
+    Assert.Contains("needs at least 13 known values", error.Message, StringComparison.Ordinal)

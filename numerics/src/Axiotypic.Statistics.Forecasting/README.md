@@ -3,15 +3,16 @@
 Forecast the next months of a series, with a range for each month and for the year. Then test how well the method would
 have worked in the past.
 
-This library is in development and has no package yet. It offers two baselines, a changing level, a filter for several
-quantities and backtests. The [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md)
-describes what comes next.
+This library is in development and has no package yet. It offers two baselines, a changing level with an optional trend
+and season, a filter for several quantities and backtests. The
+[plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md) describes what comes next.
 
 | Method | What it says about next June |
 | --- | --- |
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
 | `Forecasters.LocalLevel()` | The current level, after smoothing out the errors in single months |
+| `Forecasters.Structural(...)` | The current level, plus its growth until then, plus what June usually adds. You supply the variances |
 
 Every backtest reports the first two so you can compare them with your chosen method.
 
@@ -146,6 +147,48 @@ let threeMonths = next.Total.Point
 The starting level and variance describe the first row before its reading. Omit both to start with an unknown level.
 The first known reading then sets the estimate. Keep a row for every month, including missing ones. A gap after a
 reading increases the variance by the number of missed changes times the variance of one change.
+
+## Add a trend and a season
+
+`Structural` adds a slope and a season to the level. You supply the variance of a change in each part, and it treats them
+as known. It does not estimate them yet, and its ranges leave out that uncertainty. The values here are for illustration
+and were not fitted.
+
+```csharp
+var structural = Forecasters.Structural(Trend.Damped, season: 12, levelVariance: 20, measurementVariance: 80,
+    trendVariance: 0.1, seasonVariance: 5, damping: 0.9);
+var nextYear = structural.Fit(income).Forecast(horizon: 12);
+var nextJanuary = nextYear.Periods[0].Point;                  // 355
+var (least, most) = nextYear.Total.GetInterval(level: 0.90);  // 4798 to 5293
+```
+
+```fsharp
+let structural =
+    Forecasters.Structural(
+        Trend.Damped,
+        season = 12,
+        levelVariance = 20.0,
+        measurementVariance = 80.0,
+        trendVariance = 0.1,
+        seasonVariance = 5.0,
+        damping = 0.9
+    )
+
+let nextYear = structural.Fit(income).Forecast(horizon = 12)
+let nextJanuary = nextYear.Periods[0].Point
+let struct (least, most) = nextYear.Total.GetInterval(level = 0.90)
+```
+
+- **The trend.** `Trend.Linear` keeps the last slope for good. `Trend.Damped` keeps the share `damping` of it after each
+  month, so growth levels off. `Trend.None` has no slope.
+- **The season.** Each month has its own effect. With a `seasonVariance` of 0, the effects never change. Use a season of
+  1 for none.
+- **The starting values are unknown.** The first readings settle them. A season of 12 needs a known value for each of its
+  months, and a trend needs one value more, in a month that already has one. With less, `Fit` throws an exception that
+  says how many it needs. That is the least that gives an answer, and a range from so little history is wide.
+- **Missing months.** Mark them with NaN. Those before the first known value have no effect.
+- **Time.** In a Release build in a cloud container, fitting these 60 months took about 0.03 seconds. A long season, such
+  as 365 days, takes far longer.
 
 ## Track several quantities at once
 

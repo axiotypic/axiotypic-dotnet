@@ -1,14 +1,13 @@
 #!/usr/bin/env -S dotnet --
 #:project ../../src/Axiotypic.Observations/Axiotypic.Observations.csproj
+#:project ../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Measurements;
 using Axiotypic.Observations;
 using Axiotypic.Values.Units;
-
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 // Record 90 seconds of practice, and a case with no result. The definition stores minutes.
 var practice = Variable.Quantity(
@@ -27,7 +26,6 @@ var context = new ObservationContext(
 var first = Observation.RecordQuantity(practice, context, new DecimalQuantity(90m, KnownUnits.Second));
 var absent = Observation.Missing(practice, new ObservationContext("case-8"), MissingReason.NotCollected);
 var durations = ObservationBatch.Create(practice, first, absent);
-Console.WriteLine($"Practice: {first.Value} minutes, {durations.Count} rows");
 
 // Record the answer to a survey question, and a respondent who declined to answer.
 var item = Variable.Categorical(
@@ -41,7 +39,9 @@ var answer = Observation.RecordStored(item, asked, (byte)10);
 var skipped = Observation.Missing(item, new ObservationContext("case-8"), MissingReason.Declined);
 var responses = ObservationBatch.Create(item, answer, skipped);
 
-foreach (var row in responses)
-{
-    Console.WriteLine(row.TryGetValue(out var code) ? $"Code {code}" : $"Missing ({row.Reason})");
-}
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"Practice: {first.Value} minutes, {durations.Count} rows");
+page.WriteTable(responses,
+    new("Case", row => row.Context.CaseKey),
+    new("Code", row => row.HasValue ? row.Value : null),
+    new("Missing reason", row => row.Reason));

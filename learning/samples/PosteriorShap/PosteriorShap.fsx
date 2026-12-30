@@ -22,20 +22,23 @@ open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 
-// The training rows give successes out of ten trials at ages 8, 10 and 12 in three groups.
-// Keep this bound formula for the whole calculation. It records how to center age and encode group.
+// Each of the nine training rows counts successes in ten trials. AgeAndGroup.spec centers age
+// at 10 and uses group A as the comparison category. Reuse this bound formula so the coefficient
+// block and the explanation use the same design columns in the same order.
 let spec = AgeAndGroup.spec
 let model = Model()
 // Each of the six coefficients has a normal prior with mean zero and standard deviation two.
-// A draw keeps the intercept, age slope and the four differences from group A together.
+// Each draw keeps the intercept and age slope in A together with the differences in intercept
+// and slope for B and C. There are six coefficients but only two inputs to explain.
 let prior = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 let beta = model.Coefficients("beta", spec.Design.Schema, prior)
 model.Observe("hits", spec, beta)
 // Each chain adapts during warmup. The four chains then contribute 1,000 draws each.
 let posterior = model.Sample(NutsOptions(42UL, Chains = 4, Warmup = 500, Draws = 1000))
 
-// For each draw, compare age 12 in group B with the average prediction for the nine reference rows.
-// Probability means the chance of one success in one trial, even though each training row has ten trials.
+// The first query is age 12 in B. Within each draw, average the nine reference probabilities,
+// then calculate how much age and group add to that average. The two changes add up to the gap
+// between the query probability and the reference mean. All probabilities refer to one trial.
 let query = AgeAndGroup.queries.SliceRows(0, 1)
 let result = PosteriorShap.Exact(spec, posterior, "beta", AgeAndGroup.reference, query, PredictionScale.Probability)
 
@@ -45,7 +48,8 @@ let summarize i =
     let change = result.SummarizeContribution(0, i, level = 0.95)
 
     // Keep each chain in draw order so the diagnostics can detect dependence between successive draws.
-    // The tensor takes four indices together. The third index, 0n, selects our only query.
+    // The four indices select chain, draw, query and input. The suffix in 0n makes the query
+    // index a native integer. The input index i selects result.InputNames[i] in formula order.
     let chains =
         Array.init result.Chains (fun chain ->
             Array.init result.Draws (fun draw ->
@@ -53,7 +57,8 @@ let summarize i =
                 result.Values[index]))
 
     // Effective sample size estimates how many independent draws would give similar precision.
-    // Divide the standard deviation by the square root of that size to estimate the error in the mean.
+    // Dividing the standard deviation by the square root of that size estimates the sampling
+    // error in the mean. The credible interval above describes uncertainty in the contribution.
     let ranks = ChainDiagnostics.EvaluateRanks chains
     let sd = Stats.StandardDeviation<float>(ReadOnlySpan(Array.concat chains))
     let error = sd / sqrt (ChainDiagnostics.EffectiveSampleSize chains)
@@ -90,5 +95,6 @@ do
     page.WriteLine
         "Lower and Upper are the limits of the central 95% credible interval. Positive is the share of draws above zero."
     page.WriteLine "MCSE is the Monte Carlo standard error of the mean. ESS is the effective sample size."
-    // The last table ranks absolute contributions. The signed means above show direction.
+    // The last table ranks mean absolute changes in probability units. The signed means above
+    // are in percentage points, so multiply a magnitude in this table by 100 to compare sizes.
     page.Write result

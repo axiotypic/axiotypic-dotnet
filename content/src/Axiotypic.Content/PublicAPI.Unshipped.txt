@@ -1,1 +1,18 @@
 #nullable enable
+Axiotypic.Content.RichText.AppendFormatted(Axiotypic.Content.RichText? value) -> void
+Axiotypic.Content.RichText.AppendFormatted(string? value) -> void
+Axiotypic.Content.RichText.AppendFormatted<T>(T value, int alignment = 0, string? format = null) -> void
+Axiotypic.Content.RichText.AppendLiteral(string! value) -> void
+Axiotypic.Content.RichText.Equals(Axiotypic.Content.RichText? other) -> bool
+Axiotypic.Content.RichText.RichText(int literalLength, int formattedCount) -> void
+override Axiotypic.Content.RichText.Equals(object? obj) -> bool
+override Axiotypic.Content.RichText.GetHashCode() -> int
+static Axiotypic.Content.HtmlContentWriter.Save(string! path, Axiotypic.Content.HtmlPage? page, System.Action<Axiotypic.Content.HtmlContentWriter!>! write, Axiotypic.Content.ContentOptions? options = null) -> void
+static Axiotypic.Content.MarkdownContentWriter.Save(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder? images = null, Axiotypic.Content.ContentOptions? options = null) -> void
+static Axiotypic.Content.RichText.Code(Axiotypic.Content.RichText! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Emphasis(Axiotypic.Content.RichText! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Link(Axiotypic.Content.RichText! text, System.Uri! target) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.operator !=(Axiotypic.Content.RichText? left, Axiotypic.Content.RichText? right) -> bool
+static Axiotypic.Content.RichText.operator ==(Axiotypic.Content.RichText? left, Axiotypic.Content.RichText? right) -> bool
+static Axiotypic.Content.RichText.Strong(Axiotypic.Content.RichText! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.TextContentWriter.Save(string! path, System.Action<Axiotypic.Content.TextContentWriter!>! write, Axiotypic.Content.ContentOptions? options = null) -> void

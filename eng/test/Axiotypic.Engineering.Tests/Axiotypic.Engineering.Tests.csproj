@@ -39,6 +39,8 @@
     <ProjectReference Include="../../src/Axiotypic.Analyzers/Axiotypic.Analyzers.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="../../src/Axiotypic.Engineering/Axiotypic.Engineering.csproj" />
     <ProjectReference Include="../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
+    <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
+    <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
     <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />

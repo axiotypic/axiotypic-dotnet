@@ -89,7 +89,7 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(targets);
         var candidates = CheckSelection(plans, scoring, targets.Length, RejectTextFitWeights, cancellationToken);
-        var all = CheckDocuments<TModel>(documents, targets, cancellationToken);
+        var all = CheckDocuments(documents, targets, cancellationToken);
         return new(scoring, targets, null, Array.ConvertAll(candidates, plan => FoldFitOf(plan, all, cancellationToken)),
             (i, run) => candidates[i].Fit(all, targets, run, cancellationToken), cancellationToken);
     }

@@ -145,7 +145,7 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(documents);
         var scoring = CheckPlan(scores ?? s_defaultScores, plan, documents, targets, split,
             RejectTextFitWeights, classifier: false, cancellationToken);
-        var all = CheckDocuments<TModel>(documents, targets, cancellationToken);
+        var all = CheckDocuments(documents, targets, cancellationToken);
         return RunRepeated(scoring, targets, split, options, FoldFitOf(plan, all, cancellationToken), cancellationToken);
     }
 #pragma warning restore RS0026

@@ -64,7 +64,8 @@ example, if age adds three percentage points and group subtracts five, age has t
 has the larger magnitude. The two credible intervals alone cannot tell you how often one change exceeds the other.
 
 From the repository root, start F# Interactive with the sample. The script builds and loads the libraries,
-fits the model and leaves `result` available at the prompt.
+fits the model and leaves the bound formula `spec`, its coefficient draws `posterior` and the explanation
+`result` available at the prompt. The script also opens the namespaces used below.
 
 ```shell
 dotnet fsi --use:learning/samples/PosteriorShap/PosteriorShap.fsx
@@ -95,6 +96,41 @@ to the prediction for this query. It does not measure the probability of success
 so each block contains the contributions for a single draw. The comparison scores one when age contributes
 more and zero otherwise. Averaging those scores estimates the probability because all draws here have equal
 weight. For reweighted draws, sum the weights of the draws that meet the condition instead.
+
+## Compare two ages in F#
+
+How much higher is the predicted probability at age 12 than at age 8 within group B? This question fixes
+the group at B for both predictions. The age contribution above averages over the orders in which age and
+group enter the explanation, so it answers a different question.
+
+In the same F# Interactive session, take the three rows for B as queries. They contain ages 8, 10 and 12 in
+that order. Subtract the predictions **within each draw** to preserve how the fitted intercept and slope vary
+together. Paste the block and enter `;;` on a new line.
+
+```fsharp
+let inB = AgeAndGroup.reference.SliceRows(3, 3)
+let byAge =
+    PosteriorShap.Exact(spec, posterior, "beta", AgeAndGroup.reference, inB, PredictionScale.Probability)
+
+let differences =
+    [| for chain in 0 .. byAge.Chains - 1 do
+           for draw in 0 .. byAge.Draws - 1 do
+               let prediction row =
+                   let index = ReadOnlySpan [| nativeint chain; nativeint draw; row |]
+                   byAge.Predictions[index]
+               yield prediction 2n - prediction 0n |]
+
+let positive = differences |> Array.averageBy (fun change -> if change > 0. then 1. else 0.)
+printfn "Mean change %.2f percentage points" (100. * Array.average differences)
+printfn "Higher at age 12 in %.1f%% of draws" (100. * positive)
+```
+
+The indices `0n` and `2n` select the first and third queries. For example, probabilities of 0.30 and 0.70
+in one draw give a change of 0.40, or 40 percentage points. This fit gives each draw equal weight.
+
+In one run, age 12 had the higher probability in 97.0% of draws. The mean difference was 39.74 percentage
+points. The mean SHAP contribution for age was 18.25 points because it compares age 12 with a mix of ages,
+including 12 itself, and averages over both orders of replacing age and group.
 
 ## Check the draws
 

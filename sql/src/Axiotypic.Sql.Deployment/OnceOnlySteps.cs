@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -26,6 +27,9 @@ public enum StepSide
 /// <summary>A once-only step's file beside a SQL project, with its two fixtures.</summary>
 internal sealed record ProjectStep(string Id, StepSide Side, string Path, string? SeedPath, string? AssertPath);
 
+/// <summary>Each step id and the hash declared in its batch, plus the first early return in a step.</summary>
+internal sealed record StepDeclarations(IReadOnlyDictionary<string, string?> Hashes, string? EarlyReturn);
+
 /// <summary>
 /// Once-only steps: data changes that run once in each database. Each is a file in the project's step directory,
 /// <c>&lt;side&gt;/&lt;id&gt;.sql</c>, that a deployment script includes. Its generated wrapper runs the body and
@@ -47,7 +51,12 @@ internal static partial class OnceOnlySteps
     private const string SeedSuffix = ".seed.sql";
     private const string AssertSuffix = ".assert.sql";
 
-    public static string Name(this StepSide side) => side is StepSide.Pre ? "pre" : "post";
+    public static string Name(this StepSide side) => side switch
+    {
+        StepSide.Pre => "pre",
+        StepSide.Post => "post",
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "A step must run before or after the schema changes."),
+    };
 
     /// <summary>Whether an id has the form <see cref="IdRule"/> gives, so that the journal can hold it whole.</summary>
     public static bool IsValidId(string id) => id.Length <= MaximumIdLength && IdPattern().IsMatch(id);
@@ -62,9 +71,9 @@ internal static partial class OnceOnlySteps
     {
         var steps = new List<(string Id, StepSide Side)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (side, script, entry) in ((StepSide, string, string)[])[(StepSide.Pre, dacpac.PreDeployment, "predeploy.sql"), (StepSide.Post, dacpac.PostDeployment, "postdeploy.sql")])
+        foreach (var (side, script) in ((StepSide, StepDeclarations)[])[(StepSide.Pre, dacpac.PreSteps), (StepSide.Post, dacpac.PostSteps)])
         {
-            foreach (var id in DeclaredIds(script, $"{dacpac.FileName}'s {entry}").Order(StringComparer.Ordinal))
+            foreach (var id in script.Hashes.Keys.Order(StringComparer.Ordinal))
             {
                 if (!seen.Add(id))
                 {
@@ -93,71 +102,53 @@ internal static partial class OnceOnlySteps
 
         var recorded = $"the once-only step(s) {string.Join(", ", steps.Select(step => step.Id))}";
         return JournalTable.Problem(dacpac, journal.Steps, s_writtenColumns, ["applied_at", "applied_by"], recorded) ??
-            new[] { (dacpac.PreDeployment, "predeploy.sql"), (dacpac.PostDeployment, "postdeploy.sql") }
-                .Select(part => EarlyReturn(part.Item1, $"{dacpac.FileName}'s {part.Item2}"))
-                .FirstOrDefault(problem => problem is { });
+            dacpac.PreSteps.EarlyReturn ?? dacpac.PostSteps.EarlyReturn;
     }
 
     /// <summary>
-    /// Where a step's batch returns before its end, and why that is wrong, or <see langword="null"/>. A return in a batch
-    /// that is no step's is left alone.
+    /// Reads one script, keeping each hash and return with its own batch. An id must be unique across all batches.
     /// </summary>
-    /// <exception cref="SqlDeploymentException">The script does not parse.</exception>
-    public static string? EarlyReturn(string script, string description)
+    /// <exception cref="SqlDeploymentException">A declaration is invalid or the script does not parse.</exception>
+    public static StepDeclarations Analyze(string script, string description)
     {
+        var hashes = new Dictionary<string, string?>(StringComparer.Ordinal);
+        string? earlyReturn = null;
         foreach (var (startLine, fragment) in SqlCmdScript.Parse(script, description))
         {
-            // A wrapper is one batch.
-            var step = new StepIdVisitor(description) { StartLine = startLine };
+            var step = new StepVisitor(description, startLine);
             fragment.Accept(step);
-            var returns = new ReturnVisitor();
-            fragment.Accept(returns);
-            if (step.Ids.Count > 0 && returns.Line is { } line)
+            if (step.Id is not { } id)
             {
-                return $"line {startLine + line - 1} of {description} returns from the step {string.Join(", ", step.Ids)}. A return leaves the step's transaction open, " +
+                continue;
+            }
+
+            if (step.HashCount > 1)
+            {
+                throw new SqlDeploymentException($"The batch for step '{id}' in {description} declares @step_hash more than once.");
+            }
+
+            if (!hashes.TryAdd(id, step.Hash))
+            {
+                throw DuplicateId(description, id);
+            }
+
+            if (step.ReturnLine is { } line)
+            {
+                earlyReturn ??= $"line {line} of {description} returns from the step {id}. A return leaves the step's transaction open, " +
                     "so the step and everything after it is rolled back without an error when the publish disconnects. Put what must not run in an if block.";
             }
         }
 
-        return null;
+        return new StepDeclarations(hashes, earlyReturn);
     }
 
     /// <summary>The pre-deployment steps a DACPAC carries, each with the hash that its wrapper would journal.</summary>
     /// <exception cref="SqlDeploymentException">A step declares no hash, or breaks the rules of <see cref="InDacpac"/>.</exception>
-    public static IReadOnlyList<(string Id, string Hash)> PreStepHashes(Dacpac dacpac)
-    {
-        var hashes = new Dictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var (startLine, fragment) in SqlCmdScript.Parse(dacpac.PreDeployment, $"{dacpac.FileName}'s predeploy.sql"))
-        {
-            // A wrapper is one batch.
-            var visitor = new StepIdVisitor("predeploy.sql") { StartLine = startLine };
-            fragment.Accept(visitor);
-            foreach (var id in visitor.Ids)
-            {
-                hashes[id] = visitor.Hash ?? hashes.GetValueOrDefault(id);
-            }
-        }
-
-        return
+    public static IReadOnlyList<(string Id, string Hash)> PreStepHashes(Dacpac dacpac) =>
         [
-            .. hashes.OrderBy(step => step.Key, StringComparer.Ordinal).Select(step => (step.Key, step.Value ?? throw new SqlDeploymentException(
+            .. dacpac.PreSteps.Hashes.OrderBy(step => step.Key, StringComparer.Ordinal).Select(step => (step.Key, step.Value ?? throw new SqlDeploymentException(
                 $"Step {step.Key} of {dacpac.FileName} declares no @step_hash of 64 hexadecimal digits, so it could not be recorded. Generate its file again."))),
         ];
-    }
-
-    /// <summary>The ids a script declares, under the same rules as <see cref="InDacpac"/>.</summary>
-    /// <exception cref="SqlDeploymentException">A declaration breaks the rules, or the script does not parse.</exception>
-    public static IReadOnlySet<string> DeclaredIds(string script, string description)
-    {
-        var visitor = new StepIdVisitor(description);
-        foreach (var (startLine, fragment) in SqlCmdScript.Parse(script, description))
-        {
-            visitor.StartLine = startLine;
-            fragment.Accept(visitor);
-        }
-
-        return visitor.Ids;
-    }
 
     /// <summary>
     /// The SHA-256, in lower-case hex, of a step's indented body with LF line endings.
@@ -219,28 +210,28 @@ internal static partial class OnceOnlySteps
     [GeneratedRegex(@"\A[0-9]{8}_[a-z0-9_]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 
-    private sealed class ReturnVisitor : TSqlFragmentVisitor
+    private sealed class StepVisitor(string entry, int startLine) : TSqlFragmentVisitor
     {
-        /// <summary>The first line of the batch with a <c>return</c>.</summary>
-        public int? Line { get; private set; }
+        public string? Id { get; private set; }
 
-        public override void Visit(ReturnStatement node) => Line ??= node.StartLine;
-    }
+        public int HashCount { get; private set; }
 
-    private sealed class StepIdVisitor(string entry) : TSqlFragmentVisitor
-    {
-        public HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
-
-        /// <summary>The last <c>@step_hash</c> declared, when it is a SHA-256.</summary>
+        /// <summary>The declared <c>@step_hash</c> when it is a SHA-256.</summary>
         public string? Hash { get; private set; }
 
-        public int StartLine { get; set; }
+        public int? ReturnLine { get; private set; }
+
+        public override void Visit(ReturnStatement node) => ReturnLine ??= startLine + node.StartLine - 1;
 
         public override void Visit(DeclareVariableElement node)
         {
             if (node.VariableName.Value.Equals("@step_hash", StringComparison.OrdinalIgnoreCase))
             {
-                Hash = node.Value is StringLiteral { Value: { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit) ? hash : null;
+                HashCount++;
+                // A skipped step records the literal. A running step records the variable, which may truncate it.
+                Hash = node.Value is StringLiteral { Value: { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit) && HoldsHash(node.DataType)
+                    ? hash
+                    : null;
                 return;
             }
 
@@ -249,7 +240,7 @@ internal static partial class OnceOnlySteps
                 return;
             }
 
-            var line = StartLine + node.StartLine - 1;
+            var line = startLine + node.StartLine - 1;
             if (node.DataType is not SqlDataTypeReference { SqlDataTypeOption: SqlDataTypeOption.VarChar, Parameters: [Literal { Value: "128" }] })
             {
                 throw new SqlDeploymentException(
@@ -267,10 +258,21 @@ internal static partial class OnceOnlySteps
                     $"Line {line} of {entry} declares the step id '{literal.Value}', which is not {IdRule}.");
             }
 
-            if (!Ids.Add(literal.Value))
+            if (Id is not null)
             {
-                throw DuplicateId(entry, literal.Value);
+                throw Id == literal.Value ? DuplicateId(entry, Id)
+                    : new SqlDeploymentException($"Line {line} of {entry} declares a second @step_id. Each step needs its own batch.");
             }
+
+            Id = literal.Value;
         }
+
+        private static bool HoldsHash(DataTypeReference type) =>
+            type is SqlDataTypeReference
+            {
+                SqlDataTypeOption: SqlDataTypeOption.Char or SqlDataTypeOption.VarChar or SqlDataTypeOption.NChar or SqlDataTypeOption.NVarChar,
+                Parameters: var parameters,
+            } && (parameters is [MaxLiteral] || (parameters is [IntegerLiteral length]
+                && int.TryParse(length.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size >= 64));
     }
 }

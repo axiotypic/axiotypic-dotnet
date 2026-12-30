@@ -22,7 +22,7 @@ internal readonly struct BoundJoinKeys
 
         Left = DataFrameExtensions.NamedColumns(left, nameof(left));
         Right = DataFrameExtensions.NamedColumns(right, nameof(right));
-        var used = new bool[Left.Count];
+        LeftKeys = new JoinKey?[Left.Count];
         RightKeys = new bool[Right.Count];
         _relationship = relationship;
         _parts = new JoinKey[keys.Length];
@@ -38,20 +38,29 @@ internal readonly struct BoundJoinKeys
 
             int x = Left.Require(leftKey, nameof(left));
             int y = Right.Require(rightKey, nameof(right));
-            if (used[x] || RightKeys[y])
+            if (LeftKeys[x] is not null || RightKeys[y])
             {
                 throw new ArgumentException($"Key pair {i} repeats a column on the same side.", nameof(keys));
             }
 
-            used[x] = true;
             RightKeys[y] = true;
-            _parts[i] = Series.OperationsFor(Left[x].Series).BindJoinKey(Left[x].Series, Right[y].Series);
+            _parts[i] = Series.OperationsFor(Left[x].Series).BindJoinKey(Left[x].Series, Right[y].Series, i);
+            LeftKeys[x] = _parts[i];
         }
     }
 
     internal FrameColumnIndex Left { get; }
     internal FrameColumnIndex Right { get; }
+    internal JoinKey?[] LeftKeys { get; }
     internal bool[] RightKeys { get; }
+
+    internal void CheckKeyMetadata()
+    {
+        for (int i = 0; i < _parts.Length; i++)
+        {
+            _parts[i].CheckMetadata(i);
+        }
+    }
 
     internal JoinMatches Match(JoinRowLimit? limit = null)
     {

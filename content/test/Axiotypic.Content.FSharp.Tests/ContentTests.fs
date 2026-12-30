@@ -202,6 +202,51 @@ let ``Markdown and a page in another language can be saved to files`` () =
         directory.Delete true
 
 [<Fact>]
+let ``A saved file takes the place of the old one only if the whole document succeeds`` () =
+    let directory = Directory.CreateTempSubdirectory "axiotypic-content-"
+    let path name = Path.Combine(directory.FullName, name)
+    let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+
+    try
+        TextContentWriter.Save(path "report.txt", (fun page -> page.WriteLineFormat $"{1.5}"), german)
+        MarkdownContentWriter.Save(path "report.md", (fun page -> page.WriteHeading(1, "Dose study")))
+        HtmlContentWriter.Save(path "part.html", null, (fun page -> page.WriteLineFormat $"{1.5}"), german)
+        HtmlContentWriter.Save(
+            path "report.html",
+            HtmlPage "Dose study",
+            (fun page -> page.WriteHeading(1, "Dose study"))
+        )
+
+        Assert.Throws<InvalidOperationException>(fun () ->
+            HtmlContentWriter.Save(
+                path "report.html",
+                HtmlPage "Dose study",
+                fun page ->
+                    page.WriteLine "half"
+                    invalidOp "The data is missing."
+            ))
+        |> ignore
+
+        Assert.Equal("1,5\n", File.ReadAllText(path "report.txt"))
+        Assert.Equal("# Dose study\n", File.ReadAllText(path "report.md"))
+        Assert.Equal("<p>1,5</p>\n", File.ReadAllText(path "part.html"))
+        Assert.EndsWith("<body>\n<h1>Dose study</h1>\n</body>\n</html>\n", File.ReadAllText(path "report.html"))
+        Assert.Equal(4, directory.GetFiles().Length)
+    finally
+        directory.Delete true
+
+[<Fact>]
+let ``Equal texts and headings are equal in F#, and a style can go on a string or on text`` () =
+    let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+    let mean = RichText.Strong(german.Format $"{24.8167:F1}")
+
+    Assert.True((mean = RichText.Strong "24,8"))
+    Assert.True((mean <> RichText.Emphasis "24,8"))
+    Assert.True((TableHeading("Dose", CellAlignment.End) = TableHeading("Dose", CellAlignment.End)))
+    Assert.Equal<RichText list>([ mean ], [ "24,8" ] |> List.map RichText.Strong)
+    Assert.Equal<RichText list>([ mean ], [ german.Format $"{24.8167:F1}" ] |> List.map RichText.Strong)
+
+[<Fact>]
 let ``Render gives the Markdown or the HTML of one value`` () =
     Assert.Equal("**a**\n", MarkdownContentWriter.Render(RichText.Strong "a"))
     Assert.Equal("<p><strong>a</strong></p>\n", HtmlContentWriter.Render(RichText.Strong "a"))

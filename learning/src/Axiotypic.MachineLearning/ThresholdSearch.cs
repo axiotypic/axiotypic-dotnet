@@ -20,6 +20,18 @@ namespace Axiotypic.MachineLearning;
 /// var curve = search.Find([0, 1, 0, 1], [0.1, 0.6, 0.4, 0.9]);
 /// double cutoff = curve.LabelRule.Threshold; // 0.6
 /// </code>
+/// The F# call uses the same default rule, which includes the row at the cutoff. F1 divides twice the number
+/// of true positives by that amount plus the false alarms and misses. Here F1 is 4 / (4 + 0 + 0) = 1.
+/// <code language="fsharp">
+/// open Axiotypic.MachineLearning
+///
+/// let search = ThresholdSearch(ValidationScore.F1(LabelRule()))
+/// let labels = [| 0.; 1.; 0.; 1. |]
+/// let probabilities = [| 0.1; 0.6; 0.4; 0.9 |]
+/// let curve = search.Find(labels, probabilities)
+/// let cutoff = curve.LabelRule.Threshold // 0.6
+/// let score = curve.BestScore // 1
+/// </code>
 /// </example>
 public sealed class ThresholdSearch
 {

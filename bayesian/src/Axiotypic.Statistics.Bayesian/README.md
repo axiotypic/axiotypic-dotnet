@@ -30,7 +30,7 @@ The first examples are below. The guides have the rest, and most show both C# an
 | [Choose and check priors][priors] | Distributions and bounds, priors set through probabilities, the order of inputs, prior checks and how much the prior matters |
 | [Model groups][groups] | Fitted and new groups, which group a rate describes and averages over a population |
 | [Fit curves with Gaussian processes][curves] | Exact and approximate curves |
-| [Write your own distributions and expressions][custom-models] | Custom densities, functions, sums over a few possibilities and how a model runs |
+| [Write your own distributions and expressions][custom-models] | Custom densities, functions, sums over a few possibilities, best-fit estimates and how a model runs |
 | [Check convergence and sampling precision][convergence] | Sampling warnings, R-hat, effective sample size, Monte Carlo error and energy |
 | [Read the draws][draws] | Summaries, credible intervals, element names, tables and reports |
 | [Control the sampler][sampling] | Target acceptance, records and progress, the parts of NUTS and random streams |
@@ -382,7 +382,8 @@ data borrows information from the others. This is called partial pooling.
 The half-normal priors describe the standard deviations of the two school effects. The correlation
 describes whether schools with higher intercepts also tend to have steeper slopes. The LKJ prior here favors
 correlations near zero. Check the sampling report before interpreting this short run. Read the slope deviations
-from `fit["school.slope.effect"]`. The [groups guide][groups] shows how to predict for new schools.
+from `fit["school.slope.effect"]`. The [groups guide][groups] shows how to predict for new schools. It also shows how to
+[sample the coefficients of each school][group-means], which works better with many rows per school.
 
 ## Predict counts for a returning hunter and a new hunter
 
@@ -598,6 +599,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [likelihoods]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md
 [priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md
 [groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md
+[group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [curves]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md
 [custom-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md
 [convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md

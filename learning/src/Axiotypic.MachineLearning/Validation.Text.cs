@@ -64,7 +64,7 @@ public static partial class Validation
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
-        var all = CheckDocuments<TModel>(documents, targets, cancellationToken);
+        var all = CheckDocuments(documents, targets, cancellationToken);
         return Run(all.Length, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
             FoldFitOf(plan, all, cancellationToken), keepModels: false, cancellationToken);
     }
@@ -90,7 +90,7 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(documents);
         var scoring = CheckPlan(scores, plan, documents, targets, split, RejectTextFitWeights,
             classifier: false, cancellationToken);
-        var all = CheckDocuments<TModel>(documents, targets, cancellationToken);
+        var all = CheckDocuments(documents, targets, cancellationToken);
         return RunNamed(scoring, targets, split, options, FoldFitOf(plan, all, cancellationToken), cancellationToken);
     }
 
@@ -192,10 +192,10 @@ public static partial class Validation
         throw new NotSupportedException("The WordCounter step cannot fit with row weights. Use WeightUse.ScoreOnly.");
 
     // An F# list finds an item by walking to it. Copy the references once, without learning any words.
-    private static string[] CheckDocuments<TModel>(IReadOnlyList<string> documents, double[] targets,
-        CancellationToken cancellationToken) where TModel : ISparseRegressionModel
+    private static string[] CheckDocuments(IReadOnlyList<string> documents, double[] targets,
+        CancellationToken cancellationToken)
     {
-        TextRegressionPipeline<TModel>.CheckTraining(documents.Count, targets);
+        TextPipeline.CheckTraining(documents.Count, targets);
         var all = new string[targets.Length];
         var row = 0;
         foreach (var document in documents)

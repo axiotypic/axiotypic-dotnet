@@ -2,3 +2,5 @@
 Axiotypic.Plot.Axis.WithAutomaticTicks() -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!

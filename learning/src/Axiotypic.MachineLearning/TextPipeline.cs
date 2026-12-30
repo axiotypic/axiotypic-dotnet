@@ -1,12 +1,28 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Starts a regression pipeline for documents, with a list of words learned on each training partition.
+/// <summary>Starts a pipeline for regression or classification that learns a vocabulary from each training set.
 /// </summary>
+/// <example>
+/// Fit a text regressor in F#. Only <c>pear</c> occurs in both training documents. The query <c>apple</c> therefore
+/// has a count of zero. With a penalty of 1 the slope is 2/3 and the intercept is 2.
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.MachineLearning
+///
+/// let plan =
+///     TextPipeline.Start(Transforms.CountWords(minDocuments = 2))
+///         .Then(Regressors.SparseRidge(penalty = 1.))
+///
+/// let model = plan.Fit([ "red pear"; "pear pear" ], ReadOnlySpan [| 2.; 4. |])
+/// let estimates = model.Predict [| "apple"; "pear" |] // About [| 2.; 2.667 |]
+/// </code>
+/// </example>
 public sealed class TextPipeline
 {
     private readonly WordCounter _wordCounter;
@@ -44,7 +60,7 @@ public sealed class TextPipeline
         where TModel : ISparseRegressionModel
     {
         ArgumentNullException.ThrowIfNull(regressor);
-        return new TextRegressionPipeline<TModel>(_wordCounter, _scaler, regressor);
+        return new TextRegressionPipeline<TModel>(this, regressor);
     }
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
@@ -64,4 +80,33 @@ public sealed class TextPipeline
     public static FittedTextPipeline<TModel> Load<TModel>(Stream source, SavedFileLimits? limits = null)
         where TModel : ISparseRegressionModel =>
         SparsePipelineFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    internal (FittedWordCounter Words, FittedSparseScaler? Scaler, SparseMatrix<double> Features) FitFeatures(
+        IReadOnlyList<string> documents, CancellationToken cancellationToken)
+    {
+        var (words, features) = _wordCounter.FitAndCount(documents, cancellationToken);
+        var scaler = _scaler?.FitValidated(features);
+        if (scaler is not null)
+        {
+            features = scaler.TransformValidated(features);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return (words, scaler, features);
+    }
+
+    internal static void CheckTraining(int documents, ReadOnlySpan<double> targets)
+    {
+        if (documents == 0)
+        {
+            throw new ArgumentException("Training requires at least one document.", nameof(documents));
+        }
+
+        if (documents != targets.Length)
+        {
+            throw new ArgumentException("Supply one target per document.", nameof(targets));
+        }
+
+        DenseData.CheckTargets(targets);
+    }
 }

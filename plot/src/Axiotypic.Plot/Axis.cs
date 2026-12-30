@@ -20,7 +20,7 @@ public sealed class Axis
 
     private Axis(
         Domain? domain, string? title, bool reversed = false, ScaleKind kind = ScaleKind.Linear, ExactNumber? margin = null,
-        NumericTicks? ticks = null)
+        TickRequest? ticks = null)
     {
         Domain = domain;
         Margin = margin;
@@ -65,7 +65,7 @@ public sealed class Axis
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
     public Axis Reverse() => new(Domain, Title, !Reversed, Kind, Margin, Ticks);
 
-    internal NumericTicks? Ticks { get; }
+    internal TickRequest? Ticks { get; }
 
     internal Axis WithTicksFrom(Axis source) => new(Domain, Title, Reversed, Kind, Margin, source.Ticks);
 
@@ -166,7 +166,7 @@ public sealed class Axis
     public Axis WithTicks<T>(T[] values)
         where T : INumber<T>
     {
-        return new(Domain, Title, Reversed, Kind, Margin, NumericTicks.Create(values, null));
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, null, utc: false));
     }
 
     /// <summary>Places ticks as <see cref="WithTicks{T}(T[])"/> does, with a literal label for each value.</summary>
@@ -179,7 +179,33 @@ public sealed class Axis
         where T : INumber<T>
     {
         ArgumentNullException.ThrowIfNull(labels);
-        return new(Domain, Title, Reversed, Kind, Margin, NumericTicks.Create(values, labels));
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, labels, utc: false));
+    }
+
+    /// <summary>Places major ticks at the given instants on a UTC axis. Layout writes calendar labels in UTC.</summary>
+    /// <remarks>
+    /// Give increasing instants even on a reversed axis. Equal instants with different offsets count as duplicates.
+    /// Ticks never change limits. Only positions inside the final limits appear. An empty array hides the ticks.
+    /// </remarks>
+    /// <param name="values">The array of DateTimeOffset, UTC DateTime or DateTime64 values to copy.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+    /// <exception cref="ArgumentException">The values are not supported instants or do not increase in UTC.</exception>
+    public Axis WithUtcTicks<T>(T[] values)
+        where T : struct
+    {
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, null, utc: true));
+    }
+
+    /// <summary>Places ticks as <see cref="WithUtcTicks{T}(T[])"/> does, with a literal label for each instant.</summary>
+    /// <param name="values">The increasing instants to copy.</param>
+    /// <param name="labels">The corresponding labels to copy. Layout keeps the text as supplied.</param>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
+    /// <exception cref="ArgumentException">The instants are invalid, the lengths differ or a label is blank or repeated.</exception>
+    public Axis WithUtcTicks<T>(T[] values, string[] labels)
+        where T : struct
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        return new(Domain, Title, Reversed, Kind, Margin, TickRequest.Create(values, labels, utc: true));
     }
 
     /// <summary>Clears this axis's tick request. A shared axis can still take its ticks from another panel.</summary>

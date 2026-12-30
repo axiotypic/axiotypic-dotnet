@@ -5,13 +5,12 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
-open System.Globalization
+open System
 open System.IO
+open Axiotypic.Content
 open Axiotypic.Measurements
 open Axiotypic.Observations
 open Axiotypic.Values.Units
-
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let practice =
     Variable.Quantity(
@@ -28,7 +27,6 @@ CatalogJson.Write(definitions, catalog)
 definitions.Position <- 0L
 let catalogLimits = CatalogJsonLimits(maxBytes = 1_048_576, maxDepth = 12, maxDefinitions = 100, maxCategories = 2_000)
 let restored = CatalogJson.Read(definitions, catalogLimits)
-printfn $"Definitions: {restored.Definitions.Count}"
 
 // Write the definitions and the observations together, then read them back.
 let batch =
@@ -53,4 +51,8 @@ let limits =
     )
 let dataset = ObservationJson.ReadDataset(stream, limits)
 let timings = dataset.Batches[0] :?> ObservationBatch<decimal>
-printfn $"Rows: {timings.Count}, first value: {timings[0].Value} minutes"
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"Definitions: {restored.Definitions.Count}"
+    page.WriteLineFormat $"Rows: {timings.Count}, first value: {timings[0].Value} minutes"

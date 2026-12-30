@@ -94,6 +94,7 @@ public class SqlProjectSchemaTests
 
     [Theory]
     [InlineData(null, ReferentialAction.NoAction)]
+    [InlineData(0, ReferentialAction.NoAction)]
     [InlineData(1, ReferentialAction.Cascade)]
     [InlineData(3, ReferentialAction.SetDefault)]
     public void Delete_actions_read(int? onDeleteAction, ReferentialAction expected)
@@ -105,6 +106,85 @@ public class SqlProjectSchemaTests
             .Read();
 
         Assert.Equal(expected, Assert.Single(schema.Tables["dbo.d"].ForeignKeys).OnDelete);
+    }
+
+    [Fact]
+    public void An_unknown_delete_action_fails_as_an_invalid_model()
+    {
+        var model = ShopModel.Sql(customerDeleteAction: 4);
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Fact]
+    public void An_empty_primary_key_is_not_a_keyless_table()
+    {
+        var model = new ModelXmlBuilder().Table("dbo.t", new TestColumn("id")).PrimaryKey("dbo.t");
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Fact]
+    public void A_primary_key_cannot_repeat_a_column_under_another_case()
+    {
+        var model = new ModelXmlBuilder().CaseSensitive(false).Table("dbo.t", new TestColumn("id")).PrimaryKey("dbo.t", "id", "ID");
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Fact]
+    public void Key_columns_can_differ_by_case_in_a_case_sensitive_model()
+    {
+        var model = new ModelXmlBuilder().CaseSensitive(true)
+            .Table("dbo.t", new TestColumn("id"), new TestColumn("ID"))
+            .PrimaryKey("dbo.t", "id", "ID");
+
+        Assert.Equal(["id", "ID"], model.Read().Tables["dbo.t"].PrimaryKey);
+    }
+
+    [Theory]
+    [InlineData(new string[0], new string[0])]
+    [InlineData(new[] { "a" }, new[] { "id", "other" })]
+    [InlineData(new[] { "a", "b" }, new[] { "id" })]
+    [InlineData(new[] { "a", "A" }, new[] { "id", "other" })]
+    [InlineData(new[] { "a", "b" }, new[] { "id", "ID" })]
+    public void A_foreign_key_needs_complete_distinct_column_pairs(string[] dependent, string[] principal)
+    {
+        var model = new ModelXmlBuilder().CaseSensitive(false)
+            .Table("dbo.p", new TestColumn("id"), new TestColumn("other"))
+            .Table("dbo.d", new TestColumn("a"), new TestColumn("b"))
+            .ForeignKey("dbo.d", dependent, "dbo.p", principal);
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Fact]
+    public void A_second_primary_key_cannot_replace_the_first()
+    {
+        var model = ShopModel.Sql().PrimaryKey("shop.order", "customer_id");
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Theory]
+    [InlineData("IsNullable")]
+    [InlineData("IsIdentity")]
+    [InlineData("IsMax")]
+    public void An_invalid_column_flag_is_an_error(string name)
+    {
+        var model = ShopModel.Sql().ToDocument();
+        model.Descendants().First(e => (string?)e.Attribute("Name") == name).SetAttributeValue("Value", "bad");
+
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Read(model));
+    }
+
+    [Fact]
+    public void An_invalid_case_sensitivity_is_an_error()
+    {
+        var model = ShopModel.Sql().ToDocument();
+        model.Root!.SetAttributeValue("CollationCaseSensitive", "bad");
+
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Read(model));
     }
 
     [Theory]

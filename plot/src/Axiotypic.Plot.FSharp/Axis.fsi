@@ -56,6 +56,16 @@ module Axis =
     /// Copies the positions and a distinct, nonblank literal label for each one.
     val withTickLabels: values: 'T array -> labels: string array -> axis: Axis -> Axis when 'T :> INumber<'T>
 
+    /// Copies DateTimeOffset, UTC DateTime or DateTime64 positions. They must increase in UTC.
+    /// The axis shows calendar labels at the visible positions. An empty array hides ticks.
+    val withUtcTicks:
+        values: 'T array -> axis: Axis -> Axis when 'T: struct and 'T: (new: unit -> 'T) and 'T :> System.ValueType
+
+    /// Copies the UTC positions and a distinct, nonblank literal label for each one.
+    val withUtcTickLabels:
+        values: 'T array -> labels: string array -> axis: Axis -> Axis
+            when 'T: struct and 'T: (new: unit -> 'T) and 'T :> System.ValueType
+
     /// Clears this axis's tick request. A shared axis can still take its ticks from another panel.
     val withAutomaticTicks: axis: Axis -> Axis
 

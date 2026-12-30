@@ -18,7 +18,6 @@ namespace Axiotypic.Sql.Deployment;
 public sealed partial record BundleManifest
 {
     private static readonly string[] s_members = ["format", "repository", "version", "tag", "commit", "previous_tag", "previous_commit", "databases"];
-    private static readonly string[] s_databaseMembers = ["id", "project", "file", "sha256", "added_steps"];
     private static readonly string[] s_stepMembers = ["id", "side", "script_hash"];
 
     /// <summary>The format, which the settings name.</summary>
@@ -184,6 +183,11 @@ public sealed partial record BundleManifest
                 writer.WriteStartArray("added_steps");
                 foreach (var step in database.AddedSteps)
                 {
+                    if (step.Side is not (StepSide.Pre or StepSide.Post))
+                    {
+                        throw new SqlDeploymentException($"Step '{step.Id}' of database '{database.Id}' must have side pre or post.");
+                    }
+
                     writer.WriteStartObject();
                     writer.WriteString("id", step.Id);
                     writer.WriteString("side", step.Side.Name());
@@ -250,9 +254,10 @@ public sealed partial record BundleManifest
         else
         {
             var manifestFile = settings.ManifestFile.TrimEnd(' ', '.');
+            var members = format.DatabaseMembers();
             foreach (var entry in list.EnumerateArray())
             {
-                if (ReadDatabase(entry, format, problems) is { } database)
+                if (ReadDatabase(entry, format, members, problems) is { } database)
                 {
                     // Two ids that differ only in case name one file on some systems.
                     if (!ids.Add(database.Id))
@@ -285,7 +290,7 @@ public sealed partial record BundleManifest
             : null;
     }
 
-    private static BundleDatabase? ReadDatabase(JsonElement entry, BundleFormat format, List<string> problems)
+    private static BundleDatabase? ReadDatabase(JsonElement entry, BundleFormat format, IReadOnlySet<string> members, List<string> problems)
     {
         if (entry.ValueKind is not JsonValueKind.Object)
         {
@@ -296,7 +301,7 @@ public sealed partial record BundleManifest
         var count = problems.Count;
         var id = RequiredString(entry, "id", IdPattern(), problems);
         var where = $"database '{id}' ";
-        RefuseUnknown(entry, [.. s_databaseMembers, .. format.AdditionalDatabaseMembers], where, problems);
+        RefuseUnknown(entry, members, where, problems);
         foreach (var member in format.AdditionalDatabaseMembers)
         {
             _ = NullableString(entry, member, null, problems, where);
@@ -317,10 +322,16 @@ public sealed partial record BundleManifest
         }
         else
         {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var step in list.EnumerateArray())
             {
                 if (ReadStep(step, where + "step ", problems) is { } read)
                 {
+                    if (!ids.Add(read.Id))
+                    {
+                        problems.Add($"{where}lists step '{read.Id}' twice");
+                    }
+
                     steps.Add(read);
                 }
             }
@@ -385,11 +396,11 @@ public sealed partial record BundleManifest
         return value.ValueKind is JsonValueKind.Null ? null : RequiredString(element, name, pattern, problems, where);
     }
 
-    private static void RefuseUnknown(JsonElement element, IReadOnlyList<string> allowed, string where, List<string> problems)
+    private static void RefuseUnknown(JsonElement element, IReadOnlyCollection<string> allowed, string where, List<string> problems)
     {
         foreach (var property in element.EnumerateObject())
         {
-            if (!allowed.Contains(property.Name, StringComparer.Ordinal))
+            if (!allowed.Contains(property.Name))
             {
                 problems.Add($"{where}has '{property.Name}', which its format does not name");
             }
@@ -409,7 +420,7 @@ public sealed partial record BundleManifest
     [GeneratedRegex(@"\A[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?\z", RegexOptions.CultureInvariant)]
     internal static partial Regex IdPattern();
 
-    [GeneratedRegex(@"\A(?![/\\])(?!.*(?:^|/)\.\.(?:/|$))[^:\\]+\.sqlproj\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?!/)(?!.*(?:^|/)\.\.(?:/|$))[^:\\\x00-\x1f]+\.sqlproj\z", RegexOptions.CultureInvariant)]
     private static partial Regex ProjectPattern();
 
     [GeneratedRegex(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant)]

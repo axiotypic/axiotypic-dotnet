@@ -7,7 +7,8 @@ namespace Axiotypic.Processes;
 /// <remarks>
 /// <para>
 /// A run that captures output puts the program apart from the terminal, so Ctrl+C reaches this program alone. Cancel the
-/// run to stop the program.
+/// run to stop the program. The run then asks the program to end, where the system allows that, and kills it after
+/// <see cref="ProcessCommand.GracePeriod"/>.
 /// </para>
 /// <para>
 /// Such a run ends when the program has ended and nothing holds its output open. A program that leaves another behind to
@@ -75,8 +76,8 @@ public sealed class ProcessRunner : IProcessRunner
         // The caller can also cancel while the program is being stopped for running too long.
         var isCanceled = cancellationToken.IsCancellationRequested;
         // The program can end between the limit and the lines above. What it started must be stopped all the same.
-        var (isStopped, hadLeftOther) = isEnded && !limit.IsCancellationRequested ? (true, false)
-            : await StopAsync(program, reading, readingEnd, command.StopTimeout, TimeProvider.System).ConfigureAwait(false);
+        var (isStopped, hadLeftOther, wasAsked) = isEnded && !limit.IsCancellationRequested ? (true, false, false)
+            : await StopAsync(program, reading, readingEnd, command.GracePeriod, command.StopTimeout, TimeProvider.System).ConfigureAwait(false);
 
         // The reading is canceled only below, so an exception is from a stream, the encoding or the caller's function.
         var isFailed = reading.IsFaulted || reading.IsCanceled;
@@ -101,17 +102,25 @@ public sealed class ProcessRunner : IProcessRunner
             }
         }
 
-        // One that had already succeeded did its own work, so its caller must hear of that. A stopped one never ends with 0.
-        return isEnded || exitCode is 0 ? result
+        // One that had already succeeded did its own work, so its caller must hear of that. A killed one never ends with 0, but
+        // one that was asked to end can, whether or not it had done its work.
+        return isEnded || (exitCode is 0 && !wasAsked) ? result
             : isCanceled ? throw new ProcessCanceledException(result, cancellationToken)
             : throw new ProcessTimeoutException(result, command.Timeout);
     }
 
-    /// <summary>Stops everything.</summary>
-    /// <returns>Whether all of it has ended, and whether a program that had ended by itself had left something running.</returns>
-    internal static async Task<(bool IsStopped, bool HadLeftOther)> StopAsync(
-        RunningProgram program, Task reading, Task readingEnd, TimeSpan timeout, TimeProvider clock)
+    /// <summary>Asks everything to end, and kills what does not.</summary>
+    /// <returns>
+    /// Whether all of it has ended, whether a program that had ended by itself had left something running, and whether the
+    /// program was asked to end while it was running.
+    /// </returns>
+    internal static async Task<(bool IsStopped, bool HadLeftOther, bool WasAsked)> StopAsync(
+        RunningProgram program, Task reading, Task readingEnd, TimeSpan gracePeriod, TimeSpan timeout, TimeProvider clock)
     {
+        // The output is still read, so the caller gets what a program writes while it cleans up. As with the kill below, a
+        // caller that cancels does not wait for the search.
+        var (wasAsked, hadLeftBefore) = await Task.Run(() => program.EndAsync(gracePeriod, clock)).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
         // On macOS, .NET looks through every process on the system for each one that it kills in a tree. That can take
         // seconds, so it does not count as time to end, and a caller that cancels does not wait for it. If the kill is over
         // before the await, yielding still keeps the search for what is left off the caller's thread.
@@ -123,7 +132,7 @@ public sealed class ProcessRunner : IProcessRunner
         // The end of the output shows that nothing holds it. A reading that failed does not get there, and one that goes on
         // may be waiting only for the caller's function. So ask the system.
         isStopped = isStopped && (reading.IsCompletedSuccessfully || await program.IsOutputReleasedAsync(limit.Token).ConfigureAwait(false));
-        return (isStopped, hadLeftOther);
+        return (isStopped, hadLeftOther || hadLeftBefore, wasAsked);
     }
 
     private static string? FindInPath(string program) => ProgramPath.Find(program, Environment.GetEnvironmentVariable("PATH"));

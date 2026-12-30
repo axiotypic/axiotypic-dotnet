@@ -6,7 +6,7 @@ using System.Globalization;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Places Gregorian calendar boundaries at their elapsed UTC times.</summary>
+/// <summary>Labels chosen instants and places automatic ticks at Gregorian calendar boundaries in UTC.</summary>
 internal static class UtcTicks
 {
     private static readonly int[] _months = [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200, 2400, 6000, 12000, 24000, 60000];
@@ -19,8 +19,6 @@ internal static class UtcTicks
         var start = new DateTime((long)domain.Start.Ceiling(), DateTimeKind.Utc);
         var end = new DateTime((long)domain.End.Floor(), DateTimeKind.Utc);
         var span = end.Ticks - start.Ticks;
-        // The boundaries are Gregorian even when the display culture uses a different calendar or date range.
-        var format = culture.DateTimeFormat.Calendar is GregorianCalendar ? culture : CultureInfo.InvariantCulture;
         if (span >= 28 * TimeSpan.TicksPerDay)
         {
             var firstMonth = (start.Year * 12) + start.Month - 1;
@@ -54,46 +52,17 @@ internal static class UtcTicks
             }
 
             var dates = Enumerable.Range(0, (int)count).Select(i => new DateTime((first + i) * step, DateTimeKind.Utc)).ToImmutableArray();
-            yield return Make(dates, step >= TimeSpan.TicksPerDay ? "d MMM yyyy" : ClockFormat(step));
+            yield return Make(dates, step >= TimeSpan.TicksPerDay ? "d MMM yyyy" : ClockFormat(step, start.Date == end.Date));
         }
 
         // Very short or awkwardly aligned domains can have no pair of interior boundaries.
         yield return Make([start, end], start.TimeOfDay == TimeSpan.Zero && end.TimeOfDay == TimeSpan.Zero
             ? "d MMM yyyy"
-            : ClockFormat(1));
-
-        string ClockFormat(long step)
-        {
-            var pattern = start.Date == end.Date ? "HH:mm" : "d MMM yyyy HH:mm";
-            if (step < TimeSpan.TicksPerMinute)
-            {
-                pattern += ":ss";
-            }
-
-            if (step < TimeSpan.TicksPerSecond)
-            {
-                var digits = 7;
-                while (step % 10 == 0)
-                {
-                    digits--;
-                    step /= 10;
-                }
-
-                pattern += "." + new string('f', digits);
-            }
-
-            return pattern;
-        }
+            : ClockFormat(1, start.Date == end.Date));
 
         ImmutableArray<Tick> Make(ImmutableArray<DateTime> dates, string pattern)
         {
-            var labels = ImmutableArray.CreateRange(dates, date => date.ToString(pattern, format));
-            if (labels.Distinct(StringComparer.Ordinal).Count() < dates.Length)
-            {
-                // A culture can give several months the same abbreviation.
-                labels = ImmutableArray.CreateRange(dates, date => date.ToString("O", CultureInfo.InvariantCulture));
-            }
-
+            var labels = Labels(dates, pattern, culture);
             var width = domain.End - domain.Start;
             return ImmutableArray.CreateRange(dates.Select((date, i) =>
             {
@@ -101,6 +70,80 @@ internal static class UtcTicks
                 return new Tick(value, value.ToShare(domain.Start, width), labels[i]);
             }));
         }
+    }
+
+    /// <summary>Names every visible requested instant without moving it to a calendar boundary.</summary>
+    public static ImmutableArray<Tick> Label(ImmutableArray<TickPosition> positions, PreparedDomain domain, CultureInfo culture)
+    {
+        if (positions.IsEmpty)
+        {
+            return [];
+        }
+
+        var dates = ImmutableArray.CreateRange(positions, tick => new DateTime((long)tick.Value.RoundToInteger(), DateTimeKind.Utc));
+        var labels = Labels(dates, Pattern(dates, domain), culture);
+        return ImmutableArray.CreateRange(positions.Select((position, i) => new Tick(position.Value, position.Fraction, labels[i])));
+    }
+
+    private static string Pattern(ImmutableArray<DateTime> dates, PreparedDomain domain)
+    {
+        if (dates.All(date => date.TimeOfDay == TimeSpan.Zero))
+        {
+            if (dates.Length > 1 && dates.All(date => date.Day == 1))
+            {
+                return dates.All(date => date.Month == 1) ? "yyyy" : "MMM yyyy";
+            }
+
+            return "d MMM yyyy";
+        }
+
+        // Irregular ticks need a common precision that represents every time, down to 100 ns.
+        var unit = TimeSpan.TicksPerMinute;
+        foreach (var date in dates)
+        {
+            while (date.Ticks % unit != 0)
+            {
+                unit = unit == TimeSpan.TicksPerMinute ? TimeSpan.TicksPerSecond : unit / 10;
+            }
+        }
+
+        var firstDay = (long)domain.Start.Ceiling() / TimeSpan.TicksPerDay;
+        var lastDay = (long)domain.End.Floor() / TimeSpan.TicksPerDay;
+        return ClockFormat(unit, firstDay == lastDay);
+    }
+
+    private static string ClockFormat(long step, bool sameDay)
+    {
+        var pattern = sameDay ? "HH:mm" : "d MMM yyyy HH:mm";
+        if (step < TimeSpan.TicksPerMinute)
+        {
+            pattern += ":ss";
+        }
+
+        if (step < TimeSpan.TicksPerSecond)
+        {
+            var digits = 7;
+            while (step % 10 == 0)
+            {
+                digits--;
+                step /= 10;
+            }
+
+            pattern += "." + new string('f', digits);
+        }
+
+        return pattern;
+    }
+
+    private static ImmutableArray<string> Labels(ImmutableArray<DateTime> dates, string pattern, CultureInfo culture)
+    {
+        // The boundaries are Gregorian even when the display culture uses a different calendar or date range.
+        var format = culture.DateTimeFormat.Calendar is GregorianCalendar ? culture : CultureInfo.InvariantCulture;
+        var labels = ImmutableArray.CreateRange(dates, date => date.ToString(pattern, format));
+        // A culture can give several months the same abbreviation.
+        return labels.Distinct(StringComparer.Ordinal).Count() == dates.Length
+            ? labels
+            : ImmutableArray.CreateRange(dates, date => date.ToString("O", CultureInfo.InvariantCulture));
     }
 
     private static long[] Steps()

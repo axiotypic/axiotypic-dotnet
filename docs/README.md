@@ -23,7 +23,7 @@ rules that the streams share.
 | Long computations | [Cancellation and progress](cancellation-and-progress.md) | [Parallel execution](machine-learning-execution.md#parallel-execution) |
 | Data frames | [Loading, cleaning and fitting in C# and F#](data-frames.md) | [Loading from databases, Parquet, JSON Lines and Excel](data-frames-sources.md), [implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
 | Statistical models | [Common API for regression and Bayesian models](statistical-modelling.md) and [F# guide](statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](statistical-modelling-plan.md), Bayesian models in [C#](bayesian-csharp-api.md) and [F#](bayesian-fsharp-api.md), [hierarchical formulas](hierarchical-formulas.md), [correlated effects](bayesian-correlated-effects.md) and [multiple slopes](multiple-varying-slopes.md) |
-| Bayesian inference | [Why the library has no Laplace approximation](bayesian-laplace.md) | [Why it should have a method for best-fit estimates](bayesian-best-fit.md) |
+| Bayesian inference | [Why the library has no Laplace approximation](bayesian-laplace.md) | [Why it has a method for best-fit estimates](bayesian-best-fit.md) |
 | Exploring Bayesian models | [Checks, summaries and figures with the range of ArviZ](bayesian-exploration.md) | [Review of ArviZ](bayesian-exploration-review.md) and [implementation plan](bayesian-exploration-plan.md) |
 | Bayesian workflow | [Checking assumptions and comparing conclusions across fits](bayesian-workflow.md) | [Implementation plan across exploration and replication](bayesian-workflow-plan.md) |
 | Diagnosing Bayesian models | [From a failed check to a better model](bayesian-diagnosis.md) | [Trial of rules that name a cause](bayesian-diagnosis/README.md) |
@@ -40,5 +40,6 @@ rules that the streams share.
 | Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md) and [owning the forked source](typography-upstream.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](typography-evaluation.md) | [Shaping and reader comparison](typography-shaping-comparison.md), [hybrid prototype](typography-hybrid/README.md) and [Skia and HarfBuzz review](typography-skia-review.md) |
 | Plotting | [Plan](plotting-plan.md) | [C# and F# API](plotting-api.md), [rendering and WinUI](plotting-rendering.md), [contract signatures](plotting-contracts/README.md) and [the pull requests for all three families](plotting-implementation-plan.md) |
+| Plot features | [Comparison with Matplotlib](plotting-matplotlib.md) | [Annotations, axis controls and later features](plotting-feature-plan.md) |
 | Rich output | [Plan for text, Markdown and HTML from one description](content-plan.md) | [Implementation plan](content-implementation-plan.md) |
 | Documentation site | [Plan](documentation-site.md) | |

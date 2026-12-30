@@ -661,6 +661,31 @@ let ``Correlated slopes retain the joint prior and partial correlation derivativ
     Assert.Equal(-1.18660297468617, gradient[4], 12)
 
 [<Fact>]
+let ``Group means use the population coefficients and the same coordinates as the core`` () =
+    let spec = counts.On(line + Varying(line, school))
+    let groupPrior = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2.))
+    let program coordinates =
+        bayes {
+            let! beta = coefficients "beta" spec.Design.Schema prior
+            let! u = groupEffectsWith "school" spec.Varying[0] groupPrior beta coordinates
+            do! observeMixed "y" spec beta [| u |]
+        }
+        |> build
+    let direct = Model()
+    let beta = direct.Coefficients("beta", spec.Design.Schema, prior)
+    let effects = direct.GroupEffects("school", spec.Varying[0], groupPrior, beta, GroupCoordinates.GroupMeans)
+    direct.Observe("y", spec, beta, varying = [| effects |])
+    let q = [| 0.25; 0.5; log 0.5; log 0.25; log 4.; 1.; -1.; 0.; -1.; 0.; 1. |]
+    let model = program GroupCoordinates.GroupMeans
+    Assert.Equal<float * float array>(evaluate direct q, evaluate model q)
+    let names = model.Compile().Parameters |> Seq.map _.Name |> List.ofSeq
+    Assert.Equal<string list>([ "school.intercept.mean"; "school.slope.mean" ], List.skip 4 names)
+
+    // The other choice is the form of groupEffects, with the density of the test above.
+    let density, _ = evaluate (program GroupCoordinates.StandardNormal) q
+    Assert.Equal(-23.741493987967, density, 10)
+
+[<Fact>]
 let ``A shared scale and Gaussian mixed likelihood use the same coordinates as the core`` () =
     let y = Series.Create([| 2.; 3.; 4.; 1.; 5.; 4. |], name = "outcome")
     let offset = Offset.Fixed<double>(ReadOnlySpan<float>(Array.create 6 0.25))

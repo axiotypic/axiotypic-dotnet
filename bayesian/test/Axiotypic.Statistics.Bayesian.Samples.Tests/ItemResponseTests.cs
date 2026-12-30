@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
+
 namespace Axiotypic.Statistics.Bayesian.Samples;
 
 // Each program fits four chains and scores the draws in parallel. Run it apart from other CPU-intensive samples.
@@ -14,8 +16,8 @@ public sealed class ItemResponseTests
     {
         // The C# sample reached the five-minute limit during a full Windows x64 test run.
         var limit = TimeSpan.FromMinutes(10);
-        var lines = await SampleProgram.OutputAsync("ItemResponse.cs", limit);
-        Assert.Equal(lines, await SampleProgram.OutputAsync("ItemResponse.fsx", limit));
+        var lines = await TimedOutputAsync("ItemResponse.cs");
+        Assert.Equal(lines, await TimedOutputAsync("ItemResponse.fsx"));
         Assert.Contains("Every check passed: True", lines);
 
         // The limits on the average standard deviation stop estimates that have learned nothing from passing. The priors
@@ -42,6 +44,21 @@ public sealed class ItemResponseTests
         Assert.Equal("boat, ship", pairs.Labels.First());
         Assert.True(pairs.Number("boat, ship", "Share at least as large") < 0.001);
         Assert.InRange(SampleTable.Value(lines, "Pairs with a share below 0.01: "), 1, 6);
+
+        async Task<string[]> TimedOutputAsync(string name)
+        {
+            var start = Stopwatch.GetTimestamp();
+            try
+            {
+                return await SampleProgram.OutputAsync(name, limit);
+            }
+            finally
+            {
+                // The CI test command shows console output but hides xUnit output for passing tests.
+                var elapsed = Stopwatch.GetElapsedTime(start);
+                Console.WriteLine(FormattableString.Invariant($"{name} took {elapsed.TotalSeconds:F3} seconds."));
+            }
+        }
 
         void CheckEstimates(string heading, string firstColumn, int count, double limit)
         {

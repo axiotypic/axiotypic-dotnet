@@ -93,6 +93,44 @@ public class MappedRunTests
     }
 
     [Fact]
+    public void TheSelectorUsesTheOriginalBaseBeforeNormalization()
+    {
+        // The ordinary map has only Å. The variant map has the angstrom sign with VS16.
+        var file = LayoutFont.Create(500, 410, 420);
+        byte[] variants =
+        [
+            0, 14, 0, 0, 0, 30, 0, 0, 0, 1,
+            0, 0xFE, 0x0F, 0, 0, 0, 0, 0, 0, 0, 21,
+            0, 0, 0, 1, 0, 0x21, 0x2B, 0, 2,
+        ];
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap(
+            (3, 1, TrueTypeFile.Segments((0xC5, 0xC5, 1))), (0, 5, variants));
+        var face = file.Load();
+
+        // Without a matching selector the base still normalizes to the character in the ordinary map.
+        Assert.Equal(
+            [new(0xC5, 0, new(0, 1)), new(0xFE0E, 0, new(1, 1))],
+            Map("\u212B\uFE0E", face.ShapingFont).Characters);
+        var line = TextLayout.SingleLine("\u212B\uFE0F", new(face, 1000), TestContext.Current.CancellationToken);
+        var run = Assert.Single(line.Runs);
+        Assert.Empty(line.Diagnostics);
+        Assert.Equal(2, Assert.Single(run.Glyphs).GlyphId);
+        Assert.Equal(new TextRange(0, 2), Assert.Single(run.TextRanges));
+        Assert.Equal(420, line.Advance);
+    }
+
+    [Fact]
+    public void AWholeRunCanBeReusedAndAPartRetainsItsOriginalPosition()
+    {
+        var run = Map("ae\u0301b", CoverageFont.Of("a\u00E9b"));
+
+        Assert.Same(run, run.Slice(0, run.Characters.Length));
+        var part = run.Slice(1, 2);
+        Assert.Equal(new SourceRange(1, 2), part.Run.Source);
+        Assert.Equal(new MappedCharacter(0xE9, 1, new(1, 2)), Assert.Single(part.Characters));
+    }
+
+    [Fact]
     public void AnInvisibleCharacterKeepsItsRange()
     {
         // The face has none of the invisible ones. A joiner and a selector belong to the letter before them.
@@ -235,7 +273,7 @@ public class MappedRunTests
     }
 
     [Fact]
-    public void ALongRunOfMarksTakesLinearTime()
+    public void ALongRunOfMarksKeepsItsRanges()
     {
         // Quadratic work on 150,000 marks would take minutes, and a call for each mark would overflow the stack.
         const int Count = 50_000;

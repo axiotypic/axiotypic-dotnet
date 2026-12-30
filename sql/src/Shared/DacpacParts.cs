@@ -13,6 +13,14 @@ internal static class DacpacParts
     // Bound the expanded part before building an XML tree or a script string.
     internal const int MaximumSize = 256 * 1024 * 1024;
 
+    public static bool Flag(string? value, string name, bool defaultValue = false) => value switch
+    {
+        null => defaultValue,
+        "True" or "true" or "1" => true,
+        "False" or "false" or "0" => false,
+        _ => throw new InvalidDataException($"The {name} flag must be true or false."),
+    };
+
     public static XDocument ReadXml(ZipArchive archive, string name)
     {
         using var stream = Open(archive, name) ?? throw new InvalidDataException($"The DACPAC has no {name}.");
