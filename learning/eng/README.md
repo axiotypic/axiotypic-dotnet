@@ -73,8 +73,8 @@ version 2 file, so the projects always read that one from this checkout. When yo
 it, read it from `FixtureDirectory` too.
 
 Both GaussianProcesses consumers reproduce one of the [scikit-learn cases][reference], within the tolerances of that
-case. One variance needs the higher-precision arithmetic. They also predict through a pipeline, and check that `Save`
-refuses the model and writes nothing.
+case. One variance needs the higher-precision arithmetic. They estimate a length scale and compare it with
+scikit-learn's. They also predict through a pipeline, and check that `Save` refuses the model and writes nothing.
 
 Both PosteriorShap consumers explain the [age and group example](../../docs/shap-plan.md#formulas-and-posterior-draws) at
 six joint draws with unequal weights. They do so for probabilities, log odds and expected successes. The expected values

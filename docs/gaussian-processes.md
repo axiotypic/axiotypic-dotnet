@@ -2,11 +2,12 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Execution](machine-learning-execution.md)
 
-`Axiotypic.MachineLearning.GaussianProcesses` fits one real response exactly, with known Gaussian observation
-noise and fixed parameters, in double precision. That fit is the reference for every later approximation.
-To compare it with [scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html),
-turn off hyperparameter optimization and target normalization, match the kernel and set its training
-diagonal adjustment to the observation variance. Compare latent variances before adding query noise.
+`Axiotypic.MachineLearning.GaussianProcesses` fits one real response exactly, with known Gaussian observation noise and
+fixed parameters, in double precision. On request it [estimates one length scale](#one-length-scale). That fit is the
+reference for every later approximation. To compare it with [scikit-learn's GP
+regressor](https://scikit-learn.org/stable/modules/gaussian_process.html), turn off hyperparameter optimization and
+target normalization, match the kernel and set its training diagonal adjustment to the observation variance. Compare
+latent variances before adding query noise.
 
 The [Bayesian implementation](../bayesian/Curves.md#fit-exact-gaussian-processes)
 supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
@@ -80,11 +81,10 @@ Reference the
 [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
 package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
 provides the constant, linear, squared exponential and exponential kernels that this estimator accepts, and their sums
-and [products](#a-product-over-chosen-columns). The
-estimator uses fixed parameters and no jitter. [Another
-estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels. The
-prior mean is zero, or a line with
-[uncertain coefficients](#an-uncertain-trend). More kernels, parameter fitting and approximations for it remain
+and [products](#a-product-over-chosen-columns). The estimator uses fixed parameters and no jitter. [Another
+estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels.
+The prior mean is zero, or a line with [uncertain coefficients](#an-uncertain-trend). A third estimator [chooses one
+length scale](#one-length-scale) from the data. More kernels, fitting other parameters and approximations remain
 proposals. The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and
 `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
@@ -228,7 +228,7 @@ Validate combinations at construction. Use a trained predictor to own reusable s
 | Covariance | Constant, linear, squared exponential and Matérn 1/2, 3/2 and 5/2 | Periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
 | Composition | `Sum`, `Product`, `Scale`, optional `+` and `*`, active columns, shared or per-feature length scales | Named axes, parameter sharing, additive component predictions |
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
-| Inference | Exact conditioning and log marginal likelihood | Optimization, posterior sampling, finite basis and inducing-variable approximations |
+| Inference | Exact conditioning, log marginal likelihood and one estimated length scale | Optimization of other parameters, posterior sampling, finite basis and inducing-variable approximations |
 
 Kernels need three operations that write into destinations. Fill a symmetric training matrix, a rectangular
 cross-covariance and a diagonal without materializing a square matrix. Use `Distances.Cross` on scaled inputs where
@@ -326,6 +326,39 @@ determinant is 2 and `α = [1,−1]`. At the training points the posterior means
 detects confusion between noise standard deviation and variance.
 
 ## Learning parameters
+
+### One length scale
+
+`GaussianProcessRegressors.EstimatedLengthScale` maximizes the log marginal likelihood over the length scale ℓ of one
+squared exponential or exponential kernel. The kernel variance, the noise variance and the trend stay fixed. The
+[package guide](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#estimate-the-length-scale) shows how
+to call it and what its report means. These choices shape the calculation:
+
+* **Coordinate.** The search variable is `u = log(ℓ/ℓ₀)` for a start at ℓ₀. The first step of
+  [L-BFGS](../numerics/Optimization.md#l-bfgs) depends on the size of the starting point, so a search over `log ℓ` would
+  depend on the units of the features.
+* **Derivative.** With `r = d/ℓ` for two rows a distance d apart, the derivative of their covariance k in u is `r² k` for
+  the squared exponential kernel and `r k` for the exponential one. Both are zero on the diagonal. For `A′` with these
+  entries, the derivative of the log marginal likelihood is `½(αᵀ A′ α − tr(A⁻¹ A′))`. The noise and the trend do not
+  depend on ℓ.
+* **One covariance matrix per trial.** Each trial is an ordinary fixed fit, so the result has the same bits as `Exact`
+  at that length scale. The inverse in the trace comes from the Cholesky factor of the fit. `Factorizations` counts
+  these matrices.
+* **Refinement.** If the covariance is close to singular, a fit factors the same matrix a second time at [higher
+  precision](#exact-conditioning) to get the likelihood. The count does not include the second factorization. The two
+  halves of the derivative can cancel in such a fit, so they come from the second factor too. A slope from the rounded
+  factor could be close to zero at a point that is not a peak. The same method replaces a derivative with terms outside
+  the range of a double. In fits of 150 and 300 rows with slightly more noise than calls for refinement, the ordinary
+  derivative was within 5 × 10⁻⁷ of the refined one.
+* **No jitter.** A trial whose matrix is singular to working precision counts as a value that is not a number, and L-BFGS
+  shortens the step. At the start, the exception reaches the caller.
+* **Flat stretches.** The likelihood levels off at length scales far from every distance, and L-BFGS accepts any point
+  with a small slope. A long step can pass a peak and land there. The search therefore rejects a trial whose slope is
+  within the tolerance, unless an earlier trial was within 0.1 in u. The steps just before a peak are shorter than that.
+
+This test of the slope does not find the highest of several peaks, and it cannot tell a flat start from a peak.
+
+### Further parameters
 
 Add an explicit optimization request after fixed conditioning. Report parameter names, units, initial and final values,
 bounds, objective components, gradient norm, convergence, number of factorizations and jitter. Keep the default `Fit`
