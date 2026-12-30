@@ -594,9 +594,10 @@ public sealed partial class Model
     }
 
     private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
-        Support[]? columnSupports = null)
+        Support[]? columnSupports = null, GroupIndex? proportionGroups = null)
     {
-        var length = support.Transform == ParameterTransform.StickBreaking ? dimension!.Length - 1 : dimension?.Length ?? 1;
+        var length = support.Transform == ParameterTransform.StickBreaking
+            ? dimension!.Length - (proportionGroups?.Count ?? 1) : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
@@ -606,6 +607,7 @@ public sealed partial class Model
         {
             Bounds = support.Bounds,
             ColumnSupports = columnSupports,
+            ProportionGroups = proportionGroups,
         });
         _count = next;
         return node;
