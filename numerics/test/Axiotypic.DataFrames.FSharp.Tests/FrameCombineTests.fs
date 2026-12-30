@@ -41,6 +41,37 @@ let ABlankFeeStillHasARecord () =
     Assert.Equal<string>([| "C" |], unusedFees.Column(code))
 
 [<Fact>]
+let FullJoinDistinguishesAMissingFeeFromAMissingRecord () =
+    let code = Col.Named<string>("code")
+    let visits = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "A"; "B" |], "site"))
+    let fees =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "B"; "C" |], "code"),
+            ReadOnlySeries.Create([| nan; 5. |], "amount")
+        )
+    let result = visits |> Frame.joinWithPositions JoinKind.Full JoinRelationship.OneToOne 3 site code fees
+    let joined = visits |> Frame.join JoinKind.Full JoinRelationship.OneToOne 3 site code fees
+    Assert.Equal<int>([| 0; 1; -1 |], result.LeftRows)
+    Assert.Equal<int>([| -1; 0; 1 |], result.RightRows)
+    for frame in [ result.Frame; joined ] do
+        Assert.Equal<string>([| "A"; "B"; "C" |], frame.Column(site))
+        Assert.Equal<float>([| nan; nan; 5. |], frame.Column<float>("amount"))
+
+[<Fact>]
+let FullJoinCopiesBothRightKeyPartsIntoTheLeftColumns () =
+    let code = Col.Named<string>("code")
+    let regions =
+        ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "B"; "A" |], "code"), ReadOnlySeries.Create([| 2; 3 |], "id"))
+    let keys: (ColumnRef * ColumnRef) list = [ site, code; id, id ]
+    let result = visits |> Frame.joinOnWithPositions JoinKind.Full JoinRelationship.OneToOne 4 keys regions
+    let joined = visits |> Frame.joinOn JoinKind.Full JoinRelationship.OneToOne 4 keys regions
+    Assert.Equal<int>([| 0; 1; 2; -1 |], result.LeftRows)
+    Assert.Equal<int>([| 0; -1; -1; 1 |], result.RightRows)
+    for frame in [ result.Frame; joined ] do
+        Assert.Equal<string>([| "B"; "A"; "B"; "A" |], frame.Column(site))
+        Assert.Equal<int>([| 2; 1; 3; 3 |], frame.Column(id))
+
+[<Fact>]
 let MatchedSelectionsKeepTheInputOrderOnEachSide () =
     let sites (values: string array) = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "site"))
     let left = sites [| "A"; "B" |]

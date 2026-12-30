@@ -9,7 +9,7 @@ namespace Axiotypic.DataFrames;
 // needs no such limit, since the matcher keeps only one head or link per input row.
 internal readonly record struct JoinRowLimit(JoinKind Kind, int MaxRows)
 {
-    internal long RowCount(long pairs, int unmatchedLeft) => Kind == JoinKind.Left ? pairs + unmatchedLeft : pairs;
+    internal long RowCount(long pairs, int unmatchedLeft) => Kind == JoinKind.Inner ? pairs : checked(pairs + unmatchedLeft);
 
     internal void Check(long pairs, int unmatchedLeft, int row)
     {
@@ -24,6 +24,24 @@ internal readonly record struct JoinRowLimit(JoinKind Kind, int MaxRows)
 // with the same key in source order. A unique right key needs no links.
 internal readonly record struct JoinMatches(int[] Heads, int[]? Next, long PairCount, int UnmatchedLeftCount)
 {
+    internal bool[] MatchedRight(int rightCount)
+    {
+        var matched = new bool[rightCount];
+        foreach (int head in Heads)
+        {
+            // Repeated left keys share a chain. Visit its right rows only on the first match.
+            if (head >= 0 && !matched[head])
+            {
+                for (int row = head; row >= 0; row = Next is null ? -1 : Next[row])
+                {
+                    matched[row] = true;
+                }
+            }
+        }
+
+        return matched;
+    }
+
     internal static JoinMatches Find<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right,
         JoinRelationship relationship, JoinRowLimit? limit,
         IReadOnlyCategorySet<T>? a = null, IReadOnlyCategorySet<T>? b = null, string? leftName = null, string? rightName = null)
