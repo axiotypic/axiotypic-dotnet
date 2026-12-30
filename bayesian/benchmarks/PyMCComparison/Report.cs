@@ -71,7 +71,8 @@ internal static class Report
             // The other fields describe the machine, which is what the files are meant to compare.
             if (field.Name is "dotNet" or "python" or "packages" or "blas" or "library" or "inputs" or "settings"
                 or "harness" or "repeats"
-                && values.Distinct().Count() > 1)
+                // A file without Python says nothing about its versions.
+                && values.Where(v => v.Length > 0).Distinct().Count() > 1)
             {
                 different.Add(field.Name);
             }
@@ -94,18 +95,27 @@ internal static class Report
             return;
         }
 
-        var others = Study.Engines[1..];
+        var pairs = (from r in results
+                     from engine in Study.Engines[1..]
+                     where models.Any(m => Rates(r, m, engine).Length > 0)
+                     select (Results: r, Engine: engine)).ToArray();
+        if (pairs.Length == 0)
+        {
+            return;
+        }
+
         Head($"Bulk ESS/s of Axiotypic divided by that of each engine, with {Name(part)} settings",
-            ["Model", .. results.SelectMany(r => others.Select(e => $"{r.Name} / {e}"))], 1, output);
+            ["Model", .. pairs.Select(p => $"{p.Results.Name} / {p.Engine}")], 1, output);
         foreach (var model in models)
         {
-            var cells = results.SelectMany(r => others.Select(e =>
+            var cells = pairs.Select(p =>
             {
+                var (r, e) = p;
                 double[] ours = Rates(r, model, "axiotypic"), theirs = Rates(r, model, e);
                 return ours.Length == 0 || theirs.Length == 0 ? ""
                     : Invariant($"{(ours[0] <= theirs[^1] && theirs[0] <= ours[^1] ? "~" : "")}{Middle(ours) / Middle(theirs):G2}")
                         + (Quality.Of(r, part, model, "axiotypic").Doubtful || Quality.Of(r, part, model, e).Doubtful ? " !" : "");
-            }));
+            });
             output.WriteLine($"| {model} | {string.Join(" | ", cells)} |");
         }
 
