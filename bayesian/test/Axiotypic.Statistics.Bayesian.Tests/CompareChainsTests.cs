@@ -43,6 +43,7 @@ public sealed class CompareChainsTests
         Assert.True(comparison.ExpectedRHat < ChainComparison.MaxRowRHat);
         Assert.NotNull(comparison.SeparatedQuantity);
         Assert.Equal(fit.Chains, fit["a"].Draws().Chunk(fit.Draws).Count(chain => chain.All(v => v > 0) || chain.All(v => v < 0)));
+        Assert.Contains("Run longer first", comparison.Advice, StringComparison.Ordinal);
         Assert.Contains("fix a sign only if you know", comparison.Advice, StringComparison.Ordinal);
     }
 
@@ -58,6 +59,7 @@ public sealed class CompareChainsTests
         Assert.True(comparison.ExpectedRHat > 1.5);
         Assert.DoesNotContain("sign", comparison.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("order", comparison.Advice, StringComparison.Ordinal);
+        Assert.Contains("Run longer first", comparison.Advice, StringComparison.Ordinal);
         Assert.Contains("Report each answer", comparison.Advice, StringComparison.Ordinal);
     }
 
@@ -75,6 +77,7 @@ public sealed class CompareChainsTests
         Assert.Equal(ChainDisagreement.RowsAgree, comparison.Disagreement);
         Assert.Null(comparison.ExpectedRHat);
         Assert.Null(Assert.Single(comparison.Rows).ExpectedRow);
+        Assert.Contains("Run longer first", comparison.Advice, StringComparison.Ordinal);
         Assert.Contains("only if you know", comparison.Advice, StringComparison.Ordinal);
     }
 

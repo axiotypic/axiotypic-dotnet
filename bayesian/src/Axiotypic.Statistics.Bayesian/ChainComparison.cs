@@ -29,6 +29,8 @@ public sealed class ChainComparison : IContentSource
     /// <summary>The R-hat below which the chains agree about the rows, or about their expected values.</summary>
     public const double MaxRowRHat = 1.05;
 
+    private const string LongerFirst = "Run longer first, because chains that move slowly can stay apart for a while. ";
+
     private const string OnlyIfKnown =
         "The regions may describe the same model with the names of its parts swapped, or with signs flipped. Put the parts in " +
         "order or fix a sign only if you know that this does not change what the model means.";
@@ -121,13 +123,13 @@ public sealed class ChainComparison : IContentSource
     {
         ChainDisagreement.None => "Check the warnings from CheckSampling as well. Chains that agree can still all have missed another answer.",
         ChainDisagreement.RowsAgree when ExpectedRHat >= MaxRowRHat =>
-            "The chains expect different values for new observations. Report each answer, or add what the model leaves out. " +
+            LongerFirst + "The chains expect different values for new observations. Report each answer, or add what the model leaves out. " +
             "A constraint that removes one region would discard an answer.",
         ChainDisagreement.RowsAgree when Rows.All(row => row.ExpectedRHat is not null) =>
-            "The chains also expect the same mean for each row. They can still disagree about other features of new data, such as " +
+            LongerFirst + "The chains also expect the same mean for each row. They can still disagree about other features of new data, such as " +
             "how two measurements vary together. " + OnlyIfKnown,
         ChainDisagreement.RowsAgree =>
-            "The model does not give an expected value for every row, so the chains may still disagree about new observations. " +
+            LongerFirst + "The model does not give an expected value for every row, so the chains may still disagree about new observations. " +
             OnlyIfKnown,
         ChainDisagreement.Stuck =>
             "Start the chains from better points, or use a prior that rules the region out. Do not assume that the chain with " +
@@ -210,7 +212,7 @@ public sealed class ChainComparison : IContentSource
     private string DescribeResult() => Disagreement switch
     {
         ChainDisagreement.None => "The chains agree well enough that there is no disagreement to explain.",
-        ChainDisagreement.RowsAgree => "The chains stayed in separate regions that fit the observed rows equally well.",
+        ChainDisagreement.RowsAgree => "The chains stayed apart, and they fit the observed rows equally well.",
         ChainDisagreement.Stuck => "At least one chain stayed in a region that fits far worse.",
         ChainDisagreement.RowsDiffer => "Each chain settled, but the regions explain the observed rows differently.",
         _ when !_moved => "Every draw is the same, so there is nothing to compare.",

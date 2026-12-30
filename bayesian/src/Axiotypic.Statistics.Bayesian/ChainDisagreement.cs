@@ -10,7 +10,7 @@ public enum ChainDisagreement
     None,
     /// <summary>The chains could not be compared, or they disagree and the measures conflict or do not show why.</summary>
     Unknown,
-    /// <summary>The chains stayed in separate regions that fit every observed row equally well.</summary>
+    /// <summary>The chains fit every observed row equally well, but the draws of some do not overlap with the draws of others.</summary>
     RowsAgree,
     /// <summary>At least one chain stayed in a region that fits far worse.</summary>
     Stuck,

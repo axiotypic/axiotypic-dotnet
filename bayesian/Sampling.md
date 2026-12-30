@@ -70,14 +70,18 @@ printfn "%O" comparison              // The measures, their limits and the advic
 | `Disagreement` | What the measures show | What to do |
 | --- | --- | --- |
 | `None` | The largest R-hat is at most 1.1 | Read the warnings from `CheckSampling`, whose limit is stricter |
-| `RowsAgree` | The chains stayed in separate regions that fit every observed row equally well | See below |
+| `RowsAgree` | The chains stayed apart, and they fit every observed row equally well | Run longer first, then see below |
 | `Stuck` | At least one chain stayed in a region that fits far worse | Start from better points, or use a prior that rules the region out |
 | `RowsDiffer` | Each chain settled, and the regions explain the rows differently | Report each answer, or add what the model leaves out |
 | `Unknown` | The measures do not show why, or they conflict | Check for slow movement first. Run longer, or write the model in another form |
 
-**When the rows agree, do not assume that the regions mean the same.** Put parts in order or fix a sign only if you know
-that this does not change what the model means. `ExpectedRHat` can rule it out. It compares the mean that each chain
-expects for each row.
+**When the rows agree, run longer first.** Chains that move slowly can stay apart for a while. In one test with 200 draws
+for each chain, 6 of 20 fits of a straight line got this name, although the model has one region. With 4,000 draws the
+chains of all 20 fits agreed.
+
+**If they still stay apart, do not assume that the regions mean the same.** Put parts in order or fix a sign only if you
+know that this does not change what the model means. `ExpectedRHat` can rule it out. It compares the mean that each
+chain expects for each row.
 
 - At 1.05 or above, the chains expect different new data. A fixed sign would discard an answer.
 - Below 1.05, they expect the same means. They can still disagree about other features of new data, such as how two
