@@ -353,8 +353,10 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
 
             var scale = BigInteger.CreateChecked(_scale);
             var common = _sumScale / BigInteger.GreatestCommonDivisor(_sumScale, scale) * scale;
+            var sumFactor = common / _sumScale;
+            var pointFactor = common / scale;
             for (var j = 0; j < _cells; j++)
-                _sum[j] = (_sum[j] * (common / _sumScale)) + (BigInteger.CreateChecked(point[j]) * (common / scale));
+                _sum[j] = (_sum[j] * sumFactor) + (BigInteger.CreateChecked(point[j]) * pointFactor);
             _sumScale = common;
             _points++;
             return true;

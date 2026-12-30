@@ -9,8 +9,7 @@ namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>The marginal totals that determine a hierarchical log-linear model, without the cells behind them.</summary>
 /// <remarks>
-/// Each margin is one of the largest interactions of the model. Totals for two axes, for example, request the interaction of
-/// those axes and everything below it. An axis that is in no margin has no effect.
+/// A margin requests the interaction of its axes and all lower terms. An axis in no margin adds no parameter.
 /// </remarks>
 public sealed class MarginProblem
 {
@@ -59,8 +58,8 @@ public sealed class MarginProblem
     /// has no finite fit.
     /// </para>
     /// <para>
-    /// A fit starts from the exponential of the offset, so the result has the form of the model. To keep the associations of
-    /// another table, give the logs of its cells as the offset.
+    /// To keep the associations of another table, give the logs of its cells as the offset. The fit can subtract a common
+    /// value within each slice of a margin to preserve small differences in large offsets.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">An axis is missing or repeated, a margin is missing or has an axis or levels that
@@ -161,13 +160,23 @@ public sealed class MarginProblem
         var possible = 0;
         for (var cell = 0; cell < cells; cell++)
         {
-            mask[cell] = (support is null || support[cell])
-                && Array.TrueForAll(limited, i => margins[i].Support[Locate(layouts[i], cell)]);
+            mask[cell] = (support is null || support[cell]) && MarginsAllow(cell);
             if (mask[cell])
                 possible++;
         }
 
         return (mask, possible);
+
+        bool MarginsAllow(int cell)
+        {
+            foreach (var i in limited)
+            {
+                if (!margins[i].Support[Locate(layouts[i], cell)])
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>Gets the position, in the order of a margin, of the total that a cell belongs to.</summary>

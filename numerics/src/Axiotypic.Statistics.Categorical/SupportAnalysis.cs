@@ -139,17 +139,21 @@ public static class SupportAnalysis
 
         cancellationToken.ThrowIfCancellationRequested();
         var pivots = answer?.Pivots ?? 0;
-        var weights = Lift(problem, screen, screened, open, answer);
-        if (answer is { Witness: null, Weights: not null, Stopped: null } && FeasibilityProof.Sign(problem, weights) < 0)
+        var weights = Lift(problem, screen, screened, answer);
+        var sign = FeasibilityProof.Sign(problem, weights);
+        if (answer is { Witness: null, Weights: not null, Stopped: null } && sign < 0)
             return new SupportResult.Infeasible(equations.Describe(weights), pivots);
         // Without a sound proof from the solver, the zero margins and the counts still settle some cells.
-        if (FeasibilityProof.Sign(problem, weights) != 0)
+        if (sign != 0)
             weights = screen;
         var (witness, scale) = Combine(problem.CellCount, open, counts, answer);
-        if (!FeasibilityProof.IsWitness(problem, witness, scale))
-            (witness, scale) = Combine(problem.CellCount, open, counts, null);
-
         var isFeasible = FeasibilityProof.IsWitness(problem, witness, scale);
+        if (!isFeasible)
+        {
+            (witness, scale) = Combine(problem.CellCount, open, counts, null);
+            isFeasible = FeasibilityProof.IsWitness(problem, witness, scale);
+        }
+
         var excluded = FeasibilityProof.CellSums(problem, weights);
         var found = new CellSupport[size];
         var table = new BigInteger[size];
@@ -208,7 +212,7 @@ public static class SupportAnalysis
 
     // The solver did not see the cells with a zero margin, so its weights can give them a negative sum. The zero totals can
     // have any weight without changing the weighted sum of the totals. Give them enough to raise those cells.
-    private static BigInteger[] Lift(FeasibilityProblem problem, BigInteger[] screen, BigInteger[] screened, int[] open,
+    private static BigInteger[] Lift(FeasibilityProblem problem, BigInteger[] screen, BigInteger[] screened,
         FeasibilityAnswer? answer)
     {
         if (answer?.Weights is not { } weights || weights.Length != screen.Length)
