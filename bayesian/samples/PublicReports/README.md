@@ -68,9 +68,9 @@ Someone who gets access to the rows can also get the record. That person can run
 `restricted`.
 
 **These reports would not protect real people.** Each group has only 10 or 20 trials at each age. Someone who knows that
-can [try every set of counts](../../../numerics/src/Axiotypic.Statistics.Modeling/README.md#share-a-report-of-a-run) for
-groups A and B. The estimate and limits of the Wald method, with three digits, leave 40 of 1.6 million sets for the
-original study and 560 of 84 million for the replication. For such a study, ask first whether the estimates can be public.
+can [try every set of counts](../../../site/guides/modeling/share-a-report.qmd#protect-a-small-study) for groups A and B.
+The estimate and limits of the Wald method, with three digits, leave 40 of 1.6 million sets for the original study and 560
+of 84 million for the replication. For such a study, ask first whether the estimates can be public.
 
 ## Report a method that did not run
 
@@ -88,5 +88,5 @@ description. The words of the record can quote a study, so the report leaves the
 
 Change `Disclose` in the C# app or `disclose` in the F# script. The code, the way to get the rows and the claim that the
 analysis was planned are statements that only you can make. The library cannot check them. The
-[guide to reports](../../../numerics/src/Axiotypic.Statistics.Modeling/README.md#share-a-report-of-a-run) describes each
-choice, and [the format](../../../docs/saved-files.md#the-fields-of-a-public-report) describes the file.
+[guide to reports](../../../site/guides/modeling/share-a-report.qmd) describes each choice, and
+[the format](../../../docs/saved-files.md#the-fields-of-a-public-report) describes the file.

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Axiotypic.MachineLearning.Explainability.Plot" />
+    <!-- A program in the browser has no files beside it. -->
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
+                      LogicalName="linear_models.json" />
+  </ItemGroup>
+</Project>
