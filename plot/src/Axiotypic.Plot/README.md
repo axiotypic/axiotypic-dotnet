@@ -277,6 +277,36 @@ limits shows none. Pass an empty array to hide ticks, for example `y.WithTicks<i
 `y |> Axis.withTicks ([||] : int array)`. On a shared axis, one request sets the ticks for
 the group. If several panels supply them, the positions and labels must agree before clipping.
 
+## Draw grid lines
+
+A grid line continues a tick across the plot area, so that a reader can compare observations with it. Here the horizontal
+lines pass through the ticks at −10, 0 and 10.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var y = Axis.Linear(new Range<int>(-12, 12)).WithTicks([-10, 0, 10]).WithGridLines();
+var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
+var plain = y.WithGridLines(false);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let y = Axis.linearBetween (Range<int>(-12, 12)) |> Axis.withTicks [| -10; 0; 10 |] |> Axis.withGridLines true
+let panel = Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |] |> Panel.withY y
+let plain = y |> Axis.withGridLines false
+```
+
+An axis has no grid lines by default. A horizontal axis has vertical lines, and a vertical axis has horizontal ones.
+They work with automatic and chosen ticks on every kind of axis. An axis without ticks has no lines.
+
+The lines are one unit wide, in a faint tint of the axis color. They lie behind the axes and every layer, so the zero
+rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
+change no limits, ticks, tables or legends. Panels that share an axis choose separately.
+
 ## Change the margin around the data
 
 By default, Plot adds 5% of the data range at each end of a continuous axis. Here the doses run from 1 to 3 and the

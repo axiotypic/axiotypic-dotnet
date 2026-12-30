@@ -48,6 +48,13 @@ let ``UTC ticks compare by instant and can return to automatic spacing`` () =
     Assert.Equal(Axis.utc, axis |> Axis.withAutomaticTicks)
 
 [<Fact>]
+let ``Grid lines can be shown and hidden`` () =
+    let lined = Axis.linear |> Axis.withGridLines true
+    Assert.Equal(Axis.Linear().WithGridLines(), lined)
+    Assert.NotEqual(Axis.linear, lined)
+    Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
+
+[<Fact>]
 let ``The short call equals the explicit composition`` () =
     let composed =
         [ points; line ]

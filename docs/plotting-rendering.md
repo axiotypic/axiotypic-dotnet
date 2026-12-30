@@ -251,6 +251,11 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
+**Grid lines.** Draw a [grid](plotting-api.md#grid-lines) at the final tick positions, after layout has settled them. A
+grid therefore moves no tick, label or margin. Paint it after the background and before the axes and layers. Record the
+lines of both axes as one path, so that they stay equally faint where they cross. Clip them to the plot area. Use the
+axis color at about a sixth of its opacity in both themes.
+
 **Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
 on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
 rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the

@@ -456,6 +456,13 @@ Check the scale kind and domain during preparation. A shared group uses the same
 Keep the position type's precision through projection. In F#, `MeasuredPlot.withXTicks` and
 `MeasuredPlot.withYTicks` check the units against the corresponding axis.
 
+## Grid lines
+
+Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of an axis across the plot area.
+Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
+shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
+difference is no conflict.
+
 ## UTC axes
 
 Select [a UTC axis](../plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis) with `Axis.Utc()` or `Axis.utc`.
