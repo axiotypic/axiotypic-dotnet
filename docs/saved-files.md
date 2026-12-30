@@ -1071,6 +1071,59 @@ first byte. A `positiveShare` model has no method to save it alone.
 one with a scaler, and `LogisticClassificationModel.Load` one with a model alone. Each fails with `UnsupportedContent`
 for the other two kinds, and the message names the right method.
 
+## The fields of a text classifier
+
+MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. Version 1
+has the same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All
+fields are always present.
+
+```json
+{
+  "format": "axiotypic.text-classifier",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "labelRule": { "positiveLabel": 1, "negativeLabel": 0, "threshold": 0.5, "tieIsPositive": true },
+  "steps": [
+    { "kind": "wordCounter", "unicodeVersion": "18.0.0", "words": ["café", "the"] },
+    { "kind": "sparseScaler", "scales": { "array": "scales" } },
+    {
+      "kind": "logistic",
+      "penalty": 3,
+      "centerLogOdds": 0.5,
+      "centers": { "array": "centers" },
+      "slopes": { "array": "slopes" },
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Steps.** There is one `wordCounter`, then one `sparseScaler` if the pipeline scales the counts, and then one `logistic`
+or `positiveShare` step. The word counter has the fields and checks of [a text pipeline](#the-fields-of-a-text-pipeline),
+and follows the same rules for a file from another version of Unicode. The label rule, the scaler and the classifier have
+the fields and checks of [a classifier](#the-fields-of-a-classifier).
+
+**Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
+The reader rejects a word that is repeated or out of order, and any list of words or numbers whose length is not
+`features`.
+
+**Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
+that a prediction needs. `minDocuments` only decides which words are in the list, so the file leaves it out.
+
+**Why a separate format.** Version 0.26.0 of `Axiotypic.MachineLearning` reads version 1 of `axiotypic.text-pipeline` and
+of `axiotypic.binary-classifier`. New steps in either would have needed a new version. Version 0.26.0 could then have
+read no new file of that format.
+
+**Training data.** The file always says `none`, because it holds no document. It does hold the words, which can include
+names. A scale or a slope can also describe one document, if no other document has that word.
+
+**What cannot be saved.** The rules are those of a classifier, but here a `positiveShare` model needs no scaler.
+
+**Loading.** `TextPipeline.LoadClassifier<TModel>` reads a file with or without a scaler. The other methods fail with
+`UnknownFormat`.
+
 ## The fields of boosted trees
 
 MachineLearning also owns `axiotypic.boosted-trees`, for a sequence of regression trees.
@@ -1654,14 +1707,14 @@ A changed plan adds this to `parent`:
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
 | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
 | In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
-| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
+| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline or a text classifier use UTF-16 code units. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
 | Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |

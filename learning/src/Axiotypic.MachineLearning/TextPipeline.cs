@@ -69,6 +69,7 @@ public sealed class TextPipeline
     /// is equal to <see cref="WordCounter.CurrentUnicodeVersion"/>. Another version can have other rules for some
     /// characters. A document with one of them can then have other words and another prediction. The load accepts that, so
     /// compare the two versions if it matters. The new pipeline cannot continue training. Use
+    /// <see cref="LoadClassifier{TModel}"/> for a pipeline that ends in a classifier, and
     /// <see cref="SparsePipeline.Load{TModel}"/> for a pipeline that takes counts.
     /// </remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseRegressionModel"/> to accept any of
@@ -80,6 +81,26 @@ public sealed class TextPipeline
     public static FittedTextPipeline<TModel> Load<TModel>(Stream source, SavedFileLimits? limits = null)
         where TModel : ISparseRegressionModel =>
         SparsePipelineFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved pipeline that ends in a classifier, and leaves the stream open.</summary>
+    /// <remarks>
+    /// It reads to the end of the stream. The new pipeline has the same words, labels and threshold. It gives exactly the
+    /// predictions of the original, if <see cref="FittedWordCounter.UnicodeVersion"/> is equal to
+    /// <see cref="WordCounter.CurrentUnicodeVersion"/>. Another version can have other rules for some characters. The load
+    /// fails if a saved word is not a word by the current rules. Otherwise it succeeds, and a document with such a character
+    /// can have another prediction, so compare the two versions if it matters. The new pipeline cannot continue training.
+    /// Use <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a classifier that takes counts.
+    /// </remarks>
+    /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseBinaryClassificationModel"/> to accept any
+    /// of them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="ArgumentNullException">The source is null.</exception>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or holds
+    /// a model of another type or a pipeline that does not classify documents.</exception>
+    public static FittedTextClassificationPipeline<TModel> LoadClassifier<TModel>(Stream source,
+        SavedFileLimits? limits = null) where TModel : ISparseBinaryClassificationModel =>
+        BinaryClassifierFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
 
     internal (FittedWordCounter Words, FittedSparseScaler? Scaler, SparseMatrix<double> Features) FitFeatures(
         IReadOnlyList<string> documents, CancellationToken cancellationToken)
