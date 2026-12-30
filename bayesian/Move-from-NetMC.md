@@ -537,7 +537,7 @@ draw by draw. NetMC uses the generator xoshiro256++, and this library uses Philo
 gives other draws here, from the same distribution.
 
 [custom]: Custom-models.md#define-a-distribution
-[design]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md
+[design]: ../site/guides/modeling/build-a-design.qmd
 [interval]: Curves.md#choose-the-interval-and-the-number-of-functions
 [moves]: Updates.md#resample-and-move
 [predict]: Updates.md#predict-before-and-after-an-update

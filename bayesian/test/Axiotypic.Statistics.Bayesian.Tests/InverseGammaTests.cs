@@ -63,7 +63,7 @@ public sealed class InverseGammaTests
         model.Outcome("y", new InverseGamma(input, scale), 1);
         var source = model.SamplePrior(50, 234, Token);
         var error = Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(source, Token));
-        Assert.Equal("Invalid 'y' at chain 0, draw 0. " +
+        Assert.Equal("The mean of 'y' does not exist or is not finite at chain 0, draw 0. " +
             "An inverse gamma distribution has a mean only if its shape is more than 1.", error.Message);
         Assert.All(model.Simulate(source, 12, Token)["y"].Draws(), y => Assert.InRange(y, double.Epsilon, double.MaxValue));
     }
@@ -84,11 +84,18 @@ public sealed class InverseGammaTests
         }
 
         const string Condition = " An inverse gamma distribution has a mean only if its shape is more than 1.";
-        const string Failure = "Invalid 'y' at chain 0, draw 0.";
+        const string Failure = "The mean of 'y' does not exist or is not finite at chain 0, draw 0.";
         Assert.Equal(Failure, Message([1.5], [1e308]));
         // The message explains the first row that fails.
         Assert.Equal(Failure, Message([3, 1.5, 1], [1, 1e308, 1]));
         Assert.Equal(Failure + Condition, Message([3, 1, 1.5], [1, 1, 1e308]));
+
+        // A shape that is not a number does not say that it is too small.
+        var invalid = new Model();
+        var x = invalid.Parameter("x", new Uniform(1, 2));
+        invalid.Outcome("y", new InverseGamma(Functions.Sqrt(-x), 1), 1);
+        var draws = invalid.SamplePrior(5, 3, token);
+        Assert.Equal(Failure, Assert.Throws<ArithmeticException>(() => invalid.PredictExpectedResponse(draws, token)).Message);
     }
 
     // The scale derivative here is too large for a double, so the reference file cannot hold this case. It would reject

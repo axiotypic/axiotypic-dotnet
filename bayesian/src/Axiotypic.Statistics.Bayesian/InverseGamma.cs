@@ -51,9 +51,9 @@ public sealed class InverseGamma : RealDistribution
     internal override Expr Mean => Inputs[1] / Functions.Max(Inputs[0] - 1, 0);
     internal override string InputName => "shape or scale";
 
-    // With a larger shape the mean exists, but it can be too large for a double.
+    // With a larger shape the mean exists, but it can be too large for a double. A shape that is not a number says nothing.
     internal override string? WhyNoMean(ReadOnlySpan<double> inputs) =>
-        inputs[0] > 1 ? null : "An inverse gamma distribution has a mean only if its shape is more than 1.";
+        inputs[0] <= 1 ? "An inverse gamma distribution has a mean only if its shape is more than 1." : null;
 
     // The logarithm of the reciprocal is minus the coordinate. A change of sign does not stretch the scale, so both
     // logarithms have the same density.

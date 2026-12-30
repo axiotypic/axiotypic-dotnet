@@ -10,6 +10,10 @@
 #:include Study.cs
 #:include Machine.cs
 #:include Report.cs
+#:include Versions.cs
+#:include Judgment.cs
+#:include Timing.cs
+#:include Selection.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -20,21 +24,46 @@ using System.Text.Json.Nodes;
 using Axiotypic.Statistics.Bayesian.PyMCComparison;
 
 const string Usage = """
-    Compare.cs run <file> [part ...] [model ...] [--repeats <n>]
+    Compare.cs run <file> [part ...] [model ...] [--repeats <n>] [--no-python]
         Runs the comparison on this machine and adds the rows to the file. It skips what the file already has,
         so run the same command again to continue after a stop. The default is every part and model, 5 repeats.
+        With --no-python it times Axiotypic alone. It then needs no Python, and leaves out the check.
         Parts:  check gradients matched defaults launch
         Models: schools radon logistic items visits growth curve volatility
     Compare.cs report <file> [file ...]
         Writes tables from one file, or compares the machines of several.
+    Compare.cs versions <commit> [part ...] [model ...] [--pairs <n>] [--limit <ratio>]
+        Times the library of that commit against the one in this checkout, edits included. It exits with 1 when
+        a model is slower beyond the limit. The default is every part and model, 9 pairs, and a limit of 1.1,
+        which is a tenth slower.
+        Parts:  gradients fits
     """;
+
+var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
+if (args is ["run" or "versions", ..] && Machine.IsDebugBuild)
+{
+    Console.Error.WriteLine("This is a Debug build, which can be ten times as slow. Add '-c Release' before the '--'.");
+    return 2;
+}
 
 switch (args)
 {
-    case ["run", var file, .. var rest] when Selection.Parse(rest) is { } selection:
-        return Run(file, selection);
+    case ["run", var file, .. var rest]
+        when Selection.Parse(rest, Study.Parts, Models.Names, ["--repeats"], ["--no-python"]) is { } chosen
+            && chosen.Count("--repeats", 5) is { } repeats and >= 1
+            && !(chosen.Has("--no-python") && rest.Contains("check")):
+        return Run(directory, file, chosen, repeats, python: !chosen.Has("--no-python"));
     case ["report", _, ..]:
         Report.Write(args[1..], Console.Out);
+        return 0;
+    case ["versions", var commit, .. var rest]
+        when Selection.Parse(rest, Versions.Parts, Models.Names, ["--pairs", "--limit"], []) is { } chosen
+            && chosen.Count("--pairs", 9) is { } pairs and >= Judgment.FewestPairs
+            && chosen.Ratio("--limit", 1.1) is { } limit and >= 1:
+        return Versions.Compare(directory, commit, chosen.Parts, chosen.ModelNames, pairs, limit, Console.Out);
+    case ["serve", var model, var path]:
+        // Another build of this program that Versions starts and sends commands to.
+        Worker.Serve(model, path);
         return 0;
     case ["once", var model, var path, var seed, var warmup, var draws, var target]:
         // A fresh process that fits one model. Study.Launch starts it and times it.
@@ -54,12 +83,15 @@ static void Once(string name, string path, int seed, Settings settings)
     Console.WriteLine(fit[model.Parameters[0].Name].Summary().Mean);
 }
 
-static int Run(string file, Selection selection)
+static int Run(string directory, string file, Selection selection, int repeats, bool python)
 {
-    var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
-    Machine.InstallPython(directory);
+    if (python)
+    {
+        Machine.InstallPython(directory);
+    }
+
     var data = JsonSerializer.Serialize(Datasets.Create(directory));
-    var machine = JsonSerializer.SerializeToNode(Machine.Read(directory, data, selection.Repeats), JsonSerializerOptions.Web)!
+    var machine = JsonSerializer.SerializeToNode(Machine.Read(directory, data, repeats, python), JsonSerializerOptions.Web)!
         .AsObject();
     machine.Insert(0, "kind", "machine");
     var lines = new List<string> { machine.ToJsonString() };
@@ -98,18 +130,18 @@ static int Run(string file, Selection selection)
     try
     {
         File.WriteAllText(path, data);
-        foreach (var part in selection.Parts)
+        foreach (var part in selection.Parts.Where(p => python || p != "check"))
         {
             foreach (var model in selection.ModelNames.Where(m => !done.Contains((part, m))))
             {
                 var rows = new List<string>();
-                var agree = new Study(directory, path, part, row =>
+                var agree = new Study(directory, path, part, python, row =>
                 {
                     rows.Add(row.ToJsonString());
                     var time = (double?)(row["sampling"] ?? row["seconds"]);
                     Console.Error.WriteLine(FormattableString.Invariant(
                         $"{clock.Elapsed:hh\\:mm\\:ss} {part} {model} {row["kind"]} {row["engine"]} {time:G3}"));
-                }).Run(model, selection.Repeats);
+                }).Run(model, repeats);
                 if (!agree)
                 {
                     Console.Error.WriteLine($"The two declarations of {model} disagree: {rows[^1]}");
@@ -134,27 +166,4 @@ static void Save(string file, List<string> lines)
 {
     File.WriteAllLines(file + ".tmp", lines);
     File.Move(file + ".tmp", file, overwrite: true);
-}
-
-/// <summary>What to run. An empty list of parts or models means all of them.</summary>
-internal sealed record Selection(string[] Parts, string[] ModelNames, int Repeats)
-{
-    internal static Selection? Parse(string[] arguments)
-    {
-        var repeats = 5;
-        if (arguments is [.. var names, "--repeats", var count])
-        {
-            if (!int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out repeats) || repeats == 0)
-            {
-                return null;
-            }
-
-            arguments = names;
-        }
-
-        string[] parts = [.. Study.Parts.Intersect(arguments)];
-        string[] models = [.. Models.Names.Intersect(arguments)];
-        return arguments.Except(parts).Except(models).Any() ? null
-            : new(parts is [] ? Study.Parts : parts, models is [] ? Models.Names : models, repeats);
-    }
 }
