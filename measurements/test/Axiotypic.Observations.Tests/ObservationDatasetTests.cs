@@ -111,6 +111,18 @@ public class ObservationDatasetTests
     }
 
     [Fact]
+    public void AnUnsupportedBatchIsRejectedWithoutReadingItsProperties()
+    {
+        Assert.Throws<ArgumentException>("batches", () => ObservationDataset.Create(VariableCatalog.Create(), new OtherBatch()));
+    }
+
+    private sealed class OtherBatch : IObservationBatch
+    {
+        public IVariableDefinition Definition => throw new InvalidOperationException("Unexpected definition lookup.");
+        public int Count => throw new InvalidOperationException("Unexpected row count lookup.");
+    }
+
+    [Fact]
     public void DatasetCreationRefusesUnresolvedAndIncompatibleBatches()
     {
         var batch = Single("x", 1);

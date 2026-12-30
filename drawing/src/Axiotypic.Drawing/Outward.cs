@@ -33,7 +33,7 @@ internal static class Outward
     }
 
     /// <summary>Finds exactly what rounding took from a sum. This is Knuth's two-sum method.</summary>
-    private static double LostInSum(double first, double second, double sum)
+    internal static double LostInSum(double first, double second, double sum)
     {
         var addedToFirst = sum - first;
         return first - (sum - addedToFirst) + (second - addedToFirst);

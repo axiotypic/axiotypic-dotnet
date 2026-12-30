@@ -53,6 +53,31 @@ public sealed class LapsSamplerTests
             [.. x.Select((value, i) => value + (h * slope[i]))];
     }
 
+    [Theory]
+    [InlineData(-1, 1)]
+    [InlineData(1, -1)]
+    public void StepAndTransitionLimitsCannotBeNegative(int steps, int transitions)
+    {
+        var problem = LapsProblem.Rotated();
+        var options = new LapsOptions(3, 32) { UnadjustedLimit = steps, AdjustedTransitions = transitions };
+
+        Assert.Throws<ArgumentOutOfRangeException>("options", () => new LapsSampler(problem.Density, options));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void AShortRunCannotInferStabilityFromOneStep(int limit)
+    {
+        var problem = LapsProblem.Rotated();
+        var options = new LapsOptions(3, 32) { UnadjustedLimit = limit, AdjustedTransitions = 1 };
+        var result = new LapsSampler(problem.Density, options).Run(cancellationToken: Token);
+
+        Assert.Equal(limit, result.UnadjustedSteps);
+        Assert.Equal(1 + limit + 30, result.CallsPerChain);
+    }
+
     [Fact]
     public void AMetropolisTestKeepsExactDrawsExactWithALargeStep()
     {
@@ -214,7 +239,7 @@ public sealed class LapsSamplerTests
         Assert.Equal(60, summary.BreakEvenCores, 1e-12);
     }
 
-    // Five standard errors, from the count of chains. The chains share only a step size, so treat them as independent.
+    // Approximate five standard errors by treating chains as independent despite their shared tuning.
     private static void AssertMoments(LapsProblem problem, double[] positions, int chains)
     {
         var (means, squares) = problem.Errors(positions);

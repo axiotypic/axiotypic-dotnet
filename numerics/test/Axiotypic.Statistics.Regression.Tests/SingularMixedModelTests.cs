@@ -83,6 +83,9 @@ public sealed class SingularMixedModelTests
         var reference = ModelReference.Mixed("kenwardRogerCrossedLimit");
         var kr = fit.KenwardRoger;
         reference.CheckMatrix("covariance", kr.Covariance, 5e-8);
+        // The readers do not differ in this fit, so their deviations have no error.
+        var schools = fit.Varying[0].ModeErrors;
+        reference.CheckVector("firstGroupErrors", [schools[0, 0], schools[0, 1], fit.Varying[1].ModeErrors[0, 0]], 5e-6);
         Check("partial", Contrast.Stack(Contrast.Linear(fit.Schema, [1, 0.5, 0]), Contrast.Linear(fit.Schema, [0, -1, 1])).EqualTo([3.15, 0.3]));
         Check("full", Contrast.Stack([.. fit.Schema.Columns.Select(Contrast.ForColumn)]).EqualTo([3, 0.3, 0.6]));
 

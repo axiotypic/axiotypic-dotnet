@@ -56,15 +56,20 @@ public sealed partial class Dag
     }
 
     /// <summary>
-    /// Finds each variable outside the set that is not d-separated from the start given the set. One search answers for
-    /// every variable, so use this to compare many of them with the same start and set.
+    /// Finds every variable d-connected to the start given the set, leaving the variable itself out of the set.
     /// </summary>
+    /// <remarks>
+    /// Reaching a conditioned endpoint Z is equivalent to reaching Z with only the other variables conditioned.
+    /// The search records arrival before testing whether Z blocks further travel. If conditioning on Z opened
+    /// a collider along the way, follow a directed path from the first such collider to Z instead. That path
+    /// has no other conditioned node, or the collider would already have been open.
+    /// </remarks>
     internal HashSet<DagVariable> FindConnected(DagVariable start, IEnumerable<DagVariable> given)
     {
         var towardGiven = MarkAncestors(start, start, given);
         var seen = new bool[checked(2 * Variables.Count)];
         Search(start, null, towardGiven, allowColliders: true, seen, predecessors: null, members: null);
-        return [.. Variables.Where(v => v != start && towardGiven[v.Index] != v
+        return [.. Variables.Where(v => v != start
             && (seen[new Arrival(v.Index, FromParent: false).State] || seen[new Arrival(v.Index, FromParent: true).State]))];
     }
 

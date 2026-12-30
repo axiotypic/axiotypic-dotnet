@@ -1,4 +1,4 @@
-Source row  Attempt    Predictor  Response
-----------  ---------  ---------  --------
-         0  attempt-1          1         2
-         3  attempt-4          9        10
+Source row  Attempt  Predictor  Response
+----------  -------  ---------  --------
+         0  a                1         2
+         3  d                9        10

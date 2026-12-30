@@ -131,18 +131,23 @@ internal sealed class ImportanceWeights
         }
 
         var mass = Stats.SumChecked<double, double>(weights, SummationCompensation.KahanBabushkaNeumaier);
-        var squares = 0.0;
+        // Scale by the largest weight before squaring. Equal weights then contribute exactly one each,
+        // so rounding 1 / n cannot push the effective count below an inclusive minimum of n.
+        var largest = weights.Max();
+        var squares = new CompensatedSum();
         for (var i = 0; i < n; i++)
         {
+            var ratio = weights[i] / largest;
+            squares.Add(ratio * ratio);
             weights[i] /= mass;
-            squares += weights[i] * weights[i];
         }
 
+        var scaledMass = mass / largest;
         // A shared maximum covering the cutoff leaves no positive tail excesses.
         // Keep the usual warning for undersized tails, and leave LOO's sentinels unchanged.
         var count = ParetoLeaveOneOut.TailSize(n, efficiency);
         var tied = count >= 5 && sorted[0] == sorted[count] && sorted[0] != sorted[^1];
-        Check = new(Math.Min(n, 1 / squares), weights.Max(), tied ? double.NaN : k,
+        Check = new(Math.Min(n, scaledMass * scaledMass / squares.Value), largest / mass, tied ? double.NaN : k,
             ParetoLeaveOneOut.Threshold(n), smooth && tail.Length > 0)
         {
             HasTiedMaximum = tied,

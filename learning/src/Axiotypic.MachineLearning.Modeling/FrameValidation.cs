@@ -5,7 +5,7 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>Tests how well a ridge plan predicts rows left out of training.</summary>
+/// <summary>Tests how well a ridge or binary logistic plan predicts rows left out of training.</summary>
 /// <remarks>
 /// Each fold has a training set and a test set. Learning the fill values, scales, levels and coefficients
 /// on the training set alone keeps test observations from influencing the fit. To allow a level that
@@ -15,8 +15,9 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// must allow concurrent calls. Custom metric exceptions propagate. A failed fold stops the run.
 /// Fold and source row numbers start at zero.</para>
 /// </remarks>
-public static class FrameValidation
+public static partial class FrameValidation
 {
+#pragma warning disable RS0026 // The required first arguments distinguish ridge and classifier calls.
     /// <summary>Scores each fold and all held-out rows together.</summary>
     /// <param name="plan">The feature rules and ridge regressor to fit separately on each training set.</param>
     /// <param name="data">The nonempty frame in the row order used by the split.</param>
@@ -45,7 +46,7 @@ public static class FrameValidation
         ColumnRef? splitKey = null, CancellationToken cancellationToken = default) =>
         Validate(plan, data, target, split, metric, options, splitKey, keepModels: false, cancellationToken);
 
-    /// <summary>Scores held-out rows as in <see cref="CrossValidate"/> and keeps each fitted encoder and regression.</summary>
+    /// <summary>Scores held-out rows and keeps each fitted encoder and regression.</summary>
     /// <param name="plan">The feature rules and ridge regressor to fit separately on each training set.</param>
     /// <param name="data">The nonempty frame in the row order used by the split.</param>
     /// <param name="target">A double response with a finite value in every row, including any omitted rows.</param>
@@ -121,6 +122,8 @@ public static class FrameValidation
         var (targets, fit) = Prepare(plan, data, target, splitKey, cancellationToken);
         return Validation.RunUnweightedRegression(targets, split, scores, options, fit, cancellationToken);
     }
+
+#pragma warning restore RS0026
 
     private static CrossValidationResult Validate(FrameRidgePlan plan, IReadOnlyDataFrame data,
         ColumnRef<double> target, ValidationSplit split, RegressionMetric metric, FitOptions? options,

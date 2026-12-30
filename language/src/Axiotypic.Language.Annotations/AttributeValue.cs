@@ -63,12 +63,6 @@ public sealed record AttributeValue
                 nameof(name), "An attribute name cannot be empty, start with white space, or contain '=', '|', a tab or a line break.");
         }
 
-        if (values.Any(v => v.Span.ContainsAny(Terminators)))
-        {
-            ThrowHelper.ThrowArgumentException(
-                nameof(values), "An attribute value cannot contain '|', a tab or a line break.");
-        }
-
         if (values.Count == 0 && name.Span is "_")
         {
             ThrowHelper.ThrowArgumentException(nameof(values), "An attribute named '_' must have a value.");
@@ -78,6 +72,12 @@ public sealed record AttributeValue
 
         foreach (var value in values)
         {
+            if (value.Span.ContainsAny(Terminators))
+            {
+                ThrowHelper.ThrowArgumentException(
+                    nameof(values), "An attribute value cannot contain '|', a tab or a line break.");
+            }
+
             _ = SurrogatePairs.ThrowIfIncomplete(value, nameof(values));
         }
 
@@ -103,7 +103,13 @@ public sealed record AttributeValue
     internal int GetCharCount()
     {
         // Each value follows either the equals sign or a comma.
-        return Name.Length + _values.Sum(v => v.Length + 1);
+        var count = Name.Length;
+        foreach (var value in _values)
+        {
+            count = checked(count + 1 + value.Length);
+        }
+
+        return count;
     }
 
     /// <inheritdoc/>

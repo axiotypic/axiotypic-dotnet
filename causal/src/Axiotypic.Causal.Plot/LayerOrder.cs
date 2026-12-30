@@ -21,8 +21,8 @@ internal sealed class LayerOrder
     // the same order on every machine.
     private const long MaximumWork = 100_000_000;
 
-    // A crossing costs one. An order that does not fit between the pinned items is worse than any number of crossings.
-    private const double OverflowCost = 1e6;
+    // A crossing costs one. The initial work check bounds the number of crossing pairs below this penalty.
+    private const double OverflowCost = MaximumWork;
     // Among equal numbers of crossings, prefer the arrows that stay near a straight line. This is the cost of a page width.
     private const double DetourCost = 1e-3;
     // Costs that differ by less than this differ only by rounding.
@@ -55,6 +55,12 @@ internal sealed class LayerOrder
         for (int i = 0; i < _layers.Length; i++)
         {
             FillGaps(_layers[i], _gaps[i]);
+        }
+
+        // The initial order already fits the page. A single layer has no arrows to improve.
+        if (_layers.Length < 2 || !CanStartSearch())
+        {
+            return;
         }
 
         Improve();
@@ -105,6 +111,32 @@ internal sealed class LayerOrder
         }
     }
 
+    // Check a whole pass before allocating a table. This bounds the square tables in MoveItems and the products of
+    // neighboring layer sizes in Reroute. Also count pairs of arrows, since even a narrow layer can have many arrows.
+    private bool CanStartSearch()
+    {
+        long left = MaximumWork;
+        foreach (var layer in _layers)
+        {
+            long count = layer.Items.Count;
+            if (count * count > left / 4)
+            {
+                return false;
+            }
+
+            left -= 4 * count * count;
+            long arrows = layer.Items.Sum(item => (long)item.Below.Count);
+            if (arrows > 0 && arrows > left / arrows)
+            {
+                return false;
+            }
+
+            left -= arrows * arrows;
+        }
+
+        return true;
+    }
+
     // Starts with the free variables in declaration order. Each one takes the first gap between pinned items that has room.
     // Then each arrow takes the gap with room that is nearest to its straight line.
     private void FillGaps(Layer layer, Gap[] gaps)
@@ -129,7 +161,9 @@ internal sealed class LayerOrder
         layer.Items.Clear();
         for (int i = 0; i < gaps.Length; i++)
         {
-            layer.Items.AddRange(groups[i].OrderBy(item => item.Target ?? double.NegativeInfinity));
+            layer.Items.AddRange(_layers.Length == 1
+                ? groups[i].OrderBy(item => item.Declaration)
+                : groups[i].OrderBy(item => item.Target ?? double.NegativeInfinity));
             layer.Items.AddRange(pinned.Skip(i).Take(1));
         }
 

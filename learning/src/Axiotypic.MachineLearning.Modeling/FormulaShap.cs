@@ -70,12 +70,12 @@ public static class FormulaShap
             PoissonFit => Family.Poisson,
         };
         var queryScale = new QueryScale(family, scale, n, offsets, exposure, trials);
-        var subsets = 1 << inputs;
-        var batch = CheckSize(data, fit.Schema, subsets, queryScale.SharedBase, limits ?? new ShapLimits());
+        var fullMask = (1 << inputs) - 1;
+        var batch = CheckSize(data, fit.Schema, queryScale.SharedBase, limits ?? new ShapLimits());
         var values = new double[n * inputs];
         var baseValues = new double[n];
         var predictions = new double[n];
-        var means = new double[subsets];
+        (double Center, double Remainder) baseline = default;
         var effects = new ExactContributions(inputs);
         long evaluations = 0;
         long batches = 0;
@@ -83,18 +83,29 @@ public static class FormulaShap
         var context = new Query(fit, queryScale);
         for (var query = 0; query < n; query++)
         {
-            // Only the empty subset can be shared. An intercept-only formula has just the complete query.
-            var firstMask = queryScale.SharedBase && query > 0 && inputs > 0 ? 1 : 0;
-            for (var mask = firstMask; mask < subsets; mask++)
+            if (inputs > 0 && (query == 0 || !queryScale.SharedBase))
             {
-                var count = mask == subsets - 1 ? 1 : data.ReferenceCount;
-                means[mask] = context.Mean(data, query, mask, count, batch, ref batches, cancellationToken);
-                evaluations += count;
+                baseline = Mean(0);
             }
 
-            baseValues[query] = means[0];
-            predictions[query] = means[^1];
-            effects.Calculate(means, values.AsSpan(query * inputs, inputs), query, cancellationToken);
+            // Accumulate each mean with its rounding remainder before moving on to the next subset.
+            for (var mask = 1; mask < fullMask; mask++)
+            {
+                effects.Add(mask, Mean(mask));
+            }
+
+            // When the formula has no inputs, the query is also the empty subset.
+            var prediction = Mean(fullMask).Center;
+            baseValues[query] = inputs == 0 ? prediction : baseline.Center;
+            predictions[query] = prediction;
+            effects.Finish(baseline, prediction, values.AsSpan(query * inputs, inputs), query);
+
+            (double Center, double Remainder) Mean(int mask)
+            {
+                var count = mask == fullMask ? 1 : data.ReferenceCount;
+                evaluations += count;
+                return context.Mean(data, query, mask, count, batch, ref batches, cancellationToken);
+            }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -102,7 +113,7 @@ public static class FormulaShap
             baseValues, predictions, values, data.ReferenceCount, evaluations, batches);
     }
 
-    private static int CheckSize(FormulaRows data, DesignSchema schema, int subsets, bool sharedBase, ShapLimits limits)
+    private static int CheckSize(FormulaRows data, DesignSchema schema, bool sharedBase, ShapLimits limits)
     {
         limits.CheckPositive(nameof(limits));
 
@@ -124,7 +135,7 @@ public static class FormulaShap
 
         // Include mixed inputs, the schema's numeric inputs and design, scores and two copies of any offset.
         var rowBytes = data.BytesPerRow + sizeof(double) * (inputs + (long)schema.ColumnCount + 3);
-        var bytes = sizeof(double) * (cells + 2L * n + subsets) + ExactContributions.Bytes(inputs) +
+        var bytes = sizeof(double) * (cells + 2L * n) + ExactContributions.Bytes(inputs) +
             3L * IntPtr.Size * inputs + (Int128)batch * rowBytes;
         if (bytes > limits.MaxBytes)
         {
@@ -136,8 +147,8 @@ public static class FormulaShap
 
     private readonly record struct Query(RegressionFit Fit, QueryScale Scale)
     {
-        internal double Mean(FormulaRows data, int query, int mask, int count, int batch, ref long batches,
-            CancellationToken token)
+        internal (double Center, double Remainder) Mean(FormulaRows data, int query, int mask, int count,
+            int batch, ref long batches, CancellationToken token)
         {
             var total = new CompensatedTotal();
             var first = 0;
@@ -161,7 +172,7 @@ public static class FormulaShap
                 first += length;
             }
 
-            return total.DivideBy(count);
+            return total.Mean(count);
         }
 
         private double[] Predict(DesignMatrix design, int query)

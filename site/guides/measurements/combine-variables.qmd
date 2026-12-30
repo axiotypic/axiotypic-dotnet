@@ -40,7 +40,7 @@ missing or ambiguous, resolve them first. If the order differs, stop or reorder 
 to each original batch. Equal positions alone cannot establish identity.
 
 Use the columns in the resulting frame for the model. `CreateCompleteCases` applies one selection across all inputs.
-Both columns keep source indices 0 and 3, which identify `attempt-1` and `attempt-4`. A row previously excluded or
+Both columns keep source indices 0 and 3, which identify attempts `a` and `d`. A row previously excluded or
 marked missing in any input becomes `NotSelected` in every output. The frame uses `Reject` and has no validity columns.
 Keep the inputs for the original missing reasons.
 

@@ -23,8 +23,9 @@ internal static class SvgNumber
     // One transform moves a point by at most 0.000022 units, so this many come to 0.00044.
     private const double SharedDepth = 20;
 
-    // The largest double has 309 digits before the point, so no scale needs more decimals than that.
-    private const int MaximumExtra = 309;
+    // If the product of nested scales overflows, even the smallest double can be visible. Its first nonzero
+    // digit is at decimal place 324. Keep 17 significant digits there so it can round-trip.
+    private const int MaximumExtra = 340 - PositionDigits;
 
     // Below this, doubles are at most one apart, so a product keeps its whole part.
     private const double WholeLimit = 1L << 53;
@@ -191,6 +192,11 @@ internal static class SvgNumber
     /// <summary>Finds how many decimals keep an error the same size on the page after enlarging it.</summary>
     private static int Extra(double scale)
     {
+        if (double.IsPositiveInfinity(scale))
+        {
+            return MaximumExtra;
+        }
+
         // A turn has a scale of 1, give or take its last digit. The margin stops that digit from deciding.
         var digits = 0;
         for (var limit = 1 + 1e-9; limit < scale; limit *= 10)

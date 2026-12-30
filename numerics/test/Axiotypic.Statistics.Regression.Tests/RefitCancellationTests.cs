@@ -100,7 +100,7 @@ public sealed class RefitCancellationTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void AStopInsideARefitToBlocksStartsNoOtherRefit(int workers)
+    public async Task AStopInsideARefitToBlocksStartsNoOtherRefit(int workers)
     {
         var fit = FitExamples.All["binomial offset"]();
         var months = CosineErrorTests.Months(fit.ObservationCount);
@@ -114,9 +114,10 @@ public sealed class RefitCancellationTests
             Assert.True(ready.SignalAndWait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
         }
 
-        var error = Assert.Throws<OperationCanceledException>(() => BlockBootstrap.ConfidenceIntervalsCore(
-            fit, months, 2, 16, 55, null, 0.95, BootstrapIntervalMethod.Percentile, AlternativeHypothesis.TwoSided,
-            workers, stop.Token, Start));
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => StartOutsideThePool(() =>
+            BlockBootstrap.ConfidenceIntervalsCore(fit, months, 2, 16, 55, null, 0.95,
+                BootstrapIntervalMethod.Percentile, AlternativeHypothesis.TwoSided, workers, stop.Token, Start)))
+            .ConfigureAwait(true);
         Assert.Equal(stop.Token, error.CancellationToken);
         Assert.Equal(workers, trials);
 
