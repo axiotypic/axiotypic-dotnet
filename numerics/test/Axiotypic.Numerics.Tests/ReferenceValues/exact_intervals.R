@@ -4,7 +4,8 @@ source("reference_file.R")
 use_locked_packages()
 
 binomial_case <- function(name, successes, trials, level = 0.95) {
-  limits <- binom.test(successes, trials, conf.level = level)$conf.int
+  # The limits do not depend on p. This value saves binom.test from adding up a billion probabilities for its p-value.
+  limits <- binom.test(successes, trials, p = successes / trials, conf.level = level)$conf.int
   list(name = name, successes = successes, trials = trials, level = level, lower = limits[1], upper = limits[2])
 }
 
