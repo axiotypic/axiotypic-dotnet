@@ -342,6 +342,7 @@ public sealed partial class CompiledModel
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
             Operation.ScaledLogistic or Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
             Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.BinomialOfProbit => true,
+            Operation.InverseCloglog or Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.BinomialOfCloglog => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
             Operation.NegativeBinomial or Operation.NegativeBinomialLog => true,
             Operation.NormalPrior or Operation.NormalData => true,
@@ -362,6 +363,7 @@ public sealed partial class CompiledModel
             Operation.NormalData => 4,
             Operation.Log1mExp => 16,
             Operation.ScaledLogistic or Operation.BinomialOfLogit => 16,
+            Operation.InverseCloglog or Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.BinomialOfCloglog => 16,
             // The logarithm of the rate leaves one product and two differences.
             Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,

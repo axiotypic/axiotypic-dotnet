@@ -223,6 +223,7 @@ words:
   - epsrel
   - equipartition
   - erfinv
+  - errstate
   - Eshof
   - estimability
   - estimand
@@ -502,6 +503,7 @@ words:
   - ncdf
   - ndraws
   - ndtr
+  - ndtri
   - nedev
   - Nelder
   - Nesterov

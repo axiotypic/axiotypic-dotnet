@@ -87,6 +87,8 @@ static Axiotypic.Statistics.Bayesian.BestFitResult.operator !=(Axiotypic.Statist
 static Axiotypic.Statistics.Bayesian.BestFitResult.operator ==(Axiotypic.Statistics.Bayesian.BestFitResult left, Axiotypic.Statistics.Bayesian.BestFitResult right) -> bool
 static Axiotypic.Statistics.Bayesian.FlatLikelihood.operator !=(Axiotypic.Statistics.Bayesian.FlatLikelihood? left, Axiotypic.Statistics.Bayesian.FlatLikelihood? right) -> bool
 static Axiotypic.Statistics.Bayesian.FlatLikelihood.operator ==(Axiotypic.Statistics.Bayesian.FlatLikelihood? left, Axiotypic.Statistics.Bayesian.FlatLikelihood? right) -> bool
+static Axiotypic.Statistics.Bayesian.Functions.InverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Functions.LogInverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.LogPhi(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.Phi(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.SearchStopped.operator !=(Axiotypic.Statistics.Bayesian.SearchStopped? left, Axiotypic.Statistics.Bayesian.SearchStopped? right) -> bool

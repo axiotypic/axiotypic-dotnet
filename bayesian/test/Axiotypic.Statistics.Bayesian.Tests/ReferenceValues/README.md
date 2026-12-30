@@ -665,6 +665,77 @@ We set these tolerances before the first comparison:
 | Posterior integrals | 1e-7, relative |
 | Averages of random draws | 5 standard errors, with a fixed seed |
 
+## Binary links and inverse responses
+
+[`FlightTests`](../FlightTests.cs) uses the logit, probit and complementary log-log links. The two quantities of
+interest are the probability of a failure at 65 °F and LD25, the temperature at which the probability is 0.25.
+[`BinaryLinkTests`](../../Axiotypic.Statistics.Bayesian.FSharp.Tests/BinaryLinkTests.fs) uses the same three links with
+the two recruitment priors of C40. Seven and nine successes in twelve trials per group give independent Beta(11, 9)
+and Beta(13, 4) posteriors.
+
+### Flight data and case numbers
+
+David Draper (1993), [Challenger USA Space Shuttle O-Ring](https://doi.org/10.24432/C5PW2T), UCI Machine Learning
+Repository, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The file
+[`o-ring-erosion-or-blowby.data`](o-ring-erosion-or-blowby.data) is the unmodified erosion or blowby series from the
+August 1993 deposit, retrieved December 30, 2026. Its SHA-256 with LF line endings is
+`7f38e97b501414fe1c08dfef29432065f0114ed997f5099ce28036086ef1c236`. The erosion-only series differs on launch 21.
+
+Use one trial per flight. An event means that at least one primary field joint showed thermal distress. Sort by
+temperature in degrees Fahrenheit, then by this event indicator and finally by launch order. All 23 temperature and
+event pairs agree with the [author's companion example](https://www.stat.unm.edu/~fletcher/R-LOGLIN3.pdf#page=85).
+There are seven events. Cases 13 and 14 both have events at 70 °F. Case 18 is launch 21, the event at 75 °F.
+Keep the case numbers fixed when omitting a row.
+
+### Independent values and tolerances
+
+The [prior generator](probability_priors.py) also writes [`binary_links.json`](binary_links.json). It checks the source
+checksum before reading the rows. Run it with the locked environment as above. The .NET tests read the committed files
+offline.
+
+- [`CloglogTests`](../CloglogTests.cs) compares values and slopes with mpmath at 500 digits, using numerical
+  differentiation. Allow 2e-13 times the magnitude, or one step for a subnormal result. Rounding exp(x) can affect the
+  outer exponential by about 750 times the relative error. For a difference of slopes use the sum of their magnitudes.
+- C07 uses the [centered information](../../../../docs/categorical-models-checks.md#c07) for the likelihood alone.
+  Allow 0.001 for the rounded intercept and 1e-6 for the slope and its standard error.
+- C40 and C41 use independent Beta(1, 0.577) and Beta(0.577, 1) probabilities at 55 and 75 °F. Integrate over two
+  uniforms by Gauss–Legendre quadrature. Transform each pair to probabilities, fit the line through their link values
+  and weight by the product of Bernoulli probabilities. The sampled model instead uses the two predictors as coordinates
+  and includes the Jacobian of each transformation. The priors stay fixed in all 23 refits.
+- The first mean slope in each list uses all flights. The rest omit cases 1 through 23 in order. For all flights and
+  for omission 18, also compute the mean probability at 65 °F and the 5%, 50% and 95% quantiles of slope and LD25.
+  Going from 800 to 1200 nodes per dimension must change means by at most 1e-6, slope quantiles by 0.0005 and LD25
+  quantiles by 0.02 °F. These are checks of grid resolution, not bounds on integration error.
+- Use four chains and seed 1065. Allow six Monte Carlo standard errors plus the grid allowance for quantiles. Require
+  no divergences or depth hits. The two longer fits need at least 2000 effective draws for means and 500 for quantiles
+  with rank-normalized R-hat at most 1.01 for the means. The other deletions need 300 effective draws and R-hat at most
+  1.025. The F# means need 500 effective draws.
+- Compute LD25 on each paired draw. Read `QuantilePrecision` in the original chain order. A horizontal line makes the
+  inverse response undefined and projection reports the offending chain, draw and element. For simulation with seed
+  2065, condition on each probability p. The residual has variance p(1 − p) and its square has variance
+  p(1 − p)(1 − 2p)². Allow six standard errors for the sums of residuals and squared residuals.
+
+### Flight results
+
+These are the quadrature estimates. The slope is per degree Fahrenheit on each link scale. The interval for LD25
+runs from the 5th to the 95th percentile of the posterior.
+
+| Link | Flights | Mean slope | Mean probability at 65 °F | Median LD25 (°F) | 90% interval (°F) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Logit | All | −0.20115 | 0.46254 | 69.80 | 65.14 to 76.27 |
+| Logit | Omit 18 | −0.26385 | 0.43075 | 68.14 | 64.03 to 72.85 |
+| Probit | All | −0.11882 | 0.47378 | 70.15 | 65.74 to 76.17 |
+| Probit | Omit 18 | −0.15198 | 0.44016 | 68.44 | 64.60 to 72.86 |
+| Complementary log-log | All | −0.14906 | 0.42448 | 69.40 | 64.70 to 76.47 |
+| Complementary log-log | Omit 18 | −0.18047 | 0.36934 | 67.58 | 63.32 to 73.26 |
+
+### Outstanding source comparisons
+
+The C07 slope standard error from centered information is 0.10823652. The printed 0.1073 still needs reconciliation.
+The C40 recruitment counts are invented. C42 checks inversion on the six synthetic profiles with the age by injury type
+interaction from the prior checks. The original 300 trauma rows, their coding and the case-specific comparisons still
+need verification and clearance. These tests do not qualify the book's trauma results or the C41 influence measures.
+
 ## Workflow batches
 
 The [Workflow sample](../../../samples/Workflow/README.md) fits three models to 20 made-up batches of ten trials, with

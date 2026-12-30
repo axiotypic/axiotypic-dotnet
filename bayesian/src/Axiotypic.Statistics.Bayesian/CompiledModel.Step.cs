@@ -204,6 +204,11 @@ public sealed partial class CompiledModel
                 case Operation.LogPhi:
                     NormalKernels.LogProbability(x, output);
                     return;
+                case Operation.InverseCloglog:
+                case Operation.LogInverseCloglog:
+                case Operation.CloglogSurvival:
+                    CloglogKernels.Evaluate(node.Operation, x, output);
+                    return;
                 case Operation.LogGamma:
                     BetaKernels.LogGamma(x, output);
                     return;
@@ -260,6 +265,10 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.BinomialOfProbit:
                     NormalKernels.LogCounts(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), output);
+                    return;
+                case Operation.BinomialOfCloglog:
+                    CloglogKernels.LogCounts(x, Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), output);
                     return;
                 case Operation.PoissonRange:
@@ -560,6 +569,10 @@ public sealed partial class CompiledModel
                     NormalKernels.AccumulateCountDerivatives(x, Rows(node, 0, first, upstream.Length),
                         Rows(node, 1, first, upstream.Length), upstream, dx);
                     return;
+                case Operation.BinomialOfCloglog:
+                    CloglogKernels.AccumulateCountDerivatives(x, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 1, first, upstream.Length), upstream, dx);
+                    return;
                 case Operation.Poisson:
                     PoissonKernels.AccumulateDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, dx);
                     return;
@@ -586,6 +599,11 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogPhi:
                     NormalKernels.AccumulateLogProbabilityDerivative(dx, upstream, x);
+                    return;
+                case Operation.InverseCloglog:
+                case Operation.LogInverseCloglog:
+                case Operation.CloglogSurvival:
+                    CloglogKernels.AccumulateDerivatives(node.Operation, x, upstream, dx);
                     return;
                 case Operation.Logistic:
                     // Preserve small derivatives even when the positive-tail probability rounds to one.
