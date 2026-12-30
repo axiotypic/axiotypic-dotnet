@@ -113,6 +113,17 @@ Axiotypic.Statistics.Categorical.ExactResult.Failure.Limit.get -> long?
 Axiotypic.Statistics.Categorical.ExactResult.Failure.Requested.get -> long?
 Axiotypic.Statistics.Categorical.ExactResult.TableCount.get -> long
 Axiotypic.Statistics.Categorical.ExactResult.VisitedStates.get -> long
+Axiotypic.Statistics.Categorical.GskFit
+Axiotypic.Statistics.Categorical.GskFit.ColumnRank.get -> Axiotypic.Statistics.Regression.DesignRank!
+Axiotypic.Statistics.Categorical.GskFit.CovarianceRank.get -> int
+Axiotypic.Statistics.Categorical.GskFit.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.Categorical.GskFit.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> Axiotypic.Statistics.Categorical.TableEstimate!
+Axiotypic.Statistics.Categorical.GskFit.FittedValues.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.GskFit.Functions.get -> Axiotypic.Statistics.Categorical.TableEstimate!
+Axiotypic.Statistics.Categorical.GskFit.ParameterCount.get -> int
+Axiotypic.Statistics.Categorical.GskFit.PValue.get -> double
+Axiotypic.Statistics.Categorical.GskFit.Residuals.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.GskFit.SumOfSquares.get -> double
 Axiotypic.Statistics.Categorical.GskTransform
 Axiotypic.Statistics.Categorical.IntegerStatistics
 Axiotypic.Statistics.Categorical.IntegerStatistics.CellCount.get -> int
@@ -449,6 +460,7 @@ static Axiotypic.Statistics.Categorical.CategoricalWls.Compare(Axiotypic.Statist
 static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Categorical.TableEstimate! functions, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Categorical.CategoricalWlsFit!>
 static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableWlsResult!
 static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableWlsResult!
+static Axiotypic.Statistics.Categorical.CategoricalWls.FitCorrelated(Axiotypic.Statistics.Categorical.TableEstimate! functions, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Categorical.GskFit!>
 static Axiotypic.Statistics.Categorical.CategoricalWls.FitWithin(Axiotypic.Statistics.Categorical.TableFit! larger, Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableWlsResult!
 static Axiotypic.Statistics.Categorical.CategoricalWls.OneStep(Axiotypic.Statistics.Regression.CountFit! reference, Axiotypic.Statistics.Modeling.RegressionSpec! spec) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Categorical.CategoricalWlsFit!>
 static Axiotypic.Statistics.Categorical.CompleteIndicator.FromRows(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! axes, System.ReadOnlySpan<int> levels, System.ReadOnlySpan<long> frequencies = default(System.ReadOnlySpan<long>), Axiotypic.Statistics.Categorical.MissingLevels missing = Axiotypic.Statistics.Categorical.MissingLevels.Refuse) -> Axiotypic.Statistics.Categorical.CompleteIndicator!

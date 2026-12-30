@@ -1,0 +1,83 @@
+---
+title: Replicate a study
+description: Ask the question of an earlier study again with new, independent data.
+---
+
+A replication asks the same question of new, independent data. `RunRequest.Replicate` takes the
+[record](record-a-run.qmd) of the first study. The check then also looks for signs that the two studies are not
+independent. Say in your own words why they are.
+
+{{< include _examples.qmd >}}
+
+## Bind the plan to a new study
+
+The first study in the example has ages 8, 10 and 12, and the new one has ages 10, 12 and 14. The program fits both with
+`WaldLogit` from Axiotypic.Statistics.Regression. It then changes the plan.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/Replications/Replications.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/Replications/Replications.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/Replications/Replications.txt >}}
+```
+
+For a blocked method, record `MethodOutcome.Blocked` with its reason from `bound.Notes`. The `Scope` of each issue tells
+you what it stops.
+
+## What the check finds
+
+| Code | Scope | What it means |
+| --- | --- | --- |
+| `SameStudy` | `Plan` | The new study has the name of the first one. `Bind` throws. |
+| `PlanChangeUnexplained` | `Plan` | The first study had another plan, and the request does not say why. `Bind` throws. |
+| `PlanUnchanged` | `Plan` | The request says why the plan was changed, and it was not. `Bind` throws. |
+| `StreamOverlap` | `Method` | The method would draw some of the random numbers of the first run again. Use another seed. The other methods can run. |
+| `StreamIdentityUnknown` | `Method` | The check cannot tell whether the method would draw some of the random numbers of the first run again. Another seed does not help. The other methods can run. |
+| `PlanChanged` | `Comparison` | The two studies have different plans, and the request says why. This blocks no method. |
+| `SuspectedReuse` | `Comparison` | The two studies have the same counts. This blocks no method. Find out why before you compare the studies as independent. |
+| `ReuseNotChecked` | `Comparison` | The plan has no grid, or the first plan did not describe the same one. The check can miss a copy, such as one with other keys or another order. This is a note and blocks nothing. |
+
+- **Equal counts do not prove a copy, and other counts do not prove independence.** Two small studies can have equal
+  counts by chance. The check does not find a copy with one count changed, or a person who took part in both studies.
+- **Two studies need different random numbers.** With the same seed, the random errors of a sampler can be alike in
+  both. A comparison that treats them as independent then states the wrong uncertainty.
+- **Another seed does not help if the streams are unknown.** The check then blocks each random method that it cannot
+  compare. If only the earlier sampler had unknown streams, that is every random method of the new study. The check also
+  blocks a method that draws random numbers in only one of the two plans, if its name and kind are the same.
+- **The check looks at one earlier run.** If that run was itself a replication, compare with the first study separately.
+- **The new record says what it replicates.** `record.Request.Parent` has the name, the fingerprints and the streams of
+  the first study, its plan, and your statement. It has none of the estimates. Nothing checks the statement.
+
+## Change the plan
+
+A replication normally has the plan of the first study. If you have to change the plan, for example to use a wider
+prior, say why with `WithPlanChange`. Without a reason, `Bind` throws. The example changes only the prior standard
+deviation of the sampler, from 1 to 2.
+
+- **A changed plan holds back the comparison, and blocks no method.** The issue `PlanChanged` lists the first five
+  differences. Two estimates from different plans can differ because the plans do. Find out whether both still answer
+  the same question before you compare them. `FrequentistComparison` in Axiotypic.Statistics.Regression and
+  `BayesianComparison` in Axiotypic.Statistics.Bayesian still compare two estimates if the plans differ only in their
+  name, in another method or in another estimand.
+- **`PlanDifference.Find` lists everything that differs.** Each difference has the `Part` of the plan, the `Name` of the
+  input, estimand or method, the `Field`, and both values as JSON. A new name for the plan is also a difference, and so
+  is another order. The list does not say which differences matter.
+- **Say when the plan was changed.** Use `PlannedAmendment` only if nobody had seen an outcome of the new study.
+  Otherwise use `ExploratoryAnalysis`. Nothing checks this choice.
+- **The new record holds both plans.** `record.Request.Parent.Plan` is the first one. `record.Request.Parent.PlanChange`
+  has your reason.
