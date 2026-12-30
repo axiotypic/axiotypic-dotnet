@@ -237,6 +237,28 @@ public sealed class ProductKernelTests
     }
 
     [Fact]
+    public void FeatureErrorsLimitAndEscapeNamesWithoutChangingThem()
+    {
+        string[] names = ["east\nwest", "day\u202e", new string('a', 100), "d", "e", "f", "g", "h", "unlisted"];
+        var linear = Kernels.Linear(1);
+        var named = linear.OnColumns([names[0]], names);
+        Assert.Equal(names, named.FeatureNames);
+
+        var missing = Assert.Throws<ArgumentException>("columns", () => linear.OnColumns(["x\ry"], names));
+        Assert.Contains(@"x\u000dy", missing.Message, StringComparison.Ordinal);
+        Assert.Contains(@"east\u000awest", missing.Message, StringComparison.Ordinal);
+        Assert.Contains(@"day\u202e", missing.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(names[2], missing.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(names[^1], missing.Message, StringComparison.Ordinal);
+
+        var duplicate = Assert.Throws<ArgumentException>("columns", () => linear.OnColumns([names[0], names[0]], names));
+        var mismatch = Assert.Throws<ArgumentException>("right", () => named + linear.OnColumns(s_time, s_names));
+        var width = Assert.Throws<ArgumentException>("features", () => Symmetric(named, [1], 1));
+        Assert.All([duplicate, mismatch, width], error =>
+            Assert.Contains(@"east\u000awest", error.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ACallerCannotChangeTheNamesUsedToCombineKernels()
     {
         var names = s_names.ToArray();

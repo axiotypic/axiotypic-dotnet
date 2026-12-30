@@ -207,7 +207,7 @@ public abstract class Kernel
             var name = names[i] ?? throw new ArgumentException("A name is null.", nameof(featureNames));
             if (!index.TryAdd(name, i))
             {
-                throw new ArgumentException($"The column '{name}' appears twice.", nameof(featureNames));
+                throw new ArgumentException($"The column '{MessageText.Describe(name)}' appears twice.", nameof(featureNames));
             }
         }
 
@@ -221,11 +221,11 @@ public abstract class Kernel
             {
                 if (Array.IndexOf(names, name) >= 0)
                 {
-                    throw new ArgumentException($"The column '{name}' appears twice.", nameof(columns));
+                    throw new ArgumentException($"The column '{MessageText.Describe(name)}' appears twice.", nameof(columns));
                 }
 
                 throw new ArgumentException(
-                    $"There is no feature '{name}'. The features are {string.Join(", ", names)}.", nameof(columns));
+                    $"There is no feature '{MessageText.Describe(name)}'. The features are {DescribeNames(names)}.", nameof(columns));
             }
         }
 
@@ -234,11 +234,19 @@ public abstract class Kernel
             if (FeatureNames[i] != columns[i])
             {
                 throw new ArgumentException(
-                    $"The kernel expects the features {string.Join(", ", FeatureNames)}, in that order.", nameof(columns));
+                    $"The kernel expects the features {DescribeNames(FeatureNames)}, in that order.", nameof(columns));
             }
         }
 
         return new ColumnsKernel(this, positions, names);
+    }
+
+    // Keep exception messages short even when the caller supplies a wide table.
+    private static string DescribeNames(IReadOnlyList<string> names)
+    {
+        const int Limit = 8;
+        var description = string.Join(", ", names.Take(Limit).Select(name => MessageText.Describe(name)));
+        return names.Count > Limit ? description + ", ..." : description;
     }
 
     private void CheckCount(int columns)
@@ -263,7 +271,7 @@ public abstract class Kernel
         }
 
         return first.SequenceEqual(second) ? first : throw new ArgumentException(
-            $"One kernel names the features {string.Join(", ", first)}, and the other {string.Join(", ", second)}.",
+            $"One kernel names the features {DescribeNames(first)}, and the other {DescribeNames(second)}.",
             nameof(right));
     }
 
@@ -738,7 +746,7 @@ public abstract class Kernel
         if (FeatureNames.Count != 0 && columns != FeatureNames.Count)
         {
             throw new ArgumentException(
-                $"The kernel names the features {string.Join(", ", FeatureNames)}, but there are {columns} columns.", name);
+                $"The kernel names the features {DescribeNames(FeatureNames)}, but there are {columns} columns.", name);
         }
 
         return checked((int)input.Lengths[0]);
