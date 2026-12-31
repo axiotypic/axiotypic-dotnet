@@ -70,7 +70,8 @@ match Rgba32.TryParseHex "#8b5cf6" with
 
 - **Forms.** Write `#RRGGBB` for an opaque color or `#RRGGBBAA` with the alpha last, in upper or lower case. The text
   needs the `#`. Short forms such as `#F80`, color names and spaces around the text are not accepted.
-- **Invalid text.** `ParseHex` throws `FormatException`. `TryParseHex` returns `false` and gives `Colors.Transparent`.
+- **Invalid text.** `ParseHex` throws `FormatException`, or `ArgumentNullException` for a null string. `TryParseHex`
+  returns `false` and gives `Colors.Transparent`. Both take a string or a span of characters.
 - **Output.** `ToHexString` uses upper case. It leaves out the alpha of an opaque color and writes any other alpha, so
   reading the text back gives the same four numbers.
 - **Alpha first.** Some .NET libraries, such as WPF, write `#AARRGGBB`. Move the alpha to the end before you parse such

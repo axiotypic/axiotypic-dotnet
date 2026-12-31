@@ -33,6 +33,7 @@ public class PenAndColorTests
 
     [Theory]
     [InlineData("#8B5CF6", 139, 92, 246, 255)]
+    [InlineData("#8B5CF6FF", 139, 92, 246, 255)]
     [InlineData("#8B5CF680", 139, 92, 246, 128)]
     [InlineData("#8b5cf680", 139, 92, 246, 128)]
     [InlineData("#8b5Cf6", 139, 92, 246, 255)]
@@ -45,12 +46,19 @@ public class PenAndColorTests
         Assert.Equal(expected, Rgba32.ParseHex(text));
         Assert.True(Rgba32.TryParseHex(text, out var color));
         Assert.Equal(expected, color);
+
+        // Read part of a longer text without copying it.
+        var longer = $"[{text}]";
+        var part = longer.AsSpan(1, longer.Length - 2);
+        Assert.Equal(expected, Rgba32.ParseHex(part));
+        Assert.True(Rgba32.TryParseHex(part, out color));
+        Assert.Equal(expected, color);
     }
 
     [Theory]
-    [InlineData(null)]
     [InlineData("")]
     [InlineData("#")]
+    [InlineData("#12")]
     [InlineData("8B5CF6")]
     [InlineData("8B5CF680")]
     [InlineData("08B5CF6")]
@@ -62,17 +70,38 @@ public class PenAndColorTests
     [InlineData("#8B5CG6")]
     [InlineData("#8B5CF6-1")]
     [InlineData("#8B5CF6 ")]
+    [InlineData("#8B5CF6\n")]
+    [InlineData("#8B5CF6\0")]
     [InlineData(" #8B5CF6")]
     [InlineData("#+B5CF6")]
     [InlineData("#8B5CF\uFF16")]
     [InlineData("\uFF038B5CF6")]
     [InlineData("0x8B5CF6")]
     [InlineData("red")]
-    public void OtherTextIsNotAHexadecimalColor(string? text)
+    public void OtherTextIsNotAHexadecimalColor(string text)
     {
         Assert.False(Rgba32.TryParseHex(text, out var color));
         Assert.Equal(Colors.Transparent, color);
+        Assert.False(Rgba32.TryParseHex(text.AsSpan(), out color));
+        Assert.Equal(Colors.Transparent, color);
         _ = Assert.Throws<FormatException>(() => Rgba32.ParseHex(text));
+        _ = Assert.Throws<FormatException>(() => Rgba32.ParseHex(text.AsSpan()));
+    }
+
+    [Fact]
+    public void ANullStringIsNotAColor()
+    {
+        _ = Assert.Throws<ArgumentNullException>("hex", () => Rgba32.ParseHex(null!));
+        Assert.False(Rgba32.TryParseHex(null, out var color));
+        Assert.Equal(Colors.Transparent, color);
+    }
+
+    [Fact]
+    public void AListOfStringsCanBeParsedByMethodName()
+    {
+        string[] texts = ["#FF0000", "#00000000"];
+
+        Assert.Equal([Colors.Red, Colors.Transparent], texts.Select(Rgba32.ParseHex));
     }
 
     [Theory]

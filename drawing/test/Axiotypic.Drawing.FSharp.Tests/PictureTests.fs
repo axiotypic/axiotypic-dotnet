@@ -31,6 +31,12 @@ let ``Opaque and hexadecimal colors need no conversion`` () =
     Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex "#F80")
     Assert.Throws<FormatException>(fun () -> Rgba32.ParseHex "#F80" |> ignore) |> ignore
 
+    let colors = [ "#FF0000"; "#00000000" ] |> List.map Rgba32.ParseHex
+    Assert.Equal<Rgba32 list>([ Colors.Red; Colors.Transparent ], colors)
+    Assert.Equal(Colors.Red, Rgba32.ParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((true, Colors.Red), Rgba32.TryParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex null)
+
 [<Fact>]
 let ``A pen takes its options by name`` () =
     let pen =

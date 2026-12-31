@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Drawing;
 
@@ -36,7 +37,16 @@ public readonly record struct Rgba32(byte R, byte G, byte B, byte A)
             : throw new FormatException("Write the color as #RRGGBB or #RRGGBBAA, using hexadecimal digits.");
     }
 
-    /// <summary>Reads a color as <see cref="ParseHex"/> does, but returns false if the text is not in a supported form.</summary>
+    /// <inheritdoc cref="ParseHex(ReadOnlySpan{char})"/>
+    /// <exception cref="ArgumentNullException">The text is null.</exception>
+    public static Rgba32 ParseHex(string hex)
+    {
+        ArgumentNullException.ThrowIfNull(hex);
+
+        return ParseHex(hex.AsSpan());
+    }
+
+    /// <summary>Reads a color as <see cref="ParseHex(ReadOnlySpan{char})"/> does, but returns false if the text is not in a supported form.</summary>
     /// <param name="hex">The text to read.</param>
     /// <param name="color">The color, or <see cref="Colors.Transparent"/> if the method returns false.</param>
     public static bool TryParseHex(ReadOnlySpan<char> hex, out Rgba32 color)
@@ -55,7 +65,14 @@ public readonly record struct Rgba32(byte R, byte G, byte B, byte A)
         return false;
     }
 
+    /// <summary>
+    /// Reads a color as <see cref="ParseHex(string)"/> does, but returns false if the text is null or not in a supported form.
+    /// </summary>
+    /// <param name="hex">The text to read.</param>
+    /// <param name="color">The color, or <see cref="Colors.Transparent"/> if the method returns false.</param>
+    public static bool TryParseHex([NotNullWhen(true)] string? hex, out Rgba32 color) => TryParseHex(hex.AsSpan(), out color);
+
     /// <summary>Writes the color in upper case, as <c>#RRGGBB</c> if it is opaque and as <c>#RRGGBBAA</c> if not.</summary>
-    /// <remarks><see cref="ParseHex"/> reads the same color back, even the hidden red, green and blue of a transparent one.</remarks>
+    /// <remarks><see cref="ParseHex(string)"/> reads the same color back, even the hidden red, green and blue of a transparent one.</remarks>
     public string ToHexString() => A == 255 ? $"#{R:X2}{G:X2}{B:X2}" : $"#{R:X2}{G:X2}{B:X2}{A:X2}";
 }
