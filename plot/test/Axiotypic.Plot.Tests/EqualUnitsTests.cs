@@ -134,6 +134,94 @@ public class EqualUnitsTests
     }
 
     [Fact]
+    public void ATiedPanelWithoutEqualUnitsDoesNotRefuseALargerPage()
+    {
+        // The vertical labels of the second panel set the left margin of both.
+        var figure = Figure.Grid(1, 2, Route(0.6).WithEqualUnits(), Route(1.2)).WithSharedX(AxisSharing.Row).Prepare();
+        var drawn = Enumerable.Range(10, 60).Select(step => FigureLayout.Create(figure, new(328, 10 * step), _text, out _, Token) is not null).ToArray();
+        Assert.Contains(true, drawn);
+        Assert.DoesNotContain(false, drawn.SkipWhile(fits => !fits));
+
+        static Panel Route(double north) => Plots.Line([0.0, 3], [0.0, north])
+            .WithX(Axis.Linear().WithTitle("East (km)")).WithY(Axis.Linear().WithTitle("North (km)"));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public Task SharedGridsEndAndStayAligned() => Task.Run(() =>
+    {
+        var random = new Philox(2173);
+        var drawn = 0;
+        for (var i = 0; i < 40; i++)
+        {
+            var (rows, columns) = Pick([(1, 2), (2, 1), (2, 2), (1, 3)]);
+            var (x, y) = (Pick(Enum.GetValues<AxisSharing>()), Pick(Enum.GetValues<AxisSharing>()));
+            double[] sizes = [1, 2, 4, 7.5, 12, 20];
+            var panels = Enumerable.Range(0, rows * columns).Select(cell => Plots.Line([0, Pick(sizes)], [0, Pick(sizes)])
+                .WithX(Axis.Linear().WithTitle(Pick(["", "x"]))).WithY(Axis.Linear().WithTitle(Pick(["", "y"])))
+                .WithEqualUnits(cell == 0 || random.NextDouble() < 0.7)).ToArray();
+            var figure = Figure.Grid(rows, columns, panels).WithSharedX(x).WithSharedY(y).Prepare();
+            var before = new bool[7];
+            for (var width = 1; width <= 7; width++)
+            {
+                var fits = false;
+                for (var height = 0; height < before.Length; height++)
+                {
+                    var page = new SizeD(columns * 45 * width, rows * 45 * (height + 1));
+                    var layout = FigureLayout.Create(figure, page, _text, out _, TestContext.Current.CancellationToken);
+                    var name = $"Case {i}, x by {x}, y by {y}, {page}, {figure.Summary}";
+                    Assert.False(layout is null && (fits || before[height]), $"{name} is refused, but a smaller page is not.");
+                    before[height] = fits = layout is not null;
+                    if (layout is not null)
+                    {
+                        drawn++;
+                        Check(layout, panels, (x, y), columns, name);
+                        CheckLabels(layout, page, name);
+                    }
+                }
+            }
+        }
+
+        Assert.True(drawn > 500);
+
+        T Pick<T>(T[] values) => values[(int)(random.NextDouble() * values.Length)];
+
+        static void Check(PlotLayout layout, Panel[] panels, (AxisSharing X, AxisSharing Y) sharing, int columns, string name)
+        {
+            for (var i = 0; i < panels.Length; i++)
+            {
+                var (panel, area) = (layout.Panels[i], Local(layout.Panels[i]));
+                Assert.True(area.X >= 0 && area.Y >= 0 && area.Right <= panel.Bounds.Width && area.Bottom <= panel.Bounds.Height, name);
+                if (panels[i].EqualUnits)
+                {
+                    CheckUnits(panel);
+                }
+
+                for (var j = 0; j < i; j++)
+                {
+                    var other = Local(layout.Panels[j]);
+                    Assert.True(
+                        Group(sharing.X, i) != Group(sharing.X, j) || (Near(area.X, other.X) && Near(area.Width, other.Width)), name);
+                    Assert.True(
+                        Group(sharing.Y, i) != Group(sharing.Y, j) || (Near(area.Y, other.Y) && Near(area.Height, other.Height)), name);
+                }
+            }
+
+            int Group(AxisSharing scope, int cell) => scope switch
+            {
+                AxisSharing.Grid => 0,
+                AxisSharing.Row => cell / columns,
+                AxisSharing.Column => cell % columns,
+                _ => cell,
+            };
+
+            static bool Near(double a, double b) => Math.Abs(a - b) < Tolerance;
+
+            static RectD Local(PanelLayout panel) =>
+                new(panel.PlotArea.X - panel.Bounds.X, panel.PlotArea.Y - panel.Bounds.Y, panel.PlotArea.Width, panel.PlotArea.Height);
+        }
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
     public void OtherTicksAreTriedBeforeAPageIsRefused()
     {
         // From a height of about 265, the first choice of ticks for y leaves too little width for the long label of x.
@@ -452,6 +540,12 @@ public class EqualUnitsTests
             CheckUnits(panel);
             Assert.Equal(layout.Panels[0].PlotArea.Height, panel.PlotArea.Height, Tolerance);
         });
+
+        // The horizontal axis needs other ticks too. These panels share only the vertical one.
+        var tall = Figure.Grid(3, 1, At(2, 4, 1000, "x", ""), At(1, 1, 1000, "", ""), At(4, 1, 1000, "x", "")).WithSharedY();
+        layout = FigureLayout.Create(tall.Prepare(), new(320, 2251), new FixedTextMeasurer(12, 40, 10), out _, Token);
+        Assert.NotNull(layout);
+        Assert.All(layout.Panels, CheckUnits);
 
         static Panel At(int width, int height, int low, string x, string y) => Plots.Line([100, 100 + width], [low, low + height])
             .WithX(Axis.Linear().WithMargin(0).WithTitle(x)).WithY(Axis.Linear().WithMargin(0).WithTitle(y)).WithEqualUnits();
