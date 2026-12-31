@@ -1,0 +1,4 @@
+Poisson variance: p = 0.00002
+Dispersion 5.71: p = 0.13
+First group: a mean of 17.0, from 8.4 to 34.5
+Comparison of models: F = 3.27 on 1 and 6 df, p = 0.12

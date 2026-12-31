@@ -20,8 +20,10 @@ above use the mean itself, the log odds of success and the logarithm of the expe
 the [reason the fit failed][handle-a-failed-fit]. Use `FitGaussian` to get Gaussian prediction intervals and nested F
 tests. Use `FitBinomial` or `FitPoisson` to control iteration. You can [print the
 result][fit-a-gaussian-model-print-a-fit] in each case. If a row stands for several observations or is more precise than
-another, [give the rows weights][weight-the-rows]. For intercepts or slopes that vary by group, see [mixed-effects
-models][fit-a-mixed-model].
+another, [give the rows weights][weight-the-rows]. For positive measurements, or a probit model, [choose another link or
+variance law][choose-a-link]. If counts vary more than the model says, [allow for extra
+variation][allow-for-extra-variation]. You can also [find the dose for a response][find-a-dose]. For intercepts or slopes
+that vary by group, see [mixed-effects models][fit-a-mixed-model].
 
 You can [save a fit][save-a-fit] or [a mixed-effects fit][save-a-mixed-model] and load it later. Encode new rows with
 `fit.Schema.Transform(frame)`. A separately [saved
@@ -48,6 +50,9 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [Run logistic regression from an analysis plan][run-an-analysis-plan] fits a study and compares it with a replication.
 - [Fit Poisson regression][fit-poisson-regression] compares rates of events.
 - [Give the rows weights][weight-the-rows] covers frequencies and precisions.
+- [Choose another link or variance law][choose-a-link] fits positive measurements and probit models.
+- [Allow for extra variation][allow-for-extra-variation] corrects the standard errors of counts that vary too much.
+- [Find the dose for a response][find-a-dose] gives a dose and its uncertainty.
 - [Fit correlated observations][fit-correlated-observations] uses a known covariance matrix of the errors.
 - [Bootstrap a fit][bootstrap-a-fit] covers nested tests, and intervals from rows or blocks.
 - [Permutation tests of nested models][permutation-tests] shuffles the outcomes of a randomized study.
@@ -78,6 +83,9 @@ The documentation site has guides with examples in C# and F#. The examples are p
 [rounding-in-tests]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/rounding-in-tests.html
 [plan-a-test]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/plan-a-test.html
 [choose-standard-errors]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/choose-standard-errors.html
+[choose-a-link]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/choose-a-link.html
+[allow-for-extra-variation]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/allow-for-extra-variation.html
+[find-a-dose]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/find-a-dose.html
 [fit-correlated-observations]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-correlated-observations.html
 [check-a-logistic-regression]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/check-a-logistic-regression.html
 [run-an-analysis-plan]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/run-an-analysis-plan.html

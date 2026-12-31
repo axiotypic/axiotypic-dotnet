@@ -52,9 +52,10 @@ if you have both.
 
 ## Choose the model
 
-`GlmSpec.Create` names the link and the variance law, which is how the variance depends on the mean. The three pairs are
-`MeanLink.Identity` with `VarianceLaw.Constant`, `Logit` with `Binomial` and `Log` with `Poisson`. Any other pair throws
-an `ArgumentException`. `GlmSpec.From` takes the pair from a `RegressionSpec`.
+`GlmSpec.Create` names the link and the variance law, which is how the variance depends on the mean. The usual pairs are
+`MeanLink.Identity` with `VarianceLaw.Constant`, `Logit` with `Binomial` and `Log` with `Poisson`. Binomial data can also
+use `Probit` or `Cloglog`. See [another link or variance law](choose-a-link.qmd) for more. Any other pair throws an
+`ArgumentException`. `GlmSpec.From` takes the pair from a `RegressionSpec`.
 
 The result is one of two types. A failure keeps the model and the reason, with the same meaning as for an [ordinary
 fit](handle-a-failed-fit.qmd).
@@ -62,8 +63,8 @@ fit](handle-a-failed-fit.qmd).
 ## Limits
 
 - **Without weights.** `Glm.Fit` passes the model to `GeneralizedLinearModel` and gives the same numbers. The property
-  `Ordinary` holds that fit, with its tests, intervals and files. It is null for a model with weights, because those
-  methods do not allow for them yet.
+  `Ordinary` holds that fit, with its tests, intervals, diagnostics and files. It is null for a model with weights. For
+  the tests and intervals of such a model, [choose its dispersion](allow-for-extra-variation.qmd).
 - **Zero frequency.** Such a row adds nothing to the estimates, but it has a fitted mean. That mean is infinite if it is
   too large for a `double`. The columns must be independent on the other rows.
 - **Unit of the precisions.** Only their ratios change the coefficients. In a Gaussian model the dispersion makes up for
