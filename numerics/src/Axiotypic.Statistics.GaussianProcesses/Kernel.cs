@@ -298,19 +298,18 @@ public abstract class Kernel
     }
 
     // The names that two kernels on the same matrix agree on.
-    private protected static IReadOnlyList<string> CombineNames(Kernel left, Kernel right)
+    private protected static IReadOnlyList<string> CombineNames(IReadOnlyList<string> left, IReadOnlyList<string> right,
+        int needed)
     {
-        var (first, second) = (left.FeatureNames, right.FeatureNames);
-        if (first.Count == 0 || second.Count == 0)
+        if (left.Count == 0 || right.Count == 0)
         {
-            var names = first.Count == 0 ? second : first;
-            var needed = Math.Max(left.LeastColumns, right.LeastColumns);
+            var names = left.Count == 0 ? right : left;
             return names.Count == 0 || needed <= names.Count ? names : throw new ArgumentException(
                 $"One kernel needs {needed} columns, but the other names {names.Count} features.", nameof(right));
         }
 
-        return first.SequenceEqual(second) ? first : throw new ArgumentException(
-            $"One kernel names the features {DescribeNames(first)}, and the other {DescribeNames(second)}.",
+        return left.SequenceEqual(right) ? left : throw new ArgumentException(
+            $"One kernel names the features {DescribeNames(left)}, and the other {DescribeNames(right)}.",
             nameof(right));
     }
 

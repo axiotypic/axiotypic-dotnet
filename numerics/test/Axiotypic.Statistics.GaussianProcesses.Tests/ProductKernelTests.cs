@@ -439,6 +439,7 @@ public sealed class ProductKernelTests
         var byName = space.OnColumns(s_space, s_names) * time.OnColumns(s_time, s_names);
         var byPosition = space.OnColumns([0, 1]) * time.OnColumns([2]);
         Assert.Equal(s_names, byName.FeatureNames);
+        Assert.Equal(s_names, (byName * byName).FeatureNames);
         Assert.Equal(s_names, (byName + Kernels.Constant(1)).FeatureNames);
         Assert.Empty(byPosition.FeatureNames);
         Assert.Empty(space.FeatureNames);
@@ -457,6 +458,7 @@ public sealed class ProductKernelTests
         Assert.Throws<ArgumentException>("right", () => byName * other);
         Assert.Throws<ArgumentException>("right", () => byName * time.OnColumns([3]));
         Assert.Throws<ArgumentException>("right", () => time.OnColumns([3]) + byName);
+        Assert.Throws<ArgumentException>("right", () => (time.OnColumns([3]) * time) + byName);
 
         // A named kernel needs a matrix with all of its features.
         Assert.Throws<ArgumentException>("features", () => Symmetric(byName, values[..4], 2));

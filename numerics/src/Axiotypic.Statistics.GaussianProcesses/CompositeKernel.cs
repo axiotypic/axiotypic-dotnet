@@ -20,8 +20,10 @@ internal abstract class CompositeKernel : Kernel
         Left = left;
         Right = right;
         IsProduct = product;
-        FeatureNames = CombineNames(left, right);
         LeastColumns = Math.Max(left.LeastColumns, right.LeastColumns);
+        var first = left.FeatureNames;
+        var second = right.FeatureNames;
+        FeatureNames = ReferenceEquals(first, second) ? first : CombineNames(first, second, LeastColumns);
     }
 
     internal Kernel Left { get; }
