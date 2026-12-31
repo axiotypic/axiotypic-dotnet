@@ -542,6 +542,8 @@ public sealed class SavedPlanTests
 
         public override string TypeName => throw new NotSupportedException();
 
+        public override string Describe() => throw new NotSupportedException();
+
         public override MainEffect Declare() => throw new NotSupportedException();
 
         public override void Write(Utf8JsonWriter writer) => throw new NotSupportedException();

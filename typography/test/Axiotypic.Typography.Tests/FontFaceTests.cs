@@ -184,6 +184,20 @@ public class FontFaceTests
         Assert.Equal(expected + " Z" + expected[1..].Split(' ')[0], Text(file.Load().GetOutline(1)));
     }
 
+    [Theory]
+    [InlineData(0x48)]
+    [InlineData(0x88)]
+    [InlineData(0xC0)]
+    [InlineData(0xC8)]
+    public void AComponentCannotSpecifyMoreThanOneTransform(int flags)
+    {
+        // Each flag implies a different length. Even a full matrix cannot resolve the conflict.
+        var file = new TrueTypeFile(s_triangle, Composite(0, [flags | 3, 0, 0, 0, 0x4000, 0, 0, 0x4000]));
+        var face = file.Load();
+
+        AssertFails(TextDiagnosticCode.UnsupportedFont, "Glyph 1 has conflicting transform flags", () => face.GetOutline(1));
+    }
+
     [Fact]
     public void AComponentCanMeetAPointOfTheOnesBeforeIt()
     {
@@ -386,6 +400,32 @@ public class FontFaceTests
             var face = file.Load();
             return [face.GetGlyphId(0x41), face.GetGlyphId(0x42), face.GetGlyphId(0x43), face.GetGlyphId(0xFFFF)];
         }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void AFormatFourMapNeedsAWholeNumberOfSegments(int size)
+    {
+        var file = new TrueTypeFile(s_triangle);
+        var map = Segments((0x41, 0x41, 0));
+        map[7] = (byte)size;
+        file.Tables["cmap"] = CharacterMap((3, 1, map));
+
+        AssertFails(TextDiagnosticCode.UnsupportedFont, "Table 'cmap' has an invalid segment count", () => file.Load());
+    }
+
+    [Theory]
+    [InlineData(2)] // Reads the offset of the next segment.
+    [InlineData(5)] // Reads across two glyph IDs.
+    public void ARangeOffsetMustPointToAWholeWordInTheGlyphList(int distance)
+    {
+        // Both invalid offsets would read 2, a glyph that the font has.
+        var file = new TrueTypeFile(s_triangle, s_triangle, s_triangle);
+        file.Tables["cmap"] = CharacterMap(
+            (3, 1, Words(4, 36, 0, 4, 0, 0, 0, 0x41, 0xFFFF, 0, 0x41, 0xFFFF, 0, 0, distance, 2, 0x0100, 0x0200)));
+
+        Assert.Equal(0, file.Load().GetGlyphId('A'));
     }
 
     [Theory]

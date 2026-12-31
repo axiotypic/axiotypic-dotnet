@@ -22,7 +22,8 @@ internal static class SeedSequence
         return (UInt128)seed;
     }
 
-    // Melissa O'Neill's fixed-entropy seed sequence. All word operations wrap modulo 2^32.
+    // Melissa O'Neill's fixed-entropy seed sequence, with NumPy's constants for the output words. See
+    // https://www.pcg-random.org/posts/developing-a-seed_seq-alternative.html. All word operations wrap modulo 2^32.
     // NumPy pads small integer seeds to four words before appending a spawn key.
     internal static void Expand(UInt128 seed, uint? stream, Span<ulong> destination)
     {

@@ -7,7 +7,7 @@ open System
 open System.Collections.Generic
 open Axiotypic.DataFrames
 
-/// Check frame metadata and read typed columns without copying their values.
+/// Bind typed columns, transform frames and summarize groups in a pipeline.
 [<RequireQualifiedAccess>]
 module Frame =
     /// Get the existing series with this unique, case-sensitive name and exact type.

@@ -81,10 +81,43 @@ public sealed class PosteriorPredictorTests
     // An average cannot be outside the range of its numbers, whatever the rounding of the weights.
     [InlineData(new[] { 0.7, 0.7, 0.7 }, new[] { 0.1, 0.2, 0.7000000001 }, 0.7)]
     [InlineData(new[] { double.MaxValue, double.MaxValue }, new[] { 0.25, 0.7500000001 }, double.MaxValue)]
+    // Each product rounds to zero, but together they give seven eighths of the smallest positive double.
+    [InlineData(new[] { 0d, double.Epsilon, double.Epsilon }, new[] { 0.125, 0.4375, 0.4375 }, double.Epsilon)]
     public void AWeightedAverageKeepsItsDigits(double[] values, double[] weights, double expected)
     {
         ArgumentNullException.ThrowIfNull(weights);
-        Assert.Equal(expected, Weighted(weights).Average(values));
+        Assert.Equal(expected, Weighted(weights).Average(values, PredictionScale.Mean));
+    }
+
+    [Theory]
+    [InlineData(1e17, 1d)]
+    [InlineData(double.MaxValue, double.MaxValue)] // The first two terms overflow when added.
+    public void TheMeanOfThreeDrawsKeepsTheTermLeftAfterCancellation(double first, double middle)
+    {
+        var content = Replace(PosteriorFiles.Gaussian, "\"draws\":2", "\"draws\":3");
+        var arrays = PosteriorFiles.GaussianArrays();
+        arrays["coefficients"] = (new[] { first, 0, middle, 0, -first, 0 }, [3, 2]);
+        arrays["residualScale"] = (new[] { 1d, 1, 1 }, [3]);
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([0d], name: "x"), ReadOnlySeries.Create([0], name: "shift")];
+        Assert.Equal([middle / 3], Load(Wrap(content, arrays)).Predict(frame));
+    }
+
+    [Fact]
+    public void ALongRowCanAlsoLoseItsSmallestDrawToCancellation()
+    {
+        var values = new double[32];
+        (values[0], values[8], values[16]) = (1e17, 1, -1e17);
+        var posterior = Weighted(values) with { Weights = null };
+        Assert.Equal(1d / values.Length, posterior.Average(values, PredictionScale.LinearPredictor));
+    }
+
+    [Fact]
+    public void AWeightedAverageCanFitWhenAProductOverflows()
+    {
+        // The weights sum to 1 + 2^-31, within the allowance of the file. The two products sum to MaxValue.
+        var extra = Math.ScaleB(1, -32);
+        var posterior = Weighted([1 + extra, extra]);
+        Assert.Equal(double.MaxValue / (1 + (2 * extra)), posterior.Average([double.MaxValue, -double.MaxValue], PredictionScale.Mean));
     }
 
     [Fact]
@@ -92,7 +125,7 @@ public sealed class PosteriorPredictorTests
     {
         // Fourteen draws have twice the weight of the last one.
         var weights = Enumerable.Range(0, 15).Select(i => (i < 14 ? 1 : 0.5) / 14.5).ToArray();
-        Assert.Equal(1, Weighted(weights).Average([.. Enumerable.Repeat(1d, 15)]));
+        Assert.Equal(1, Weighted(weights).Average([.. Enumerable.Repeat(1d, 15)], PredictionScale.Probability));
     }
 
     private static PredictorPosterior Weighted(double[] weights) => new()
@@ -237,6 +270,31 @@ public sealed class PosteriorPredictorTests
             ((T[])arrays[array].Values)[index] = value;
             AssertWord("InvalidValue", Wrap(content, arrays));
         }
+    }
+
+    [Fact]
+    public void TheWeightCheckIncludesTheSmallestDraws()
+    {
+        // The excess over 1 is 1.000002e-9. Adding each small weight directly to 1 would lose all thirty.
+        var weights = Enumerable.Repeat(1e-16, 32).ToArray();
+        weights[0] = 1;
+        weights[^1] = 9.99999e-10;
+        var content = Replace(PosteriorFiles.Poisson, "\"draws\":2", "\"draws\":32,\"weights\":{\"array\":\"weights\"}");
+        var arrays = PosteriorFiles.PoissonArrays();
+        arrays["coefficients"] = (new float[64], [32, 2]);
+        arrays["weights"] = (weights, [32]);
+        AssertWord("InvalidValue", Wrap(content, arrays));
+
+        weights[^1] = 9.99995e-10;
+        Assert.Equal(32, Load(Wrap(content, arrays)).DrawCount);
+    }
+
+    [Fact]
+    public void TheFactorLengthChecksTheSizeAfterHalving()
+    {
+        // 65,535 rows have 2^31 - 2^15 entries. One more row would take the length past Int32.MaxValue.
+        Assert.Equal(2_147_450_880, PredictorPosterior.TriangleLength(65_535));
+        Assert.Throws<OverflowException>(() => PredictorPosterior.TriangleLength(65_536));
     }
 
     [Fact]

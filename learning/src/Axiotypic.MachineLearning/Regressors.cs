@@ -44,6 +44,35 @@ public static class Regressors
     public static SparseRidgeRegressor SparseRidge(double penalty, double tolerance = 1e-8, int maxIterations = 10_000)
         => new(penalty, tolerance, maxIterations);
 
+    /// <summary>Fits an intercept and slopes with a penalty that can set some slopes to zero.</summary>
+    /// <param name="penalty">Positive finite multiplier for the combined penalty on the slopes.</param>
+    /// <param name="l1Ratio">Share of the penalty on the absolute slopes, from 0 for ridge to 1 for the lasso. The rest is
+    /// on half the squared slopes.</param>
+    /// <param name="tolerance">Largest error to accept, between 0 and 1. The fit stops once
+    /// <see cref="ElasticNetRegressionModel.ErrorBound"/> is no larger.</param>
+    /// <param name="maxIterations">Largest number of iterations. A fit that needs more throws an exception.</param>
+    /// <remarks>
+    /// A ratio between 0 and 1 tends to give similar slopes to features that vary together, where the lasso often keeps
+    /// only one of them. A change of units changes the slope and therefore its penalty. Use
+    /// <see cref="Transforms.Standardize"/> in a pipeline to compare features on a common scale.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The penalty is nonpositive or nonfinite, the ratio is not from 0 to 1,
+    /// the tolerance is not between 0 and 1, or the iteration limit is not positive.</exception>
+    public static ElasticNetRegressor ElasticNet(double penalty, double l1Ratio, double tolerance = 1e-6,
+        int maxIterations = 100_000) => new(penalty, l1Ratio, tolerance, maxIterations);
+
+    /// <summary>Fits an intercept and slopes with a penalty on the absolute slopes, which can set some to zero.</summary>
+    /// <param name="penalty">Positive finite multiplier for the sum of absolute slopes. The fit adds it to half the sum of
+    /// squared residuals.</param>
+    /// <param name="tolerance">Largest error to accept, between 0 and 1. The fit stops once
+    /// <see cref="ElasticNetRegressionModel.ErrorBound"/> is no larger.</param>
+    /// <param name="maxIterations">Largest number of iterations. A fit that needs more throws an exception.</param>
+    /// <remarks>This is <see cref="ElasticNet"/> with an <c>l1Ratio</c> of 1.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The penalty is nonpositive or nonfinite, the tolerance is not
+    /// between 0 and 1, or the iteration limit is not positive.</exception>
+    public static ElasticNetRegressor Lasso(double penalty, double tolerance = 1e-6, int maxIterations = 100_000)
+        => new(penalty, 1, tolerance, maxIterations);
+
     /// <summary>Creates an ordinary least squares plan that minimizes the sum of squared residuals.</summary>
     /// <remarks>The columns, including the intercept, must be linearly independent. For example, a constant feature
     /// duplicates the effect of the intercept. Drop redundant columns or consider <see cref="Ridge"/>.</remarks>

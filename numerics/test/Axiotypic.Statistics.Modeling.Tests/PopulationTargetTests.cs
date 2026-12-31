@@ -41,6 +41,24 @@ public sealed class PopulationTargetTests
     }
 
     [Fact]
+    public void AnInterceptOnlyPopulationHasOneRowPerCell()
+    {
+        var target = PopulationTarget.Create("rate", "Census", "visit", PopulationPrediction.ProbabilityPerTrial,
+            new PopulationCell(Profile.Empty, 1), new PopulationCell(Profile.Empty, 3));
+        var plan = AnalysisPlan.Create("rate", Formula.Binomial("successes", "trials").On(Formula.Intercept))
+            .WithSample(SampleRule.RequireComplete("cell")).WithPopulation(target);
+        var data = Data(Original);
+        var request = RunRequest.Original(1);
+        Assert.Empty(plan.Check(data, request).Issues);
+
+        var population = plan.Bind(data, request).Population!;
+        Assert.Equal((2, 1), (population.Design.RowCount, population.Design.ColumnCount));
+        Assert.Equal(1, population.Design[0, 0]);
+        Assert.Equal(1, population.Design[1, 0]);
+        Assert.Equal([data.RowCount, data.RowCount], population.Support.Select(cell => cell.RowCount));
+    }
+
+    [Fact]
     public void EachStudyChecksTheSameCellsInItsOwnRanges()
     {
         var target = PopulationTarget.Create("rate", "source", "visit", PopulationPrediction.ProbabilityPerTrial,

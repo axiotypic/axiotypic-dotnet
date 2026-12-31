@@ -69,6 +69,11 @@ public sealed partial class CompiledModel
                 "Build it from the training rows, or use the schema in the file.");
         }
 
+        if (!SameGroups(block.ProportionGroups, saved.ProportionGroups))
+        {
+            throw Mismatch($"The groups of '{block.Name}' have other keys or another order in the file.");
+        }
+
         CheckSavedDimension(block.Name, block.Dimension, saved.Dimension);
     }
 
@@ -176,15 +181,16 @@ public sealed partial class CompiledModel
         }
     }
 
-    // The parameters alone do not show how a varying block encodes its rows, which answers a threshold separates, where a
-    // latent curve has its points, or how an approximate curve calculates its length scale and variance.
+    // The parameters alone do not show how a varying block encodes its rows, which group has which of the effects that add
+    // up to zero, which answers a threshold separates, where a latent curve has its points, or how an approximate curve
+    // calculates its length scale and variance.
     private void CheckSavedOutputs(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
         var curves = new List<(int Output, VariableDraws Saved)>();
         for (var i = 0; i < Outputs.Count; i++)
         {
             var output = Outputs[i];
-            if (output.EffectColumn is null && !output.IsCurve && !output.IsThresholds)
+            if (output.EffectColumn is null && !output.IsCurve && !output.IsThresholds && !output.IsZeroSum)
             {
                 continue;
             }

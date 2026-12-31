@@ -28,7 +28,7 @@ The first examples are below. The guides have the rest, and most show both C# an
 | --- | --- |
 | [Choose a likelihood][likelihoods] | Continuous data, several measurements per row, regressions, counts, categories, ranges and number types |
 | [Choose and check priors][priors] | Distributions and bounds, priors set through probabilities, the order of inputs, prior checks and how much the prior matters |
-| [Model groups][groups] | Fitted and new groups, which group a rate describes and averages over a population |
+| [Model groups][groups] | Fitted and new groups, which group a rate describes, averages over a population and effects that add up to zero |
 | [Fit curves with Gaussian processes][curves] | Exact and approximate curves |
 | [Write your own distributions and expressions][custom-models] | Custom densities, functions, sums over a few possibilities, best-fit estimates and how a model runs |
 | [Check convergence and sampling precision][convergence] | Sampling warnings, R-hat, effective sample size, Monte Carlo error and energy |
@@ -623,6 +623,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
   the calculation.
 - **[CatchRates][catch-rates]** fits three models of how anglers differ to the same counts, ranks them and compares their
   predictions for a new angler.
+- **[LaunchRisk][launch-risk]** asks how much a conclusion about shuttle launches depends on the link, on one launch and
+  on the prior. It checks the sampler with a grid and with weighted draws, and compares three links by their evidence.
 - **[ItemResponse][item-response]** estimates how hard each word is, how well it separates children and how able each
   child is. It then scores new children and looks for pairs of words that the model does not explain.
 - **[CustomDistribution][custom]** separates a sensor's bias from the noise in a single reading.
@@ -630,6 +632,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
   a person wants before choosing. It also shows how a mistake in a custom density gives a false answer.
 - **[BehaviorModels][behavior-models]** has models of forgetting, signal detection and learning from rewards. A table
   pairs the usual ideas with C# and F#.
+- **[StudyPlanning][study-planning]** finds how many pupils a study needs if its analysis is Bayesian. It simulates many
+  studies and counts how many reach a goal, such as a narrow interval.
 - **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
   **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
 
@@ -690,10 +694,12 @@ exact and published posteriors. The [validation page][validation] says what thes
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/README.md
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/README.md
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/README.md
+[launch-risk]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/LaunchRisk/README.md
 [item-response]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ItemResponse/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
 [diffusion]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Diffusion/README.md
 [behavior-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/BehaviorModels/README.md
+[study-planning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md
 [samples]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md

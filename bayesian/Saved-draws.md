@@ -21,6 +21,7 @@ Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
 The library writes version 5 of the posterior format and reads versions 1 to 5. Version 4 keeps all K proportions
 and the K − 1 log odds that produced them. This preserves the logarithms even when a share rounds to zero.
+For grouped proportions, the file keeps a separate set of shares and log odds for each group, in group order.
 
 Version 5 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
 Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined
@@ -60,9 +61,10 @@ model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
-If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect`, every
-latent curve and the coefficients of every approximate curve, such as `trend.coefficients`. Draws in memory need only
-the parameters. After a reload the model also needs the others, to check that it matches the file.
+If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
+effects from `ZeroSumEffects`, every latent curve and the coefficients of every approximate curve, such as
+`trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others, to check
+that it matches the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
@@ -70,14 +72,16 @@ the model with the file. A mismatch in any of the following causes an `ArgumentE
 - the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
-- the element names of a parameter, or their order, if both the model and the file have names
+- the element names of a parameter or of the effects from `ZeroSumEffects`, or their order, if both the model and the
+  file have names
 - the [distribution of a response](#the-likelihood-of-a-response), or the link or kind of offset of a regression
 - the interval or the number of functions of an approximate curve
 - the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
   draw except those permanently excluded by a log weight of minus infinity
 
-These methods do not compare the element names of a calculation, because the model calculates its values again. If a
-calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
+These methods do not compare the element names of your own calculations, because the model calculates their values
+again. If a calculation has the same elements as a parameter, use one named dimension for both. Another order then gives
+an error.
 
 If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
 parameters the update added.

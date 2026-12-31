@@ -63,6 +63,7 @@ CheckExchange();
 CheckNoTrainingRows();
 CheckHeldOutRows();
 CheckInputs();
+CheckSkewedHours();
 CheckClassifier();
 CheckClassifierSearch();
 CheckExplanation();
@@ -70,11 +71,14 @@ CheckExplanation();
 void CheckExchange()
 {
     // The F# program must write the same bytes from the same rows. So each program reads what the other one writes.
-    var file = ReadResource("attendance-v1.frame");
+    var file = ReadResource("attendance-v2.frame");
     Require(file.AsSpan().SequenceEqual(Save(fitted)), "The saved predictor differs from the exchange file.");
     var loaded = Load(file);
     SameBits("the loaded predictor", predictions, loaded.Predict(visits));
     SameBits("the loaded predictor, saved again", predictions, Load(Save(loaded)).Predict(visits));
+
+    // Version 0.26.0 wrote this file.
+    SameBits("the predictor from version 1", predictions, Load(ReadResource("attendance-v1.frame")).Predict(visits));
 
     // The last byte belongs to the checksum.
     file[^1] ^= 1;
@@ -155,6 +159,29 @@ void CheckInputs()
     var row = reserved.Encoder.Transform(unknown);
     Require(row[0, 1] == 0 && row[0, 2] == 1, "The unknown site must use the reserved column.");
     Near("unknown site with a reserved key", 68d / 11, reserved.Predict(unknown)[0]);
+}
+
+void CheckSkewedHours()
+{
+    // The median of these hours is 5, the range is 8 and the quartiles are 3 and 7.
+    ReadOnlyDataFrame rows = [ReadOnlySeries.Create([1d, 3, 5, 7, 9], "hours"), ReadOnlySeries.Create(trainingScores, "score")];
+    ReadOnlyDataFrame later = [ReadOnlySeries.Create([double.NaN, 9, 90], "hours")];
+    Check("quartiles", hours.ImputeMedian().ScaleByInterquartileRange(), NumericScaling.InterquartileRange, 5, 4);
+    Check("range", hours.ImputeMedian().ScaleByRange(), NumericScaling.Range, 1, 8);
+
+    void Check(string label, NumericFeature branch, NumericScaling scaling, double center, double scale)
+    {
+        var model = Features.Combine(branch).Then(Regressors.Ridge(penalty: 1)).Fit(rows, score);
+        var loaded = Load(Save(model));
+        var numeric = (FittedNumericFeature)loaded.Encoder.Features[0];
+        Require(numeric.Scaling == scaling && numeric.FillValue == 5 && numeric.Center == center && numeric.Scale == scale,
+            $"The {label} are not those of the training hours.");
+        var encoded = loaded.Encoder.Transform(later);
+        Near($"missing hours by {label}", (5 - center) / scale, encoded[0, 0]);
+        Near($"nine hours by {label}", (9 - center) / scale, encoded[1, 0]);
+        Near($"ninety hours by {label}", (90 - center) / scale, encoded[2, 0]);
+        SameBits($"the predictor with {label}", model.Predict(later), loaded.Predict(later));
+    }
 }
 
 void CheckClassifier()

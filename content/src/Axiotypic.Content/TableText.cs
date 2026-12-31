@@ -142,7 +142,8 @@ internal static class TableText
     /// Leave narrow columns alone and divide the remaining space among the wider ones. A column that needs more than its share
     /// gets what it needs.
     /// </summary>
-    private static int ColumnLimit(int[] widths, int[] least, int available)
+    /// <returns>The width to limit each column to. It is at least that of a column that is easy to read, even if that does not fit.</returns>
+    public static int ColumnLimit(int[] widths, int[] least, int available)
     {
         if (widths.Sum(width => (long)width) <= available)
         {

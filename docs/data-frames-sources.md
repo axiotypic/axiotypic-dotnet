@@ -2,6 +2,7 @@
 
 [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) ·
 [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) ·
+[Arrow package](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) ·
 [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) · [Data frame design](data-frames.md)
 
 `Axiotypic.DataFrames.Import` reads any `DbDataReader`. It has no database driver of its own, so you add the one for
@@ -18,8 +19,7 @@ your source. This page has a recipe for each source below. We ran every recipe w
 
 To write a frame to one of the first three, see [Save a frame to a database](#save-a-frame-to-a-database).
 
-For CSV, use the [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md), and for SPSS surveys the
-[SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md). Neither needs a driver.
+The CSV, SPSS and Arrow packages work without a database driver. Arrow supports record batches, files and streams.
 
 Every recipe loads the same table of five visits:
 
@@ -33,9 +33,11 @@ Every recipe loads the same table of five visits:
 
 ## What each driver returns
 
-Two databases can return different .NET types for the same kind of column. Import compares the type that the driver
-reports with the type of your column. If they differ, it throws an `ArgumentException` that names both types. It does
-this before it reads the first row, so you can correct the schema and use the same reader again.
+Two databases can return different .NET types for the same kind of column. Import checks the reported type before
+reading the first row. It must match the column type or, for an NA column, its underlying scalar type. With
+`ConvertFrom<TInput>` it must match `TInput`. An incompatible type raises an `ArgumentException` that names both
+types. You can correct the schema and use the same reader again. Import also checks each non-null value against
+the type it bound, since a driver such as SQLite can report a different type on a later row.
 
 | Column | PostgreSQL | SQL Server | DuckDB | SQLite |
 | --- | --- | --- | --- | --- |
@@ -418,6 +420,9 @@ let readJsonLines path ct =
   `bigint`. Declare the type that the numbers have, and convert it in the schema.
 - **A broken line stops the read.** So does a value that DuckDB cannot convert, such as `"oops"` for a number. DuckDB
   finds the error before Import sees the row, so `ReadWithReport` cannot skip it.
+- **An ordered category arrives as text.** DuckDB does not read the levels, their order or the value labels. Declare them
+  again in .NET, or exchange an Arrow file. The [Parquet study](../numerics/benchmarks/ParquetExchange/README.md) compares
+  the two routes to and from Python.
 
 ## Excel
 

@@ -7,6 +7,7 @@ module Axiotypic.Content.FSharp.Tests.GuideTests
 open System
 open System.Globalization
 open System.IO
+open Axiotypic.Content
 open Axiotypic.Content.FSharp.Tests.GuideExamples
 open Xunit
 
@@ -47,6 +48,7 @@ let ``The guide shows what each F# example writes`` () =
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
+        assertShown "markdown" (written writeACallout)
         assertShown "html" (written writeMarkup)
 
         let path = Path.GetFullPath "figures/response-by-dose.html"
@@ -57,7 +59,42 @@ let ``The guide shows what each F# example writes`` () =
         Directory.CreateDirectory "docs" |> ignore
         saveImages ()
         assertShown "markdown" (File.ReadAllText("docs/report.md").ReplaceLineEndings "\n")
-        Assert.StartsWith("<svg ", File.ReadAllText "docs/images/response-by-dose.svg"))
+        Assert.StartsWith("<svg ", File.ReadAllText "docs/images/response-by-dose.svg")
+
+        savePngImages ()
+        assertShown "markdown" (File.ReadAllText("report.qmd").ReplaceLineEndings "\n")
+        Assert.Equal<byte>(
+            [| 0x89uy; 0x50uy; 0x4Euy; 0x47uy |],
+            (File.ReadAllBytes "images/response-by-dose.png")[..3]
+        ))
+
+[<Fact>]
+let ``The report in the guide shows each part at once and is saved with the first section first`` () =
+    inNewDirectory (fun () ->
+        assertShown "text" (written showAReport)
+        let page = File.ReadAllText "report.html"
+        Assert.True(page.IndexOf "<h2>Findings</h2>" < page.IndexOf "<h2>Checks</h2>")
+        Assert.DoesNotContain("(continued)", page))
+
+[<Fact>]
+let ``The F# example that saves a report deletes the images of an earlier one`` () =
+    inNewDirectory (fun () ->
+        Directory.CreateDirectory "docs" |> ignore
+        use live = new TextContentWriter(TextWriter.Null)
+        let withheld = ContentReport("Dose study", live)
+        withheld.AddSection("Findings").WriteLine "The checks failed."
+        saveReport withheld
+        Assert.False(Directory.Exists "docs/images")
+
+        let report = ContentReport("Dose study", live)
+        report.AddSection("Findings").Write figure
+        saveReport report
+        Assert.Contains("](images/response-by-dose.svg)", File.ReadAllText "docs/report.md")
+        Assert.Single(Directory.GetFiles "docs/images") |> ignore
+
+        saveReport withheld
+        Assert.Equal("# Dose study\n\n## Findings\n\nThe checks failed.\n", File.ReadAllText "docs/report.md")
+        Assert.Empty(Directory.GetFiles "docs/images"))
 
 [<Fact>]
 let ``The README shows what its F# example writes`` () =

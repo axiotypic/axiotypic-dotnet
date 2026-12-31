@@ -10,11 +10,20 @@ namespace Axiotypic.Drawing.Raster;
 internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken cancellationToken)
 {
     private const int Samples = 8;
+
     private readonly List<Shape.Edge> _active = [];
     private readonly List<Crossing> _crossings = [];
     private readonly int[] _delta = new int[width + 2];
+
+    // The change in winding at each sample of a row, and a bit for each sample that has one. Most pictures need neither.
+    private int[]? _turns;
+    private ulong[]? _turned;
     private int _left;
     private int _right;
+
+    /// <summary>Gets the number of edges on a scanline from which counting the crossings beats sorting them.</summary>
+    /// <remarks>A wide row needs more, because counting looks along all of it. The result is the same either way.</remarks>
+    internal int ManyCrossings { get; init; } = Math.Max(64, width / 128);
 
     internal void Paint(Span<Vector4> pixels, int top, Shape shape, PointD offset, Clip? clip, Vector4 source)
     {
@@ -32,6 +41,19 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
         var stop = (int)Math.Min(bottom, Math.Ceiling(shape.Bottom + offset.Y));
         // Vertical edges starting and ending on row boundaries give identical spans on every subrow.
         var repeats = shape.ConstantAcrossRow && double.IsInteger(offset.Y) && clip is null ? Samples : 1;
+        // Move distant origins to the page before sampling. Leave a small offset on the other
+        // axis for the sample calculation, since adding it to a distant endpoint can erase it.
+        var moveX = Shape.Edge.IsDistant(offset.X);
+        var moveY = Shape.Edge.IsDistant(offset.Y);
+        var translate = moveX || moveY;
+        PointD move = default;
+        if (translate)
+        {
+            move = new(moveX ? offset.X : 0, moveY ? offset.Y : 0);
+            offset = new(moveX ? 0 : offset.X, moveY ? 0 : offset.Y);
+        }
+
+        var nextTop = edges[0].Top + move.Y;
         for (var row = start; row < stop; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -41,9 +63,15 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
             {
                 var y = row + ((sample + 0.5) / Samples);
                 var local = y - offset.Y;
-                while (next < edges.Count && edges[next].Top <= local)
+                while (nextTop <= local)
                 {
                     var edge = edges[next++];
+                    nextTop = next < edges.Count ? edges[next].Top + move.Y : double.PositiveInfinity;
+                    if (translate)
+                    {
+                        edge = edge.Translate(move);
+                    }
+
                     if (edge.Bottom > local)
                     {
                         _active.Add(edge);
@@ -108,6 +136,18 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
     {
         _crossings.Clear();
         limit.Scan(_active.Count + 1);
+        if (_active.Count >= ManyCrossings && _turns is null)
+        {
+            // The list can still hold edges that ended above this scanline. Do not create the counters for those.
+            RemoveEnded(y);
+        }
+
+        if (_active.Count >= ManyCrossings)
+        {
+            Count(y, offset, left, right, rule);
+            return;
+        }
+
         for (var i = _active.Count - 1; i >= 0; i--)
         {
             var edge = _active[i];
@@ -135,12 +175,84 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
             }
             else if (winding == 0 && crossing.X > start)
             {
-                Change(start, 1);
-                Change(crossing.X, -1);
-                _left = Math.Min(_left, start / Samples);
-                _right = Math.Max(_right, (crossing.X + Samples - 1) / Samples);
+                Cover(start, crossing.X);
             }
         }
+    }
+
+    private void RemoveEnded(double y)
+    {
+        for (var i = _active.Count - 1; i >= 0; i--)
+        {
+            if (_active[i].Bottom <= y)
+            {
+                _active[i] = _active[^1];
+                _active.RemoveAt(_active.Count - 1);
+            }
+        }
+    }
+
+    /// <summary>Finds the same spans as sorting the crossings, in a time that grows only in proportion to their number.</summary>
+    /// <remarks>
+    /// Crossings at the same sample can be added up. A span that ends there and another that starts there cover the same
+    /// samples as one that carries on.
+    /// </remarks>
+    private void Count(double y, double offset, int left, int right, FillRule rule)
+    {
+        var turns = _turns ??= new int[(width * Samples) + 1];
+        var turned = _turned ??= new ulong[(turns.Length + 63) / 64];
+        for (var i = _active.Count - 1; i >= 0; i--)
+        {
+            var edge = _active[i];
+            if (edge.Bottom <= y)
+            {
+                _active[i] = _active[^1];
+                _active.RemoveAt(_active.Count - 1);
+                continue;
+            }
+
+            var x = Index(edge.At(y) + offset, left, right);
+            turns[x] += edge.Direction;
+            turned[x / 64] |= 1UL << (x % 64);
+        }
+
+        var winding = 0;
+        var start = 0;
+        for (var word = left / 64; word <= right / 64; word++)
+        {
+            var bits = turned[word];
+            turned[word] = 0;
+            for (; bits != 0; bits &= bits - 1)
+            {
+                var x = (word * 64) + BitOperations.TrailingZeroCount(bits);
+                var inside = winding != 0;
+
+                // Each crossing adds or subtracts one, so their sum is odd exactly when their number is.
+                winding += turns[x];
+                turns[x] = 0;
+                if (rule == FillRule.EvenOdd)
+                {
+                    winding &= 1;
+                }
+
+                if (!inside)
+                {
+                    start = x;
+                }
+                else if (winding == 0)
+                {
+                    Cover(start, x);
+                }
+            }
+        }
+    }
+
+    private void Cover(int start, int end)
+    {
+        Change(start, 1);
+        Change(end, -1);
+        _left = Math.Min(_left, start / Samples);
+        _right = Math.Max(_right, (end + Samples - 1) / Samples);
     }
 
     private void Change(int x, int sign)

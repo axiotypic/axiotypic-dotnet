@@ -219,11 +219,13 @@ internal sealed partial class UnixSession
         return LinuxProcess.Find(id) is { IsRunning: true } process && process.Session == _id;
     }
 
+    /// <summary>The session of a process, or of this one for 0. It is negative if there is no such process.</summary>
     [LibraryImport("libc", EntryPoint = "getsid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static safe partial int GetSession(int id);
+    internal static safe partial int GetSession(int id);
 
+    /// <summary>The process group of a process. It is negative if there is no such process.</summary>
     [LibraryImport("libc", EntryPoint = "getpgid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static safe partial int GetGroup(int id);
+    internal static safe partial int GetGroup(int id);
 }

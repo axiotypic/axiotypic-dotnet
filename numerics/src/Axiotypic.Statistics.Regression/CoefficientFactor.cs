@@ -125,8 +125,14 @@ internal sealed class CoefficientFactor(CoefficientVector coefficients, ReadOnly
     /// <exception cref="ArgumentException">The restrictions are dependent, or an error is zero or not finite.</exception>
     internal double WaldStatistic(LinearHypothesis hypothesis)
     {
-        var sizes = new Scaled[hypothesis.Contrast.RowCount];
-        MeasureTerms(hypothesis.Contrast, [], sizes);
+        // For one row, RegressionFit.WaldStatistic divides by the standard error itself only if it gets no size.
+        Scaled[] sizes = [];
+        if (hypothesis.Contrast.RowCount > 1)
+        {
+            sizes = new Scaled[hypothesis.Contrast.RowCount];
+            MeasureTerms(hypothesis.Contrast, [], sizes);
+        }
+
         return RegressionFit.WaldStatistic(hypothesis, Rank, EstimateRow, sizes);
     }
 }
