@@ -6,6 +6,10 @@ namespace Axiotypic.Numerics.RandomNumbers;
 public static partial class RandomSourceExtensions
 {
     /// <summary>Draws the number of successes in independent trials with a common probability.</summary>
+    /// <remarks>
+    /// If the expected number of the rarer outcome is at least 10, this follows Algorithm BTRS of
+    /// <see href="https://doi.org/10.1080/00949659308811496">Hörmann (1993)</see>. Otherwise it adds up waiting times.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The trial count is negative, or the probability is not between 0
     /// and 1.</exception>
     public static int NextBinomial(this IRandomSource rng, int trials, double probability)
@@ -62,6 +66,10 @@ public static partial class RandomSourceExtensions
     }
 
     /// <summary>Draws an event count with a mean between zero and <see cref="int.MaxValue"/>.</summary>
+    /// <remarks>
+    /// For a mean of at least 10, this follows Algorithm PTRS of
+    /// <see href="https://doi.org/10.1016/0167-6687(93)90997-4">Hörmann (1993)</see>. Otherwise it adds up waiting times.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The mean is not between zero and <see cref="int.MaxValue"/>.</exception>
     /// <exception cref="OverflowException">The generated count exceeds <see cref="int.MaxValue"/>.</exception>
     public static int NextPoisson(this IRandomSource rng, double mean)

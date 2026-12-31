@@ -98,7 +98,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [intervals and rates from counts](#proportion-intervals-and-count-mixtures), [pooled estimates](#pool-estimates-from-several-studies), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [intervals and rates from counts](#proportion-intervals-and-count-mixtures), [pooled estimates](#pool-estimates-from-several-studies), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), the [density of several variables](#density-of-several-variables), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
 
 ## Tensor spans
@@ -396,6 +396,68 @@ let mode = curve.Mode // 0.1975
 - **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
   long stretches without values, where its height is zero. Join the points with straight lines, and do not assume equal
   steps.
+
+### Density of several variables
+
+`MultivariateKernelDensity.Fit` estimates the joint density of several variables from a table with one observation in
+each row and one variable in each column. A joint density shows which combinations of values are common. A separate curve
+for each variable cannot show, for example, that taller people tend to be heavier. The method centers a multivariate
+normal density, called a kernel, on each row and averages them. Fit once, and then ask for the density at any number of
+points.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics;
+
+// Each row is one person: height in centimeters and mass in kilograms.
+double[] people = [158, 52, 163, 61, 168, 59, 171, 70, 176, 72, 183, 81];
+var density = MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<double>(people, [6, 2]));
+var factor = density.BandwidthFactor;            // 0.742, from Scott's rule
+var typical = density.Density([170, 66]);        // 0.00314 per centimeter and kilogram
+var logarithm = density.LogDensity([170, 66]);   // -5.765
+
+// One result for each row of a table of points.
+double[] points = [170, 66, 175, 66];
+var results = new double[2];
+density.Density(new ReadOnlyTensorSpan<double>(points, [2, 2]), results); // 0.00314 and 0.00115
+
+// Half the scale that Scott's rule gives.
+var narrow = MultivariateKernelDensity.Fit(new ReadOnlyTensorSpan<double>(people, [6, 2]), factor / 2);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics
+
+let densityAt (height: float) (mass: float) =
+    let people = [| 158.0; 52.0; 163.0; 61.0; 168.0; 59.0; 171.0; 70.0; 176.0; 72.0; 183.0; 81.0 |]
+    let table = ReadOnlyTensorSpan<float>(people, ReadOnlySpan [| 6n; 2n |])
+    let density = MultivariateKernelDensity.Fit(&table)
+    density.Density(ReadOnlySpan [| height; mass |])
+
+let typical = densityAt 170.0 66.0 // 0.00314
+```
+
+- **Scale.** Every kernel has the covariance matrix of the sample times the square of the bandwidth factor. Along each
+  variable, the standard deviation of a kernel is therefore the factor times that of the sample. A small factor gives a
+  separate peak at each row. A large one joins the peaks and hides detail.
+- **Scott's rule.** Without a factor, `Fit` uses `n^(-1 / (d + 4))` for `n` rows and `d` columns, from
+  [Scott (2015)](https://doi.org/10.1002/9781118575574). It suits a sample with one peak that is close to normal.
+- **Separate groups.** Scott's rule is too wide for them, because the distances between groups add to the covariance. For
+  1,000 rows from two normal populations whose means are 8 standard deviations apart in one of two variables, it drew the
+  peaks 42% too low on average over 400 samples. Half the factor drew them 17% too low. A smaller factor also follows
+  the chance differences between samples more closely.
+- **Number of variables.** Each further variable needs many more rows for the same accuracy. For 1,000 rows from a normal
+  population, Scott's rule drew the peak 3% too low on average with one variable, 10% with two, 38% with five and 79%
+  with ten.
+- **Points far from the data.** The density can be too small for a `double`, and is then zero. `LogDensity` still gives
+  its logarithm.
+- **Samples without a density.** `Fit` throws if there are no more rows than columns, or if a value is missing or
+  infinite. It also throws if a column has the same value in every row or is a weighted sum of other columns plus a
+  constant, such as one length in two units. Leave out such a column.
+- **SciPy.** `scipy.stats.gaussian_kde` gives the same density for the same factor. It takes one variable in each row, so
+  give it the transpose of the table and of the points.
 
 ## Correlation
 
@@ -1349,6 +1411,15 @@ what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A 
 back. Each draw changes what is left, so the draws are not independent. It takes the number of items, the number of them
 that are successes and the number drawn. `Support` gives the smallest and the largest possible count.
 
+`NegativeBinomialDistribution` describes a count that varies more than a Poisson count with the same mean. It takes the
+mean μ, from 0 to `int.MaxValue`, and the precision r, which is any positive finite number. The variance is μ + μ² / r,
+so a smaller precision gives more variation. As the precision grows, the distribution approaches the Poisson
+distribution. With a mean of zero the count is always zero.
+
+If r is an integer, a negative binomial count is also the number of failures before success number r, in independent
+trials that each succeed with probability r / (r + μ). With r = 1 this is a geometric distribution that starts at 0. For
+the same distribution in SciPy, use `nbinom` with `n` = r, `p` = r / (r + μ) and `loc` = 0.
+
 | Method | SciPy name | Result |
 | --- | --- | --- |
 | `Probability(k)` | `pmf` | The probability of exactly `k` |
@@ -1376,6 +1447,12 @@ var limit = faults.UpperQuantile(0.01);                                // 11, so
 var hearts = new HypergeometricDistribution(population: 52, successes: 13, draws: 5); // Hearts in a hand of five.
 var allFive = hearts.Probability(5);                                                  // 0.000495
 var threeOrMore = hearts.UpperProbability(2);                                         // 0.093
+
+var visits = new NegativeBinomialDistribution(mean: 6, precision: 3); // Visits in a year, which differ between people.
+var variance = visits.Variance;                                       // 18, and 6 for a Poisson count.
+var none = visits.Probability(0);                                     // 1/27, about 0.037
+var moreThanTenVisits = visits.UpperProbability(10);                  // 0.139
+var most = visits.UpperQuantile(0.01);                                // 19, so at most 1% of people make more than 19.
 ```
 
 ```fsharp
@@ -1396,6 +1473,12 @@ let limit = faults.UpperQuantile 0.01                               // 11, so at
 let hearts = HypergeometricDistribution(population = 52, successes = 13, draws = 5) // Hearts in a hand of five.
 let allFive = hearts.Probability 5                                                  // 0.000495
 let threeOrMore = hearts.UpperProbability 2                                         // 0.093
+
+let visits = NegativeBinomialDistribution(mean = 6., precision = 3.) // Visits in a year, which differ between people.
+let variance = visits.Variance                                       // 18, and 6 for a Poisson count.
+let none = visits.Probability 0                                      // 1/27, about 0.037
+let moreThanTenVisits = visits.UpperProbability 10                   // 0.139
+let most = visits.UpperQuantile 0.01                                 // 19, so at most 1% of people make more than 19.
 ```
 
 For positive `k`, use `UpperProbability(k)` for more than `k` and `UpperProbability(k - 1)` for at least `k`.
@@ -1405,14 +1488,17 @@ To compare how well distributions fit some counts, add up `LogProbability` for e
 for a count that is not possible, such as one below zero.
 
 By convention, `Quantile(0)` and `UpperQuantile(1)` are 0. The smallest possible hypergeometric count can be larger, and
-`Support.Lower` gives it. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)` throw
-`OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that limit
-has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. For a hypergeometric count, both
-are the largest possible count. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+`Support.Lower` gives it. A Poisson or negative binomial count has no upper limit, so `Quantile(1)` and
+`UpperQuantile(0)` throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`. A Poisson
+count has one only if its mean is near that limit. A negative binomial count can have one with a much smaller mean, if
+the precision is small. For a binomial count, `Quantile(1)` and `UpperQuantile(0)` are the number of trials, or 0 if no
+trial can succeed. For a hypergeometric count, both are the largest possible count. A probability that is NaN or outside
+0 to 1 throws `ArgumentOutOfRangeException`.
 
 `Sample` draws the same Poisson and binomial counts as `NextPoisson` and `NextBinomial` from the same source. It does not
-apply `Quantile` to a uniform draw. The time that a hypergeometric tail or draw takes grows with the standard deviation,
-which is at most about 11,600.
+apply `Quantile` to a uniform draw. For a negative binomial count, it draws a mean from a gamma distribution and then a
+Poisson count with that mean. It throws `OverflowException` if either is above `int.MaxValue`. The time that a
+hypergeometric tail or draw takes grows with the standard deviation, which is at most about 11,600.
 
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
@@ -1617,6 +1703,95 @@ Age explains about 0.6 of the increase of 4.9. The counts come from the
   group it is the exact interval from `RateInterval`. With more it is approximate, and usually wider than necessary.
 - **Empty groups.** A group with a weight needs a population. Without one it has no rate, and the method throws
   `ArgumentOutOfRangeException`. Combine it with the group next to it. A group with no events is valid.
+
+## Growth of a running total
+
+`GrowthRate` estimates how fast a running total grows, such as the number of words that a child knows. Give it the gain
+between each visit and the one before, and the time between them.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] months = [0, 1, 2.5, 3, 5, 6, 7.5];
+int[] words = [120, 124, 135, 137, 150, 158, 163];
+
+int[] gains = [.. words.Zip(words.Skip(1), (earlier, later) => later - earlier)];
+double[] times = [.. months.Zip(months.Skip(1), (earlier, later) => later - earlier)];
+
+var growth = GrowthRate.Estimate(gains, times);
+double rate = growth.Rate;                           // 5.7 new words a month
+var (lower, upper) = growth.GetConfidenceInterval(); // 3.5 to 8.0
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let months = [| 0.; 1.; 2.5; 3.; 5.; 6.; 7.5 |]
+let words = [| 120; 124; 135; 137; 150; 158; 163 |]
+let gains = words |> Array.pairwise |> Array.map (fun (earlier, later) -> later - earlier)
+let times = months |> Array.pairwise |> Array.map (fun (earlier, later) -> later - earlier)
+
+let growth = GrowthRate.Estimate(ReadOnlySpan gains, ReadOnlySpan times)
+let struct (lower, upper) = growth.GetConfidenceInterval()
+```
+
+**The first total is a starting point and not a gain.** It holds every word that the child knew before the first visit.
+The code above uses it only to work out the first gain. As a gain of its own, it would make the rate far too high.
+
+The rate is the sum of the gains divided by the sum of the times. It is an average over the whole period, so it does not
+show whether the growth speeds up or slows down.
+
+### Why not fit a line through the totals
+
+[`LinearRegression`](#simple-linear-regression) assumes that the points are independent, and totals are not. Each one
+contains all the earlier ones. If a child learns more words than usual in one month, every later total is higher too. The
+interval for the slope is then far too narrow, and more visits make it worse.
+
+This table shows how often a 95% interval held the true rate in a simulation. Each cell has 20,000 people, who learn six
+new words a month on average and have visits half a month to two months apart. The variance of an uneven gain is three
+times its mean. The line goes through the total after each gain.
+
+| Method | Gains | 6 gains | 12 gains | 24 gains |
+| --- | --- | --- | --- | --- |
+| Line through the totals | Steady | 63% | 39% | 27% |
+| Line through the totals | Uneven | 61% | 39% | 26% |
+| `GrowthRate` | Steady | 99% | 98% | 97% |
+| `GrowthRate` | Uneven | 94% | 94% | 94% |
+
+### What the interval allows for
+
+The method assumes that the gains are independent, that the true rate stays the same, and that the variance of a gain is
+a fixed multiple of its mean. It estimates that multiple from the gains and returns it as `Dispersion`. Poisson counts
+have a multiple of 1. A few gains can look steadier than that by chance, so `Dispersion` is never less than 1.
+
+A reported dispersion of 1 means that the observed spread was at or below that of Poisson counts. It does not show that
+the gains are independent or that the rate is constant. Those are assumptions of the method.
+
+**The interval is approximate, and it can miss the true rate too often when the gains add up to only a few.** This can
+happen even when growth is steady. The next table shows how often a 95% interval holds the true rate for steady gains
+over equal periods. The shares are calculated and not simulated. They leave out people without any gain, who have no
+interval.
+
+| Gains | Average sum of the gains | Intervals that hold the true rate |
+| --- | --- | --- |
+| 7 | 3.5 | 89% |
+| 24 | 3.1 | 85% |
+| 24 | 10 | 94% |
+
+Uneven gains need a larger sum. In the simulation above with one new word a month and 12 uneven gains, which add up to 15
+on average, the interval held the true rate 88% of the time. In all these cases, most of the intervals that missed were
+too low.
+
+| Case | Result |
+| --- | --- |
+| The lower limit is below zero | It becomes zero, because a total that never falls cannot have a negative rate. The interval still holds the true rate just as often. |
+| Every gain is zero | The rate is zero. `Dispersion`, `StandardError` and both limits are NaN, because these gains say nothing about how much a gain varies. |
+| There are fewer than two gains, or not one time for each gain | `Estimate` throws `NumericsArgumentException`. |
+| A gain is negative, or a time is not positive and finite | `Estimate` throws `ArgumentOutOfRangeException`. If a total can fall, this method does not suit it. Leaving out the falls would make the rate too high. |
+
+This is a Poisson regression with only an intercept, an offset for time and an estimated dispersion. Apart from the two
+rules for `Dispersion` and the lower limit, it gives the results of R's `glm` with the `quasipoisson` family.
 
 ## Hypothesis tests
 
@@ -2025,6 +2200,9 @@ You decide what a size means. Here it is the number of pupils who start in each 
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
+- **Plan a Bayesian study in the same way.** A goal can be a high enough probability of a gain. The
+  [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
+  shows how, and keeps what you expect apart from the prior of the analysis.
 
 A study fails if its analysis throws. The other studies go on, and `Outcomes` keeps the exception. The run never tries
 again with other random numbers, because leaving out difficult data sets could make a plan look better than it is. For the

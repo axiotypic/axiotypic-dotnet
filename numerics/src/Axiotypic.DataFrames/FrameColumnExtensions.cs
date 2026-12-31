@@ -120,7 +120,7 @@ public static partial class FrameColumnExtensions
             : NumericsNumberHelper.GetMissing<TResult>("The input"));
     }
 
-    private static void RequireNumeric(ColumnRef column, string parameterName)
+    internal static void RequireNumeric(ColumnRef column, string parameterName)
     {
         ArgumentNullException.ThrowIfNull(column, parameterName);
         // Char implements INumberBase<char>, but a character series holds text.

@@ -9,10 +9,12 @@
     <Compile Include="CountStatisticsTests.fs" />
     <Compile Include="MultipleComparisonsTests.fs" />
     <Compile Include="PooledEstimateTests.fs" />
+    <Compile Include="GrowthRateTests.fs" />
     <Compile Include="TableInferenceTests.fs" />
     <Compile Include="BinomialTestTests.fs" />
     <Compile Include="HierarchicalClusteringTests.fs" />
     <Compile Include="KernelDensityTests.fs" />
+    <Compile Include="MultivariateKernelDensityTests.fs" />
     <Compile Include="PlannedTTestTests.fs" />
     <Compile Include="PlannedProportionTestTests.fs" />
     <Compile Include="StudySimulationTests.fs" />

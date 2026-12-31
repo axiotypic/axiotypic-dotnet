@@ -43,7 +43,7 @@ public sealed class Gamma : RealDistribution
 
     internal override Expr ObservedTerms(Expr observed) => Terms(observed, Operation.GammaData);
 
-    private Expr Terms(Expr x, Operation operation) =>
+    internal Expr Terms(Expr x, Operation operation) =>
         new(operation, x.Length, x, Expr.Join(Inputs[0], Inputs[1]));
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0 && inputs[1] > 0;
@@ -58,16 +58,19 @@ public sealed class Gamma : RealDistribution
     }
 }
 
-/// <summary>Evaluates gamma densities without subtracting large log gamma terms near the mean.</summary>
+/// <summary>Evaluates gamma and inverse gamma densities without subtracting large log gamma terms near the mean.</summary>
 internal static class GammaKernels
 {
     // For a prior, x holds u = log(value). The change of variables adds u to the log density.
     // Write z = rate * value. The transformed density is -R(a) - (z - a - a log(z/a)),
     // where R(a) = log Γ(a) - a log(a) + a. Both terms stay small near z = a.
+    // An observed inverse gamma value has a gamma reciprocal, so it uses the same formula with z = b / value.
+    // Each observed value then subtracts log(value) from the transformed density.
     internal static void Evaluate(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> inputs, Span<double> output,
         ReadOnlySpan<double> upstream = default, Span<double> dx = default, Span<double> derivatives = default)
     {
         var prior = node.Operation == Operation.GammaLog;
+        var inverse = node.Operation == Operation.InverseGammaData;
         var split = node.Right!.Left!.Length;
         // The first valid row sets the terms that a common shape shares.
         var remainder = double.NaN;
@@ -87,8 +90,8 @@ internal static class GammaKernels
             }
 
             var value = prior ? Math.Exp(x[i]) : x[i];
-            var z = b * value;
-            var excess = Math.FusedMultiplyAdd(b, value, -a);
+            var z = inverse ? b / value : b * value;
+            var excess = inverse ? InverseExcess(a, b, value, z) : Math.FusedMultiplyAdd(b, value, -a);
             var logRatio = 0.0;
             if (prior && (!double.IsNormal(value) || Math.Abs(excess) <= 0.5 * a))
             {
@@ -106,7 +109,7 @@ internal static class GammaKernels
             else if (shapeVaries || (upstream.IsEmpty && a != 1))
             {
                 logRatio = double.IsNormal(z) ? BetaDensity.LogRatio(a, excess, z)
-                    : (prior ? x[i] : Math.Log(value)) + Math.Log(b) - Math.Log(a);
+                    : (prior ? x[i] : inverse ? -Math.Log(value) : Math.Log(value)) + Math.Log(b) - Math.Log(a);
             }
 
             if (upstream.IsEmpty)
@@ -117,7 +120,7 @@ internal static class GammaKernels
                 }
 
                 // At shape one this also gives the density at zero for an exponential observation.
-                output[i] = a == 1 ? Math.Log(b) - z + (prior ? x[i] : 0)
+                output[i] = a == 1 ? Math.Log(b) - z + (prior ? x[i] : inverse ? -2 * Math.Log(value) : 0)
                     : -remainder - BetaDensity.Misfit(a, excess, logRatio)
                         - (prior ? 0 : Math.Log(value));
                 continue;
@@ -143,5 +146,22 @@ internal static class GammaKernels
                 derivatives[j] += upstream[i] * (logRatio + digammaError);
             }
         }
+    }
+
+    // Gets b / x - a, where z is the rounded b / x. When z is close to a, few digits of z - a are correct, but b - a x
+    // rounds only once.
+    private static double InverseExcess(double a, double b, double x, double z)
+    {
+        var excess = z - a;
+        if (!(Math.Abs(excess) <= 0.5 * a))
+        {
+            return excess;
+        }
+
+        // Scale x to between 1/4 and 1/2. The product then cannot overflow, and b - a x is not lost below the smallest
+        // double. A power of two changes no digits.
+        var power = -Math.ILogB(x) - 2;
+        x = Math.ScaleB(x, power);
+        return Math.FusedMultiplyAdd(-a, x, Math.ScaleB(b, power)) / x;
     }
 }
