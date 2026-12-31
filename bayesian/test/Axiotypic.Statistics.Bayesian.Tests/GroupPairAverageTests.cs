@@ -508,6 +508,147 @@ public sealed class GroupPairAverageTests
         }
     }
 
+    // One person has all the readings. Each comes from one part of a mixture, such as a precise or a coarse instrument, so
+    // the closed form adds up every choice of parts. The second person has no reading. Where the chain starts at the mean,
+    // one step of warmup keeps it there, in the narrow peak.
+    private static double[] AverageAMixture(double[] x, double[] y, PlaneMixtureIntegralTests.Part[] parts, ulong seed,
+        bool startAtZero = false, string form = "pairs", double dependence = 0, int draws = 5)
+    {
+        var people = People(new int[y.Length], 2);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        var slope = model.ParameterBy("slope", new Normal(dependence * level, Math.Sqrt(1 - (dependence * dependence))), people);
+        var center = level[people] + (x * slope[people]);
+        Expr[] terms = [.. parts.Select(part => double.IsInfinity(part.Freedom)
+            ? new Normal(center + part.Shift, part.Deviation).LogDensities(y)
+            : new StudentT(part.Freedom, center + part.Shift, part.Deviation).LogDensities(y))];
+        double[] weights = [.. parts.Select(part => Math.Log(part.Weight))];
+        var rows = form switch
+        {
+            "pairs" => terms.Select((term, p) => term + weights[p]).Aggregate(Functions.LogAddExp),
+            // The last part has a weight of its own, and the others share the rest.
+            "nested" => Functions.LogAddExp(
+                terms[..^1].Select((term, p) => term + (weights[p] - Math.Log(1 - parts[^1].Weight))).Aggregate(Functions.LogAddExp)
+                    + Math.Log(1 - parts[^1].Weight),
+                terms[^1] + weights[^1]),
+            // One vector for each reading.
+            _ => Enumerable.Range(0, y.Length).Select(row => Functions.LogSumExp(terms.Select((term, p) =>
+                (Expr)(term[(ReadOnlySpan<int>)[row]] + weights[p])).Aggregate((a, b) => Functions.Concat(a, b))))
+                .Aggregate((a, b) => Functions.Concat(a, b)),
+        };
+        model.ObserveLogLikelihoods("y", rows, LikelihoodKind.Density, y);
+        var fit = startAtZero
+            ? model.Sample(new NutsOptions(seed) { Chains = 1, Warmup = 1, Draws = draws, InitialStepSize = 1 }, [new double[4]], Token)
+            : model.Sample(new NutsOptions(seed) { Chains = 1, Warmup = 100, Draws = draws }, cancellationToken: Token);
+        return Values(model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token));
+    }
+
+    private static void CheckAMixture(double[] x, double[] y, PlaneMixtureIntegralTests.Part[] parts, double[] values,
+        double tolerance = 1e-6)
+    {
+        var expected = PlaneMixtureIntegralTests.ClosedForm(
+            [.. x.Select((slope, row) => new PlaneMixtureIntegralTests.Row(slope, y[row], parts))]);
+        Assert.All(values, value => Assert.Equal(expected, value, tolerance));
+    }
+
+    // The wide part is far below the peak but holds more, so leaving it out would give the wrong average.
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.01)]
+    [InlineData(1e-6)]
+    [InlineData(1e-11)]
+    public void ANarrowRidgeOnAWideOneMatchesItsClosedForm(double precise)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.5, 0, precise), new(0.5, 0, 1)];
+        // With a deviation of 1e-11, rounding a reading near one changes its density by about 1e-6.
+        CheckAMixture([1], [0], parts, AverageAMixture([1], [0], parts, seed: 8, startAtZero: true), 5e-6);
+    }
+
+    // The prior pulls the wide part toward zero, so its top is not on the narrow ridge. With two readings there are two
+    // ridges, and a peak where they cross.
+    [Theory]
+    [InlineData(1, 0.01)]
+    [InlineData(1, 0.001)]
+    [InlineData(2, 0.01)]
+    [InlineData(2, 0.001)]
+    public void ANarrowRidgeOnTheSideOfAWideOneMatchesItsClosedForm(int readings, double precise)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.5, 0, precise), new(0.5, 0, 1)];
+        double[] x = readings == 1 ? [1] : [0, 1];
+        double[] y = readings == 1 ? [1] : [1, 1];
+        CheckAMixture(x, y, parts, AverageAMixture(x, y, parts, seed: 4, draws: 40));
+    }
+
+    // Away from its top, a Student t part looks wide, so the points do not show how narrow it is.
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-6)]
+    public void ANarrowRidgeWithLongTailsMatchesAnIntegral(double precise)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.3, 0, precise, Freedom: 5), new(0.7, 0, 1)];
+        var expected = PlaneMixtureIntegralTests.AddUpPoints(new PlaneMixtureIntegralTests.Row(0.7, 1, parts));
+        Assert.All(AverageAMixture([0.7], [1], parts, seed: 4, draws: 40), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    [Fact]
+    public void ANarrowRidgeWithVeryLongTailsIsReported()
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.3, 0, 1e-6, Freedom: 2), new(0.7, 0, 1)];
+        var error = Assert.Throws<ArithmeticException>(() => AverageAMixture([0.7], [1], parts, seed: 4));
+        Assert.Contains("did not settle at chain 0, draw 0", error.Message, StringComparison.Ordinal);
+    }
+
+    // At these spacings the ripple can fit the points, which then see only the tops of the ripple.
+    [Theory]
+    [InlineData(0.125, 1721)]
+    [InlineData(0.135, 1721)]
+    [InlineData(0.3, 1)]
+    [Trait("Tier", "Slow")]
+    public void ARippleThatFitsThePointsIsNotMissed(double notch, ulong seed)
+    {
+        var parts = PlaneMixtureIntegralTests.Notches(notch);
+        CheckAMixture([1], [0], parts, AverageAMixture([1], [0], parts, seed, draws: 8), 1e-5);
+    }
+
+    // Two of the six readings are far from the line of the others.
+    [Fact]
+    public void ReadingsWithOutliersMatchTheirClosedForm()
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.95, 0, 0.1), new(0.05, 0, 1)];
+        double[] x = [-1, -0.6, -0.2, 0.2, 0.6, 1];
+        double[] y = [0.1, 0.3, 2.4, 0.5, -0.6, 0.9];
+        CheckAMixture(x, y, parts, AverageAMixture(x, y, parts, seed: 1721));
+    }
+
+    // The model can add up the same parts in other ways.
+    [Theory]
+    [InlineData("nested")]
+    [InlineData("vectors")]
+    public void AMixtureInAnotherFormMatchesItsClosedForm(string form)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.3, 0.4, 0.002), new(0.3, -1.1, 0.01), new(0.4, 0, 1)];
+        double[] x = [-0.5, 1];
+        double[] y = [0.2, 0.7];
+        CheckAMixture(x, y, parts, AverageAMixture(x, y, parts, seed: 1721, form: form, draws: 10));
+    }
+
+    // If the mean of the slope depends on the level, the two have a joint normal prior. In terms of the level and the rest
+    // of the slope, a reading at x has the coefficients 1 + dependence x and root x, so divide the reading by the first.
+    [Theory]
+    [InlineData(-0.9)]
+    [InlineData(0.6)]
+    public void AMixtureWithDependentEffectsMatchesItsClosedForm(double dependence)
+    {
+        const double X = 0.8;
+        const double Y = 0.7;
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.5, 0, 1e-4), new(0.5, 0, 1)];
+        var values = AverageAMixture([X], [Y], parts, seed: 1721, dependence: dependence, draws: 20);
+        var (level, rest) = (1 + (dependence * X), Math.Sqrt(1 - (dependence * dependence)) * X);
+        var expected = PlaneMixtureIntegralTests.ClosedForm(
+            [new(rest / level, Y / level, [.. parts.Select(part => part with { Deviation = part.Deviation / level })])]) - Math.Log(level);
+        Assert.All(values, value => Assert.Equal(expected, value, 1e-6));
+    }
+
     [Fact]
     public void TheSpreadOfOneEffectCanDependOnTheOther()
     {

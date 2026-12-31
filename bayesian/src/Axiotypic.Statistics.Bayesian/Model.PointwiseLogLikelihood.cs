@@ -163,10 +163,21 @@ public sealed partial class Model
     /// <para>
     /// For two effects, the calculation adds up points on a lattice around the peak of each group. It puts more points
     /// between them until the sum over half of the points gives the same logarithm within 1e-6, for each of three ways to
-    /// choose that half. A smooth likelihood often needs several hundred points for each group and draw. A likelihood with
-    /// corners, such as Laplace noise, can need more than the limit of 65,536, and the call then throws an exception. It
-    /// looks for one peak. If the likelihood of a group has several peaks with almost nothing between them, it can miss
-    /// some.
+    /// choose that half. A shifted lattice must agree, and what lies outside must be too small to matter. A smooth
+    /// likelihood often needs about a thousand points for each group and draw. A likelihood with corners, such as Laplace
+    /// noise, can need more than the limit of 65,536, and the call then throws an exception.
+    /// </para>
+    /// <para>
+    /// A mixture can have a narrow peak on top of a wide one or on its side. If you add up its parts with
+    /// <see cref="Functions.LogAddExp"/> or <see cref="Functions.LogSumExp"/>, this checks each part, and pairs of parts
+    /// of two rows. A part that the lattice does not fit then gets a lattice of its own. A narrow part with long tails, such
+    /// as a Student t distribution with three degrees of freedom, often needs too many points, and the call then throws an
+    /// exception.
+    /// </para>
+    /// <para>
+    /// Otherwise it looks for one peak, and gives no error if it misses another. That can happen if the likelihood of a
+    /// group has peaks with almost nothing between them, if a peak needs other parts of a mixture for three or more rows,
+    /// or if you calculate a mixture in another way.
     /// </para>
     /// </remarks>
     /// <example>
@@ -215,7 +226,8 @@ public sealed partial class Model
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="workers"/> is not positive.</exception>
     /// <exception cref="InvalidOperationException">The draws were loaded from a file.</exception>
     /// <exception cref="ArithmeticException">
-    /// The average did not settle for a group. The message names the first such draw.
+    /// The average did not settle for a group. Its likelihood can have a jump, several separate peaks, or a narrow peak on
+    /// top of a much wider one or on its side. The message names the first such draw.
     /// </exception>
     /// <exception cref="OperationCanceledException">The caller canceled the call.</exception>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name, IReadOnlyList<string> averageOver,
