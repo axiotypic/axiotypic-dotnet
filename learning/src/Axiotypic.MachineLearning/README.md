@@ -608,7 +608,9 @@ times as long. On newsgroup messages, with a penalty of 1, pairs did not help. T
 and 0.103 with `CountWordsAndPairs(2)`. [The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496)
 describes the data and how it chose the penalties.
 
-**Saving.** A pipeline that counts pairs cannot be saved yet. `Save` throws `NotSupportedException` and writes nothing.
+**Saving.** A pipeline that counts pairs is saved and loaded [like any other for documents](#save-a-classifier-for-documents).
+Version 0.27.0 and older cannot read its file. The file is also larger. For the reviews in the table it takes about 5 MiB,
+against about 1 MiB with `CountWords()`.
 
 ## Fit and predict with other number types
 
@@ -2544,7 +2546,8 @@ let loadText path =
 **Privacy.** The file holds every word of the list as text that anyone can read. The words come from the training
 documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
 that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
-leaves out more of the rare words, but a name can occur in many documents.
+leaves out more of the rare words, but a name can occur in many documents. If the pipeline counts pairs, the list can
+also hold a first name and a surname together.
 
 **Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
 those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
@@ -2563,8 +2566,8 @@ let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
     model.WordCounter.UnicodeVersion = WordCounter.CurrentUnicodeVersion
 ```
 
-**Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
-million words of eight letters.
+**Size.** The words and pairs count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is
+about 1.5 million words of eight letters.
 
 The rest is the same as for a sparse pipeline.
 
