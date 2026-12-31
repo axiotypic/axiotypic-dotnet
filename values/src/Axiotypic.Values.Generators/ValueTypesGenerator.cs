@@ -97,6 +97,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var syntax = (TypeDeclarationSyntax)context.TargetNode;
         var type = (INamedTypeSymbol)context.TargetSymbol;
         var marker = context.Attributes[0];
+        var compilation = context.SemanticModel.Compilation;
 
         // Each marker has its own pipeline. Only the first reports conflicts across partial declarations.
         var foundMarker = false;
@@ -109,7 +110,8 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             {
                 if (foundMarker)
                 {
-                    return (null, EquatableDiagnostic.Create(Diagnostics.MultipleMarkers, syntax.Identifier.GetLocation(), type.Name), null, null);
+                    return (null, EquatableDiagnostic.Create(
+                        Diagnostics.MultipleMarkers, syntax.Identifier.GetLocation(), compilation, type.Name), null, null);
                 }
 
                 if (attribute.ApplicationSyntaxReference?.SyntaxTree != marker.ApplicationSyntaxReference?.SyntaxTree
@@ -130,7 +132,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         if (problem is not null)
         {
             return (null, EquatableDiagnostic.Create(
-                Diagnostics.UnsupportedValueType, syntax.Identifier.GetLocation(), type.Name, problem), null, null);
+                Diagnostics.UnsupportedValueType, syntax.Identifier.GetLocation(), compilation, type.Name, problem), null, null);
         }
 
         var interfaceName = valueTypeKind switch
@@ -142,23 +144,23 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             _ => throw new ArgumentOutOfRangeException(nameof(valueTypeKind)),
         };
 
-        var compilation = context.SemanticModel.Compilation;
         var contract = compilation.GetTypeByMetadataName($"{TypeNames.ValueTypesNamespace}.{interfaceName}`2");
         var valueInterface = FindSelfInterface(type, contract);
         if (valueInterface is null)
         {
             return (null, EquatableDiagnostic.Create(
-                Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), type.Name, interfaceName), null, null);
+                Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), compilation, type.Name, interfaceName), null, null);
         }
 
         var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.IUtf8SpanSerializable`1"));
         var spec = GetValueTypeSpec(
-            syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null,
+            syntax, type, compilation, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null,
             out var diagnostic, out var equalityWarning, ct);
         if (spec is AddableValueTypeSpec && IsUnsigned(valueInterface.TypeArguments[1])
             && FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.INegatableValue`1")) is not null)
         {
-            diagnostic ??= EquatableDiagnostic.Create(Diagnostics.UnsupportedNegation, syntax.Identifier.GetLocation(), type.Name);
+            diagnostic ??= EquatableDiagnostic.Create(
+                Diagnostics.UnsupportedNegation, syntax.Identifier.GetLocation(), compilation, type.Name);
         }
 
         var valueContract = compilation.GetTypeByMetadataName("Axiotypic.Values.IValue`2")?.Construct(type, valueInterface.TypeArguments[1]);
@@ -166,7 +168,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             && type.FindImplementationForInterfaceMember(validation) is IMethodSymbol { ExplicitInterfaceImplementations.IsEmpty: false };
 
         EquatableDiagnostic? jsonContextWarning = spec.JsonConverterTypeName is null ? null : EquatableDiagnostic.Create(
-            Diagnostics.JsonSourceGenerationCannotSeeConverter, syntax.Identifier.GetLocation(), type.Name);
+            Diagnostics.JsonSourceGenerationCannotSeeConverter, syntax.Identifier.GetLocation(), compilation, type.Name);
 
         return (spec, diagnostic, equalityWarning, jsonContextWarning);
     }
@@ -221,6 +223,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
     private static ValueTypeSpec GetValueTypeSpec(
         TypeDeclarationSyntax syntax,
         INamedTypeSymbol namedTypeSymbol,
+        Compilation compilation,
         AttributeData primaryAttribute,
         ValueTypeKind valueTypeKind,
         ITypeSymbol containedTypeSymbol,
@@ -306,6 +309,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var emitGetHashCodeMethod = true;
         IMethodSymbol? selfEquality = null;
         IMethodSymbol? objectEquality = null;
+        var overridesGetHashCode = false;
         var emitTryFormatMethod = true;
         var emitToStringOverrideMethod = true;
         var emitIFormattableToStringMethod = true;
@@ -338,7 +342,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                     equalsMethod = GetSelfMethodEmission(method, equalsMethod);
                     emitEqualsObjectMethod &= !method.TakesOnlyObject();
                     selfEquality ??= method.TakesOnlySelf() ? method : null;
-                    objectEquality ??= method.TakesOnlyObject() ? method : null;
+                    objectEquality ??= method.IsOverride && method.TakesOnlyObject() ? method : null;
                     break;
 
                 case TargetNames.CompareToMethodName when !method.IsStatic:
@@ -347,6 +351,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
                 case TargetNames.GetHashCodeMethodName when !method.IsStatic:
                     emitGetHashCodeMethod &= !method.TakesNothing();
+                    overridesGetHashCode |= method.IsOverride && method.TakesNothing();
                     break;
 
                 case TargetNames.TryFormatMethodName when !method.IsStatic:
@@ -363,9 +368,11 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
         ct.ThrowIfCancellationRequested();
 
-        // The generated hash code uses the whole underlying value, but declared equality may ignore part of it.
-        equalityWarning = emitGetHashCodeMethod && (selfEquality ?? objectEquality) is { } equality
-            ? EquatableDiagnostic.Create(Diagnostics.EqualityWithoutHashCode, equality.Locations[0], namedTypeSymbol.Name)
+        // Without an override, the hash code covers the whole underlying value, but declared equality may ignore part of it.
+        // Collections never call an Equals(object) or a GetHashCode() that hides the inherited method.
+        equalityWarning = !overridesGetHashCode && (selfEquality ?? objectEquality) is { } equality
+            ? EquatableDiagnostic.Create(
+                Diagnostics.EqualityWithoutHashCode, equality.Locations[0], compilation, namedTypeSymbol.Name)
             : null;
 
         ValueTypeSpec spec = valueTypeKind switch
@@ -442,7 +449,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                     && SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, containedTypeSymbol)));
 
         jsonDiagnostic = jsonForm == JsonForm.None ? null : SetJsonConverter(
-            spec, jsonForm, namedTypeSymbol, containedTypeSymbol, supportsUtf8, parent, syntax.Identifier.GetLocation());
+            spec, jsonForm, namedTypeSymbol, containedTypeSymbol, supportsUtf8, parent, syntax.Identifier.GetLocation(), compilation);
 
         return spec;
     }
@@ -476,7 +483,8 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         ITypeSymbol containedType,
         bool supportsUtf8,
         ParentClass? parent,
-        Location location)
+        Location location,
+        Compilation compilation)
     {
         var containedName = containedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
         string? converter = null;
@@ -518,7 +526,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
         if (problem is not null)
         {
-            return EquatableDiagnostic.Create(Diagnostics.UnsupportedJsonForm, location, valueType.Name, problem);
+            return EquatableDiagnostic.Create(Diagnostics.UnsupportedJsonForm, location, compilation, valueType.Name, problem);
         }
 
         // System.Text.Json allows one JsonConverterAttribute per type, counting derived attributes.
@@ -527,7 +535,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             var displayName = jsonForm == JsonForm.Number
                 ? $"{converter}<{valueType.Name}>"
                 : $"{converter}<{valueType.Name}, {containedName}>";
-            return EquatableDiagnostic.Create(Diagnostics.DeclaredJsonConverter, location, valueType.Name, displayName);
+            return EquatableDiagnostic.Create(Diagnostics.DeclaredJsonConverter, location, compilation, valueType.Name, displayName);
         }
 
         spec.JsonConverterTypeName = $"{Namespaces.ValuesJson}.{converter}<{typeArguments}>";

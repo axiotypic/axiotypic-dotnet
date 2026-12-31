@@ -22,6 +22,7 @@ public sealed class EqualityDiagnosticTests
     [InlineData("Equatable", ObjectEquality)]
     [InlineData("Equatable", ObjectEquality + SelfEquality)]
     [InlineData("Equatable", SelfEquality + "public int GetHashCode(int seed) => seed;")]
+    [InlineData("Equatable", SelfEquality + "public int GetHashCode<T>() => 0;")]
     public void Warns_about_declared_equality_that_keeps_the_generated_hash_code(string kind, string members)
     {
         var result = Generate(GetSource(members, kind));
@@ -35,12 +36,24 @@ public sealed class EqualityDiagnosticTests
     }
 
     [Theory]
+    [InlineData(SelfEquality)]
+    [InlineData(ExplicitEquality)]
+    [InlineData(ObjectEquality)]
+    public void Warns_when_the_declared_hash_code_hides_the_one_that_collections_call(string equality)
+    {
+        var result = Generate(GetSource(equality + "public new int GetHashCode() => _value % 10;"));
+
+        Assert.Equal("AXVG0009", Assert.Single(result.Diagnostics).Id);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData(HashCode)]
     [InlineData(SelfEquality + HashCode)]
     [InlineData(ExplicitEquality + HashCode)]
     [InlineData(ObjectEquality + HashCode)]
     [InlineData(ObjectEquality + SelfEquality + HashCode)]
+    [InlineData("public new bool Equals(object? obj) => obj is Sample other && _value % 10 == other._value % 10;")]
     [InlineData("public bool Equals(int other) => _value == other;")]
     [InlineData("public bool Equals(string? other) => ToString() == other;")]
     [InlineData("public bool Equals(in Sample other) => _value == other._value;")]
@@ -67,6 +80,23 @@ public sealed class EqualityDiagnosticTests
         Assert.Equal("1.cs", diagnostic.Location.SourceTree?.FilePath);
         Assert.Equal(part.IndexOf("Equals(", StringComparison.Ordinal), diagnostic.Location.SourceSpan.Start);
         Assert.Equal("Equals".Length, diagnostic.Location.SourceSpan.Length);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Points_to_the_declaring_file_when_files_share_a_path(bool suppress)
+    {
+        var part = "namespace Members; public readonly partial struct Sample {\n"
+            + (suppress ? "#pragma warning disable AXVG0009\n" : "") + SelfEquality + "\n}";
+        var trees = new[] { GetSource(""), part }.Select(static file => CSharpSyntaxTree.ParseText(file)).ToArray();
+        var compilation = CompilationHelper.CreateCompilation("").RemoveAllSyntaxTrees().AddSyntaxTrees(trees);
+
+        var diagnostic = Assert.Single(CompilationHelper.RunValuesSourceGenerator(compilation).Diagnostics);
+
+        Assert.Same(trees[1], diagnostic.Location.SourceTree);
+        Assert.Equal(part.IndexOf("Equals(", StringComparison.Ordinal), diagnostic.Location.SourceSpan.Start);
+        Assert.Equal(suppress, diagnostic.IsSuppressed);
     }
 
     [Fact]

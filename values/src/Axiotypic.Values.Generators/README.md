@@ -303,7 +303,8 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 
 Equal values must have equal hash codes. Otherwise `HashSet<T>` and `Dictionary<TKey, TValue>` can fail to find a value
 that they hold. The generated `GetHashCode()` hashes the whole underlying value, so it may not match an `Equals` that
-you write. `AXVG0009` asks you to override it. Hash only what `Equals` compares:
+you write. `AXVG0009` asks you to override it. A `new` method that hides it is not enough, because collections never
+call that method. Hash only what `Equals` compares:
 
 ```csharp
 [EquatableValue(MaxSerializedCharLength = 11)]
