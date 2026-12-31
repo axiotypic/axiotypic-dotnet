@@ -62,9 +62,12 @@ public sealed class WordWeighter
         var weights = new double[documents.Length];
         for (var column = 0; column < weights.Length; column++)
         {
-            weights[column] = Math.Log((1.0 + counts.RowCount) / (1.0 + documents[column])) + 1;
+            weights[column] = WeightOf(counts.RowCount, documents[column]);
         }
 
         return new FittedWordWeighter(weights);
     }
+
+    /// <summary>Gets the weight of a word from the number of training documents and the number that contain it.</summary>
+    internal static double WeightOf(int documents, int withWord) => Math.Log((1.0 + documents) / (1.0 + withWord)) + 1;
 }
