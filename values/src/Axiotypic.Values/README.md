@@ -53,9 +53,24 @@ public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out
     => ValueParser.TryParseUnderlying<ProductName, CharSequence>(s.Trim(), provider, out result);
 ```
 
+### Update calls written for version 0.27.0
+
 Up to version 0.27.0, `ValueParser.TryParse` and `TryParseString` took two type arguments and ignored the type's own
 parser, so they could disagree with `Parse`. They still work that way, because assemblies built with those versions call
-them, but they are obsolete. Replace each call with one of the methods above, depending on where the call is.
+them, but they are obsolete. So is the UTF-8 `Parse` with two type arguments. Choose the new call by where the old one is:
+
+| Where the call is | New call |
+| --- | --- |
+| Code that uses a value type | `TryParse<TValue>(text, provider, out result)` or `Parse<TValue>(text, provider)` |
+| The value type's own `TryParse` | `TryParseUnderlying<TValue, T>(text, provider, out result)` |
+| UTF-8 text, for a value type that does not implement `IUtf8SpanParsable<TSelf>` | `TryParseUnderlying<TValue, T>(utf8Text, provider, out result)` |
+
+The new methods always take a provider. Pass `null` where the old call had none. In the last case, code that called `Parse`
+can throw `FormatException` when the method returns `false`.
+
+`Parse<TValue>` took only UTF-8 up to version 0.27.0, and now also takes strings and characters. An argument with no type
+of its own, such as `[]` or `default` in C#, no longer compiles. Write `ReadOnlySpan<byte>.Empty`. In F#, annotate a
+parameter whose type the compiler would have to infer from this call.
 
 ## JSON strings and dictionary keys
 

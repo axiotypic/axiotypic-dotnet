@@ -23,10 +23,24 @@ public static class ValueParser
 {
     private const string UseTryParse =
         "This method ignores any TryParse that the value type declares, so it can disagree with Parse. To parse a value, call "
-        + "TryParse with one type argument. Inside the value type's own TryParse, call TryParseUnderlying.";
+        + "TryParse<TValue>(s, provider, out result). Inside the value type's own TryParse, call "
+        + "TryParseUnderlying<TValue, T>(s, provider, out result).";
+
+    private const string UseTryParseWithProvider =
+        "This method ignores any TryParse that the value type declares, so it can disagree with Parse. To parse a value, call "
+        + "TryParse<TValue>(s, null, out result). Inside the value type's own TryParse, call "
+        + "TryParseUnderlying<TValue, T>(s, null, out result).";
+
+    private const string UseTryParseUtf8 =
+        "This method ignores any UTF-8 TryParse that the value type declares. To parse a value type that implements "
+        + "IUtf8SpanParsable<TValue>, call TryParse<TValue>(utf8Text, provider, out result). Inside the value type's own "
+        + "TryParse, or if only the underlying type can read UTF-8, call "
+        + "TryParseUnderlying<TValue, T>(utf8Text, provider, out result).";
 
     private const string UseParseUtf8 =
-        "This method ignores any TryParse that the value type declares. Call Parse with one type argument.";
+        "This method ignores any UTF-8 TryParse that the value type declares. If the value type implements "
+        + "IUtf8SpanParsable<TValue>, call Parse<TValue>(utf8Text, provider). If only the underlying type can read UTF-8, call "
+        + "TryParseUnderlying<TValue, T>(utf8Text, provider, out result) and throw FormatException if it returns false.";
 
     /// <summary>
     /// Parses a <typeparamref name="TValue"/> from the specified character span with the type's own parser.
@@ -254,7 +268,7 @@ public static class ValueParser
     /// Attempts to parse the underlying type from the specified character span with the current culture and convert the
     /// result to a <typeparamref name="TValue"/>, without calling the parsers of <typeparamref name="TValue"/>.
     /// </summary>
-    [Obsolete(UseTryParse)]
+    [Obsolete(UseTryParseWithProvider)]
     public static bool TryParse<TValue, T>(
         ReadOnlySpan<char> s,
         out TValue result)
@@ -298,7 +312,7 @@ public static class ValueParser
     /// Attempts to parse the underlying type from the specified UTF-8 byte span and convert the result to a
     /// <typeparamref name="TValue"/>, without calling the parsers of <typeparamref name="TValue"/>.
     /// </summary>
-    [Obsolete(UseTryParse)]
+    [Obsolete(UseTryParseUtf8)]
     public static bool TryParse<TValue, T>(
         ReadOnlySpan<byte> utf8Text,
         IFormatProvider? provider,

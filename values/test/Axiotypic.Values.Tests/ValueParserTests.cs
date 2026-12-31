@@ -88,6 +88,16 @@ public class ValueParserTests
 #pragma warning restore CS0618
     }
 
+    // Percentage has no UTF-8 parser, but float has.
+    [Fact]
+    public void TryParseUnderlying_ReadsUtf8ForATypeWithoutAUtf8Parser()
+    {
+        Assert.True(ValueParser.TryParseUnderlying<Percentage, float>("25"u8, null, out var percentage));
+        Assert.Equal(25f, (float)percentage);
+        Assert.False(ValueParser.TryParseUnderlying<Percentage, float>("101"u8, null, out percentage));
+        Assert.Equal(default, percentage);
+    }
+
     // EmailAddress declares its own parser, which trims the text.
     [Fact]
     public void ParseAndTryParseUseTheParserOfTheType()
