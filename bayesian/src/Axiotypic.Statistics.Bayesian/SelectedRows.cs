@@ -142,6 +142,7 @@ internal static class SelectedRows
             Operation.Concat => Parts(node, elements),
             Operation.MultivariateNormal => Vectors(node, elements),
             Operation.OrderedLogistic => Answers(node, elements),
+            Operation.Categorical => Unordered(node, elements),
             Operation.Multinomial or Operation.MultinomialOfLog => Categories(node, elements),
             Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog => Counts(node, elements),
             Operation.BetaLogit or Operation.BetaProbit or Operation.BetaCloglog or Operation.GammaLog or
@@ -232,6 +233,14 @@ internal static class SelectedRows
             var indices = Columns(node.Indices!, node.Length, elements);
             return new Expr(node.Operation, elements.Length, predictor, bounds, indices: kept is null ? indices
                 : Array.ConvertAll(indices, i => i < 0 ? i : Array.BinarySearch(kept, i)));
+        }
+
+        // Each predictor is shared or has one value per row. Keep the original order of the answer labels.
+        private Expr Unordered(Expr node, int[] elements)
+        {
+            var predictors = Array.ConvertAll(node.Categorical!.Inputs, input => DistributionInput.FromExpr(
+                input.Length == 1 ? _kept[input.Unnamed].Value : Read(input.Unnamed, elements)));
+            return new Categorical(predictors).LogTerms(Take(node.Indices!, elements));
         }
 
         private Expr Lookup(Expr node, int[] elements)

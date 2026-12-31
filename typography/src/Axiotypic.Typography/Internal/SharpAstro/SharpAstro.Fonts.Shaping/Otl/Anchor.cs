@@ -10,17 +10,9 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 // Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// An OpenType Anchor table: a single (x, y) attachment point in font design units,
-/// used by mark positioning (GPOS 4/5/6) and cursive attachment (GPOS 3). All three
-/// formats carry x/y at the same offset; the extra data differs and is deliberately
-/// dropped:
-/// <list type="bullet">
-/// <item>Format 1 — plain (x, y).</item>
-/// <item>Format 2 — adds a contour <c>anchorPoint</c> index for TrueType-hinted
-/// attachment; irrelevant to SDF/scalable rendering, so we take the design (x, y).</item>
-/// <item>Format 3 — adds Device/VariationIndex tables (hinting-grid deltas /
-/// variation deltas); both are plan non-goals, so again the design (x, y).</item>
-/// </list>
+/// The attachment point for cursive and mark positioning (GPOS types 3 to 6).
+/// All three anchor formats give coordinates in font units. Layout uses these coordinates
+/// without hinting, device adjustments or font variations.
 ///
 /// <para>Spec: https://learn.microsoft.com/typography/opentype/spec/gpos#anchor-tables</para>
 /// </summary>
@@ -49,6 +41,8 @@ internal static class Anchor
 
         x = r.ReadInt16();
         y = r.ReadInt16();
+        // Check that the contour point (format 2) or both device offsets (format 3) fit.
+        r.Skip((format - 1) * 2);
         return true;
     }
 }

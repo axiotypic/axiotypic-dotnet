@@ -177,10 +177,7 @@ public static partial class KernelDensity
         options ??= new KernelDensityOptions();
         KernelDensityOptions.Validate(options);
         EmptySequenceException.ThrowIfEmpty(sample);
-        if (isWeighted)
-        {
-            ValidateWeights(weights, sample.Length);
-        }
+        var total = isWeighted ? ValidateWeights(weights, sample.Length) : sample.Length;
 
         using var valueBuffer = new PooledBuffer<double>(sample.Length);
         using var weightBuffer = new PooledBuffer<double>(sample.Length);
@@ -231,14 +228,6 @@ public static partial class KernelDensity
             return DensityCurve.Undefined;
         }
 
-        var total = 0.0;
-        foreach (var count in counts)
-        {
-            total += count;
-        }
-
-        // Sorting and merging change the order of addition. A total near double.MaxValue can now overflow.
-        ValidateTotal(total, nameof(weights));
         var bandwidth = options.Bandwidth ?? ChooseBandwidth(values, counts, total, options.Rule);
         foreach (ref var count in counts)
         {
@@ -270,14 +259,15 @@ public static partial class KernelDensity
         }
     }
 
-    private static void ValidateWeights(ReadOnlySpan<double> weights, int length)
+    private static double ValidateWeights(ReadOnlySpan<double> weights, int length)
     {
         if (weights.Length != length)
         {
             throw new NumericsArgumentException("There must be one weight for each value.", nameof(weights));
         }
 
-        var total = 0.0;
+        // Summing ten weights of 0.2 without compensation falls just short of the minimum total of two.
+        var sum = new NeumaierSum<double>();
         foreach (var weight in weights)
         {
             if (!(double.IsFinite(weight) && weight >= 0))
@@ -286,40 +276,45 @@ public static partial class KernelDensity
                     nameof(weights), weight, "A weight must be finite and not negative.");
             }
 
-            total += weight;
+            sum.Add(weight);
         }
 
-        ValidateTotal(total, nameof(weights));
-    }
-
-    private static void ValidateTotal(double total, string parameterName)
-    {
+        var total = sum.GetSum();
         if (!(double.IsFinite(total) && total > 0))
         {
             throw new ArgumentOutOfRangeException(
-                parameterName, total, "The total of the weights must be positive and finite.");
+                nameof(weights), total, "The total of the weights must be positive and finite.");
         }
+
+        return total;
     }
 
     /// <summary>Keeps one of each value, with the total weight of its copies, and returns how many there are.</summary>
     private static int MergeEqualValues(Span<double> sorted, Span<double> weights)
     {
-        var last = 0;
-        for (var i = 1; i < sorted.Length; i++)
+        var used = 0;
+        for (var i = 0; i < sorted.Length;)
         {
-            if (sorted[i] == sorted[last])
+            var value = sorted[i];
+            var sum = new NeumaierSum<double>();
+            do
             {
-                weights[last] += weights[i];
+                sum.Add(weights[i++]);
             }
-            else
+            while (i < sorted.Length && sorted[i] == value);
+
+            // Ties can add in a different order from the original sample.
+            var weight = sum.GetSum();
+            if (!double.IsFinite(weight))
             {
-                last++;
-                sorted[last] = sorted[i];
-                weights[last] = weights[i];
+                throw new ArgumentOutOfRangeException(nameof(weights), weight, "The weight of a value must be finite.");
             }
+
+            sorted[used] = value;
+            weights[used++] = weight;
         }
 
-        return last + 1;
+        return used;
     }
 
     private static DensityCurve Draw(

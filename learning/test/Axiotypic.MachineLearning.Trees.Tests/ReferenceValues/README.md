@@ -30,10 +30,10 @@ first comparison. Results:
 
 | Case | Our mean error | LightGBM | Difference |
 | --- | ---: | ---: | ---: |
-| Squared, all rows | 1.0985 | 1.0831 | 1.4% |
-| Huber, all rows | 1.0131 | 1.0039 | 0.9% |
+| Squared, all rows | 1.0993 | 1.0831 | 1.5% |
+| Huber, all rows | 1.0135 | 1.0039 | 1.0% |
 | Huber, samples | 0.9880 | 0.9785 | 1.0% |
-| Absolute, samples | 0.9160 | 0.9292 | -1.4% |
+| Absolute, samples | 0.9142 | 0.9292 | -1.6% |
 
 We looked for the cause of the difference in a separate run of the first case with 150 seeds. The predictions for the
 training rows agreed to within 0.0001 for 149 seeds, so the programs split those rows in the same way. The predictions

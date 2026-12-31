@@ -32,14 +32,13 @@ internal sealed class SavDictionary
     private const int MaxWidth = 32767;
     private const int MaxParts = (MaxWidth + WidthPerPart - 1) / WidthPerPart;
 
-    // SPSS writes the lowest number but one for LOWEST in a range, because the lowest one means that there is no answer.
-    private static readonly double s_lowest = Math.BitIncrement(-double.MaxValue);
-
     private readonly SavBytes _input;
     private readonly List<Record> _records = [];
     private readonly Dictionary<int, SavLabelSet> _labelsByCell = [];
     private readonly Dictionary<int, ReadOnlyMemory<byte>> _extensions = [];
     private readonly int _maxColumns;
+    private readonly double _highest;
+    private readonly double _lowest;
     private readonly int _weight;
     private readonly ReadOnlyMemory<byte> _label;
     private int _ends;
@@ -53,8 +52,11 @@ internal sealed class SavDictionary
 
         var integers = Extension(IntegerInfo, sizeof(int), 8);
         int code = integers.IsEmpty ? 0 : _input.ToInt32(integers.Span[(7 * sizeof(int))..]);
-        var floats = Extension(FloatInfo, sizeof(double), 3);
-        SystemMissing = floats.IsEmpty ? -double.MaxValue : _input.ToDouble(floats.Span[..sizeof(double)]);
+        // The machine floating-point record lists SYSMIS, HIGHEST and LOWEST, in that order.
+        var floats = _input.Part(Extension(FloatInfo, sizeof(double), 3));
+        (SystemMissing, _highest, _lowest) = floats.Remaining == 0
+            ? (-double.MaxValue, double.MaxValue, Math.BitIncrement(-double.MaxValue))
+            : (floats.Double(), floats.Double(), floats.Double());
         var rows = Extension(LongRowCount, sizeof(long), 2);
         if (!rows.IsEmpty && _input.ToInt64(rows.Span[sizeof(long)..]) is >= 0 and var count)
         {
@@ -411,12 +413,15 @@ internal sealed class SavDictionary
             double low = _input.ToDouble(cells);
             double high = _input.ToDouble(cells[CellSize..]);
             cells = cells[(2 * CellSize)..];
+            // SPSS 21 and later can use SYSMIS for LOWEST. Only the ends of a range have this meaning.
+            low = low == _lowest || low == SystemMissing ? double.NegativeInfinity : low;
+            high = high == _highest ? double.PositiveInfinity : high;
             if (!(low <= high)) // Also rejects NaN at either end.
             {
                 throw new InvalidDataException($"The range of missing codes of '{MessageText.Describe(name)}' is not valid.");
             }
 
-            range = new(low <= s_lowest ? double.NegativeInfinity : low, high >= double.MaxValue ? double.PositiveInfinity : high);
+            range = new(low, high);
         }
 
         double[] missing = new double[cells.Length / CellSize];

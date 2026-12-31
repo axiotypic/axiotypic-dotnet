@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Statistics.Modeling;
-
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>One answer per row from a list that has an order, such as never, sometimes and often.</summary>
@@ -28,33 +26,8 @@ public sealed class OrderedAnswers
     /// </exception>
     public OrderedAnswers(IReadOnlyList<string> labels, ReadOnlySpan<string> answers)
     {
-        var copy = CopyLabels(labels, nameof(labels));
-        if (answers.IsEmpty)
-        {
-            throw new ArgumentException("Supply at least one answer.", nameof(answers));
-        }
-
-        var known = new Dictionary<string, int>(copy.Length, StringComparer.Ordinal);
-        for (var i = 0; i < copy.Length; i++)
-        {
-            known.Add(copy[i], i);
-        }
-
-        _positions = new int[answers.Length];
-        for (var row = 0; row < answers.Length; row++)
-        {
-            if (answers[row] is not { } answer)
-            {
-                throw new ArgumentException($"The answer at row {row} is missing.", nameof(answers));
-            }
-
-            if (!known.TryGetValue(answer, out _positions[row]))
-            {
-                throw new ArgumentException(
-                    $"The answer '{PlanText.Escape(answer)}' at row {row} is not one of the labels.", nameof(answers));
-            }
-        }
-
+        var copy = AnswerLabels.Copy(labels, nameof(labels));
+        _positions = AnswerLabels.Positions(copy, answers);
         Labels = Array.AsReadOnly(copy);
     }
 
@@ -66,30 +39,4 @@ public sealed class OrderedAnswers
 
     /// <summary>Gets the position of the answer of each row in <see cref="Labels"/>.</summary>
     public ReadOnlySpan<int> Positions => _positions;
-
-    internal static string[] CopyLabels(IReadOnlyList<string> labels, string parameter)
-    {
-        ArgumentNullException.ThrowIfNull(labels, parameter);
-        string[] copy = [.. labels];
-        if (copy.Length < 2)
-        {
-            throw new ArgumentException("Supply at least two labels.", parameter);
-        }
-
-        var seen = new HashSet<string>(copy.Length, StringComparer.Ordinal);
-        for (var i = 0; i < copy.Length; i++)
-        {
-            if (string.IsNullOrWhiteSpace(copy[i]))
-            {
-                throw new ArgumentException($"The label at position {i} is missing.", parameter);
-            }
-
-            if (!seen.Add(copy[i]))
-            {
-                throw new ArgumentException($"The label '{PlanText.Escape(copy[i])}' is repeated.", parameter);
-            }
-        }
-
-        return copy;
-    }
 }

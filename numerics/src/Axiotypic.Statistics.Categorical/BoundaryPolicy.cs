@@ -3,12 +3,12 @@
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>How to handle a likelihood whose maximum requires a zero mean.</summary>
+/// <summary>What a fit does if the largest likelihood needs a fitted count of zero in a possible cell.</summary>
 public enum BoundaryPolicy
 {
-    /// <summary>Request a finite fit on the original support.</summary>
+    /// <summary>Report a failure. The fit does not look for the cells responsible.</summary>
     Reject,
-
-    /// <summary>Check the support and refit on a smaller face only with a verified certificate.</summary>
-    Extend
+    /// <summary>Prove which cells are forced to zero with <see cref="SupportAnalysis"/>, then fit the model to the others.
+    /// </summary>
+    Extend,
 }

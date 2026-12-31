@@ -31,6 +31,23 @@ public sealed class BlockBootstrapTests
     }
 
     [Fact]
+    public void ZeroBlockReplicatesNeedNoBuffers()
+    {
+        var months = Months(s_values.Length);
+        var random = new Philox(7);
+        double[] DrawNone() => Bootstrap.BlockReplicates<double>(s_values, Stats.Mean, months, 3, 0, random);
+
+        Assert.Empty(DrawNone());
+        var before = AllocationCounter.Start();
+        var empty = DrawNone();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Empty(empty);
+        Assert.Equal(new Philox(7).NextUInt64(), random.NextUInt64());
+        Assert.Throws<ArgumentOutOfRangeException>("blockLength",
+            () => Bootstrap.BlockReplicates<double>(s_values, Stats.Mean, months, 0, 0, random));
+    }
+
+    [Fact]
     public void BlocksOfOneValueGiveTheUsualSamples() => Assert.Equal(
         Bootstrap.Replicates<double>(s_values, Stats.Mean, 50, new Philox(3)),
         Bootstrap.BlockReplicates<double>(s_values, Stats.Mean, Months(12), 1, 50, new Philox(3)));
