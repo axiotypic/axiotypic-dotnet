@@ -76,9 +76,9 @@ file holds three rows in two batches. Its timestamps include one tick before the
 
 ### Files that axiotypic-python also tests
 
-`survey.arrow`, `typed.arrow` and `empty.arrow` are for two repositories. The tests here check that they still match what
-.NET writes. [axiotypic-python](https://github.com/axiotypic/axiotypic-python) copies them, and tests that its reader
-keeps every label. If you change the format, write them again and tell that repository:
+`survey.arrow`, `typed.arrow`, `empty.arrow` and `precise.arrow` are for two repositories. The tests here check that they
+still match what .NET writes. [axiotypic-python](https://github.com/axiotypic/axiotypic-python) copies them, and tests
+that its reader keeps every label. If you change the format, write them again and tell that repository:
 
 ```shell
 dotnet run --file numerics/eng/WriteSharedFiles.cs -- numerics/test/Axiotypic.DataFrames.Arrow.Tests/Fixtures

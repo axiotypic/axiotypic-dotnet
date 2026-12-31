@@ -15,6 +15,7 @@ public class SharedFileTests
     [InlineData("survey")]
     [InlineData("typed")]
     [InlineData("empty")]
+    [InlineData("precise")]
     public void AFileHoldsTheValuesCategoriesAndLabelsOfItsFrame(string name)
     {
         using var file = Open(name);
@@ -26,6 +27,7 @@ public class SharedFileTests
     [InlineData("survey")]
     [InlineData("typed")]
     [InlineData("empty")]
+    [InlineData("precise")]
     public void AFileHasTheTypesAndMetadataThatDotNetWrites(string name)
     {
         using var file = Open(name);

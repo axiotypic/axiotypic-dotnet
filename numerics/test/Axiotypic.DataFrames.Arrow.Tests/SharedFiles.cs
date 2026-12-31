@@ -12,6 +12,8 @@ namespace Axiotypic.DataFrames.Arrow.Tests;
 /// </summary>
 internal static class SharedFiles
 {
+    private static readonly DateTime s_leapDay = new(2024, 2, 29, 9, 30, 0, DateTimeKind.Utc);
+
     /// <summary>Creates the frame of a file.</summary>
     /// <param name="name">The name of the file, without its extension.</param>
     /// <param name="surveyPath">The path of the SPSS file that the survey comes from.</param>
@@ -20,6 +22,7 @@ internal static class SharedFiles
         "survey" => ReadSurvey(surveyPath),
         "typed" => CreateTyped(),
         "empty" => CreateTyped().TakeRows([]),
+        "precise" => CreatePrecise(),
         _ => throw new ArgumentException($"No shared file has the name '{name}'.", nameof(name))
     };
 
@@ -33,8 +36,7 @@ internal static class SharedFiles
     // One column of each kind that can have labels. The second row is missing in every column that allows it.
     private static ReadOnlyDataFrame CreateTyped()
     {
-        var leapDay = new DateTime(2024, 2, 29, 9, 30, 0, DateTimeKind.Utc);
-        var later = leapDay.AddDays(1);
+        var (leapDay, later) = (s_leapDay, s_leapDay.AddDays(1));
         return
         [
             new ReadOnlySeries<int>([3, 1, 2], "row"),
@@ -70,7 +72,29 @@ internal static class SharedFiles
             new ReadOnlySeries<NaInt<long>>([9007199254740993, NaInt<long>.Na, 0], "large", null,
                 [new(9007199254740993, "Largest"), new(0, "Zero")]),
         ];
-
-        static DateTimeOffset Abroad(DateTime time) => new DateTimeOffset(time).ToOffset(TimeSpan.FromHours(2));
     }
+
+    // .NET counts time in ticks of 100 nanoseconds, and Python in microseconds. In each column, the times or the labels
+    // differ by one or two ticks.
+    private static ReadOnlyDataFrame CreatePrecise()
+    {
+        var first = s_leapDay.AddTicks(1234567);
+        var second = first.AddTicks(1);
+        var epoch = new DateTime(1970, 1, 1);
+        var later = s_leapDay.AddDays(1);
+        return
+        [
+            new ReadOnlySeries<NaValue<DateTime>>([first, default, second], "start", null,
+                [new(first, "First"), new(second, "Second")]),
+            new ReadOnlySeries<NaValue<DateTimeOffset>>([Abroad(first), default, Abroad(second)], "arrival", null,
+                [new(Abroad(first), "First"), new(Abroad(second), "Second")]),
+            new ReadOnlySeries<NaValue<DateTime>>([epoch.AddTicks(-1), default, epoch.AddTicks(1)], "epoch", null,
+                [new(epoch.AddTicks(-1), "First"), new(epoch.AddTicks(1), "Second")]),
+            // No row has the time with a seventh decimal place, so .NET writes this column in microseconds.
+            new ReadOnlySeries<NaValue<DateTime>>([s_leapDay, default, later], "whole", null,
+                [new(s_leapDay, "First"), new(s_leapDay.AddTicks(1), "Between"), new(later, "Second")]),
+        ];
+    }
+
+    private static DateTimeOffset Abroad(DateTime time) => new DateTimeOffset(time).ToOffset(TimeSpan.FromHours(2));
 }

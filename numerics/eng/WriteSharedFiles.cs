@@ -20,7 +20,7 @@ if (args.Length != 1)
 
 var here = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var survey = Path.Combine(here, "../samples/SpssSurvey/survey.sav");
-foreach (var name in new[] { "survey", "typed", "empty" })
+foreach (var name in new[] { "survey", "typed", "empty", "precise" })
 {
     using var file = File.Create(Path.Combine(args[0], name + ".arrow"));
     ArrowFrame.WriteFile(SharedFiles.Create(name, survey), file);
