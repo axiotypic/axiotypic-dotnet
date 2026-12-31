@@ -214,6 +214,84 @@ public sealed partial class CompiledModel
         {
             CheckSavedCurves(source, inputs, curves, token);
         }
+
+        CheckSavedFunctions(source, inputs, token);
+    }
+
+    // A file holds neither the code of a custom function nor a sign that the model had one. It can hold results that
+    // depend on the function, so calculate those again. A result that the caller did not keep cannot be compared.
+    private void CheckSavedFunctions(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
+    {
+        var recorded = new List<(NamedOutput Output, VariableDraws Saved, string Function, double[] Accepted)>();
+        foreach (var output in Outputs)
+        {
+            // The model can declare the same calculation for other rows. That does not show another function.
+            if (Order([output.Expression.Unnamed]).Find(node => node.Operation == Operation.Custom) is { } node &&
+                source.FindVariable(output.Name) is { } saved && saved.Length == output.Expression.Length)
+            {
+                recorded.Add((output, saved, node.Function!.Name, AcceptedDifferences(saved)));
+            }
+        }
+
+        if (recorded.Count == 0)
+        {
+            return;
+        }
+
+        var plan = CompileSteps([.. recorded.Select(item => item.Output.Expression)], out var size, out _, out var offsets);
+        var position = new double[CoordinateCount];
+        var workspace = new double[size];
+        for (var row = 0; row < source.Chains * source.Draws; row++)
+        {
+            token.ThrowIfCancellationRequested();
+            var (chain, draw) = Math.DivRem(row, source.Draws);
+            if (source.IsExcluded(chain, draw))
+            {
+                continue;
+            }
+
+            RestorePosition(inputs, position, chain, draw);
+            Run(plan, position, workspace);
+            for (var i = 0; i < recorded.Count; i++)
+            {
+                var (_, saved, function, accepted) = recorded[i];
+                var values = saved.Row(chain, draw);
+                for (var j = 0; j < values.Length; j++)
+                {
+                    var value = workspace[offsets[i] + j];
+                    if (!values[j].Equals(value) && !(Math.Abs(values[j] - value) <= accepted[j]))
+                    {
+                        throw Mismatch($"'{saved.Name}' depends on the function '{PlanText.Escape(function)}' and has other " +
+                            $"values in the file, first at chain {chain}, draw {draw}. Use the same function, inputs and data. " +
+                            "If the calculation is meant to be another one, give it another name.");
+                    }
+                }
+            }
+        }
+
+        // The values can have different units, so compare each one with the largest that it has in any draw.
+        double[] AcceptedDifferences(VariableDraws saved)
+        {
+            var accepted = new double[saved.Length];
+            for (var row = 0; row < source.Chains * source.Draws; row++)
+            {
+                var (chain, draw) = Math.DivRem(row, source.Draws);
+                if (source.IsExcluded(chain, draw))
+                {
+                    continue;
+                }
+
+                var values = saved.Row(chain, draw);
+                for (var j = 0; j < values.Length; j++)
+                {
+                    accepted[j] = double.IsFinite(values[j])
+                        ? Math.Max(accepted[j], RecomputedTolerance * Math.Abs(values[j]))
+                        : accepted[j];
+                }
+            }
+
+            return accepted;
+        }
     }
 
     // Compare every draw. If the length scale of a draw is short, a point can move and leave the curve of that draw the same.

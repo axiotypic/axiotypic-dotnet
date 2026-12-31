@@ -488,6 +488,54 @@ spacing or a wider grid moves a result by more than 1e-14, or if SciPy's `dblqua
 limits are relative. The posterior means are 1.46667 for `d` and 0.48270 for `b`, and the logarithm of the evidence is
 -8.69349.
 
+## Answers with no order
+
+[`CategoricalTests`](../CategoricalTests.cs) reads `categorical.json`. The inputs are synthetic. Each row of `cases`
+gives two predictors a and b, an answer position, its log probability and the derivatives with respect to a and b.
+All three answers occur at every pair of predictors. The grid includes equal predictors, very unlikely answers and
+answers whose probability rounds to one. The expected values use mpmath 1.4.1 at 420 decimal digits. This leaves more
+than 40 digits after subtracting a probability near 1 from 1, even at a predictor of 800.
+
+To reproduce a row with the locked environment in this directory, use the following calculation. Supply the inputs
+as Python floats, so mpmath reads the same binary values as the test.
+
+```python
+from mpmath import mp
+
+mp.dps = 420
+a, b, k = 800.0, -800.0, 1
+weights = [1, mp.exp(a), mp.exp(b)]
+p = [w / sum(weights) for w in weights]
+values = [mp.log(p[k]), (k == 1) - p[1], (k == 2) - p[2]]
+print([mp.nstr(v, 40) for v in values])
+```
+
+The test allows a relative error of 1e-12 plus twice the smallest positive double. The absolute allowance covers the
+rounding of subnormal results. The limits, draws and seed were fixed before the comparison.
+
+For `means`, the three counts are 50, 30 and 20. The first answer is the reference. The two predictors have independent
+normal priors with mean 0 and standard deviation 1.5. The following grid integrates the posterior with NumPy. The
+weight at each point is the likelihood times the prior density, up to a common factor. Widening the grid and halving
+the spacing changes each mean by less than 1e-12.
+
+```python
+import numpy as np
+
+
+def integrate(limit, step):
+    x = np.arange(-limit, limit + step, step)
+    a, b = x[:, None], x[None, :]
+    denominator = 1 + np.exp(a) + np.exp(b)
+    log_mass = 30*a + 20*b - 100*np.log(denominator) - (a*a + b*b)/4.5
+    mass = np.exp(log_mass - log_mass.max())
+    return [float((mass * w / denominator).sum() / mass.sum()) for w in (1, np.exp(a), np.exp(b))]
+
+
+means = integrate(8, 1/64)
+assert np.max(np.abs(np.subtract(means, integrate(12, 1/128)))) < 1e-12
+print(means)
+```
+
 ## Ordered answers
 
 `ordered_logistic.py` computes the probability of the lowest, of the highest and of a middle answer. It subtracts two

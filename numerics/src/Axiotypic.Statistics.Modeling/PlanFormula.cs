@@ -92,6 +92,9 @@ internal abstract class CountColumn(string name)
     /// <summary>Reads the counts of a column from <see cref="Find"/>, and refuses the first bad one.</summary>
     public abstract Counts Read(IReadOnlySeries series);
 
+    /// <summary>Whether a row can give this count without rounding or using a missing value.</summary>
+    public abstract bool CanHold(int count);
+
     /// <summary>Reads every count and marks the bad ones, or returns null for a column of another type.</summary>
     public abstract int[]? TryRead(IReadOnlySeries series);
 }
@@ -106,6 +109,9 @@ internal sealed class CountColumn<T>(string name, string role) : CountColumn(nam
 
     public override Counts Read(IReadOnlySeries series) => Counts.Read(role, (IReadOnlySeries<T>)series, role);
 
+    // Saturation and rounding both change the count. Read it back as the study check would.
+    public override bool CanHold(int count) => count >= 0 && ReadCount(T.CreateSaturating(count)) == count;
+
     public override int[]? TryRead(IReadOnlySeries series)
     {
         if (series is not IReadOnlySeries<T> typed)
@@ -117,10 +123,12 @@ internal sealed class CountColumn<T>(string name, string role) : CountColumn(nam
         var counts = new int[values.Length];
         for (var i = 0; i < counts.Length; i++)
         {
-            counts[i] = CategorySet.IsMissing(values[i]) ? Missing
-                : Counts.TryConvert(values[i], out var count) ? count : Invalid;
+            counts[i] = ReadCount(values[i]);
         }
 
         return counts;
     }
+
+    private static int ReadCount(T value) => CategorySet.IsMissing(value) ? Missing
+        : Counts.TryConvert(value, out var count) ? count : Invalid;
 }

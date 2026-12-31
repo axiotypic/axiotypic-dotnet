@@ -76,7 +76,7 @@ public static partial class Stats
         using var buffer = new PooledBuffer<TResult>(span.Length);
         var values = buffer.Values;
 
-        if (!TryConvert(span, values, out var midpoint))
+        if (!TryConvert(span, values, out var pair))
         {
             return new DescriptiveStatistics<TResult>
             {
@@ -94,9 +94,9 @@ public static partial class Stats
         }
 
         var placed = 0;
-        var lowerQuartile = GetNextQuantile(values, ref placed, 0.25, method, midpoint);
-        var median = GetNextQuantile(values, ref placed, 0.5, method, midpoint);
-        var upperQuartile = GetNextQuantile(values, ref placed, 0.75, method, midpoint);
+        var lowerQuartile = GetNextQuantile(values, ref placed, 0.25, method, pair);
+        var median = GetNextQuantile(values, ref placed, 0.5, method, pair);
+        var upperQuartile = GetNextQuantile(values, ref placed, 0.75, method, pair);
         var (skewness, kurtosis) = span.Length < 3 ? default : GetStandardizedMoments<T, TResult>(span);
 
         return new DescriptiveStatistics<TResult>
@@ -114,11 +114,12 @@ public static partial class Stats
         };
 
         static TResult GetNextQuantile(
-            Span<TResult> values, ref int placed, double probability, QuantileMethod method, TResult midpoint)
+            Span<TResult> values, ref int placed, double probability, QuantileMethod method,
+            (int Upper, T Negative, T Positive) pair)
         {
             var index = QuantileIndex(values.Length, probability, 1.0, method);
             placed = PlaceNeighbors(values, placed, index);
-            return InterpolateAt<TResult>(values, index, midpoint);
+            return InterpolateAt<T, TResult>(values, index, pair);
         }
     }
 }

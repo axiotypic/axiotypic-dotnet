@@ -34,7 +34,9 @@ Axiotypic.MachineLearning.FittedKMeansPipeline.Save(System.IO.Stream! destinatio
 Axiotypic.MachineLearning.FittedKMeansPipeline.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>
 Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>.Model.get -> TModel
+Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>.Standardizer.get -> Axiotypic.MachineLearning.FittedStandardizer!
+Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.FittedPrincipalComponents
 Axiotypic.MachineLearning.FittedPrincipalComponents.ComponentCount.get -> int
 Axiotypic.MachineLearning.FittedPrincipalComponents.ExplainedVariances.get -> System.ReadOnlySpan<double>
@@ -136,7 +138,9 @@ Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.ErrorBound.get 
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Intercepts.get -> System.ReadOnlySpan<double>
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Iterations.get -> int
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Penalty.get -> double
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Slopes.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.MultinomialLogisticClassifier
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.MaxIterations.get -> int
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.Penalty.get -> double
@@ -174,6 +178,8 @@ static Axiotypic.MachineLearning.Metrics.MulticlassLogLoss(System.ReadOnlySpan<s
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictLabels<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> string![]!
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictProbabilities<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> System.Numerics.Tensors.Tensor<double>!
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictProbabilitiesInto<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> features, System.Span<double> destination) -> void
+static Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.MultinomialLogisticClassificationModel!
+static Axiotypic.MachineLearning.Pipeline.LoadMulticlassClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.ProjectionPipeline.Start(Axiotypic.MachineLearning.PrincipalComponents! transform) -> Axiotypic.MachineLearning.ProjectionPipeline!
 static Axiotypic.MachineLearning.Regressors.ElasticNet(double penalty, double l1Ratio, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.Regressors.Lasso(double penalty, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!

@@ -336,23 +336,33 @@ public sealed class ReaderTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task CancellationDuringAFieldStopsBeforeTheNextGetterOrConverter(bool duringNullCheck)
+    [InlineData(1)] // IsDBNullAsync
+    [InlineData(2)] // GetFieldType
+    [InlineData(3)] // GetFieldValueAsync
+    public async Task CancellationDuringAFieldStopsBeforeTheNextGetterOrConverter(int cancelAt)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        int gets = 0;
+        int calls = 0;
+        void OnCall()
+        {
+            if (++calls == cancelAt)
+            {
+                cts.Cancel();
+            }
+        }
+
         int conversions = 0;
         using var reader = new SequentialReader([("n", typeof(int))], [1])
         {
             ExpectedToken = cts.Token,
-            OnNullCheck = duringNullCheck ? cts.Cancel : null,
-            OnValue = () => { gets++; cts.Cancel(); },
+            OnNullCheck = OnCall,
+            OnTypeCheck = OnCall,
+            OnValue = OnCall,
         };
         var field = Col.Named<int>("n").Import().ConvertFrom<int>(value => { conversions++; return value; });
         var schema = FrameSchema.Create(field);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadWithReportAsync(schema, cts.Token));
-        Assert.Equal(duringNullCheck ? 0 : 1, gets);
+        Assert.Equal(cancelAt, calls);
         Assert.Equal(0, conversions);
         Assert.False(reader.IsClosed);
     }
