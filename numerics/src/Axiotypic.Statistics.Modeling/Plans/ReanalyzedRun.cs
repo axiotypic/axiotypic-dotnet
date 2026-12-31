@@ -18,8 +18,9 @@ public sealed class ReanalyzedRun
     /// <param name="rowFingerprint">The hash of the rows under the earlier plan.</param>
     /// <param name="kind">When the new analysis was chosen.</param>
     /// <param name="reason">Why there is a new analysis.</param>
+    /// <param name="olderRows">The rows of the runs before the earlier one.</param>
     internal ReanalyzedRun(AnalysisPlan plan, string studyId, string revision, ulong seed, string runFingerprint, string rowFingerprint,
-        AnalysisKind kind, string reason)
+        AnalysisKind kind, string reason, PlanRows[] olderRows)
     {
         Plan = plan;
         StudyId = studyId;
@@ -29,6 +30,7 @@ public sealed class ReanalyzedRun
         RowFingerprint = rowFingerprint;
         Kind = kind;
         Reason = PlanText.ForRecord(reason);
+        OlderRows = olderRows;
     }
 
     /// <summary>Gets the plan of the earlier run. Compare it with the new one with <see cref="PlanDifference.Find"/>.</summary>
@@ -58,4 +60,21 @@ public sealed class ReanalyzedRun
     /// <summary>Gets why there is a new analysis, in the words of the person who made the request.</summary>
     /// <remarks>Nothing checks this statement. Each control character is an escape, such as \u000A for a line feed.</remarks>
     public string Reason { get; }
+
+    /// <summary>Gets the rows of the runs before the earlier one, from the last to the first, once for each other set of columns.</summary>
+    /// <remarks>
+    /// <see cref="RowFingerprint"/> covers only the columns of the earlier plan. If that plan left out a column that a run
+    /// before it used, a change in that column would not show without these.
+    /// </remarks>
+    internal IReadOnlyList<PlanRows> OlderRows { get; }
+
+    /// <summary>Gets the rows of every run that the new analysis follows, from the last to the first.</summary>
+    internal IEnumerable<PlanRows> AllRows => OlderRows.Prepend(new PlanRows(Plan, RowFingerprint));
+
+    /// <summary>Finds the <see cref="OlderRows"/> of an analysis that follows a record.</summary>
+    internal static PlanRows[] FindOlderRows(RunRecord record) => record.Request.Reanalyzed is not { } link ? []
+        : [.. link.AllRows.Where(rows => !StudyFingerprint.HasSameColumns(rows.Plan, record.Plan))];
 }
+
+/// <summary>The fingerprint of the rows of a study in the columns of one plan.</summary>
+internal sealed record PlanRows(AnalysisPlan Plan, string Fingerprint);

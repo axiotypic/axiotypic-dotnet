@@ -1934,20 +1934,27 @@ there is another analysis:
 
 | Field | Content |
 | --- | --- |
-| `runFingerprint` | `run-v1:`, and then the SHA-256 hash of the whole file of the earlier record |
+| `runFingerprint` | `run-v1:`, and then the SHA-256 hash of the whole file that `Save` writes for the earlier record |
 | `seed` | The seed of the earlier run |
 | `rowFingerprint` | The fingerprint of the rows in the earlier record, which covers the columns of the earlier plan |
 | `plan` | The array with the text of the earlier plan, as `uint8` values. It is present only if the two plans differ. |
 | `kind` | `planned` if someone chose the analysis before anyone saw an outcome of the study, or else `exploratory`. Nothing checks it. |
 | `reason` | Why there is another analysis, in the words of a person |
+| `olderRows` | The rows of the runs before the earlier one, from the last to the first. It is present only if one of them used other columns than each run after it, up to the earlier run. Each item has a `plan`, as above, in an array named `olderPlan1`, `olderPlan2` and so on, and the `rowFingerprint` of the study under that plan. |
 
 - **The study is the same, so the file does not name it twice.** `study` has the name and the version of both runs.
 - **A change to the earlier record shows.** Its hash then differs from `runFingerprint`. The hash does not say what
   changed or who made the record. The program `sha256sum` gives the same digits for the file that `Save` wrote.
-- **A later library must write the same bytes.** A record that is loaded and saved again keeps its version and its hash.
-  If it did not, a link to it would break.
-- **The reader checks what one file can show.** Without `plan`, the two seeds must differ. A `plan` must differ from that
-  of the record. If both plans use the same columns, the two row fingerprints must be equal. A record cannot have both a
+- **The hash is that of the usual layout.** Another program can write the same content with more spaces, for example, and
+  the reader accepts that file. `sha256sum` then gives other digits than `runFingerprint`. Load the record and save it to
+  get the file that has this hash.
+- **A later library must write the same bytes.** If a record is loaded from a file that `Save` wrote and saved again, it
+  keeps its version, its bytes and its hash. If it did not, a link to it would break.
+- **A column that one plan left out is still checked.** The earlier plan can leave out a column that a run before it used.
+  `rowFingerprint` does not cover that column, and `olderRows` does.
+- **The reader checks what one file can show.** Without `plan`, the two seeds must differ. A `plan` must differ from
+  that of the record. If the plan of the record and another plan use the same columns, the two row fingerprints must be
+  equal. No two of the earlier plan and those in `olderRows` can use the same columns. A record cannot have both a
   `parent` and a `reanalysis`.
 - **The file has no estimate or status from the earlier run.** Keep that record too.
 

@@ -246,21 +246,44 @@ internal sealed class PlanBinder
         }
     }
 
-    /// <summary>Compares the rows with those of the run that a reanalysis follows, in the columns of the earlier plan.</summary>
+    /// <summary>Compares the rows with those of each run that a reanalysis follows, in the columns of the plan of that run.</summary>
     private void CheckReanalyzedRows()
     {
-        if (_request is not { Reanalyzed: { } earlier, IsReplay: false })
+        if (_request is not { Reanalyzed: { } reanalyzed, IsReplay: false })
         {
             return;
         }
 
-        var rows = StudyFingerprint.HasSameColumns(earlier.Plan, _plan) ? _fingerprint.Value.Rows : StudyFingerprint.FindRows(earlier.Plan, _data);
-        if (rows != earlier.RowFingerprint)
+        foreach (var (plan, fingerprint) in reanalyzed.AllRows)
         {
-            Add(new RunIssue(RunIssueCode.ReanalysisRowsChanged, rows is null
-                ? "A column that the earlier plan used is missing, has a missing value or has another type, so the check cannot tell whether the rows are " +
-                  "the same. Keep every column of the earlier plan in the study."
-                : "The rows are not those of the earlier run. A reanalysis needs the same values and row keys in the same order."));
+            if (FindChange(plan, fingerprint) is { } change)
+            {
+                Add(new RunIssue(RunIssueCode.ReanalysisRowsChanged, change));
+                return;
+            }
+        }
+
+        string? FindChange(AnalysisPlan earlier, string fingerprint)
+        {
+            // A file can give the earlier plan names of any length.
+            var name = PlanText.Shorten(earlier.Id);
+            var rows = StudyFingerprint.HasSameColumns(earlier, _plan) ? _fingerprint.Value.Rows : StudyFingerprint.FindRows(earlier, _data);
+            if (rows is null)
+            {
+                return $"A column that the earlier plan '{name}' used is missing, has a missing value or has another type, so the check cannot tell " +
+                    "whether the rows are the same. Keep every column of the earlier plans in the study.";
+            }
+
+            if (rows != fingerprint)
+            {
+                return $"The rows are not those of the earlier run with the plan '{name}'. A reanalysis needs the same values and row keys in the same order.";
+            }
+
+            // The hash has the keys of the earlier column. The new plan can take its keys from another one.
+            var (before, now) = (earlier.Sample!.KeyColumn, _plan.Sample!.KeyColumn);
+            return before == now || StudyFingerprint.Labels(_data, before).SequenceEqual(_keys!, StringComparer.Ordinal) ? null
+                : $"The row keys in '{now}' are not those that the earlier run with the plan '{name}' took from '{PlanText.Shorten(before)}'. A reanalysis needs the " +
+                  "same row keys in the same order.";
         }
     }
 

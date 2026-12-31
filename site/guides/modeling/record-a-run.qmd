@@ -140,11 +140,13 @@ changed. `Bind` throws in each of these cases.
 | Code | What it means |
 | --- | --- |
 | `ReanalysisStudyChanged` | The study has another name, or it is another version of the data. |
-| `ReanalysisRowsChanged` | A value, a key or the order of the rows differs, or a column that the earlier plan used cannot be read. Keep those columns in the study, even if the new plan does not use them. |
+| `ReanalysisRowsChanged` | A value, a key or the order of the rows differs, or a column that an earlier plan used cannot be read. This covers every run that led to the new one. Keep all those columns in the study, even if the new plan does not use them. If the keys come from another column, they must still be the same. |
 | `ReanalysisUnchanged` | The plan and the seed are those of the earlier run. Use `RunRequest.Replay` to repeat it. |
 
 - **`RunFingerprint` identifies the earlier record.** It is a hash of everything in that record. If
-  `ComputeFingerprint` gives another value for a record, it is a record of another run or someone changed it.
+  `ComputeFingerprint` gives another value for a record, it is a record of another run or someone changed it. The program
+  `sha256sum` gives the same digits for a file that `Save` wrote. It can give others for a file that another program
+  wrote with the same content.
 - **Nothing checks when you chose the analysis.** `Planned` is your own statement. To let others check it, register the
   plan in public before you look at the outcomes.
 - **Another seed with the same plan is allowed.** It shows how much an estimate depends on the random numbers.
