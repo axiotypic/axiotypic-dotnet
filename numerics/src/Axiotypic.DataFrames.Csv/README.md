@@ -158,10 +158,13 @@ byte order mark. A name alias becomes the output header. An ordinal must equal t
 has no automatic inverse. Supply a plain output field for the converted value. Keep the schema with the file
 because CSV stores no types, categories or labels.
 
-The writer uses the first missing token. It rejects missing values without a token or a rule that preserves missingness.
-It also rejects any present value whose formatted text matches any missing token for that column. Quoting cannot
-distinguish these cases. It rejects text with a lone surrogate, because UTF-8 cannot hold one. The writer can send a
-wide row in several blocks. A failed or canceled write can leave an incomplete row in the destination.
+To write a missing value, supply a token and a rule that preserves missingness. The writer uses the first token.
+It rejects a present value whose formatted text matches any missing token for that column. Quoting cannot distinguish
+the two. For example, .NET formats the decimal values `-0.00` and `0.00` alike. With invariant culture, both produce
+`0.00`, so a token of `0.00` rules out either value.
+
+The writer rejects text with a lone surrogate because UTF-8 cannot hold one. It can send a wide row in several blocks.
+A failed or canceled write can leave an incomplete row in the destination.
 
 The writer does not change text that a spreadsheet reads as a formula, such as text that starts with `=`, `+`, `-` or
 `@`. If the text comes from other people, check it before you open the file in a spreadsheet.

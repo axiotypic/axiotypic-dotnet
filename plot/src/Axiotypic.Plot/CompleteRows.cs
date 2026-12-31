@@ -14,19 +14,24 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
     public PreparedColumn<T> Keep<T>(string name, Column<T> column)
         where T : notnull
     {
+        // A missing value can be stored as an ordinary number such as zero, which only its flag tells apart.
+        return new(name, Count == length ? column : column.WithValues(Keep(column.Values), Present(column)));
+    }
+
+    public ImmutableArray<T> Keep<T>(ImmutableArray<T> values)
+    {
         if (Count == length)
         {
-            return new(name, column);
+            return values;
         }
 
         var kept = ImmutableArray.CreateBuilder<T>(Count);
         foreach (var run in runs)
         {
-            kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
+            kept.AddRange(values.AsSpan(run.Start, run.Length));
         }
 
-        // A missing value can be stored as an ordinary number such as zero, which only its flag tells apart.
-        return new(name, column.WithValues(kept.MoveToImmutable(), Present(column)));
+        return kept.MoveToImmutable();
     }
 
     // Returns no flags when every kept row has a value.

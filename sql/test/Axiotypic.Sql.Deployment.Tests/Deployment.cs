@@ -75,7 +75,7 @@ internal sealed class Deployment : IAsyncDisposable
 
     public Task<DeploymentVerdict> ReportFileAsync(string dacpac, bool allowDestructive = false, bool allowDataLoss = false) => ReportAsync(new ReportRequest
     {
-        Database = Database.Id,
+        DatabaseId = Database.Id,
         Environment = "test",
         Target = Database.Target,
         DacpacPath = dacpac,
@@ -86,7 +86,7 @@ internal sealed class Deployment : IAsyncDisposable
 
     public Task<DeploymentVerdict> ReportAsync(ReleaseRequest release, bool allowDataLoss = false) => ReportAsync(new ReportRequest
     {
-        Database = Database.Id,
+        DatabaseId = Database.Id,
         Environment = "test",
         Target = Database.Target,
         Release = release,
@@ -102,7 +102,7 @@ internal sealed class Deployment : IAsyncDisposable
         return Deployer().PublishAsync(
             new PublishRequest
             {
-                Database = Database.Id,
+                DatabaseId = Database.Id,
                 Environment = environment,
                 Target = Database.Target,
                 Release = release,
@@ -129,7 +129,7 @@ internal sealed class Deployment : IAsyncDisposable
     public Task<DeploymentVerdict> CheckUpgradeAsync(string? previousDacpac, string dacpac, string? stepDirectory) => Deployer().CheckUpgradeAsync(
         new UpgradeCheckRequest
         {
-            Database = Database.Id,
+            DatabaseId = Database.Id,
             Environment = "test",
             Server = SqlServer.Name,
             SignIn = SqlServer.SignIn,

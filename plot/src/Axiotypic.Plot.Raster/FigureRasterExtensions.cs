@@ -22,6 +22,12 @@ public static class FigureRasterExtensions
     {
         ArgumentNullException.ThrowIfNull(figure);
         ArgumentNullException.ThrowIfNull(stream);
+        CheckScale(scale);
+        if (!stream.CanWrite)
+        {
+            throw new ArgumentException("Use a writable stream.", nameof(stream));
+        }
+
         figure.Layout(cancellationToken).WritePng(stream, scale, cancellationToken);
     }
 
@@ -32,6 +38,16 @@ public static class FigureRasterExtensions
     public static RasterBitmap ToBitmap(this Figure figure, double scale = 1, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(figure);
+        CheckScale(scale);
         return figure.Layout(cancellationToken).ToBitmap(scale, cancellationToken);
+    }
+
+    // Reject invalid input before preparing the figure. The renderer checks the scaled page dimensions.
+    private static void CheckScale(double scale)
+    {
+        if (!double.IsFinite(scale) || scale <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale), "Use a positive finite scale.");
+        }
     }
 }

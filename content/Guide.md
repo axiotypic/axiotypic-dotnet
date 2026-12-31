@@ -394,7 +394,8 @@ Each dose is in milligrams.
 
 - **The scale** is the number of pixels for each unit of the figure. The figure here is 640 units wide, so the image is
   1280 pixels wide. A larger scale gives a sharper image and a larger file.
-- **The last argument of `Save`** is the form of the callouts.
+- **The last argument of `Save`** is the form of the callouts. `SaveWithImages`, which helps you
+  [delete the images of an earlier report](#delete-the-images-of-an-earlier-report), has the same argument.
 
 ## Open a figure from a terminal
 

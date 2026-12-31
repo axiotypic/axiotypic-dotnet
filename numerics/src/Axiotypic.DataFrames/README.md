@@ -359,9 +359,10 @@ comparison. If two columns are called `hours`, the exception gives both position
 holds `double`. The name indexer still returns the first match. Use a zero-based position for an unnamed or
 repeated column. A lookup never converts values. For example, a `decimal` column cannot supply `NaValue<decimal>`.
 
-For a lookup by name, `Column` scans names without building an index. When you need many columns, `Bind`
-indexes the names in one pass. The binding shares the selected series, so later edits to their values are
-visible. Bind again after replacing a column or changing a name.
+For built-in series, `ReadOnlyDataFrame` indexes names once for both `Column` and `Bind`. On mutable frames,
+custom frames or frames with custom series, `Column` scans names on each call and `Bind` indexes them in one
+pass. A binding shares the selected series, so later edits to their values are visible. Bind again after
+replacing a column or changing a name.
 
 A caller can replace a series through a shared `ListCollection<Series>` without going through the frame.
 For these frames and custom frames, even a lookup by position checks all column lengths. Unequal lengths
@@ -685,7 +686,8 @@ let scores =
 
 `AppendRows` keeps the first frame's column order. The second frame can list those columns in any order.
 Their names, element types, value labels and category sets must agree, including unused levels, comparison
-rules and any declared order. Select the same subset on both frames to append just those columns.
+rules and any declared order. If one set lists a missing value, the other must list it too, even when a custom
+comparer equates it with a present value. Select the same subset on both frames to append just those columns.
 
 **Choose the relationship.** Each visit has a site, and several visits can share a site. A second fee row for
 site A would count both its visits twice. `ManyToOne` rejects that duplicate, even if the site has no visits.
@@ -895,6 +897,9 @@ The comparer must agree with the set and work independently of its contents. Cop
 own categories. Series views and copies retain ordering and comparer rules even when the category set is empty. Ordered
 copies keep their positions. Without a supplied or recognized comparer, a copy uses default equality. If the copy
 would merge distinct categories, it throws `InvalidOperationException`.
+
+If a set hides its comparer, `CategoryCounts` may need to search the set for each new string instance.
+Two strings with the same spelling can refer to different categories. Supply the comparer to avoid these searches.
 
 ### Stable category positions
 
@@ -1202,7 +1207,8 @@ The type-erased mutable and read-only value-label converters read the embedded `
 
 `DataFrameJsonSharedOptions.SourceGenerated`, which is also `Default`, knows only the types that
 `DataFrameJsonSerializationContext` lists. For another type, such as a `NaInt<int>` or a `CategorySet<int>` on
-its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of your own to a copy of the options.
+its own, it throws `NotSupportedException`. Use `Reflected` when reflection is enabled, or add a context of
+your own to a copy of the options. Both shared instances are read-only.
 
 `JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain array when it
 stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
@@ -1220,6 +1226,7 @@ decimals in series, categories, labels and individual `SeriesValue` cells. The r
 the exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when needed to fit the
 28-place scale limit or the 96-bit coefficient. It accepts `10e-29` as `1e-28` and rejects `1e-29`. A number that
 would require rounding, a quoted number or `"NA"` raises `JsonException`. A `decimal` vector also rejects `null`.
+The writer preserves the scale of zero but drops its minus sign.
 
 For a bare JSON array of numbers and nulls, call `SeriesValuesJsonReader.ReadNaDecimalValues` on the opening
 bracket. Pass the expected length or `-1` if it is unknown. This reader checks the same precision limits.
@@ -1227,8 +1234,8 @@ bracket. Pass the expected length or `-1` if it is unknown. This reader checks t
 Use a decimal-aware reader when exchanging these numbers with other systems. A standalone `NaValue<decimal>` uses
 the configured decimal converter. That converter and the reader for a `decimal` data point coordinate can round.
 
-Every reader rejects a number outside the declared type's range with `JsonException`. For a whole-number type it also
-rejects a number with a fractional part. A whole number written as `1.0` or `1e3` is accepted and is read from its
+In tagged series, categories, labels and cells, a number outside the declared type's range raises `JsonException`.
+So does a fractional value for a whole-number type. The reader accepts `1.0` or `1e3` and uses the original
 digits, so none is rounded away. A floating-point type takes the nearest value it can hold, which must be finite. For
 example, `1e39` is out of range for `float32`, and an infinity is written as the string `"Infinity"`.
 
@@ -1257,10 +1264,11 @@ A local `DateTime` in a series is written with its offset, and it reads back as 
 different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use
 UTC times or `DateTimeOffset` for data that you save.
 
-A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them. Writing one
-throws `NotSupportedException`, and a payload naming one of their tags fails with `JsonException`.
+A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms. Writing one in the tagged
+format throws `NotSupportedException`, and a payload naming one of their tags fails with `JsonException`.
+The typed numeric readers in `SeriesValuesJsonReader` can still read these types from a bare array.
 
-Each series, category set and label collection can contain up to 1,048,576 entries. A declared length
-must match the number of entries. The readers reject duplicate metadata properties, duplicate categories,
-repeated label names or label values, and nested elements with `JsonException`. Series elements may repeat.
-Frame columns may share a name. Lookup by name returns the first match.
+The tagged readers accept up to 1,048,576 entries per series, category set or label collection. A declared
+length must match the number of entries. Duplicate metadata properties, duplicate categories, repeated label
+names or label values, and nested elements raise `JsonException`. Series elements may repeat. Frame columns may
+share a name. The name indexer returns the first match. `Column<T>(name)` requires a unique match.

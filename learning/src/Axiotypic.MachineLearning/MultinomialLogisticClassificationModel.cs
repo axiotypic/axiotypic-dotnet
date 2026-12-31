@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
@@ -67,6 +68,35 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
     /// in that gradient or in a prediction.
     /// </remarks>
     public double ErrorBound { get; }
+
+    /// <summary>Gets what a saved file of this model keeps from the training rows.</summary>
+    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous, because the slopes
+    /// and the column means come from the rows. A slope can describe one row if only that row has a value in the
+    /// column.</remarks>
+    public SavedTrainingData TrainingData => MulticlassClassifierFormat.TrainingDataOf(this);
+
+    // The constructor makes the same model from these values.
+    internal (double[] CenterScores, double[] Centers, double[] Slopes) State => (_centerScores, _centers, _slopes);
+
+    /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new model has the same classes in the same order, and predicts from exactly the same numbers as the
+    /// original. The last digits of a probability can still depend on the processor, the version of .NET and the other rows
+    /// in the call, as they do without a file. The model cannot continue training. Use
+    /// <see cref="Pipeline.LoadMulticlassClassifier{TModel}"/> for a model that was saved with its pipeline.</remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or
+    /// holds a pipeline.</exception>
+    public static MultinomialLogisticClassificationModel Load(Stream source, SavedFileLimits? limits = null) =>
+        MulticlassClassifierFormat.LoadModel(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Writes this model to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <remarks>Other threads can predict meanwhile.</remarks>
+    /// <param name="destination">Receives nothing if the file exceeds a limit.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">A label is not valid Unicode, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        MulticlassClassifierFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
     /// <inheritdoc/>
     protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)

@@ -1,16 +1,18 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Treats values as equal when the default comparer does and they also agree in the detail that it ignores: the offset
 /// of a <see cref="DateTimeOffset"/>, the kind of a <see cref="DateTime"/>, the sign of a zero, the bits of a NaN and
-/// the scale of a <see cref="decimal"/>.
+/// the scale of a <see cref="decimal"/>. Text must be the same instance.
 /// </summary>
 /// <remarks>
-/// No comparer that reads the value of a series element can tell apart two that are equal here. One that compares
-/// references can still tell apart two strings with the same text.
+/// A category set can hide how it compares two elements. Its decision for one element can be reused for another
+/// only when the set cannot tell them apart.
 /// </remarks>
 internal sealed class ExactEqualityComparer<T> : IEqualityComparer<T>
     where T : IEquatable<T>
@@ -19,31 +21,47 @@ internal sealed class ExactEqualityComparer<T> : IEqualityComparer<T>
     {
     }
 
-    /// <summary>
-    /// Gets the comparer. If default equality ignores nothing in <typeparamref name="T"/>, this is
-    /// <see cref="SeededEqualityComparer{T}.Instance"/>, which is <see langword="null"/> for text.
-    /// </summary>
-    public static IEqualityComparer<T>? Instance { get; } =
-        typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>)
+    private static bool IsText => typeof(T) == typeof(string) || typeof(T) == typeof(NaValue<string>);
+
+    /// <summary>Uses seeded default equality when it already distinguishes every value.</summary>
+    public static IEqualityComparer<T> Instance { get; } =
+        IsText || typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>)
         || typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>)
         || typeof(T) == typeof(Half) || typeof(T) == typeof(NaFloat<Half>)
         || typeof(T) == typeof(decimal) || typeof(T) == typeof(NaValue<decimal>)
         || typeof(T) == typeof(DateTime) || typeof(T) == typeof(NaValue<DateTime>)
         || typeof(T) == typeof(DateTimeOffset) || typeof(T) == typeof(NaValue<DateTimeOffset>)
             ? new ExactEqualityComparer<T>()
-            : SeededEqualityComparer<T>.Instance;
+            : SeededEqualityComparer<T>.Instance!;
 
     public bool Equals(T? x, T? y)
     {
+        if (IsText)
+        {
+            return ReferenceEquals(Text(x), Text(y));
+        }
+
         return EqualityComparer<T>.Default.Equals(x, y) && (x is null || y is null || GetDetail(x) == GetDetail(y));
     }
 
     public int GetHashCode(T value)
     {
+        if (IsText)
+        {
+            return RuntimeHelpers.GetHashCode(Text(value));
+        }
+
         // HashCode takes the 32-bit hash of each argument, and many numbers share that hash whatever its seed is.
         var hash = (uint)SeededEqualityComparer<T>.Instance!.GetHashCode(value);
         return SeededHash.Compute(new UInt128((ulong)GetDetail(value), hash));
     }
+
+    private static string? Text(T? value) => value switch
+    {
+        string text => text,
+        NaValue<string> { HasValue: true } text => text.Value,
+        _ => null,
+    };
 
     // Values that are equal by default and have the same detail are the same value.
     private static long GetDetail(T value)

@@ -194,21 +194,37 @@ public sealed class Column<T>
 
     private static bool IsMissing(T value)
     {
-        return CategorySet.IsMissing(value) || (!typeof(T).IsValueType && IsBoxedMissing(value));
+        return CategorySet.IsMissing(value)
+            || (!typeof(T).IsValueType && (value is INaValue number ? number.IsNa : ClassifyNumber(value).IsNaN));
     }
 
-    // Numerics decides from the type of the column, which says nothing about a number in a column of objects.
-    private static bool IsBoxedMissing(object value) => value switch
+    internal static bool IsInfinite(T value) => ClassifyNumber(value).IsInfinite;
+
+    // Categories can contain numbers that have no reader for a continuous axis. An object column can also mix types.
+    private static (bool IsNaN, bool IsInfinite) ClassifyNumber(T value)
     {
-        double number => double.IsNaN(number),
-        float number => float.IsNaN(number),
-        Half number => Half.IsNaN(number),
-        BFloat16 number => BFloat16.IsNaN(number),
-        NFloat number => NFloat.IsNaN(number),
-        Decimal32 number => Decimal32.IsNaN(number),
-        Decimal64 number => Decimal64.IsNaN(number),
-        Decimal128 number => Decimal128.IsNaN(number),
-        INaValue number => number.IsNa,
-        _ => false,
-    };
+        return value switch
+        {
+            double number => Check(number),
+            float number => Check(number),
+            Half number => Check(number),
+            BFloat16 number => Check(number),
+            NFloat number => Check(number),
+            Decimal32 number => Check(number),
+            Decimal64 number => Check(number),
+            Decimal128 number => Check(number),
+            NaFloat<double> number => Check(number),
+            NaFloat<float> number => Check(number),
+            NaFloat<Half> number => Check(number),
+            NaFloat<BFloat16> number => Check(number),
+            NaFloat<NFloat> number => Check(number),
+            NaFloat<Decimal32> number => Check(number),
+            NaFloat<Decimal64> number => Check(number),
+            NaFloat<Decimal128> number => Check(number),
+            _ => default,
+        };
+
+        static (bool, bool) Check<TNumber>(TNumber number)
+            where TNumber : INumberBase<TNumber> => (TNumber.IsNaN(number), TNumber.IsInfinity(number));
+    }
 }

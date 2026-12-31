@@ -27,9 +27,8 @@ public class RunShaperTests
     [Fact]
     public void TheRawComparisonMatchesTheSameRunsAsThePrototype()
     {
-        // The prototype in docs/typography-hybrid matched 33 of these 56 runs, and differed in the 23 below. Each later
-        // fix of the case register in docs/typography-shaping-work.md belongs before the shaper, in the mapped text, or
-        // shortens this list.
+        // The prototype in docs/typography-hybrid matched 33 of these 56 runs. Compare the raw input separately
+        // so that normalization and the handling of invisible characters cannot hide a change in the shaper.
         string[] marksInNoto = ["A\u0301", "e\u0301f"];
         string[] inBoth =
         [

@@ -578,6 +578,41 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void ASelectorWarningFollowsEarlierShapingErrorsAndRequiresASurvivingBase()
+    {
+        var file = Create(500, 400, 400);
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("liga", 0)], Replace(1, 0));
+        var face = file.Load();
+        const string Text = "AB\uFE0FA\uFE0F";
+
+        // The rule replaces each A with glyph zero. Only B keeps its base glyph.
+        (TextDiagnosticCode, int, int)[] expected =
+        [
+            (TextDiagnosticCode.MissingGlyph, 0, 1),
+            (TextDiagnosticCode.UnsupportedPresentation, 1, 2),
+            (TextDiagnosticCode.MissingGlyph, 3, 2),
+        ];
+        Assert.False(TextLayout.TrySingleLine(Text, new(face, 1000), out _, out var problems));
+        Assert.Equal(expected, Summaries(problems));
+
+        var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+        var line = TextLayout.SingleLine(Text, replacing, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, Summaries(line.Diagnostics));
+    }
+
+    [Fact]
+    public void ASelectorWarningKeepsItsOriginalClusterInsideALigature()
+    {
+        var file = Create(500, 400, 400, 700);
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("liga", 0)], Join(3, 1, 2));
+        var line = TextLayout.SingleLine("AB\uFE0F", new(file.Load(), 1000), TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, line.Runs[0].Glyphs[0].GlyphId);
+        Assert.Equal(new TextRange(0, 3), line.Runs[0].TextRanges[0]);
+        Assert.Equal([(TextDiagnosticCode.UnsupportedPresentation, 1, 2)], Summaries(line.Diagnostics));
+    }
+
+    [Fact]
     public void AnExceptionExplainsTheFailureEvenAfterASelectorWarning()
     {
         var error = Assert.Throws<TypographyException>(() =>

@@ -65,7 +65,10 @@ public static class SeriesFormula
 
     /// <summary>Uses one binary observation per row.</summary>
     public static BinomialSeries Bernoulli<T>(IReadOnlySeries<T> outcomes) where T : struct, INumberBase<T>
-        => Binomial(outcomes, 1);
+    {
+        ArgumentNullException.ThrowIfNull(outcomes);
+        return new BinomialSeries(() => Response.Bernoulli(outcomes));
+    }
 
     /// <summary>Uses a common positive denominator.</summary>
     public static BinomialSeries Binomial<T>(IReadOnlySeries<T> successes, int trials) where T : struct, INumberBase<T>

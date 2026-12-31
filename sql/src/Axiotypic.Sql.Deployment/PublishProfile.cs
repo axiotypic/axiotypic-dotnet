@@ -21,9 +21,9 @@ internal sealed record PublishProfile(string Name, string Sha256, string Path)
 
     /// <summary>The profile an environment's upgraded database is compared under, copied to <paramref name="directory"/>.</summary>
     public static Task<PublishProfile> ForReportAsync(SqlDeploymentSettings settings, string environment, string directory, CancellationToken cancellationToken) =>
-        CopyAsync(Find(settings, environment).ReportProfile, "report", directory, cancellationToken);
+        CopyAsync(Find(settings, environment).UpgradeComparisonProfile, "report", directory, cancellationToken);
 
-    private static EnvironmentSettings Find(SqlDeploymentSettings settings, string environment) =>
+    internal static EnvironmentSettings Find(SqlDeploymentSettings settings, string environment) =>
         settings.Environments.Count is 0 ? new EnvironmentSettings()
         : settings.Environments.TryGetValue(environment, out var found) ? found
         : throw new SqlDeploymentException(

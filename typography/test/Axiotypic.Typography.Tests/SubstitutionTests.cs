@@ -9,7 +9,8 @@ namespace Axiotypic.Typography.Tests;
 
 /// <summary>
 /// Checks lookups that run others, and the class of a new glyph. The letter A is glyph 1, B is glyph 2, and so on. The
-/// acute accent is glyph 27. The expected glyphs and widths are those of HarfBuzz 15.
+/// acute accent is glyph 27. The reference glyphs and widths come from HarfBuzz 15. The deletion cases check
+/// empty substitutions, and the nested flag case follows the OpenType lookup table rules.
 /// </summary>
 public class SubstitutionTests
 {
@@ -29,6 +30,68 @@ public class SubstitutionTests
     {
         // The first record joins A and B, so C moves from place 2 to place 1.
         Assert.Equal(expected, Glyphs("ABC", RunAt([1, 2, 3], (0, 1), (place, 2)), Join(30, 1, 2), Replace(3, 29)));
+    }
+
+    [Fact]
+    public void ANestedLookupFiltersItsTargetWithItsOwnFlags()
+    {
+        // The context includes the acute. Only the nested lookup ignores marks.
+        // https://learn.microsoft.com/typography/opentype/spec/chapter2#lookup-table
+        var context = RunAt([1, 27], (1, 1));
+        var replace = Replace(27, 29);
+
+        Assert.Equal([1, 29], Glyphs("A\u0301", context, replace));
+        Assert.Equal([1, 27], Glyphs("A\u0301", context, replace with { Flags = 8 }));
+    }
+
+    [Fact]
+    public void DeletingTheLastInputDoesNotExposeTheFollowingGlyphToAnotherAction()
+    {
+        // Both actions target A. Once it is gone, neither action can reach B outside the match.
+        Assert.Equal([2], Glyphs("AB", RunAt([1], (0, 1), (0, 2)), Expand(1, 0), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void DeletingAnInputKeepsThePositionsOfTheOtherMatchedGlyphs()
+    {
+        // IgnoreMarks skips the accent. After removing A, B is input zero even though it follows the accent.
+        var context = RunAt([1, 2], (0, 1), (0, 2)) with { Flags = 8 };
+        Assert.Equal([27, 29], Glyphs("A\u0301B", context, Expand(1, 0), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void AJoinedMarkThatTheContextSkippedDoesNotRemoveAnotherInput()
+    {
+        // The context matched A and B. Only the ligature includes the accent.
+        var context = RunAt([1, 2], (0, 1), (1, 2)) with { Flags = 8 };
+        Assert.Equal([30, 29], Glyphs("A\u0301B", context, Join(30, 1, 27), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void ADeletionInsideAnotherContextKeepsTheOuterMatch()
+    {
+        // Both contexts skip the mark. The inner one deletes A, leaving B as the first input of the outer one.
+        var outer = RunAt([1, 2], (0, 1), (0, 3)) with { Flags = 8 };
+        var inner = RunAt([1, 2], (0, 2)) with { Flags = 8 };
+        Assert.Equal([27, 29], Glyphs("A\u0301B", outer, inner, Expand(1, 0), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void AnExpansionInsideAnotherContextAddsInputsWhereItHappened()
+    {
+        // B expands after the skipped mark. The first copy of B is still the second input.
+        var outer = RunAt([1, 2], (0, 1), (1, 3)) with { Flags = 8 };
+        var inner = RunAt([1, 2], (1, 2)) with { Flags = 8 };
+        Assert.Equal([1, 27, 29, 2], Glyphs("A\u0301B", outer, inner, Expand(2, 2), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void TheOuterInputsCanMoveEvenWhenTheLengthStaysTheSame()
+    {
+        // Removing A and doubling B leaves three glyphs. The accent is now before both inputs.
+        var outer = RunAt([1, 2], (0, 1), (0, 4)) with { Flags = 8 };
+        var inner = RunAt([1, 2], (0, 2), (0, 3)) with { Flags = 8 };
+        Assert.Equal([27, 29, 2], Glyphs("A\u0301B", outer, inner, Expand(1, 0), Expand(2, 2), Replace(2, 29)));
     }
 
     [Fact]
