@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
@@ -25,7 +26,16 @@ public sealed class ValueCollectionJsonMetadataTests
 
     private static readonly JsonSerializerOptions s_unique = new(s_reflection) { AllowDuplicateProperties = false };
 
+    private static readonly JsonSerializerOptions s_uniqueGenerated = new(s_generated) { AllowDuplicateProperties = false };
+
+    // A buffer this small makes a stream stop and resume inside a dictionary.
+    private static readonly JsonSerializerOptions s_buffered = new(s_reflection) { DefaultBufferSize = 1 };
+
     private static readonly JsonSerializerOptions s_uniqueConverted = new() { AllowDuplicateProperties = false };
+
+    private static readonly JsonSerializerOptions s_camelCase = new(s_reflection) { DictionaryKeyPolicy = JsonNamingPolicy.CamelCase };
+
+    private static readonly JsonSerializerOptions s_upperCase = new(s_reflection) { Converters = { new UpperCaseConverter() } };
 
     private static readonly JsonSerializerOptions s_counts = new(s_reflection) { Converters = { new CountConverter() } };
 
@@ -102,6 +112,76 @@ public sealed class ValueCollectionJsonMetadataTests
         var items = JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>(Json, s_reflection)!;
 
         Assert.Equal(2, Assert.Single(items).Value);
+    }
+
+    // The composed and decomposed forms of an accented e are different JSON names, but this culture sorts them as the same key.
+    [Theory]
+    [InlineData("""{"Sorted":{"\u00e9":{"Id":1},"e\u0301":{"Id":2},"\u00e9":{"Id":3}}}""", "\u00e9", "3")]
+    [InlineData("""{"Sorted":{"e\u0301":{"Id":1},"\u00e9":{"Id":2},"e\u0301":{"Id":3},"\u00e9":{"Id":4}}}""", "\u00e9", "4")]
+    [InlineData("""{"Sorted":{"b":{"Id":1},"\u00e9":{"Id":2},"b":{"Id":3},"e\u0301":{"Id":4},"a":{"Id":5},"b":null}}""", "a b \u00e9", "5 null 4")]
+    [InlineData("""{"Sorted":{"b":{"Id":1},"a":{"Id":2}}}""", "a b", "2 1")]
+    [InlineData("""{"Sorted":{"a":{"Id":1},"a":{"Id":2}}}""", "a", "2")]
+    public async Task EveryReaderKeepsTheLastValueOfASortedKey(string json, string keys, string values)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            Assert.SkipUnless(Comparer<string>.Default.Compare("\u00e9", "e\u0301") == 0, "This culture data orders the two names.");
+            foreach (var options in new[] { JsonSerializerOptions.Default, s_reflection, s_generated, s_buffered })
+            {
+                var items = JsonSerializer.Deserialize<Order>(json, options)!.Sorted!;
+
+                Assert.Equal(values, string.Join(' ', items.Values.Select(line => line?.Id.ToString(CultureInfo.InvariantCulture) ?? "null")));
+                Assert.All(keys.Split(' '), key => Assert.True(items.ContainsKey(key)));
+                // The names are those in the JSON, with nothing added.
+                Assert.All(items.Keys, key => Assert.Contains(key.Normalize(), keys.Split(' ')));
+
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+                var streamed = await JsonSerializer.DeserializeAsync<Order>(stream, options, TestContext.Current.CancellationToken);
+                Assert.Equal(items, streamed!.Sorted);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"Sorted":{"\u00e9":{"Id":1},"e\u0301":{"Id":2}}}""")]
+    [InlineData("""{"Sorted":{"\u00e9":{"Id":1},"e\u0301":{"Id":2},"\u00e9":{"Id":3}}}""")]
+    [InlineData("""{"Sorted":{"a":{"Id":1},"a":{"Id":2}}}""")]
+    public void EveryReaderRejectsARepeatedSortedKeyIfDuplicatesAreNotAllowed(string json)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            Assert.SkipUnless(Comparer<string>.Default.Compare("\u00e9", "e\u0301") == 0, "This culture data orders the two names.");
+            _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Order>(json, s_uniqueConverted));
+            foreach (var options in new[] { s_unique, s_uniqueGenerated })
+            {
+                var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Order>(json, options));
+
+                Assert.StartsWith("$.Sorted", error.Path, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
+    public void ASortedDictionaryUsesTheKeyPolicyAndTheCallersKeyConverter()
+    {
+        var items = new ReadOnlySortedValueDictionary<string, int>(new Dictionary<string, int> { ["Ab"] = 1 });
+
+        Assert.Equal("""{"ab":1}""", JsonSerializer.Serialize(items, s_camelCase));
+        Assert.Equal("""{"_Ab":1}""", JsonSerializer.Serialize(items, s_upperCase));
+        Assert.Equal("AB", Assert.Single(JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>("""{"ab":1}""", s_upperCase)!).Key);
     }
 
     [Fact]
@@ -227,6 +307,21 @@ public sealed class ValueCollectionJsonMetadataTests
 
         public override void Write(Utf8JsonWriter writer, ReadOnlyValueCollection<int> value, JsonSerializerOptions options)
             => writer.WriteNumberValue(value.Count);
+    }
+
+    private sealed class UpperCaseConverter : JsonConverter<string>
+    {
+        public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => reader.GetString()!;
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value);
+
+        public override string ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => reader.GetString()!.ToUpperInvariant();
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+            => writer.WritePropertyName($"_{value}");
     }
 
     private sealed record Readings(

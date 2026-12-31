@@ -42,13 +42,17 @@ public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : J
     JsonTypeInfo ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
     {
         return JsonMetadataServices.CreateImmutableDictionaryInfo<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(
-            options, CollectionJsonContext.Dictionary<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(options),
+            options, CollectionJsonContext.Dictionary<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(
+                options, convertKey: ArrivalNameConverter.Wrap),
             items =>
             {
                 // As in Read, distinct JSON names that compare equal keep the last value or count as duplicates.
                 var entries = new SortedDictionary<TKey, TValue>();
-                foreach (var (key, value) in items)
+                foreach (var (arrival, value) in items)
                 {
+                    var key = typeof(TKey) == typeof(string)
+                        ? (TKey)(object)ArrivalNameConverter.Remove((string)(object)arrival, options)
+                        : arrival;
                     if (!entries.TryAdd(key, value))
                     {
                         entries[key] = options.AllowDuplicateProperties
