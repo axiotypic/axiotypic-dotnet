@@ -22,6 +22,15 @@ the others. `Findings` and `Unavailable` hold them all. To show them all,
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
 every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
 
+A pass also says nothing about what the check did not compare:
+
+- **Other chains, if you ran only one.** R-hat then compares the two halves of that chain. This can show drift, but not
+  whether a chain from another start would agree.
+- **Variables that you dropped.** After `Keep`, and in a file saved after it, the check reads R-hat and ESS only for the
+  variables that remain. Check the whole fit before you call `Keep`.
+- **The log density.** The check reads the energy of each chain, but not the R-hat or ESS of the log density. You can
+  [calculate them](#check-the-log-density).
+
 | For each | The default check warns when |
 | --- | --- |
 | Chain | Any transition diverges or stops at the depth limit |
@@ -264,11 +273,13 @@ bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
 lengths. Split R-hat compares pooled and within-chain variation. The
-[ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html) uses paired
-autocorrelations with Geyer's initial monotone sequence. Anticorrelation can give ESS above the draw count. The cap is N
-log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize` estimates precision for a self-normalized
-weighted mean using [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive
-weights give the ordinary split estimate when each chain has at least four draws.
+[ESS calculation](https://mc-stan.org/docs/2_40/reference-manual/analysis.html#estimation-of-effective-sample-size) uses
+paired autocorrelations with Geyer's initial monotone sequence. It adds pairs up to the first one that is not positive.
+`ess_mean` in R's `posterior` also stops a few lags before the end of each half chain, so the two can differ when chains
+are short or mix slowly. Anticorrelation can give ESS above the draw count. The cap is N log₁₀ N for N draws after
+splitting. With weights, `EffectiveSampleSize` estimates precision for a self-normalized weighted mean using
+[Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
+ordinary split estimate when each chain has at least four draws.
 
 Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
 at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
@@ -287,7 +298,8 @@ if the chains stayed separate. The Monte Carlo standard error of the mean uses m
   rank-normalized one is 1.87.
 - `BulkEffectiveSampleSize` uses the normal scores of the split draws.
 - `TailEffectiveSampleSize` takes the smaller ESS for draws at or below the pooled 5th percentile and at or above the
-  95th percentile. If one tail indicator is constant, only the other contributes.
+  95th percentile. If one tail indicator is constant, only the other contributes. R's `posterior` 1.8.1 returns `NA`
+  then.
 
 The median and quantiles use every draw. Ranks use the retained halves, with ties assigned their average rank.
 Both ESS estimates require at least six draws per chain and use the finite-sample autocorrelation truncation of
@@ -296,6 +308,28 @@ R's [posterior](https://mc-stan.org/posterior/reference/ess_bulk.html) package. 
 in this case. It preserves evidence of disagreement for balanced binary outcomes, including infinite R-hat for
 chains stuck at different constants. If all retained draws are identical, R-hat is `NaN`. Check that R-hat is finite
 before using any convergence threshold.
+
+### Check the log density
+
+The Stan manual calls it [a mistake][stan-global] to say that chains converged if their log density did not. `Statistics`
+holds the log density of each retained draw:
+
+```csharp
+var logDensities = Enumerable.Range(0, posterior.Chains)
+    .Select(chain => Array.ConvertAll(posterior.Statistics(chain).ToArray(), draw => draw.LogDensity))
+    .ToArray();
+var logDensityRanks = ChainDiagnostics.EvaluateRanks(logDensities);
+```
+
+```fsharp
+let logDensities =
+    Array.init posterior.Chains (fun chain -> posterior.Statistics(chain).ToArray() |> Array.map _.LogDensity)
+
+let logDensityRanks = ChainDiagnostics.EvaluateRanks logDensities
+```
+
+Compare the R-hat and both sample sizes with the limits for a quantity in the
+[first table](#check-convergence-and-sampling-precision).
 
 ## Check that the chains reach the edges
 
@@ -338,6 +372,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [rhat-study]: ../docs/bayesian-rhat/README.md
+[stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md
 [precision-sample]: samples/Precision/README.md
