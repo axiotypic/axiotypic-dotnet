@@ -123,6 +123,31 @@ internal static class Tables
             output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {Passed(g)} | {Median(g, "stepsPerDraw")} |");
         }
 
+        // One row for each form and kind of warning. Each count is the number of failed fits that passed after one change.
+        string[] repairs = ["again", "target095", "target099", "longer", "otherForm"];
+        output.WriteLine($"\n| repairs.csv | Warnings | Failed | {string.Join(" | ", repairs)} |\n| --- | --- | --- |{string.Concat(repairs.Select(_ => " --- |"))}");
+        foreach (var g in Read(folder, "repairs.csv").GroupBy(r => (r["form"], Warnings(r["findings"]))).OrderBy(g => g.Key))
+        {
+            output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {g.Count()} | {string.Join(" | ", repairs.Select(c => g.Count(r => r[c] == "1")))} |");
+        }
+
+        output.WriteLine("\n| depth.csv | Stopped at the limit of 10 | Passed with 12 | Passed after the intended fix | Steps per draw: 10 | 12 | Fix |");
+        output.WriteLine("| --- | --- | --- | --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "depth.csv").GroupBy(r => r["case"]))
+        {
+            var before = g.Where(r => r["variant"] == "original" && Value(r, "depthHits") > 0).ToArray();
+            if (before.Length == 0)
+            {
+                output.WriteLine($"| {g.Key} | 0 of {g.Count() / 3} | | | | | |");
+                continue;
+            }
+
+            var after = before.Select(b => g.Single(r => r["variant"] == "depth-12" && r["seed"] == b["seed"])).ToArray();
+            var mended = before.Select(b => g.Single(r => r["variant"] == "fix" && r["seed"] == b["seed"])).ToArray();
+            output.WriteLine($"| {g.Key} | {before.Length} of {g.Count() / 3} | {after.Count(r => r["passed"] == "1")} | {mended.Count(r => r["passed"] == "1")} | "
+                + $"{Median(before, "stepsPerDraw")} | {Median(after, "stepsPerDraw")} | {Median(mended, "stepsPerDraw")} |");
+        }
+
         output.WriteLine("\n| Candidates | Estimated gain | Gain on new rows | Best beat the baseline | Gain above 2 standard errors | Worse on new rows |");
         output.WriteLine("| --- | --- | --- | --- | --- | --- |");
         foreach (var g in Read(folder, "selection.csv").GroupBy(r => r["candidates"]))
@@ -131,6 +156,10 @@ internal static class Tables
                 + $"{g.Count(r => Value(r, "estimatedGain") > 2 * Value(r, "estimatedGainError"))} | {g.Count(r => Value(r, "gainOnNewRows") < 0)} |");
         }
     }
+
+    private static string Warnings(string findings) => findings == "Divergences" ? "Divergences only"
+        : findings.Contains("Divergences", StringComparison.Ordinal) ? "Divergences and others"
+        : findings.Contains("Ebfmi", StringComparison.Ordinal) || findings.Contains("Depth", StringComparison.Ordinal) ? "E-BFMI or depth, no divergences" : "Only R-hat or ESS";
 
     private static Dictionary<string, string>[] Read(string folder, string file)
     {

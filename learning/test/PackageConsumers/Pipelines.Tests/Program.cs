@@ -195,6 +195,28 @@ var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLos
 Near("held-out class share", 0.25, folds.Probabilities[1, 1]);
 Near("held-out class log loss", 2 * Math.Log(2), folds.PooledScore);
 
+// A classifier for three classes, where each class has its own column. By symmetry the slopes on the standardized columns
+// are a(1 - 1/3) for the class of the column and -a/3 for the others. The loss and the penalty add up to
+// 3 ln(1 + 2 exp(-3a/sqrt 2)) + penalty a^2. With this penalty the minimum is at a = sqrt 2 ln 2 / 3, which gives the class
+// of a row the probability 1/2 and each of the others 1/4.
+var declared = new ClassLabels("C", "A", "B");
+string[] rowClasses = ["B", "C", "A"];
+var indicators = Matrix([0d, 0, 1, 1, 0, 0, 0, 1, 0], 3);
+var classPlans = new[] { 1000, 27 / (8 * Math.Log(2)) }.Select(penalty =>
+    start.Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance: 1e-13))).ToArray();
+var multiclass = classPlans[1].Fit(indicators, rowClasses);
+CheckMulticlass("three classes", multiclass, multiclass.Save,
+    file => Pipeline.LoadMulticlassClassifier<IMulticlassClassificationModel>(file));
+CheckMulticlass("three classes, model alone", multiclass.Model, multiclass.Model.Save,
+    file => MultinomialLogisticClassificationModel.Load(file));
+
+// Twice the rows, so that each fold can train on every class. The weaker penalty wins.
+var twice = Matrix([.. indicators, .. indicators], 3);
+var search = Validation.SelectBest(new ValidationScores(ValidationScore.LogLoss), classPlans, twice, [.. rowClasses, .. rowClasses],
+    Splits.KFold(2, shuffle: false));
+Near("best of two penalties", 1, search.BestIndex);
+Near("held-out log loss", Math.Log(2), search.Best.PooledScore);
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
@@ -270,6 +292,26 @@ static void CheckClassifier(string label, double[] probabilities, double[] label
     var loaded = loadAndPredict(file);
     if (!loaded.Probabilities.AsSpan().SequenceEqual(probabilities) || !loaded.Labels.AsSpan().SequenceEqual(labels) ||
         !labels.AsSpan().SequenceEqual([2, 7]))
+    {
+        throw new InvalidOperationException($"{label}: the loaded classifier differs from the saved one.");
+    }
+}
+
+void CheckMulticlass(string label, IMulticlassClassificationModel model, Action<Stream, SavedFileLimits?> save,
+    Func<Stream, IMulticlassClassificationModel> load)
+{
+    // The scales of a pipeline make these rows, and the model alone takes them as they are.
+    var rows = model is MultinomialLogisticClassificationModel ? Transforms.Standardize().Fit(indicators).Transform(indicators)
+        : indicators;
+    var probabilities = model.PredictProbabilities(rows);
+    Near(label, 0.5, probabilities[0, 2]);
+    Near(label + ", another class", 0.25, probabilities[0, 0]);
+    using var file = new MemoryStream();
+    save(file, null);
+    file.Position = 0;
+    var loaded = load(file);
+    if (!loaded.Classes.Equals(declared) || !loaded.PredictProbabilities(rows).SequenceEqual(probabilities) ||
+        !loaded.PredictLabels(rows).SequenceEqual(rowClasses))
     {
         throw new InvalidOperationException($"{label}: the loaded classifier differs from the saved one.");
     }

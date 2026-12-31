@@ -34,7 +34,7 @@ if (args is [_, _, _, var path])
 
 if (args is not [var name, var from, var datasets, ..])
 {
-    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, chains, golf, forms, refits, library or selection), the first dataset and how many. "
+    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, depth, chains, golf, forms, refits, repairs, library or selection), the first dataset and how many. "
         + "Or give tables and a folder.");
 }
 
@@ -45,10 +45,12 @@ var (header, lines) = name switch
     "unseen" => (Trial.FaultsHeader, Trial.Faults(Unseen.All, first, count)),
     "published" => (Trial.FaultsHeader, Trial.Faults([.. Published.All, .. Published.Golf], first, count)),
     "pilot" => (Trial.FaultsHeader, Trial.Pilots(first, count)),
+    "depth" => (Trial.FaultsHeader, Trial.Depths(first, count)),
     "chains" => (Checks.ChainsHeader, Checks.Chains(first, count)),
     "golf" => (Checks.GolfHeader, Checks.Golf(first, count)),
     "forms" => (Hierarchies.FormsHeader, Hierarchies.Forms(first, count)),
     "refits" => (Hierarchies.RefitsHeader, Hierarchies.Refits(first, count)),
+    "repairs" => (Hierarchies.RepairsHeader, Hierarchies.Repairs(first, count)),
     "library" => (Hierarchies.LibraryHeader, Hierarchies.Library(first, count)),
     "selection" => (Selection.Header, Selection.Search(first, count)),
     _ => throw new ArgumentException($"There is no experiment '{name}'."),
@@ -80,6 +82,15 @@ namespace DiagnosisTrial
                 Variants = [.. c.Variants.Where(v => v.Name is "original" or "fix")
                     .Select(v => v with { Options = o => v.Options(o) with { Warmup = 200, Draws = 200 } })],
             }], first, count);
+
+        // Six faults whose fits stopped at the depth limit, at the default limit of 10, at 12 and with the intended fix.
+        // A limit of 12 allows four times as many steps.
+        internal static string[] Depths(int first, int count) => Faults([.. from c in (Case[])[.. Case.All, .. Unseen.All]
+            where c.Name is "noncentered-strong" or "off-center" or "unidentified" or "separation" or "many-rows" or "twin-predictors"
+            let original = c.Variants.Single(v => v.Name == "original")
+            let deeper = original with { Name = "depth-12", Options = o => original.Options(o) with { MaxDepth = 12 } }
+            select c with { Variants = [original, deeper, c.Variants.Single(v => v.Name == "fix")] }],
+            first, count);
 
         // Each fit uses one thread, so the fits run side by side. The order of the lines does not depend on timing.
         internal static string[] Run<T>(IEnumerable<T> jobs, Func<T, string> work)

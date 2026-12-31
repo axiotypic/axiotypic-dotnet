@@ -50,14 +50,15 @@ public sealed class StudyData
         PlanText.Require(studyId, nameof(studyId));
         PlanText.Require(revision, nameof(revision));
         ArgumentNullException.ThrowIfNull(frame);
-        var rows = frame.Count == 0 ? 0 : frame[0].Length;
-        if (rows == 0)
+        var count = FrameColumnIndex.GetColumnCount(frame);
+        var rows = count == 0 ? 0 : frame[0].Length;
+        if (rows <= 0)
         {
             throw new ArgumentException("The frame has no rows.", nameof(frame));
         }
 
-        var columns = new List<StudyColumn>(frame.Count);
-        for (var i = 0; i < frame.Count; i++)
+        var columns = new List<StudyColumn>(count);
+        for (var i = 0; i < count; i++)
         {
             var series = frame[i];
             if (series.Length != rows)
@@ -67,8 +68,13 @@ public sealed class StudyData
 
             if (series.Name is { } name)
             {
-                columns.Add(new StudyColumn(name, series.ItemType.Name, series.IsCategorical,
-                    SavedNumberType.TryCopy(series) ?? SavedKeyType.TryCopy(series)));
+                var copy = SavedNumberType.TryCopy(series) ?? SavedKeyType.TryCopy(series);
+                if (copy is not null && copy.Length != rows)
+                {
+                    throw new ArgumentException($"Column {i} reports {rows} rows but supplies {copy.Length}.", nameof(frame));
+                }
+
+                columns.Add(new StudyColumn(name, series.ItemType.Name, series.IsCategorical, copy));
             }
         }
 

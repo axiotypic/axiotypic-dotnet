@@ -128,6 +128,16 @@ module ModelProgram =
         let data = Arguments.copy "trials" trials
         Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(data)))
 
+    let categorical predictors =
+        Categorical(Arguments.required "predictors" predictors |> Array.map DistributionInput.FromExpr)
+
+    let observeAnswers name (distribution: Categorical) (answers: UnorderedAnswers) =
+        Step(fun context -> context.Observe(name, distribution, answers))
+
+    let observeAnswerCounts name (distribution: Categorical) (labels: string array) (counts: MultinomialResponse) =
+        let names = Arguments.copy "labels" labels
+        Step(fun context -> context.Observe(name, distribution, names, counts))
+
     let dirichletMultinomial shapes =
         DirichletMultinomial(Arguments.required "shapes" shapes |> Array.map DistributionInput.FromExpr)
 
@@ -214,6 +224,15 @@ module ModelProgram =
     let outcomeSuccesses name (distribution: SuccessDistribution) (trials: int array) =
         let totals = Arguments.copy "trials" trials
         Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
+
+    let outcomeAnswers name (distribution: Categorical) (labels: string array) (count: int) =
+        let names = Arguments.copy "labels" labels
+        Step(fun context -> context.Outcome(name, distribution, names, count))
+
+    let outcomeAnswerCounts name (distribution: Categorical) (labels: string array) (trials: int array) =
+        let names = Arguments.copy "labels" labels
+        let totals = Arguments.copy "trials" trials
+        Step(fun context -> context.Outcome(name, distribution, names, ReadOnlySpan<int>(totals)))
 
     let outcomeCategories name (distribution: DirichletMultinomial) (trials: int array) =
         let totals = Arguments.copy "trials" trials

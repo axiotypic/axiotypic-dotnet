@@ -8,7 +8,7 @@ using System.Xml;
 namespace Axiotypic.Drawing;
 
 /// <summary>Writes the elements of one SVG file.</summary>
-internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
+internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer, SvgOptions options)
 {
     private const string Svg = "http://www.w3.org/2000/svg";
 
@@ -18,7 +18,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
     // Long paths go to the XML writer in pieces. Only the first _length characters belong to this piece.
     private int _length;
 
-    internal void Write(Picture picture, Picture labels, SvgOptions options)
+    internal void Write(Picture picture, Picture labels)
     {
         var width = PageLength(picture.Size.Width);
         var height = PageLength(picture.Size.Height);
@@ -96,7 +96,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
         foreach (var symbol in plan.Symbols)
         {
             xml.WriteStartElement("path", Svg);
-            xml.WriteAttributeString("id", plan.IdOf(symbol));
+            WriteId(plan.IdOf(symbol));
             WriteShape(symbol, default, plan.ScaleOf(symbol), plan.IsOutlined(symbol));
             xml.WriteEndElement();
         }
@@ -105,7 +105,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
         {
             // A path keeps each edge in its place. The far edges of a rect element come from a sum, which rounds twice.
             xml.WriteStartElement("clipPath", Svg);
-            xml.WriteAttributeString("id", id);
+            WriteId(id);
             xml.WriteStartElement("path", Svg);
             xml.WriteAttributeString("d", shape);
             xml.WriteEndElement();
@@ -115,12 +115,38 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
         foreach (var picture in plan.Shared)
         {
             xml.WriteStartElement("g", Svg);
-            xml.WriteAttributeString("id", plan.IdOf(picture));
+            WriteId(plan.IdOf(picture)!);
             WriteMarks(picture);
             xml.WriteEndElement();
         }
 
         xml.WriteEndElement();
+    }
+
+    private void WriteId(string id)
+    {
+        xml.WriteStartAttribute("id");
+        WriteName(id);
+        xml.WriteEndAttribute();
+    }
+
+    private void WriteReference(string id)
+    {
+        xml.WriteStartAttribute("xlink", "href", XLink);
+        xml.WriteString("#");
+        WriteName(id);
+        xml.WriteEndAttribute();
+    }
+
+    private void WriteName(string id)
+    {
+        // Stream the prefix separately so the plan never stores a copy per definition.
+        if (options.IdPrefix is { Length: > 0 } prefix)
+        {
+            xml.WriteString(prefix);
+        }
+
+        xml.WriteString(id);
     }
 
     private void WriteMarks(Picture picture)
@@ -178,11 +204,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
 
         if (id is not null)
         {
-            // Avoid building the same string for every copy.
-            xml.WriteStartAttribute("xlink", "href", XLink);
-            xml.WriteString("#");
-            xml.WriteString(id);
-            xml.WriteEndAttribute();
+            WriteReference(id);
         }
 
         if (transform is not null)
@@ -193,7 +215,11 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
         if (clip is not null)
         {
             // A clip on the same element as a transform is in the coordinates inside it, as the clip of a picture is.
-            xml.WriteAttributeString("clip-path", $"url(#{clip})");
+            xml.WriteStartAttribute("clip-path");
+            xml.WriteString("url(#");
+            WriteName(clip);
+            xml.WriteString(")");
+            xml.WriteEndAttribute();
         }
 
         if (nested.Text is not null)
@@ -251,11 +277,11 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
         }
 
         var decimals = SvgNumber.PositionDecimals(scale);
-        var reference = $"#{plan.IdOf(symbols.Symbol)}";
+        var id = plan.IdOf(symbols.Symbol);
         foreach (var position in symbols.Positions)
         {
             xml.WriteStartElement("use", Svg);
-            xml.WriteAttributeString("xlink", "href", XLink, reference);
+            WriteReference(id);
             WriteNumber("x", position.X - origin.X, decimals);
             WriteNumber("y", position.Y - origin.Y, decimals);
             xml.WriteEndElement();

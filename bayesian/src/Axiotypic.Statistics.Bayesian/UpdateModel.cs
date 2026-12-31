@@ -159,6 +159,14 @@ public sealed partial class UpdateModel
     public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
         _graph.Observe(name, distribution, counts);
 
+    /// <inheritdoc cref="Model.Observe(string, Categorical, UnorderedAnswers)"/>
+    public void Observe(string name, Categorical distribution, UnorderedAnswers answers) =>
+        _graph.Observe(name, distribution, answers);
+
+    /// <inheritdoc cref="Model.Observe(string, Categorical, IReadOnlyList{string}, MultinomialResponse)"/>
+    public void Observe(string name, Categorical distribution, IReadOnlyList<string> labels, MultinomialResponse counts) =>
+        _graph.Observe(name, distribution, labels, counts);
+
     /// <summary>Adds new counts with no known upper limit.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
@@ -203,6 +211,14 @@ public sealed partial class UpdateModel
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
     public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
         _graph.Outcome(name, distribution, trials);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, int)"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, int count) =>
+        _graph.Outcome(name, distribution, labels, count);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, ReadOnlySpan<int> trials) =>
+        _graph.Outcome(name, distribution, labels, trials);
 
     /// <summary>Declares future counts with no known upper limit, without adding evidence.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) => _graph.Outcome(name, distribution, count);

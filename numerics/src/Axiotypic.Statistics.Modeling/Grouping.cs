@@ -41,5 +41,6 @@ public sealed class Grouping
 
     /// <summary>Whether two declarations have equal levels in the same order, or both have none of their own.</summary>
     internal static bool SameLevels(Array? first, Array? second) =>
-        first is null || second is null ? first == second : first.Cast<object>().SequenceEqual(second.Cast<object>());
+        ReferenceEquals(first, second) || (first is not null && second is not null &&
+            first.Cast<object>().SequenceEqual(second.Cast<object>()));
 }

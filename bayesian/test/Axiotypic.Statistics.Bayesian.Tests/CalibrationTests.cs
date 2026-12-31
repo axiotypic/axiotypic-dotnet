@@ -33,6 +33,19 @@ public sealed class CalibrationTests
         Assert.True(result.Passes, result.Report);
     }
 
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnorderedAnswersAreCalibratedOnlyWithTheRightLabels(bool swapped)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (ranks, divergences) = Repeat("Categorical", Short, Seed,
+            i => CategoricalCalibrationFixture.Rank(Short, Seed, i, swapped, token));
+        var result = Write(Summarize("Categorical", CategoricalCalibrationFixture.Quantities, Short, Seed, ranks, divergences));
+        Assert.True(swapped ? result.Rejects("school minus clinic") : result.Passes, result.Report);
+    }
+
     [Fact]
     [Trait("Tier", "Slow")]
     public void AModelOfOrderedAnswersIsCalibrated()

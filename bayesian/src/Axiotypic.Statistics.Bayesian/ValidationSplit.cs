@@ -151,6 +151,23 @@ public sealed class ValidationSplit
         return model;
     }
 
+    /// <summary>Builds training and held-out distributions for unordered answers.</summary>
+    /// <remarks>
+    /// Supply the model without this response and two distributions with predictors in the original label order.
+    /// Both use the original reference, even when a training fold omits an answer. The model remains unchanged.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The score lacks answer labels or the predictors do not fit the split.</exception>
+    public ValidationModel Prepare(Model model, Categorical training, Categorical heldOut)
+    {
+        ArgumentNullException.ThrowIfNull(training);
+        ArgumentNullException.ThrowIfNull(heldOut);
+        Require(LikelihoodKind.Probability, false);
+        var labels = _target.Answers ?? throw new ArgumentException("The score must have named answers.");
+        return Build(model, (copy, rows, train) =>
+            copy.ObservePositions(_target.Name, train ? training : heldOut, labels, Counts(rows),
+                train ? nameof(training) : nameof(heldOut)));
+    }
+
     /// <summary>Builds training and held-out distributions for ordered answers.</summary>
     /// <remarks>
     /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.

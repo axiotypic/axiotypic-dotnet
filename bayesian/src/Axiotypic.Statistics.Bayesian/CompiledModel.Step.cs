@@ -12,9 +12,10 @@ public sealed partial class CompiledModel
     // several operations says in its kernel how it adds.
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
+    // The active inputs are those of a function from the caller that depend on a parameter.
     // The log-sum inputs are the elements that reach a result through a log-sum, or null if none does.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
+        bool[]? ActiveInputs, RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -43,6 +44,10 @@ public sealed partial class CompiledModel
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.LogTerms(Node, x, output);
                     break;
+                case Operation.Custom:
+                    var function = Node.Function!;
+                    function.Forward(x, values[(Start - function.WorkspaceLength)..Start], output);
+                    break;
                 case Operation.Concat:
                     x.CopyTo(output);
                     y.CopyTo(output[x.Length..]);
@@ -62,6 +67,9 @@ public sealed partial class CompiledModel
                 case Operation.LogSumExp:
                     output[0] = LogSumKernels.LogSumExp(x);
                     return;
+                case Operation.Categorical:
+                    Node.Categorical!.Forward(x, Node.Indices, Node.Data, output);
+                    break;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);
                     return;
@@ -70,11 +78,17 @@ public sealed partial class CompiledModel
                     break;
             }
 
+            RefuseOverflow(x, y, output, 0, output.Length);
+        }
+
+        /// <summary>Checks consecutive rows of this step. Every span holds all rows.</summary>
+        internal void RefuseOverflow(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output, int first, int count)
+        {
             // Only log-sums use a step that allows a log of zero, so check all of it. Anything can use the others. There an
             // element that reaches no log-sum must keep its value.
             if (AllowsLogOfZero || LogSumInputs is not null)
             {
-                RefuseOverflow(Node, x, y, output, AllowsLogOfZero ? default : LogSumInputs);
+                RefuseOverflow(Node, x, y, output, AllowsLogOfZero ? default : LogSumInputs, first, count);
             }
         }
 
@@ -82,19 +96,19 @@ public sealed partial class CompiledModel
         // zero has no value to pass on, and a log-sum must not take what follows from it for a probability of zero. The
         // steps before this one had the same check, so an infinite operand comes from a log of zero. That includes plus
         // infinity, as in −(−ln(0)). NaN goes through every later step that reads it.
-        // Checks the elements that the last argument marks, or all of them if it is empty.
+        // Checks the elements in the range that the fifth argument marks, or all of the range if it is empty.
         internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output,
-            ReadOnlySpan<bool> elements)
+            ReadOnlySpan<bool> elements, int first, int count)
         {
             var isLogBinomial = node.Operation == Operation.BinomialOfLog;
             // A lookup only copies its operand.
             if ((GivesLogOfZero(node) && !isLogBinomial) || node.Operation == Operation.Gather
-                || Numerics.VectorKernels.AllFinite(output))
+                || Numerics.VectorKernels.AllFinite(output.Slice(first, count)))
             {
                 return;
             }
 
-            for (var i = 0; i < output.Length; i++)
+            for (var i = first; i < first + count; i++)
             {
                 if (!double.IsInfinity(output[i]) || (!elements.IsEmpty && !elements[i]))
                 {
@@ -334,7 +348,13 @@ public sealed partial class CompiledModel
             }
         }
 
-        internal void Reverse(ReadOnlySpan<double> values, Span<double> derivatives, Span<double> gradient)
+        // Returns whether a function from the caller gave finite derivatives. Read this after the reverse step. An expression
+        // such as a maximum can drop a derivative, and the gradient then does not show it.
+        internal bool SuppliedFiniteDerivatives(ReadOnlySpan<double> derivatives) => ActiveInputs is not { } active ||
+            Node.Function!.HasFiniteDerivatives(derivatives[(Start - Node.Function.WorkspaceLength)..Start], active);
+
+        // Only a function from the caller writes to the values, and only to its own scratch.
+        internal void Reverse(Span<double> values, Span<double> derivatives, Span<double> gradient)
         {
             var width = Node.Left?.Length ?? 0;
             ReadOnlySpan<double> upstream = derivatives.Slice(Start, Node.Length);
@@ -358,8 +378,8 @@ public sealed partial class CompiledModel
 
             var dx = derivatives.Slice(Left, width);
             var dy = RightActive ? derivatives.Slice(Right, Node.Right!.Length) : default;
-            var x = values.Slice(Left, width);
-            var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
+            ReadOnlySpan<double> x = values.Slice(Left, width);
+            ReadOnlySpan<double> y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
             switch (Node.Operation)
             {
                 case Operation.GaussianProcess:
@@ -381,6 +401,11 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.AccumulateDerivatives(Node, x, upstream, dx);
+                    return;
+                case Operation.Custom:
+                    var function = Node.Function!;
+                    var space = (Start - function.WorkspaceLength)..Start;
+                    function.Reverse(x, values[space], values.Slice(Start, Node.Length), upstream, derivatives[space], dx);
                     return;
                 case Operation.Concat:
                     if (LeftActive)
@@ -409,6 +434,9 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogSumExp:
                     LogSumKernels.AccumulateLogSumExpDerivative(dx, upstream[0], x);
+                    return;
+                case Operation.Categorical:
+                    Node.Categorical!.Reverse(x, Node.Indices, upstream, dx);
                     return;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.AccumulateThresholdDerivatives(upstream, width, LeftActive ? dx : default, dy);

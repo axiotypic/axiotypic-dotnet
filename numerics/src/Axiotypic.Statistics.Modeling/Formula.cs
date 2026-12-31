@@ -121,7 +121,11 @@ public static class Formula
     }
 
     /// <summary>Declares a binary Int32 column.</summary>
-    public static BinomialColumn Bernoulli(string outcomes) => Binomial(outcomes, 1);
+    public static BinomialColumn Bernoulli(string outcomes)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcomes);
+        return new BinomialColumn(outcomes, frame => Response.Bernoulli(frame.RequireUniqueSeries<int>(outcomes)));
+    }
 
     /// <summary>Declares an Int32 count column with a common denominator.</summary>
     public static BinomialColumn Binomial(string successes, int trials)

@@ -16,9 +16,9 @@ namespace Axiotypic.Statistics.Modeling;
 /// </para>
 /// <para>
 /// From a fit, a prediction is the mean at the estimated coefficients. It has the same bits as <c>PredictMean</c> on the fit,
-/// before and after a save. From a Bayesian posterior, it is the average of the means in all draws. If the link is curved,
-/// that is not the mean at the average coefficients. For example, log odds of 0 and 2 give the probabilities 0.5 and 0.881,
-/// with an average of 0.690. The average log odds of 1 would give 0.731.
+/// before and after a save. From a Bayesian posterior, it averages the means using the weight of each draw. For example,
+/// two equally weighted draws with log odds of 0 and 2 give probabilities of 0.5 and 0.881, with an average of 0.690.
+/// The average log odds of 1 would give 0.731.
 /// </para>
 /// <para>
 /// A row with a missing number or category gives NaN. An unknown category, and a missing or unknown group, is an error that
@@ -56,9 +56,9 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <summary>Gets the name of the response, or null if the fit did not know it.</summary>
     public string? ResponseName => _state.ResponseName;
 
-    /// <summary>Gets the columns that a frame needs, each once: predictors, then groups, the offset or exposure, and the trials.</summary>
+    /// <summary>Lists the predictors, groups, offset or exposure and trials in that order, each column once.</summary>
     /// <remarks>
-    /// Two columns are not always read. Only <see cref="PredictionScale.ExpectedSuccesses"/> reads the trials, and
+    /// Only <see cref="PredictionScale.ExpectedSuccesses"/> reads the trials, and
     /// <see cref="PredictionScale.Rate"/> does not read the exposure.
     /// </remarks>
     public IReadOnlyList<PredictorInput> Inputs { get; }
@@ -184,7 +184,7 @@ public sealed class RegressionPredictor : IFramePredictor
     }
 
     /// <summary>Predicts each row in every draw of a posterior, on <see cref="DefaultScale"/>.</summary>
-    /// <remarks><see cref="Predict(IReadOnlyDataFrame)"/> gives the average of these numbers for each row.</remarks>
+    /// <remarks><see cref="Predict(IReadOnlyDataFrame)"/> gives the weighted average of these numbers for each row.</remarks>
     /// <param name="data">The frame.</param>
     /// <exception cref="InvalidOperationException">The predictor comes from an estimate, which has no draws.</exception>
     /// <exception cref="ArgumentException"><see cref="Predict(IReadOnlyDataFrame)"/> would refuse the frame, or the result does
@@ -263,7 +263,7 @@ public sealed class RegressionPredictor : IFramePredictor
             var draws = new double[posterior.DrawCount];
             for (var i = 0; i < results.Length; i++)
             {
-                results[i] = PredictRow(posterior, frame, i, scale, draws) ? posterior.Average(draws) : double.NaN;
+                results[i] = PredictRow(posterior, frame, i, scale, draws) ? posterior.Average(draws, scale) : double.NaN;
                 CheckPrediction(!double.IsInfinity(results[i]), i);
             }
 

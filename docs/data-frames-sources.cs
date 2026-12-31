@@ -264,12 +264,13 @@ static DuckDBCommand Command(DuckDBConnection connection, string sql, string? pa
 void CheckVisits(string source, ReadOnlyDataFrame visits)
 {
     Require("001 002 003 004 005", string.Join(' ', visits.Column(caseId)), source);
-    Require("0 2 0 2 NaN", string.Join(' ', visits.Column(hours)), source);
+    Require("0 2 0 2 NaN", string.Join(' ', visits.Column(hours).Select(value =>
+        value.ToString(CultureInfo.InvariantCulture))), source);
     Require("0.00 12.50 NA 7.50 0.00", string.Join(' ', visits.Column(fee).Select(amount =>
         amount.HasValue ? amount.Value.ToString("0.00", CultureInfo.InvariantCulture) : "NA")), source);
     Require("5 8 6 7 6", string.Join(' ', visits.Column(score)), source);
     Require("2024-01-10 2024-02-29 2024-03-01 2024-12-31 2025-01-01",
-        string.Join(' ', visits.Column(visited).Select(day => $"{day:yyyy-MM-dd}")), source);
+        string.Join(' ', visits.Column(visited).Select(day => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))), source);
     Require("5f0c1f0a-0000-4000-8000-000000000005", visits.Column(person)[4], source);
     var bySite = visits.WithColumn(site.Trim()).GroupByColumns(site)
         .Summarize(Axiotypic.DataFrames.Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));

@@ -82,6 +82,16 @@ the base. It chooses a face before shaping. If a subsequent font rule produces a
 without trying more faces. A renderer must skip slots with `IsHidden` set.
 Pass a cancellation token to `TextLayout.SingleLine` to cancel before layout or between clusters.
 
+### Language and font features
+
+Set `TextStyle.Language` to a BCP 47 language tag. Only its first part selects the language, so `sr` and `sr-Cyrl-RS`
+both request Serbian forms. See the [language table](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/Internal/Planning/OpenTypeTags.cs)
+for the recognized tags. A font without forms for that language uses its default forms.
+
+Use `TextStyle.Features` to turn a [supported feature](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/FontFeature.cs)
+on or off. For example, `FontFeature("tnum")` requests equal-width digits and `FontFeature("liga", 0)` turns off
+standard ligatures. Layout reports `UnsupportedFeature` if a face lacks a feature you turn on for the run.
+
 ## Read a font
 
 Load the font once and keep it. Any number of threads can use it at the same time.
@@ -128,6 +138,9 @@ test and a message describing the problem. `Load` checks the directory, metrics 
 Layout reads the shaping tables on first use. Individual variation mappings, lookup rules and glyph outlines
 are checked as needed, so a damaged font can load and then fail during layout or `GetOutline`.
 
+When a composite aligns components by point number, an outline or phantom point of the new component must meet
+an outline point of an earlier component.
+
 | Limit | Value |
 | --- | --- |
 | File size | 32 MiB |
@@ -140,27 +153,29 @@ are checked as needed, so a damaged font can load and then fail during layout or
 | Layout table records | 1,048,576 per GDEF, GSUB or GPOS parse. Repeated references count each time. |
 | Lookup indices in selected features | 1,048,576 per table per plan |
 | Glyph advances and offsets | Signed 32-bit font units before scaling |
+| Multiple substitution | Up to 32 output glyphs for one input glyph |
 | Ligatures and contextual input | Up to 16 components per ligature and 64 glyphs per matched input sequence |
 | Nested lookups | Depth 6 and up to 1,024 calls per UTF-16 unit, with a minimum budget of 16,384 |
 | Additional glyphs and comparisons | 64 and 16,384 per UTF-16 unit respectively, each with a minimum budget of 16,384 |
-| Lookup work | 65,536 glyph, subtable, rule or action visits, nested calls or comparisons per UTF-16 unit, with a minimum budget of 1,048,576 |
+| Lookup work | 65,536 visits, nested calls, comparisons or slots copied or merged per UTF-16 unit, with a minimum budget of 1,048,576 |
 
-The per-unit limits apply to the entire line, including fallback runs. Each budget is capped at 2,147,483,647.
+Visits count glyphs, subtables, rules and actions. The per-unit limits apply to the entire line, including fallback
+runs. Each budget is capped at 2,147,483,647.
 Load only trusted fonts. The checks catch many damaged files but cannot guarantee safe handling of arbitrary fonts.
 
 ## Scope
 
 The library sets one horizontal line using only fonts the caller supplies. It does not break paragraphs.
-The preview uses Unicode 18 from Meziantou.Framework.Unicode 2.0.21 and the SharpAstro.Fonts.Shaping 3.2.1951
-source at revision `65775137a7d716babd806a7e3e2272225644741b`.
+It uses Unicode 18 from Meziantou.Framework.Unicode 2.0.21 and a fork of SharpAstro.Fonts.Shaping 3.2.1951
+based on revision `65775137a7d716babd806a7e3e2272225644741b`.
 
 | Capability | Qualification |
 | --- | --- |
 | Latin, Greek, digits, scientific symbols, kerning and ligatures | Supported with a suitable font |
-| Decomposed accents and stacked marks | Supported, including the twelve recorded differences |
+| Decomposed accents and stacked marks | Supported with a suitable font |
 | Tabular and old-style digits, named language systems and Cyrillic | Supported for the documented features and languages |
-| Invisible controls, selectors and explicit fallback | Supported, including supplementary characters and the ten recorded differences |
-| Arabic, Hebrew, mixed or right-to-left text | Declined, including the recorded vocalized Arabic example |
+| Invisible controls, selectors and explicit fallback | Supported, including supplementary characters |
+| Arabic, Hebrew, right-to-left text and mixed directions | Declined |
 | Indic and other scripts requiring reordering or a syllable model | Declined |
 | Collections, variable, color and CFF fonts | Declined at load |
 

@@ -401,6 +401,61 @@ public sealed class ModelRankingTests
     }
 
     [Fact]
+    public void MixingCategoryPredictionsRequiresTheSameUnitsAndTrialTotals()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var ranking = Ranking();
+        var probabilities = PredictAnswers(false);
+        var ten = PredictAnswers(false, 10);
+        Assert.Throws<ArgumentException>(() => Mix(probabilities, ten));
+        Assert.Throws<ArgumentException>(() => Mix(ten, probabilities));
+        Assert.Throws<ArgumentException>(() => Mix(ten, PredictAnswers(false, 11)));
+        Assert.Equal(5, Mix(ten, PredictAnswers(false, 10))["next"].Row(0, 0)[0]);
+        Assert.Equal(0.5, Mix(probabilities, PredictAnswers(false))["next"].Row(0, 0)[0]);
+        Assert.Throws<ArgumentException>(() => Mix(probabilities, PredictMultinomial(false, 10)));
+
+        foreach (var simulate in new[] { false, true })
+        {
+            var counts = PredictAnswers(simulate, 3, 7);
+            Assert.Equal(4, Mix(counts, PredictMultinomial(simulate, 3, 7))["next"].Length);
+
+            // The total across rows is the same, but the totals within each row differ.
+            Assert.Throws<ArgumentException>(() => Mix(counts, PredictAnswers(simulate, 7, 3)));
+            Assert.Throws<ArgumentException>(() => Mix(counts, PredictMultinomial(simulate, 7, 3)));
+        }
+
+        MixedPredictions Mix(Predictions first, Predictions second) => ranking.MixPredictions(
+            [KeyValuePair.Create("low", first), KeyValuePair.Create("high", second)], 1, token);
+
+        Predictions PredictMultinomial(bool simulate, params int[] trials)
+        {
+            var model = new Model();
+            model.Parameter("level", new Normal(0, 1));
+            model.Outcome("next", new Multinomial(Expr.Constant([0.5, 0.5])), trials);
+            var prior = model.SamplePrior(20, 1, token);
+            return simulate ? model.Simulate(prior, 2, token) : model.PredictExpectedResponse(prior, token);
+        }
+
+        Predictions PredictAnswers(bool simulate, params int[] trials)
+        {
+            var model = new Model();
+            model.Parameter("level", new Normal(0, 1));
+            string[] labels = ["a", "b"];
+            if (trials.Length == 0)
+            {
+                model.Outcome("next", new Categorical(0), labels, count: 1);
+            }
+            else
+            {
+                model.Outcome("next", new Categorical(0), labels, trials);
+            }
+
+            var prior = model.SamplePrior(20, 1, token);
+            return simulate ? model.Simulate(prior, 2, token) : model.PredictExpectedResponse(prior, token);
+        }
+    }
+
+    [Fact]
     public void AMixRefusesPredictionsThatDoNotMatch()
     {
         var token = TestContext.Current.CancellationToken;
