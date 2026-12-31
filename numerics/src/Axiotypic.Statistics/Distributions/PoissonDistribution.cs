@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 
@@ -25,6 +26,56 @@ public sealed class PoissonDistribution : DiscreteDistribution
             ? mean
             : throw new ArgumentOutOfRangeException(
                 nameof(mean), mean, $"The mean must be between 0 and {int.MaxValue}.");
+    }
+
+    /// <summary>Fits a Poisson distribution to independent counts by maximum likelihood.</summary>
+    /// <remarks>
+    /// <para>
+    /// This estimates the only parameter, which is the mean of the counts. Each count must cover the same length of time, or
+    /// the same amount of whatever the events occur in.
+    /// </para>
+    /// <para>
+    /// If every count is zero, so is the mean, and the status is <see cref="DistributionFitStatus.Boundary"/>. If a count is
+    /// negative, the status is <see cref="DistributionFitStatus.OutsideSupport"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="counts">The counts, in any order.</param>
+    /// <exception cref="EmptySequenceException">There are no counts.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics.Distributions;
+    ///
+    /// var fit = PoissonDistribution.Fit([1, 2, 3]);
+    /// double mean = fit.Distribution.Mean; // 2
+    /// </code>
+    /// </example>
+    public static DistributionFit<PoissonDistribution> Fit(ReadOnlySpan<int> counts)
+    {
+        return FitCounts(counts, nameof(counts));
+    }
+
+    /// <summary>
+    /// Fits a Poisson distribution to independent counts that are stored as <see cref="double"/> values, by maximum
+    /// likelihood.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This gives the same result as the overload for <see cref="int"/> values. It does not round. If a count is negative or has
+    /// a fraction, the status is <see cref="DistributionFitStatus.OutsideSupport"/>. A fraction often means that the values
+    /// are rates or averages, which do not have a Poisson distribution.
+    /// </para>
+    /// <para>
+    /// If every value is a possible count and one is above <see cref="int.MaxValue"/>, the status is
+    /// <see cref="DistributionFitStatus.OutOfRange"/>. If every count is zero, it is
+    /// <see cref="DistributionFitStatus.Boundary"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="counts">The counts, in any order.</param>
+    /// <exception cref="EmptySequenceException">There are no counts.</exception>
+    /// <exception cref="NumericsArgumentException">A count is NaN or infinite.</exception>
+    public static DistributionFit<PoissonDistribution> Fit(ReadOnlySpan<double> counts)
+    {
+        return FitCounts(counts, nameof(counts));
     }
 
     /// <inheritdoc/>
@@ -77,5 +128,53 @@ public sealed class PoissonDistribution : DiscreteDistribution
         var (upper, lower) = GammaFunctions.Tails(
             2.0 * shape, 2.0 * Mean, GammaFunctions.StirlingError(shape), TailScale);
         return (lower, upper);
+    }
+
+    private static DistributionFit<PoissonDistribution> FitCounts<T>(ReadOnlySpan<T> counts, string name)
+        where T : struct, INumber<T>
+    {
+        EmptySequenceException.ThrowIfEmpty(counts);
+        var isPossible = true;
+        var isInRange = true;
+        var total = 0L;
+
+        foreach (var count in counts)
+        {
+            if (!T.IsFinite(count))
+            {
+                throw new NumericsArgumentException("Every count must be finite.", name);
+            }
+
+            if (count < T.Zero || !T.IsInteger(count))
+            {
+                isPossible = false;
+            }
+            else if (count > T.CreateChecked(int.MaxValue))
+            {
+                isInRange = false;
+            }
+            else
+            {
+                // A span has at most int.MaxValue counts, so their total fits.
+                total += int.CreateTruncating(count);
+            }
+        }
+
+        if (!isPossible || !isInRange)
+        {
+            return new(isPossible ? DistributionFitStatus.OutOfRange : DistributionFitStatus.OutsideSupport, counts.Length);
+        }
+
+        // A double rounds a larger total. The mean of the largest counts could then be above the largest that is allowed.
+        var mean = total <= 1L << 53 ? (double)total / counts.Length : ExactUnits.Divide(total, counts.Length);
+        var distribution = new PoissonDistribution(mean);
+        var logLikelihood = new NeumaierSum<double>();
+
+        foreach (var count in counts)
+        {
+            logLikelihood.Add(distribution.GetLogProbability(int.CreateTruncating(count)));
+        }
+
+        return new(distribution, logLikelihood.GetSum(), counts.Length, isAtBoundary: total == 0);
     }
 }

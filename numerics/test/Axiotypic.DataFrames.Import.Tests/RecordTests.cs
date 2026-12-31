@@ -241,6 +241,50 @@ public sealed class RecordTests
     }
 
     [Fact]
+    public async Task CleanupCannotHideASelectorFailure()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var failure = new FormatException();
+        var cleanup = new IOException();
+        int disposals = 0;
+        IEnumerable<int> Source()
+        {
+            try
+            {
+                yield return 1;
+                yield return 2;
+            }
+            finally
+            {
+                DisposeRows();
+            }
+        }
+
+        void DisposeRows()
+        {
+            disposals++;
+            throw cleanup;
+        }
+
+        var id = Col.Named<int>("id");
+        var mapping = FrameRows.For<int>().Column(id, i => i == 2 ? throw failure : i);
+        Assert.Same(failure, Assert.Throws<FormatException>(() => mapping.ReadWithReport(Source())));
+        Assert.Same(failure, await Assert.ThrowsAsync<FormatException>(() =>
+            mapping.ReadAsync(Source().ToAsyncEnumerable(), token)));
+        var batches = mapping.ReadBatchesAsync(Source().ToAsyncEnumerable(), 1, token);
+        await using var iterator = batches.GetAsyncEnumerator(token);
+        Assert.True(await iterator.MoveNextAsync());
+        Assert.Same(failure, await Assert.ThrowsAsync<FormatException>(() => iterator.MoveNextAsync().AsTask()));
+        Assert.Equal(3, disposals);
+
+        // Disposing after a full batch is a normal early stop. The cleanup error must reach the caller.
+        var first = batches.GetAsyncEnumerator(token);
+        Assert.True(await first.MoveNextAsync());
+        Assert.Same(cleanup, await Assert.ThrowsAsync<IOException>(() => first.DisposeAsync().AsTask()));
+        Assert.Equal(4, disposals);
+    }
+
+    [Fact]
     public async Task CancellationStopsEnumerationEvenWhenTheSourceIgnoresTheToken()
     {
         int attempts = 0;

@@ -122,9 +122,9 @@ let save () =
 
 ## What to know
 
-- **Coordinates.** X grows to the right and Y grows downward. Every number must be finite. Arithmetic on points,
-  vectors and transforms throws an `OverflowException` if a coordinate or component is too large for a double.
-  `VectorD.Length` returns infinity instead.
+- **Coordinates.** X grows to the right and Y grows downward. Inputs must be finite. Arithmetic on points, vectors
+  and transforms throws `OverflowException` if a calculation overflows, even in an intermediate step.
+  `VectorD.Length` can return infinity.
 - **Points and vectors.** A `PointD` is a position and a `VectorD` is a distance to move. Subtracting two points gives a
   vector. A translation moves a point and leaves a vector unchanged.
 - **Rectangles.** `RectD` takes x, y, width and height, and rejects negative lengths. `RectD.FromCorners` takes two
@@ -139,8 +139,8 @@ let save () =
   solid lines. A transform that enlarges a picture widens its strokes too.
 - **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later
   marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in line.
-- **Rectangles that touch.** Fill them in one `FillRectangles` call. Filled one at a time, a viewer can show a faint
-  line between them.
+- **Rectangles that touch.** Fill them in one `FillRectangles` call to avoid faint seams. Overlaps receive the color
+  once. A rectangle contributes nothing if its opposite edges round to the same coordinate.
 - **Nested pictures.** A clip uses the coordinates of the picture it cuts. Without a clip, even marks beyond the nested
   page can show. `DrawPicture` rejects a transform if `TryInvert` returns `false`.
 - **Named parts.** `DrawPart(picture, name)` draws the marks of another picture in place and remembers their name. It
@@ -167,10 +167,9 @@ let save () =
 
 ### Put several files inline in one page
 
-Every file uses names such as `symbol1` and `clip1` for the shapes and clips that it repeats. If you paste two into one
-HTML page, a browser looks up each name in the whole page. The second file then shows shapes from the first, so its labels
-can have the wrong letters. Separate `img` elements avoid this. To put the files inline instead, write each with a
-different `IdPrefix`.
+By default, the writer names shapes and clips `symbol1`, `clip1` and so on. A browser looks up each name in the whole
+HTML page. If two inline files use the same name, the second can show shapes from the first, even the wrong letters
+in a label. Use separate `img` elements or give each inline file its own `IdPrefix`.
 
 ```csharp
 using var html = File.Create("report.html");

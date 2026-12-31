@@ -66,7 +66,7 @@ internal sealed partial class FrameSeries<T>
             || (a?.Count ?? 0) != (b?.Count ?? 0)
             || (a is { IsEmpty: false } && !(a.IsOrdered
                 ? a.SequenceEqual(b!, CategorySet.GetComparers(a).Equality)
-                : b!.All(a.Contains))))
+                : SameUnorderedCategories(a, b!))))
         {
             throw new ArgumentException($"{Subject(first, second, keyPair)} has different categories or category order.", parameterName);
         }
@@ -77,6 +77,26 @@ internal sealed partial class FrameSeries<T>
         {
             throw new ArgumentException($"{Subject(first, second, keyPair)} has different value labels.", parameterName);
         }
+    }
+
+    private static bool SameUnorderedCategories(IReadOnlyCategorySet<T> first, IReadOnlyCategorySet<T> second)
+    {
+        if (!second.All(first.Contains))
+        {
+            return false;
+        }
+
+        // CategoryCounts counts a missing observation only if the set explicitly lists it. A custom
+        // comparer can make Contains(NaN) true when the set lists zero instead.
+        var rules = CategorySet.GetComparers(first);
+        if (!MissingValue<T>.CanOccur || rules.Equality == EqualityComparer<T>.Default || rules.Equality is SeededEqualityComparer<T>)
+        {
+            return true;
+        }
+
+        var listed = first.Where(MissingValue<T>.Is);
+        ISet<T> missing = rules.Sort is null ? new HashSet<T>(listed, rules.Equality) : new SortedSet<T>(listed, rules.Sort);
+        return missing.SetEquals(second.Where(MissingValue<T>.Is));
     }
 
     internal static (IReadOnlyCategorySet<T>? First, IReadOnlyCategorySet<T>? Second) CheckMembership(

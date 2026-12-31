@@ -16,7 +16,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         var values = x.AsReadOnlySpan();
-        var result = new T[values.Length];
+        var result = Series.NewArray<T>(values.Length);
 
         if (min > max)
         {

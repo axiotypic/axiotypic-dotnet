@@ -43,7 +43,9 @@ public sealed class PictureBuilder
     }
 
     /// <summary>Fills all the rectangles as one path, so no line shows where two of them meet.</summary>
-    /// <remarks>Where rectangles overlap, a color that is partly transparent is painted once.</remarks>
+    /// <remarks>
+    /// Overlaps receive the color once. Rectangles whose opposite edges round to the same coordinate are skipped.
+    /// </remarks>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void FillRectangles(ReadOnlySpan<RectD> rectangles, Rgba32 color)
     {
@@ -56,7 +58,7 @@ public sealed class PictureBuilder
         var count = 0;
         foreach (var rectangle in rectangles)
         {
-            if (rectangle is { Width: > 0, Height: > 0 })
+            if (HasArea(rectangle))
             {
                 count++;
             }
@@ -74,7 +76,7 @@ public sealed class PictureBuilder
         var i = 0;
         foreach (var rectangle in rectangles)
         {
-            if (rectangle is { Width: > 0, Height: > 0 })
+            if (HasArea(rectangle))
             {
                 contour.CopyTo(commands.AsSpan(i * contour.Length));
                 points[4 * i] = new(rectangle.X, rectangle.Y);
@@ -87,6 +89,9 @@ public sealed class PictureBuilder
 
         // The contours run the same way round, so the nonzero rule fills an overlap.
         FillPath(new Path2D(commands, points, FillRule.NonZero), color);
+
+        // Test the coordinates we record. Far from the origin even a positive width can round away.
+        static bool HasArea(RectD rectangle) => rectangle.X < rectangle.Right && rectangle.Y < rectangle.Bottom;
     }
 
     /// <inheritdoc cref="FillRectangles(ReadOnlySpan{RectD}, Rgba32)"/>

@@ -315,24 +315,16 @@ public sealed class ScoreCalculationTests
     [InlineData(ScoreMethod.PosteriorMode)]
     [InlineData(ScoreMethod.WeightedLikelihood)]
     [InlineData(ScoreMethod.MaximumLikelihood)]
-    public async Task CancelingDuringTheScoringStopsIt(ScoreMethod method)
+    public void CancelingDuringTheScoringStopsIt(ScoreMethod method)
     {
         // Scoring this many people takes far longer than the wait.
         var bank = CreateBank(4);
         var answers = bank.Simulate(people: 400_000, seed: 1, maxDegreeOfParallelism: 4, cancellationToken: Token);
-        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var token = Canceler.CancelAfter(milliseconds: 20);
 
-        var scoring = Task.Run(() =>
-        {
-            started.SetResult();
-            return bank.Score(answers, method, source.Token);
-        }, Token);
-        await started.Task.WaitAsync(Token);
-        await Task.Delay(20, Token);
-        await source.CancelAsync();
+        var thrown = Assert.ThrowsAny<OperationCanceledException>(() => bank.Score(answers, method, token));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scoring);
+        Assert.Equal(token, thrown.CancellationToken);
     }
 
     private static ItemBank CreateBank(int count) => ItemBank.FromDifficulty(

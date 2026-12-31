@@ -40,14 +40,14 @@ public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRul
     public SavedTrainingData TrainingData => BinaryClassifierFormat.TrainingDataOf(Model);
 
     /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
-    /// <remarks>The file holds every word of the list as readable text, and the two labels with their threshold. Other
-    /// threads can predict meanwhile. Read the file with <see cref="TextPipeline.LoadClassifier{TModel}"/>.</remarks>
+    /// <remarks>The file holds every word and pair of the list as readable text, and the two labels with their threshold.
+    /// Other threads can predict meanwhile. Read the file with <see cref="TextPipeline.LoadClassifier{TModel}"/>.</remarks>
     /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
     /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
     /// <exception cref="ArgumentNullException">The destination is null.</exception>
-    /// <exception cref="NotSupportedException">The word counter includes pairs, the final model is not from this library or
-    /// has no saved form, the steps have different numbers of features, or the file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the steps have
+    /// different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BinaryClassifierFormat.Save(destination, WordCounter, Scaler, Model, limits ?? SavedFileLimits.Default);
 

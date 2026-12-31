@@ -8,16 +8,20 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>Fits a <see cref="GlmSpec"/>, which can give each row a frequency and a precision.</summary>
 /// <remarks>
 /// <para>
-/// A model without weights goes to <see cref="GeneralizedLinearModel"/> unchanged and gives the same numbers. Use that class
-/// directly if you never need weights.
+/// Without weights, the three models supported by <see cref="GeneralizedLinearModel"/> go directly to that class
+/// and give the same results.
 /// </para>
 /// <para>
-/// With weights, all three families use iteratively reweighted least squares. Each step solves a least-squares problem in
-/// which row i has the weight <c>f ω (dμ/dη)² / V(μ)</c>. Here f is its frequency, ω its precision, μ its mean, η its linear
-/// predictor and V the variance law. For grouped binomial data μ is the success probability. With n trials,
-/// <c>V(μ) = μ (1 − μ) / n</c>, so the weight includes n. See section 2.1 of
-/// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>. The weight in a
-/// Gaussian model does not depend on the mean, so there each further step only removes rounding.
+/// The other models use iteratively reweighted least squares. A Fisher scoring step gives row i the weight
+/// <c>f ω (dμ/dη)² / V(μ)</c>. Here f is its frequency, ω its precision, μ its mean, η its linear predictor and V the
+/// variance law. For grouped binomial data μ is the success probability. With n trials, <c>V(μ) = μ (1 − μ) / n</c>,
+/// so the weight includes n. See section 2.1 of <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn
+/// (1972)</see>. In a Gaussian model with the identity link the weight is constant, so further steps only remove rounding.
+/// </para>
+/// <para>
+/// For other links or variance laws, the solver can take a Newton step when the curvature of the deviance is positive.
+/// The covariance still uses the expected information, the sum of the weighted products of the predictors. For binomial
+/// data with a logit link and Poisson data with a log link, this equals the curvature of the negative log likelihood.
 /// </para>
 /// </remarks>
 public static class Glm
@@ -29,6 +33,11 @@ public static class Glm
     /// <para>
     /// A row with a frequency of zero adds nothing to the estimates. The columns must be independent on the other rows. If the
     /// fitted mean of such a row is too large for a double, it is infinite, and the fit still succeeds.
+    /// </para>
+    /// <para>
+    /// The limit is 50 steps for the models of <see cref="GeneralizedLinearModel"/> and 200 for the others. The likelihood of a
+    /// gamma or exponential model with <see cref="MeanLink.Identity"/> can have more than one peak, and the fit finds one of
+    /// them.
     /// </para>
     /// <para>
     /// Only the ratios between precisions matter to the coefficients. A coefficient can depend only on rows that are far less
@@ -56,9 +65,13 @@ public static class Glm
     /// </example>
     public static ExtendedGlmResult Fit(GlmSpec spec) => FitCore(spec, null, CancellationToken.None);
 
-    /// <summary>Fits a binomial or Poisson model with the given solver settings.</summary>
-    /// <param name="spec">A binomial or Poisson model.</param>
-    /// <param name="options">The iteration limit, the tolerance and an optional check of the columns.</param>
+    /// <summary>Fits a model that needs repeated steps, with the given solver settings.</summary>
+    /// <param name="spec">Any model except a Gaussian one, which has a direct solution.</param>
+    /// <param name="options">
+    /// The iteration limit, the tolerance and an optional check of the columns. The tolerance applies to the change of each
+    /// linear predictor. With <see cref="MeanLink.Identity"/>, <see cref="MeanLink.NegativeReciprocal"/> or a custom link, it is
+    /// a part of the predictor, or of the standard deviation of the response if that is larger.
+    /// </param>
     /// <param name="cancellationToken">Stops the fit between rows and solver steps.</param>
     /// <inheritdoc cref="Fit(GlmSpec)"/>
     /// <exception cref="ArgumentException">The model is Gaussian, or a binomial row with a positive frequency has no trials.</exception>
@@ -68,9 +81,9 @@ public static class Glm
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
-        if (spec.Response is GaussianResponse)
+        if (spec is { Kind: GlmKind.Ordinary, Response: GaussianResponse })
         {
-            throw new ArgumentException("These options are for binomial and Poisson models.", nameof(spec));
+            throw new ArgumentException("A Gaussian model does not use these options.", nameof(spec));
         }
 
         options.Validate();
@@ -81,13 +94,13 @@ public static class Glm
     {
         ArgumentNullException.ThrowIfNull(spec);
         cancellationToken.ThrowIfCancellationRequested();
-        if (spec.Weights is null)
+        if (spec is { Kind: GlmKind.Ordinary, Weights: null })
         {
             return ToResult(FitOrdinary(spec.Regression, options, cancellationToken), spec, fit => new(spec, fit));
         }
 
         var weighted = spec.Missing.Count != 0 ? new MissingData(spec.Missing)
-            : WeightedGlm.Fit(spec, spec.Weights, options ?? new(), new(cancellationToken));
+            : WeightedGlm.Fit(spec, options, new(cancellationToken));
         return ToResult(weighted, spec, solution => new(spec, solution));
     }
 

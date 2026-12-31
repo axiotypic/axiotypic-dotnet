@@ -80,7 +80,7 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
 
     // Correct log(1 + tail) for rounding in the sum. See theorem 4 of Goldberg (1991),
     // https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html.
-    private static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)
+    internal static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)
     {
         var tail = Math.Exp(-Math.Abs(eta));
         var sum = 1 + tail;
@@ -95,7 +95,7 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
 
     // Sum y log(y/mu) + mu - y for successes and failures. Use the series around
     // equality to resolve small deviances and log probabilities for underflowed tails.
-    private static double UnitDeviance(int y, int n, double probability, double logProbability)
+    internal static double UnitDeviance(double y, double n, double probability, double logProbability)
     {
         var mean = n * probability;
         if (y == 0)
@@ -106,7 +106,7 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         var delta = mean - y;
         if (Math.Abs(delta) > 0.1 * y)
         {
-            return y * (Math.Log((double)y / n) - logProbability) + delta;
+            return y * (Math.Log(y / n) - logProbability) + delta;
         }
 
         var ratio = delta / y;
@@ -178,6 +178,7 @@ internal sealed record RowWeights(double[] Values, double[] Frequencies, bool Ha
 // Alternatives, https://doi.org/10.1111/j.2517-6161.1984.tb01288.x.
 // A weight multiplies the score, information and deviance of its row, so whole weights give the sums of repeated rows.
 // WeightedGlm also solves Gaussian models here, with FitGaussian. Without weights, those use LeastSquares.
+// FitGeneral solves models with another link or variance law.
 internal sealed partial class CountSolver
 {
     private const int MinVectorColumns = 8;
@@ -185,6 +186,8 @@ internal sealed partial class CountSolver
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
     private readonly RowWeights? _weights;
+    // Null for the canonical models. FitGeneral sets it.
+    private readonly GlmRows? _general;
     private readonly CountRow[] _rows;
     private readonly int _n;
     private readonly int _p;
@@ -200,8 +203,9 @@ internal sealed partial class CountSolver
     private readonly double[] _rotation;
 
     private CountSolver(RegressionSpec spec, FitCancellation cancellation = default, RowWeights? weights = null,
-        bool fitCounts = false)
+        bool fitCounts = false, GlmRows? general = null)
     {
+        _general = general;
         _cancellation = cancellation;
         _spec = spec;
         _weights = weights;
@@ -855,7 +859,7 @@ internal sealed partial class CountSolver
             var row = u.AsSpan(i * _p, _p);
             leverage[i] = PinnedPrimitives.Dot<double>(row, row);
             logLikelihood.Add(_rows[i].LogKernel);
-            logLikelihood.Add(WeightAt(i) * CountRow.LogConstant(_spec.Response, i));
+            logLikelihood.Add(WeightAt(i) * (_general is null ? CountRow.LogConstant(_spec.Response, i) : _general.GetLogConstant(i)));
         }
 
         return new CountSolution(iterations)

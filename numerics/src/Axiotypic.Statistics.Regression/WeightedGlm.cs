@@ -8,19 +8,23 @@ namespace Axiotypic.Statistics.Regression;
 
 /// <summary>The numbers of a fit with weights, on the scale of the response.</summary>
 /// <param name="Coefficients">The estimates in schema order.</param>
+/// <param name="UnitFactor">A square matrix B, for which B Bᵀ is the covariance for a dispersion of one.</param>
 /// <param name="Covariance">The covariance of the estimates, or an empty array without a dispersion.</param>
 /// <param name="Means">The fitted mean of each design row.</param>
 /// <param name="Residuals">The response minus the fitted mean of each design row.</param>
-internal sealed record WeightedSolution(double[] Coefficients, double[] Covariance, double[] Means, double[] Residuals)
+internal sealed record WeightedSolution(double[] Coefficients, double[] UnitFactor, double[] Covariance, double[] Means,
+    double[] Residuals)
 {
     internal required long Observations { get; init; }
     internal required int Iterations { get; init; }
     internal required double Deviance { get; init; }
+    internal required double PearsonStatistic { get; init; }
     internal required double? Dispersion { get; init; }
     internal required double? LogLikelihood { get; init; }
 }
 
-/// <summary>Prepares the rows of a model with weights for <see cref="CountSolver"/>, and converts the solution back.</summary>
+/// <summary>Prepares the rows for <see cref="CountSolver"/> and converts the solution back.</summary>
+/// <remarks>It fits a model with weights, or with another link or variance law than the ordinary ones.</remarks>
 internal static class WeightedGlm
 {
     // Leave room for the sum of the weighted responses at the top of the range and for small residuals at the bottom.
@@ -33,15 +37,30 @@ internal static class WeightedGlm
     // A Gaussian response in units of 2^Unit, less any offset and then less Center.
     private sealed record Standard(DoublePair[] Values, DoublePair Center, int Unit);
 
-    internal static FitResult<WeightedSolution> Fit(GlmSpec spec, ObservationWeights weights, CountFitOptions options,
-        FitCancellation cancellation)
+    internal static FitResult<WeightedSolution> Fit(GlmSpec spec, CountFitOptions? options, FitCancellation cancellation)
     {
+        var weights = spec.Weights ?? RepeatOnce(spec.Design.RowCount);
         var active = SelectActive(spec, weights);
         cancellation.Check();
+        if (spec.Kind != GlmKind.Ordinary)
+        {
+            var rows = new GlmRows(spec, active.Spec.Response);
+            return CountSolver.FitGeneral(active.Spec, rows, options ?? new() { MaxIterations = CountSolver.GeneralIterations },
+                cancellation, active.Weights).Then<WeightedSolution>(solution => FromGeneral(spec, weights, active, solution));
+        }
+
+        options ??= new();
         return spec.Response is GaussianResponse response
             ? FitGaussian(spec, weights, response, active, options, cancellation)
             : CountSolver.Fit(active.Spec, options.MaxIterations, options.Tolerance, new FitRecord(active.Spec, options),
                 cancellation, active.Weights).Then<WeightedSolution>(solution => FromCounts(spec, weights, active, solution));
+    }
+
+    private static ObservationWeights RepeatOnce(int count)
+    {
+        var frequencies = new int[count];
+        Array.Fill(frequencies, 1);
+        return ObservationWeights.Frequency(frequencies);
     }
 
     private static Active SelectActive(GlmSpec spec, ObservationWeights weights)
@@ -119,15 +138,64 @@ internal static class WeightedGlm
         }
 
         var factor = Array.ConvertAll(solution.Factor, value => Math.ScaleB(value, -active.Exponent));
-        return new WeightedSolution(solution.Coefficients, CoefficientFactor.GetCovariance(factor, spec.Design.ColumnCount), means,
-            residuals)
+        return new WeightedSolution(solution.Coefficients, factor,
+            CoefficientFactor.GetCovariance(factor, spec.Design.ColumnCount), means, residuals)
         {
             Observations = active.Observations,
             Iterations = solution.Iterations,
             Deviance = Math.ScaleB(solution.Deviance, 2 * active.Exponent),
+            PearsonStatistic = GetPearsonStatistic(solution.Rows, active.Exponent),
             Dispersion = 1,
             LogLikelihood = weights.Precisions.IsEmpty ? solution.LogLikelihood : null,
         };
+    }
+
+    private static FitResult<WeightedSolution> FromGeneral(GlmSpec spec, ObservationWeights weights, Active active,
+        CountSolution solution)
+    {
+        var means = PredictOmitted(spec, active, solution.Coefficients);
+        for (var k = 0; k < active.Rows.Length; k++)
+        {
+            var row = active.Rows[k];
+            means[row] = GlmRows.GetMean(spec, solution.Predictors[k] + spec.Regression.OffsetAt(row));
+        }
+
+        var residuals = GlmRows.GetValues(spec.Response);
+        PinnedPrimitives.Subtract(residuals, means, residuals);
+        var df = active.Observations - spec.Design.ColumnCount;
+        var pearsonStatistic = GetPearsonStatistic(solution.Rows, active.Exponent);
+        var estimate = df > 0 ? pearsonStatistic / df : double.NaN;
+        var dispersion = spec.KnownDispersion ?? (double.IsFinite(estimate) ? estimate : null);
+        var unitFactor = Array.ConvertAll(solution.Factor, value => Math.ScaleB(value, -active.Exponent));
+        var factor = Array.ConvertAll(unitFactor, value => value * Math.Sqrt(dispersion ?? double.NaN));
+        var deviance = Math.ScaleB(solution.Deviance, 2 * active.Exponent);
+        return new WeightedSolution(solution.Coefficients, unitFactor,
+            dispersion is null ? [] : CoefficientFactor.GetCovariance(factor, spec.Design.ColumnCount), means, residuals)
+        {
+            Observations = active.Observations,
+            Iterations = solution.Iterations,
+            Deviance = spec.Variance.HasUnitDeviance ? deviance : double.NaN,
+            PearsonStatistic = pearsonStatistic,
+            Dispersion = dispersion,
+            LogLikelihood = spec.Kind switch
+            {
+                GlmKind.Quasi => null,
+                GlmKind.Binomial => weights.Precisions.IsEmpty ? solution.LogLikelihood : null,
+                _ => GammaLikelihood.Maximize(spec, weights, active.Rows, deviance),
+            },
+        };
+    }
+
+    private static double GetPearsonStatistic(CountRow[] rows, int exponent)
+    {
+        var squares = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        foreach (var (score, root, _, _) in rows)
+        {
+            var pearson = score == 0 ? 0 : score / root;
+            squares.Add(pearson * pearson);
+        }
+
+        return Math.ScaleB(squares.GetSum(), 2 * exponent);
     }
 
     // The mean of each row that has no observations, from the coefficients. The solver knows the means of the other rows more
@@ -151,7 +219,8 @@ internal static class WeightedGlm
         return means;
     }
 
-    // The row has no part in the estimates, so a mean that is too large for a double must not stop the fit. It is infinite.
+    // The row has no part in the estimates, so a mean that is too large for a double must not stop the fit. It is infinite. The
+    // mean is NaN if the link has none.
     private static double PredictOmitted(GlmSpec spec, int row, double[] coefficients)
     {
         var values = spec.Design.RowSpan(row);
@@ -163,7 +232,7 @@ internal static class WeightedGlm
             predictor = SpectralProduct.ExactDot([.. values, offset], [.. coefficients, 1]).Restore();
         }
 
-        return RegressionSpec.Mean(spec.Regression.Link, predictor);
+        return spec.Kind == GlmKind.Ordinary ? RegressionSpec.Mean(spec.Regression.Link, predictor) : GlmRows.GetMean(spec, predictor);
     }
 
     private static FitResult<WeightedSolution> FitGaussian(GlmSpec spec, ObservationWeights weights, GaussianResponse response,
@@ -328,14 +397,21 @@ internal static class WeightedGlm
         var exponent = squares.Exponent + 2 * (unit + active.Exponent);
         var logVariance = Math.Log(squares.Value / n) + exponent * Math.Log(2);
         var isEstimated = df > 0;
-        return new WeightedSolution(coefficients, isEstimated ? GetCovariance() : [], means, residuals)
+        return new WeightedSolution(coefficients, GetUnitFactor(), isEstimated ? GetCovariance() : [], means, residuals)
         {
             Observations = n,
             Iterations = solution.Iterations,
             Deviance = Math.ScaleB(squares.Value, exponent),
+            PearsonStatistic = Math.ScaleB(squares.Value, exponent),
             Dispersion = isEstimated ? Math.ScaleB(squares.Value / df, exponent) : null,
             LogLikelihood = (logPrecision - n * (Math.Log(2 * Math.PI) + 1 + logVariance)) / 2,
         };
+
+        double[] GetUnitFactor()
+        {
+            var p = coefficients.Length;
+            return [.. solution.Factor.Select((value, k) => Math.ScaleB(value, -active.Exponent - solution.ColumnExponents[k / p]))];
+        }
 
         // The common factor of the weights is in the deviance and in the factor, and cancels. Combine every other power of two
         // before the entries of the covariance are formed, because each part alone can leave the range of a double.

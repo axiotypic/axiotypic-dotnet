@@ -610,13 +610,8 @@ internal sealed class PlanBinder
         {
             var columns = Formula.Inputs.Select(input => input.CreateColumn(
                 target.Cells.Select(cell => cell.Profile.Find(input.Name)!).ToArray())).ToArray();
-            // An intercept-only formula still needs a row for every cell.
-            if (columns.Length == 0)
-            {
-                columns = [ReadOnlySeries.Create(new int[target.Cells.Count], "cell")];
-            }
-
-            var design = specification.Design.Schema.Transform(ReadOnlyDataFrame.Create(columns));
+            var schema = specification.Design.Schema;
+            var design = columns.Length == 0 ? schema.Transform(target.Cells.Count) : schema.Transform(ReadOnlyDataFrame.Create(columns));
             _rowSpace ??= new RowSpace(specification.Design, rows);
             var support = new ProfileSupport[target.Cells.Count];
             for (var i = 0; i < support.Length; i++)
@@ -668,8 +663,7 @@ internal sealed class PlanBinder
         var complete = true;
         foreach (var category in Formula.Inputs.OfType<PlanCategory>())
         {
-            int[] needed = [category.LevelOf(estimand.First.Find(category.Name)!), category.LevelOf(estimand.Second.Find(category.Name)!)];
-            foreach (var level in needed.Distinct().Where(level => !observed[category.Name].Contains(level)))
+            foreach (var level in estimand.MissingLevels(category, observed[category.Name]))
             {
                 complete = false;
                 Add(new RunIssue(RunIssueCode.RequiredGroupMissing,
