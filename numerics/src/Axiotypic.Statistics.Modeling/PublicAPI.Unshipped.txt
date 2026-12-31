@@ -18,6 +18,12 @@ Axiotypic.Statistics.Modeling.Plans.Disclosure.SignificantDigits.get -> int
 Axiotypic.Statistics.Modeling.Plans.Disclosure.WithRegistration(string! registration) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.WithRemark(string! remark) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.WithSignificantDigits(int digits) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
+Axiotypic.Statistics.Modeling.Plans.MethodCode
+Axiotypic.Statistics.Modeling.Plans.MethodCode.EntryPoint.get -> string!
+Axiotypic.Statistics.Modeling.Plans.MethodCode.Revision.get -> string!
+Axiotypic.Statistics.Modeling.Plans.MethodCode.Source.get -> string!
+Axiotypic.Statistics.Modeling.Plans.MethodSpec.Code.get -> Axiotypic.Statistics.Modeling.Plans.MethodCode?
+Axiotypic.Statistics.Modeling.Plans.MethodSpec.WithCode(Axiotypic.Statistics.Modeling.Plans.MethodCode! code) -> Axiotypic.Statistics.Modeling.Plans.MethodSpec!
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun.Evidence.get -> string?
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun.Plan.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisPlan!
@@ -99,9 +105,11 @@ Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Classes.get -> Axio
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Design.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.ProfileAxes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Response.get -> Axiotypic.Statistics.Modeling.MultinomialResponse!
+override Axiotypic.Statistics.Modeling.Plans.MethodCode.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.PublicReport.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.WithheldItem.ToString() -> string!
 static Axiotypic.Statistics.Modeling.Plans.Disclosure.Create(Axiotypic.Statistics.Modeling.Plans.AnalysisKind kind, string! code, string! dataAccess) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
+static Axiotypic.Statistics.Modeling.Plans.MethodCode.Create(string! source, string! revision, string! entryPoint) -> Axiotypic.Statistics.Modeling.Plans.MethodCode!
 static Axiotypic.Statistics.Modeling.Plans.PublicReport.Create(Axiotypic.Statistics.Modeling.Plans.RunRecord! record, Axiotypic.Statistics.Modeling.Plans.Disclosure! disclosure) -> Axiotypic.Statistics.Modeling.Plans.PublicReport!
 static Axiotypic.Statistics.Modeling.Plans.PublicReport.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Modeling.Plans.PublicReport!
 static Axiotypic.Statistics.Modeling.Plans.RunRequest.Reanalyze(Axiotypic.Statistics.Modeling.Plans.RunRecord! earlier, ulong seed, Axiotypic.Statistics.Modeling.Plans.AnalysisKind kind, string! reason) -> Axiotypic.Statistics.Modeling.Plans.RunRequest!

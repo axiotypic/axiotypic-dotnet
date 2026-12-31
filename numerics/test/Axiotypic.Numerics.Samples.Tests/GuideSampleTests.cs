@@ -16,6 +16,7 @@ public sealed class GuideSampleTests
     [InlineData("SavedPredictor")]
     [InlineData("AnalysisPlans")]
     [InlineData("RecordedRuns")]
+    [InlineData("MethodCode")]
     [InlineData("Replications")]
     [InlineData("SharedReports")]
     [InlineData("Contrasts")]

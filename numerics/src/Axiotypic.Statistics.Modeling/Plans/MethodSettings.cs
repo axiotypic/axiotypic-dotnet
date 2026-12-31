@@ -18,7 +18,7 @@ internal sealed class MethodSettings
     /// <param name="version">The only version to accept.</param>
     /// <param name="names">The name of every setting of this version, including those that a plan can leave out.</param>
     /// <exception cref="ArgumentException">The plan has no such method, or the method is of another kind.</exception>
-    /// <exception cref="NotSupportedException">The method has another version or another setting.</exception>
+    /// <exception cref="NotSupportedException">The method has another version or another setting, or it names its own code.</exception>
     public static MethodSettings Open(AnalysisPlan plan, string methodId, string kind, int version, params string[] names)
     {
         var method = plan.FindMethod(methodId)
@@ -30,6 +30,12 @@ internal sealed class MethodSettings
         }
 
         var settings = new MethodSettings(method);
+        if (method.Code is not null)
+        {
+            // The record would name code that did not run.
+            throw settings.Refuse("names its own code, and this library would run another");
+        }
+
         if (method.Version != version)
         {
             throw settings.Refuse(FormattableString.Invariant($"has version {method.Version}, and this library knows version {version}"));

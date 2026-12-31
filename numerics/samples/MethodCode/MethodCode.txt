@@ -1,0 +1,6 @@
+First run: 1.329, 95% interval 0.590 to 2.068
+  Code: 'Fit' in version '1.0.0' of 'https://example.org/visits'
+Replay with version 1.0.1: ReplayPlanChanged
+Corrected run: 1.329, 95% interval -0.190 to 2.848
+  Code: 'Fit' in version '1.0.1' of 'https://example.org/visits'
+  method 'by-hand', code.revision: changed from "1.0.0" to "1.0.1"

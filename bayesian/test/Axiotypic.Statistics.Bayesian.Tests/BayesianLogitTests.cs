@@ -706,6 +706,7 @@ public sealed class BayesianLogitTests
         }
 
         AssertUnknown("'start'", With(known.With("start", "zero")));
+        AssertUnknown("names its own code", Method().WithCode(MethodCode.Create("s", "1", "f")));
         foreach (var name in known.Names)
         {
             AssertUnknown($"'{name}'", With(known.Names.Where(other => other != name).Aggregate(MethodValues.Empty, Copy)));
