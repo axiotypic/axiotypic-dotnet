@@ -73,7 +73,11 @@ public static class TableComparison
         CheckExperiment(fit.Spec, other.Spec, parameter);
 
     /// <summary>Refuses two models of different experiments.</summary>
-    internal static void CheckExperiment(LogLinearSpec first, LogLinearSpec second, string parameter)
+    /// <param name="first">The model that the caller of the public member gave as <paramref name="parameter"/>.</param>
+    /// <param name="second">The other model.</param>
+    /// <param name="parameter">The name of the parameter to blame.</param>
+    /// <param name="kind">What the message calls the two.</param>
+    internal static void CheckExperiment(LogLinearSpec first, LogLinearSpec second, string parameter, string kind = "fits")
     {
         if (!first.Table.Axes.SequenceEqual(second.Table.Axes))
             throw Different("axes");
@@ -90,7 +94,7 @@ public static class TableComparison
         if (first.Sample.Kind != second.Sample.Kind || !first.Sample.FixedAxes.SequenceEqual(second.Sample.FixedAxes))
             throw Different("sampling plan");
 
-        ArgumentException Different(string part) => new($"The two fits do not have the same {part}.", parameter);
+        ArgumentException Different(string part) => new($"The two {kind} do not have the same {part}.", parameter);
     }
 
     // Both designs have one row for each active cell, in the same order. The smaller model is inside the larger one if each of

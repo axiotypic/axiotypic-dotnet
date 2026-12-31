@@ -68,6 +68,28 @@ public sealed class CategoricalResponseSpecTests
         Assert.Equal([10], spec.Response.Trials.ToArray());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void MovingTheClassAxisKeepsTheProfilesAndTheirPredictorsInOrder(int position)
+    {
+        var year = TableAxis.Create<int>("year", [2020]);
+        var table = CountTable.Create([Age, year, Region, Choice], Enumerable.Range(1, 18).Select(i => (long)i).ToArray());
+        List<TableAxis> axes = [Age, year, Region];
+        axes.Insert(position, Choice);
+        var design = new DesignMatrixBuilder().Intercept()
+            .Categorical<string>("region", ["north", "south", "north", "south", "north", "south"], ["south", "north"])
+            .Continuous<int>("year", [2020, 2020, 2020, 2020, 2020, 2020]).Build();
+
+        var spec = CategoricalResponseSpec.FromTable(table.Reorder(axes.ToArray()), Choice, design);
+
+        Assert.Equal([Age, year, Region], spec.ProfileAxes);
+        Assert.Equal(Enumerable.Range(1, 18), spec.Response.Counts.ToArray());
+        Assert.Equal([6, 15, 24, 33, 42, 51], spec.Response.Trials.ToArray());
+    }
+
     [Fact]
     public void TheTableSuppliesTheClassLabel()
     {
@@ -213,6 +235,23 @@ public sealed class CategoricalResponseSpecTests
 
         // One Int32 per cell and one per profile take 196,608 bytes.
         Assert.InRange(AllocationCounter.Allocated(() => CategoricalResponseSpec.FromTable(table, answer, design)), 196_608, 200_000);
+    }
+
+    [Fact]
+    public void CheckingTwoPredictorsNeedsAtMostOneBufferOfProfileCodes()
+    {
+        const int profiles = 64 * 256;
+        var row = TableAxis.Create("row", Enumerable.Range(0, 64).ToArray());
+        var column = TableAxis.Create("column", Enumerable.Range(0, 256).ToArray());
+        var answer = TableAxis.Create<string>("answer", ["yes", "no"]);
+        var table = CountTable.Create([row, answer, column], new long[profiles * 2]);
+        var design = new DesignMatrixBuilder()
+            .Continuous<int>("row", Enumerable.Range(0, profiles).Select(i => i / 256).ToArray())
+            .Continuous<int>("column", Enumerable.Range(0, profiles).Select(i => i % 256).ToArray()).Build();
+
+        // Two counts, one total and at most one scratch code per profile, plus space for the level lookups.
+        var bytes = AllocationCounter.Allocated(() => CategoricalResponseSpec.FromTable(table, answer, design));
+        Assert.InRange(bytes, 3 * profiles * sizeof(int), 4 * profiles * sizeof(int) + 32_768);
     }
 
     private static DesignMatrix Intercept(int rows) => new DesignMatrixBuilder(rows).Intercept().Build();

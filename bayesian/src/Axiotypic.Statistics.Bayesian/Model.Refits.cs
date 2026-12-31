@@ -256,9 +256,10 @@ public sealed partial class Model
             return split => split.KeepInputs(priors, observed, outcome);
         }
 
-        var inputs = outcome.Distribution?.Inputs ?? outcome.Successes?.Inputs ?? outcome.Counts?.Inputs;
+        var inputs = outcome.Distribution?.Inputs ?? outcome.Successes?.Inputs ?? outcome.Counts?.Inputs
+            ?? (outcome.Trials is null ? outcome.Categorical?.Inputs : null);
         if (inputs is null || outcome.Distribution is CustomDistribution || outcome.Counts is CustomCountDistribution ||
-            CompiledModel.Order(inputs).Any(node => node.Length != 1))
+            CompiledModel.Order(inputs).Any(node => node.Length != 1 || node.Operation == Operation.Custom))
         {
             throw new InvalidOperationException("Rebuild row-dependent inputs, learned transforms and custom likelihoods on training rows explicitly.");
         }
@@ -266,6 +267,7 @@ public sealed partial class Model
         var model = new Model(this, priorsOnly: true);
         return split => outcome.Distribution is { } continuous ? split.Prepare(model, split.TrainingLaw(continuous), split.HeldOutLaw(continuous))
             : outcome.Successes is { } successes ? split.Prepare(model, successes, successes)
+            : outcome.Categorical is { } categorical ? split.Prepare(model, categorical, categorical)
             : split.Prepare(model, outcome.Counts!, outcome.Counts!);
     }
 }

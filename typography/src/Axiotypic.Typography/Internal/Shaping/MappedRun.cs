@@ -45,7 +45,7 @@ internal sealed class MappedRun
     public static MappedRun Create(SourceText source, ScriptRun run, ShapingFont font)
     {
         var characters = ImmutableArray.CreateBuilder<MappedCharacter>(run.Source.Length);
-        var normalizer = new GraphemeNormalizer(font);
+        GraphemeNormalizer? normalizer = null;
         List<MappedCharacter> part = [];
         var cluster = run.Source.Start;
         var graphemes = source.GraphemesIn(run.Source);
@@ -89,11 +89,23 @@ internal sealed class MappedRun
 
         void FlushPart()
         {
-            if (part.Count > 0)
+            if (part.Count == 0)
             {
-                characters.AddRange(normalizer.Normalize(part));
-                part.Clear();
+                return;
             }
+
+            // A run of single characters with their own glyphs needs no normalization buffers.
+            if (part.Count == 1 && GraphemeNormalizer.CanKeep(font, part[0].Scalar))
+            {
+                characters.Add(part[0]);
+            }
+            else
+            {
+                normalizer ??= new(font);
+                characters.AddRange(normalizer.Normalize(part));
+            }
+
+            part.Clear();
         }
     }
 

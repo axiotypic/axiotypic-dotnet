@@ -415,8 +415,25 @@ internal static class RunFormat
         // These are the rules of the binder. A grid that breaks one can match no study.
         var (category, number) = ((PlanCategory)plan.Description.Find(groupColumn)!, (PlanNumber)plan.Description.Find(valueColumn)!);
         gridField.CheckObject("groups", "values", "trialsPerCell");
-        var groups = gridField.Required("groups").Items(item =>
-            item.NonblankText() is var group && category.FindText(group) >= 0 ? group : throw item.Invalid("a level of the group in the plan"));
+        var groupsField = gridField.Required("groups");
+        var levels = new HashSet<int>();
+        var groups = groupsField.Items(item =>
+        {
+            var group = item.NonblankText();
+            var level = category.FindText(group);
+            if (level < 0)
+            {
+                throw item.Invalid("a level of the group in the plan");
+            }
+
+            levels.Add(level);
+            return group;
+        });
+        if (plan.Estimands.Any(estimand => estimand.MissingLevels(category, levels).Any()))
+        {
+            throw groupsField.Invalid("all groups that the estimands need");
+        }
+
         var valuesField = gridField.Required("values");
         var distinct = new HashSet<double>(SeededEqualityComparer<double>.Instance);
         var values = valuesField.Items(item =>
@@ -431,7 +448,13 @@ internal static class RunFormat
             throw valuesField.Invalid("numbers that its column can tell apart");
         }
 
-        var trials = gridField.Required("trialsPerCell").Integer<int>();
+        var trialsField = gridField.Required("trialsPerCell");
+        var trials = trialsField.Integer<int>();
+        if (!plan.Description.Response.Trials.CanHold(trials))
+        {
+            throw trialsField.Invalid("a count that the trials column can hold exactly");
+        }
+
         return Valid(gridField, () => BinomialGrid.Create(groups, values, trials));
     }
 

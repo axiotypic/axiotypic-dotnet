@@ -13,6 +13,28 @@ public class DiagnosticRowTests
     private const double Huge = 1e30;
 
     [Fact]
+    public void ARuleHasNoSourceRowDuringPreparation()
+    {
+        var panel = Panel.Create(Mark.RuleX(0), Mark.RuleX(double.PositiveInfinity), Mark.RuleY(DateTime.MinValue))
+            .WithX(Axis.Log10()).WithY(Axis.Utc());
+        Assert.False(Figure.Single(panel).TryPrepare(out _, out var problems));
+        Assert.Equal(["x", "x", "y"], problems.Select(problem => problem.Channel));
+        Assert.All(problems, problem =>
+        {
+            Assert.Equal(PlotDiagnosticCode.InvalidData, problem.Code);
+            Assert.Null(problem.Row);
+            Assert.DoesNotContain("row 0", problem.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void RulesThatShareAPositionHaveNoSourceRow()
+    {
+        var panel = Panel.Create(Mark.RuleY(1), Mark.RuleY(2)).WithY(Axis.Linear(new Range<double>(0, Huge)));
+        Assert.Null(Warn(panel).Row);
+    }
+
+    [Fact]
     public void AGridPositionIsNotASourceRowDuringPreparation()
     {
         var curve = Plots.Function(x => -x, new(0, 1), 2).WithX(Axis.Log10()).WithY(Axis.SquareRoot());

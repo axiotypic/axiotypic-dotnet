@@ -111,9 +111,10 @@ stored NaN means a missing value. An unstored entry is zero. `ScaleSparse` requi
 
 Documents are a list of strings. `Transforms.CountWords().Fit(documents)` learns the vocabulary. Its `Transform` method
 returns a `SparseMatrix<double>` of counts. `TextPipeline` learns the vocabulary and counts words in one pass, then
-optionally scales the columns before fitting a sparse regressor. A separate class keeps F# 11 calls to
-`SparsePipeline.Start` unambiguous when the caller passes a parameter without a type. `Validation.CrossValidate`,
-`SelectBest` and `EvaluateSelection` learn the words inside each fold. See [selection on documents](#selection-on-documents).
+optionally weights the words or scales the columns before fitting a sparse regressor. A separate class keeps F# 11 calls
+to `SparsePipeline.Start` unambiguous when the caller passes a parameter without a type. `Validation.CrossValidate`,
+`SelectBest` and `EvaluateSelection` learn the words inside each fold. See
+[selection on documents](#selection-on-documents).
 
 * **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
 * **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
@@ -123,6 +124,12 @@ optionally scales the columns before fitting a sparse regressor. A separate clas
   minimum, because keeping every pair costs much more memory. During a fit, a pair is the numbers of its two words. Only
   the pairs that the fit keeps get a text. A saved file
   [lists them among the words](saved-files.md#the-fields-of-a-text-pipeline).
+* **Word weights.** `Transforms.WeightWords()` is
+  [one fixed form of TF-IDF](../learning/src/Axiotypic.MachineLearning/README.md#weight-words-by-how-rare-they-are). It
+  has no options, because in the
+  [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1499#issuecomment-8231513176) neither the weights nor the
+  length of 1 did as well alone. `FittedWordWeighter` refuses a value that is not a count, because 1 + ln k is negative
+  for a small k. A pipeline has word weights or column scales and not both. A saved file has no form for weights yet.
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
@@ -230,7 +237,8 @@ public interface IBinaryClassificationModel
   still get the one for a regressor.
 * **Pipelines.** `Then` for a classifier is an extension method, for `Pipeline` and for `SparsePipeline`. A second
   ordinary overload would stop an F# 11 function from compiling if it passes on a regressor without a type. The compiler
-  prefers an ordinary method to an extension, so such a function still gets the one for a regressor.
+  prefers an ordinary method to an extension, so such a function still gets the one for a regressor. `Then` for word
+  weights is an extension for the same reason, so a function that passes on a scaler still compiles.
 * **Saving.** A pipeline that ends in a classifier is read with `LoadClassifier<TModel>`. `Load<TModel>` cannot serve
   both, because C# does not allow two methods that differ only in the constraint on `TModel`. The file has
   [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold. A classifier
@@ -286,6 +294,9 @@ public interface IMulticlassClassificationModel
   returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Saved files.** A model alone and a pipeline have [a format of their
+  own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
+  for ties. The format for two labels did not change.
 
 ### Numerical choices that change the answer
 
@@ -620,8 +631,8 @@ position, settings and fold. Error messages can include settings, so keep secret
 ### Selection on documents
 
 Pass the [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-pipeline) in source
-order. Each fit counts how many training documents contain each word, applies the plan's minimum and learns any
-scales from the resulting sparse counts. Only then can it count known words in the test documents. An empty
+order. Each fit counts how many training documents contain each word, applies the plan's minimum and learns any word
+weights or scales from the resulting sparse counts. Only then can it count known words in the test documents. An empty
 vocabulary stops the search and identifies the candidate and fold.
 
 `SelectBest` returns a `PlanSelection<FittedTextPipeline<TModel>>`. Its `Model` learns a new vocabulary from all
@@ -1223,7 +1234,7 @@ Each addition needs something that ridge does not.
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). A `ProjectionPipeline` fits them before k-means, and [one file](saved-files.md#the-fields-of-clusters) keeps both. Next, add a scaler before them and a step before a regressor that each fold fits. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
-| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words, and any adjacent pairs, from the training documents of each fold. Next, add factors from the document frequency in each fold. A fixed number of hashed columns waits for a caller whose pairs need too much memory. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496), hashing used as much memory to fit as pairs did, with a higher log loss. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words, and any adjacent pairs and [word weights](../learning/src/Axiotypic.MachineLearning/README.md#weight-words-by-how-rare-they-are), from the training documents of each fold. A fixed number of hashed columns waits for a caller whose pairs need too much memory. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496), hashing used as much memory to fit as pairs did, with a higher log loss. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
 

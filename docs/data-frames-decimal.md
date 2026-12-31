@@ -133,13 +133,17 @@ Every other token must be an exact decimal number. This rule covers values, cate
 tagged cells. For a bare array, `SeriesValuesJsonReader.ReadNaDecimalValues` applies the same rule. A plain
 `decimal` vector rejects null. Both readers reject quoted numbers and `"NA"`.
 
-For CSV, check the configured missing tokens before parsing. Validate the field against the chosen culture and
-number syntax, then check its digits and scale for exact representation. Share the exact digit check in
-[Utf8JsonNumberReader][digits] where possible. Do not pass arbitrary localized text to a JSON parser. Accept
-`10e-29` as `1e-28` when exponents are enabled. Reject `1e-29`. Removing redundant trailing zeros is safe when
-needed to fit. Preserve scale where possible. For a database reader, check `IsDBNull` before `GetDecimal`.
-An adapter cannot recover digits that a database provider already rounded. Require a provider-specific conversion
-or an exact text projection for a source with wider precision.
+The CSV reader checks the configured missing tokens first. [CsvDecimal](../numerics/src/Axiotypic.DataFrames.Csv/CsvDecimal.cs)
+reads the sign and decimal separator for the chosen culture. It shares the exact digit check in
+[Utf8JsonNumberReader][digits] with the JSON reader. Both accept `10e-29` as `1e-28` and reject `1e-29`.
+They remove trailing zeros only when needed to fit. Both writers drop the minus sign on decimal zero.
+
+The [Arrow adapter](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) writes one scale for the whole
+`decimal128` column. All values must fit 38 digits at that scale. The number of trailing zeros can change.
+The reader requires an exact .NET decimal.
+
+Import checks `IsDBNull` before asking a database provider for a value. It cannot recover digits the provider
+already rounded. For a source with wider precision, use a provider-specific conversion or return exact text.
 
 ## Changes in DataFrames
 

@@ -13,12 +13,13 @@ namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 internal static class ContextModelComparer
 {
     /// <summary>Compares the two, and orders the differences by object and rule.</summary>
-    public static IReadOnlyList<ModelDifference> Compare(IRelationalModel model, SqlProjectSchema schema)
+    public static IReadOnlyList<ModelDifference> Compare(IRelationalModel model, SqlProjectSchema schema, ForeignKeyNames? foreignKeys = null)
     {
+        foreignKeys ??= new ForeignKeyNames();
         var differences = new List<ModelDifference>();
         foreach (var table in model.Tables)
         {
-            CompareTable(table, schema, differences);
+            CompareTable(table, schema, foreignKeys, differences);
         }
 
         foreach (var view in model.Views)
@@ -32,6 +33,7 @@ internal static class ContextModelComparer
     private static void CompareTable(
         ITable table,
         SqlProjectSchema schema,
+        ForeignKeyNames foreignKeys,
         List<ModelDifference> differences)
     {
         var name = Name(table);
@@ -104,7 +106,7 @@ internal static class ContextModelComparer
         }
 
         var mapped = table.Columns.Select(column => column.Name).ToHashSet(schema.NameComparer);
-        CompareForeignKeys(table, name, sqlTable, schema.NameComparer, mapped, differences);
+        CompareForeignKeys(table, name, sqlTable, schema.NameComparer, mapped, foreignKeys, differences);
 
         // A keyless mapping is read-only, so EF Core never attempts an insert.
         if (table.PrimaryKey is null)
@@ -195,6 +197,7 @@ internal static class ContextModelComparer
         SqlTableSchema sqlTable,
         StringComparer names,
         HashSet<string> mapped,
+        ForeignKeyNames foreignKeys,
         List<ModelDifference> differences)
     {
         if (sqlTable.ForeignKeys.Count == 0 && !table.ForeignKeyConstraints.Any())
@@ -233,10 +236,9 @@ internal static class ContextModelComparer
                 continue;
             }
 
-            var keyName = ForeignKeyName(name, foreignKey.Columns.Select(column => column.Name), principal);
             if (excluded)
             {
-                differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
+                differences.Add(new(ModelDifferenceRule.ForeignKey, foreignKeys.For(ModelDifferenceRule.ForeignKey, name, foreignKey),
                     $"EF excludes the constraint to {principal} from migrations, SQL references {principal}"));
                 continue;
             }
@@ -248,7 +250,8 @@ internal static class ContextModelComparer
 
             if (actions.Count != 1 || !actions.Contains(onDelete))
             {
-                differences.Add(new(ModelDifferenceRule.DeleteBehavior, keyName, $"EF {onDelete}, SQL {string.Join(", ", actions.Order())}"));
+                differences.Add(new(ModelDifferenceRule.DeleteBehavior, foreignKeys.For(ModelDifferenceRule.DeleteBehavior, name, foreignKey),
+                    $"EF {onDelete}, SQL {string.Join(", ", actions.Order())}"));
             }
         }
 
@@ -257,7 +260,7 @@ internal static class ContextModelComparer
             var columns = foreignKey.Columns.Select(column => column.Name).ToList();
             var columnSet = columns.ToHashSet(names);
             var principal = Name(foreignKey.PrincipalTable);
-            var keyName = ForeignKeyName(name, columns, principal);
+            var keyName = foreignKeys.For(ModelDifferenceRule.ForeignKey, name, foreignKey);
             var sqlKey = sqlTable.ForeignKeys.FirstOrDefault(key => !compared.Contains(key) && columnSet.SetEquals(key.Columns));
             if (sqlKey is null)
             {
@@ -284,14 +287,40 @@ internal static class ContextModelComparer
         {
             if (!compared.Contains(sqlKey) && sqlKey.Columns.All(mapped.Contains))
             {
-                differences.Add(new(ModelDifferenceRule.UnmodeledForeignKey, ForeignKeyName(name, sqlKey.Columns, sqlKey.PrincipalTable),
-                    $"SQL references {sqlKey.PrincipalTable}, EF has no relationship"));
+                differences.Add(new(ModelDifferenceRule.UnmodeledForeignKey, foreignKeys.For(name, sqlKey),
+                    $"SQL references {sqlKey.PrincipalTable}({Join(sqlKey.PrincipalColumns)}), EF has no relationship"));
             }
         }
     }
 
-    // Two foreign keys on one column need two names, or accepting a difference of one would accept the other's.
-    private static string ForeignKeyName(string table, IEnumerable<string> columns, string principal) => $"{table}({Join(columns)}) -> {principal}";
+    // Track the old names as we form the new ones. Parsing a display name would confuse separators in quoted identifiers.
+    internal sealed class ForeignKeyNames
+    {
+        private readonly Dictionary<(ModelDifferenceRule, string), string?> _aliases = [];
+
+        public string For(ModelDifferenceRule rule, string table, IForeignKeyConstraint key) =>
+            Register(rule, table, key.Columns.Select(column => column.Name), Name(key.PrincipalTable), key.PrincipalColumns.Select(column => column.Name));
+
+        public string For(string table, SqlForeignKeySchema key) =>
+            Register(ModelDifferenceRule.UnmodeledForeignKey, table, key.Columns, key.PrincipalTable, key.PrincipalColumns);
+
+        // A null alias means the same name referred to more than one relationship for this rule.
+        public string? Resolve(KnownDifference difference) =>
+            _aliases.GetValueOrDefault((difference.Rule, difference.ObjectName), difference.ObjectName);
+
+        private string Register(ModelDifferenceRule rule, string table, IEnumerable<string> columns, string principal, IEnumerable<string> referenced)
+        {
+            var previous = $"{table}({Join(columns)}) -> {principal}";
+            var current = $"{previous}({Join(referenced)})";
+            var key = (rule, previous);
+            if (!_aliases.TryAdd(key, current) && _aliases[key] != current)
+            {
+                _aliases[key] = null;
+            }
+
+            return current;
+        }
+    }
 
     // Whether each dependent column references the same principal column. The order of the pairs means nothing.
     private static bool SamePairs(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names)
