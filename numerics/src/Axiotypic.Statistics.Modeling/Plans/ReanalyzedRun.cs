@@ -58,4 +58,12 @@ public sealed class ReanalyzedRun
     /// <summary>Gets why there is a new analysis, in the words of the person who made the request.</summary>
     /// <remarks>Nothing checks this statement. Each control character is an escape, such as \u000A for a line feed.</remarks>
     public string Reason { get; }
+
+    /// <summary>Finds a fact about the earlier run that differs in its record, or returns null if they agree.</summary>
+    internal string? FindMismatch(RunRecord record) =>
+        record.StudyId != StudyId ? "study"
+        : record.Revision != Revision ? "version of the data"
+        : record.Request.Seed != Seed ? "seed"
+        : record.RowFingerprint != RowFingerprint ? "fingerprint of the rows"
+        : PlanDifference.Find(Plan, record.Plan).Count > 0 ? "plan" : null;
 }

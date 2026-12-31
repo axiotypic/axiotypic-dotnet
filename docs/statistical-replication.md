@@ -193,7 +193,7 @@ execution. A second formula language would create a second set of semantics to t
 | Owner | Public types | Responsibility |
 | --- | --- | --- |
 | Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `ReanalyzedRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `StudyHistory`, `StudyAttempt`, `AttemptComparison`, `AttemptedEstimate`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
 | Axiotypic.Statistics.Modeling | `Disclosure`, `AnalysisKind`, `PublicReport`, `PublicParentRun`, `WithheldItem` | Take what the authors release from a private record, and say what a reader can no longer check |
 | Axiotypic.Statistics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Statistics.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
@@ -277,6 +277,30 @@ string RunFingerprint { get; }   // The ComputeFingerprint of the earlier record
 string RowFingerprint { get; }
 AnalysisKind Kind { get; }       // Planned or Exploratory
 string Reason { get; }
+
+// StudyHistory
+static StudyHistory Create(params RunRecord[] records);   // Checks every link
+StudyAttempt Primary { get; }
+IReadOnlyList<StudyAttempt> Attempts { get; }
+AttemptComparison Compare(string estimandId);
+
+// StudyAttempt
+int Number { get; }
+RunRecord Record { get; }
+string RunFingerprint { get; }
+StudyAttempt? Earlier { get; }
+IReadOnlyList<PlanDifference> PlanDifferences { get; }
+
+// AttemptComparison
+Estimand Estimand { get; }
+IReadOnlyList<AttemptedEstimate> Estimates { get; }
+IReadOnlyList<RunIssue> Notes { get; }   // Which methods share random numbers
+
+// AttemptedEstimate
+StudyAttempt Attempt { get; }
+string? MethodId { get; }
+ReportedEffect? Effect { get; }   // Null if Issue says why
+RunIssue? Issue { get; }
 
 // PlanChange
 PlanChangeKind Kind { get; }   // PlannedAmendment or ExploratoryAnalysis
@@ -1030,8 +1054,9 @@ for two plans.
 
 **Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Link its run to the first one
 with `RunRequest.Reanalyze`. Refit with independent Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example,
-while retaining the same profiles. Report every estimate and failed run together. Repeating a seed checks replay.
-Changing a seed checks numerical stability. Altering a prior checks sensitivity. A second cohort checks replication.
+while retaining the same profiles. Report every estimate and failed run together, as `StudyHistory.Compare` lists them.
+Repeating a seed checks replay. Changing a seed checks numerical stability. Altering a prior checks sensitivity. A
+second cohort checks replication.
 
 ## 7. Persistence, verification and disclosure
 

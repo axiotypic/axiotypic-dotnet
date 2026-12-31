@@ -56,6 +56,11 @@ public sealed class PlanExchangeTests
         Assert.Equal($"run-v1:{Convert.ToHexStringLower(SHA256.HashData(recordBytes))}", earlier.RunFingerprint);
         Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason));
 
+        // The files of both attempts make one history, and only the first has an estimate.
+        var history = StudyHistory.Create(RunRecord.Load(new MemoryStream(again)), RunRecord.Load(new MemoryStream(recordBytes)));
+        Assert.Equal(earlier.RunFingerprint, history.Primary.RunFingerprint);
+        Assert.Equal([1.239, null, null], history.Compare(ReplicationStudy.Effect).Estimates.Select(item => item.Effect?.Estimate));
+
         // Each report says what this language says about the record, and can be made again from its own file.
         CheckReport(folder, "original", parent: null, reason: "No start had a finite density.", estimate: 1.2);
         CheckReport(folder, "replication", parent: "original", reason: null, estimate: null);

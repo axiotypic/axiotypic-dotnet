@@ -878,14 +878,14 @@ public sealed class SavedRunTests
     private static byte[] BuildChanged(string content, byte[]? earlierPlan = null) =>
         Build(content, PlanText(ReplicateTests.ChangedPlan()), earlierPlan: earlierPlan ?? PlanText(Plan()));
 
-    private static byte[] PlanText(AnalysisPlan plan)
+    internal static byte[] PlanText(AnalysisPlan plan)
     {
         using var text = new MemoryStream();
         plan.Save(text);
         return text.ToArray();
     }
 
-    private static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived, byte[]? earlierPlan = null)
+    internal static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived, byte[]? earlierPlan = null)
     {
         plan ??= PlanText(Plan());
         List<SavedArray> plans = [SavedArray.Create<byte>("plan", plan, plan.Length)];
@@ -918,19 +918,19 @@ public sealed class SavedRunTests
         return SavedFile.Read(stream, Format(), SavedFileLimits.Default);
     }
 
-    private static string Content(byte[] bytes) => Open(bytes).Content.Value.GetRawText();
+    internal static string Content(byte[] bytes) => Open(bytes).Content.Value.GetRawText();
 
     private static void AssertInvalid(string word, byte[] bytes) =>
         Assert.StartsWith(word + ".", Assert.Throws<FormatException>(() => Load(bytes)).Message, StringComparison.Ordinal);
 
-    private static byte[] Bytes(RunRecord record, SavedFileLimits? limits = null)
+    internal static byte[] Bytes(RunRecord record, SavedFileLimits? limits = null)
     {
         using var stream = new MemoryStream();
         record.Save(stream, limits);
         return stream.ToArray();
     }
 
-    private static RunRecord Load(byte[] bytes, SavedFileLimits? limits = null)
+    internal static RunRecord Load(byte[] bytes, SavedFileLimits? limits = null)
     {
         using var stream = new MemoryStream(bytes);
         return RunRecord.Load(stream, limits);

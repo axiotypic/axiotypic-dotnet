@@ -240,6 +240,36 @@ let ``Another analysis of a study names the earlier record and says why`` () =
 
     Assert.Equal((RunIssueCode.ReanalysisStudyChanged, true), (issue.Code, issue.IsBlocking))
 
+/// The sampler failed in both attempts, so only the first one has an estimate. The C# half checks the same facts.
+let private checkHistory (original: RunRecord) (again: RunRecord) =
+    let history = StudyHistory.Create(again, original)
+    Assert.Equal(original.ComputeFingerprint(), history.Primary.RunFingerprint)
+    let estimates = history.Compare("B-A-at-12").Estimates
+
+    let codes =
+        [
+            for item in estimates ->
+                item.Attempt.Number, string item.MethodId, item.Issue |> Option.ofObj |> Option.map _.Code
+        ]
+
+    let failed = Some RunIssueCode.EstimateUnavailable
+    Assert.Equal<(int * string * RunIssueCode option) list>(
+        [ 1, "wald", None; 1, "nuts", failed; 2, "nuts", failed ],
+        codes
+    )
+    Assert.Equal<float list>(
+        [ 1.239 ],
+        [ for effect in estimates |> Seq.choose (_.Effect >> Option.ofObj) -> effect.Estimate ]
+    )
+
+[<Fact>]
+let ``A history has every attempt at a study and refuses a missing one`` () =
+    let original = createRecord (createPlan ())
+    let again = reanalyze original
+    checkHistory original again
+    let error = Assert.Throws<ArgumentException>(fun () -> StudyHistory.Create again |> ignore)
+    Assert.Contains("no record here is that run", error.Message)
+
 [<Fact>]
 let ``A replay compares its numbers with those of the record`` () =
     let original = createRecord (createPlan ())
@@ -477,6 +507,9 @@ let Load () =
         Assert.Equal<byte>(bytes, saveRecord (reanalyze (RunRecord.Load stream)))
         use stream = new MemoryStream(bytes)
         let earlier = nonNull (RunRecord.Load stream).Request.Reanalyzed
+        use stream = new MemoryStream(first)
+        use later = new MemoryStream(bytes)
+        checkHistory (RunRecord.Load stream) (RunRecord.Load later)
         let hash = Convert.ToHexStringLower(Security.Cryptography.SHA256.HashData first)
         Assert.Equal($"run-v1:{hash}", earlier.RunFingerprint)
         Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason))
