@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
+using System.Threading;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning;
 using Axiotypic.Numerics.LinearAlgebra;
@@ -32,6 +33,13 @@ var factorial = Matrix([-1d, -1, -1, 1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, 1]
 var large = Math.ScaleB(1, 100);
 Check("ridge with cancellation", start.Then(Regressors.Ridge(penalty: 4)).Fit(factorial, [-3, -1, 3, 5, -3, -1, 3, 5]),
     Matrix([large, -3 * large], 2), 1, SavedTrainingData.Derived);
+
+// Both columns have Σx² = 4 and mean 0, and Σxy is 12 and 4. So the lasso slopes are (12 − 6) / 4 and 0. With a ratio of
+// 0.5, they are (12 − 6) / (4 + 6) and 0. The mean of the targets is 5.
+var factors = Matrix([-1d, -1, -1, 1, 1, -1, 1, 1], 2);
+var corner = Matrix([1d, 1], 2);
+Near("lasso", 6.5, Regressors.Lasso(penalty: 6).Fit(factors, [1, 3, 7, 9]).Predict(corner)[0]);
+Near("elastic net", 5.6, Regressors.ElasticNet(penalty: 12, l1Ratio: 0.5).Fit(factors, [1, 3, 7, 9]).Predict(corner)[0]);
 
 // Rows wide enough to use vector instructions. The targets are 1 + Σ(j + 1)xⱼ with no noise, so least squares finds that
 // rule. A new row of ones gives 1 + 45.
@@ -192,6 +200,24 @@ var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0,
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
 Near("decimal query", 4.5, numeric.Predict(Matrix([2m], 1))[0]);
 
+// Two clusters with the means 1 and 9, from a seed and from given centers. The row 5 is halfway, so the first center wins.
+var visits = Matrix([0d, 2, 8, 10], 1);
+var clusters = Clusterers.KMeans(clusters: 2).Fit(visits, new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 });
+Near("k-means sum", 4, clusters.SumOfSquaredDistances);
+Near("k-means centers", 9, Math.Max(clusters.Centers[0, 0], clusters.Centers[1, 0]));
+var given = Clusterers.KMeansFrom(Matrix([0d, 10], 1)).Fit(visits);
+Near("first given center", 1, given.Centers[0, 0]);
+Near("cluster of a tie", 0, given.Assign(Matrix([5d], 1))[0]);
+Near("cluster of a float query", 1, given.AssignNumeric(Matrix([6f], 1))[0]);
+CheckClusters("k-means", Matrix([4d, 5, 6], 1), given.Assign, given.Save, file => KMeansModel.Load(file).Assign);
+
+// The rows lie on a line, so one component keeps everything. The new row (5, 5) is their mean, which is halfway.
+var projected = ProjectionPipeline.Start(Transforms.PrincipalComponents(count: 1)).Then(Clusterers.KMeansFrom(Matrix([-6d, 6], 1)))
+    .Fit(Matrix([0d, 0, 2, 2, 8, 8, 10, 10], 2));
+Near("projected center", Math.Sqrt(32), projected.Model.Centers[1, 0]);
+CheckClusters("clusters after a projection", Matrix([4d, 4, 5, 5, 6, 6], 2), projected.Assign, projected.Save,
+    file => FittedKMeansPipeline.Load(file).Assign);
+
 // Leave one row out. The other two targets have means 4, 2.5 and 2.5.
 var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
 var report = Validation.CrossValidate(start.Then(Regressors.Mean()), x, y, Splits.KFold(3, shuffle: false),
@@ -247,6 +273,23 @@ static void CheckClassifier(string label, double[] probabilities, double[] label
     {
         throw new InvalidOperationException($"{label}: the loaded classifier differs from the saved one.");
     }
+}
+
+// The new rows must get the clusters 0, 0 and 1.
+static void CheckClusters(string label, Tensor<double> rows, Func<Tensor<double>, CancellationToken, int[]> assign,
+    Action<Stream, SavedFileLimits?> save, Func<Stream, Func<Tensor<double>, CancellationToken, int[]>> load)
+{
+    using var file = new MemoryStream();
+    save(file, null);
+    file.Position = 0;
+    var loaded = load(file);
+    if (!assign(rows, CancellationToken.None).AsSpan().SequenceEqual([0, 0, 1]) ||
+        !loaded(rows, CancellationToken.None).AsSpan().SequenceEqual([0, 0, 1]))
+    {
+        throw new InvalidOperationException($"{label}: a row has the wrong cluster.");
+    }
+
+    Console.WriteLine($"{label}: 0 0 1");
 }
 
 static void Check<TModel>(string label, FittedPipeline<TModel> model, Tensor<double> rows, double expected,

@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../core/test/Axiotypic.Core.Tests/SharedCase.cs" Link="SharedCase.cs" />
+    <Content Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="System.Globalization" />
     <ProjectReference Include="../../src/Axiotypic.Globalization/Axiotypic.Globalization.csproj" />
   </ItemGroup>

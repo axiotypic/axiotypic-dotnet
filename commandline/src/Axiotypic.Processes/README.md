@@ -197,7 +197,8 @@ How the runner asks depends on the system and on the method:
 The terminal sends Ctrl+C to every program in it. The runner then sends no second signal, because many programs take
 that as a request to end without cleaning up. Ctrl+C counts only if the user pressed it within `GracePeriod` before the
 stop. On Linux the runner pauses the program and its descendants for a moment before it asks, to find all of them. If it
-cannot find them or may not signal one, it kills them at once.
+cannot find them or may not signal one, it kills them at once. It also kills a program that the request would only end,
+such as most shells, if that program is about to start another one. Otherwise it could still start it after the request.
 
 The runner then tries to kill what is left. It waits up to `StopTimeout` for that to end.
 `IsStopIncomplete` is `true` if the runner could not stop a process or could not confirm that it ended. Some

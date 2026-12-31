@@ -55,6 +55,10 @@ overrides:
     ignoreRegExpList:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
+  # The letters of failed checks, often after the number of a fold, such as 3RB.
+  - filename: 'bayesian/benchmarks/TuningReuse/results.csv'
+    ignoreRegExpList:
+      - /\b\d?[A-Z]+\b/g
 words:
   - Abril
   - ADATE
@@ -136,6 +140,7 @@ words:
   - Businger
   - bvls
   - byref
+  - catr
   - causaleffect
   - cdist
   - Chandrupatla
@@ -143,8 +148,11 @@ words:
   - chisquare
   - chordality
   - chordless
+  - Chuanhai
   - chunksize
   - chwirut
+  - CIEDE
+  - CIELAB
   - Cinelli
   - citeproc
   - cityblock
@@ -189,6 +197,7 @@ words:
   - dendrograms
   - densification
   - derivs
+  - deutan
   - dgecon
   - dgetrf
   - diag
@@ -289,6 +298,7 @@ words:
   - gemv
   - geomspace
   - gesvd
+  - Geweke
   - geyer
   - Giesbrecht
   - Gilby
@@ -315,6 +325,7 @@ words:
   - halekoh
   - halfnorm
   - Halton
+  - halvings
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
@@ -412,6 +423,7 @@ words:
   - kronrod
   - Kruschke
   - Kruskal
+  - Kullback
   - Kunzmann
   - Kurowicka
   - Kutta
@@ -427,6 +439,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - Leibler
   - lemire
   - levenberg
   - Lewandowski
@@ -465,10 +478,12 @@ words:
   - Lundberg
   - LXXVI
   - Maathuis
+  - Machado
   - mackinnon
   - majumdar
   - Makransky
   - Mandel
+  - mannwhitneyu
   - marginaleffects
   - Margossian
   - Markdig
@@ -545,6 +560,7 @@ words:
   - nfev
   - nfkc
   - ngram
+  - Nian
   - nlme
   - nocedal
   - nologo
@@ -655,6 +671,7 @@ words:
   - printfn
   - proba
   - probit
+  - protan
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -694,6 +711,7 @@ words:
   - Reinsch
   - relinks
   - rels
+  - reltol
   - reml
   - renv
   - replayable
@@ -746,6 +764,7 @@ words:
   - Starmer
   - stdtr
   - stepanov
+  - Stieltjes
   - Stigler
   - subnamespace
   - Säilynoja
@@ -831,6 +850,7 @@ words:
   - tridiagonal
   - tril
   - trimmable
+  - tritan
   - triu
   - trixie
   - Trogdon
@@ -879,6 +899,7 @@ words:
   - warmups
   - warnaserror
   - watanabe
+  - WCAG
   - webassembly
   - Wedderburn
   - weibull
@@ -895,11 +916,13 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xlogy
   - xorshift
   - xoshiro
   - xrefmap
   - xtol
   - ybar
+  - Ying
   - YMDHMS
   - zammitmangion
   - Zeger

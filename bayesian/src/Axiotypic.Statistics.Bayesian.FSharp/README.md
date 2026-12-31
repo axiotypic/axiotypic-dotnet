@@ -658,10 +658,11 @@ let prior = model.SamplePrior(1000, 42UL)
 let slopes = prior["school.slope.effect"].Draws(0)
 ```
 
-The declared order starts with school A, even though the first row is for B. The values in `slopes` are
-A's deviations from the common slope on the log odds scale. Add them to the corresponding draws of the
-common slope to get A's slopes. Three schools give little information about a correlation. With many rows per school,
-use `groupEffectsWith` to [sample the coefficients of each school][group-means].
+The declared order starts with school A, even though the first row is for B. The values in `slopes` are A's deviations
+from the common slope on the log odds scale. Add them to the corresponding draws of the common slope to get A's slopes.
+Three schools give little information about a correlation. With many rows per school, use `groupEffectsWith` to [sample
+the coefficients of each school][group-means]. If the data hold every group that you want to describe, use
+`zeroSumEffects` to [make the effects add up to zero][zero-sum].
 
 Use a prior for a positive scale. Give an array that you bind to a name the type `RealDistribution array`,
 as above. An array written inside a call to `Correlated` needs no type.
@@ -944,6 +945,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
 [group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
+[zero-sum]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-effects-add-up-to-zero
 [reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx

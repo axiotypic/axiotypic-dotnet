@@ -20,7 +20,7 @@ public sealed class RefitReport : IContentSource
         Completed = attempts.Count(a => a.Status != RefitStatus.NotStarted);
         var replacements = attempts.Where(a => a.Status == RefitStatus.Succeeded)
             .ToDictionary(a => a.Original.Unit, a => a.Elpd!.Value);
-        Score = original.WithExactRefits(replacements);
+        Score = original.WithCheckedRefits(replacements);
     }
 
     /// <summary>Gets the unchanged score, including all original warnings.</summary>

@@ -751,7 +751,9 @@ module ModelProgram =
     /// Choose one profile (a row of predictor values) per coefficient. Encode the profiles with the training
     /// schema. Their rows must be linearly independent so that the log odds determine a unique set of coefficients.
     /// <c>InducedPrior.Logit</c> uses independent beta priors on the profile probabilities. The resulting coefficients
-    /// can be correlated. Use them with <c>Link.Logit</c> and the same schema.
+    /// can be correlated. Use them with <c>Link.Logit</c> and the same schema. For another link, use
+    /// <c>InducedPrior.Probit</c> with <c>Functions.Phi</c>, or <c>InducedPrior.Cloglog</c> with
+    /// <c>Functions.InverseCloglog</c>.
     /// <para>
     /// Here the dose is centered at 20. The log odds at doses 10 and 30 are a − 10b and a + 10b. The intercept a
     /// is their average and the slope b is their difference (high minus low) divided by 20. The two prior means
@@ -926,6 +928,50 @@ module ModelProgram =
         coefficients: CoefficientExpr ->
         coordinates: GroupCoordinates ->
             Step<GroupEffect>
+    /// <summary>Declares one effect per group, with all the effects adding up to zero.</summary>
+    /// <remarks>
+    /// Use these effects when the data hold every group that you want to describe, such as all the regions of a country.
+    /// An intercept is then the average over exactly those groups, each with the same weight. If the groups are a sample
+    /// from a wider population, or you need predictions for a new group, use <c>groupEffects</c>.
+    /// <para>
+    /// The scale is one positive float, parameter or calculation. The effects have the distribution that K independent
+    /// normal effects with mean zero and standard deviation s have after you subtract their average. Each effect has
+    /// variance s² (1 − 1/K), and each pair has covariance −s²/K. To give each effect the standard deviation s itself,
+    /// multiply the scale by √(K / (K − 1)).
+    /// </para>
+    /// <para>
+    /// The model samples K − 1 independent standard normal values, saved under the name plus <c>.z</c>, and calculates the
+    /// effects from them. If a calculation gives a scale that is not positive, the density rejects the position and a prior
+    /// draw raises <c>ArithmeticException</c>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// Each of three regions has two readings, with a known standard deviation of 0.5.
+    /// <code lang="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let region = Series.Create([| "North"; "South"; "East"; "North"; "South"; "East" |], name = "region")
+    /// let regions = GroupIndex.Create(region, [| "North"; "South"; "East" |])
+    /// let model =
+    ///     bayes {
+    ///         let! average = parameter "average" (normal 0. 5.)
+    ///         let! scale = parameter "scale" (halfNormal 1.)
+    ///         let! effect = zeroSumEffects "region" (Dimension.ForGroups regions) scale
+    ///         do! observeValues "y" (normal (average + effect[regions]) 0.5) [| 2.1; 3.4; 2.9; 1.8; 3.9; 3.2 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// The dimension has fewer than two elements, or the scale has more than one value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
+    val inline zeroSumEffects:
+        name: string -> dimension: Dimension -> scale: ^Scale -> Step<Expr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>
     /// Multiply each predictor by its coefficient, then add the products and any known offset. This sum is the linear

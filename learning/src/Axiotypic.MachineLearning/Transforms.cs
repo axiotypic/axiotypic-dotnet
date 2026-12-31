@@ -19,7 +19,8 @@ public static class Transforms
     /// <summary>Replaces the columns with a smaller number that keeps as much of the variance as possible.</summary>
     /// <remarks>The new columns are the principal components of the training rows. The variance divides by the number of
     /// rows. If the columns have different units, fit <see cref="Standardize"/> first and pass its result to this
-    /// plan. A <see cref="Pipeline"/> does not accept this plan. To validate it, fit it inside a
+    /// plan. To find clusters of the projected rows, use a <see cref="ProjectionPipeline"/>. A
+    /// <see cref="Pipeline"/> does not accept this plan. To validate it before a regressor, fit both inside a
     /// <see cref="Regressor{TModel}"/> of your own, so that each fold learns its own axes.</remarks>
     /// <param name="count">Number of components to keep. The training data need at least this many columns and one more
     /// row, and must vary in this many independent directions.</param>
@@ -70,7 +71,7 @@ public static class Transforms
     /// Counts of words alone lose the order of the words. Pairs keep some of it, so <c>cheap not quiet</c> and
     /// <c>quiet not cheap</c> get different rows. Whether that improves predictions depends on the documents, so compare both
     /// plans on the same folds. Most pairs are rare. With a minimum of 1, the columns can outnumber the words many times over,
-    /// and the time and memory of a fit grow with them. Start with 2. A pipeline that counts pairs cannot be saved yet.
+    /// and the time and memory of a fit grow with them. Start with 2.
     /// </remarks>
     /// <param name="minDocuments">Smallest number of training documents that must contain a word or a pair to keep it.</param>
     /// <exception cref="ArgumentOutOfRangeException">The number is not positive.</exception>

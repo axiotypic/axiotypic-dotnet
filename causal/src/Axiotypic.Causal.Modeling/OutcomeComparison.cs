@@ -15,7 +15,7 @@ public sealed class OutcomeComparison
     private readonly int[] _treatmentColumns;
 
     internal OutcomeComparison(OutcomePlan plan, SeriesValue treated, SeriesValue control,
-        DesignMatrix treatedRows, DesignMatrix controlRows)
+        DesignMatrix treatedRows, DesignMatrix controlRows, Contrast? meanDifferenceContrast)
     {
         Plan = plan;
         Treated = treated;
@@ -26,15 +26,17 @@ public sealed class OutcomeComparison
         string name = treatment.Id;
         TreatedLabel = $"{name} = {Label(treated)}";
         ControlLabel = $"{name} = {Label(control)}";
+        MeanDifferenceContrast = meanDifferenceContrast;
+        if (meanDifferenceContrast is not null)
+        {
+            _treatmentColumns = [];
+            return;
+        }
 
         // Only interactions make the difference of the design rows vary across the target population.
         var source = plan.Report.Mapping.First(s => s.Role == SourceRole.Predictor && s.Variable == treatment);
         _treatmentColumns = [.. source.Terms.SelectMany(term => term.ColumnIndices)];
         ContrastRowCount = source.Terms.Any(term => term.Kind == TermKind.Interaction) ? treatedRows.RowCount : 1;
-        if (plan.Specification.Response is GaussianResponse)
-        {
-            MeanDifferenceContrast = AverageDifference();
-        }
     }
 
     internal ReadOnlySpan<int> TreatmentColumns => _treatmentColumns;
@@ -75,7 +77,7 @@ public sealed class OutcomeComparison
     /// </summary>
     /// <exception cref="ArgumentNullException">The coefficients are null.</exception>
     /// <exception cref="ArgumentException">The coefficients belong to another schema.</exception>
-    /// <exception cref="OverflowException">A linear predictor overflowed.</exception>
+    /// <exception cref="OverflowException">A linear predictor or the Gaussian mean difference overflowed.</exception>
     public IReadOnlyList<EffectRow> Predict(CoefficientVector coefficients)
     {
         ArgumentNullException.ThrowIfNull(coefficients);
@@ -95,16 +97,34 @@ public sealed class OutcomeComparison
     }
 
     internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
-        out double[] treatedSlopes, out double[] controlSlopes)
+        out double[] treatedSlopes, out double[] controlSlopes) =>
+        PredictLogistic(coefficients, out treatedSlopes, out controlSlopes, []);
+
+    internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, out Contrast gradient)
+    {
+        var sums = new NeumaierSum<double>[TreatedRows.ColumnCount];
+        var rows = PredictLogistic(coefficients, out _, out _, sums);
+        var weights = new double[sums.Length];
+        for (int column = 0; column < weights.Length; column++)
+        {
+            weights[column] = sums[column].GetSum() / TreatedRows.RowCount;
+        }
+
+        gradient = Contrast.Linear(TreatedRows.Schema, weights);
+        return rows;
+    }
+
+    private IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
+        out double[] treatedSlopes, out double[] controlSlopes, NeumaierSum<double>[] gradient)
     {
         var specification = Plan.Specification;
         treatedSlopes = specification.LinearPredictor(TreatedRows, coefficients);
         controlSlopes = specification.LinearPredictor(ControlRows, coefficients);
         double commonChange = ContrastRowCount == 1 ? LogitChange(0) : 0;
         int count = treatedSlopes.Length;
-        var treated = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        var control = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        var difference = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var treated = new NeumaierSum<double>();
+        var control = new NeumaierSum<double>();
+        var difference = new NeumaierSum<double>();
         for (int i = 0; i < count; i++)
         {
             double a = treatedSlopes[i];
@@ -119,9 +139,16 @@ public sealed class OutcomeComparison
             double delta = double.IsFinite(change) ? change : a - b;
             // p - r = ps - qr and ps / qr = exp(a - b). Use their sum and tanh to avoid
             // subtracting nearly equal probabilities, even when both have rounded to one.
-            difference.Add((p * s + q * r) * Math.Tanh(delta / 2));
+            double paired = (p * s + q * r) * Math.Tanh(delta / 2);
+            difference.Add(paired);
             treatedSlopes[i] = p * q;
             controlSlopes[i] = r * s;
+            if (gradient.Length > 0)
+            {
+                // p(1-p) - r(1-r) = (p-r)(1-p-r). Use the smaller tails for the second factor.
+                double slopeChange = paired * (p >= r ? q - r : s - p);
+                AddGradient(i, gradient, treatedSlopes[i], controlSlopes[i], slopeChange);
+            }
         }
 
         return [
@@ -133,7 +160,7 @@ public sealed class OutcomeComparison
         double LogitChange(int row)
         {
             // A shared intercept or baseline predictor can hide the change in the rounded logits.
-            var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            var sum = new NeumaierSum<double>();
             foreach (int column in _treatmentColumns)
             {
                 sum.Add((TreatedRows[row, column] - ControlRows[row, column]) * coefficients[column]);
@@ -151,29 +178,40 @@ public sealed class OutcomeComparison
         }
     }
 
-    private Contrast AverageDifference()
+    private void AddGradient(int row, NeumaierSum<double>[] gradient,
+        double treatedSlope, double controlSlope, double slopeChange)
     {
-        // Subtract designs before applying coefficients so a large shared intercept cancels exactly.
-        var weights = new double[TreatedRows.ColumnCount];
-        var paired = new double[ContrastRowCount];
-        foreach (int column in _treatmentColumns)
+        // For slopes a <= b and design values x, y, write ax - by as a(x-y) + (a-b)y.
+        // Factoring out the smaller slope keeps both products small even in opposite tails.
+        var treated = TreatedRows.RowSpan(row);
+        var control = ControlRows.RowSpan(row);
+        var larger = treatedSlope <= controlSlope ? control : treated;
+        double smallerSlope = Math.Min(treatedSlope, controlSlope);
+        for (int column = 0; column < gradient.Length; column++)
         {
-            for (int row = 0; row < paired.Length; row++)
-            {
-                paired[row] = TreatedRows[row, column] - ControlRows[row, column];
-            }
-
-            weights[column] = Mean(paired);
+            double change = treated[column] - control[column];
+            gradient[column].Add(double.IsFinite(change)
+                ? smallerSlope * change + slopeChange * larger[column]
+                : treatedSlope * treated[column] - controlSlope * control[column]);
         }
-
-        return Contrast.Linear(TreatedRows.Schema, weights);
     }
 
-    // Retain small contributions between opposite terms. Stats.Mean rescales if the sum overflows.
     private static double Mean(ReadOnlySpan<double> values)
     {
         double sum = Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier);
-        return double.IsFinite(sum) ? sum / values.Length : Stats.Mean(values);
+        if (double.IsFinite(sum))
+        {
+            return sum / values.Length;
+        }
+
+        // Rescaling a subtotal that overflowed can lose small terms between opposite predictions.
+        var exact = new ExactDouble.FiniteSum();
+        foreach (double value in values)
+        {
+            exact.Add(value);
+        }
+
+        return exact.Scale(1, values.Length);
     }
 
     // The default date and time formats omit fractional seconds and can label both interventions alike.

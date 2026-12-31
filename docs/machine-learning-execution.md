@@ -133,6 +133,10 @@ or groups, and then the blocks, in order of first appearance. In each block, exc
 position `j - NextInt32(j + 1)`. An exact test uses the digits of the permutation number in place of the draws. The
 worker limit applies to the permutations, and each call of the procedure has one worker.
 
+Each start of k-means uses operation 262 with the fit seed, run 0 and the zero-based start as job. The first draw
+chooses a row uniformly. Each later center takes one `NextDouble()` for its position in the running sum of squared
+distances. Adding starts therefore keeps the earlier ones unchanged.
+
 To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed rule
 repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition run in
 parallel. Each split fit has one worker, and scores combine in a fixed order after the workers finish. A progress
