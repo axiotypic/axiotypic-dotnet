@@ -42,9 +42,9 @@ internal sealed partial class ThrowawayDatabase(
     /// </remarks>
     public async Task<PublishRunResult> InstallAsync(Dacpac dacpac, string profilePath, string logPath, CancellationToken cancellationToken)
     {
-        if (!database.Database.EndsWith(settings.DatabaseSuffix, StringComparison.Ordinal))
+        if (!database.DatabaseName.EndsWith(settings.DatabaseSuffix, StringComparison.Ordinal))
         {
-            throw new SqlDeploymentException($"Refusing to recreate '{database.Database}'. Only a database whose name ends with '{settings.DatabaseSuffix}' may be dropped.");
+            throw new SqlDeploymentException($"Refusing to recreate '{database.DatabaseName}'. Only a database whose name ends with '{settings.DatabaseSuffix}' may be dropped.");
         }
 
         var collation = dacpac.Collation();
@@ -119,7 +119,7 @@ internal sealed partial class ThrowawayDatabase(
         var connection = await master.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            return await ReadIdentityAsync(connection, database.Database, cancellationToken).ConfigureAwait(false);
+            return await ReadIdentityAsync(connection, database.DatabaseName, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -139,7 +139,7 @@ internal sealed partial class ThrowawayDatabase(
         Justification = "The name is bracketed, and the collation is held to a strict pattern.")]
     private async Task<DatabaseIdentity> RecreateAsync(string collation, CancellationToken cancellationToken)
     {
-        var name = database.Database;
+        var name = database.DatabaseName;
         if (name.Length >= MaximumNameLength)
         {
             throw new SqlDeploymentException($"'{name}' is {name.Length} characters long, and a database name must stay below {MaximumNameLength}.");

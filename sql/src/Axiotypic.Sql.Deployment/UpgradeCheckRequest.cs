@@ -12,7 +12,7 @@ public sealed record UpgradeCheckRequest
     /// The database's id. The check <b>drops and recreates</b> the database whose name is this id and the settings'
     /// throwaway suffix.
     /// </summary>
-    public required string Database { get; init; }
+    public required string DatabaseId { get; init; }
 
     /// <summary>The environment whose profiles the check uses.</summary>
     public required string Environment { get; init; }
