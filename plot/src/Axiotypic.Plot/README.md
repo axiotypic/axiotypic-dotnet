@@ -523,7 +523,9 @@ for bars, counts and histograms. A histogram's horizontal axis places the bin ed
 stay in data units. `Mark.FittedLine` requires linear axes and reports `AxisTypeMismatch` otherwise.
 To draw a curve, sample the fit at enough values and use `Mark.Line`.
 
-Logarithms and square roots use double precision. The two limits map exactly to the ends of the plot.
+The limits map exactly to the ends of the plot. Square-root scales keep nearby values in order. If distinct
+observations round to the same position on the page, layout reports `PrecisionLoss`.
+
 `FromPosition<T>` rounds the inverse to the nearest value of the requested type, with ties to even.
 Extrapolating below the zero of a square-root scale throws `ArgumentOutOfRangeException`. Extrapolating
 more than 1,024 decades past a log limit throws `OverflowException`.
