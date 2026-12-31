@@ -194,6 +194,10 @@ approximation with 3 to 9 answers.
 
 - **More groups do not remove the error.** Each group adds its own error to the log likelihood, so the total error grows
   with the number of groups [@stringer2024, section 1.1].
+- **Large SDs.** If the groups differ a lot, the Laplace approximation can give an SD that is much too large. For a model
+  with one deviation in each row, the code checks this. It integrates the likelihood numerically for the estimated SD and
+  for one 1.25 times smaller, each with its best $\beta$. If the smaller SD is more likely, the fit has a
+  [warning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#standard-deviations-that-laplace-overestimates).
 - **Nodes.** Groups that differ widely need more nodes. The guide has [a table of the
   errors](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#counts-with-few-observations-per-group).
   To check a fit, repeat it with twice as many nodes and compare the log likelihoods.

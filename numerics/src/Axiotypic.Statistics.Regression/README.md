@@ -166,13 +166,14 @@ Some numbers are rounded to 6 significant digits or to a whole number.
   [Satterthwaite tests](#small-sample-inference). The first print prepares them, which can take time for a large fit. A
   fit of counts has only estimates and standard errors, because the library has no tests for it. A note names the
   [formula of the standard errors](#standard-errors-for-counts). A warning says if the [fit is singular](#singular-fits)
-  or if the [groups separate the answers](#groups-that-separate-the-answers).
+  or if the [groups separate the answers](#groups-that-separate-the-answers). It also says if the
+  [Laplace approximation overestimated](#standard-deviations-that-laplace-overestimates) how much the groups vary.
 - **Missing columns.** A column that has no value in any row is left out, and a note or a warning says why. For example,
   the tests of a logistic or Poisson fit have no degrees of freedom. A fit that refuses its tests shows its estimates and
   the reason.
-- **Fits from a file.** A [loaded fit](#save-and-load-a-fit) prints the same text, with one exception. A binomial
-  mixed-effects fit cannot give the warning about separation, and a note says so. `WithErrors` needs the training rows,
-  so fit the model again to use it.
+- **Fits from a file.** A [loaded fit](#save-and-load-a-fit) prints the same text, with two exceptions. A binomial
+  mixed-effects fit cannot give the warning about separation. A Laplace fit cannot give the one about overestimation.
+  Notes say so. `WithErrors` needs the training rows, so fit the model again to use it.
 - **A narrow terminal.** To fit the table to the terminal, write it with `ConsoleContentWriter` from
   [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
   Long terms wrap. If that is not enough, it leaves out columns from the middle and says how many.
@@ -2188,6 +2189,60 @@ let spread = sqrt better.Varying[0].Covariance[ReadOnlySpan<nativeint> [| 0n; 0n
 - **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
   of nodes. `fit.QuadratureOrder` gives that number.
 
+### Standard deviations that Laplace overestimates
+
+If groups differ a lot, many of them have only yes answers, only no answers, or only zero counts. The Laplace
+approximation can then give a standard deviation that is much too large. `IsVariationOverestimated` is true if this
+happened. The printed fit then has a warning.
+
+Here twelve people each answer four questions. Four people get all of them right and six get none right. One gets two
+right, and one gets one right.
+
+```csharp
+int[] score = [4, 4, 4, 4, 0, 0, 0, 0, 0, 0, 2, 1];
+int[] takers = [.. Enumerable.Range(1, 12)];
+var taker = Series.Create(takers, name: "taker", categories: new CategorySet<int>(takers));
+var exam = Binomial(Series.Create(score, name: "score"), 4).On(Intercept + Varying(Intercept, taker));
+
+var quick = GeneralizedLinearMixedModel.Fit(exam).GetFitOrThrow();
+var isTooLarge = quick.IsVariationOverestimated;               // true
+var wide = Math.Sqrt(quick.Varying[0].Covariance[0, 0]);       // 15.7
+
+var careful = GeneralizedLinearMixedModel
+    .Fit(exam, MixedModelMethod.AdaptiveQuadrature, quadratureOrder: 50)
+    .GetFitOrThrow();
+var usual = Math.Sqrt(careful.Varying[0].Covariance[0, 0]);    // 8.2
+```
+
+```fsharp
+let score = Series.Create([| 4; 4; 4; 4; 0; 0; 0; 0; 0; 0; 2; 1 |], name = "score")
+let takers = [| 1..12 |]
+let taker = Series.Create(takers, name = "taker", categories = CategorySet<int>(takers))
+let exam = Binomial(score, 4).On(Intercept + Varying(Intercept, taker))
+let quick = GeneralizedLinearMixedModel.Fit(exam).GetFitOrThrow()
+
+let isTooLarge = quick.IsVariationOverestimated = Nullable true // true
+```
+
+- **What it checks.** It calculates the likelihood without the approximation, for the estimated standard deviation and
+  for a value 1.25 times smaller. Each value gets the coefficients that are best for it. The property is true if the
+  smaller standard deviation is more likely.
+- **How well it works.** We simulated 822 fits without separation, and calculated the best standard deviation of each
+  with another method. In 293 fits, the Laplace value was more than 1.25 times too large. The check found all of them.
+  It also flagged 55 others, whose values were about 1.1 to 1.25 times too large.
+- **When it happens.** For binomial data it was rare if the Laplace value was below 6, and usual between 10 and 22. For
+  Poisson counts it happened in 9% of fits with a value below 3, in about half between 4 and 5, and in nearly all above
+  6.
+- **What to do.** Fit the model again with [adaptive quadrature](#counts-with-few-observations-per-group). Large standard
+  deviations need many nodes, so check that twice as many give a similar result.
+- **Several deviations in a row.** The check needs one varying block with one column. It is null for other models, such
+  as those with slopes or two groupings, and there is no warning. The approximation can overestimate there too. In 42 simulated
+  yes/no fits with varying intercepts and slopes, the deviations had a standard deviation above 10. In 37 of them, a
+  better likelihood came from deviations at most 0.8 times as large.
+- **Time.** The first use takes about as long as the fit. Printing the fit uses the check.
+- **Fits from a file.** The check needs the training rows, so it is null for a loaded Laplace fit. A note in the printed
+  text says so.
+
 ### Standard errors for counts
 
 The variances between groups are estimates too. A formula that takes them as known gives standard errors that are too
@@ -2359,10 +2414,8 @@ grows, and never reaches it. So no standard deviation is the best one.
   varying terms and allow for the groups in its [standard errors](#groups-of-rows).
 - **What it can miss.** If `IsSeparated` is false, the data can still leave the standard deviation without a limit. This
   is common with one yes/no answer from each group.
-- **Large values without a warning.** The Laplace approximation often gives a standard deviation that is too large if the
-  groups differ a lot. In 220 simulated fits that were not separated, it was between 8 and 30. Half of these values were
-  more than 1.7 times those with 25 nodes. For example, add two people to the ten above, with two answers right and one
-  right. The fit is then not separated. The standard deviation is 15.7 with Laplace and 8.1 with 51 nodes.
+- **Large values without separation.** A fit that is not separated can also have a standard deviation that is much too
+  large. See [Standard deviations that Laplace overestimates](#standard-deviations-that-laplace-overestimates).
 - **Fits from a file.** The check needs the training rows, so `IsSeparated` throws `InvalidOperationException` for a
   loaded binomial fit. It is false for every Gaussian and Poisson fit.
 
@@ -2647,6 +2700,7 @@ on the processor, the operating system and the version of .NET, as they do witho
 | After a reload | Members |
 | --- | --- |
 | Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
+| Null for Laplace fits | `IsVariationOverestimated` |
 | Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
 | Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |
@@ -2837,6 +2891,8 @@ at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
   flag does not depend on the origin of a predictor. Zero variance is a valid boundary estimate.
 - `IsSeparated` flags a binomial fit whose [groups separate the answers](#groups-that-separate-the-answers). The data may
   then set no upper limit on a variance.
+- `IsVariationOverestimated` flags a [Laplace fit](#standard-deviations-that-laplace-overestimates) whose variance is too
+  large. It covers models with one deviation for each row.
 - The [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
   include closed-form balanced designs and independent
   [R fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/mixed_models.R)
