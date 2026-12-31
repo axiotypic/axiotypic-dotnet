@@ -9,5 +9,7 @@
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
              Link="ReferenceValues/linear_models.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.MachineLearning.Tests/ReferenceValues/frame_multinomial.json"
+             Link="ReferenceValues/frame_multinomial.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
