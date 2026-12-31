@@ -575,6 +575,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
 | SciPy | BSD 3-Clause | Run it to make reference values. Commit its root-finding problems with the [notice](../numerics/test/Axiotypic.Numerics.Tests/THIRD-PARTY-NOTICES.txt) |
+| scikit-image | BSD 3-Clause. The terms of the paper behind its CIEDE2000 test data were not checked | Commit the 34 color pairs with the [notice](../plot/test/Axiotypic.Plot.Tests/THIRD-PARTY-NOTICES.txt) |
 | MixedModelsSmallSample.jl | MIT | Run it to make reference values. Do not copy its data files |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
 | Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |

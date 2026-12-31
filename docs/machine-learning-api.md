@@ -118,6 +118,10 @@ optionally scales the columns before fitting a sparse regressor. A separate clas
 * **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
 * **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
   few of them with invariant globalization. The counter uses `Meziantou.Framework.Unicode`, which has its own data.
+* **Pairs of words.** `Transforms.CountWordsAndPairs(minDocuments)` also counts
+  [adjacent pairs](../learning/src/Axiotypic.MachineLearning/README.md#count-pairs-of-adjacent-words). It has no default
+  minimum, because keeping every pair costs much more memory. During a fit, a pair is the numbers of its two words. Only
+  the pairs that the fit keeps get a text. A saved file has no form for pairs yet.
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
@@ -259,10 +263,12 @@ public interface IMulticlassClassificationModel
 
 * **Class order.** The caller declares the classes. A plan never collects them from the targets, because a fold that
   lacks a class would then move the columns after it. The plan, the model, the held-out probabilities and the confusion
-  matrix use the declared order. Labels are strings and compare by their exact characters.
+  matrix use the declared order. Labels are strings and compare by their exact characters. The error for a label that is
+  not declared does not repeat it, because it can hold data about a person.
 * **Decisions.** The prediction is the class with the largest probability. Equal probabilities go to the class declared
   first. No tolerance decides what is equal, so rounding can break a tie that is exact on paper. The baseline adds
-  weights exactly to avoid this.
+  weights exactly to avoid this. `PredictLabels` finds the probabilities for a batch of rows at a time, because those of
+  every row can need far more memory than the features.
 * **A class without a training row.** The fit fails, and so does a class whose rows all have weight 0. Validation checks
   every fold before the first fit and names the lowest fold that fails, with its missing classes. A test fold may lack a
   class.
@@ -283,8 +289,8 @@ Standardization learns each training column's mean and **population** standard d
 regressor use compensated arithmetic to preserve small variations around a large offset. For example, an equal mix
 of 10¹² and 10¹² + 1 centers at 10¹² + 0.5 and standardizes to −1 and 1. A saved transform keeps the rounding remainder
 of the mean and uses scale one for a constant feature. The standardizer rejects missing values and infinities. For a
-data frame, `ImputeMean()` fills missing values before standardization. It uses the observed training values and
-rejects an all-missing column.
+data frame, `ImputeMean()` or `ImputeMedian()` fills missing values before scaling. Both use the observed training
+values and reject an all-missing column.
 
 With intercept `b` and transformed features `Z`, minimize `||y − b − Zw||² + λ||w||²`. Use a finite positive `λ` for
 ridge. By default the intercept is unpenalized, so it absorbs constant training columns. Omit those columns from the
@@ -354,8 +360,68 @@ of the exact fit. Two rules keep that fast and sparse:
   sharing takes 133 iterations instead of 2,797. If rounding stops such a fit too early, the solver goes on with a scale
   for each column.
 
+**Logistic regression for several classes.** With `K` classes, scores `sᵢₖ = bₖ + zᵢ·wₖ` and the class `yᵢ` of each row,
+minimize `Σᵢ [log(Σₖ exp(sᵢₖ)) − sᵢ,yᵢ] + (λ/2) Σₖ ||wₖ||²`. The loss is a sum, the penalty covers the slopes of every class
+and the intercepts have none, as in scikit-learn. These choices follow:
+
+* **Constraint.** Adding a constant to every score of a row changes no probability. The penalty then makes the slopes of
+  each feature add up to zero over the classes. Nothing determines the sum of the intercepts, so the model sets it to
+  zero. A reference class would make the penalty, and so the fit, depend on which class it is.
+* **Two classes.** The slopes are `w/2` and `−w/2`, whose squares add up to half of `w²`. So this is binary logistic
+  regression with half the penalty.
+* **Error bound.** Let `g` be the gradient for all slopes at the best intercepts for them. For each row, take half the
+  sum of the absolute differences from the exact probabilities. The root mean square of that over the rows is at most
+  `||g|| / (4√(λn))`.
+* **Search.** L-BFGS searches the slopes alone. Each step finds the best intercepts by Newton's method. On random
+  problems with rare classes, searching for both together took more iterations.
+* **Scales.** The second derivatives for a class grow with its number of rows, so each class has its own scale for each
+  column. In a [test](../learning/test/Axiotypic.MachineLearning.Tests/MultinomialLogisticClassifierTests.cs) with ten
+  classes, the rarest with two of the 200 rows, that takes 141 iterations instead of 604. Subtracting the mean over the
+  classes from the slopes keeps the constraint during the search.
+
+The comments in [MultinomialLogisticSolver](../learning/src/Axiotypic.MachineLearning/MultinomialLogisticSolver.cs) give
+the reasons in full.
+
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
+
+### Principal components
+
+Let `C` be the `n` by `p` training matrix minus its column means, and take its thin SVD, `C = UΣVᵀ`. The axes are the
+first rows of `Vᵀ`, and the variance along axis `k` is `σₖ²/n`. The divisor is `n`, so the variances of standardized
+columns add up to the number of columns that vary. The SVD avoids the covariance matrix `CᵀC/n`, whose rounding hides
+variances below about 10⁻¹⁶ of the largest.
+
+* **Centers.** Keep the rounding remainder of each mean, as standardization does. Subtract both parts from training rows
+  and new rows.
+* **Limits.** The centered rows add up to zero, so at most `min(p, n − 1)` directions have any variance. Reject a larger
+  count.
+* **Rank.** Count the singular values above `max(n, p) × 2⁻⁵² × σ₁`, the default of `SvdFactorization`. Reject a count
+  above the rank. Any direction at right angles to the others would fit as well as the next one, so rounding would
+  choose the axis. Do not return fewer components than the caller asked for, because the next step expects that number of
+  columns.
+* **Signs.** Make the largest entry of each axis positive. Entries within a relative 10⁻⁸ of the largest count as tied,
+  and the first of them decides. Without that rule, rounding could flip an axis such as `(1, −1)/√2`.
+* **Ties.** If components have equal variances, only the space that they span is determined. Reconstructions are the same
+  for every valid choice of axes only if the fit keeps all of them. A fit does not report a tie that `count` splits.
+* **Canceling terms.** Add the products for a component or a reconstructed value in up to three ways. Keep the plain sum
+  if it is more than 2⁻²⁶ of the sum of the magnitudes, as least squares does. Otherwise start again from the original
+  values, the means and their remainders. Use a compensated sum if its error bound is below 2⁻²⁶ of the result, and an
+  exact sum if not. The compensated sum avoids slow exact sums for columns that agree to many digits, where every row
+  cancels.
+* **Range.** Reject a kept variance that is not a normal double. If a step overflows, use the exact sum of the original
+  values. Do not rescale the row, because that can round its small values to zero. Throw only if the result does not
+  fit.
+
+The fit has no row weights and does not scale the new columns to equal variance. The decomposition takes no cancellation
+token, so a fit checks its token before and after it.
+
+`ProjectionPipeline.Start(transform).Then(clusterer)` fits the components and then [k-means](#k-means) to the projected
+rows. It is a type of its own, because `Pipeline` takes a `Standardizer` and ends in a model that predicts a number. A
+second overload of `Pipeline.Start` would also stop F# from finding the type of an argument that has none declared. The
+training rows go through the same transform as new rows, so a training row keeps its cluster when it returns as a new
+one. The plan does not scale the columns first. Until it can, a caller with columns in different units standardizes both
+the training rows and the new ones.
 
 ## Named data
 
@@ -379,6 +445,8 @@ scaling, apply the fitted design schema directly. Reject two scaling requests fo
 | Owner | Spread | Constant column |
 | --- | --- | --- |
 | MachineLearning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
+| MachineLearning.Modeling `ScaleByRange` | Maximum minus minimum | As for `Standardize` |
+| MachineLearning.Modeling `ScaleByInterquartileRange` | Upper minus lower quartile, interpolated with `QuantileMethod.Linear` | As for `Standardize`. If the values differ but the quartiles are equal, reject the column. |
 | Modeling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
 
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.
@@ -1118,12 +1186,12 @@ Each addition needs something that ridge does not.
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
 | Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
-| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). Add softmax loss, then one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. |
+| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). Add one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
-| PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
-| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+| PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). A `ProjectionPipeline` fits them before k-means, and [one file](saved-files.md#the-fields-of-clusters) keeps both. Next, add a scaler before them and a step before a regressor that each fold fits. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
+| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words, and any adjacent pairs, from the training documents of each fold. Next, add factors from the document frequency in each fold. A fixed number of hashed columns waits for a caller whose pairs need too much memory. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496), hashing used as much memory to fit as pairs did, with a higher log loss. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
 
@@ -1157,6 +1225,39 @@ is 0, the log odds of one half. The same split must then give these results:
 | ---: | ---: | ---: | ---: | ---: |
 | None | -2 | 2 | 0.119203 | 0.880797 |
 | 1 | -0.666667 | 0.666667 | 0.339244 | 0.660756 |
+
+### K-means
+
+[`Clusterers.KMeans`](../learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters) is not an
+`IRegressor` or a classifier, because it has no targets. `Fit(rows)` returns a `KMeansModel`, and `Assign(rows)` gives
+zero-based cluster numbers as `int[]`. These rules decide each result:
+
+* **Ties.** Calculate the squared distances in double precision and compare the results. If several are equal, the lowest
+  center number wins. Rounding can therefore decide between centers that are equally close. The [saved
+  file](saved-files.md#the-fields-of-clusters) fixes the order of the additions.
+* **Iterations.** One iteration assigns every row and then checks whether to stop. It stops if no row changed its
+  cluster, or if the sum fell by no more than `tolerance` times the previous sum. Otherwise each center moves to the mean
+  of its rows. The reported sum therefore always belongs to the reported centers.
+* **Starts.** Each start draws its first centers from its own [random stream](machine-learning-execution.md#random-streams).
+  Leave out a start that reaches `maxIterations`. The smallest sum wins, then the earliest start. If every start reaches
+  the limit, throw.
+* **Empty clusters.** Move the center to the training row that is farthest from its own center, and take the first of
+  several. Rows that are closer to the new center move with it, and the rule for ties applies. Repeat until every cluster
+  has a row. An iteration that moves a center this way is never the last. If all rows already sit on centers, there are
+  fewer different rows than clusters, so reject the features.
+* **Workers.** The numbers of rows, columns and clusters alone fix the blocks and the order of every sum. The worker
+  limit cannot change a bit of the result.
+
+For example, start `[0, 2, 8, 10]` from the centers 0 and 10. The centers must become 1 and 9 with a sum of 4, and a new
+row at 5 must get cluster 0. Start again from 0, 10 and 100. No row is closest to 100. The rows 2 and 8 are equally far
+from their centers, so 100 moves to 2, and the fit ends with the centers 0, 9 and 2 and a sum of 2.
+
+[One file](saved-files.md#the-fields-of-clusters) holds the centers in order, alone or after
+[principal components](#principal-components). A loaded model uses the same rule for ties.
+
+The default tolerance is 10⁻⁵. On rows without groups, five starts took 165 to 467 iterations without a tolerance and 60
+to 128 with this one, for sums 0.01% to 0.2% larger. The [measurements](../learning/benchmarks/KMeans.md) also show that
+the memory for distances does not grow with the rows or the clusters.
 
 ## F# as a release criterion
 

@@ -41,6 +41,7 @@ internal enum MarkKind
     RangeY,
     Band,
     BoxPlot,
+    Violin,
 }
 
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>

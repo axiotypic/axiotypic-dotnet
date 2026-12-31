@@ -12,7 +12,8 @@ namespace Axiotypic.Statistics.Modeling;
 
 public sealed class SavedPredictorTests
 {
-    public static TheoryData<string> Files => ["binomial", "poisson", "gaussian", "mixed"];
+    public static TheoryData<string> Files =>
+        ["binomial", "poisson", "gaussian", "mixed", "gaussianPosterior", "poissonPosterior", "groupedPosterior"];
 
     [Theory]
     [MemberData(nameof(Files))]
@@ -52,6 +53,13 @@ public sealed class SavedPredictorTests
         // schools is 3 (9 + 1 + 1 + 9) / 3 = 20, so each mean moves 1 / 20 of its distance to the mean of all, 4.
         ReadOnlyDataFrame schools = [ReadOnlySeries.Create(["West", "North", "South", "East"], name: "school")];
         Check("schools", [6.85, 1.15, 3.05, 4.95], schools, 1e-7);
+
+        // Two draws of a Bayesian model have weights of 1/4 and 3/4. The log odds are 0.55 and 0.8, then -3.5 and -3. The numbers in
+        // the file have 4 bytes.
+        ReadOnlyDataFrame students = [ReadOnlySeries.Create([0.5, -2], name: "hours"), ReadOnlySeries.Create(["b", "a"], name: "class")];
+        Check("classes", [Average(0.55, 0.8), Average(-3.5, -3)], students, 1e-7);
+
+        static double Average(double first, double second) => (0.25 / (1 + Math.Exp(-first))) + (0.75 / (1 + Math.Exp(-second)));
 
         static void Check(string name, double[] expected, ReadOnlyDataFrame frame, double tolerance)
         {
@@ -124,8 +132,7 @@ public sealed class SavedPredictorTests
     [InlineData("InvalidValue", "\"version\":1,\"source\"", "\"version\":\"1\",\"source\"")]
     [InlineData("MissingField", "\"source\":\"estimate\",", "")]
     [InlineData("UnknownType", "\"source\":\"estimate\"", "\"source\":\"Estimate\"")]
-    [InlineData("UnsupportedContent", "\"source\":\"estimate\"", "\"source\":\"posterior\"")]
-    [InlineData("UnsupportedContent", "\"source\":\"estimate\"", "\"source\":\"posterior\",\"draws\":4000")]
+    [InlineData("UnknownField", "\"source\":\"estimate\"", "\"source\":\"posterior\"")] // The covariance.
     [InlineData("InvalidValue", "\"source\":\"estimate\"", "\"source\":1")]
     [InlineData("MissingField", "\"family\":\"binomial\",", "")]
     [InlineData("UnknownType", "\"family\":\"binomial\"", "\"family\":\"multinomial\"")]
@@ -181,14 +188,13 @@ public sealed class SavedPredictorTests
         AssertWord(word, Change(word, content, old, replacement, BinomialArrays()));
     }
 
-    // Only a posterior uses float32. The error about one names the source, which is the reason that the file does not load.
     [Fact]
     public void SinglePrecisionIsForAPosteriorOnly()
     {
-        var arrays = BinomialArrays();
+        var arrays = PoissonArrays();
         arrays["coefficients"] = (new[] { 0.5f, 2 }, [2]);
-        AssertWord("UnknownType", Wrap(Binomial, arrays));
-        AssertWord("UnsupportedContent", Wrap(Replace(Binomial, "\"source\":\"estimate\"", "\"source\":\"posterior\""), arrays));
+        AssertWord("UnknownType", Wrap(Poisson, arrays));
+        AssertWord("InvalidValue", Wrap(Replace(Poisson, "\"elementType\":\"float64\"", "\"elementType\":\"float32\""), arrays));
     }
 
     [Theory]
@@ -273,10 +279,7 @@ public sealed class SavedPredictorTests
     }
 
     [Theory]
-    [InlineData("binomial")]
-    [InlineData("poisson")]
-    [InlineData("gaussian")]
-    [InlineData("mixed")]
+    [MemberData(nameof(Files))]
     public void AnArrayOfAnotherShapeOrTypeFailsWithANamedError(string file)
     {
         foreach (var name in PartsOf(file).Arrays.Keys)
@@ -285,8 +288,12 @@ public sealed class SavedPredictorTests
             var (values, shape) = arrays[name];
             arrays[name] = (values, [1, .. shape]);
             AssertWord("DimensionMismatch", Wrap(content, arrays));
-            arrays[name] = values is int[] numbers ? (numbers.Select(value => (double)value).ToArray(), shape)
-                : (((double[])values).Select(value => (float)value).ToArray(), shape);
+            arrays[name] = values switch
+            {
+                double[] numbers => (Array.ConvertAll(numbers, value => (float)value), shape),
+                float[] numbers => (Array.ConvertAll(numbers, value => (double)value), shape),
+                _ => (Array.ConvertAll((int[])values, value => (double)value), shape),
+            };
             AssertWord("UnknownType", Wrap(content, arrays));
             arrays.Remove(name);
             AssertWord("InvalidReference", Wrap(content, arrays));
@@ -393,6 +400,9 @@ public sealed class SavedPredictorTests
         "binomial" => (Binomial, BinomialArrays()),
         "poisson" => (Poisson, PoissonArrays()),
         "gaussian" => (Gaussian, GaussianArrays()),
+        "gaussianPosterior" => (PosteriorFiles.Gaussian, PosteriorFiles.GaussianArrays()),
+        "poissonPosterior" => (PosteriorFiles.Poisson, PosteriorFiles.PoissonArrays()),
+        "groupedPosterior" => (PosteriorFiles.Grouped, PosteriorFiles.GroupedArrays()),
         _ => (Mixed, MixedArrays()),
     };
 

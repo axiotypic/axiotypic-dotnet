@@ -72,6 +72,41 @@ residual sum by bisection on a change between −10 and 10, using the predictor 
 in one pass is below 10⁻¹⁴. Compute G² as twice the sum of count times log(count/mean) over positive counts, using
 binary64 throughout. The original cholesterol, opinion and voting data still need clearance and independent review.
 
+## Structured scores and pooled layers
+
+[StructuredScoreTests](StructuredScoreTests.cs) uses synthetic counts. Compare ranks, cell indices, group assignments
+and degrees of freedom exactly. Use absolute error at most 10⁻¹⁰ plus 10⁻⁸ times the reference magnitude.
+Require the scaled equation errors to be at most 10⁻⁹. The following independent calculations used binary64 arithmetic.
+
+- C26 uses a 4 × 4 table with row totals 108, 104, 111 and 103. Start with a constant mean. In turn, scale each row and
+  each column to its observed total. For each score column x, multiply the means by exp(tx), bisecting for t so the
+  sum of x times the means equals the sum of x times the counts. Center the scores at 2.5. For the two alternatives,
+  cross a centered score with the differences of levels two through four from the first level of the other axis.
+  Repeat the cycle until every absolute discrepancy is below 2 × 10⁻¹². Adding the product updates gives 0.2241868470.
+  The deviances are 7.982140639 for the product, 6.905840784 for row slopes and 7.645775385 for column slopes.
+- With both main effects, adding 100,000 to both scores adds only main effects and a constant to the product.
+  Two tables check that the same models stay nested. In the 3 × 3 table the slopes for scores (1, 0, 1) require
+  identical profiles in columns one and three, which a product with scores (−1, 0, 1) need not give. In the 3 × 4
+  table the counts are symmetric in the column scores, so the score statistic for the product is zero.
+- In the last square of a table scored (0, 2000000, 2000001) on both axes, the product contrast is exactly 1.
+  The two steps are both 1 even though the four terms in the contrast each exceed or equal 4 × 10¹².
+- C26 also uses four groups, three opinions and six ages. For cell i from zero, start with 12 + ((17i + 5i²) mod 29).
+  For age index a from zero add 0, 2a or 5 − a for Undecided, Yes or No. Sum over groups and repeat the scaling and
+  bisection on the 3 × 6 margin with opinion contrasts and centered age. For the quadratic add squared centered age
+  less 35/12. Split each fitted count among groups in proportion to their totals for that opinion. Degree five can
+  interpolate any six values, so split the observed margin directly. The residual degrees of freedom are 53, 51 and 45.
+- C16 discards Undecided from the same table. Solve the grouped binomial equations for Yes among the 24 profiles.
+  Start with zero log odds. Cycle through a separate intercept per group and either five age indicators or age less
+  3.5. For each coefficient bisect until the expected weighted Yes total matches the observed one. For the tie, give
+  the two male groups a common intercept. Stop when all absolute discrepancies are below 10⁻¹². With and without the
+  tie, retain the denominators of all profiles. The trend with the tie gives a Yes slope of 0.06364643207 and a
+  deviance of 48.75410760 on 20 degrees of freedom.
+- The three symmetric 2 × 2 layers have diagonal to off-diagonal ratios 24/12, 9/18 and 24/6. Their odds ratios are
+  the squares of those ratios. Pooling the first and third gives 48/18 while their row totals stay at 36 and 30.
+- Fixing the product coefficient at zero in the 3 × 3 table with equal margins gives 20 in each cell. The
+  adjacent log odds ratio and its coefficient have the same standard error because both steps are one.
+  Compare these standard errors to relative tolerance 10⁻¹⁰. The repeated-cell checks compare every weight exactly.
+
 ## Graphs and margins
 
 [ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
@@ -97,6 +132,42 @@ The log of this product is a sum of terms in the model. Sum the integer means ov
 For each effect compare products over the corners with an even and an odd number of ones. Their ratio must be
 one at the reference levels for a missing term. For a preserved effect the ratio must agree before and after
 pooling in every stratum. These tables give an example of a change for every failed guarantee in this check.
+
+## Factorization, selection and influence
+
+The examples here are synthetic. Use exact checks for cell order, ranks, degrees of freedom, accepted moves and
+visit counts. For regular counts and probabilities use the tolerances below. Allow 10⁻⁸ absolute error in deviance
+and Wald statistics, and 10⁻⁹ in chi-squared cutoffs. The rounded C25 references allow 5 × 10⁻¹¹ for leverage,
+5 × 10⁻⁹ for the adjusted residual and standard error, and 5 × 10⁻¹⁰ for Cook distance.
+
+| Case | Independent check |
+| --- | --- |
+| C20 | In [FactorizationTests](FactorizationTests.cs), three cliques share A and one component is separate. The first mean is 36 × 52 × 60 × 256 / (136² × 528). Perturbing one log offset breaks the product. |
+| C21 | Multiply P(M) P(D) P(W given M) P(T given M,D) directly from counts by bit position. Compare the joint deviance with the sum on 1 + 2 + 4 df. |
+| C22, C23 | In [SelectionTests](SelectionTests.cs), the AB diagonal has 18 in each cell and the other cells have 2. The main effects give 10 throughout. The signed AB contrast has variance 4/18 + 4/2. Only AB is needed. |
+| C24 | Put 80 in opposite corners and 5 elsewhere. A single pair fits 42.5 at the corners and their two neighbors in the omitted direction. A cutoff between this deviance and independence leaves three minimal models. For the edge search each pair except SA has a factor of four on agreement. Removing SA makes RO the only chord. |
+| C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². For a second table, deleting 101 leaves three 100s, so the predicted count is 100. Allow 0.01 for the first-order count approximation and 0.0001 for coefficients. |
+
+For C23 and C24, a second synthetic table has 72 cells. Given O, the counts factor into R, S and A weights.
+The relative deviations from uniformity at either extreme of O are 1/2, 1/4 and 2/3. At the middle they vanish.
+The three forward gains are 558.9181, 301.3909 and 72.7694 in decreasing order. After OA, require a further gain
+of 55. RA contributes 86.0499, while RS and SA together contribute 33.3914. Even the model with every interaction
+that omits the OA pair has deviance 457.1836, above the ceiling of 319.1603. Compute this last deviance by
+fitting independence between O and A in each RS stratum. The three minimal pairs of edges are OA with RA,
+OA with RO and OA with SO. Reversing the axis order must preserve the set.
+
+The matrix examples match the row and column totals of (4, 8, 6, 12), first with a repeated indicator and then
+with signed columns. The C30 split nests three levels in four positions with one impossible pair. The C31 example
+separates a sampling zero, a structural zero and a forced zero. In C32 the two opposite corners disappear together.
+
+The [optional graph consumer](Examples/RecursiveGraph.cs) uses a separate Causal project reference. Run
+`dotnet run --file numerics/test/Axiotypic.Statistics.Categorical.Tests/Examples/RecursiveGraph.cs --` from the
+repository root. It takes a declared graph and one response per stage. The C21 test uses a joint initial block
+instead. Neither calculation infers a causal direction.
+
+The original C20 table, C21 mouse data, C22 design and C23–C25 opinion table still need cleared inputs and
+independent review. The synthetic checks establish no agreement on a complete published search path, set of models
+or mouse deviance.
 
 ## Regular fits
 

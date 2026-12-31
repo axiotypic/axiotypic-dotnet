@@ -18,6 +18,7 @@ In this guide:
 - [Save a page to a file](#save-a-page-to-a-file)
 - [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
 - [Open a figure from a terminal](#open-a-figure-from-a-terminal)
+- [Show a report while the program runs](#show-a-report-while-the-program-runs)
 - [Describe your own type](#describe-your-own-type)
 - [Make a table from your own rows](#make-a-table-from-your-own-rows)
 - [Describe a type that you do not own](#describe-a-type-that-you-do-not-own)
@@ -343,6 +344,148 @@ do
 - **An error while the figure is made** always reaches your program.
 - **If you set `Terminal`,** settings with a width or escape sequences count as a terminal. In a test, also set `Files`
   to `SavedFiles.Never`.
+
+## Show a report while the program runs
+
+A long calculation gives its results one at a time, and a reader at the terminal wants each one as soon as it is ready.
+That order seldom suits a document. A program checks its data before it can calculate the findings, for example, but the
+findings belong at the top of the page.
+
+`ContentReport` keeps the two orders apart. It takes a title and a writer for the live view, which is usually the
+terminal. `AddSection` returns a section, which has the same calls as any other writer. Here the program writes the first
+section last, and then adds a warning to the second:
+
+```csharp
+using var live = new ConsoleContentWriter(Console.Out);
+var report = new ContentReport("Dose study", live);
+var findings = report.AddSection("Findings");
+var checks = report.AddSection("Checks");
+
+checks.WriteLine($"All {trial.RowCount} rows have a response.");
+findings.WriteLine("The response rises with the dose.");
+findings.Write(figure);
+checks.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+
+HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page => page.Write(report));
+```
+
+```fsharp
+do
+    use live = new ConsoleContentWriter(Console.Out)
+    let report = ContentReport("Dose study", live)
+    let findings = report.AddSection "Findings"
+    let checks = report.AddSection "Checks"
+
+    checks.WriteLineFormat $"All {trial.RowCount} rows have a response."
+    findings.WriteLine "The response rises with the dose."
+    findings.Write figure
+    checks.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+
+    HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
+```
+
+The live view has each part in the order in which the program wrote it. This is the text if the output is redirected. At
+a terminal, the path of the figure follows its description:
+
+```text
+Dose study
+==========
+
+Checks
+------
+
+All 3 rows have a response.
+
+Findings
+--------
+
+The response rises with the dose.
+
+Response by dose
+The response rises with the dose.
+
+Checks (continued)
+------------------
+
+Warning: The sample is small.
+```
+
+The page in `report.html` has `Findings` and then `Checks`, each with one heading.
+
+- **Any writer takes the report.** Call `Write` with it, as with any other value, in the function that you give to `Save`.
+- **The live view shows a line as soon as the line ends.** To show something only there, write to `live` itself.
+- **A section with no content appears nowhere,** so you can add every section at the start.
+- **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
+- **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
+  same rows. A formatter that you give only to the writer of the document does not change them.
+- **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
+- **If the live writer throws an error for a block,** the document does not get that block either.
+- **After you dispose of `live`,** the sections still take content, and only the document gets it.
+
+### Delete the images of an earlier report
+
+A Markdown report links to image files. If a new report has fewer figures than the last one, the old files stay beside
+it. `SaveWithImages` does the same as `Save` and returns the path of each image that the document uses, so a program can
+delete the others:
+
+```csharp
+static void SaveReport(ContentReport report)
+{
+    var images = MarkdownContentWriter.SaveWithImages(
+        "docs/report.md", page => page.Write(report), new ImageFolder("docs/images", "images"));
+
+    if (Directory.Exists("docs/images"))
+    {
+        foreach (var old in Directory.GetFiles("docs/images").Except(images))
+        {
+            File.Delete(old);
+        }
+    }
+}
+```
+
+```fsharp
+open System.IO
+
+let saveReport (report: ContentReport) =
+    let images =
+        MarkdownContentWriter.SaveWithImages(
+            "docs/report.md",
+            (fun page -> page.Write report),
+            ImageFolder("docs/images", "images")
+        )
+
+    if Directory.Exists "docs/images" then
+        for old in Directory.GetFiles "docs/images" |> Seq.except images do
+            File.Delete old
+```
+
+For the report above, `docs/report.md` then has this text:
+
+```markdown
+# Dose study
+
+## Findings
+
+The response rises with the dose.
+
+**Response by dose**
+
+![The response rises with the dose.](images/response-by-dose.svg)
+
+## Checks
+
+All 3 rows have a response.
+
+> **Warning:** The sample is small.
+```
+
+- **This deletes every other file in the directory,** so use the directory for the images of this document alone.
+- **Give both calls the directory in the same form.** Each path starts with the directory that you gave to
+  `ImageFolder`. If one call has `docs/images` and the other has its full path, no two paths are equal and the program
+  deletes the new images too.
+- **The writer makes the directory with the first image.** Without the call to `Directory.Exists`, a report that has never
+  had an image throws an exception.
 
 ## Describe your own type
 

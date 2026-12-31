@@ -223,9 +223,10 @@ public sealed class SamplingCheckTests
             foreach (var (finding, callout) in result.Findings.Zip(callouts))
             {
                 var text = callout.Text.ToString();
-                var value = double.IsNaN(finding.Value) ? "undefined" : finding.Value.ToString(CultureInfo.InvariantCulture);
-                Assert.StartsWith($"{finding.Quantity?.Name ?? $"Chain {finding.Chain}"}: {Name(finding.Diagnostic)} {value} (", text,
-                    StringComparison.Ordinal);
+                var subject = finding.Quantity?.Name ?? $"Chain {finding.Chain}";
+                Assert.StartsWith($"{subject}: {Name(finding.Diagnostic)} ", text, StringComparison.Ordinal);
+                // The two differ only in the mark after the subject, so both show the same value.
+                Assert.Equal(finding.ToString(), $"{subject}  {text[(subject.Length + 2)..]}");
                 Assert.Contains($" {finding.Limit.ToString(CultureInfo.InvariantCulture)}). ", text, StringComparison.Ordinal);
                 Assert.EndsWith(finding.Advice, text, StringComparison.Ordinal);
             }
@@ -243,6 +244,60 @@ public sealed class SamplingCheckTests
             BulkEffectiveSampleSize => "bulk ESS",
             _ => "tail ESS",
         };
+    }
+
+    [Theory]
+    [InlineData(Divergences, 3, 0, "divergences 3 (maximum 0)")]
+    [InlineData(MaximumDepthHits, 12, 10, "depth limit hits 12 (maximum 10)")]
+    [InlineData(RankNormalizedRHat, 1.0311768477190715, 1.01, "rank R-hat 1.031 (maximum 1.01)")]
+    [InlineData(BulkEffectiveSampleSize, 230.03689685044873, 400, "bulk ESS 230 (minimum 400)")]
+    [InlineData(TailEffectiveSampleSize, 143.27944979060794, 400, "tail ESS 143 (minimum 400)")]
+    [InlineData(Ebfmi, 0.21739130434782608, 0.3, "E-BFMI 0.22 (minimum 0.3)")]
+    public void AFindingRoundsItsValue(SamplingDiagnostic diagnostic, double value, double limit, string expected) =>
+        AssertShows(expected, diagnostic, value, limit);
+
+    [Theory]
+    [InlineData(RankNormalizedRHat, 1.0101, 1.01, "rank R-hat 1.0101 (maximum 1.01)")]
+    [InlineData(RankNormalizedRHat, 1.0004, 1, "rank R-hat 1.0004 (maximum 1)")]
+    [InlineData(BulkEffectiveSampleSize, 399.7, 400, "bulk ESS 399.7 (minimum 400)")]
+    [InlineData(TailEffectiveSampleSize, 399.96, 400, "tail ESS 399.96 (minimum 400)")]
+    [InlineData(Ebfmi, 0.2996, 0.3, "E-BFMI 0.2996 (minimum 0.3)")]
+    // The usual digits would differ from the limit but look like a pass: 1.010 against 1.0103, and 0.30 against 0.296.
+    [InlineData(RankNormalizedRHat, 1.0104, 1.0103, "rank R-hat 1.0104 (maximum 1.0103)")]
+    [InlineData(Ebfmi, 0.2954, 0.296, "E-BFMI 0.295 (minimum 0.296)")]
+    // The nearest double on the wrong side of each limit. The one below 400 is 5.7e-14 away, so 13 decimals show it.
+    [InlineData(RankNormalizedRHat, 1.0100000000000002, 1.01, "rank R-hat 1.0100000000000002 (maximum 1.01)")]
+    [InlineData(BulkEffectiveSampleSize, 399.99999999999994, 400, "bulk ESS 399.9999999999999 (minimum 400)")]
+    [InlineData(Ebfmi, 0.29999999999999993, 0.3, "E-BFMI 0.29999999999999993 (minimum 0.3)")]
+    public void AValueJustPastItsLimitKeepsEnoughDigitsToShowIt(SamplingDiagnostic diagnostic, double value, double limit, string expected) =>
+        AssertShows(expected, diagnostic, value, limit);
+
+    [Theory]
+    [InlineData(RankNormalizedRHat, double.NaN, 1.01, "rank R-hat undefined (maximum 1.01)")]
+    [InlineData(BulkEffectiveSampleSize, double.NaN, 400, "bulk ESS undefined (minimum 400)")]
+    [InlineData(TailEffectiveSampleSize, double.NaN, 400, "tail ESS undefined (minimum 400)")]
+    [InlineData(Ebfmi, double.NaN, 0.3, "E-BFMI undefined (minimum 0.3)")]
+    [InlineData(RankNormalizedRHat, double.PositiveInfinity, 1.01, "rank R-hat Infinity (maximum 1.01)")]
+    public void AValueWithNoDigitsIsNamed(SamplingDiagnostic diagnostic, double value, double limit, string expected) =>
+        AssertShows(expected, diagnostic, value, limit);
+
+    [Fact]
+    public void ARoundedValueFollowsTheCultureOfTheContentOnly()
+    {
+        var finding = new SamplingFinding(RankNormalizedRHat, 1.0101, 1.01, Fit(draws: 1).Quantities[1], null);
+        var german = CultureInfo.GetCultureInfo("de-DE");
+        Assert.StartsWith("theta[B]: rank R-hat 1,0101 (maximum 1,01). ",
+            finding.Describe(new() { FormatProvider = german }).ToString(), StringComparison.Ordinal);
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = german;
+            Assert.StartsWith("theta[B]  rank R-hat 1.0101 (maximum 1.01). ", finding.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [Fact]
@@ -304,6 +359,16 @@ public sealed class SamplingCheckTests
         Assert.NotEmpty(finding.Advice);
         Assert.Contains(finding.Advice, finding.ToString(), StringComparison.Ordinal);
         return finding;
+    }
+
+    private static void AssertShows(string expected, SamplingDiagnostic diagnostic, double value, double limit)
+    {
+        var ofChain = diagnostic is Divergences or MaximumDepthHits or Ebfmi;
+        var finding = new SamplingFinding(diagnostic, value, limit, ofChain ? null : Fit(draws: 1).Quantities[1], ofChain ? 2 : null);
+        var subject = ofChain ? "Chain 2" : "theta[B]";
+        Assert.Equal($"{subject}  {expected}. {finding.Advice}", finding.ToString());
+        Assert.Equal($"{subject}: {expected}. {finding.Advice}", finding.Describe(ContentOptions.Default).ToString());
+        Assert.Equal(value, finding.Value);
     }
 
     // Alter one chain of the second element independently of the transition records in chain 2.

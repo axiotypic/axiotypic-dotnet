@@ -167,12 +167,16 @@ internal static class DenseData
     internal static bool IsValidFeature(double value, bool acceptsMissingFeatures) =>
         acceptsMissingFeatures ? !double.IsInfinity(value) : double.IsFinite(value);
 
+    internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, bool acceptsMissingFeatures = false) =>
+        CheckFeatures(features, Span<double>.Empty, acceptsMissingFeatures);
+
     // Check logical elements only. Padding can contain arbitrary values or serve as the output.
-    internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, Span<double> destination = default,
+    internal static void CheckFeatures<TOutput>(in ReadOnlyTensorSpan<double> features, Span<TOutput> destination,
         bool acceptsMissingFeatures = false)
     {
         // Check a dense matrix all at once. If that finds a fault, the rows in order show which to report.
-        if (TryGetValues(features, out var all) && !all.Overlaps(destination) && AreValidFeatures(all, acceptsMissingFeatures))
+        if (TryGetValues(features, out var all) && !SpanViews.Overlaps<double, TOutput>(all, destination)
+            && AreValidFeatures(all, acceptsMissingFeatures))
         {
             return;
         }
@@ -201,9 +205,9 @@ internal static class DenseData
         }
     }
 
-    private static void CheckOverlap(ReadOnlySpan<double> input, Span<double> destination)
+    private static void CheckOverlap<TOutput>(ReadOnlySpan<double> input, Span<TOutput> destination)
     {
-        if (input.Overlaps(destination))
+        if (SpanViews.Overlaps<double, TOutput>(input, destination))
         {
             throw new ArgumentException("The destination overlaps the input features.", nameof(destination));
         }

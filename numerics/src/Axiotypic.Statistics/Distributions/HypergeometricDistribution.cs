@@ -20,6 +20,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// Exchanging the successes and the draws gives the same distribution. The cost of a tail and of a sample grows with
 /// the standard deviation, which is at most about 11,600.
 /// </para>
+/// <para>
+/// For the probability of a count, see the notes on
+/// <see href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.hypergeom.html">hypergeom in SciPy</see>.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -328,8 +332,11 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
             : (Multiply(first + skipped, different), Multiply(second, different));
     }
 
-    // Halving keeps the two factors of each product about as long as each other, which makes large products faster.
-    private static BigInteger Multiply(long first, int count)
+    /// <summary>Multiplies a run of whole numbers.</summary>
+    /// <remarks>
+    /// Halving keeps the two factors of each product about as long as each other, which makes large products faster.
+    /// </remarks>
+    internal static BigInteger Multiply(long first, int count)
     {
         if (count > 16)
         {

@@ -19,10 +19,11 @@ internal enum Operation
     BetaShapeFromCloglog, BetaShapeFromCloglogSurvival,
     PoissonRange,
     MultivariateNormal,
-    GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
+    GammaLog, GammaData, InverseGammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
     NormalPrior, NormalData,
     Thresholds, OrderedLogistic,
     LogProportions, Multinomial, MultinomialOfLog,
+    ValueRange,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
@@ -69,6 +70,7 @@ public sealed class Expr
         Operation = value.Operation;
         Process = value.Process;
         Multivariate = value.Multivariate;
+        Ranges = value.Ranges;
         Weights = value.Weights;
         Length = value.Length;
         Left = value.Left;
@@ -176,6 +178,7 @@ public sealed class Expr
     internal Dimension? Dimension { get; }
     internal Dimension? GroupDimension => Dimension?.Groups is null ? null : Dimension;
     internal Operation Operation { get; }
+    internal RangeLikelihood? Ranges { get; init; }
     internal GaussianProcessNode? Process { get; init; }
     internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
