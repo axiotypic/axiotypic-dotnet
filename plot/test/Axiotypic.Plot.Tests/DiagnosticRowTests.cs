@@ -13,6 +13,28 @@ public class DiagnosticRowTests
     private const double Huge = 1e30;
 
     [Fact]
+    public void ARuleHasNoSourceRowDuringPreparation()
+    {
+        var panel = Panel.Create(Mark.RuleX(0), Mark.RuleX(double.PositiveInfinity), Mark.RuleY(DateTime.MinValue))
+            .WithX(Axis.Log10()).WithY(Axis.Utc());
+        Assert.False(Figure.Single(panel).TryPrepare(out _, out var problems));
+        Assert.Equal(["x", "x", "y"], problems.Select(problem => problem.Channel));
+        Assert.All(problems, problem =>
+        {
+            Assert.Equal(PlotDiagnosticCode.InvalidData, problem.Code);
+            Assert.Null(problem.Row);
+            Assert.DoesNotContain("row 0", problem.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void RulesThatShareAPositionHaveNoSourceRow()
+    {
+        var panel = Panel.Create(Mark.RuleY(1), Mark.RuleY(2)).WithY(Axis.Linear(new Range<double>(0, Huge)));
+        Assert.Null(Warn(panel).Row);
+    }
+
+    [Fact]
     public void AGridPositionIsNotASourceRowDuringPreparation()
     {
         var curve = Plots.Function(x => -x, new(0, 1), 2).WithX(Axis.Log10()).WithY(Axis.SquareRoot());
@@ -60,6 +82,29 @@ public class DiagnosticRowTests
         Assert.Contains(Warn(Plots.BoxPlot(values)).Row, new int?[] { 2, 5 });
 
         Assert.Null(Warn(Plots.BoxPlot([0, 1, 2, 3, 4]).WithY(Axis.Linear(new Range<double>(0, Huge)))).Row);
+    }
+
+    [Fact]
+    public void AViolinPlotNamesTheRowOfAPointButNoneForAQuartile()
+    {
+        // The first row has no value, so a row number is not a place among the points.
+        var tall = Axis.Linear(new Range<double>(0, Huge));
+        var points = Plots.Violin(Column.Copy(["a", "b", "b"]), Column.Copy([double.NaN, 3, 7]), MissingValues.Omit);
+        Assert.Contains(Warn(points.WithY(tall)).Row, new int?[] { 1, 2 });
+        Assert.Null(Warn(Plots.Violin([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).WithY(tall)).Row);
+    }
+
+    [Fact]
+    public void AViolinThatCollapsesGivesAWarningWithoutARow()
+    {
+        // The three quartiles are equal, so only the ends of the curve show that the shape has no height.
+        int[] sample = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2];
+        var warning = Warn(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(0, Huge))));
+        Assert.Equal(("y", null), (warning.Channel, warning.Row));
+        Assert.Contains("violin", warning.Message, StringComparison.Ordinal);
+
+        // A curve that the axis leaves out has nothing to lose.
+        FixedTextLayout.Create(Figure.Single(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(Huge, 2 * Huge)))).Prepare());
     }
 
     [Fact]

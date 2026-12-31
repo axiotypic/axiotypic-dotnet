@@ -36,11 +36,16 @@ public sealed class DistributionTests
         .. s_fewDegrees.SelectMany(
             d => s_fewDegrees.SelectMany(e => s_sumsOfSquares.Select(
                 n => ($"NoncentralF({d}, {e}, {n})", (ContinuousDistribution)new NoncentralFDistribution(d, e, n))))),
+        ("StudentizedRange(2, 3.7)", new StudentizedRangeDistribution(2, 3.7)),
+        ("StudentizedRange(3, 1e15)", new StudentizedRangeDistribution(3, 1e15)),
+        ("StudentizedRange(40, 24)", new StudentizedRangeDistribution(40, 24)),
         ("HalfNormal(1)", new HalfNormalDistribution(1)),
         ("HalfNormal(1e-5)", new HalfNormalDistribution(1e-5)),
         .. s_degrees.Select(d => ($"HalfStudentT({d}, 2.5)", (ContinuousDistribution)new HalfStudentTDistribution(d, 2.5))),
         ("Exponential(1)", new ExponentialDistribution(1)),
         ("Exponential(250)", new ExponentialDistribution(250)),
+        ("Weibull(0.5, 2)", new WeibullDistribution(0.5, 2)),
+        ("Weibull(2.5, 3)", new WeibullDistribution(2.5, 3)),
         .. s_shapes.Select(a => ($"Gamma({a}, 0.02)", (ContinuousDistribution)new GammaDistribution(a, 0.02))),
         .. s_shapes.SelectMany(
             a => s_shapes.Select(b => ($"Beta({a}, {b})", (ContinuousDistribution)new BetaDistribution(a, b)))),

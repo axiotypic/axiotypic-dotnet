@@ -11,6 +11,9 @@ values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` an
 | Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
 | Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more. [Define your own](Custom-models.md#define-a-distribution-of-counts) if, for example, some zeros have a separate cause |
 | Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
+| Answers with no order, such as home, school and clinic | [Fit answers with no order](#fit-answers-with-no-order) |
+| Answers in order, such as never, sometimes and often | [Fit ordered answers](#fit-ordered-answers) |
+| Measurements subject to limits | [Fit censored and truncated values](#fit-censored-and-truncated-values) |
 | Counts reported as ranges | [Fit counts reported as ranges](#fit-counts-reported-as-ranges) |
 
 ## Fit continuous data
@@ -57,7 +60,9 @@ change. The message gives the index of a finite value.
 | `StudentT` | Any finite value | |
 | `HalfStudentT` | 0 or more | At 0 the density is twice that of the centered Student t |
 | `Gamma` | More than 0 | The density at 0 depends on the shape |
+| `InverseGamma` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Exponential` | 0 or more | At 0 the density equals the rate |
+| `Weibull` | More than 0 | The shape determines whether the event rate rises, falls or stays constant |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
@@ -383,9 +388,38 @@ differ.
 
 ## Divide a total among categories
 
-Suppose each child knows some words in sign alone, some in speech alone and some in both. Count each word once. A
-Dirichlet-multinomial model lets the proportions vary from child to child. Each row below gives one child's counts in
-that order. The row total is the number of words the child knows.
+When all rows share one set of probabilities, use `Multinomial`. For example, suppose a child knows 10 words in sign
+alone, 20 in speech alone and 30 in both. Count each word once. A [Dirichlet prior](Priors.md#estimate-proportions-that-sum-to-one)
+lets us estimate the three shares and predict counts for another 20 words.
+
+```csharp
+var model = new Model();
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = model.Proportions("p", new Dirichlet(2, 3, 4), mode);
+var counts = Response.Multinomial([[10, 20, 30]]);
+model.Observe("words", new Multinomial(p), counts);
+model.Outcome("next", new Multinomial(p), [20]);
+```
+
+```fsharp
+let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+let counts = Response.Multinomial(ReadOnlySpan<int array>([| [| 10; 20; 30 |] |]))
+let model =
+    bayes {
+        let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+        let! p = proportions "p" mode prior
+        do! observeMultinomial "words" (Multinomial p) counts
+        do! outcomeMultinomial "next" (Multinomial p) [| 20 |]
+    }
+    |> build
+```
+
+The posterior adds the counts to the shapes. Its means are 12/69, 23/69 and 34/69. At each draw, the expected count
+for sign alone is 20 times the first share. A simulation draws whole counts that add up to 20. Each observed row has
+one joint log probability, including the number of ways to arrange the counts. A row with no trials adds zero.
+
+Use `DirichletMultinomial` if each child draws a fresh set of proportions and you only need the counts. It averages
+over those proportions. The rows below give one child's counts each, in the same category order.
 
 ```csharp
 var words = new Model();
@@ -423,6 +457,305 @@ value per row. The sum must be finite. With two categories, the first count foll
   because each observation has several.
 - After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
   total, even if all the observed words fell in one category.
+
+### Estimate a set of proportions for each child
+
+If a child has several visits, use `ProportionsBy` to share the child's proportions across visits. Give the grouping
+one key per row. Here B has two visits, A has one and C has none. The prior supplies C's shares. Use `Map` to put
+known children in a different order for prediction.
+
+```csharp
+var model = new Model();
+var groups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B", "C"]);
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = model.ProportionsBy("p", new Dirichlet(2, 3, 4), groups, mode);
+var counts = Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]);
+model.Observe("words", new Multinomial(p, groups), counts);
+model.Outcome("next", new Multinomial(p, groups.Map(["C", "B"])), [0, 5]);
+```
+
+```fsharp
+let groups = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "child"), [| "A"; "B"; "C" |])
+let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+let rows = [| [| 1; 0; 2 |]; [| 2; 2; 1 |]; [| 3; 1; 0 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+let model =
+    bayes {
+        let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+        let! p = proportionsBy "p" groups mode prior
+        do! observeMultinomial "words" (Multinomial(p, groups)) counts
+        let future = groups.Map(ReadOnlySpan<string>([| "C"; "B" |]))
+        do! outcomeMultinomial "next" (Multinomial(p, future)) [| 0; 5 |]
+    }
+    |> build
+```
+
+`Series` comes from `Axiotypic.DataFrames`. Each shape can be a single value or one per child. The summary lists
+all three shares for A, starting with `p[A, sign]`, then the shares for B and C. In a calculation, `p[0]` gives
+the first share of each child in that order. Use `p[0][groups]` for the share at each visit. For its logarithm,
+`Functions.Log(p[0])[groups]` and `Functions.Log(p[0][groups])` give the same values.
+
+If a group or category name contains a comma or a double quote, the summary puts that name in double quotes and
+doubles each quote inside it. This keeps `p["A, B", C]` distinct from `p[A, "B, C"]`.
+
+## Fit answers with no order
+
+Suppose each person chooses where to meet. The choices are home, school and clinic. None ranks above another.
+We want to know how the distance from town, measured in miles above or below the average, affects that choice.
+
+Put the reference answer first. Here it is home. Give `Categorical` one predictor per remaining label, in the same
+order. The first predictor is the log of the probability of school divided by the probability of home. The second
+compares clinic with home. Each can be a single value or a value per row. Here both are zero at the average distance,
+so all three places are equally likely there. Add a separate intercept to each predictor to relax that assumption.
+
+```csharp
+string[] labels = ["home", "school", "clinic"];
+string[] answers = ["home", "school", "clinic", "school", "home", "school", "home", "school"];
+double[] distance = [-2, -1, 0, 1, 2, -1, 0, 1];
+var model = new Model();
+var school = model.Parameter("school", new Normal(0, 1));
+var clinic = model.Parameter("clinic", new Normal(0, 1));
+model.Observe("place", new Categorical(school * distance, clinic * distance), new UnorderedAnswers(labels, answers));
+model.Outcome("next", new Categorical(school, clinic), labels, count: 1);
+var fit = model.Sample(new NutsOptions(1691));
+var chance = model.PredictExpectedResponse(fit)["next"];
+var simulated = model.Simulate(fit, 1692)["next"];
+var loo = model.LogLikelihood(fit, "place").Loo();
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+
+let labels = [| "home"; "school"; "clinic" |]
+let rows = [| "home"; "school"; "clinic"; "school"; "home"; "school"; "home"; "school" |]
+let answers = UnorderedAnswers(labels, ReadOnlySpan<string> rows)
+let distance = [| -2.; -1.; 0.; 1.; 2.; -1.; 0.; 1. |]
+let model =
+    bayes {
+        let! school = parameter "school" (Normal(0., 1.))
+        let! clinic = parameter "clinic" (Normal(0., 1.))
+        let law = categorical [| school * distance; clinic * distance |]
+        do! observeAnswers "place" law answers
+        do! outcomeAnswers "next" (categorical [| school; clinic |]) labels 1
+    }
+    |> build
+
+let fit = model.Sample(NutsOptions 1691UL)
+let chance = model.PredictExpectedResponse(fit)["next"]
+let simulated = model.Simulate(fit, 1692UL)["next"]
+let loo = model.LogLikelihood(fit, "place").Loo()
+```
+
+The next person lives one mile farther from town than average. At each draw, `chance` gives the three probabilities.
+Its summary names them `next[0, home]`, `next[0, school]` and `next[0, clinic]`. The simulated value is a position.
+For example, 1 means school. List every possible answer, even if nobody chose it. An unknown label is an error.
+
+For predictors a and b, the weights are 1, exp(a) and exp(b). Divide each by their sum to get the probabilities.
+The fit works with log probabilities, so it can score a very unlikely answer even if its probability rounds to zero.
+With labels "no" and "yes" the one predictor gives the log odds of "yes", as in logistic regression.
+
+**Changing the reference.** Put school first and use predictors −a for home and b − a for clinic. Each probability
+stays the same. The priors need the same change. For example, if the two original slopes are independent with
+variance 1, the slope for clinic against school has variance 2 and shares a term with the slope for home against
+school. Fitting independent priors of variance 1 again changes the model. This API uses reference coding. A symmetric
+model would instead give every answer a coefficient and constrain the coefficients to sum to zero.
+
+`loo` scores one held-out answer at a time. To rebuild a fit with row predictors, pass the training and held-out
+`Categorical` distributions to `Prepare`. Keep their predictors in the original label order. The split uses the
+original labels, even if a training fold omits one answer. Keep that order yourself when you rebuild a model from
+saved parameter draws. The coefficients alone cannot tell you which label each predictor describes.
+
+## Fit ordered answers
+
+Ten shift workers say how often they felt tired: never, sometimes or often. Five of them work a new rota. The answers
+have an order, but they are not counts. Nothing says that the step from never to sometimes is as large as the step from
+sometimes to often.
+
+`OrderedLogistic` keeps the order and makes no claim about the steps. It cuts the number line at increasing
+**thresholds**, one between each pair of neighboring answers. Each row has a **predictor**, a number that says where on
+the line the row lies. The probability of an answer at or below a level is
+
+```text
+Logistic(threshold - predictor)
+```
+
+A larger predictor therefore makes a higher answer more likely.
+
+```csharp
+string[] labels = ["never", "sometimes", "often"];
+var tired = new OrderedAnswers(labels,
+    ["often", "sometimes", "often", "often", "sometimes", "sometimes", "never", "sometimes", "often", "never"]);
+double[] newRota = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1];
+
+var rota = new Model();
+var change = rota.Parameter("change", new Normal(0, 1));
+var cuts = rota.Thresholds("cuts", labels, first: new Normal(-1, 1.5), gaps: new HalfNormal(2));
+rota.Observe("tired", new OrderedLogistic(change * newRota, cuts), tired);
+rota.Outcome("next", new OrderedLogistic(change * [0, 1], cuts), count: 2);
+
+var fit = rota.Sample(new NutsOptions(42));
+var often = rota.PredictExpectedResponse(fit)["next"].Summary(5).Mean;
+var answer = labels[(int)rota.Simulate(fit, 43)["next"].Draws(1)[0]];
+```
+
+```fsharp
+let labels = [| "never"; "sometimes"; "often" |]
+let onOldRota = [| "often"; "sometimes"; "often"; "often"; "sometimes" |]
+let onNewRota = [| "sometimes"; "never"; "sometimes"; "often"; "never" |]
+let tired = OrderedAnswers(labels, ReadOnlySpan<string>(Array.append onOldRota onNewRota))
+let newRota = [| 0.; 0.; 0.; 0.; 0.; 1.; 1.; 1.; 1.; 1. |]
+
+let rota = Model()
+let change = rota.Parameter("change", Normal(0., 1.))
+let cuts = rota.Thresholds("cuts", labels, first = Normal(-1., 1.5), gaps = HalfNormal(2.))
+let predictor = change * newRota
+rota.Observe("tired", OrderedLogistic(predictor, cuts), tired)
+let nextPredictor = change * [| 0.; 1. |]
+rota.Outcome("next", OrderedLogistic(nextPredictor, cuts), 2)
+
+let fit = rota.Sample(NutsOptions 42UL)
+let often = rota.PredictExpectedResponse(fit).["next"].Summary(5).Mean
+let answer = labels[int (rota.Simulate(fit, 43UL).["next"].Draws(1)[0])]
+```
+
+By numerical integration, the posterior mean of `change` is -0.73. The probability of often is 0.47 on the old rota and
+0.32 on the new one. With only ten people, the posterior standard deviation of `change` is 0.75, so these data do not
+settle whether the new rota helps. In a `bayes` program, declare the thresholds and the outcome with `Step.ofFunc`.
+
+- **What a slope means.** Adding x to the predictor multiplies the odds of an answer above a threshold by exp(x). The
+  factor is the same at every threshold. This is an assumption. If the new rota moves people from never to sometimes but
+  leaves the share of often as it was, the model cannot describe that.
+- **Leave out the intercept.** Adding the same number to the predictor and to every threshold changes no probability.
+  The thresholds already do the work of an intercept.
+- **Priors.** `first` is the prior of the first threshold and `gaps` is the prior of each distance to the next one. The
+  gaps need a prior without negative values. The thresholds then always increase. A gap is the width of one middle
+  answer, so a wide gap makes that answer more likely. Draw from the prior with `SamplePrior` and look at the
+  probabilities of the answers before you fit.
+- **Names in the results.** The draws hold `cuts`, with the names `never|sometimes` and `sometimes|often`, and the
+  parameters `cuts.first` and `cuts.gaps`.
+- **Labels.** List every possible answer from the lowest to the highest, even one that nobody gave. An answer that is
+  not in the list, or is missing, throws `ArgumentException` with its row. The thresholds and the answers must have the
+  same labels in the same order. For ratings such as 1 to 5, use the numbers as text. Comparisons of scores, refits,
+  mixtures of simulated answers and saved draws also need the same labels in the same order.
+- **Predictions.** `PredictExpectedResponse` gives one probability for each answer, row by row. Element 5 above is
+  `next[1, often]`. `Simulate` gives one number per row, the position of the answer in `labels`, where 0 is the lowest.
+  The mean of these positions treats the steps as equal, so prefer the probabilities.
+- **Scores.** `LogLikelihood` gives the log probability of each answer. Use it for
+  [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) and to compare other models of the same
+  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`, or
+  [keep the inputs](Held-out-data.md#keep-the-inputs-of-a-regression) if that is fair.
+- **Two answers** give the same model as `new Binomial(Functions.Logistic(predictor - threshold))`, where the higher
+  answer is a success.
+
+In a questionnaire, each question can have its own thresholds. Pass the grouping of the rows to `Thresholds`, then look
+up the question of each row. All the questions must have the same possible answers. Each person here also has an effect,
+because answers from one person are related. The effect is the spread times a standard normal value, which is easier to
+sample than the effect itself when each person gives few answers.
+
+```csharp
+var people = GroupIndex.Create(Series.Create(["Ann", "Ann", "Ben", "Ben"], name: "person"), ["Ann", "Ben"]);
+var questions = GroupIndex.Create(Series.Create(["sleep", "mood", "sleep", "mood"], name: "question"), ["sleep", "mood"]);
+var survey = new Model();
+var spread = survey.Parameter("spread", new HalfNormal(1));
+var z = survey.ParameterBy("z", new Normal(0, 1), people);
+var own = survey.Thresholds("cuts", labels, new Normal(-1, 1.5), new HalfNormal(2), questions);
+survey.Observe("answer", new OrderedLogistic(spread * z[people], own[questions]),
+    new OrderedAnswers(labels, ["never", "often", "sometimes", "never"]));
+```
+
+```fsharp
+let people = GroupIndex.Create(Series.Create([| "Ann"; "Ann"; "Ben"; "Ben" |], name = "person"), [| "Ann"; "Ben" |])
+let asked = Series.Create([| "sleep"; "mood"; "sleep"; "mood" |], name = "question")
+let questions = GroupIndex.Create(asked, [| "sleep"; "mood" |])
+let survey = Model()
+let spread = survey.Parameter("spread", HalfNormal(1.))
+let z = survey.ParameterBy("z", Normal(0., 1.), people)
+let own = survey.Thresholds("cuts", labels, Normal(-1., 1.5), HalfNormal(2.), questions)
+let answers = OrderedAnswers(labels, ReadOnlySpan<string>([| "never"; "often"; "sometimes"; "never" |]))
+let effect = spread * z[people]
+survey.Observe("answer", OrderedLogistic(effect, own[questions]), answers)
+```
+
+This example also needs `using Axiotypic.DataFrames;`. Each question has two thresholds. Four answers say almost nothing
+about four thresholds and two people, so use it only to see the shape of the code.
+
+## Fit censored and truncated values
+
+Consider two studies of time to recovery. Both measure time from the start of illness. They share a recovery rate
+in this example, but they record different information.
+
+- **Censoring.** The first study follows everyone for two weeks. A participant who is still ill at the end contributes
+  the probability of taking at least two weeks to recover. Counting a recovery at week two would invent an event.
+  A participant who recovered between visits at weeks 0.5 and 1 contributes the probability of that interval.
+- **Truncation.** The second study enrolls only people still ill after one week. People who recovered earlier have
+  no row. For each recorded time, divide its density by the probability of taking at least a week. For an exponential
+  waiting time this amounts to counting only the time after enrollment.
+
+```csharp
+var study = new Model();
+var rate = study.Parameter("rate", new Gamma(2, 1));
+ValueRange[] recovery = [ValueRange.Exactly(1.3), ValueRange.Above(2), new ValueRange(0.5, 1)];
+study.Observe("recovery", new Exponential(rate), recovery);
+study.Observe("enrolled", new Truncated(new Exponential(rate), lower: 1), [1.2, 1.7, 3.1]);
+
+var prior = study.SamplePrior(100, 41);
+var simulated = study.Simulate(prior, 42);
+var fit = study.Sample(new NutsOptions(43) { Chains = 2, Warmup = 100, Draws = 200 });
+var scores = study.LogLikelihood(fit, "recovery").Loo();
+```
+
+```fsharp
+let recovery = [| ValueRange.Exactly 1.3; ValueRange.Above 2.; ValueRange(0.5, 1.) |]
+let study =
+    bayes {
+        let! rate = parameter "rate" (Gamma(2., 1.))
+        do! observeValueRanges "recovery" (Exponential rate) recovery
+        do! observeValues "enrolled" (Truncated(Exponential rate, lower = 1.)) [| 1.2; 1.7; 3.1 |]
+    }
+    |> build
+
+let priorDraws = study.SamplePrior(100, 41UL)
+let simulated = study.Simulate(priorDraws, 42UL)
+let fit = study.Sample(NutsOptions(43UL, Chains = 2, Warmup = 100, Draws = 200))
+let scores = study.LogLikelihood(fit, "recovery").Loo()
+```
+
+`Simulate` draws the underlying recovery time for the first study. Use `recovery[1].Contains(value)` to check
+whether a simulated recovery would have gone unobserved by week two. Every simulated time for the second study
+is at least one week. To simulate after fitting, pass the posterior draws in place of the prior draws. The example
+uses short chains. [Check the fit](Convergence.md) before interpreting the scores.
+
+Use `ValueRange.Below(limit)` for a reading at or below a detection limit. Both limits are inclusive. Equal limits
+mean an exact value, whose contribution is a density. A wider range contributes a probability. The model uses
+logarithms so that even a range from 10 to 11 standard deviations above a normal mean has a finite log probability.
+
+A `Truncated` distribution accepts `lower`, `upper` or both. Omit both to keep the original distribution.
+Use `Truncated.ByRow` for varying limits. Each side takes one number per row, a single shared number or an empty
+span for an open end. The model copies the limits. You can also use a truncated prior. Above a single lower limit
+the sampler uses the log distance above it. Below a single upper limit it uses minus the log distance below it.
+
+Both features support `Normal`, `LogNormal`, `HalfNormal`, `Uniform`, `Exponential` and `Weibull`. For a Weibull lifetime
+with shape *k* and scale *s*, the probability of remaining ill after time *t* is exp(−(*t* / *s*)ᵏ). Among people still
+ill, the recovery rate rises if *k* exceeds one and falls if *k* is below one. At one, the rate is constant at 1 / *s*.
+For regression, let the scale depend on predictors, as in `new Weibull(2, Functions.Exp(slope * age))` in C# or
+`weibull 2. (Functions.Exp(slope * age))` in F#. A truncated Weibull supports simulation. If you request a mean with
+`PredictExpectedResponse`, it throws `InvalidOperationException` and names the outcome.
+
+For [leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy), the model keeps one term per report.
+`LikelihoodKind.Censored` marks a response with at least one censored row. Comparisons require the same reports and
+truncation limits in the same order. If any measurement in a cross-validation unit is censored,
+`ValidationUnit.ValueRanges` gives all its reports. Checks that need a single measured value cannot use censored reports.
+
+[Saved draws](Saved-draws.md) now use posterior file version 4. It records one-sided prior bounds, separate bounds for
+each parameter element and the censored score type. The reader also accepts versions 1 through 3. The file omits the
+observations, so keep the reporting and selection limits with your data when you rebuild the model for prediction.
+The [ArviZ exporter](arviz-export/README.md#leave-one-out-and-compare-fits) keeps the score type with the log likelihoods.
+
+These calculations assume that once you account for the predictors and limits, the reporting process tells you
+nothing further about recovery. If participants leave because they feel better, the date of their last visit may
+itself give information about recovery. A fixed limit alone cannot account for that.
 
 ## Fit counts reported as ranges
 

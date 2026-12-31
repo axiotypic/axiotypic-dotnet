@@ -51,7 +51,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         _steps = CompileSteps([root], out _size, out var connected, out _, useBlocks: true);
         if (connected != parameters.Sum(block => block.Length))
         {
-            throw new InvalidOperationException("Every declared parameter must contribute to the log density.");
+            throw UnusedParameter();
         }
 
         // Keep derived quantities off the gradient path and out of every leapfrog step.
@@ -72,7 +72,18 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     internal void EvaluateOutputs(ReadOnlySpan<double> position, Span<double> workspace, VariableDraws[] variables,
         int chain, int draw, int start)
     {
-        foreach (var step in _outputSteps)
+        RunOutputs(_outputSteps, position, workspace, chain, draw);
+        for (var i = 0; i < Outputs.Count; i++)
+        {
+            var values = workspace.Slice(_outputOffsets[i], Outputs[i].Expression.Length);
+            variables[start + i].Store(chain, draw, values, ParameterTransform.Identity);
+        }
+    }
+
+    // Runs the forward plan of calculations that a user named. The caller checks that the results are finite.
+    private static void RunOutputs(Step[] plan, ReadOnlySpan<double> position, Span<double> workspace, int chain, int draw)
+    {
+        foreach (var step in plan)
         {
             var result = workspace.Slice(step.Start, step.Node.Length);
             step.Forward(position, workspace, result);
@@ -80,12 +91,6 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             {
                 throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
             }
-        }
-
-        for (var i = 0; i < Outputs.Count; i++)
-        {
-            var values = workspace.Slice(_outputOffsets[i], Outputs[i].Expression.Length);
-            variables[start + i].Store(chain, draw, values, ParameterTransform.Identity);
         }
     }
 
@@ -172,7 +177,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// <remarks>
     /// The three regions must be disjoint. A non-finite graph value or final gradient rejects the
     /// position, returning negative infinity and filling the gradient with NaN. The value and the gradient of
-    /// some of the rows count as graph values. <see cref="Functions.LogAddExp"/> says where negative infinity is allowed.
+    /// some of the rows count as graph values. So does a derivative from a <see cref="Functions.Custom"/> function, for an
+    /// input that depends on a parameter. <see cref="Functions.LogAddExp"/> says where negative infinity is allowed.
     /// </remarks>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace)
         => EvaluateCore(position, gradient, workspace, null, 1, out _);
@@ -215,6 +221,12 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             if (step.Blocks is not { } blocks)
             {
                 step.Reverse(values, derivatives, gradient);
+                if (!step.SuppliedFiniteDerivatives(derivatives))
+                {
+                    rejection = new Rejection(FiniteDensity: true, Process: null);
+                    return Reject(gradient);
+                }
+
                 continue;
             }
 

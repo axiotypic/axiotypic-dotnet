@@ -21,6 +21,7 @@
              LinkBase="MetropolisTrial" />
     <Compile Include="../../samples/CatchRates/CatchModel.cs" Link="CatchModel.cs" />
     <Compile Include="../../samples/ChangeYear/ChangeYearModel.cs" Link="ChangeYearModel.cs" />
+    <Compile Include="../../samples/LaunchRisk/*.cs" Exclude="../../samples/LaunchRisk/LaunchRisk.cs" LinkBase="LaunchRisk" />
     <Compile Include="../../samples/ModelAveraging/Growth.cs" Link="Growth.cs" />
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
     <Compile Include="../../samples/QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
@@ -39,8 +40,10 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Content Include="../../samples/CatchRates/Catches.csv" Link="ReferenceValues/Catches.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/ChangeYear/coal.json" Link="ReferenceValues/coal.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/LaunchRisk/Flights.csv" Link="ReferenceValues/Flights.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/hunters.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ReferenceValues/o-ring-erosion-or-blowby.data" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/energy/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/netmc/*.json" CopyToOutputDirectory="PreserveNewest" />

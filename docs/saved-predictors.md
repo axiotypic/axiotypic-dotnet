@@ -1,12 +1,11 @@
 # Saved predictors for regression models
 
-A program that serves predictions has a simple job. It loads a fitted model, passes in named columns, and gets back a
-mean and an interval for each row. A saved frequentist fit can nearly do this today. A saved Bayesian fit cannot,
-because its file holds the draws but not the formula that turns them into a prediction.
+This design note describes the trial behind `RegressionPredictor` and the proposed extensions. For the current API, see
+[Predict from a saved regression](../site/guides/modeling/predict-from-a-saved-regression.qmd). The predictor accepts
+known groups and returns means or posterior draws. The examples of intervals and new groups below are proposals.
 
-This page proposes one small file for that job, and one class that reads it. Bayesian regressions, linear and
-generalized linear models, and mixed models would all export to it. The full files stay as they are, for diagnostics,
-updates and model comparison. The names of new types and members are provisional.
+One small file lets a service predict from a Bayesian regression, a linear or generalized linear model, or a mixed
+model. Keep the full fit for diagnostics, updates and model comparison.
 
 Some words used below:
 
@@ -17,7 +16,7 @@ Some words used below:
 - A **group effect** is how far one group, such as one school, lies from the average.
 - A **predictor** is a fitted model reduced to what a prediction needs.
 
-## What works today
+## What the trial compared
 
 | Saved file | Says how to predict | Input | Uncertainty for new rows |
 | --- | --- | --- | --- |
@@ -30,10 +29,10 @@ Some words used below:
 After a reload, there are [two ways to predict](../bayesian/Saved-draws.md) from a posterior. Both leave work, and risk,
 with the caller.
 
-- **By hand.** The caller multiplies the saved coefficients and group effects by the encoded rows. The file does not
-  name the family, the link or the offset, so nothing checks the formula.
-- **With the model declared again.** The library checks names, sizes, transforms, schemas and group keys. It does not
-  check the likelihood.
+- **By hand.** The caller multiplies the saved coefficients and group effects by the encoded rows. Nothing checks
+  the formula.
+- **With the model declared again.** At the time of the trial, the library checked names, sizes, transforms, schemas and
+  group keys. Version 3 also checks the [likelihood](../bayesian/Saved-draws.md#the-likelihood-of-a-response).
 
 A trial on simulated data showed what this costs. [How we measured](#how-we-measured) describes the setup.
 
@@ -102,10 +101,8 @@ predictor.Save stream
 let frequentist = GeneralizedLinearModel.Fit(spec).GetFitOrThrow().ToPredictor()
 ```
 
-Today `Observe` combines the parts of a regression into one expression and forgets them. It must keep them with the
-response: the specification without its rows, the coefficients, the group effects, the standard deviation and any
-additional predictor. `ToPredictor` then evaluates each part once for each draw. It does not matter whether a
-coefficient is a parameter or the result of a calculation.
+`Observe` keeps the parts of the regression with the response. A coefficient can be a parameter or the result of a
+calculation. `ToPredictor` evaluates the coefficients, group effects and standard deviation in each draw.
 
 **What can become a predictor.** Version 1 takes a response that `Observe` declared from a `RegressionSpec`, so it is
 Gaussian, binomial or Poisson.
@@ -118,10 +115,9 @@ Gaussian, binomial or Poisson.
 A refusal is a `NotSupportedException` that names the part.
 
 **Check the result before returning it.** `ToPredictor` predicts up to 1,000 of the training rows, evenly spaced, with
-the model and with the new predictor. It compares the linear predictor in every draw. A difference above one thousandth
-of the posterior standard deviation in that row is an error. This finds a mistake in our own code, and it finds a number
-that does not fit in 4 bytes. It also calculates the saved group effects again from the numbers that it keeps for new
-groups. The training rows do not enter the file.
+the model and with the new predictor. It compares the linear predictors in each draw and checks the saved group effects
+against those calculated from the numbers kept for new groups. The training rows do not enter the file. The
+[Bayesian guide](../bayesian/Saved-draws.md#make-a-small-file-for-predictions) gives the tolerances.
 
 **Fits from a file.** A reloaded posterior also works, after the caller declares the model again. The usual checks
 apply, and the predictor records that nothing proved the model to be the fitted one. A reloaded frequentist fit works
@@ -147,54 +143,62 @@ let small =
 
 ## Predict
 
+Use `Predict` for one prediction per row. For a posterior, `PredictDraws` gives the individual predictions and
+`Weights()` on its result gives the weight of each draw.
+
 ```csharp
 var predictor = RegressionPredictor.Load(stream);
 double[] means = predictor.Predict(frame);
-var known = predictor.PredictIntervals(frame, level: 0.9);
-var mixed = predictor.PredictIntervals(frame, level: 0.9, new PredictionOptions { UnseenGroups = UnseenGroups.Draw(seed: 7) });
 ```
 
 ```fsharp
 let predictor = RegressionPredictor.Load stream
 let means = predictor.Predict frame
-let known = predictor.PredictIntervals(frame, level = 0.9)
-let mixed = predictor.PredictIntervals(frame, level = 0.9, options = PredictionOptions(UnseenGroups = UnseenGroups.Draw(seed = 7UL)))
 ```
 
 | Member | Result |
 | --- | --- |
-| `Inputs` | The name, type and roles of each column that the frame needs. A role is a predictor, a group, an offset, an exposure or a number of trials. One column can be both a predictor and a group. |
-| `Predict` and `PredictInto` | One mean for each row |
-| `PredictIntervals` | Means and limits, with the level, the scale and the kind of interval |
-| `PredictDraws` | The mean in every draw, for a caller with its own summary or cost. Only for a posterior. |
+| `Inputs` | The name, type and roles of each column the model can use. One column can be both a predictor and a group. |
+| `Predict` and `PredictInto` | One prediction for each row, averaged over draws on the requested scale for a posterior |
+| `PredictDraws` | Predictions in every draw, for a posterior only |
 
-- **The level has no default.** Regression uses 0.95 today and Bayesian uses 0.9. A program that changes from one kind
-  of fit to the other should not get another level without notice.
 - **A predictor never changes,** and any number of threads can use it at once. Each call has its own working memory.
 - **Types match exactly,** as in `DesignSchema.Transform`. A service that reads JSON uses `Inputs` to build columns of
   the right type.
-- **A missing number or category gives NaN for its row,** as in `PredictMean`. An unknown category is an error, and so
-  is a missing group key. A missing offset or exposure gives NaN too, and so does a missing number of trials.
+- **A missing number or category gives NaN for its row** if the scale uses that column. An unknown category or a
+  missing or unknown group key is an error.
 
 ### The scale
 
-If the caller names no scale, the predictor uses the scale of `PredictMean`. `Predict` returns plain numbers, which cannot
-name their scale, so the property `DefaultScale` does. The result of `PredictIntervals` names its own scale.
+If the caller names no scale, the predictor uses the scale of `PredictMean`. The property `DefaultScale` names it.
 
 | Family | Scale of `PredictMean` | Other scales |
 | --- | --- | --- |
 | Gaussian | `Mean` | `LinearPredictor` |
-| Binomial | `Probability`, for one trial | `LinearPredictor`, and `ExpectedSuccesses`, which needs the trials |
-| Poisson | `ExpectedCount`, with the exposure of the row | `LinearPredictor`, and `Rate`, for an exposure of one |
+| Binomial | `Probability`, for one trial | `LinearPredictor`, and `ExpectedSuccesses` if the predictor names a trials column |
+| Poisson | `ExpectedCount`, including any offset | `LinearPredictor`, and `Rate` for a model with log exposure |
 
 The explicit names matter. For ten trials with a probability of 0.5, `PredictMean` gives 0.5 and the Bayesian
 `PredictExpectedResponse` gives 5. Both are documented, but a caller who changes from one to the other can miss it.
 
-The names come from [`PredictionScale`](../numerics/src/Axiotypic.Statistics.Modeling/README.md#name-the-scale-of-a-prediction)
+The names come from [`PredictionScale`](../site/guides/modeling/model-counts.qmd#name-the-scale-of-a-prediction)
 in Modeling. The [explanations of a formula](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain)
 use it too.
 
-### Groups that the fit did not have
+### Proposed intervals and new groups
+
+The proposed `PredictIntervals` would return means and limits with their level, scale and kind of interval. The caller
+would choose a level explicitly because Regression and Bayesian use different defaults.
+
+```csharp
+var known = predictor.PredictIntervals(frame, level: 0.9);
+var mixed = predictor.PredictIntervals(frame, level: 0.9, new PredictionOptions { UnseenGroups = UnseenGroups.Draw(seed: 7) });
+```
+
+```fsharp
+let known = predictor.PredictIntervals(frame, level = 0.9)
+let mixed = predictor.PredictIntervals(frame, level = 0.9, options = PredictionOptions(UnseenGroups = UnseenGroups.Draw(seed = 7UL)))
+```
 
 | Choice | Meaning | Available for |
 | --- | --- | --- |
@@ -253,8 +257,7 @@ draw with a weight of zero.
 
 **Checks.** A posterior records the number of divergences, the largest R-hat and the smallest bulk and tail effective
 sample sizes over the exported values, and whether the model was proved to be the fitted one. A mixed fit records
-whether it was singular. These few numbers are the only diagnostics in the file. Without them, an operator cannot tell a
-sound fit from a failed one.
+whether it was singular. These diagnostics can flag a problem. Use the full fit to investigate it.
 
 **Label.** The caller can give a name, a creation time and the SHA-256 of the full file that the predictor came from.
 The library adds its own version. It never reads the clock, so one version of the library writes the same file for the
@@ -264,8 +267,7 @@ same fit.
 each effect describes one group. If a group had one row, its effect describes that row. The scaled numbers of a Gaussian
 fit can include one training response and one value of each predictor.
 
-**Versions.** The fields for estimates and posteriors should reach the same release. Otherwise the second needs version
-2.
+**Versions.** Version 1 of the format covers both sources. Package versions 0.26.0 and 0.27.0 read only estimates.
 
 ### The type of the numbers
 
@@ -287,8 +289,7 @@ We compared several forms with the full draws, on 200 new rows. The posterior st
 
 ## What to share with machine learning
 
-`FittedFrameRidge` already takes a frame and returns one number for each row. Give it and `RegressionPredictor` one
-interface in Modeling, which both projects reference:
+`FittedFrameRidge` and `RegressionPredictor` implement the same interface in Modeling.
 
 ```csharp
 public interface IFramePredictor
@@ -299,8 +300,6 @@ public interface IFramePredictor
 }
 ```
 
-`FittedFrameRidge` has the two methods already, and needs only `Inputs`.
-
 | Share | Keep apart |
 | --- | --- |
 | The container, limits and errors, as today | The file formats of trees, pipelines and classifiers |
@@ -310,10 +309,8 @@ public interface IFramePredictor
 
 ## Changes that help without the new file
 
-**Ask what a file holds.** Twelve public methods load a predictive model, and each accepts only its own formats. Add
-`SavedFileInfo.Read(stream)` next to `SavedFileLimits`. It returns the format, the version, the `trainingData` value and
-the length. It reads only the header and the manifest, so it does not check the checksum, and its documentation must say
-so.
+**Ask what a file holds.** `SavedFileInfo.Read(stream)` returns the format, version, `trainingData` flag and file
+length. It reads only the header and the manifest, so it does not check the checksum.
 
 **Save the likelihood with a posterior.** Version 3 of `axiotypic.posterior` adds the name and distribution of each
 response, with the link and the kind of offset for a regression. The reload check compares them with the declared model.
@@ -343,7 +340,6 @@ Each step can be one or two pull requests. Steps 1 and 2 are useful even if we s
 | 5 | Add intervals for posteriors and fixed-effect fits. | Posterior limits match `VariableDraws.Quantile`, with and without weights. Gaussian limits match `GetConfidenceIntervals`. Logistic and Poisson limits match standard errors from [`predict.glm`](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.glm.html) in R. |
 | 6 | Add new groups and new observations. | With fixed draws, the mean and variance over many seeds match integrals for one and two columns, within an allowance set in advance. |
 
-- Steps 3 and 4 should reach one release, so that version 1 of the format covers both.
 - Step 6 needs a new number in `RandomStreamOperation`, which [several streams
   share](workplan.md#files-that-several-streams-change).
 - Every step tests C# and F#. Steps 3 and 4 also test a program that references only Modeling, with Native AOT.
@@ -362,13 +358,11 @@ Each step can be one or two pull requests. Steps 1 and 2 are useful even if we s
 | Training ranges, to warn about extrapolation | A user who accepts that the file holds two training values for each column. It would then say `derived`. |
 | Intervals for mixed fits | A method for the uncertainty in the group effects, checked against another program |
 
-## Questions to settle
+## Choice of tolerance
 
-1. **Is one thousandth of a posterior standard deviation the right limit at export?** The worst case that we tried with
-   `float32` was about half of it, for a year as an uncentered predictor. A lower limit would refuse such a model, and
-   the caller could then center the predictor or choose `float64`.
-2. **Does anyone need this now?** No issue asked for it when we wrote this page. If nobody plans to serve a
-   Bayesian model, do steps 1 and 2 and wait with the rest.
+The worst case that we tried with `float32` used a year as an uncentered predictor. The error reached about half of
+the limit of one thousandth of a posterior standard deviation. A lower limit could require the caller to center the
+predictor or choose `float64`.
 
 ## How we measured
 
@@ -385,12 +379,12 @@ and a slope, and no fit. The logistic fit with 100 predictors had 1,000 simulate
 The times come from one x64 machine with 4 virtual cores at 2.1 GHz, on .NET 11 with the JIT. They are medians of
 repeated calls in one process after a warm-up. Treat them as a guide. Another model or machine gives other times.
 
-| Rows | Today, draws by hand | Today, 5% and 95% quantiles in addition | Prototype, mean and both limits |
+| Rows | Draws by hand | 5% and 95% quantiles in addition | Prototype, mean and both limits |
 | ---: | ---: | ---: | ---: |
 | 1 | 0.5 to 1.2 ms | 0.03 to 0.06 ms | 0.04 to 0.11 ms |
 | 100 | 11 to 13 ms | 8 ms | 5 to 7 ms |
 
-For 100 rows, today's draws allocate 3.1 MiB, and the prototype allocated 38 KiB with its results. On 200 rows, the
+For 100 rows, the draws allocated 3.1 MiB, and the prototype allocated 38 KiB with its results. On 200 rows, the
 prototype matched the library to 4.2e-15 with `float64`. The prototype has none of the checks that the real reader
 needs.
 

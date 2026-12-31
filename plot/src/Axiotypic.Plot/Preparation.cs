@@ -206,10 +206,17 @@ internal sealed partial class ScalePreparation(
         _ => "linear",
     };
 
-    private string NumbersOnly => $"A {AxisKind} axis takes only number types, such as Int32, Double and Decimal.";
+    // Colors have the same limits and ticks as a linear axis, but a reader does not call their scale an axis.
+    private bool IsColor => name == ColorPreparation.Channel;
+
+    private string Place => IsColor ? "color scale" : $"{name} axis";
+
+    private string KindOfPlace => IsColor ? Place : $"{AxisKind} axis";
+
+    private string NumbersOnly => $"A {KindOfPlace} takes only number types, such as Int32, Double and Decimal.";
 
     private PreparedDomain? _limits;
-    private TickRequest? _ticks = axis?.Ticks;
+    private TickFormat? _format = axis?.Format;
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
     private bool _smallestFromDouble;
@@ -217,25 +224,40 @@ internal sealed partial class ScalePreparation(
     private bool _hasOnlyIntegers = true;
     private bool _hasCounts;
     private bool _hasOtherLayers;
+    private string? _title = axis?.Title;
     private string? _columnName;
     private bool _hasSeveralNames;
 
     public void CheckLimits()
     {
-        if (_ticks is not null)
+        if (Ticks is { } ticks)
         {
-            if (_ticks.IsUtc && _kind != ScaleKind.Utc)
+            if (ticks.IsUtc && _kind != ScaleKind.Utc)
             {
                 Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use UTC ticks.");
             }
-            else if (!_ticks.IsUtc && (IsCategorical || _kind == ScaleKind.Utc))
+            else if (!ticks.IsUtc && (IsCategorical || _kind == ScaleKind.Utc))
             {
                 Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use numeric ticks.");
             }
-            else if (!_ticks.Entries.IsEmpty)
+            else if (!ticks.Entries.IsEmpty)
             {
                 // Positions increase, so only the first can decide whether the entire list is in the scale's domain.
-                CheckValue(_ticks.Entries[0].Value);
+                CheckValue(ticks.Entries[0].Value);
+            }
+        }
+
+        if (_format is not null)
+        {
+            if (IsCategorical || _kind == ScaleKind.Utc)
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a number format for its ticks.");
+            }
+            else if (Ticks?.Literal == true)
+            {
+                Report(
+                    PlotDiagnosticCode.InvalidData,
+                    $"The {name} axis of panel '{panel}' has literal tick labels and a tick format. Keep only one of them.");
             }
         }
 
@@ -248,13 +270,13 @@ internal sealed partial class ScalePreparation(
         {
             Report(
                 PlotDiagnosticCode.AxisTypeMismatch,
-                $"The {name} axis of panel '{panel}' has {Describe(domain.ValueType)} limits. {NumbersOnly}");
+                $"The {Place} of panel '{panel}' has {Describe(domain.ValueType)} limits. {NumbersOnly}");
         }
         else if (limits.Start == limits.End)
         {
             Report(
                 PlotDiagnosticCode.InvalidData,
-                $"The {name} axis of panel '{panel}' starts and ends at {limits.Start}. Give it two different limits.");
+                $"The {Place} of panel '{panel}' starts and ends at {limits.Start}. Give it two different limits.");
         }
         else
         {
@@ -274,6 +296,18 @@ internal sealed partial class ScalePreparation(
         }
 
         Add(layer, column, runs);
+    }
+
+    /// <summary>Reports a logarithmic or square-root axis, and says whether the layer can go on.</summary>
+    public bool RequireLinear(string layer, string message)
+    {
+        if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch, message, layer);
+            return false;
+        }
+
+        return true;
     }
 
     public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
@@ -317,9 +351,10 @@ internal sealed partial class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
+        sourceRow ??= static row => row;
         if (_kind == ScaleKind.Utc)
         {
-            AddInstants(layer, column, runs);
+            AddInstants(layer, column, runs, sourceRow);
             return;
         }
 
@@ -346,20 +381,20 @@ internal sealed partial class ScalePreparation(
                 var value = column.Values[row];
                 if (!reader.IsFinite(value))
                 {
+                    var index = sourceRow(row);
+                    var location = index is null ? "" : string.Create(CultureInfo.InvariantCulture, $"row {index} of ");
                     Report(
                         PlotDiagnosticCode.InvalidData,
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel. A {AxisKind} axis needs finite values."),
+                        $"Layer '{MessageText.Describe(layer)}' has an infinite value in {location}its {name} channel. A {KindOfPlace} needs finite values.",
                         layer,
-                        row);
+                        index);
                     continue;
                 }
 
                 if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot && !reader.ToShort(value).IsPositive)
                 {
                     // Sorted observations have a source index, but grid positions and counts have none.
-                    CheckValue(reader.ToExact(value), layer, sourceRow is null ? row : sourceRow(row));
+                    CheckValue(reader.ToExact(value), layer, sourceRow(row));
                 }
 
                 smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;
@@ -385,21 +420,23 @@ internal sealed partial class ScalePreparation(
 
     public PreparedScale Finish()
     {
-        var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
+        var columnTitle = _title is null && !_hasSeveralNames ? _columnName : null;
         var domain = _limits ?? FindTypedLimits();
         if (_categories.Length > 0)
         {
             domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(_categories.Length - 0.5m));
         }
 
-        return new(_kind, axis?.Title ?? columnTitle, domain)
+        return new(_kind, _title ?? columnTitle, domain)
         {
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = _categories,
-            RequestedTicks = domain is null ? null : _ticks?.Project(domain, _kind),
-            LiteralTickLabels = _ticks?.Literal == true,
+            RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
+            LiteralTickLabels = Ticks?.Literal == true,
+            GridLines = axis?.GridLines == true,
+            TickFormat = _format,
         };
     }
 
@@ -466,11 +503,11 @@ internal sealed partial class ScalePreparation(
         var limits = _kind != ScaleKind.Utc && axis?.Domain is { } domain ? $" with {Describe(domain.ValueType)} limits" : "";
         var kind = axis is null ? "is not set, so it is linear" : $"is {AxisKind}{limits}";
         var advice = hasCategories
-            ? $"A category is not an amount, so a {AxisKind} axis cannot place it."
+            ? $"A category is not an amount, so a {KindOfPlace} cannot place it."
             : NumbersOnly;
         Report(
             PlotDiagnosticCode.AxisTypeMismatch,
-            $"The {name} axis of panel '{panel}' {kind}, but layer '{MessageText.Describe(layer)}' has " +
+            $"The {Place} of panel '{panel}' {kind}, but layer '{MessageText.Describe(layer)}' has " +
             $"{(hasCategories ? "categories of type " : "")}{Describe(type)}{(hasCategories ? "" : " values")} " +
             $"in its {name} channel. {advice}",
             layer);

@@ -57,8 +57,8 @@ public sealed partial class CompiledModel
             var sharedLength = 0;
             foreach (var node in members)
             {
-                Share(node, node.Left);
-                Share(node, node.Right);
+                Share(node, node.Left, isRight: false);
+                Share(node, node.Right, isRight: true);
             }
 
             _blocks = ((_rows - 1) / BlockRows) + 1;
@@ -76,8 +76,8 @@ public sealed partial class CompiledModel
             for (var i = 0; i < _steps.Length; i++)
             {
                 var node = members[i];
-                _steps[i] = new BlockStep(node, i * BlockRows, Locate(node, node.Left), Locate(node, node.Right),
-                    zeros.Contains(node));
+                _steps[i] = new BlockStep(node, i * BlockRows, Locate(node, node.Left, isRight: false),
+                    Locate(node, node.Right, isRight: true), zeros.Contains(node));
                 offsets.Add(node, i * BlockRows);
                 work += Work(node);
             }
@@ -85,16 +85,16 @@ public sealed partial class CompiledModel
             RepaysWorkers = _parts > 1 && work * _rows >= MinimumSharedWork;
             WorkspaceLength = checked(BlockLength + (2 * _sharedLength));
 
-            void Share(Expr node, Expr? operand)
+            void Share(Expr node, Expr? operand, bool isRight)
             {
-                if (operand is not null && active.Contains(operand) && !ReadsRows(node, operand)
+                if (operand is not null && active.Contains(operand) && !ReadsRows(node, operand, isRight)
                     && shared.TryAdd(operand, sharedLength))
                 {
                     sharedLength = checked(sharedLength + operand.Length);
                 }
             }
 
-            Operand Locate(Expr node, Expr? operand)
+            Operand Locate(Expr node, Expr? operand, bool isRight)
             {
                 if (operand is null)
                 {
@@ -102,7 +102,7 @@ public sealed partial class CompiledModel
                 }
 
                 var isActive = active.Contains(operand);
-                if (!ReadsRows(node, operand))
+                if (!ReadsRows(node, operand, isRight))
                 {
                     var target = !isActive ? -1 : _parts > 1 ? shared[operand] : positions[operand];
                     return new Operand(Source.Whole, positions[operand], operand.Length, target);
@@ -147,8 +147,8 @@ public sealed partial class CompiledModel
                 else if (use.Factor is { } factor && CanSplit(node))
                 {
                     assigned.Add(node, factor);
-                    Use(node.Left, node.Left is { } left && ReadsRows(node, left) ? (false, factor) : default);
-                    Use(node.Right, node.Right is { } right && ReadsRows(node, right) ? (false, factor) : default);
+                    Use(node.Left, node.Left is { } left && ReadsRows(node, left, isRight: false) ? (false, factor) : default);
+                    Use(node.Right, node.Right is { } right && ReadsRows(node, right, isRight: true) ? (false, factor) : default);
                 }
                 else
                 {
@@ -278,7 +278,7 @@ public sealed partial class CompiledModel
                     Step.ForwardRows(step.Node, first, left, right, output);
                     if (step.AllowsLogOfZero)
                     {
-                        Step.RefuseOverflow(step.Node, left, right, output);
+                        Step.RefuseOverflow(step.Node, left, right, output, default, 0, count);
                     }
 
                     if (!IsAccepted(output, step.AllowsLogOfZero))
@@ -328,26 +328,31 @@ public sealed partial class CompiledModel
 
         // Whether each row of the node needs only the same row of the operand. A design matrix can have as many
         // columns as rows, and a group index can have as many groups, so the lengths alone do not say.
-        private static bool ReadsRows(Expr node, Expr operand) =>
-            node.Operation is not (Operation.Dot or Operation.Gather) && operand.Length == node.Length;
+        internal static bool ReadsRows(Expr node, Expr operand, bool isRight) =>
+            node.Operation is not (Operation.Dot or Operation.Gather)
+            // The thresholds and gaps stay whole, even if there happen to be as many of them as rows.
+            && !(isRight && node.Operation == Operation.OrderedLogistic) && operand.Length == node.Length;
 
         private static bool IsFactor(Expr node) => node.Operation == Operation.Sum && node.Left!.Length >= MinimumRows
             && CanSplit(node.Left);
 
         // Add an operation here only if ForwardRows and ReverseRows give the right result for any range of its rows.
-        private static bool CanSplit(Expr node) => node.Operation switch
+        internal static bool CanSplit(Expr node) => node.Operation switch
         {
             Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
             Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp => true,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
             Operation.ScaledLogistic or Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
             Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.BinomialOfProbit => true,
+            Operation.InverseCloglog or Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.BinomialOfCloglog => true,
+            Operation.LogCloglogSurvival or Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
-            Operation.NegativeBinomial or Operation.NegativeBinomialLog => true,
+            Operation.NegativeBinomial or Operation.NegativeBinomialLog or Operation.OrderedLogistic => true,
             Operation.NormalPrior or Operation.NormalData => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand joins the distribution inputs. They must all be common to every row.
-            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => node.Right!.Length == 2,
+            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData =>
+                node.Right!.Length == 2,
             Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
             // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
             _ => false,
@@ -359,17 +364,21 @@ public sealed partial class CompiledModel
             Operation.Dot => node.Left!.Length,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.Expm1 => 8,
             Operation.BetaShapeFromLogit or Operation.NormalPrior => 8,
+            Operation.LogCloglogSurvival => 8,
             Operation.NormalData => 4,
             Operation.Log1mExp => 16,
             Operation.ScaledLogistic or Operation.BinomialOfLogit => 16,
+            Operation.InverseCloglog or Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.BinomialOfCloglog => 16,
+            Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival => 16,
             // The logarithm of the rate leaves one product and two differences.
             Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
+                or Operation.BetaProbit or Operation.BetaCloglog
                 or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
-                or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
+                or Operation.InverseGammaData or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
                 or Operation.NegativeBinomialLog or Operation.PoissonRange or Operation.Phi or Operation.LogPhi
-                or Operation.BinomialOfProbit => 64,
+                or Operation.BinomialOfProbit or Operation.OrderedLogistic => 64,
             _ => 1,
         };
 

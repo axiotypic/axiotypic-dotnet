@@ -1,1 +1,23 @@
 #nullable enable
+Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Center.get -> double
+Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scale.get -> double
+Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scaling.get -> Axiotypic.MachineLearning.Modeling.NumericScaling
+Axiotypic.MachineLearning.Modeling.FrameThresholdResult
+Axiotypic.MachineLearning.Modeling.FrameThresholdResult.Decisions.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.MachineLearning.Modeling.FrameThresholdResult.Outer.get -> Axiotypic.MachineLearning.CrossValidationResult!
+Axiotypic.MachineLearning.Modeling.FrameThresholdResult.ProbabilityModels.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>!
+Axiotypic.MachineLearning.Modeling.FrameThresholdResult.Selections.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.FoldSelection!>!
+Axiotypic.MachineLearning.Modeling.FrameThresholdResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.MachineLearning.Modeling.FrameThresholdSelectionExtensions
+Axiotypic.MachineLearning.Modeling.NumericFeature.ScaleByInterquartileRange() -> Axiotypic.MachineLearning.Modeling.NumericFeature!
+Axiotypic.MachineLearning.Modeling.NumericFeature.ScaleByRange() -> Axiotypic.MachineLearning.Modeling.NumericFeature!
+Axiotypic.MachineLearning.Modeling.NumericScaling
+Axiotypic.MachineLearning.Modeling.NumericScaling.InterquartileRange = 3 -> Axiotypic.MachineLearning.Modeling.NumericScaling
+Axiotypic.MachineLearning.Modeling.NumericScaling.None = 0 -> Axiotypic.MachineLearning.Modeling.NumericScaling
+Axiotypic.MachineLearning.Modeling.NumericScaling.Range = 2 -> Axiotypic.MachineLearning.Modeling.NumericScaling
+Axiotypic.MachineLearning.Modeling.NumericScaling.Standardize = 1 -> Axiotypic.MachineLearning.Modeling.NumericScaling
+override Axiotypic.MachineLearning.Modeling.FrameThresholdResult.ToString() -> string!
+static Axiotypic.MachineLearning.Modeling.Features.ImputeMedian(this Axiotypic.DataFrames.ColumnRef<double>! column) -> Axiotypic.MachineLearning.Modeling.NumericFeature!
+static Axiotypic.MachineLearning.Modeling.FrameThresholdSelectionExtensions.PredictLabels(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>! selection, Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
+static Axiotypic.MachineLearning.Modeling.FrameValidation.EvaluateThreshold(System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Modeling.FrameLogisticPlan!>! plans, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<double>! target, Axiotypic.MachineLearning.ValidationSplit! outerSplit, System.Func<System.Collections.Generic.IReadOnlyList<int>!, Axiotypic.MachineLearning.ValidationSplit!>! innerSplit, Axiotypic.MachineLearning.ThresholdSearch! search, Axiotypic.MachineLearning.FitOptions? options = null, Axiotypic.DataFrames.ColumnRef? splitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Modeling.FrameThresholdResult!
+static Axiotypic.MachineLearning.Modeling.FrameValidation.SelectThreshold(System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Modeling.FrameLogisticPlan!>! plans, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<double>! target, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.ThresholdSearch! search, Axiotypic.MachineLearning.FitOptions? options = null, Axiotypic.DataFrames.ColumnRef? splitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>!

@@ -202,6 +202,9 @@ binomial enumeration and see which ranks detect an omitted Jacobian or ignored d
 varies assignment and outcome curvature independently as in [Section 4.3](https://arxiv.org/pdf/2011.01808#page=20).
 Compare the error in the estimated effect with the prediction error for the same students.
 
+Simulated data can also help you choose the size of a study before you collect any. The [StudyPlanning
+sample](../bayesian/samples/StudyPlanning/README.md) counts how often a Bayesian analysis would reach a goal.
+
 To [inspect a single fit](../bayesian/samples/Simulations/README.md#replay-one-fit-or-try-a-new-stream), copy the
 experiment size and fit seed from its row. Replay uses the original streams. A retry keeps the same data and
 uses new streams for fitting and breaking ties. Keep the original failure in the experiment report.
@@ -301,17 +304,18 @@ check the scores and paired standard errors.
 ### Verify the study before pairing scores
 
 The [keyed comparison](../bayesian/Model-comparison.md#explain-a-score-difference-by-unit)
-checks the declared question and ordered observations. It cannot establish which study supplied them. For
-[replication phase 3](statistical-replication-plan.md#phase-3-ship-the-independent-replication-workflow), verify
-the private binding, observations and scoring target first. Take the row keys and specification from the same
-snapshot. The adapter can delegate row alignment to `ModelComparison.Compare` when keyed scores are available.
-With unkeyed scores the adapter must verify ordered membership itself. Keep these comparisons within one study.
+checks the declared question and ordered observations. It cannot establish which study supplied them. For logistic
+regressions that an analysis plan describes, score the results of `BayesianLogit` with
+[`LogLikelihood`](../bayesian/Analysis-plans.md#compare-two-models-of-one-study). It takes the row keys and the counts from
+one binding, and `ModelComparison.Compare` then refuses scores of another study, version or row order. For any other
+model, verify the binding, the observations and the scoring target yourself first. Take the row keys and the specification
+from the same `BoundAnalysis`. Keep these comparisons within one study.
 
 Saved likelihoods omit the observations and row keys. Rebind the verified inputs and recompute the scores before
 comparing. A list of keys supplied after a reload cannot recover the original correspondence.
 
 [compare]: ../bayesian/Model-comparison.md#compare-predictive-accuracy
-[plan]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies
+[plan]: ../site/guides/modeling/plan-an-analysis.qmd
 [scope]: ../bayesian/src/Axiotypic.Statistics.Bayesian/ModelScope.cs
 [fragments]: ../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md#compose-model-fragments
 [simulate]: ../bayesian/Predictions.md#predict-means-and-simulate-outcomes

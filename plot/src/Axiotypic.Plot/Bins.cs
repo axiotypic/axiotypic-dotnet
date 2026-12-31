@@ -8,8 +8,7 @@ namespace Axiotypic.Plot;
 /// <summary>Explicit histogram intervals. Each includes its left edge. Only the last includes its right edge.</summary>
 public sealed class Bins
 {
-    // The edges in each short form that all of them have. Comparing two of a kind is exact and far faster than comparing
-    // fractions.
+    // Cache a short form only when it represents every edge exactly, so a search can skip fraction comparisons.
     private readonly double[]? _doubles;
     private readonly Int128[]? _counts;
 

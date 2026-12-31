@@ -6,13 +6,21 @@
   <ItemGroup>
     <Compile Include="BoostedTreesTests.fs" />
     <Compile Include="ClassifierTests.fs" />
+    <Compile Include="ElasticNetTests.fs" />
     <Compile Include="LearningTests.fs" />
+    <Compile Include="KMeansTests.fs" />
+    <Compile Include="KMeansPipelineTests.fs" />
+    <Compile Include="MulticlassClassifierTests.fs" />
+    <Compile Include="MultinomialLogisticTests.fs" />
+    <Compile Include="MulticlassSelectionTests.fs" />
     <Compile Include="OutcomePermutationTests.fs" />
     <Compile Include="PipelineExchangeTests.fs" />
     <Compile Include="PlanSelectionTests.fs" />
+    <Compile Include="PrincipalComponentsTests.fs" />
     <Compile Include="SparseRidgeTests.fs" />
     <Compile Include="TextClassificationPipelineTests.fs" />
     <Compile Include="TextPipelineTests.fs" />
+    <Compile Include="TextThresholdTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj" />
     <ProjectReference Include="../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj" />

@@ -7,7 +7,7 @@ can also [predict how likely a yes-or-no outcome is](#predict-a-yes-or-no-outcom
 
 The Trees API is in development. For these examples, reference
 [`Axiotypic.MachineLearning.Trees.csproj`](Axiotypic.MachineLearning.Trees.csproj) from a .NET 11 C# or F# project.
-Each example starts afresh except the final TreeSHAP example, which continues the two-tree regression example.
+Each example starts afresh except the first TreeSHAP example, which continues the two-tree regression example.
 In a feature matrix of shape `[N, P]`, each of the `N` rows is an observation and each of the `P` columns is an
 input called a feature. The target is the value to predict. Supply one target per training row.
 
@@ -61,8 +61,9 @@ The fitter tries missing rows on both sides of each cut. It can also separate al
 values. If there are no missing values at that node, a future missing value follows the larger group. In a weighted
 fit the group sizes use the row weights. Equal sizes favor the left.
 
-For equal gains, the first column wins, then the lowest numeric cut. Workers evaluate columns independently,
-so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
+For equal gains, the first column wins, then the lowest numeric cut. Gains count as equal if rounding could explain the
+difference. Workers evaluate columns independently, so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted
+tree unchanged.
 
 A column can also hold [categories](#split-on-categories), which have no order.
 
@@ -72,11 +73,11 @@ The tree splits the leaf with the largest gain first. By default it stops at 31 
 number of questions on a path, or `minRowsPerLeaf` to require enough rows on both sides of a cut. If no cut at the root
 qualifies, an unpenalized tree predicts the training mean.
 
-A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the
-decrease in this total after a split. It must exceed `minGain`. Both penalties and the minimum gain default to zero.
-For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to zero. Restore the sign and
-divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is 3. With both penalties
-set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
+A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the decrease
+in this total after a split. It must exceed `minGain` by more than rounding could explain. Both penalties and the
+minimum gain default to zero. For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to
+zero. Restore the sign and divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is
+3. With both penalties set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
 
 ## Split on categories
 
@@ -144,9 +145,9 @@ Boosted trees and classifiers take the marks with their tree, as in `BoostedTree
   most rows, or the most weight. The others count as missing. `Categories` lists all of them, and those that count as
   missing. The latter are pooled codes. They still count as known when you call `CountNewCategories`.
 
-Only boosted regression models without marked columns support `Save`. `TreeShap.Exact` accepts single trees
-and boosted regressions without marked columns. For regression models with categories, use the general
-`Shap.Exact` or `Shap.Permutation` methods.
+A boosted regression with categories can be [saved](#save-a-model). A single tree and a classifier cannot.
+`TreeShap.Exact` accepts single trees and boosted regressions without marked columns. For regression models with
+categories, use the general `Shap.Exact` or `Shap.Permutation` methods.
 
 ### Limit rare categories
 
@@ -421,14 +422,19 @@ wins ties. Neither measure establishes cause and effect.
 
 [Run the SavedTrees sample](../../samples/SavedTrees/README.md) to exchange a model between C# and F#.
 
-For a boosted regression model without categorical columns, `Save` writes a file for prediction and
-`BoostedTreesRegressionModel.Load` reads it. The loaded model gives the same predictions. The file omits the
-training rows but stores numbers derived from them.
+For a boosted regression model, `Save` writes a file for prediction and `BoostedTreesRegressionModel.Load` reads it. The
+loaded model gives the same predictions. The file omits the training rows but stores numbers derived from them.
 
 - **Cuts.** Each comes from the training values of a column. It lies halfway between two of them, equals one, or is the
   next double below one. A split that only separates missing values stores the largest double.
 - **Leaf values.** A leaf with few rows can reveal their targets.
 - **Starting value.** It is the mean or median of the training targets, taking row weights into account.
+- **Categories.** The file lists every code in the training rows of a marked column, including the pooled ones.
+
+The file has the codes of the categories, not their names. If you used `CategoryCodes.Encode`, keep the ordered set
+with the file. Another order would give other predictions without an error. A model with a marked column needs [version
+2](../../../docs/saved-files.md#columns-of-categories) of the format. An older build of the library refuses it with
+`UnknownVersion`. It can still read a file of a model without one.
 
 The [training data](../../../docs/saved-files.md#training-data) field and `TrainingData` report `derived` when the model
 has trees. If early stopping kept no trees, they report `none`, but the file still holds the starting value. Protect
@@ -665,6 +671,10 @@ Add the changes to `BaseValue` to recover `Predictions[row]` up to rounding. The
 prediction and the reference mean once. It cancels in the changes. You can use the result with
 [`ShapPlot.FromDense`](../Axiotypic.MachineLearning.Explainability.Plot/README.md#read-the-numbers).
 
+Large leaf values that cancel do not hide a small contribution, whichever input splits first. With three or more
+inputs, the average uses weights such as 1/3, which a `double` cannot hold exactly. This can leave an error of up to
+about 1e-16 times the largest leaf in each tree.
+
 ### Choose a method and a budget
 
 - Use [`Shap.Exact`](../Axiotypic.MachineLearning.Explainability/README.md) for a few inputs. With just one, the
@@ -683,3 +693,81 @@ In this example there are six evaluations and 64 node visits.
 data. The byte limit covers results, sums, source choices and the traversal stack. It excludes array headers,
 the borrowed matrices and the fitted model. A request that exceeds a limit throws `NotSupportedException`.
 A cancellation token can stop the work within a long walk. Neither case returns a partial explanation.
+
+## See how pairs of inputs act together
+
+A SHAP value gives one number for each input. It cannot show whether the effect of one input depends on another.
+`TreeShap.Interactions` divides the same values among pairs of inputs.
+
+Suppose a model returns 1 if inputs 0 and 1 are both 1, and otherwise 0. Compare a row where both are 1 with a
+reference row where both are 0. Each input has a SHAP value of 0.5, but neither changes the prediction alone.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.Trees;
+
+var x = Tensor.Create<double>([0, 0, 0, 1, 1, 0, 1, 1], [4, 2]);
+var model = TreeRegressors.RegressionTree().Fit(x, [0, 0, 0, 1]);
+var reference = Tensor.Create<double>([0, 0], [1, 2]);
+var rows = Tensor.Create<double>([1, 1], [1, 2]);
+
+var result = TreeShap.Interactions(model, reference, rows);
+var alone = result.GetValues(0, 0)[0];       // 0
+var together = result.GetValues(0, 0)[1];    // 0.5
+var largest = result.RankPairs()[0];         // inputs 0 and 1, with a mean absolute interaction of 1
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.Trees
+
+let matrix rows columns (values: double[]) =
+    Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint rows; nativeint columns |]))
+
+let x = matrix 4 2 [| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |]
+let model = TreeRegressors.RegressionTree().Fit(x, [| 0.; 0.; 0.; 1. |])
+let reference = matrix 1 2 [| 0.; 0. |]
+let rows = matrix 1 2 [| 1.; 1. |]
+
+let result = TreeShap.Interactions(model, reference, rows)
+let alone = result.GetValues(0, 0)[0]       // 0
+let together = result.GetValues(0, 0)[1]    // 0.5
+let largest = result.RankPairs()[0]         // inputs 0 and 1, with a mean absolute interaction of 1
+```
+
+`GetValues(row, input)` reads one row of the table for an explained row. The whole table for this one is:
+
+| | Input 0 | Input 1 | SHAP value |
+| --- | ---: | ---: | ---: |
+| Input 0 | 0 | 0.5 | 0.5 |
+| Input 1 | 0.5 | 0 | 0.5 |
+
+- **Pairs.** The two cells for a pair are equal, and each holds half of the interaction. Add them for the whole.
+- **Rows.** Each row adds up to the value that `TreeShap.Exact` gives for that input.
+- **Diagonal.** This is what remains of the SHAP value after the pairs. When three or more inputs act together, it can
+  differ from the change that the input makes alone.
+- **Total.** The whole table adds up to the prediction minus `BaseValue`.
+
+`RankPairs` lists the pairs by the mean absolute size of their interaction over the explained rows, largest first.
+Print the result to see the same ranking as a table. Use it to find pairs worth a closer look, then read the signs in
+`Values`. A large interaction describes how the model combines two inputs. It does not show that either one causes the
+outcome.
+
+### Choose the inputs
+
+The table grows with the square of the number of inputs. Pass `inputs: [3, 7]` in C# or `inputs = [| 3; 7 |]` in F# to
+include only those columns, in that order. The cells for a pair stay the same whichever other inputs you choose.
+Interactions with an input you leave out stay on the diagonal, so include an input to see its pairs.
+`OtherContributions` holds the total of the SHAP values you left out. Add it to the table to recover the difference.
+
+The same `TreeShapLimits` apply. The call checks the size of the tables before it allocates them. It reads the same
+nodes as `TreeShap.Exact`. It also adds to one sum for each chosen input above a split where the two rows disagree.
+`MaxNodeVisits` does not count these additions.
+
+### Compare with Python
+
+`TreeShap.Interactions` uses the definition behind `shap_interaction_values` in Python's `shap.TreeExplainer`. The
+reference can differ. Without background data, `TreeExplainer` uses the fraction of training rows that took each
+branch. This method always uses the rows you pass as the reference. In `shap` 0.54.1, `shap.explainers.Exact` with
+`interactions=True` divides the difference by another rule, the Shapley-Taylor index, so its cells differ too.

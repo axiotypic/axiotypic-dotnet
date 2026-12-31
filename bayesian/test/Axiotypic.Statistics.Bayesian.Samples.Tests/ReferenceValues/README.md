@@ -151,6 +151,71 @@ Allow a quarter of the posterior standard deviation for each mean and each stand
 errors of a mean from 400 independent draws, the smallest effective sample size that passes the sampling check. Allow
 0.01 for the mean error of the model in each size of pond.
 
+## Behavior models
+
+[`BehaviorModelsTests`](../BehaviorModelsTests.cs) compares what the [sample](../../../samples/BehaviorModels/README.md)
+prints with midpoint sums. All the data are simulated or invented. The tests repeat the simulations with the same
+`Philox` seeds as the programs, 1432 for forgetting and 1440 for learning. The integrals use only .NET arithmetic.
+
+- **Forgetting.** Given the start, b, the center and the spread, the people are independent, and each one needs an
+  integral over the logarithm of the rate. Use 55 cells for it over (−3.5, 2), 16 for the center over (−1.8, 0.6), 14
+  for the spread over (0.1, 1.2), 14 for the start over (0.6, 1) and 20 for the logarithm of b over (−3, 2). Doubling
+  the cells in all five grids changes each posterior mean by less than 0.005 of its standard deviation, and no predicted
+  share by more than 0.00004.
+- **Least squares.** For each b and rate, the best start has a closed form. Search the other two on 40 grids, each 0.7
+  times as wide as the last. The bootstrap refits have no reference. Without the log odds, the test asks for 1 to 40
+  failed refits, 20 to 180 starts above 1 and a largest start below 10. With them, no refit may fail or go above 1. The
+  largest start guards against counting a refit that did not converge, because one of those reaches 420.
+- **Detection.** For signal detection, integrate over the two normal scores d/2 − b and −d/2 − b in steps of 0.01 from
+  −3.5 to 3.5. For the threshold model, use 1,000 cells for each of t and g.
+
+Allow a quarter of the posterior standard deviation for each mean and each standard deviation, as for
+[Rethinking](#rethinking). Allow 0.01 for the mean errors on day 28, and five of the printed standard errors for each
+Bayes factor.
+
+| Quantity | SciPy 1.18.1 |
+| --- | ---: |
+| Log evidence, signal detection, prior SD of 1 for d | −8.693491 |
+| Log evidence, signal detection, prior SD of 2 for d | −9.286306 |
+| Log evidence, threshold | −9.103757 |
+| Bayes factor, prior SD of 1 | 1.5072 |
+| Bayes factor, prior SD of 2 | 0.8331 |
+
+A separate calculation with SciPy gave this table. The midpoint sums in the test agree with it within 0.00002.
+
+### Learning model
+
+[`LearningModelTests`](../LearningModelTests.cs) checks the C# model in two ways.
+
+- **Log odds.** The log density of the model changes by the log odds of the last choice when only that choice changes.
+  The test compares this with values worked out by hand for two people and five trials, within 1e−12.
+- **Ranks.** Each of 100 datasets draws its true values from the prior and simulates 20 people for 12 trials. Count how
+  many of the last draws of four chains lie below the truth. This gives five ranks, each with a chance of 1/5. The
+  chi-squared statistic of the counts must be at most 22.1. The chance of more is 0.000196, from a sum over every
+  possible set of counts. With five quantities, the chance of a false alarm is at most 0.001. One person's rate stands
+  for all 20, because the people in a dataset share a center and a spread.
+
+We chose the number of people, trials and datasets by trying three mistakes in a copy of the model. Those were an update
+before the choice, an update of both options, and a value that fades when its option is not taken. With 20 people, 12
+trials and 100 datasets, the statistic of at least one quantity was over the limit for each mistake. The right model
+gave values of at most 5.9 in 1,000 datasets with other seeds.
+
+The program scores the 20 choices in the last trial with `Loo`. Those are the only choices that no later term depends
+on, as the test of the log odds shows. `BehaviorModelsTests` fits the first 59 trials alone and predicts the last one
+from those draws in plain arithmetic. This leaves out all 20 choices at once instead of one at a time. In 40 simulated
+datasets, the difference between the two mean log scores had a standard deviation of 0.0012 and was never above 0.0033.
+The test allows 0.006 on the scale of the chance. With 21 other sampler seeds, the program printed 0.740 every time, and
+no score was unreliable.
+
+### Many datasets of forgetting
+
+The README of the sample quotes averages over 100 other datasets. A separate program simulated dataset i with seed
+50,000 plus 10i, for i from 0 to 99, and fitted it with the settings of the sample and the next seed. The seed after
+that drew the 200 refits. Every fit passed its sampling check. In 99 datasets, at least one refit converged to a start
+above 1. The mean errors on day 28 averaged 0.033 and 0.112 for people with six tests, and 0.064 and 0.110 for people
+with two. The first number of each pair is for their own rates and the second for the typical rate. No test repeats this
+study.
+
 ## Workflow
 
 [WorkflowReferenceTests](../WorkflowReferenceTests.cs) checks the [batch fixture](../../../samples/Workflow/Batches.csv)
@@ -266,6 +331,66 @@ These limits, seeds and numbers of datasets were set before the first run. Two c
    the variance without the term. The noise models use 0.99. Every row of ranks gave the same verdict with both targets.
 2. The study left 2% to 4% of fits with a warning, mostly an R-hat just above 1.01. The tests allow warnings in 5% of the
    fits with the normal model, in 10% of the calibration fits and in three of the rounded datasets that have a posterior.
+
+## GrowthDiscrepancy
+
+[`GrowthDiscrepancyTests`](../GrowthDiscrepancyTests.cs) checks the
+[sample](../../../samples/GrowthDiscrepancy/README.md) against [sums over a grid](../GrowthReference.cs). The sums use
+neither the code of the sample nor the model library. The test makes the same readings from the same seeds.
+
+- **What the sum covers.** The final height has a normal prior and multiplies the curve, so its integral has a closed
+  form. The two readings on a day enter through their average and their difference. That leaves the midpoint, the time
+  scale, the noise, and the size and length of the gap. The sum gives the mean, the SD and the probability below the
+  truth for every quantity in the tables.
+- **Accuracy.** With steps 1.4 times smaller, no mean or SD moved by more than 0.3% of a posterior SD. On every axis,
+  the first and last points together must hold less than 0.0001 of the probability. In SciPy 1.18.1,
+  `multivariate_normal.logpdf` with the 32 × 32 covariance gives −75.91791010242304 for the first dataset at one
+  point, and the grid code agrees to 13 digits. A fast test checks a second point.
+
+| Quantity | Limit |
+| --- | --- |
+| One dataset, mean | Exact SD / 8, with an effective sample size (ESS) of at least 1,600 |
+| One dataset, SD | 1.5 times that |
+| 20 datasets, average mean | 5 × average SD / √(400 × 20) |
+| 20 datasets, average SD | 1.5 times that |
+| Intervals that contain the truth | The central range of the count at an ESS of 400, or 1,600 for one dataset, with 0.001 / 144 in each tail |
+| Fits with a warning | None for one dataset. In 20 datasets, 4 with the larger gap and 2 with the others |
+
+The limits for a mean are five standard errors at the stated ESS. The sampling check asks for 400. An SD has a larger
+error than a mean if the tails are long, so it gets 1.5 times the limit.
+
+**The rule for counts.** The grid gives the probability below the truth for each dataset. If a sampler had as many
+independent draws as the ESS, the number of draws on the shorter side would be binomial. The interval contains the
+truth if that number is more than 5% of the draws. This gives each dataset its own chance to count, and the chances
+give the distribution of the total. For the larger gap the rule accepts 7 to 18 for the final height and 5 to 17 for
+the midpoint. There are 72 counts with two tails each, so the chance of any false alarm is at most about 0.001.
+
+The formula, the true gap, the days, the seeds and the limits for the means were set before the first fit. A trial
+then used another formula, another gap and seeds from 3826000. It led to these choices, all before the first fit to
+the data of the sample:
+
+1. The first priors for the size of the gap were half-normal, with scales 10 and 2. They allow a gap of zero, where
+   the other settings are known far better than elsewhere. The sampler cannot suit both. All 20 fits with the larger
+   gap had a warning, and 12 with the smaller. The log-normal priors stay away from zero.
+2. One chain got stuck far from the readings, because the sampler starts every parameter near zero. The final height
+   and the midpoint are now sampled in standard units.
+3. The target acceptance is 0.98 instead of 0.9, with 1,000 draws from each chain. In 40 trial datasets that left two
+   warnings with the larger gap and none with the others. The allowed numbers of warnings come from this.
+
+Three checks changed later.
+
+1. The sum showed that passing the size of the gap as its variance moves the mean final height by 0.38, inside the
+   limit of 0.70, but reduces its SD from 5.60 to 2.98. The deliberate mistake is therefore checked with the SD. That
+   came before the first fit to these data.
+2. The rule for the counts changed twice after the results were known. The first rule could not reject a count that
+   was too high. The second let every uncertain dataset move in the same direction, so it still accepted 20 of 20 for
+   the final height and the midpoint. The rule above rejects both. The printed counts were known when it was
+   chosen. Its two settings are the ESS that the sampling check asks for and a total false alarm chance of 0.001.
+3. The first grid was too short for the size and length of the gap, and no test looked at those edges. Both axes now
+   have one more step at each end, and every axis is checked. The midpoint and the time scale lost points that held no
+   probability. No mean or SD in the tables changed by more than 0.1% of a posterior SD.
+
+The first run had no warnings. It passes the final version of every limit.
 
 ## QuickStart
 
@@ -469,3 +594,36 @@ Allow 0.04 for the estimated mean of p and the first two probabilities. For the 
 is only 0.005183, so use 0.002. These bounds cover Monte Carlo error and exclude zero for all three probabilities.
 
 [years]: ../../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#coal-mining-counts
+
+## Study planning
+
+[`StudyPlanningTests`](../StudyPlanningTests.cs) checks the [StudyPlanning sample](../../../samples/StudyPlanning/README.md).
+It makes the same simulated studies as the programs, from the same seed, and works out each posterior without a sampler.
+
+Let each group have n pupils, and let d be the difference between the two averages and m the average of the two. S is the
+sum of squared deviations of all scores from the average of their own group. Given the noise standard deviation s, these
+three are independent:
+
+```text
+d ~ Normal(gain, s √(2/n))      m ~ Normal(center, s / √(2n))      S / s² ~ chi-squared with 2n − 2 degrees of freedom
+```
+
+The priors are Normal(0, 5) for the gain, Normal(50, 20) for the center and half-normal with scale 20 for s. With the gain
+and the center integrated out, s has this weight:
+
+```text
+w(s) = s^(2 − 2n) exp(−S / (2s²) − s² / 800) N(d; 0, 25 + 2s²/n) N(m; 50, 400 + s²/(2n))
+```
+
+N(x; a, v) is the normal density at x with mean a and variance v. Given s, the gain is normal with mean k d and variance
+2k s²/n, where k = 25 / (25 + 2s²/n). The test adds up the weights at 300 values of s from 3 to 32.9.
+
+The probability of a gain and the ends of the interval from a fit have random errors, so a fit can meet a goal that the
+exact posterior just misses. For each study, the test works out the chance that a fit with 1,000 independent draws would
+meet the goal. The fits have more effective draws than that. The number of studies that meet the goal then has a mean and
+a variance, which are sums over the studies. The limit is 4.5 standard deviations and half a study. For the last goal the
+test multiplies two chances, as if the two errors were independent.
+
+The fourth plan draws from the earlier fit, which the test does not repeat. There it checks only that the shares agree
+with each other. The mean and standard deviation of the gain in the earlier fit may differ from the exact values by a
+quarter of a standard deviation, and by rounding.

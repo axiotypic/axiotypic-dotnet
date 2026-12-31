@@ -270,7 +270,7 @@ var smooth = curves.Sample(new NutsOptions(1) { Warmup = 1000 });
 | NetMC | Axiotypic |
 | --- | --- |
 | `new Hsgp(centre, halfWidth, waves)` | `new HilbertSpaceBasis(center, halfWidth, count)` |
-| `Hsgp.ForDomain(from, to, shortest, longest)` | None. Use the rule in the example, or a [stricter one][interval]. |
+| `Hsgp.ForDomain(from, to, shortest, longest)` | `HilbertSpaceBasis.ForLengthScales(from, to, shortest, longest)`, which follows a [stricter rule][interval]. For the same rule, use the example. |
 | `Centre`, `HalfWidth`, `Waves` | `Center`, `HalfWidth`, `Count` |
 | `model.GaussianProcess(name, approximation, lengthScale, amplitude)` | `model.ApproximateGaussianProcess(name, inputs, basis, lengthScale, amplitude * amplitude)` |
 | `curve.At(inputs)` | `curve.Values` for the inputs of the declaration, `curve.At(others)` for others |
@@ -537,7 +537,7 @@ draw by draw. NetMC uses the generator xoshiro256++, and this library uses Philo
 gives other draws here, from the same distribution.
 
 [custom]: Custom-models.md#define-a-distribution
-[design]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md
+[design]: ../site/guides/modeling/build-a-design.qmd
 [interval]: Curves.md#choose-the-interval-and-the-number-of-functions
 [moves]: Updates.md#resample-and-move
 [predict]: Updates.md#predict-before-and-after-an-update

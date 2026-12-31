@@ -11,8 +11,8 @@ namespace Axiotypic.MachineLearning;
 // Regression and classification use the same conversions. Keep a borrowed view when the input is already double.
 internal static class PredictionFeatures
 {
-    internal static Tensor<double> Prepare<T>(Tensor<T> features, int featureCount, bool acceptsMissingFeatures)
-        where T : struct, INumberBase<T>
+    internal static Tensor<double> Prepare<T>(Tensor<T> features, int featureCount, bool acceptsMissingFeatures,
+        CancellationToken cancellationToken = default) where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(features);
         if (features is Tensor<double> doubles)
@@ -22,11 +22,12 @@ internal static class PredictionFeatures
 
         var view = features.AsReadOnlyTensorSpan();
         var (rows, columns) = Shape(featureCount, view);
-        return Tensor.Create(NumericInput.Features(view, rows, columns, acceptsMissingFeatures), [rows, columns]);
+        return Tensor.Create(NumericInput.Features(view, rows, columns, acceptsMissingFeatures, cancellationToken),
+            [rows, columns]);
     }
 
     internal static ReadOnlyTensorSpan<double> Prepare<T>(in ReadOnlyTensorSpan<T> features, Span<double> destination,
-        int featureCount, bool acceptsMissingFeatures) where T : struct, INumberBase<T>
+        int featureCount, bool acceptsMissingFeatures, int outputs = 1) where T : struct, INumberBase<T>
     {
         if (typeof(T) == typeof(double))
         {
@@ -38,9 +39,10 @@ internal static class PredictionFeatures
         }
 
         var (rows, columns) = Shape(featureCount, features);
-        if (rows != destination.Length)
+        if ((long)rows * outputs != destination.Length)
         {
-            throw new ArgumentException("Supply one destination element per row.", nameof(destination));
+            throw new ArgumentException($"Supply one destination element per row{(outputs == 1 ? "" : " and class")}.",
+                nameof(destination));
         }
 
         // The model sees only a copy of the features, so it cannot find an overlap with the originals.

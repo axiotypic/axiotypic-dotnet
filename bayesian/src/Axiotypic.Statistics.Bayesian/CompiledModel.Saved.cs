@@ -69,6 +69,11 @@ public sealed partial class CompiledModel
                 "Build it from the training rows, or use the schema in the file.");
         }
 
+        if (!SameGroups(block.ProportionGroups, saved.ProportionGroups))
+        {
+            throw Mismatch($"The groups of '{block.Name}' have other keys or another order in the file.");
+        }
+
         CheckSavedDimension(block.Name, block.Dimension, saved.Dimension);
     }
 
@@ -176,15 +181,16 @@ public sealed partial class CompiledModel
         }
     }
 
-    // The parameters alone do not show how a varying block encodes its rows, where a latent curve has its points, or
-    // how an approximate curve calculates its length scale and variance.
+    // The parameters alone do not show how a varying block encodes its rows, which group has which of the effects that add
+    // up to zero, which answers a threshold separates, where a latent curve has its points, or how an approximate curve
+    // calculates its length scale and variance.
     private void CheckSavedOutputs(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
         var curves = new List<(int Output, VariableDraws Saved)>();
         for (var i = 0; i < Outputs.Count; i++)
         {
             var output = Outputs[i];
-            if (output.EffectColumn is null && !output.IsCurve)
+            if (output.EffectColumn is null && !output.IsCurve && !output.IsThresholds && !output.IsZeroSum)
             {
                 continue;
             }
@@ -196,8 +202,8 @@ public sealed partial class CompiledModel
             {
                 curves.Add((i, saved));
             }
-            else if (saved.EffectColumn is not { } column || column.Index != output.EffectColumn!.Index ||
-                !SameSchema(output.EffectColumn.Owner, saved.EffectSchema))
+            else if (output.EffectColumn is not null && (saved.EffectColumn is not { } column || column.Index != output.EffectColumn.Index ||
+                !SameSchema(output.EffectColumn.Owner, saved.EffectSchema)))
             {
                 throw Mismatch($"The varying block of '{output.Name}' has other columns, centers or scales in the file. " +
                     "Build it from the training rows, or use the schema in the file.");
@@ -208,14 +214,95 @@ public sealed partial class CompiledModel
         {
             CheckSavedCurves(source, inputs, curves, token);
         }
+
+        CheckSavedFunctions(source, inputs, token);
+    }
+
+    // A file holds neither the code of a custom function nor a sign that the model had one. It can hold results that
+    // depend on the function, so calculate those again. A result that the caller did not keep cannot be compared.
+    private void CheckSavedFunctions(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
+    {
+        var recorded = new List<(NamedOutput Output, VariableDraws Saved, string Function, double[] Accepted)>();
+        foreach (var output in Outputs)
+        {
+            // The model can declare the same calculation for other rows. That does not show another function.
+            if (Order([output.Expression.Unnamed]).Find(node => node.Operation == Operation.Custom) is { } node &&
+                source.FindVariable(output.Name) is { } saved && saved.Length == output.Expression.Length)
+            {
+                recorded.Add((output, saved, node.Function!.Name, AcceptedDifferences(saved)));
+            }
+        }
+
+        if (recorded.Count == 0)
+        {
+            return;
+        }
+
+        var plan = CompileSteps([.. recorded.Select(item => item.Output.Expression)], out var size, out _, out var offsets);
+        var position = new double[CoordinateCount];
+        var workspace = new double[size];
+        for (var row = 0; row < source.Chains * source.Draws; row++)
+        {
+            token.ThrowIfCancellationRequested();
+            var (chain, draw) = Math.DivRem(row, source.Draws);
+            if (source.IsExcluded(chain, draw))
+            {
+                continue;
+            }
+
+            RestorePosition(inputs, position, chain, draw);
+            Run(plan, position, workspace);
+            for (var i = 0; i < recorded.Count; i++)
+            {
+                var (_, saved, function, accepted) = recorded[i];
+                var values = saved.Row(chain, draw);
+                for (var j = 0; j < values.Length; j++)
+                {
+                    var value = workspace[offsets[i] + j];
+                    if (!values[j].Equals(value) && !(Math.Abs(values[j] - value) <= accepted[j]))
+                    {
+                        throw Mismatch($"'{saved.Name}' depends on the function '{PlanText.Escape(function)}' and has other " +
+                            $"values in the file, first at chain {chain}, draw {draw}. Use the same function, inputs and data. " +
+                            "If the calculation is meant to be another one, give it another name.");
+                    }
+                }
+            }
+        }
+
+        // The values can have different units, so compare each one with the largest that it has in any draw.
+        double[] AcceptedDifferences(VariableDraws saved)
+        {
+            var accepted = new double[saved.Length];
+            for (var row = 0; row < source.Chains * source.Draws; row++)
+            {
+                var (chain, draw) = Math.DivRem(row, source.Draws);
+                if (source.IsExcluded(chain, draw))
+                {
+                    continue;
+                }
+
+                var values = saved.Row(chain, draw);
+                for (var j = 0; j < values.Length; j++)
+                {
+                    accepted[j] = double.IsFinite(values[j])
+                        ? Math.Max(accepted[j], RecomputedTolerance * Math.Abs(values[j]))
+                        : accepted[j];
+                }
+            }
+
+            return accepted;
+        }
     }
 
     // Compare every draw. If the length scale of a draw is short, a point can move and leave the curve of that draw the same.
     private void CheckSavedCurves(ParameterDraws source, VariableDraws[] inputs,
         List<(int Output, VariableDraws Saved)> curves, CancellationToken token)
     {
+        // The other calculations of the model have no part in this comparison, and they can be large.
+        var expressions = curves.Select(curve => Outputs[curve.Output].Expression).ToArray();
+        var plan = CompileSteps(expressions, out var size, out _, out var offsets);
         var position = new double[CoordinateCount];
-        var workspace = new double[OutputWorkspaceLength];
+        var workspace = new double[size];
         for (var row = 0; row < source.Chains * source.Draws; row++)
         {
             token.ThrowIfCancellationRequested();
@@ -228,7 +315,7 @@ public sealed partial class CompiledModel
             }
 
             RestorePosition(inputs, position, chain, draw);
-            foreach (var step in _outputSteps)
+            foreach (var step in plan)
             {
                 var output = workspace.AsSpan(step.Start, step.Node.Length);
                 step.Forward(position, workspace, output);
@@ -238,9 +325,10 @@ public sealed partial class CompiledModel
                 }
             }
 
-            foreach (var (output, saved) in curves)
+            for (var curve = 0; curve < curves.Count; curve++)
             {
-                var values = workspace.AsSpan(_outputOffsets[output], saved.Length);
+                var saved = curves[curve].Saved;
+                var values = workspace.AsSpan(offsets[curve], saved.Length);
                 var difference = 0.0;
                 for (var i = 0; i < values.Length; i++)
                 {
@@ -250,7 +338,7 @@ public sealed partial class CompiledModel
                 // The tolerance costs more than the curve, and the same processor gives the same bits.
                 if (difference != 0)
                 {
-                    var (accepted, rounding) = CurveTolerance(output, values, workspace);
+                    var (accepted, rounding) = CurveTolerance(plan, expressions[curve], values, workspace);
                     if (!(difference <= accepted))
                     {
                         throw difference <= rounding
@@ -315,13 +403,14 @@ public sealed partial class CompiledModel
 
     // The largest difference to accept, and the largest that rounding can explain. Both follow the size of the curve, so
     // they mean the same in any unit of measurement.
-    private (double Accepted, double Rounding) CurveTolerance(int output, ReadOnlySpan<double> values, ReadOnlySpan<double> workspace)
+    private static (double Accepted, double Rounding) CurveTolerance(Step[] plan, Expr curve, ReadOnlySpan<double> values,
+        ReadOnlySpan<double> workspace)
     {
         var size = Math.Abs(TensorPrimitives.MaxMagnitude(values));
         var rounding = 0.0;
-        foreach (var step in _outputSteps)
+        foreach (var step in plan)
         {
-            if (step.Node.Process is not null && step.Node == Outputs[output].Expression.Left)
+            if (step.Node.Process is not null && step.Node == curve.Left)
             {
                 size = Math.Max(size, Factor(step, workspace)[0]);
                 rounding = CurveRounding(step, workspace);

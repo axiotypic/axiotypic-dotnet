@@ -94,6 +94,21 @@ public static partial class Validation
             (i, run) => candidates[i].Fit(all, targets, run, cancellationToken), cancellationToken);
     }
 
+    private static PlanSearch<FittedTextClassificationPipeline<TModel>> Candidates<TModel>(
+        IReadOnlyList<TextClassificationPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
+        Scoring scoring, CancellationToken cancellationToken)
+        where TModel : ISparseBinaryClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        ArgumentNullException.ThrowIfNull(targets);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RejectTextFitWeights, cancellationToken);
+        var all = CheckDocuments(documents, targets, cancellationToken);
+        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
+        return new(scoring, scoring.EncodeTraining(rule, targets), rule,
+            Array.ConvertAll(candidates, plan => FoldFitOf(plan, all, targets, cancellationToken)),
+            (i, run) => candidates[i].Fit(all, targets, run, cancellationToken), cancellationToken);
+    }
+
     // Array.AsReadOnly exposes the training array through ICollection.SyncRoot. The builder must not be able
     // to substitute a held-out row before the inner fits or the outer refit.
     private static TSplit BuildInnerSplit<TSplit>(Func<IReadOnlyList<int>, TSplit> builder, int[] training)
@@ -107,15 +122,33 @@ public static partial class Validation
     {
         internal PlanSelection<TModel> Select(ValidationSplit split, FitOptions? options)
         {
+            var (model, index, report, scores) = SelectAndRefit(split, options,
+                assignments => CheckFolds(rule, targets, assignments, split, scoring.FitWeights));
+            return new PlanSelection<TModel>(model, index, report, scores, scoring.Compared, scoring.Scores?.Primary.Name);
+        }
+
+        // For plans with several classes. The targets are then the positions of the classes.
+        internal MulticlassPlanSelection<TModel> SelectClasses(ValidationSplit split, FitOptions? options)
+        {
+            var classes = scoring.Classes!;
+            var observed = Array.ConvertAll(targets, position => (int)position);
+            var (model, index, report, scores) = SelectAndRefit(split, options,
+                assignments => CheckFoldClasses(classes, observed, assignments, split, scoring.FitWeights));
+            return new MulticlassPlanSelection<TModel>(model, index, new MulticlassValidationResult<TModel>(classes,
+                observed, scoring.ScoreWeights, (CrossValidationResult<TModel>)report), scores);
+        }
+
+        private (TModel Model, int BestIndex, CrossValidationResult BestReport, PlanScores[] Scores) SelectAndRefit(
+            ValidationSplit split, FitOptions? options, Action<int[]> checkFolds)
+        {
             ArgumentNullException.ThrowIfNull(split);
             var run = FitOptions.Resolve(options);
             var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-            CheckFolds(rule, targets, assignments, split, scoring.FitWeights);
+            checkFolds(assignments);
             scoring.Scores?.Progress?.Begin(split.Folds, fits.Length);
             var (index, report, scores) = Compare(fits, assignments, split.Folds, targets, scoring, run,
                 scoring.KeepModels, search: 0);
-            return new PlanSelection<TModel>(Refit(index, run, "on all rows, after it had the best score"), index,
-                report, scores, scoring.Compared, scoring.Scores?.Primary.Name);
+            return (Refit(index, run, "on all rows, after it had the best score"), index, report, scores);
         }
 
         internal NestedValidationResult Evaluate(ValidationSplit outerSplit,

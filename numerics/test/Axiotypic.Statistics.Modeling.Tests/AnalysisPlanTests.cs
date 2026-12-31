@@ -299,6 +299,17 @@ public sealed class AnalysisPlanTests
     }
 
     [Fact]
+    public void AGridNeedsThreeDifferentColumnsApartFromTheRowKey()
+    {
+        var rule = SampleRule.RequireComplete("cell");
+        Assert.Throws<ArgumentException>("groupColumn", () => rule.RequireBinomialGrid("cell", "age", "trials"));
+        Assert.Throws<ArgumentException>("valueColumn", () => rule.RequireBinomialGrid("group", "cell", "trials"));
+        Assert.Throws<ArgumentException>("valueColumn", () => rule.RequireBinomialGrid("group", "group", "trials"));
+        Assert.Throws<ArgumentException>("trialsColumn", () => rule.RequireBinomialGrid("group", "age", "cell"));
+        Assert.Throws<ArgumentException>("trialsColumn", () => rule.RequireBinomialGrid("group", "age", "group"));
+    }
+
+    [Fact]
     public void AGridNeedsDifferentGroupsAndValues()
     {
         Assert.Throws<ArgumentException>("groups", () => BinomialGrid.Create([], [8], 10));

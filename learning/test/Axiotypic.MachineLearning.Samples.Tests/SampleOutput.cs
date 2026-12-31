@@ -7,10 +7,12 @@ namespace Axiotypic.MachineLearning.Samples;
 internal static class SampleOutput
 {
     /// <summary>The rows that the C# and F# versions of a sample print, after a check that their text is the same.</summary>
-    public static async Task<string[]> BothLanguagesAsync(string name)
+    /// <param name="name">The name of the sample, without an extension.</param>
+    /// <param name="limit">How long each version may run. Without a value, it is the limit for most samples.</param>
+    public static async Task<string[]> BothLanguagesAsync(string name, TimeSpan? limit = null)
     {
-        var lines = await SampleProgram.OutputAsync(name + ".cs");
-        Assert.Equal(lines, await SampleProgram.OutputAsync(name + ".fsx"));
+        var lines = await SampleProgram.OutputAsync(name + ".cs", limit);
+        Assert.Equal(lines, await SampleProgram.OutputAsync(name + ".fsx", limit));
         return Rows(lines);
     }
 

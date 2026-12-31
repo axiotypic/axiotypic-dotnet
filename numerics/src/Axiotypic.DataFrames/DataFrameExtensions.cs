@@ -21,6 +21,7 @@ public static partial class DataFrameExtensions
         [NotNullWhen(true)] out IReadOnlySeries? series)
     {
         ArgumentNullException.ThrowIfNull(dataFrame);
+        ArgumentNullException.ThrowIfNull(name);
 
         series = dataFrame[name];
 

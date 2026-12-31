@@ -15,13 +15,16 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
 | Category bars | [Grouped bars](samples/GroupedBars/), [Stacked bars](samples/StackedBars/) |
-| Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
+| Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Markers and dashes](samples/MarkersAndDashes/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
 By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
 the data range on a continuous axis. It leaves no space beyond an outermost baseline. Fixed limits and single values
 ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
 [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks) without changing the axis limits.
+It also has a [grid line](src/Axiotypic.Plot/README.md#draw-grid-lines) at each of those ticks.
+The [cumulative distribution](samples/Ecdf/) shows how to
+[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels).
 
 An axis has [ticks at whole numbers only](src/Axiotypic.Plot/README.md#read-counts-from-the-axis) when every layer on it
 is a count or a histogram on the count scale. A thin line separates neighboring bins of a histogram. It is
@@ -42,18 +45,18 @@ They check the SVG page size, title and description and compare the file byte fo
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
-| `Residuals` | `residuals` | Signed errors against fitted values and a reference line at zero | [Text](test/Axiotypic.Plot.Tests/ExpectedText/residuals.txt) |
+| `Residuals` | `residuals` | Signed errors against fitted values, with a reference line at zero above the grid lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/residuals.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `GroupedBars` | `groupedBars` | Morning and evening orders side by side for each day | [Text](test/Axiotypic.Plot.Tests/ExpectedText/groupedBars.txt) |
 | `StackedBars` | `stackedBars` | Gains and losses at two warehouses | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stackedBars.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
 | `CountHistogram` | `countHistogram` | Whole-number ticks and a line between neighboring bins | [Text](test/Axiotypic.Plot.Tests/ExpectedText/count-histogram.txt) |
 | `FunctionCurve` | `density` | A triangular density over a histogram on the same scale | [Text](test/Axiotypic.Plot.Tests/ExpectedText/density.txt) |
-| `Ecdf` | `ecdf` | Tied readings, cumulative probabilities and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
+| `Ecdf` | `ecdf` | Tied readings, cumulative probabilities as percentages and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
 | `UtcAxis` | `utc` | A labeled tick at each forecast date in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
-| `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
+| `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units, with grid lines on both | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two solid reference lines in the color of the axes | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `BandWithAMissingBound` | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |
@@ -69,6 +72,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FrameAndTensor` | `frame` | A named frame column and a strided tensor | [Text](test/Axiotypic.Plot.Tests/ExpectedText/frame.txt) |
 | `StepLine` | `step` | Stock levels that change at the end of each interval | [Text](test/Axiotypic.Plot.Tests/ExpectedText/step.txt) |
 | `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
+| `MarkersAndDashes` | `marked` | A plan and its measurements, told apart without color | [Text](test/Axiotypic.Plot.Tests/ExpectedText/marked.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
 
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.

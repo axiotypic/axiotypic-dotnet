@@ -31,8 +31,9 @@ public sealed partial class ModelRanking : IContentSource
     /// <param name="scores">The name and the score of each model.</param>
     /// <remarks>
     /// The scores must pass the checks of <see cref="ModelComparison.Compare"/>. The weights maximize the expected log
-    /// predictive density of a mix of the models. See Yao et al. (2018), https://doi.org/10.1214/17-BA1091. No other
-    /// weights raise its mean over the units by more than 1e-9. When several sets of weights are equally good, as with
+    /// predictive density of a mix of the models. See
+    /// <see href="https://doi.org/10.1214/17-BA1091">Yao et al. (2018)</see>, section 2.1. No other weights raise its mean
+    /// over the units by more than 1e-9. When several sets of weights are equally good, as with
     /// two copies of one model, only the totals have a meaning.
     /// </remarks>
     /// <exception cref="ArgumentException">
@@ -60,7 +61,8 @@ public sealed partial class ModelRanking : IContentSource
             }
         }
 
-        // Each check asks whether two things are equal, so comparing every score with the first covers every pair.
+        // A score without labels can match either of two conflicting lists. Keep the first labeled score as
+        // the reference once the other checks have established that it describes the same observations.
         var first = models[0];
         foreach (var (name, score) in models.AsSpan(1))
         {
@@ -70,6 +72,11 @@ public sealed partial class ModelRanking : IContentSource
             {
                 throw new ArgumentException(
                     $"Cannot rank {PlanText.Show(first.Key)} with {PlanText.Show(name)}. {reason}", nameof(scores));
+            }
+
+            if (first.Value.Target.Answers is null && score.Target.Answers is not null)
+            {
+                first = KeyValuePair.Create(name, score);
             }
         }
 

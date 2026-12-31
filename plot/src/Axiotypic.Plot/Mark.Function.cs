@@ -14,7 +14,9 @@ public static partial class Mark
     /// </remarks>
     /// <exception cref="ArgumentNullException">The function is null.</exception>
     /// <exception cref="ArgumentException">The domain needs two different finite endpoints.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The count cannot give at least two distinct positions in a single array.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The count is below two, exceeds the length of an array or makes two positions round to the same double.
+    /// </exception>
     public static Layer Function(Func<double, double> function, Range<double> domain, int sampleCount)
     {
         ArgumentNullException.ThrowIfNull(function);
@@ -58,7 +60,7 @@ public static partial class Mark
 
 internal sealed record FunctionData(Column<double> X, Column<double> Y) : MarkData
 {
-    public override bool SupportsLineWidth => true;
+    public override bool SupportsStroke => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Function(layer, this);
 }

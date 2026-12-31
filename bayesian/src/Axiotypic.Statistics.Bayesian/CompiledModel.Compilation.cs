@@ -5,12 +5,12 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class CompiledModel
 {
-    // Lists every operand before the nodes that use it.
-    internal static List<Expr> Order(Expr[] roots)
+    // Lists every operand before the nodes that use it. A node to skip is left out, with any operands that only it uses.
+    internal static List<Expr> Order(Expr[] roots, List<Expr>? skip = null)
     {
         // Iterative postorder avoids consuming the call stack for a long sum of likelihoods.
         var order = new List<Expr>();
-        var visited = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<Expr>(skip ?? [], ReferenceEqualityComparer.Instance);
         var stack = new Stack<Expr>();
         foreach (var root in roots)
         {
@@ -41,6 +41,9 @@ public sealed partial class CompiledModel
 
         return order;
     }
+
+    internal static InvalidOperationException UnusedParameter() =>
+        new("Every declared parameter must contribute to the log density.");
 
     // A flat coordinate omitted by every gather has infinite mass, even if it occurs in a named output.
     // Walk the density from its root, since row blocks can hide gathers from the list of evaluation steps.
@@ -110,7 +113,7 @@ public sealed partial class CompiledModel
     private static HashSet<Expr> LogsOfZero(List<Expr> order, Expr[] roots)
     {
         var allowed = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        if (!order.Exists(node => node.Operation is Operation.LogSumExp or Operation.LogAddExp))
+        if (!order.Exists(ElementDependencies.IsLogSum))
         {
             return allowed;
         }
@@ -119,15 +122,10 @@ public sealed partial class CompiledModel
         for (var i = order.Count - 1; i >= 0; i--)
         {
             var node = order[i];
-            var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
+            var isLogSum = ElementDependencies.IsLogSum(node);
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather
                 or Operation.Concat;
-            if (!refused.Contains(node)
-                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Log1mExp
-                    or Operation.Binomial or Operation.BinomialOfLog
-                    // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
-                    || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null }
-                        or { Operation: Operation.NegativeBinomial }))
+            if (!refused.Contains(node) && (isLogSum || passesOn || GivesLogOfZero(node)))
             {
                 allowed.Add(node);
             }
@@ -150,7 +148,15 @@ public sealed partial class CompiledModel
         return allowed;
     }
 
-    // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks.
+    // Whether finite operands can give minus infinity as the log of a probability of zero, and not from an overflow.
+    private static bool GivesLogOfZero(Expr node) =>
+        node.Operation is Operation.Log or Operation.Log1mExp or Operation.Binomial or Operation.BinomialOfLog
+            or Operation.NegativeBinomial or Operation.Multinomial
+        // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
+        || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null };
+
+    // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks. Only
+    // the density uses them.
     private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets,
         bool useBlocks = false)
     {
@@ -163,6 +169,9 @@ public sealed partial class CompiledModel
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var zeros = LogsOfZero(order, roots);
+        // A log-sum ignores minus infinity, so an overflow in anything that it depends on could go unseen. The density
+        // rejects any other infinity, so there only the steps that can keep one need the check.
+        var inputs = useBlocks ? [] : ElementDependencies.LogSumInputs(order, roots);
         var steps = new List<Step>();
         size = 0;
         connected = 0;
@@ -203,9 +212,10 @@ public sealed partial class CompiledModel
 
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
-                node.Weights?.WorkspaceLength ?? 0));
-            steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
-                zeros.Contains(node)));
+                node.Weights?.WorkspaceLength ?? node.Function?.WorkspaceLength ?? 0));
+            var activeInputs = node.Function is { } function ? Array.ConvertAll(function.Inputs, active.Contains) : null;
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive, activeInputs, blocks, isLate,
+                zeros.Contains(node), inputs.GetValueOrDefault(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)

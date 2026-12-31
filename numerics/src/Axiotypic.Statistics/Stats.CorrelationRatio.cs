@@ -37,7 +37,7 @@ public static partial class Stats
     /// </para>
     /// <para>
     /// With few observations per group the result can be well above zero even when nothing connects the group and the
-    /// number. If every observation has a group of its own, it is 1.
+    /// number. If the numbers vary, one group gives 0 and a separate group for each observation gives 1.
     /// </para>
     /// <para>
     /// The result is NaN if a label is null, NA or a floating-point NaN, if a number is missing or infinite, or if every

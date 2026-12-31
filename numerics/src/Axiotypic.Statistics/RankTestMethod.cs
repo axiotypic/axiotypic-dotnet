@@ -18,7 +18,8 @@ public enum RankTestMethod
     Automatic = 0,
 
     /// <summary>
-    /// Counts every way to assign the group labels to the observed values. Equal values need no approximation.
+    /// Counts every way to assign the group labels to the observed values, or the signs to paired differences. Equal values
+    /// need no approximation.
     /// </summary>
     Exact = 1,
 

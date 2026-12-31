@@ -49,7 +49,7 @@ internal static class CollationChanges
                 issues.Add(new DataLossIssue
                 {
                     Classification = DataLossKind.NonUtf8CollationChange,
-                    Authorizable = false,
+                    CanBeAuthorized = false,
                     DeclaredRetirement = false,
                     Table = column.Object,
                     Column = column.Column,

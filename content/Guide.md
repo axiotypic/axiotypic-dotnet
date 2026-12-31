@@ -17,7 +17,10 @@ In this guide:
 - [Write a report](#write-a-report)
 - [Save a page to a file](#save-a-page-to-a-file)
 - [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
+- [Write a document for Quarto](#write-a-document-for-quarto)
+- [Write figures as PNG images](#write-figures-as-png-images)
 - [Open a figure from a terminal](#open-a-figure-from-a-terminal)
+- [Show a report while the program runs](#show-a-report-while-the-program-runs)
 - [Describe your own type](#describe-your-own-type)
 - [Make a table from your own rows](#make-a-table-from-your-own-rows)
 - [Describe a type that you do not own](#describe-a-type-that-you-do-not-own)
@@ -280,6 +283,120 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
 - **Without `Images`,** the document has only the title and the description of each image.
 - **In a GitHub comment,** text such as `#12` can still become a link to an issue.
 
+## Write a document for Quarto
+
+[Quarto](https://quarto.org/) turns Markdown into a web page, a PDF or a Word file. It shows a callout, which is a note
+or a warning, in a box of its own. Set `Callouts` to write each `CalloutBlock` in the form that Quarto reads:
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out) { Callouts = CalloutForm.Quarto };
+page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out, Callouts = CalloutForm.Quarto)
+    page.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+```
+
+```markdown
+::: {.callout-warning}
+The sample is small.
+:::
+```
+
+GitHub has another form, so choose the one for the place where people read the document:
+
+| `Callouts` | Start of a note | On GitHub | In Quarto |
+| --- | --- | --- | --- |
+| `Quotation`, the default | `> **Note:**` | A quotation | A quotation |
+| `GitHub` | `> [!NOTE]` | An alert | A quotation that starts with `[!NOTE]` |
+| `Quarto` | `::: {.callout-note}` | Text, with the marks | A callout |
+
+**Wide columns need no setting.** If a line of a table is longer than 72 characters, Quarto gives each column a share of
+the page. The share comes from the number of dashes under the heading. For such a table, the writer sets that number from
+the text in the column, so that a column of long text gets more room. GitHub ignores the number.
+
+## Write figures as PNG images
+
+A figure from `Axiotypic.Plot` becomes an SVG image, and some tools need PNG. A formatter is a function that
+[changes how a type looks](#describe-a-type-that-you-do-not-own). This one uses `Axiotypic.Drawing.Raster` to make a PNG
+image of each figure:
+
+```csharp
+using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot;
+
+var options = new ContentOptions
+{
+    Formatters = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+    {
+        var image = (ImageBlock)figure.ToContent(inner).Blocks[0];
+        var png = ImageSource.Png(stream => PngWriter.Write(figure.Layout().Picture, stream, scale: 2));
+        return RichContent.Create(new ImageBlock(image.Description, png) { Title = image.Title, Data = image.Data });
+    }),
+};
+
+var panel = Plots.Points([5, 10, 20], [9.5, 23.7, 41.25]);
+var chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription("The response rises with the dose.");
+
+MarkdownContentWriter.Save(
+    "report.qmd",
+    page =>
+    {
+        page.Write(chart);
+        page.WriteBlock(new CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."));
+    },
+    new ImageFolder("images", "images"),
+    options,
+    CalloutForm.Quarto);
+```
+
+```fsharp
+open Axiotypic.Drawing.Raster
+open Axiotypic.Plot
+
+let options =
+    ContentOptions(
+        Formatters =
+            ContentFormatters.Empty.With<Figure>(fun figure inner ->
+                let image = figure.ToContent(inner).Blocks[0] :?> ImageBlock
+                let png =
+                    ImageSource.Png(fun stream -> PngWriter.Write(figure.Layout().Picture, stream, scale = 2.0))
+                RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+    )
+
+let panel = Plots.Points([| 5; 10; 20 |], [| 9.5; 23.7; 41.25 |])
+let chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription "The response rises with the dose."
+
+MarkdownContentWriter.Save(
+    "report.qmd",
+    (fun page ->
+        page.Write chart
+        page.WriteBlock(CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."))),
+    ImageFolder("images", "images"),
+    options,
+    CalloutForm.Quarto
+)
+```
+
+The file `report.qmd` then has this text, and the image is in `images/response-by-dose.png`:
+
+```markdown
+**Response by dose**
+
+![The response rises with the dose.](images/response-by-dose.png)
+
+::: {.callout-note}
+Each dose is in milligrams.
+:::
+```
+
+- **The scale** is the number of pixels for each unit of the figure. The figure here is 640 units wide, so the image is
+  1280 pixels wide. A larger scale gives a sharper image and a larger file.
+- **The last argument of `Save`** is the form of the callouts. `SaveWithImages`, which helps you
+  [delete the images of an earlier report](#delete-the-images-of-an-earlier-report), has the same argument.
+
 ## Open a figure from a terminal
 
 A terminal cannot show a figure. So at a terminal `ConsoleContentWriter` saves a web page with the figure, its title, its
@@ -343,6 +460,148 @@ do
 - **An error while the figure is made** always reaches your program.
 - **If you set `Terminal`,** settings with a width or escape sequences count as a terminal. In a test, also set `Files`
   to `SavedFiles.Never`.
+
+## Show a report while the program runs
+
+A long calculation gives its results one at a time, and a reader at the terminal wants each one as soon as it is ready.
+That order seldom suits a document. A program checks its data before it can calculate the findings, for example, but the
+findings belong at the top of the page.
+
+`ContentReport` keeps the two orders apart. It takes a title and a writer for the live view, which is usually the
+terminal. `AddSection` returns a section, which has the same calls as any other writer. Here the program writes the first
+section last, and then adds a warning to the second:
+
+```csharp
+using var live = new ConsoleContentWriter(Console.Out);
+var report = new ContentReport("Dose study", live);
+var findings = report.AddSection("Findings");
+var checks = report.AddSection("Checks");
+
+checks.WriteLine($"All {trial.RowCount} rows have a response.");
+findings.WriteLine("The response rises with the dose.");
+findings.Write(figure);
+checks.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+
+HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page => page.Write(report));
+```
+
+```fsharp
+do
+    use live = new ConsoleContentWriter(Console.Out)
+    let report = ContentReport("Dose study", live)
+    let findings = report.AddSection "Findings"
+    let checks = report.AddSection "Checks"
+
+    checks.WriteLineFormat $"All {trial.RowCount} rows have a response."
+    findings.WriteLine "The response rises with the dose."
+    findings.Write figure
+    checks.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+
+    HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
+```
+
+The live view has each part in the order in which the program wrote it. This is the text if the output is redirected. At
+a terminal, the path of the figure follows its description:
+
+```text
+Dose study
+==========
+
+Checks
+------
+
+All 3 rows have a response.
+
+Findings
+--------
+
+The response rises with the dose.
+
+Response by dose
+The response rises with the dose.
+
+Checks (continued)
+------------------
+
+Warning: The sample is small.
+```
+
+The page in `report.html` has `Findings` and then `Checks`, each with one heading.
+
+- **Any writer takes the report.** Call `Write` with it, as with any other value, in the function that you give to `Save`.
+- **The live view shows a line as soon as the line ends.** To show something only there, write to `live` itself.
+- **A section with no content appears nowhere,** so you can add every section at the start.
+- **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
+- **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
+  same rows. A formatter that you give only to the writer of the document does not change them.
+- **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
+- **If the live writer throws an error for a block,** the document does not get that block either.
+- **After you dispose of `live`,** the sections still take content, and only the document gets it.
+
+### Delete the images of an earlier report
+
+A Markdown report links to image files. If a new report has fewer figures than the last one, the old files stay beside
+it. `SaveWithImages` does the same as `Save` and returns the path of each image that the document uses, so a program can
+delete the others:
+
+```csharp
+static void SaveReport(ContentReport report)
+{
+    var images = MarkdownContentWriter.SaveWithImages(
+        "docs/report.md", page => page.Write(report), new ImageFolder("docs/images", "images"));
+
+    if (Directory.Exists("docs/images"))
+    {
+        foreach (var old in Directory.GetFiles("docs/images").Except(images))
+        {
+            File.Delete(old);
+        }
+    }
+}
+```
+
+```fsharp
+open System.IO
+
+let saveReport (report: ContentReport) =
+    let images =
+        MarkdownContentWriter.SaveWithImages(
+            "docs/report.md",
+            (fun page -> page.Write report),
+            ImageFolder("docs/images", "images")
+        )
+
+    if Directory.Exists "docs/images" then
+        for old in Directory.GetFiles "docs/images" |> Seq.except images do
+            File.Delete old
+```
+
+For the report above, `docs/report.md` then has this text:
+
+```markdown
+# Dose study
+
+## Findings
+
+The response rises with the dose.
+
+**Response by dose**
+
+![The response rises with the dose.](images/response-by-dose.svg)
+
+## Checks
+
+All 3 rows have a response.
+
+> **Warning:** The sample is small.
+```
+
+- **This deletes every other file in the directory,** so use the directory for the images of this document alone.
+- **Give both calls the directory in the same form.** Each path starts with the directory that you gave to
+  `ImageFolder`. If one call has `docs/images` and the other has its full path, no two paths are equal and the program
+  deletes the new images too.
+- **The writer makes the directory with the first image.** Without the call to `Directory.Exists`, a report that has never
+  had an image throws an exception.
 
 ## Describe your own type
 

@@ -7,6 +7,7 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 public sealed class PopulationCell
 {
     /// <summary>Describes one cell, in the units of the plan.</summary>
+    /// <remarks>For an intercept-only model, pass <see cref="Modeling.Profile.Empty"/> as <paramref name="profile"/>.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The trial count is negative or the group choice is unknown.</exception>
     public PopulationCell(Profile profile, int trials, PopulationGroup group = PopulationGroup.Fitted)
     {

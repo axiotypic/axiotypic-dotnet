@@ -595,6 +595,7 @@ public sealed class CategorySplitTests
     [Theory]
     [InlineData("squared")]
     [InlineData("huber")]
+    [InlineData("absolute")]
     [InlineData("classifier")]
     public void AWeightActsAsCopies(string loss)
     {
@@ -618,9 +619,9 @@ public sealed class CategorySplitTests
             }
             else
             {
-                // Regression compares every bit of a gain, so give it targets without ties. The absolute loss has only two slopes, so
-                // its splits often tie, on numbers as well as on categories, and rounding then chooses one.
-                double[] targets = [.. y.Select(value => value + random.NextDouble())];
+                // Few distinct targets make many ties, above all with the two slopes of the absolute loss. Sums of tenths round, but
+                // rounding must not choose between equal gains.
+                double[] targets = [.. y.Select(_ => 0.1 * Math.Floor(3 * random.NextDouble()))];
                 var plan = TreeRegressors.BoostedTrees(5, 0.3, Loss(loss), tree);
                 expected = plan.Fit(Rows(x, copies), [.. copies.Select(row => targets[row])], cancellationToken: Token).Predict(x);
                 actual = plan.FitWeighted(x, targets, weights, cancellationToken: Token).Predict(x);
@@ -811,15 +812,12 @@ public sealed class CategorySplitTests
     }
 
     [Fact]
-    public void AModelWithCategoriesCannotBeSavedOrExplainedAsNumbers()
+    public void AModelWithCategoriesIsNotExplainedAsNumbers()
     {
         var x = Column(0, 1, 2);
         double[] y = [10, 0, 10];
         var tree = Tree(maxLeaves: 2).Fit(x, y, cancellationToken: Token);
         var boosted = TreeRegressors.BoostedTrees(1, 1, tree: Tree(maxLeaves: 2)).Fit(x, y, cancellationToken: Token);
-        using var file = new MemoryStream();
-        Assert.Contains("category", Assert.Throws<NotSupportedException>(() => boosted.Save(file)).Message, StringComparison.Ordinal);
-        Assert.Equal(0, file.Length);
         foreach (var model in new IRegressionModel[] { tree, boosted })
         {
             Assert.Contains("categories", Assert.Throws<NotSupportedException>(() => TreeShap.Exact(model, x, x,

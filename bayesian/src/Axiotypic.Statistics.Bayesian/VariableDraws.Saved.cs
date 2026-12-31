@@ -17,7 +17,8 @@ public sealed partial class VariableDraws
     internal VariableDraws(int draws, ModelParameter block, bool derived, double[][] values, double[][]? coordinates)
     {
         Name = block.Name;
-        Length = block.Length;
+        Length = block.ValueCount;
+        CoordinateCount = block.Length;
         Dimension = block.Dimension;
         Schema = block.Schema;
         IsDeterministic = derived;
@@ -31,7 +32,7 @@ public sealed partial class VariableDraws
     internal double[] PackValues() => Pack(_values, DrawsPerChain * Length);
 
     /// <summary>Copies the unconstrained coordinates. A chain with no live draw never stored any, so it has zeros.</summary>
-    internal double[] PackCoordinates() => Pack(_positions ?? new double[]?[Chains], DrawsPerChain * Length);
+    internal double[] PackCoordinates() => Pack(_positions ?? new double[]?[Chains], DrawsPerChain * CoordinateCount);
 
     private static double[][] Split(ReadOnlySpan<double> values, int chains)
     {

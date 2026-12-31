@@ -13,9 +13,9 @@ The guides to [graphs and adjustment](../causal/src/Axiotypic.Causal/README.md),
 [regression](../causal/src/Axiotypic.Causal.Regression/README.md),
 [Bayesian regression](../causal/src/Axiotypic.Causal.Bayesian/README.md) and
 [diagrams](../causal/src/Axiotypic.Causal.Plot/README.md) have runnable examples, and so does the
-[worked calculation](#check-the-calculation-with-existing-libraries). The libraries cover the first three stages of the
-[implementation sequence](#implementation-sequence), Gaussian outcomes and advice on precision. The rest is a proposal.
-The [implementation plan](causal-modeling-plan.md) gives the tests for each stage.
+[worked calculation](#check-the-calculation-with-existing-libraries). The graph library also checks front-door sets,
+lists implied independencies and exchanges graphs with DAGitty. The adapters support Gaussian outcomes and give
+advice on precision. The [implementation plan](causal-modeling-plan.md) includes proposals for further work.
 
 ## One graph, two checks
 
@@ -80,7 +80,7 @@ path through resources.
 
 ### Check an existing formula
 
-Import `Axiotypic.Statistics.Modeling` for the [formula API](../numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula)
+Import `Axiotypic.Statistics.Modeling` for the [formula API](../site/guides/modeling/write-a-formula.qmd)
 and `Axiotypic.Causal.Modeling` for the two checks.
 The frame `students` has one row per student. Both predictors are integers coded 0 or 1. The product includes their
 main effects and their interaction, so the difference can vary with prior attainment.
@@ -128,14 +128,19 @@ var estimate = comparison.FitGlm();
 var draws = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
 
 var diagram = CausalPlot.Diagram(dag).Highlight(binding.Report);
-var effects = CausalPlot.Effects(estimate.Summary, draws.Summary);
+if (estimate.Summary.Count > 0 && draws.Summary.Count > 0)
+{
+    var effects = CausalPlot.Effects(estimate.Summary, draws.Summary);
+    Console.Write(effects);
+}
 ```
 
 The target is the fixed set of training students, with equal weight per student. The binding supplies a plan only
 when both the graph check (`Report`) and the data and scope check (`DataReport`) pass. Use `TryGetPlan` to branch on
 that decision or `RequirePlan()` to throw an exception that retains both reports. `Compare` accepts the two observed
 treatment levels in either order, including observed spellings of a category. The results retain the original fit
-or posterior, diagnostics and the named comparison. An estimation failure leaves the graph check intact.
+or posterior, diagnostics and the named comparison. A failed fit leaves the graph check intact. Inspect the
+diagnostics before interpreting a result. An empty summary cannot be plotted.
 
 Use the same objects from F#. A function that inspects a model only needs a graph, two variables and a specification.
 
@@ -414,9 +419,10 @@ be independent of prior attainment. Conditioning on tutoring blocks `prior -> tu
 `prior -> passed <- practice` as a collider. A direct arrow from prior attainment to practice would remove this
 implication. The four-cell example below lacks practice data, so this implication is untested.
 
-Expose `ImpliedIndependencies` with limits and a separate `TestImplications` operation. Restrict tests to measured
-variables. Start with partial correlations under a joint Gaussian model or tests on discrete tables with adequate
-counts. Report effect sizes, uncertainty, sample size, conditioning set, method, multiplicity policy and skipped tests.
+`dag.ImpliedIndependencies(maxResults)` lists observed pairs and a smallest observed separating set for each.
+The proposed `TestImplications` operation would test these statements against data. Start with partial correlations
+under a joint Gaussian model or tests on discrete tables with adequate counts. Report effect sizes, uncertainty,
+sample size, conditioning set, method, multiplicity policy and skipped tests.
 A violation may reflect measurement, selection or a bad statistical test. Agreement cannot establish direction. For
 example, `A -> B -> C` and `A <- B -> C` imply the same separation of A and C given B.
 
@@ -445,7 +451,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `OpenedCollider` | `CheckAdjustment`, `CheckOutcome` | `Fail` | The diagnostic lists every input that is a collider on the reported open path or descends from one. |
 | `BlockedCausalPath` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input lies on a causal path, so the model holds part of the effect fixed. |
 | `OutcomeDescendant` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input is forbidden as a descendant of the outcome. This applies where the treatment reaches the outcome. Where it cannot, no variable is forbidden. |
-| `MediatorDescendant` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input is a descendant of a variable on a causal path, and not of the outcome. It holds part of the effect fixed too. |
+| `MediatorDescendant` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input descends from a mediator but lies off the causal paths and does not descend from the outcome. Conditioning on it can bias the estimate. |
 | `UnexpectedInput` | `CheckMechanism` | `Fail` | An input is not a parent of the response. |
 | `OmittedParent` | `CheckMechanism` | `Fail`, or an advisory in review mode | A parent of the response is not an input, which restricts the factor. |
 | `MissingValues` | `CheckOutcome`, `BindOutcome` | `Fail` | A row lacks a value that the comparison needs. No row is dropped. |
@@ -595,14 +601,14 @@ var picture = problem.Layout(size, textStyle).Picture;
 SvgWriter.Write(picture, stream);
 ```
 
-- Put causes before their effects in a deterministic layout, from top to bottom or from left to right. Order each layer
-  to reduce crossings, and let a long arrow pass between nodes. Measure labels before placing nodes, and break them over
-  several lines if the caller asks. Route arrows to the node boundary. Allow saved positions and keep them fixed across
-  views. Choose the smallest page if the caller gives none. Report overlaps, and the size needed if a page is too small.
+- Put causes before their effects, from top to bottom or from left to right. Order each layer to reduce crossings,
+  and let a long arrow pass between nodes. Measure labels before placing nodes. Route arrows to the node boundary.
+  Pass the same page size to keep positions fixed across views. Without a size, the layout looks for a small page
+  that fits. Its bounded search can miss a smaller page.
 - Show observed and latent nodes with different outlines. Label the treatment and outcome. Mark adjusted nodes with
   a second outline. Emphasize the exact path from the report. Keep arrowheads even when the traversal runs backward.
-- Show removed arrows in the adjustment check and intervention views with distinct captions. Supply a text summary
-  of nodes, arrows, decisions and highlighted paths. Color alone cannot convey any of these distinctions.
+- The adjustment and intervention views omit different arrows. Each view has its own caption and lists the omitted
+  arrows in `HiddenArrows`. The text summary includes nodes, arrows, decisions and highlighted paths.
 - Return a [Drawing picture](../drawing/src/Axiotypic.Drawing/README.md) for a diagram. Use
   [Drawing.Text](../drawing/src/Axiotypic.Drawing.Text/README.md) for labels and `SvgWriter` for export. Let the
   caller supply the font. Compose the diagram and the laid-out plot with `PictureBuilder.DrawPicture`.
@@ -658,10 +664,8 @@ target and interval kind. C# and F# use the same assemblies.
 | Wider estimation | Gaussian outcomes, counts with explicit denominators and exposure rules, continuous covariates, new targets, bootstrap, subgroup effects and model diagnostics | Verify units, weights, overlap, paired uncertainty and failure behavior for each addition. |
 | Structural models | Whole-system review, simulation from explicit mechanisms, interventions, implied independence tests and sensitivity across graphs | Check a small discrete model by exact enumeration. Confirm that changing treatment replaces only its own equation. |
 
-For the first release, aim through the third stage. The first useful change is smaller. Given an existing
-`RegressionSpec`, return the checked inputs, an explanation and one path, with no fitting required. The
-[implementation plan](causal-modeling-plan.md) puts a stage before these that fixes the reference answers, and it gives
-every stage its tasks and an exit test.
+The [implementation plan](causal-modeling-plan.md) starts with independent reference answers and gives each stage
+its tests. A check of a `RegressionSpec` needs no fit.
 
 ### Tests that can expose a wrong answer
 
@@ -714,7 +718,9 @@ give `LatentInput`.
 
 ### Extensions with separate assumptions
 
-A fuller library could add front-door identification, the general identification algorithm, explicit bidirected
+The [front-door rule](../causal/src/Axiotypic.Causal/README.md#read-the-front-door-formula) can identify some effects
+that adjustment cannot. The graph check returns a formula and the support condition to verify before estimating it.
+Further extensions could include the general identification algorithm, explicit bidirected
 edges for unobserved common causes, joint or repeated interventions, weighting and doubly robust estimators.
 Each method needs its own identification result and model checks. A treatment model for weighting predicts
 treatment, so it cannot use the outcome regression check unchanged.

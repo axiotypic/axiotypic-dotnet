@@ -18,6 +18,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `group_average.py` | `group_average.json` | [Averages over a group effect](#averages-over-a-group-effect), by numerical integration at 25 digits. [`GroupAverageTests`](../GroupAverageTests.cs) reads them. |
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
 | `normal_probability.py` | `normal_probability.json` | [Normal probabilities](#normal-probabilities) in both tails at 700 digits, and the posterior of a signal detection model by numerical integration. [`NormalProbabilityTests`](../NormalProbabilityTests.cs) reads them. |
+| `ordered_logistic.py` | `ordered_logistic.json` | [Ordered answers](#ordered-answers): probabilities and slopes at 100 digits, a posterior by numerical integration, and an example with the answers no and yes. [`OrderedLogisticTests`](../OrderedLogisticTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
@@ -183,6 +184,7 @@ uv run --locked --group arviz precision.py
 uv run --locked group_average.py
 uv run --locked log_sum_exp.py
 uv run --locked normal_probability.py
+uv run --locked ordered_logistic.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked probability_priors.py
@@ -304,6 +306,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 | `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `inverseGammaPrior`, `inverseGammaData` | Log density and derivatives for shape, scale and any free coordinate | Values from the smallest to the largest `double`, shapes from 1e-300 to 1e300, and values close to the mean at large shapes |
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
 | `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
@@ -378,6 +381,10 @@ The same factor of 16 × ε applies to these distributions:
   and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
   and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
   the digamma by a logarithm, bounded by 1/a.
+- For inverse gamma shape a, scale b and value x, set z = b / x. The scales are those of the gamma distribution, with one
+  change. The density is flat at z = a, so for a prior near the mean the rounding of the log mean counts only through its
+  square. `density` in the JSON is the log density of x itself, without the change of variables. The tests compare it
+  within 10⁻¹², relative to its size.
 - For Student t, let t be the distance from the center in units of scale, ν the degrees of freedom, and
   `p = t² / (ν + t²)`. The log density scale includes the logs of ν and the scale, `(ν + 1) ln(1 + t²/ν)` and any
   change of variables. For the derivative with respect to ν, use `1/(ν (1 + ν))` for the peak and
@@ -478,6 +485,96 @@ The script adds up the density on a grid of equally spaced points at 25 digits. 
 spacing or a wider grid moves a result by more than 1e-14, or if SciPy's `dblquad` differs by more than 1e-7. All these
 limits are relative. The posterior means are 1.46667 for `d` and 0.48270 for `b`, and the logarithm of the evidence is
 -8.69349.
+
+## Answers with no order
+
+[`CategoricalTests`](../CategoricalTests.cs) reads `categorical.json`. The inputs are synthetic. Each row of `cases`
+gives two predictors a and b, an answer position, its log probability and the derivatives with respect to a and b.
+All three answers occur at every pair of predictors. The grid includes equal predictors, very unlikely answers and
+answers whose probability rounds to one. The expected values use mpmath 1.4.1 at 420 decimal digits. This leaves more
+than 40 digits after subtracting a probability near 1 from 1, even at a predictor of 800.
+
+To reproduce a row with the locked environment in this directory, use the following calculation. Supply the inputs
+as Python floats, so mpmath reads the same binary values as the test.
+
+```python
+from mpmath import mp
+
+mp.dps = 420
+a, b, k = 800.0, -800.0, 1
+weights = [1, mp.exp(a), mp.exp(b)]
+p = [w / sum(weights) for w in weights]
+values = [mp.log(p[k]), (k == 1) - p[1], (k == 2) - p[2]]
+print([mp.nstr(v, 40) for v in values])
+```
+
+The test allows a relative error of 1e-12 plus twice the smallest positive double. The absolute allowance covers the
+rounding of subnormal results. The limits, draws and seed were fixed before the comparison.
+
+For `means`, the three counts are 50, 30 and 20. The first answer is the reference. The two predictors have independent
+normal priors with mean 0 and standard deviation 1.5. The following grid integrates the posterior with NumPy. The
+weight at each point is the likelihood times the prior density, up to a common factor. Widening the grid and halving
+the spacing changes each mean by less than 1e-12.
+
+```python
+import numpy as np
+
+
+def integrate(limit, step):
+    x = np.arange(-limit, limit + step, step)
+    a, b = x[:, None], x[None, :]
+    denominator = 1 + np.exp(a) + np.exp(b)
+    log_mass = 30*a + 20*b - 100*np.log(denominator) - (a*a + b*b)/4.5
+    mass = np.exp(log_mass - log_mass.max())
+    return [float((mass * w / denominator).sum() / mass.sum()) for w in (1, np.exp(a), np.exp(b))]
+
+
+means = integrate(8, 1/64)
+assert np.max(np.abs(np.subtract(means, integrate(12, 1/128)))) < 1e-12
+print(means)
+```
+
+## Ordered answers
+
+`ordered_logistic.py` computes the probability of the lowest, of the highest and of a middle answer. It subtracts two
+values of the logistic function in mpmath at 100 digits. The smallest probability is near 4e-30, so at least 40 digits
+are left after the subtraction. The library multiplies three factors instead, so the two share no formula. Each
+threshold minus the predictor runs from -40 to 40. The two thresholds of a middle answer are between 1e-12 and 800
+apart, and 1e-6 is one of the distances. The script stops if a numerical derivative disagrees with a slope, or if SciPy
+disagrees with a probability. It skips SciPy where the thresholds are less than 0.1 apart, because the subtraction then
+loses digits.
+
+The tolerance is `64 × ε` times the size of the expected result, with no absolute floor. Where an exact slope is zero,
+the result must be zero. A `double` near 40 can be wrong by half of its spacing, which is `16 × ε`. The exponential
+turns that into a relative error of the same size, and a middle answer has two such factors. The rest is room for other
+roundings.
+
+The second part, `model`, has the log density of one middle answer in a model with the priors `first ~ Normal(0, 1)` and
+`gap ~ HalfNormal(1)`, and its slopes for the predictor, the first threshold and the logarithm of the gap. The smallest
+gap is near 1e-16. Moving the first threshold moves both thresholds. If the gap is small, the slopes for these two are
+large and opposite, so a program that adds them loses digits. The slopes are numerical derivatives at 100 digits. The
+script stops if the slope for the first threshold is not minus the slope for the predictor, apart from the slope of the
+prior. Each slope is a sum of terms that are at most about 1, so the tolerance here is `64 × ε` times the result or 1,
+whichever is larger.
+
+The third part, `posterior`, is a model of ten invented answers, of which the last five have x = 1:
+
+```text
+change ~ Normal(0, 1)
+first  ~ Normal(-1, 1.5)
+gap    ~ HalfNormal(2)
+P(answer <= never)     = Logistic(first - change x)
+P(answer <= sometimes) = Logistic(first + gap - change x)
+```
+
+The script adds up the density on a grid of equally spaced points, with the logarithm of the gap as the third variable.
+It stops if a finer or a wider grid moves a result by more than 1e-11, or if SciPy's `cubature` over the gap itself
+differs by more than 1e-8. All these limits are relative.
+
+The fourth part, `yesOrNo`, has ten answers, no or yes, at x from 0 to 9. It holds the threshold and the slope with the
+largest likelihood, and the probability of yes at each x. No prior takes part, so any program that fits a logistic
+regression or a cumulative logit model by maximum likelihood should give the same probabilities. A logistic regression
+reports the intercept, which is minus the threshold.
 
 ## Pareto smoothing
 
@@ -665,6 +762,153 @@ We set these tolerances before the first comparison:
 | Posterior integrals | 1e-7, relative |
 | Averages of random draws | 5 standard errors, with a fixed seed |
 
+## Binary links and inverse responses
+
+[`FlightTests`](../FlightTests.cs) uses the logit, probit and complementary log-log links. The two quantities of
+interest are the probability of a failure at 65 °F and LD25, the temperature at which the probability is 0.25.
+[`BinaryLinkTests`](../../Axiotypic.Statistics.Bayesian.FSharp.Tests/BinaryLinkTests.fs) uses the same three links with
+the two recruitment priors of C40. Seven and nine successes in twelve trials per group give independent Beta(11, 9)
+and Beta(13, 4) posteriors.
+
+### Flight data and case numbers
+
+David Draper (1993), [Challenger USA Space Shuttle O-Ring](https://doi.org/10.24432/C5PW2T), UCI Machine Learning
+Repository, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The file
+[`o-ring-erosion-or-blowby.data`](o-ring-erosion-or-blowby.data) is the unmodified erosion or blowby series from the
+August 1993 deposit, retrieved December 30, 2026. Its SHA-256 with LF line endings is
+`7f38e97b501414fe1c08dfef29432065f0114ed997f5099ce28036086ef1c236`. The erosion-only series differs on launch 21.
+
+Use one trial per flight. An event means that at least one primary field joint showed thermal distress. Sort by
+temperature in degrees Fahrenheit, then by this event indicator and finally by launch order. All 23 temperature and
+event pairs agree with the [author's companion example](https://www.stat.unm.edu/~fletcher/R-LOGLIN3.pdf#page=85).
+There are seven events. Cases 13 and 14 both have events at 70 °F. Case 18 is launch 21, the event at 75 °F.
+Keep the case numbers fixed when omitting a row.
+
+### Independent values and tolerances
+
+The [prior generator](probability_priors.py) also writes [`binary_links.json`](binary_links.json). It checks the source
+checksum before reading the rows. Run it with the locked environment as above. The .NET tests read the committed files
+offline.
+
+- [`CloglogTests`](../CloglogTests.cs) compares values and slopes with mpmath at 500 digits, using numerical
+  differentiation. Allow 2e-13 times the magnitude, or one step for a subnormal result. Rounding exp(x) can affect the
+  outer exponential by about 750 times the relative error. For a difference of slopes use the sum of their magnitudes.
+- C07 uses the [centered information](../../../../docs/categorical-models-checks.md#c07) for the likelihood alone.
+  Allow 0.001 for the rounded intercept and 1e-6 for the slope and its standard error.
+- C40 and C41 use independent Beta(1, 0.577) and Beta(0.577, 1) probabilities at 55 and 75 °F. Integrate over two
+  uniforms by Gauss–Legendre quadrature. Transform each pair to probabilities, fit the line through their link values
+  and weight by the product of Bernoulli probabilities. The sampled model instead uses the two predictors as coordinates
+  and includes the Jacobian of each transformation. The priors stay fixed in all 23 refits.
+- The first mean slope in each list uses all flights. The rest omit cases 1 through 23 in order. For all flights and
+  for omission 18, also compute the mean probability at 65 °F and the 5%, 50% and 95% quantiles of slope and LD25.
+  Going from 800 to 1200 nodes per dimension must change means by at most 1e-6, slope quantiles by 0.0005 and LD25
+  quantiles by 0.02 °F. These are checks of grid resolution, not bounds on integration error.
+- Use four chains and seed 1065. Allow six Monte Carlo standard errors plus the grid allowance for quantiles. Require
+  no divergences or depth hits. The two longer fits need at least 2000 effective draws for means and 500 for quantiles
+  with rank-normalized R-hat at most 1.01 for the means. The other deletions need 300 effective draws and R-hat at most
+  1.025. The F# means need 500 effective draws.
+- Compute LD25 on each paired draw. Read `QuantilePrecision` in the original chain order. A horizontal line makes the
+  inverse response undefined and projection reports the offending chain, draw and element. For simulation with seed
+  2065, condition on each probability p. The residual has variance p(1 − p) and its square has variance
+  p(1 − p)(1 − 2p)². Allow six standard errors for the sums of residuals and squared residuals.
+
+### Flight results
+
+These are the quadrature estimates. The slope is per degree Fahrenheit on each link scale. The interval for LD25
+runs from the 5th to the 95th percentile of the posterior.
+
+| Link | Flights | Mean slope | Mean probability at 65 °F | Median LD25 (°F) | 90% interval (°F) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Logit | All | −0.20115 | 0.46254 | 69.80 | 65.14 to 76.27 |
+| Logit | Omit 18 | −0.26385 | 0.43075 | 68.14 | 64.03 to 72.85 |
+| Probit | All | −0.11882 | 0.47378 | 70.15 | 65.74 to 76.17 |
+| Probit | Omit 18 | −0.15198 | 0.44016 | 68.44 | 64.60 to 72.86 |
+| Complementary log-log | All | −0.14906 | 0.42448 | 69.40 | 64.70 to 76.47 |
+| Complementary log-log | Omit 18 | −0.18047 | 0.36934 | 67.58 | 63.32 to 73.26 |
+
+### Outstanding source comparisons
+
+The C07 slope standard error from centered information is 0.10823652. The printed 0.1073 still needs reconciliation.
+The C40 recruitment counts are invented. C42 checks inversion on the six synthetic profiles with the age by injury type
+interaction from the prior checks. The original 300 trauma rows, their coding and the case-specific comparisons still
+need verification and clearance. These tests do not qualify the book's trauma results.
+
+## What one flight or one prior changes
+
+`flight_sensitivity.py` calculates what the [LaunchRisk sample](../../../samples/LaunchRisk/README.md) estimates. It
+covers the evidence for three links, the effect of each of the 23 flights and the effect of each part of the prior. The
+flights, case numbers and links are those of the [section above](#flight-data-and-case-numbers). The script uses no random
+numbers and takes less than a minute. The .NET tests read its results from
+[`flight_sensitivity.json`](flight_sensitivity.json).
+
+```shell
+uv run --locked flight_sensitivity.py
+```
+
+### How the script integrates
+
+The stated prior has independent Beta(1, 0.577) and Beta(0.577, 1) chances at 55 and 75 °F. The script adds up the
+posterior over equal steps in the log odds of each chance, from −70 to 70. There the integrand is smooth and falls to zero
+on both sides, so the error of the sum falls exponentially with the step. The script stops unless these agree:
+
+- Steps of 0.2 and 0.25 for the evidence, slopes and divergences, within a relative 1e-10.
+- The sums and a Gauss–Legendre rule on the unit square, within 2e-6. This rule uses other points and another change of
+  variable. It converges more slowly, so its limit is wider.
+- Steps of 0.4 and 0.6 for the prior checks, within 1e-6. Steps of 0.25 and 0.35 for the number of events, within 1e-10.
+
+### What it calculates
+
+Let f be the chance of what happened on one flight. Write "all" for the posterior of every flight and "rest" for the
+posterior without that one. The ratio of the two densities is f / F, where F is the average of f over the rest. F is also
+the ratio of the two evidences. The Kullback-Leibler divergences are
+
+```text
+all to rest = average of ln(f) over all − ln(F)
+rest to all = ln(F) − average of ln(f) over the rest
+```
+
+The predicted divergence adds the Bernoulli divergence of the mean chances over the 23 temperatures. `unlikelyData` is
+the chance that a new set of results from the prior has no more evidence than the real set, as in
+[Box (1980)](https://doi.org/10.2307/2982063). Flights at one temperature are exchangeable, so the script sums over the
+number of events at each of the 16 temperatures. A tie counts. `priorEvents` and `posteriorEvents` are the chances of 0
+to 23 events.
+
+| Link | Evidence | Ratio to logit | Without case 18 | Ratio | All to rest, case 18 | Rest to all | `unlikelyData` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Logit | 4.33500e-6 | 1 | 5.99632e-5 | 1 | 0.31862 | 0.39126 | 0.56151 |
+| Probit | 4.72615e-6 | 1.09023 | 7.03746e-5 | 1.17363 | 0.36762 | 0.48106 | 0.58010 |
+| Complementary log-log | 6.12539e-6 | 1.41301 | 6.84800e-5 | 1.14203 | 0.22570 | 0.26171 | 0.60348 |
+
+### Six profiles with exact answers
+
+C42 needs trauma records that we are not cleared to use. `profiles` replaces them with 300 invented records, all at the
+six profiles of the prior. With a logit link, each chance then keeps a beta posterior of its own. The means and both
+divergences have exact formulas, which the script evaluates with mpmath at 40 digits.
+
+### Tests and tolerances
+
+- [`FlightIntegralTests`](../FlightIntegralTests.cs) compares the grid of the sample. Allow 1e-10 plus 1e-8 of the value.
+- [`SplitTTests`](../SplitTTests.cs) compares weighted draws from a split t distribution
+  ([Geweke, 1989](https://doi.org/10.2307/1913710)). A conjugate example has an exact total, mode and curvature. Other
+  tests require a refusal for a saddle, a flat top, a ridge, unstable weights and a missed precision.
+- [`OmissionTests`](../OmissionTests.cs) refits without each flight, compares the weights of leave-one-out scores and
+  leaves out each part of the prior.
+- [`ProfileOmissionTests`](../ProfileOmissionTests.cs) does the same for the six profiles.
+- [`LinkEvidenceTests`](../LinkEvidenceTests.cs) compares `EstimateEvidence` and checks what it refuses.
+
+Allow four standard errors for a single simulated result, as in the
+[review of simulations](../../../../docs/categorical-models-checks.md). Allow five in a test with many comparisons. If the
+errors are right, 100 comparisons all pass a limit of five with a chance above 0.9999. A wrong prior and a missing
+Jacobian must each miss by more than ten.
+
+### Outstanding comparisons for C41 to C44
+
+- The book gives about 0.58 for Box's global check from simulation. The exact value for the logit is 0.5615. A simulation
+  of 600 sets has a standard error of 0.02, so the two may agree, but we do not know how many sets the book used.
+- We do not know the definition behind the book's local checks near 0.43 and 0.37, so no test compares them. The tests
+  check the chance of each result from the other flights instead.
+- The trauma diagnostics near 0.55, 0.51 and 0.30 for cases 52, 232 and 173 need the original records.
+
 ## Workflow batches
 
 The [Workflow sample](../../../samples/Workflow/README.md) fits three models to 20 made-up batches of ten trials, with
@@ -775,6 +1019,22 @@ Freeze these checks before sampling.
   error of the mean. The independent calibration uses seeds 80000 through 80031, normal cohorts with (mean, SD)
   of (0.9, 0.8) and (1.02, 0.375), their analytic difference and a shifted lognormal tail check. These checks
   exercise a rare event and skewed quantiles. They cannot establish absence of bias in the fitted sampler.
+
+Run the same pairs through the two methods of an [analysis plan](../../../Analysis-plans.md).
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj -c Release --explicit on \
+  --filter-method Axiotypic.Statistics.Bayesian.ReplicationSimulationTests.TheMethodsOfAnAnalysisPlanAgainstContinuousReferences
+```
+
+It saves and reloads each record and each set of draws before it compares the two studies. The plan has the limits of the
+sampler above, so the methods and the checks accept the same fits. Each change must also agree with the calculation above
+within 1e-12, and the Wald change with R within 1e-7.
+
+The decision in `replication-plan-release.json` covers all of this. It is `Unresolved` if a pair has no change, and
+`Investigate` if one differs. The report gives the reason with the seeds, also for a record that does not load. With the
+same seed, both tests get the same draws. The second test says that the methods, the files and the comparison keep the
+result. It is no further evidence about the sampler.
 
 ### Measured baseline
 

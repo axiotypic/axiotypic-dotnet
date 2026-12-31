@@ -55,11 +55,16 @@ overrides:
     ignoreRegExpList:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
+  # The letters of failed checks, often after the number of a fold, such as 3RB.
+  - filename: 'bayesian/benchmarks/TuningReuse/results.csv'
+    ignoreRegExpList:
+      - /\b\d?[A-Z]+\b/g
 words:
   - Abril
   - ADATE
   - addoption
   - Adrain
+  - agresti
   - Aitkin
   - Akima
   - alef
@@ -94,6 +99,7 @@ words:
   - baydin
   - bcaboot
   - bdiag
+  - Benjamini
   - Bera
   - betabinom
   - betainc
@@ -120,16 +126,22 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker
   - Bowker's
   - brentq
+  - Breslow
   - brms
   - Brodlie
   - broyden
+  - BTRS
+  - Brynjarsdóttir
+  - btol
   - Butland
   - Bürkner
   - Businger
   - bvls
   - byref
+  - catr
   - causaleffect
   - cdist
   - Chandrupatla
@@ -137,8 +149,11 @@ words:
   - chisquare
   - chordality
   - chordless
+  - Chuanhai
   - chunksize
   - chwirut
+  - CIEDE
+  - CIELAB
   - Cinelli
   - citeproc
   - cityblock
@@ -150,6 +165,8 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - congruential
+  - conlim
   - corrcoef
   - Correia
   - Correll
@@ -158,6 +175,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - cressie
   - Crombie
   - Cronbach
   - crossref
@@ -180,6 +198,7 @@ words:
   - dendrograms
   - densification
   - derivs
+  - deutan
   - dgecon
   - dgetrf
   - diag
@@ -206,6 +225,7 @@ words:
   - ebfmi
   - ecdf
   - eckerle
+  - Efraimidis
   - efron
   - Eicker
   - eigendecomposition
@@ -225,6 +245,7 @@ words:
   - epsrel
   - equipartition
   - erfinv
+  - errstate
   - Eshof
   - estimability
   - estimand
@@ -247,9 +268,11 @@ words:
   - fftfreq
   - fftshift
   - Fieller
+  - Fienberg
   - filip
   - findroot
   - finfo
+  - Fitz
   - fixef
   - flatnonzero
   - fontconfig
@@ -267,6 +290,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaincc
   - gammaln
   - gammaprod
   - Garbow
@@ -277,6 +301,7 @@ words:
   - gemv
   - geomspace
   - gesvd
+  - Geweke
   - geyer
   - Giesbrecht
   - Gilby
@@ -303,6 +328,7 @@ words:
   - halekoh
   - halfnorm
   - Halton
+  - halvings
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
@@ -325,11 +351,14 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hochberg
   - Hoenig
+  - hormann
   - Hotelling
   - hybr
   - hypergeom
   - hypergeometric
+  - Hörmann
   - højsgaard
   - hsgp
   - hyndman
@@ -356,6 +385,7 @@ words:
   - interventional
   - intraclass
   - invertlaplace
+  - invgamma
   - irank
   - irfft
   - IRLS
@@ -397,6 +427,7 @@ words:
   - kronrod
   - Kruschke
   - Kruskal
+  - Kullback
   - Kunzmann
   - Kurowicka
   - Kutta
@@ -412,8 +443,12 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - Leibler
+  - lemire
+  - Lentz
   - levenberg
   - Lewandowski
+  - Lewandowsky
   - lfilter
   - liang
   - libjpeg
@@ -448,10 +483,12 @@ words:
   - Lundberg
   - LXXVI
   - Maathuis
+  - Machado
   - mackinnon
   - majumdar
   - Makransky
   - Mandel
+  - mannwhitneyu
   - marginaleffects
   - Margossian
   - Markdig
@@ -508,11 +545,13 @@ words:
   - multiscale
   - multiword
   - mvvm
+  - Nagumo
   - Narasimhan
   - nbinom
   - ncdf
   - ndraws
   - ndtr
+  - ndtri
   - nedev
   - Nelder
   - Nesterov
@@ -525,6 +564,8 @@ words:
   - Neyman
   - nfev
   - nfkc
+  - ngram
+  - Nian
   - nlme
   - nocedal
   - nologo
@@ -545,6 +586,7 @@ words:
   - nonfinite
   - nonhorizontal
   - nonid
+  - nonincreasing
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -572,11 +614,13 @@ words:
   - nullness
   - Nutpie
   - Nychka
+  - O'Hagan
   - Ogita
   - Oijen
   - oleary
   - Olsson
   - Olver
+  - oneill
   - opset
   - opsets
   - optout
@@ -596,6 +640,7 @@ words:
   - pbkrtest
   - pchip
   - pdag
+  - PDFium
   - pdist
   - pdtr
   - pearsonr
@@ -613,6 +658,7 @@ words:
   - polyroots
   - polyval
   - Polzer
+  - Poppler
   - posdef
   - posteriordb
   - posteriori
@@ -622,6 +668,7 @@ words:
   - precomposed
   - precomputes
   - predeclare
+  - predeclared
   - PreliZ
   - Pregibon
   - prespecified
@@ -629,6 +676,7 @@ words:
   - printfn
   - proba
   - probit
+  - protan
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -638,6 +686,7 @@ words:
   - psmdcp
   - pspp
   - ptgp
+  - PTRS
   - pvalue
   - pwrss
   - PyMC
@@ -667,6 +716,7 @@ words:
   - Reinsch
   - relinks
   - rels
+  - reltol
   - reml
   - renv
   - replayable
@@ -686,6 +736,7 @@ words:
   - rgba
   - rhat
   - rhoend
+  - Rinaldo
   - rint
   - Riutort
   - Rizzo
@@ -711,12 +762,17 @@ words:
   - Schipf
   - Schucany
   - Silvapulle
+  - sivula
   - Skaug
   - SLATEC
+  - Spirakis
   - spss
   - Starmer
+  - stdtr
   - stepanov
+  - Stieltjes
   - Stigler
+  - studentized
   - subnamespace
   - Säilynoja
   - samp
@@ -788,6 +844,7 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - tfidf
   - Thoemmes
   - tibshirani
   - toarray
@@ -801,6 +858,7 @@ words:
   - tridiagonal
   - tril
   - trimmable
+  - tritan
   - triu
   - trixie
   - Trogdon
@@ -832,6 +890,7 @@ words:
   - untimed
   - upem
   - uplo
+  - Vandenberghe
   - vander
   - Vankelecom
   - vanzee
@@ -848,6 +907,7 @@ words:
   - warmups
   - warnaserror
   - watanabe
+  - WCAG
   - webassembly
   - Wedderburn
   - weibull
@@ -864,10 +924,14 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xlogy
+  - xorshift
   - xoshiro
   - xrefmap
   - xtol
   - ybar
+  - Yekutieli
+  - Ying
   - YMDHMS
   - zammitmangion
   - Zeger

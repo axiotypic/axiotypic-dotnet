@@ -41,6 +41,15 @@ public sealed class CodingOptions
         return new CodingOptions(_defaultReference, _choices.SetItem(axis.Name, (axis, reference)));
     }
 
+    // Validate the choices against the original table with Bind before taking a margin.
+    internal CodingOptions ForMargin(CountTable margin)
+    {
+        if (_choices.IsEmpty)
+            return this;
+        var choices = _choices.RemoveRange(_choices.Keys.Except(margin.Axes.Select(axis => axis.Name), StringComparer.Ordinal));
+        return choices == _choices ? this : new CodingOptions(_defaultReference, choices);
+    }
+
     internal ImmutableArray<TableCoding> Bind(CountTable table, string parameter)
     {
         var result = ImmutableArray.CreateBuilder<TableCoding>(table.Axes.Count);

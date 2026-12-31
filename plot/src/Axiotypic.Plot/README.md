@@ -231,10 +231,12 @@ several set it, they must agree. A fixed range on any panel applies to the group
 fixed ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
 same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
 
-`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has
-an explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points
-in one sample. The title, color override, opacity and line width must agree. Untitled layers keep separate styles and
-have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to restore local legends.
+`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
+explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
+sample. The title, color override, opacity and line width must agree. A marker, its size, dashes and a pattern must
+agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
+layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
+restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -276,6 +278,72 @@ Ticks never change limits. Plot shows only the ticks within the final limits, in
 limits shows none. Pass an empty array to hide ticks, for example `y.WithTicks<int>([])` or
 `y |> Axis.withTicks ([||] : int array)`. On a shared axis, one request sets the ticks for
 the group. If several panels supply them, the positions and labels must agree before clipping.
+
+## Format tick labels
+
+Show a share as a percentage, or give each number the same decimal places. Here the ticks at 0.25 and 0.5 read 25 % and
+50 %. The table keeps 0.25 and 0.5.
+
+```csharp
+using Axiotypic.Plot;
+
+var share = Axis.Linear().WithTicks([0.25, 0.5]).WithTickFormat(TickFormat.Percent(0));
+var panel = Plots.Points([0.25, 0.5], [1, 2]).WithX(share);
+var number = share.WithTickFormat(TickFormat.Fixed(2)); // 0.25 and 0.50
+var automatic = share.WithTickFormat(TickFormat.Automatic);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let share = Axis.linear |> Axis.withTicks [| 0.25; 0.5 |] |> Axis.withTickFormat (TickFormat.Percent 0)
+let panel = Plots.points [| 0.25; 0.5 |] [| 1; 2 |] |> Panel.withX share
+let number = share |> Axis.withTickFormat (TickFormat.Fixed 2) // 0.25 and 0.50
+let automatic = share |> Axis.withTickFormat TickFormat.Automatic
+```
+
+- **Decimal places.** Give from 0 to 28. For a percentage, they are the places of the percentage itself.
+- **Culture.** The layout culture sets the signs, the decimal separator and the place of the percent sign. The invariant
+  culture, which is the default, writes 25 % with a space. US English writes 25%. Neither format separates thousands.
+- **Automatic ticks.** They go only where the format does not have to round. With one decimal place, an axis from 0 to 1
+  can have ticks at 0, 0.5 and 1, but not at 0.25. A logarithmic or square-root axis can use other steps in the original
+  units. If there are no such places, layout reports `InvalidData`. Use more decimal places.
+- **Chosen ticks.** Their labels are rounded, with halves away from zero. Layout never drops one. If two ticks in view
+  would read alike, such as 0.121 and 0.124 as whole percentages, it reports `InvalidData`.
+- **Other labels.** Preparation reports `InvalidData` for a format beside literal labels. It reports `AxisTypeMismatch`
+  for a format on a UTC or category axis.
+- **Shared axes.** One panel can set the format for the group. If several set it, they must agree.
+
+## Draw grid lines
+
+A grid line continues a tick across the plot area, so that a reader can compare observations with it. Here the horizontal
+lines pass through the ticks at −10, 0 and 10.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var y = Axis.Linear(new Range<int>(-12, 12)).WithTicks([-10, 0, 10]).WithGridLines();
+var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
+var plain = y.WithGridLines(false);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let y = Axis.linearBetween (Range<int>(-12, 12)) |> Axis.withTicks [| -10; 0; 10 |] |> Axis.withGridLines true
+let panel = Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |] |> Panel.withY y
+let plain = y |> Axis.withGridLines false
+```
+
+An axis has no grid lines by default. A horizontal axis has vertical lines, and a vertical axis has horizontal ones.
+They work with automatic and chosen ticks on every kind of axis. An axis without ticks has no lines.
+
+The lines are one unit wide, in a faint tint of the axis color. They lie behind the axes and every layer, so the zero
+rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
+change no limits, ticks, tables or legends. Panels that share an axis choose separately.
 
 ## Change the margin around the data
 
@@ -362,13 +430,13 @@ match Figure.tryPrepare figure with
         printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
 ```
 
-Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a calculated
-count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
+Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a rule, a
+calculated count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
 
 | In the data | What `Prepare` does |
 | --- | --- |
-| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram or a box plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
-| An infinite value | Reports `InvalidData` on a complete row. A box plot also rejects infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. |
+| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram, a box plot or a violin plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
+| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
 | One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. Otherwise it is a tenth of the absolute value. |
@@ -491,7 +559,9 @@ for bars, counts and histograms. A histogram's horizontal axis places the bin ed
 stay in data units. `Mark.FittedLine` requires linear axes and reports `AxisTypeMismatch` otherwise.
 To draw a curve, sample the fit at enough values and use `Mark.Line`.
 
-Logarithms and square roots use double precision. The two limits map exactly to the ends of the plot.
+The limits map exactly to the ends of the plot. Square-root scales keep nearby values in order. If distinct
+observations round to the same position on the page, layout reports `PrecisionLoss`.
+
 `FromPosition<T>` rounds the inverse to the nearest value of the requested type, with ties to even.
 Extrapolating below the zero of a square-root scale throws `ArgumentOutOfRangeException`. Extrapolating
 more than 1,024 decades past a log limit throws `OverflowException`.
@@ -581,6 +651,9 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   declines as Arabic script. Signs can also include unsupported characters. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or replace `NumberDecimalSeparator`, `NegativeSign` and
   `PositiveSign` in a copy of the culture.
+- **Long titles.** The layout breaks a figure or axis title that is too long for one line at its spaces, into two or three
+  lines of similar length. It uses the fewest lines that fit, and never breaks inside a word or at a no-break space.
+  Summaries and tables keep the title as you wrote it.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
@@ -588,16 +661,16 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
   [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
-  Layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
-  when enlarged. A category axis never drops a label, so many categories need a larger page.
+  Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
+  still fits when enlarged. A category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
-- **Positions.** `ToPosition` takes any supported number type. On a linear axis it calculates the fraction of the axis
-  exactly, then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
-  position. The layout reports `PrecisionLoss` once per affected axis. `FromPosition<T>` maps a page coordinate back
-  to a value. It rounds integer results to the nearest whole number, with ties to even. `Axis.Reverse()` reverses the
-  direction without changing the limits.
+- **Positions.** `ToPosition` takes a supported number on a numeric axis, a zero-based category index on a category axis
+  or an instant on a UTC axis. A linear scale calculates the fraction exactly, then rounds to a `double`. If distinct
+  values round to the same position, layout reports `PrecisionLoss` once per affected axis. To read a page coordinate,
+  use `FromPositionUtc` for instants and `FromPosition<T>` otherwise. Integer results round to the nearest whole number,
+  with ties to even. `Axis.Reverse()` reverses the direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 
 ## Put a figure in a page
@@ -697,6 +770,7 @@ of [Draw a figure](#draw-a-figure). A scale of 2 makes a 1280 × 960 PNG from th
 the same ticks, labels and margins.
 
 ```csharp
+using Axiotypic.Plot;
 using Axiotypic.Plot.Raster;
 
 static void WritePng(PlotLayout layout)
@@ -707,6 +781,8 @@ static void WritePng(PlotLayout layout)
 ```
 
 ```fsharp
+open System.IO
+open Axiotypic.Plot
 open Axiotypic.Plot.Raster
 
 let writePng (layout: PlotLayout) =
@@ -723,9 +799,10 @@ avoid rendering a dense bitmap on the UI thread.
 
 A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
 the last interval includes both ends. Here the bins have widths 1 and 3. Their densities are 1/5 and 4/15, so the
-total area is one. Prepare once to read the counts and draw the bars with the [style above](#draw-a-figure).
+total area is one. Prepare once to read the counts and draw the bars.
 
 ```csharp
+using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
 double[] values = [0, 1, 1, 2, 4];
@@ -734,12 +811,13 @@ var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).Wit
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var prepared = figure.Prepare();
 var counts = prepared.GetTable("heights").Values<int>("count");
-var layout = prepared.Layout(new SizeD(640, 480), style);
+var layout = prepared.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
 using var output = File.Create("heights.svg");
 layout.WriteSvg(output);
 ```
 
 ```fsharp
+open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -754,7 +832,7 @@ let figure =
 
 let prepared = Figure.prepare figure
 let counts = prepared.GetTable("heights").Values<int>("count")
-let layout = prepared.Layout(SizeD(640., 480.), style)
+let layout = prepared.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
 
 let writeHistogram () =
     use output = System.IO.File.Create "heights.svg"
@@ -1026,6 +1104,67 @@ value is an outlier. `SourceRows` lists all the original indices for each box.
 `OutlierRows` lists just the outliers in input order. For observations of type `T`, read their values in that same
 order with `Values<ImmutableArray<T>>("outliers")` from `System.Collections.Immutable`.
 
+## Draw violin plots
+
+A violin shows the shape of a sample as well as its middle. The outline is a smooth estimate of how densely the values
+lie at each height, drawn on both sides of the center. It is the [density curve][density] from Statistics.
+
+```csharp
+using Axiotypic.Statistics;
+using Axiotypic.Plot;
+
+string[] routes = [.. Enumerable.Repeat("North", 10), .. Enumerable.Repeat("South", 10)];
+double[] onTime = [0, 0, 0.05, 0.1, 0.1, 0.2, 0.3, 0.5, 0.9, 1, 0.4, 0.5, 0.5, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8, 0.9];
+var options = new ViolinOptions
+{
+    Scale = ViolinScale.EqualArea,
+    Density = new KernelDensityOptions { Lower = 0, Upper = 1 },
+};
+var shares = Mark.Violin(routes, onTime, options).WithKey("shares");
+var table = Figure.Single(Panel.Create(shares)).Prepare().GetTable("shares");
+var bandwidth = table.Values<double>("bandwidth")[0]; // about 0.164
+```
+
+```fsharp
+open Axiotypic.Statistics
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let routes = Array.append (Array.replicate 10 "North") (Array.replicate 10 "South")
+let onTime =
+    [| 0.; 0.; 0.05; 0.1; 0.1; 0.2; 0.3; 0.5; 0.9; 1.; 0.4; 0.5; 0.5; 0.6; 0.6; 0.6; 0.7; 0.7; 0.8; 0.9 |]
+let options =
+    ViolinOptions(Scale = ViolinScale.EqualArea, Density = KernelDensityOptions(Lower = 0., Upper = 1.))
+let shares = Mark.violinByWith options routes onTime |> Mark.withKey "shares"
+let prepared = shares |> Panel.single |> Figure.single |> Figure.prepare
+let bandwidth = prepared.GetTable("shares").Values<float>("bandwidth")[0]
+```
+
+Leave out the options for equal areas and no limits. Leave out the categories for a single sample. `Plots.Violin` in C#
+and `Plots.violinBy` in F# make the panel in one call. Categories and missing values follow the rules for box plots.
+
+- **Equal areas.** With `ViolinScale.EqualArea`, the default, the same width means the same density in every category.
+  The highest density in the layer fills four fifths of its category. One narrow sample can make the others look thin.
+- **Equal widths.** With `ViolinScale.EqualWidth`, every shape has the same greatest width. Compare the shapes, and not
+  their widths. The page does not show which scale you chose, so say so in the title. The summary and the table do.
+- **One layer.** The scale covers one layer. Do not compare widths between layers or panels.
+- **Limits.** Without limits, a shape goes four bandwidths beyond the values and can show shares below 0 or above 1. Set
+  the limits that the quantity has. No shape goes beyond them, and its area stays the same. A value outside them fails
+  preparation.
+- **Bandwidth.** This sets how smooth the outline is. By default a rule chooses one for each category. Set
+  `Density.Bandwidth` to use one for all.
+- **Median and quartiles.** The dot marks the median, and the bar covers the middle half of the values. They come from
+  the values, as in a box plot, and not from the curve. The bar can be wider than a thin part of the shape.
+- **Few values.** A category with fewer than ten values, or with equal values only, shows each value as a point. Equal
+  values stand side by side, and a long row overlaps to stay in its category. The shape of so few values is mostly
+  chance. Even with a hundred values, a small bump can be chance too.
+- **Axes.** The vertical axis must be linear. On another scale, equal areas would not look equal.
+
+Each table row gives the `category`, `count`, `shape` (`density` or `points`), `scale`, `bandwidth`, `width` and
+`method`, then the `lowerQuartile`, `median` and `upperQuartile`. The width is a fraction of the category. It is NaN for
+points, and so is the bandwidth. `Values<DensityCurve>("density")` gives the curve behind each outline. `SourceRows`
+lists the original indices for each category.
+
 ## Compare sample and theoretical quantiles
 
 A Q–Q plot compares sorted observations with the quantiles of a continuous distribution. The horizontal coordinate
@@ -1110,25 +1249,74 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
 | `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
+| `WithMarker` | Points, residuals, Q–Q plots and the outliers of box plots | A `MarkerShape`: `Disc`, `Square`, `Triangle`, `Diamond`, `InvertedTriangle` or `Cross`. |
+| `WithMarkerSize` | The same marks as `WithMarker` | The diameter in logical page units of a disc with the same area, greater than 0 and at most 16, default 6. |
+| `WithFillPattern` | Bars, counts, histograms and rectangles | A `FillPattern`: `Plain`, `RisingLines`, `FallingLines`, `Dots`, `CrossedLines` or `HorizontalLines`. Bands and areas are always plain and reject a pattern. |
+
+By default the place of a series in the panel chooses its marker, dashes and pattern. Each list above is in the order of
+these six styles. To keep a style when you add or remove a layer, set it. This tells a plan from its measurements
+without color:
+
+```csharp
+using Axiotypic.Plot;
+
+var day = Column.Copy([1, 2, 3]);
+var output = Column.Copy([11, 15, 14]);
+var planned = Mark.Line(day, Column.Copy([10, 12, 14])).WithTitle("Planned").WithDashes(LineDashes.LongDashed);
+var measured = Mark.Line(day, output).WithTitle("Measured").WithDashes(LineDashes.Solid);
+var readings = Mark.Points(day, output).WithTitle("Measured").WithMarker(MarkerShape.Diamond).WithMarkerSize(10);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let day = Column.ofArray [| 1; 2; 3 |]
+let output = Column.ofArray [| 11; 15; 14 |]
+
+let planned =
+    Mark.lineColumns day (Column.ofArray [| 10; 12; 14 |])
+    |> Mark.withTitle "Planned"
+    |> Mark.withDashes LineDashes.LongDashed
+
+let measured = Mark.lineColumns day output |> Mark.withTitle "Measured" |> Mark.withDashes LineDashes.Solid
+
+let readings =
+    Mark.pointsColumns day output
+    |> Mark.withTitle "Measured"
+    |> Mark.withMarker MarkerShape.Diamond
+    |> Mark.withMarkerSize 10.
+```
+
+The [complete example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/MarkersAndDashes) adds a
+rectangle with a pattern. In a heat map made of rectangle layers, use `FillPattern.Plain` so that no pattern hides a cell.
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
 raster output use the same recorded picture.
 
 The six default markers are a disc, a square, a triangle, a diamond, an inverted triangle and a cross, in that order.
-They cover the same area, that of a disc with a radius of 3 units. Titled points and the outliers of a box plot also get
-an outline 1.5 units wide in the background color, which separates them from lines and other markers. The outline covers
-none of an opaque marker. In a translucent layer some color shows through the inner half of the outline.
+They cover the same area, that of a disc with a radius of 3 units, unless you set another size. Titled points and the
+outliers of a box plot also get an outline 1.5 units wide in the background color, which separates them from lines and
+other markers. The outline covers none of an opaque marker. In a translucent layer some color shows through the inner
+half of the outline.
+
+A line and its points share a legend sample 24 units wide. A marker above the default size widens the samples, so that as
+much of the dashes shows beside it as in a sample without a marker. A large marker also keeps the plot area further from
+the edges of the page or grid cell, so that a point on a limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
-it keep the styles that they would have without it. `WithColor`, `WithOpacity` and `WithLineWidth` each change only that
-part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
+it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each
+change only that part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
 
-In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an entry.
-Different settings get separate samples under the same title. Line dashes, point shapes and fill patterns still
-distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
-the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers other than rules count toward
-the six but are not checked.
+In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an
+entry. Different settings get separate samples under the same title. A marker, dashes or a pattern part two layers only
+if both can use it, so a line with dashes and points with a marker share a sample. Line dashes, point shapes and fill
+patterns still distinguish series without color. There are six such styles by default. If two titled series with the
+same kinds of marks have the same one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once.
+Line widths and marker sizes do not count as a difference. Untitled layers other than rules count toward the six but are
+not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses
@@ -1332,7 +1520,7 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 
 Plot treats each of the following as missing:
 
-- a null, or an F# `None` or `ValueNone`
+- a null, `None` in `Column.ofOptions` or `ValueNone` in `Column.ofValueOptions`
 - a floating-point NaN
 - the NA of a type such as `NaInt<int>`
 - a flag of false beside the value
@@ -1364,7 +1552,7 @@ let prepared = Mark.lineColumns day fromOptions |> Panel.single |> Figure.single
 let empty = prepared.IsEmpty // false
 ```
 
-`Plots.Points` and `Plots.Line` do not take an array of nullable values or of options. Make a column first, as above.
+For nullable values or F# options, make a column first so Plot sees the underlying type and the missing rows.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
@@ -1421,7 +1609,7 @@ that. A value that changes before the first call shows in the figure, and one th
 column that you need before you change the frame.
 
 If the columns on one axis have different names, the axis has no title. A title from `WithTitle` always wins, and an empty
-one hides the name. A name that is too long for the page is an error, as any title is.
+one hides the name. A name that does not fit [on three lines](#draw-a-figure) is an error, as any title is.
 
 ## Take a column from a tensor
 
@@ -1459,6 +1647,7 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 
 [dataframes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/BoxPlots
+[density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#density-curves
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md

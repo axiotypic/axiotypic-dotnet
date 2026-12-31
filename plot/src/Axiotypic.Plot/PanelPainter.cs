@@ -3,34 +3,103 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The marks that share one legend sample. The first layer supplies its title and style.</summary>
-internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, bool Pattern, bool Lines, bool Points)
+/// <summary>The marks that share one legend sample.</summary>
+/// <param name="Layer">The first layer, which supplies the title and the color.</param>
+/// <param name="Fills">Whether any layer has a fill.</param>
+/// <param name="Patterned">The first layer whose fill can have a pattern, or null.</param>
+/// <param name="Lined">The first layer with a stroke, or null.</param>
+/// <param name="Pointed">The first layer with points, or null.</param>
+internal sealed record LegendEntry(
+    PreparedLayer Layer, bool Fills, PreparedLayer? Patterned, PreparedLayer? Lined, PreparedLayer? Pointed)
 {
-    // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
-    public double MinimumHeight => Points ? Marker.MaxHeight : Lines ? Layer.Style.LineWidth : 0;
+    /// <summary>Gets the width that the sample needs. A line beside a large marker shows as much of its dashes as a line alone.</summary>
+    public double MinimumWidth => PanelPainter.SampleWidth + (2 * HiddenHalf);
 
+    /// <summary>Gets how much of the line, on each side of the middle, a marker above the default size covers with its outline.</summary>
+    /// <remarks>The sample leaves this part out of the dashes. A smaller marker covers the middle of an unbroken line instead.</remarks>
+    public double HiddenHalf => Lined is not null && Pointed is not null && PanelPainter.MarkerSize(Pointed) > Marker.DefaultDiameter
+        ? PanelPainter.Symbol(Pointed).HalfWidth + Marker.OutlineWidth
+        : 0;
+
+    // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
+    public double MinimumHeight => Math.Max(
+        Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)), Lined?.Style.LineWidth ?? 0);
+
+    /// <summary>Joins the titled layers of a series that look the same wherever two of them have the same kind of ink.</summary>
+    /// <remarks>
+    /// A line has no marker and points have no dashes, so a choice of one cannot part them. A layer joins the first entry that it
+    /// agrees with.
+    /// </remarks>
     public static ImmutableArray<LegendEntry> Group(ImmutableArray<PreparedLayer> layers)
     {
-        return [.. layers.Where(layer => !string.IsNullOrWhiteSpace(layer.Title))
-            .GroupBy(layer => (layer.Series, layer.Style))
-            .Select(group => new LegendEntry(
-                group.First(),
-                group.Any(layer => layer.UsesFill),
-                group.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles),
-                group.Any(layer => layer.UsesStroke),
-                group.Any(layer => layer.UsesPoints)))];
+        var entries = new List<LegendEntry>();
+        var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
+        foreach (var layer in layers)
+        {
+            if (string.IsNullOrWhiteSpace(layer.Title))
+            {
+                continue;
+            }
+
+            var own = new LegendEntry(
+                layer,
+                layer.UsesFill,
+                layer.Kind is MarkKind.Bars or MarkKind.Rectangles ? layer : null,
+                layer.UsesStroke ? layer : null,
+                layer.UsesPoints ? layer : null);
+            var key = (layer.Series, layer.Style.TakeCommon());
+            if (!places.TryGetValue(key, out var candidates))
+            {
+                places.Add(key, candidates = []);
+            }
+
+            var place = candidates.FindIndex(i => entries[i].Agrees(own));
+            if (place < 0)
+            {
+                candidates.Add(entries.Count);
+                entries.Add(own);
+                continue;
+            }
+
+            var entry = entries[candidates[place]];
+            entries[candidates[place]] = entry with
+            {
+                Fills = entry.Fills || own.Fills,
+                Patterned = entry.Patterned ?? own.Patterned,
+                Lined = entry.Lined ?? own.Lined,
+                Pointed = entry.Pointed ?? own.Pointed,
+            };
+        }
+
+        return [.. entries];
+    }
+
+    private bool Agrees(LegendEntry other)
+    {
+        return (Patterned is null || other.Patterned is null || PanelPainter.Pattern(Patterned) == PanelPainter.Pattern(other.Patterned))
+            && (Lined is null || other.Lined is null || PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined))
+            && (Pointed is null || other.Pointed is null
+                || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
+                    && PanelPainter.MarkerSize(Pointed) == PanelPainter.MarkerSize(other.Pointed)));
     }
 }
 
 /// <summary>Draws a prepared panel once its place on the page is known.</summary>
 internal static partial class PanelPainter
 {
+    /// <summary>The width of a legend sample, unless a large marker needs more.</summary>
+    public const double SampleWidth = 24;
+
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
+
+    // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
+    private const byte GridAlpha = 42;
 
     // The number of ways to draw a series that do not depend on its color.
     private const int StyleCount = 6;
@@ -57,6 +126,7 @@ internal static partial class PanelPainter
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
+        PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
         builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
 
         foreach (var layer in panel.Layers)
@@ -88,13 +158,30 @@ internal static partial class PanelPainter
         return builder;
     }
 
-    /// <summary>Returns the number of the dashes, the marker and the fill pattern of a layer. All marks of its series share it.</summary>
+    /// <summary>Returns the number of the default dashes, marker and fill pattern of a series. All its marks share it.</summary>
     /// <remarks>
     /// The colors start again after six series. The style then moves on by one, so that 36 series differ in color or in style.
     /// Only the first six differ in style alone. A layer without a series has the first style, which is solid and plain.
     /// </remarks>
-    public static int Style(PreparedLayer layer) =>
-        layer.Series is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
+    private static int Style(int? place) =>
+        place is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
+
+    public static MarkerShape Shape(PreparedLayer layer) => Shape(layer.Style, layer.Series);
+
+    public static double MarkerSize(PreparedLayer layer) => MarkerSize(layer.Style);
+
+    public static LineDashes Dashes(PreparedLayer layer) => Dashes(layer.Style, layer.Series);
+
+    public static FillPattern Pattern(PreparedLayer layer) => Pattern(layer.Style, layer.Series);
+
+    // The members of each enumeration are in the order of the six styles.
+    public static MarkerShape Shape(LayerStyle style, int? series) => style.Marker ?? (MarkerShape)Style(series);
+
+    public static double MarkerSize(LayerStyle style) => style.MarkerSize ?? Marker.DefaultDiameter;
+
+    public static LineDashes Dashes(LayerStyle style, int? series) => style.Dashes ?? (LineDashes)Style(series);
+
+    public static FillPattern Pattern(LayerStyle style, int? series) => style.Pattern ?? (FillPattern)Style(series);
 
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
 
@@ -121,8 +208,7 @@ internal static partial class PanelPainter
 
     public static void Sample(PictureBuilder builder, LegendEntry entry, PlotTheme theme, RectD row)
     {
-        var first = entry.Layer;
-        var color = Color(first, theme);
+        var color = Color(entry.Layer, theme);
         if (color.A == 0)
         {
             return;
@@ -135,20 +221,34 @@ internal static partial class PanelPainter
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (entry.Pattern)
+            if (entry.Patterned is { } patterned)
             {
-                PaintPattern(builder, first, box, [box], theme, color, CancellationToken.None);
+                PaintPattern(builder, patterned, box, [box], theme, color, CancellationToken.None);
             }
         }
 
-        if (entry.Lines)
+        if (entry.Lined is { } lined)
         {
-            builder.DrawLine(new(left, y), new(left + width, y), Stroke(first, color));
+            var pen = Stroke(lined, color);
+            var hidden = entry.HiddenHalf;
+            if (hidden == 0)
+            {
+                builder.DrawLine(new(left, y), new(left + width, y), pen);
+            }
+            else
+            {
+                // The dashes go on after the marker from where they stopped, so that it hides none of them.
+                var shown = (width / 2) - hidden;
+                builder.DrawLine(new(left, y), new(left + shown, y), pen);
+                builder.DrawLine(
+                    new(left + width - shown, y), new(left + width, y),
+                    new(pen.Color, pen.Width) { Cap = pen.Cap, Join = pen.Join, Dashes = pen.Dashes, DashPhase = pen.Dashes.IsEmpty ? 0 : shown });
+            }
         }
 
-        if (entry.Points)
+        if (entry.Pointed is { } pointed)
         {
-            PaintOutlined(builder, first, [new(left + (width / 2), y)], color, theme);
+            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, theme);
         }
     }
 
@@ -168,19 +268,51 @@ internal static partial class PanelPainter
         {
             Cap = LineCap.Round,
             Join = LineJoin.Round,
-            Dashes = Style(layer) switch
+            Dashes = Dashes(layer) switch
             {
-                1 => [6, gap],
-                2 => [1, gap],
-                3 => [14, gap + 1],
-                4 => [8, gap, 1, gap],
-                5 => [8, gap, 1, gap, 1, gap],
+                LineDashes.Dashed => [6, gap],
+                LineDashes.Dotted => [1, gap],
+                LineDashes.LongDashed => [14, gap + 1],
+                LineDashes.DashDot => [8, gap, 1, gap],
+                LineDashes.DashDotDot => [8, gap, 1, gap, 1, gap],
                 _ => [],
             },
         };
     }
 
-    private static Marker Symbol(PreparedLayer layer) => Marker.Defaults[Style(layer)];
+    public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
+
+    /// <summary>Draws a vertical line at each of <paramref name="xTicks"/> and a horizontal one at each of <paramref name="yTicks"/>.</summary>
+    private static void PaintGrid(
+        PictureBuilder builder, SizeD size, RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks,
+        ImmutableArray<Tick> yTicks, PlotTheme theme)
+    {
+        if (xTicks.IsEmpty && yTicks.IsEmpty)
+        {
+            return;
+        }
+
+        // One path keeps the lines equally faint where they cross.
+        var path = new PathBuilder();
+        foreach (var tick in xTicks)
+        {
+            var position = x!.PositionAt(tick.Fraction);
+            path.MoveTo(new(position, area.Y));
+            path.LineTo(new(position, area.Bottom));
+        }
+
+        foreach (var tick in yTicks)
+        {
+            var position = y!.PositionAt(tick.Fraction);
+            path.MoveTo(new(area.X, position));
+            path.LineTo(new(area.Right, position));
+        }
+
+        // Without the clip, half the width of a line at a limit would be in the margin.
+        var lines = new PictureBuilder(size);
+        lines.DrawPath(path.Build(), new(Ink(theme) with { A = GridAlpha }, AxisWidth));
+        builder.DrawPicture(lines.Build(), Affine2D.Identity, area);
+    }
 
     private static Path2D MakeAxes(
         RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
@@ -242,29 +374,29 @@ internal static partial class PanelPainter
             case MarkKind.BoxPlot:
                 PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), theme, cancellationToken);
                 break;
+            case MarkKind.Violin:
+                PaintViolins(builder, layer, x, y, color, theme, cancellationToken);
+                break;
             case MarkKind.Band:
                 builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                var separators = layer.IsHistogram ? new SeparatorPath() : null;
-                var boxes = FindRectangles(layer, x, y, separators, cancellationToken);
-                builder.FillPath(MakeRectangles(boxes, cancellationToken), color);
-                PaintPattern(
-                    builder, layer, area, [.. boxes.Select(box => RectD.FromCorners(box.First, box.Last))], theme, color, cancellationToken);
-                separators?.Paint(builder, color, theme);
+                PaintRectangles(builder, layer, area, x, y, color, theme, cancellationToken);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
         }
     }
 
-    /// <summary>Finds the top-left and the bottom-right corner of each rectangle that has an area on the page.</summary>
-    /// <remarks>It gives every rectangle to <paramref name="separators"/>, even one without an area.</remarks>
-    private static List<(PointD First, PointD Last)> FindRectangles(
-        PreparedLayer layer, PlotScale x, PlotScale y, SeparatorPath? separators, CancellationToken cancellationToken)
+    private static void PaintRectangles(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        CancellationToken cancellationToken)
     {
-        var boxes = new List<(PointD First, PointD Last)>();
+        var path = new PathBuilder();
+        // Only a pattern needs the individual clip rectangles after the fill.
+        List<RectD>? boxes = Pattern(layer) == FillPattern.Plain ? null : [];
+        var separators = layer.IsHistogram ? new SeparatorPath() : null;
         var halfWidth = ExactNumber.FromDecimal(0.4m);
         var offset = ExactNumber.FromInteger(0);
         if (layer.Group is { Count: > 1 } group)
@@ -300,6 +432,7 @@ internal static partial class PanelPainter
                 var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));
                 var c = y.Clamped(lower?.ReadExact(row) ?? ExactNumber.FromInteger(0));
                 var d = y.Clamped(upper.ReadExact(row));
+                // An empty bin still has a boundary with its neighbor.
                 separators?.Add(a, b, c, d);
                 if (a == b || c == d)
                 {
@@ -308,28 +441,23 @@ internal static partial class PanelPainter
 
                 var (left, right) = (Math.Min(a, b), Math.Max(a, b));
                 var (top, bottom) = (Math.Min(c, d), Math.Max(c, d));
-                boxes.Add((new(left, top), new(right, bottom)));
+                // Use the same winding and one fill to avoid seams between adjacent bins.
+                path.MoveTo(new(left, bottom));
+                path.LineTo(new(left, top));
+                path.LineTo(new(right, top));
+                path.LineTo(new(right, bottom));
+                path.Close();
+                boxes?.Add(RectD.FromCorners(new(left, top), new(right, bottom)));
             }
         }
 
-        return boxes;
-    }
-
-    // All contours have the same winding. One fill avoids seams between adjacent bins.
-    private static Path2D MakeRectangles(List<(PointD First, PointD Last)> boxes, CancellationToken cancellationToken)
-    {
-        var path = new PathBuilder();
-        foreach (var (first, last) in boxes)
+        builder.FillPath(path.Build(), color);
+        if (boxes is { Count: > 0 })
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            path.MoveTo(new(first.X, last.Y));
-            path.LineTo(first);
-            path.LineTo(new(last.X, first.Y));
-            path.LineTo(last);
-            path.Close();
+            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), theme, color, cancellationToken);
         }
 
-        return path.Build();
+        separators?.Paint(builder, color, theme);
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.

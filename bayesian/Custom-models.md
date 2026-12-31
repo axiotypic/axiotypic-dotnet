@@ -166,9 +166,9 @@ or the mean:
 
 - Each row needs an exact count. A [range](Likelihoods.md#fit-counts-reported-as-ranges) is refused, because its
   probability needs the formula at every count in the range.
-- To [refit without some rows](Held-out-data.md), pass the distribution to `split.Prepare`. The automatic refits,
-  such as `model.LeaveOut`, refuse it. The formula can use data that belong to particular rows, and the library cannot
-  see them.
+- To [refit without some rows](Held-out-data.md), pass the distribution to `split.Prepare`. By default, the automatic
+  refits, such as `model.LeaveOut`, refuse it. Its inputs can hold information about the held-out responses, and the
+  library cannot see it. If they do not, you can [keep them](Held-out-data.md#keep-the-inputs-of-a-regression).
 
 ### Supply log likelihoods directly
 
@@ -289,6 +289,204 @@ sensor.AddLogDensity(2. * Functions.LogPhi((mean - 10.) / 2.))
 as `Phi(x)` approaches 1, and gives zero for x above about 8.3. For the logarithm, use `LogPhi(-x)`. The sensor example
 does so with x = (10 − mean) / 2.
 
+## Call a function that supplies its own derivative
+
+The functions above cannot describe every calculation. The solution of an equation is one that they cannot, because
+finding it needs a loop. `Functions.Custom` lets a model call code of yours instead. You supply two functions. One
+calculates the values, and the other gives their derivatives. A derivative says how much a result changes for a small
+change in an input. The sampler needs it to choose where to move.
+
+For example, a national figure gives the overall rate t of early births, and we want the rate in each of four groups of
+mothers. The log odds of group i are c + oᵢ. The offset oᵢ says how far the group is from the others. Group i has a
+share wᵢ of all births, and the shares add up to 1. The intercept c must give the overall rate, so it solves
+Σ wᵢ logistic(c + oᵢ) = t. If every offset is the same o, then c = ln(t / (1 − t)) − o. Otherwise a loop has to find c.
+
+The derivatives need no loop once c is known. Write pᵢ for logistic(c + oᵢ). If c increases by a small amount, the left
+side changes by S = Σ wᵢ pᵢ(1 − pᵢ) times as much. If only oⱼ increases, it changes by wⱼ pⱼ(1 − pⱼ) times as much. The
+two sides must stay equal, which gives both derivatives:
+
+- a small change in t changes c by 1 / S times as much
+- a small change in oⱼ changes c by −wⱼ pⱼ(1 − pⱼ) / S times as much
+
+The first function finds c. It starts between the values that c would have if every offset were the largest or the
+smallest, and improves c with Newton's method until it no longer changes. It keeps each wᵢ pᵢ(1 − pᵢ) in the workspace,
+where the second function reads them. The second function multiplies each derivative of c by `slopes[0]`, the derivative
+of the log density with respect to c, and adds the product to the derivative of the input.
+
+```csharp
+double[] shares = [0.1, 0.4, 0.3, 0.2];
+
+void Solve(FunctionInputs inputs, Span<double> result, Span<double> terms)
+{
+    var rate = inputs[0][0];
+    var offsets = inputs[1];
+    var logOdds = Math.Log(rate / (1 - rate));
+    var (low, high) = (logOdds - TensorPrimitives.Max(offsets), logOdds - TensorPrimitives.Min(offsets));
+    var c = (low + high) / 2;
+    for (var step = 0; step < 100; step++)
+    {
+        var excess = -rate;
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            var p = 1 / (1 + Math.Exp(-(c + offsets[i])));
+            excess += shares[i] * p;
+            terms[i] = shares[i] * p * (1 - p);
+        }
+
+        // The solution is below c if the sum is too large. Stay between the limits.
+        (low, high) = excess > 0 ? (low, c) : (c, high);
+        var next = c - (excess / TensorPrimitives.Sum<double>(terms));
+        next = next >= low && next <= high ? next : (low + high) / 2;
+        if (Math.Abs(next - c) <= 1e-14 * Math.Max(1, Math.Abs(next)))
+        {
+            result[0] = next;
+            return;
+        }
+
+        c = next;
+    }
+
+    result[0] = double.NaN; // Not found, so reject the position.
+}
+
+void AddDerivatives(FunctionInputs inputs, ReadOnlySpan<double> result, ReadOnlySpan<double> slopes,
+    InputDerivatives derivatives, Span<double> terms)
+{
+    var slope = slopes[0] / TensorPrimitives.Sum<double>(terms);
+    derivatives[0][0] += slope;
+    for (var i = 0; i < terms.Length; i++)
+    {
+        derivatives[1][i] -= slope * terms[i];
+    }
+}
+
+var births = new Model();
+var rate = births.Parameter("rate", new Beta(80, 920));
+var offsets = births.Parameter("offsets", new Normal(0, 0.5), new Dimension("group", 4));
+var intercept = births.Deterministic("intercept",
+    Functions.Custom("intercept", [rate, offsets], 1, Solve, AddDerivatives, workspaceLength: 4));
+births.Observe("early", new Binomial(Functions.Logistic(intercept + offsets)),
+    Response.Binomial([12, 25, 21, 20], [90, 400, 310, 180]));
+
+Console.WriteLine(births.CheckDerivatives(positions: 20, seed: 1).Passed); // True
+var fit = births.Sample(new NutsOptions(2));
+```
+
+```fsharp
+let shares = [| 0.1; 0.4; 0.3; 0.2 |]
+
+let sum (values: Span<float>) =
+    TensorPrimitives.Sum(Span.op_Implicit values: ReadOnlySpan<float>)
+
+let solve (inputs: FunctionInputs) (result: Span<float>) (terms: Span<float>) =
+    let rate = inputs[0][0]
+    let offsets = inputs[1]
+    let logOdds = Math.Log(rate / (1. - rate))
+    let mutable low = logOdds - TensorPrimitives.Max offsets
+    let mutable high = logOdds - TensorPrimitives.Min offsets
+    let mutable c = (low + high) / 2.
+    let mutable remaining = 100
+    result[0] <- nan // Rejects the position if the loop finds no solution.
+
+    while remaining > 0 do
+        let mutable excess = -rate
+
+        for i in 0 .. offsets.Length - 1 do
+            let p = 1. / (1. + Math.Exp(-(c + offsets[i])))
+            excess <- excess + shares[i] * p
+            terms[i] <- shares[i] * p * (1. - p)
+
+        // The solution is below c if the sum is too large. Stay between the limits.
+        if excess > 0. then high <- c else low <- c
+        let newton = c - excess / sum terms
+        let next = if newton >= low && newton <= high then newton else (low + high) / 2.
+
+        if abs (next - c) <= 1e-14 * max 1. (abs next) then
+            result[0] <- next
+            remaining <- 0
+
+        c <- next
+        remaining <- remaining - 1
+
+let births = Model()
+let rate = births.Parameter("rate", Beta(80., 920.))
+let offsets = births.Parameter("offsets", Normal(0., 0.5), Dimension("group", 4))
+
+let intercept =
+    Functions.Custom(
+        "intercept", [| rate; offsets |], 1,
+        (fun inputs result terms -> solve inputs result terms),
+        (fun _ _ slopes derivatives terms ->
+            let slope = slopes[0] / sum terms
+            let forRate = derivatives[0]
+            let forOffsets = derivatives[1]
+            forRate[0] <- forRate[0] + slope
+
+            for i in 0 .. terms.Length - 1 do
+                forOffsets[i] <- forOffsets[i] - slope * terms[i]),
+        workspaceLength = 4)
+
+births.Deterministic("intercept", intercept) |> ignore
+births.Observe("early", Binomial(Functions.Logistic(intercept + offsets)),
+    Response.Binomial([| 12; 25; 21; 20 |], [| 90; 400; 310; 180 |]))
+
+printfn "%b" (births.CheckDerivatives(20, 1UL).Passed) // true
+let fit = births.Sample(NutsOptions(2UL))
+```
+
+The C# code also needs `using System.Numerics.Tensors;` and the F# code needs `open System` and
+`open System.Numerics.Tensors`.
+
+**Rules for the two functions:**
+
+- Chains run at the same time and share the functions. Never write to a variable outside the call. Use the workspace,
+  which each chain has for itself. It starts at zero for the first function, and the second one gets it as the first left
+  it.
+- Give the same result for the same inputs. Otherwise the draws do not follow the model.
+- A result that is not finite rejects the position, and so does a derivative that is not finite, for an input that
+  depends on a parameter. This holds even if another expression would drop that derivative, as `Functions.Max` can. The
+  model does not call the functions if an input is not finite, so a loop never starts from such a value.
+- Add every term to the derivative of an input. If you set it instead, a second term replaces the first.
+- Use fixed data directly, like the shares above. Only expressions that depend on a parameter need to be inputs.
+- Let a solver run until its result is as accurate as rounding allows. The result of a solver that stops early jumps a
+  little at the inputs where it starts to need one more step, and no derivative describes a jump.
+- For one gradient the model calls each function once. A prediction calls only the first.
+
+The library supplies no solver for a model, because the best one depends on the equation. `RootFinding.Brent` in
+`Axiotypic.Numerics.Optimization` solves an equation with one unknown and needs no derivative of it. It allocates a little
+memory in each call, and the loop above allocates none.
+
+### Check the derivative
+
+**Run `CheckDerivatives` before you fit.** The model cannot tell that a derivative is wrong. The check draws positions
+from the prior, changes each value of each input a little and compares the change in the result with the derivative that
+you supply. It finds a wrong sign, an input that you left out and a missing factor of `slopes`. If the result has several
+values, it also finds a term that is lost when several of them affect the density.
+
+Suppose that the example adds the terms for the offsets instead of subtracting them. Print the check to see the input and
+the largest difference:
+
+```text
+intercept, input 0: agrees. Largest difference 3.18E-12 at input[0] = 0.0740403, for result[0]: 14.7716 supplied, 14.7716 estimated.
+intercept, input 1: differs. Largest difference 1.3 at input[1] = 1.03465, for result[0]: 0.651628 supplied, -0.651628 estimated.
+```
+
+A wrong derivative does not change the distribution that the sampler aims for, because each step also compares the
+density itself. It sends the sampler in poor directions, so a fit can need far more draws or never cover the
+distribution. We fitted a model with the cube root of one parameter six times, with a derivative twice as large as it
+should be. The effective sample size fell from about 1,400 to between 10 and 720.
+[`CheckSampling`](Convergence.md) found a problem in five of the six fits. It found none in a fit with a derivative 1.3
+times as large, so it does not replace `CheckDerivatives`.
+
+The check needs a prior for every parameter. If a model has a `FreeParameter`, put the function in a small model of its
+own.
+
+### Reload draws of a model with a function
+
+A saved file holds no code. **Record the result of the function with `Deterministic`**, as the example does. If you then
+use [reloaded draws](Saved-draws.md) with a model that has another function, the model calculates the recorded values
+again, finds that they differ and throws an `ArgumentException`. Without a recorded result it cannot notice the change.
+
 ## Add up probabilities stored as logarithms
 
 A model works with the logarithms of probabilities. Sometimes you need the logarithm of a sum of probabilities, for
@@ -375,13 +573,17 @@ prediction, simulation or leave-one-out scoring.
   `Functions.Sum`, `Functions.Concat`, a lookup such as `x[rows]`, an addition, or a subtraction of a finite value.
   If every term is impossible, the fit rejects the position. `PredictExpectedResponse` and `Simulate` follow the same
   rules and throw an `ArithmeticException` where a fit would reject.
-- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
-  so the fit rejects the position.
+- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of
+  zero, so the fit rejects the position. An output of `Deterministic`, a call to `Calculate` and the likelihood of an
+  update check every step on the way to the total. If a step overflows or divides by zero, you get an
+  `ArithmeticException`, even where the total would have been right. For example, at x = 800 you cannot calculate
+  `LogAddExp(-Exp(x), y)`. To avoid this, limit `x` before the exponential, as in `Exp(Min(x, 700))`.
 - **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
   changes with a parameter, the gradient leaves out that change. For example, `LogAddExp(Log(x), 0)` is ln(x + 1), with
   a derivative of 1 at x = 0, but the gradient there is 0.
 - **Outputs.** `Deterministic` cannot store minus infinity. If a term is impossible at a draw, `Sample` throws an
-  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm.
+  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm. On the way to a total,
+  an output can also scale, divide or negate the logarithm of zero, as in `LogAddExp(2 * Log(p), y)`.
 - Plus infinity and NaN reject the position. `Expr.Constant` still takes finite values only.
 
 A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The total then
@@ -560,8 +762,9 @@ The data do not settle every parameter.
   data. Twice the difference between their log likelihoods has approximately a chi-squared distribution if the simpler
   model is right. Its degrees of freedom are the number of extra parameters. The approximation fails if the simpler model
   puts a parameter at the edge of its range, such as a rate of zero.
-- **AIC** is 2k − 2 × log likelihood, where k is `fit.ParameterCount`. Lower is better. The recall model has
-  2 × 2 + 2 × 10.9194, or 25.84.
+- **AIC** is 2k − 2 × log likelihood, where k is the number of free parameters, `fit.ParameterCount`. Lower is better.
+  The recall model has 2 × 2 + 2 × 10.9194, or 25.84. Three proportions that sum to one give three estimates but only
+  two free parameters. For counts of 10, 20 and 30, the log likelihood at the best fit is −4.15435, so AIC is 12.31.
 - **BIC** replaces 2k with k × ln(n), where n is the number of observations. The recall data have five rows but 300
   answers, so say which number you use.
 
@@ -592,8 +795,8 @@ calculations run as a whole, among them:
 - a Gaussian process
 - a binomial likelihood of a probability that is neither
   [converted to log odds](Likelihoods.md#fit-counts-with-any-probability) nor a normal probability from `Phi`
-- a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
-  element
+- a beta prior, or a gamma, inverse gamma, exponential, Student t or half-Student t distribution, with an input that has
+  one value per element
 - a multivariate normal likelihood
 - a vector of rows that two sums use, before the blocks of each sum read it
 

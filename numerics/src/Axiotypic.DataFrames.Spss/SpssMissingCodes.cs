@@ -12,7 +12,7 @@ public enum SpssMissingCodes
     /// <summary>Make it a missing value, and add no column.</summary>
     OmitReasons = 1,
 
-    /// <summary>Keep it as an ordinary value. In a column of dates, a code such as 99 is then a value that is not a date,
-    /// and the reader refuses the file.</summary>
+    /// <summary>Keep it as an ordinary value. In a date column, a code such as 99 includes a time of day.
+    /// The reader refuses it unless <see cref="SpssOptions.DropTimeFromDates"/> is set.</summary>
     Keep = 2,
 }

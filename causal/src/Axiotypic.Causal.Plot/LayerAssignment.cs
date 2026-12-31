@@ -6,16 +6,33 @@ namespace Axiotypic.Causal.Plot;
 /// <summary>Chooses the layer of each variable, counting down from zero at the top.</summary>
 internal static class LayerAssignment
 {
-    /// <summary>Puts each variable directly below its lowest cause, so every variable is as high as it can go.</summary>
-    internal static Dictionary<DagVariable, int> Highest(Dag graph)
+    /// <summary>Tries the shortest arrows first. Pins or a small page can need each variable in its highest layer.</summary>
+    internal static List<Dictionary<DagVariable, int>> Choices(Dag graph)
     {
-        var ranks = new Dictionary<DagVariable, int>();
+        var highest = new Dictionary<DagVariable, int>();
+        bool skipsLayer = false;
         foreach (var variable in graph.TopologicalOrder)
         {
-            ranks.Add(variable, graph.Parents(variable).Select(parent => ranks[parent] + 1).DefaultIfEmpty().Max());
+            int layer = 0;
+            foreach (var parent in graph.Parents(variable))
+            {
+                // Place each effect just below its lowest cause. An arrow skips a layer only when causes differ in rank.
+                int below = highest[parent] + 1;
+                skipsLayer |= layer > 0 && below != layer;
+                layer = Math.Max(layer, below);
+            }
+
+            highest.Add(variable, layer);
         }
 
-        return ranks;
+        // No flow search can shorten an arrow that spans just one layer.
+        if (!skipsLayer)
+        {
+            return [highest];
+        }
+
+        var shortest = Shorten(graph, highest);
+        return shortest.All(rank => highest[rank.Key] == rank.Value) ? [highest] : [shortest, highest];
     }
 
     /// <summary>Moves variables down to make the arrows cross as few layers as possible in total.</summary>
@@ -25,7 +42,7 @@ internal static class LayerAssignment
     /// maximum closure, which a maximum flow finds. Repeating this from the highest layers reaches the shortest total,
     /// and moves nothing that does not help.
     /// </remarks>
-    internal static Dictionary<DagVariable, int> Shorten(Dag graph, Dictionary<DagVariable, int> highest)
+    private static Dictionary<DagVariable, int> Shorten(Dag graph, Dictionary<DagVariable, int> highest)
     {
         var ranks = new Dictionary<DagVariable, int>(highest);
         int last = ranks.Values.DefaultIfEmpty().Max();
