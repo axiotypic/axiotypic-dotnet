@@ -46,4 +46,9 @@ internal static class Diagnostics
         "AXVG0008", "Unsigned value cannot be negated",
         "The underlying type of '{0}' is unsigned, so its generated unary minus throws for every value except zero. Remove INegatableValue<{0}>.",
         "Axiotypic.Values", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    internal static readonly DiagnosticDescriptor EqualityWithoutHashCode = new(
+        "AXVG0009", "Custom equality without a matching hash code",
+        "Value type '{0}' declares its own Equals but does not override GetHashCode(). The generated hash code uses the whole underlying value, so equal values can have different hash codes. Override GetHashCode() to hash only what Equals compares.",
+        "Axiotypic.Values", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 }

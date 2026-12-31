@@ -51,6 +51,10 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             analyses.Where(static result => result.Diagnostic is not null).Combine(context.CompilationProvider),
             static (spc, pair) => spc.ReportDiagnostic(pair.Left.Diagnostic!.Value.ToDiagnostic(pair.Right)));
 
+        context.RegisterSourceOutput(
+            analyses.Where(static result => result.EqualityWarning is not null).Combine(context.CompilationProvider),
+            static (spc, pair) => spc.ReportDiagnostic(pair.Left.EqualityWarning!.Value.ToDiagnostic(pair.Right)));
+
         // The spec holds no source positions, so an edit that only moves the type keeps its generated source.
         var specs = analyses.Where(static result => result.Spec is not null).Select(static (result, _) => result.Spec!);
         context.RegisterSourceOutput(specs, static (spc, spec) =>
@@ -76,9 +80,14 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// Describes a marked type. The last item is the warning to report if the project declares a <c>JsonSerializerContext</c>.
+    /// Describes a marked type. <c>EqualityWarning</c> can accompany <c>Diagnostic</c>. The last item is the warning to
+    /// report if the project declares a <c>JsonSerializerContext</c>.
     /// </summary>
-    private static (ValueTypeSpec? Spec, EquatableDiagnostic? Diagnostic, EquatableDiagnostic? JsonContextWarning) Analyze(
+    private static (
+        ValueTypeSpec? Spec,
+        EquatableDiagnostic? Diagnostic,
+        EquatableDiagnostic? EqualityWarning,
+        EquatableDiagnostic? JsonContextWarning) Analyze(
         GeneratorAttributeSyntaxContext context,
         ValueTypeKind valueTypeKind,
         CancellationToken ct)
@@ -100,7 +109,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             {
                 if (foundMarker)
                 {
-                    return (null, EquatableDiagnostic.Create(Diagnostics.MultipleMarkers, syntax.Identifier.GetLocation(), type.Name), null);
+                    return (null, EquatableDiagnostic.Create(Diagnostics.MultipleMarkers, syntax.Identifier.GetLocation(), type.Name), null, null);
                 }
 
                 if (attribute.ApplicationSyntaxReference?.SyntaxTree != marker.ApplicationSyntaxReference?.SyntaxTree
@@ -121,7 +130,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         if (problem is not null)
         {
             return (null, EquatableDiagnostic.Create(
-                Diagnostics.UnsupportedValueType, syntax.Identifier.GetLocation(), type.Name, problem), null);
+                Diagnostics.UnsupportedValueType, syntax.Identifier.GetLocation(), type.Name, problem), null, null);
         }
 
         var interfaceName = valueTypeKind switch
@@ -139,12 +148,13 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         if (valueInterface is null)
         {
             return (null, EquatableDiagnostic.Create(
-                Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), type.Name, interfaceName), null);
+                Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), type.Name, interfaceName), null, null);
         }
 
         var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.IUtf8SpanSerializable`1"));
         var spec = GetValueTypeSpec(
-            syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, out var diagnostic, ct);
+            syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null,
+            out var diagnostic, out var equalityWarning, ct);
         if (spec is AddableValueTypeSpec && IsUnsigned(valueInterface.TypeArguments[1])
             && FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.INegatableValue`1")) is not null)
         {
@@ -158,7 +168,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         EquatableDiagnostic? jsonContextWarning = spec.JsonConverterTypeName is null ? null : EquatableDiagnostic.Create(
             Diagnostics.JsonSourceGenerationCannotSeeConverter, syntax.Identifier.GetLocation(), type.Name);
 
-        return (spec, diagnostic, jsonContextWarning);
+        return (spec, diagnostic, equalityWarning, jsonContextWarning);
     }
 
     internal static INamedTypeSymbol? FindSelfInterface(ITypeSymbol type, INamedTypeSymbol? definition)
@@ -216,6 +226,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         ITypeSymbol containedTypeSymbol,
         bool implementsUtf8,
         out EquatableDiagnostic? jsonDiagnostic,
+        out EquatableDiagnostic? equalityWarning,
         CancellationToken ct)
     {
         var emitConstructor = true;
@@ -293,6 +304,8 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var compareToMethod = MemberEmission.Default;
         var emitEqualsObjectMethod = true;
         var emitGetHashCodeMethod = true;
+        IMethodSymbol? selfEquality = null;
+        IMethodSymbol? objectEquality = null;
         var emitTryFormatMethod = true;
         var emitToStringOverrideMethod = true;
         var emitIFormattableToStringMethod = true;
@@ -324,6 +337,8 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 case TargetNames.EqualsMethodName when !method.IsStatic:
                     equalsMethod = GetSelfMethodEmission(method, equalsMethod);
                     emitEqualsObjectMethod &= !method.TakesOnlyObject();
+                    selfEquality ??= method.TakesOnlySelf() ? method : null;
+                    objectEquality ??= method.TakesOnlyObject() ? method : null;
                     break;
 
                 case TargetNames.CompareToMethodName when !method.IsStatic:
@@ -347,6 +362,11 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         }
 
         ct.ThrowIfCancellationRequested();
+
+        // The generated hash code uses the whole underlying value, but declared equality may ignore part of it.
+        equalityWarning = emitGetHashCodeMethod && (selfEquality ?? objectEquality) is { } equality
+            ? EquatableDiagnostic.Create(Diagnostics.EqualityWithoutHashCode, equality.Locations[0], namedTypeSymbol.Name)
+            : null;
 
         ValueTypeSpec spec = valueTypeKind switch
         {
