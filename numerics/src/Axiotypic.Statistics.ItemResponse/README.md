@@ -322,6 +322,77 @@ had no items that almost everyone said yes to, or almost no one.
 A fit with more than one group or with an estimated shape gives no errors, because no trial has shown yet that their
 intervals hold. `HasErrors` is then `false`, and each error is NaN.
 
+## Check the items
+
+A score misleads if the model does not describe the answers. `CheckItems` asks how well the curve of each item describes
+the answers to it. A fit does not keep the answers, so pass the same ones again. If the fit has groups, pass those too.
+`CheckItems` refuses most other answers, but it cannot find every change. In a Rasch fit, for example, two people can swap
+some answers and leave the likelihood as it was.
+
+In this example, one child in five says yes to "think" without knowing it:
+
+```csharp
+var rows = bank.Simulate(people: 2_000, seed: 42).ToDataFrame();
+var asked = rows.Column<string>("item");
+var said = rows.Column<int>("answer")
+    .Select((answer, row) => asked[row] == "think" && row / words.Length % 5 == 0 ? 1 : answer);
+var guesses = ItemResponses.Create(rows.Column<string>("person"), asked, Series.Create([.. said]));
+
+var guessFit = ItemResponseModel.Fit(guesses, ItemModel.TwoParameter).GetFitOrThrow();
+var checks = guessFit.CheckItems(guesses);
+Console.WriteLine(checks);
+Console.WriteLine(checks["think"].Levels[0]);
+```
+
+```fsharp
+let showDoubtful (fit: ItemFit) (answers: ItemResponses) =
+    for check in fit.CheckItems answers do
+        if check.PValue < 0.05 then
+            printfn "%O" check
+```
+
+```text
+Item     Answers         Gap      P-value
+-------  -------  ----------  -----------
+think       2000   0.0661253  2.51856E-05
+milk        2000   0.0260516     0.133934
+jump        2000   0.0148548     0.399317
+car         2000  0.00699851     0.699738
+ball        2000   0.0065562     0.713412
+because     2000  0.00545661      0.74581
+dog         2000  0.00442335     0.789158
+tree        2000  0.00320969     0.833833
+
+8 items have a p-value. If the model is right for all of them, about 0.4 fall below 0.05 by chance.
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+below -1.5: 134 people, 0.22 said yes, and the model expects 0.10
+```
+
+- **The gap says how large the problem is.** It is the typical distance between the curve of the model and the curve that
+  describes the answers to the item best. A gap of 0.07 means that the chance of a yes is typically wrong by 7
+  percentage points.
+- **The p-value says whether it can be chance.** It is the share of samples with a result at least this far from the
+  model if the model is right. Read both numbers. With thousands of people, a gap too small to matter can have a tiny
+  p-value. With few people or items, chance alone gives large gaps. For 500 simulated people and a right model, the
+  average gap of one item was 0.017 in a test of 20 items, and 0.037 in a test of 5.
+- **A gap can be NaN.** With few people or items, a curve can fit better and better as it gets steeper, without an end.
+  Then there is no best curve to compare with. This happened to 3% of the items in the simulations with 5 items, and to
+  none with 20. Such an item still has a p-value.
+- **The levels say where the problem is.** `Levels` splits the people into five ranges of ability. Too many yes answers
+  in the lowest range suggest guessing, or parents who say yes too easily. In a Rasch fit, a gap can also mean that the
+  item is steeper or flatter than the others. Then try the two-parameter model.
+- **A search finds some items by chance.** The note under the table says how many to expect. In simulations with a right
+  model, 4.6% to 5.2% of the items had a p-value below 0.05. This held for complete answers and for two forms that
+  shared items, with both models. In tests of 3 and 4 items it was 4.4% to 5.5%.
+- **A check can miss a problem.** If one person in five guessed one of 20 items, the check found it in 42% of the sets of
+  500 people, and in 95% of the sets of 2,000.
+- **If many items fail, look at ability first.** A normal curve for abilities that are far from normal makes good items
+  look bad. We simulated 1,500 people with exponential ability and 20 good items. The check flagged 85% of the items
+  after a normal fit, and 15% after a fit with an [estimated shape](#check-the-result-with-another-shape-of-ability).
+
+The library removes no items. Before you drop one, read the question and look at who answered it.
+
 ## Save the items
 
 A fit needs the answers of many people, but a score needs only the bank. Save the bank to a file, and another program can

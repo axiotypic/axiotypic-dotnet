@@ -32,10 +32,11 @@ def get_density(bends):
 
 
 def get_joint(values, answers, shared):
-    """Return the chance of each row of answers together with each node."""
+    """Return the chance of each row of answers together with each node. An answer of -1 is missing."""
     slopes, intercepts, bends = split(values, answers.shape[1], shared)
     odds = slopes[:, None] * ABILITY + intercepts[:, None]
-    logs = -(answers @ np.log1p(np.exp(-odds)) + (1 - answers) @ np.log1p(np.exp(odds)))
+    yes, no = (answers == 1).astype(float), (answers == 0).astype(float)
+    logs = -(yes @ np.log1p(np.exp(-odds)) + no @ np.log1p(np.exp(odds)))
     return np.exp(logs) * get_density(bends)
 
 
