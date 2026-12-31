@@ -74,14 +74,15 @@ public sealed class ContentReportTests : IDisposable
         b.WriteTable(["a row"], new ContentColumn<string>("a column", row => row));
         b.WriteBlock(new ListBlock(ListKind.Bulleted, "an item"));
         b.WriteBlock(new CodeBlock("some code"));
+        b.WriteBlock(new EquationBlock(@"\text{formula}"));
         b.WriteBlock(new CalloutBlock(CalloutKind.Warning, "a warning"));
         b.WriteBlock(Figure("a title"));
         b.WriteBlock(new RawBlock("application/xml", "<other/>", RichContent.Create(new ParagraphBlock("an alternative"))));
 
         string[] texts =
         [
-            "Study", "B", "a line", "a number 1.5", "a heading", "a value", "a row", "a column", "an item", "some code", "a warning",
-            "a title", "an alternative",
+            "Study", "B", "a line", "a number 1.5", "a heading", "a value", "a row", "a column", "an item", "some code", "formula",
+            "a warning", "a title", "an alternative",
         ];
         Assert.All(
             [_shown.ToString(), TextContentWriter.Render(_report), MarkdownContentWriter.Render(_report), HtmlContentWriter.Render(_report)],

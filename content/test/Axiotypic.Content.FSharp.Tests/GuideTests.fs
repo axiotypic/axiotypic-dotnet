@@ -48,6 +48,19 @@ let ``The guide shows what each F# example writes`` () =
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
+        assertShown "markdown" (written writeAnEquation)
+
+        for fence, start in
+            [
+                "text", (fun output -> new ConsoleContentWriter(output) :> ContentWriter)
+                "html", (fun output -> new HtmlContentWriter(output) :> ContentWriter)
+            ] do
+            let model (console: GuideConsole) =
+                use page = start console.Out
+                writeModel page "hours_slept" 2.4
+
+            assertShown fence (written model)
+
         assertShown "markdown" (written writeACallout)
         assertShown "html" (written writeMarkup)
 

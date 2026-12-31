@@ -107,7 +107,8 @@ public sealed class BoostedTreesClassificationReferenceTests
             double[] losses = [double.PositiveInfinity, .. ReferenceFile.Doubles(run.GetProperty("log_loss"))];
             double[] precisions = [double.NegativeInfinity, .. ReferenceFile.Doubles(run.GetProperty("average_precision"))];
             var plan = TreeClassifiers.BoostedTrees(500).StopEarly(Splits.FromAssignments([-1, -1, 0]), Patience,
-                [Replay("loss", losses, BestScore.Smallest), Replay("precision", precisions, BestScore.Largest)]);
+                [Replay("loss", losses, BestScore.Smallest), Replay("precision", precisions, BestScore.Largest)],
+                stopOnAnyScore: true);
             var model = plan.Fit(Column(1, 2, 3), [0, 1, 1], cancellationToken: Token);
             var report = model.EarlyStopping!;
             Assert.Equal(run.GetProperty("best_trees").GetInt32(), model.TreeCount);

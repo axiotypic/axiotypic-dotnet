@@ -162,6 +162,8 @@ static Axiotypic.Statistics.PValueAdjustment.Holm(Axiotypic.DataFrames.IReadOnly
 static Axiotypic.Statistics.PValueAdjustment.Holm(System.Numerics.Tensors.ReadOnlyTensorSpan<double> pValues) -> double[]!
 static Axiotypic.Statistics.PValueAdjustment.Holm(System.ReadOnlySpan<double> pValues) -> double[]!
 static Axiotypic.Statistics.RateInterval.Exact(int count, double exposure, double level = 0.95) -> (double Lower, double Upper)
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins(this Axiotypic.DataFrames.IReadOnlySeries<Axiotypic.NaValue<decimal>>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins<T>(this Axiotypic.DataFrames.IReadOnlySeries<T>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.StandardizedRate.Direct(System.ReadOnlySpan<int> counts, System.ReadOnlySpan<double> populations, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.StandardizedRateResult!

@@ -27,7 +27,7 @@ public class PngWriterTests
 
         AssertPictureMatches(picture, scale, bitmap);
 
-        using var copy = new Output();
+        using var copy = new ForwardOnlyStream();
         PngWriter.WriteBitmap(bitmap, copy, cancellationToken: Token);
         Assert.True(copy.CanWrite);
         Assert.Equal(expected, Decode(copy.ToArray(), bitmap.Width, bitmap.Height, out _));
@@ -40,7 +40,7 @@ public class PngWriterTests
         var size = new ImageSize(257, 129);
         var expected = new byte[size.RowBytes * size.Height];
         Fill(new(42), expected);
-        using var file = new Output();
+        using var file = new ForwardOnlyStream();
         PngEncoder.Write(file, size, write =>
         {
             for (var y = 0; y < size.Height; y++)
@@ -82,7 +82,7 @@ public class PngWriterTests
     {
         var picture = new PictureBuilder(new(1, 1)).Build();
         using var canceled = new CancellationTokenSource();
-        using var file = new Output { AfterWrite = canceled.Cancel };
+        using var file = new ForwardOnlyStream { AfterWrite = canceled.Cancel };
         Assert.Throws<ArgumentOutOfRangeException>(() => PngWriter.Write(picture, file, scale: 0, cancellationToken: Token));
         Assert.Throws<OperationCanceledException>(() => PngWriter.Write(picture, file, cancellationToken: new(true)));
         Assert.Empty(file.ToArray());
@@ -90,15 +90,63 @@ public class PngWriterTests
         Assert.NotEmpty(file.ToArray());
         Assert.True(file.CanWrite);
         Assert.Throws<EndOfStreamException>(() => Decode(file.ToArray(), 1, 1, out _));
+    }
+
+    [Fact]
+    public void AReadOnlyClosedOrMissingStreamIsRejected()
+    {
+        var picture = new PictureBuilder(new(1, 1)).Build();
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
         using var readOnly = new MemoryStream([], writable: false);
-        Assert.Throws<ArgumentException>(() => PngWriter.Write(picture, readOnly, cancellationToken: Token));
+        var closed = new MemoryStream();
+        closed.Dispose();
+
+        Assert.All([readOnly, closed], output =>
+        {
+            Assert.Throws<ArgumentException>("stream", () => PngWriter.Write(picture, output, cancellationToken: Token));
+            Assert.Throws<ArgumentException>("stream", () => PngWriter.WriteBitmap(bitmap, output, Token));
+        });
+        Assert.Throws<ArgumentNullException>("stream", () => PngWriter.Write(picture, null!, cancellationToken: Token));
+        Assert.Throws<ArgumentNullException>("stream", () => PngWriter.WriteBitmap(bitmap, null!, Token));
+        Assert.True(readOnly.CanRead);
+        Assert.Empty(closed.ToArray());
+    }
+
+    [Fact]
+    public void TheFirstFailureOfTheStreamReachesTheCallerAndLeavesItOpen()
+    {
+        var picture = new PictureBuilder(new(1, 1)).Build();
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
+        Action<Stream>[] writers =
+        [
+            stream => PngWriter.Write(picture, stream, cancellationToken: Token),
+            stream => PngWriter.WriteBitmap(bitmap, stream, Token),
+        ];
+
+        Assert.All(writers, write =>
+        {
+            var attempts = 0;
+            using var file = new ForwardOnlyStream
+            {
+                OnData = () => throw new IOException($"Failure {++attempts}"),
+            };
+
+            var error = Assert.Throws<IOException>(() => write(file));
+
+            Assert.Equal("Failure 1", error.Message);
+            Assert.Equal(1, attempts);
+            Assert.True(file.CanWrite);
+
+            // The signature and the first chunks come before the image data, so the caller has a partial file.
+            Assert.NotEmpty(file.ToArray());
+        });
     }
 
     [Fact]
     public void FailedChunkIsNeverRetriedWhenClosingTheCompressor()
     {
         var attempts = 0;
-        using var file = new Output
+        using var file = new ForwardOnlyStream
         {
             OnData = () => throw new IOException($"Failure {++attempts}"),
         };
@@ -119,7 +167,7 @@ public class PngWriterTests
 
     internal static void AssertPictureMatches(Picture picture, double scale, RasterBitmap bitmap)
     {
-        using var direct = new Output();
+        using var direct = new ForwardOnlyStream();
         PngWriter.Write(picture, direct, scale, cancellationToken: Token);
         Assert.True(direct.CanWrite);
         var decoded = Decode(direct.ToArray(), bitmap.Width, bitmap.Height, out _);
@@ -247,34 +295,6 @@ public class PngWriterTests
                 _ => throw new InvalidDataException("Unknown filter."),
             };
             row[i] = unchecked((byte)(row[i] + value));
-        }
-    }
-
-    private sealed class Output : MemoryStream
-    {
-        public override bool CanSeek => false;
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        internal Action? AfterWrite { get; init; }
-
-        internal Action? OnData { get; init; }
-
-        public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
-
-        public override void Write(ReadOnlySpan<byte> buffer)
-        {
-            if (buffer.SequenceEqual("IDAT"u8))
-            {
-                OnData?.Invoke();
-            }
-
-            base.Write(buffer);
-            AfterWrite?.Invoke();
         }
     }
 }

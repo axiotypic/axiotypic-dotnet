@@ -288,7 +288,7 @@ public sealed class LostDigitsTests
         foreach (var correction in new[] { LeverageCorrection.HC2, LeverageCorrection.HC3 })
         {
             var error = Assert.Throws<InvalidOperationException>(() => fit.WithErrors(ErrorMethod.UnequalVariance(correction)));
-            Assert.Contains("divides by zero at row 5, because its leverage is 1", error.Message, StringComparison.Ordinal);
+            Assert.Contains("at row 5 because its leverage is 1 or too close to 1", error.Message, StringComparison.Ordinal);
         }
 
         Assert.NotNull(fit.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC0)));

@@ -152,6 +152,15 @@ internal static class SavTime
     // SPSS counts seconds from the start of 14 October 1582, the day before the Gregorian calendar began.
     private static readonly DateTime Start = new(1582, 10, 14, 0, 0, 0, DateTimeKind.Unspecified);
 
+    // A double holds a time of our century to about one microsecond, and .NET counts in tenths of that.
+    internal static double ToSeconds(DateTime time)
+    {
+        var (seconds, ticks) = Math.DivRem(time.Ticks - Start.Ticks, TimeSpan.TicksPerSecond);
+        return seconds + ((double)ticks / TimeSpan.TicksPerSecond);
+    }
+
+    internal static double ToSeconds(DateOnly date) => ToSeconds(date.ToDateTime(TimeOnly.MinValue));
+
     // The start of the day that holds this time. Rounding to ticks could move a time just before midnight to the next day,
     // but a remainder is exact.
     internal static (double Midnight, bool HasTime) Split(double seconds)

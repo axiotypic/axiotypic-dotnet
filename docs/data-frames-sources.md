@@ -19,7 +19,9 @@ your source. This page has a recipe for each source below. We ran every recipe w
 
 To write a frame to one of the first three, see [Save a frame to a database](#save-a-frame-to-a-database).
 
-The CSV, SPSS and Arrow packages work without a database driver. Arrow supports record batches, files and streams.
+For a text file with fixed positions, use the [layouts of the Import
+package](../numerics/src/Axiotypic.DataFrames.Import/README.md#read-a-file-with-fixed-positions). These layouts and the
+CSV, SPSS and Arrow packages work without a database driver. Arrow supports record batches, files and streams.
 
 Every recipe loads the same table of five visits:
 
