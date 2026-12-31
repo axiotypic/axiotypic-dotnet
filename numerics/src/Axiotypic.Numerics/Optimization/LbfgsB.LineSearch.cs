@@ -42,7 +42,7 @@ public static partial class LbfgsB
                 return SolverStatus.Stagnation;
             }
 
-            var bracket = new WolfeBracket(value, slope, norm, divisor, StepLimit(point), step: 1);
+            var bracket = new WolfeBracket(value, slope, divisor, StepLimit(point), step: 1);
             for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
             {
                 if (evaluations == options.MaxEvaluations)

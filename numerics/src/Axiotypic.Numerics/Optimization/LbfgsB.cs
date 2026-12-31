@@ -19,8 +19,9 @@ public static partial class LbfgsB
     /// It finds the generalized Cauchy point of the quadratic model, minimizes in its free subspace
     /// and searches along a feasible segment.
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. A step that reaches the
-    /// first bound may also be accepted with a negative slope. Within rounding error, halving the
-    /// projected gradient norm can satisfy the decrease test. Non-finite trials cause backtracking.
+    /// first bound may also be accepted with a negative slope. Changes in the value of at most 2^-30 of
+    /// it are treated as rounding error, as in <see cref="Lbfgs.Minimize"/>. Non-finite trials cause
+    /// backtracking.
     /// If a search that uses saved correction pairs fails, the solver drops them and tries once more
     /// from the same point. With no finite bounds, the solver uses <see cref="Lbfgs.Minimize"/>
     /// directly. Callback exceptions propagate. Storage is linear in the dimension times the history
@@ -132,6 +133,7 @@ public static partial class LbfgsB
             var status = double.IsFinite(value) && double.IsFinite(norm)
                 ? options.Stop(norm, iterations, evaluations)
                 : SolverStatus.NonFiniteValue;
+            var plateau = new RoundingPlateau(value, norm);
             while (status is null)
             {
                 if (!BuildTarget(point))
@@ -162,7 +164,8 @@ public static partial class LbfgsB
                 }
 
                 iterations++;
-                status = options.Stop(nextNorm, iterations, evaluations);
+                status = options.Stop(nextNorm, iterations, evaluations)
+                    ?? plateau.Advance(nextValue, nextNorm, evaluations);
                 if (status is null)
                 {
                     AddCorrection(point);

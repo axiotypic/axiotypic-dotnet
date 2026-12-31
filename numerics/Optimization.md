@@ -201,16 +201,23 @@ recursion costs O(nm) time and storage for n parameters and m saved pairs. Each 
 temporary storage from the array pool. The initial vector is copied. Never retain references to the callback buffers.
 
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
-`0.9`. A summed loss can round up slightly even when the gradient has almost vanished. If the predicted decrease and
-absolute change are both within `2^-46 * abs(previous loss)`, a trial can also pass the decrease test by halving the
-gradient infinity norm. The curvature condition still applies.
+`0.9`. Near a minimum, rounding can hide the decrease in the loss. If the predicted decrease and the absolute change are
+both at most `2^-30 * abs(previous loss)`, about 1e-9 of it, the search judges the trial by its slopes and not by the
+change in the loss. These are the approximate Wolfe conditions of
+[Hager and Zhang (2005)](https://doi.org/10.1137/030601880). The loss can then rise by up to that amount in a step.
+`Converged` still needs a gradient within the tolerance. See [how the number of rows affects
+rounding](#sum-the-loss-over-many-rows).
 
-A loss with more rounding error than that can end the search with `LineSearchFailed` or `Stagnation` close
-to the minimum. First look for cancellation in the loss, for example between correlated predictors, and
-remove it. If the gradient is still more accurate than the loss, search again from the last point x₀ with
-gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is the change in a quadratic, so
-it is only valid near the minimum. Reject a trial if its true loss rises by more than the rounding error. The
-[mixed-model solver](src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits) does this.
+If the tolerance is smaller than the rounding error of the gradient, no point may meet it. After 100 evaluations with no
+new lowest loss or gradient norm, the search stops with `Stagnation`. A search can also end near the minimum with
+`LineSearchFailed`. Compare `GradientNorm` with the tolerance, and choose a larger tolerance if the result is good
+enough.
+
+A loss with more rounding error than the search allows can end it in the same way. First look for cancellation in the
+loss, for example between correlated predictors, and remove it. If the gradient is still more accurate than the loss,
+search again from the last point x₀ with gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is
+the change in a quadratic, so it is only valid near the minimum. Reject a trial if its true loss rises by more than the
+rounding error. The [mixed-model solver](src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits) does this.
 
 After a trial overshoots, interpolation chooses the next step between the best step so far and the overshoot. The search
 bisects that bracket instead if the overshoot gave a non-finite value or the bracket has barely shrunk. Until a trial
@@ -234,6 +241,57 @@ appropriate to the units and magnitude of the loss. For maximum likelihood estim
 likelihood and supply its gradient. Fit positive parameters in log coordinates when appropriate and apply the
 chain rule. For a nonconvex loss, compare several starting points. A small gradient alone cannot distinguish a
 local minimum from a saddle point.
+
+### Sum the loss over many rows
+
+Each addition in a plain sum rounds the total, so the error grows with the number of rows. For n terms with the same
+sign, the relative error is at most about n × 2⁻⁵³
+([Higham, 2002, section 4.2](https://doi.org/10.1137/1.9780898718027)). The errors mostly cancel when the terms vary.
+They do not when a few values repeat, as in a logistic regression with one yes or no predictor. The largest errors in 40
+or fewer such fits were:
+
+| Rows | Largest relative error of a plain sum |
+| ---: | ---: |
+| 10,000 | 2⁻⁴² |
+| 100,000 | 2⁻³⁹ |
+| 1,000,000 | 2⁻³⁶ |
+| 10,000,000 | 2⁻³² |
+
+The search allows for an error of 2⁻³⁰ between two losses. That covers plain sums of up to 2²², about 4 million, terms
+with the same sign, and usually many more. Correct the sum if you have more rows, if terms of opposite sign cancel, or if
+you compare the losses of different fits. Neumaier's method keeps what each addition loses and adds it back at the end.
+Here is a logistic regression with an intercept and one slope:
+
+```csharp
+using Axiotypic.Numerics.Optimization;
+
+double[] x = [-2, -1, 0, 1, 2, 3];
+double[] y = [0, 1, 0, 1, 0, 1];
+
+double NegativeLogLikelihood(ReadOnlySpan<double> point, Span<double> gradient)
+{
+    var (sum, lost, g0, g1) = (0.0, 0.0, 0.0, 0.0);
+    for (var i = 0; i < x.Length; i++)
+    {
+        var eta = point[0] + point[1] * x[i];
+        var term = Math.Max(eta, 0) - y[i] * eta + Math.Log(1 + Math.Exp(-Math.Abs(eta)));
+        var next = sum + term;
+        lost += Math.Abs(sum) >= Math.Abs(term) ? sum - next + term : term - next + sum;
+        sum = next;
+        var residual = 1 / (1 + Math.Exp(-eta)) - y[i];
+        g0 += residual;
+        g1 += residual * x[i];
+    }
+
+    (gradient[0], gradient[1]) = (g0, g1);
+    return sum + lost;
+}
+
+var logistic = Lbfgs.Minimize(NegativeLogLikelihood, [0, 0]);
+```
+
+The gradient is a sum too, and its rounding error also grows with the rows. `GradientTolerance` is absolute, so with many
+rows either raise it or divide both the loss and the gradient by the number of rows.
 
 ### Set the gradient to zero with `Fill`
 
@@ -489,7 +547,7 @@ Invalid arguments throw before the search begins. Exceptions from callbacks prop
 | `InvalidBracket` | The endpoint values have the same nonzero sign. Supply a bracket containing a sign change. |
 | `NonFiniteValue` | A scalar search reports the offending sample. Vector solvers stop on invalid starting evaluations and can retry invalid trial steps. |
 | `LineSearchFailed` | L-BFGS or L-BFGS-B exhausted its line search budget without finding an acceptable step. Check the gradient, the objective's domain and its rounding error. |
-| `Stagnation` | The solver cannot make further representable progress. |
+| `Stagnation` | The solver cannot make further progress at the working precision. For L-BFGS and L-BFGS-B, compare the gradient norm with the tolerance. |
 | `NotStarted` | A default-initialized scalar result. |
 
 On a budget limit the minimizer reports the best sample seen and the root solver reports

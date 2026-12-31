@@ -10,7 +10,7 @@ public static partial class Lbfgs
         Span<double> trial, Span<double> trialGradient, ref int evaluations, out double trialValue, out double trialNorm)
     {
         trialValue = trialNorm = double.NaN;
-        var bracket = new WolfeBracket(value, slope, norm, divisor: 1, limit: double.PositiveInfinity, step);
+        var bracket = new WolfeBracket(value, slope, divisor: 1, limit: double.PositiveInfinity, step);
         for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
         {
             if (evaluations == options.MaxEvaluations)

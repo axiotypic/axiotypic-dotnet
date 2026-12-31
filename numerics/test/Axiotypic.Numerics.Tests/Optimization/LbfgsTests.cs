@@ -25,7 +25,7 @@ public sealed class LbfgsTests
     {
         const double slope = -1e-300;
         const double overshoot = 1e-60;
-        var bracket = new WolfeBracket(0, slope, -slope, 1, double.PositiveInfinity, overshoot);
+        var bracket = new WolfeBracket(0, slope, 1, double.PositiveInfinity, overshoot);
         Assert.Null(bracket.Advance(double.PositiveInfinity, double.NaN, double.NaN));
         var low = bracket.Step;
 
@@ -309,16 +309,20 @@ public sealed class LbfgsTests
 
     [Theory]
     [InlineData(1e-16, 0, 1, true)]
-    [InlineData(1e-16, -8e-17, 1, false)] // Little gradient improvement
-    [InlineData(1e-16, 0, 100, false)] // Resolvable increase
+    [InlineData(1e-16, -8e-17, 1, true)] // The slope falls by a fifth
+    [InlineData(1e-16, -9.5e-17, 1, false)] // The slope falls by a twentieth
+    [InlineData(1e-16, 9.5e-17, -1, false)] // Too far past the minimum, although the loss is lower
+    [InlineData(1e-16, 0, 4194304, true)] // An increase of 2^-30, the largest that can be rounding error
+    [InlineData(1e-16, 0, 4194305, false)] // Resolvable increase
     [InlineData(1, 0, 1, false)] // A real reduction was expected
-    public void RoundingAllowanceRequiresSmallChangesAndClearGradientImprovement(
+    public void RoundingAllowanceRequiresSmallChangesAndAFlatterSlope(
         double initialNorm, double derivative, int ulps, bool accepted)
     {
         var result = Lbfgs.Minimize(Objective, [0],
-            new() { GradientTolerance = 0, MaxLineSearchEvaluations = 1 });
-        Assert.Equal(accepted ? SolverStatus.Converged : SolverStatus.LineSearchFailed, result.Status);
+            new() { GradientTolerance = 0, MaxIterations = 1, MaxLineSearchEvaluations = 1 });
+        Assert.Equal(accepted ? 1 : 0, result.Iterations);
         Assert.Equal(accepted ? 1 : 0, result.Point.Span[0]);
+        Assert.Equal(!accepted, result.Status == SolverStatus.LineSearchFailed);
 
         double Objective(ReadOnlySpan<double> point, Span<double> gradient)
         {

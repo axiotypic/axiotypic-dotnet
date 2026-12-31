@@ -18,12 +18,14 @@ public static partial class Lbfgs
     /// <returns>The last accepted iterate and a termination status. Inspect <see cref="LbfgsResult.Converged"/>.</returns>
     /// <remarks>
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When both the predicted
-    /// and observed changes are within rounding error, the decrease test also accepts a step that
-    /// at least halves the gradient norm and satisfies the curvature test. Non-finite trial values or
-    /// derivatives cause backtracking. If a search along a quasi-Newton direction fails, the solver
-    /// drops the saved pairs and tries steepest descent once from the same point. An invalid initial
-    /// evaluation stops the search immediately. Exceptions from the objective propagate to the caller.
-    /// Storage is linear in the number of parameters times the history size.
+    /// and observed changes are at most 2^-30 of the previous value, they can be rounding error, and the
+    /// search judges the step by its directional derivatives alone. An accepted step can then raise the
+    /// value by up to that amount. After 100 evaluations with no new lowest value or gradient norm, the
+    /// search stops with <see cref="SolverStatus.Stagnation"/>. Non-finite trial values or derivatives cause
+    /// backtracking. If a search along a quasi-Newton direction fails, the solver drops the saved pairs and
+    /// tries steepest descent once from the same point. An invalid initial evaluation stops the search
+    /// immediately. Exceptions from the objective propagate to the caller. Storage is linear in the number
+    /// of parameters times the history size.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The objective is null.</exception>
     /// <exception cref="ArgumentException">The initial point is empty or contains a non-finite value.</exception>
@@ -68,6 +70,7 @@ public static partial class Lbfgs
         var status = double.IsFinite(value) && double.IsFinite(norm)
             ? options.Stop(norm, iterations, evaluations)
             : SolverStatus.NonFiniteValue;
+        var plateau = new RoundingPlateau(value, norm);
         while (status is null)
         {
             var slope = history.Direction(point, gradient, norm, direction, out var step);
@@ -92,7 +95,8 @@ public static partial class Lbfgs
             }
 
             iterations++;
-            status = options.Stop(trialNorm, iterations, evaluations);
+            status = options.Stop(trialNorm, iterations, evaluations)
+                ?? plateau.Advance(trialValue, trialNorm, evaluations);
             if (status is null)
             {
                 history.Add(point, gradient, trial, trialGradient);
