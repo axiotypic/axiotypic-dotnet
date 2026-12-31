@@ -156,6 +156,26 @@ public class GeometryTests
     }
 
     [Fact]
+    public void ABadHeightIsReportedBeforeARightEdgeThatOverflows()
+    {
+        const double Large = double.MaxValue;
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>("height", () => new RectD(Large, 0, Large, -1));
+
+        Assert.Equal(-1d, error.ActualValue);
+    }
+
+    [Fact]
+    public void TheWidthIsReportedWhenBothEdgesOverflow()
+    {
+        const double Large = double.MaxValue;
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>("width", () => new RectD(Large, Large, Large, Large));
+
+        Assert.Equal(Large, error.ActualValue);
+    }
+
+    [Fact]
     public void CornersCanComeInAnyOrder()
     {
         var expected = new RectD(-1, 2, 4, 5);

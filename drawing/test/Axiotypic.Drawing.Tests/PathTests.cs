@@ -660,6 +660,28 @@ public class PathTests
     }
 
     [Fact]
+    public void ABadVerticalRadiusIsReportedBeforeASideThatOverflows()
+    {
+        const double Large = double.MaxValue;
+        var builder = new PathBuilder();
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(new(Large, 0), Large, -1));
+
+        Assert.Equal(-1d, error.ActualValue);
+    }
+
+    [Fact]
+    public void TheHorizontalRadiusIsReportedWhenAnEllipseOverflowsBothWays()
+    {
+        const double Large = double.MaxValue;
+        var builder = new PathBuilder();
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(new(Large, Large), Large, Large));
+
+        Assert.Equal(Large, error.ActualValue);
+    }
+
+    [Fact]
     public void AnEllipseCanHaveNoSize()
     {
         var builder = new PathBuilder();
