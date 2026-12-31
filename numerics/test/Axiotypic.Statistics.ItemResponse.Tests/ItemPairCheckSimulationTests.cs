@@ -21,7 +21,6 @@ public sealed class ItemPairCheckSimulationTests
     public void PairsThatFollowTheModelAreFlaggedAsOftenAsTheyShouldBe(ItemModel model, bool hasForms)
     {
         const int Sets = 1_000;
-        const double Level = 0.05;
         var bank = MakeBank(hasForms ? 30 : 20, model, 1.5);
 
         // Each form has the ten items that both share, and ten of its own.
@@ -33,11 +32,7 @@ public sealed class ItemPairCheckSimulationTests
         });
 
         // Nobody answered two items that belong to different forms.
-        var tested = Enumerable.Range(0, checks[0].Count).Where(pair => checks[0][pair].PersonCount > 0).ToArray();
-        Assert.Equal(hasForms ? 335 : 190, tested.Length);
-        var limit = 4 * Math.Sqrt(Level * (1 - Level) / Sets);
-        Assert.All(tested, pair => Assert.Equal(Level,
-            checks.Count(check => check[pair].PValue < Level) / (double)checks.Count(check => check[pair].PValue >= 0), limit));
+        Assert.Equal(hasForms ? 335 : 190, CheckFalseAlarms(checks));
 
         // A search of many pairs needs small p-values to be right too.
         Assert.InRange(GetShareBelow(0.01), 0.008, 0.012);
@@ -56,7 +51,6 @@ public sealed class ItemPairCheckSimulationTests
     {
         // The values of the fit take up most of the evidence about a pair in a test this short.
         const int Sets = 1_000;
-        const double Level = 0.05;
         var bank = MakeBank(items, model, 1);
 
         // Each person answers items that follow each other in a circle.
@@ -67,9 +61,8 @@ public sealed class ItemPairCheckSimulationTests
                 .Add(responses, (person, item) => (item + person) % items < asked).ToResponses(), model);
         });
 
-        var limit = 4 * Math.Sqrt(Level * (1 - Level) / Sets);
-        Assert.All(Enumerable.Range(0, checks[0].Count).Where(pair => checks[0][pair].PersonCount > 0), pair => Assert.Equal(Level,
-            checks.Count(check => check[pair].PValue < Level) / (double)checks.Count(check => check[pair].PValue >= 0), limit));
+        // In a circle of 12, an item shares people with the three before it and the three after it.
+        Assert.Equal(asked == items ? items * (items - 1) / 2 : items * (asked - 1), CheckFalseAlarms(checks));
     }
 
     [Theory]
@@ -102,6 +95,20 @@ public sealed class ItemPairCheckSimulationTests
         Assert.InRange(checks.Count(check => check.PValue < 0.05) / (double)Sets, 0.8, 1);
         var truth = GetCorrelation(bank.Items[first], bank.Items[second], Repeats);
         Assert.Equal(truth, checks.Average(check => check.ExtraCorrelation), 0.1 * truth);
+    }
+
+    /// <summary>Checks the share of p-values below 5% for each pair.</summary>
+    /// <returns>The number of pairs with a p-value in any set.</returns>
+    private static int CheckFalseAlarms(ItemPairChecks[] checks)
+    {
+        // A fit can set an item aside, so go by the names. A pair of an easy and a hard item has a p-value in only some of the sets.
+        const double Level = 0.05;
+        var pairs = checks.SelectMany(check => check).Where(pair => !double.IsNaN(pair.PValue))
+            .GroupBy(pair => string.CompareOrdinal(pair.First, pair.Second) < 0 ? (pair.First, pair.Second) : (pair.Second, pair.First))
+            .ToArray();
+        Assert.All(pairs, pair => Assert.Equal(Level, pair.Count(check => check.PValue < Level) / (double)pair.Count(),
+            4 * Math.Sqrt(Level * (1 - Level) / pair.Count())));
+        return pairs.Length;
     }
 
     /// <summary>

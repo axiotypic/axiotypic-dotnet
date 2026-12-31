@@ -454,7 +454,9 @@ ball and milk: an extra correlation of -0.13, with a p-value of 0.00065 (0.009 a
   that few people both answered.
 - **A short test can have p-values without correlations.** In a two-parameter fit to a few items, steeper curves can
   explain the likeness away. The correlation would then be too small, so it is NaN. In simulations of the two-parameter
-  model this happened to 66% of the pairs with 4 items, to 31% with 5 items and to none with 8.
+  model this happened to 66% of the pairs with 4 items, to 31% with 5 items and to none with 8. It also happens in a long
+  test if each person answers only a few of the items. If one item repeated another for three people in ten, the average
+  correlation in such tests was up to 11% too small.
 - **A check can miss a problem.** In a test of 20 items and 500 people, the check found a pair where one answer repeated
   the other for two people in ten in 98.5% of 200 sets. For one person in ten it was 57.5%. These shares use p-values
   below 0.05 for one pair, without an adjustment.
@@ -592,6 +594,10 @@ A fit to 7,633 people and 680 items took 2.9 seconds on four threads of a cloud 
 details. A fit works with a square table that has two rows for each item, so its memory grows with the square of the
 number of items. A two-parameter fit can hold 23,170 items and a Rasch fit 46,339. Pass a `CancellationToken` to stop a
 long fit.
+
+`CheckPairs` took about 22 seconds for the 230,860 pairs of those 680 items on four threads, and 77 seconds on one. A
+[benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md) gives the
+details.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.
