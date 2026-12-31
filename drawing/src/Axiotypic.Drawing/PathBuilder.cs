@@ -80,6 +80,42 @@ public sealed class PathBuilder
         _isDrawing = false;
     }
 
+    /// <summary>Adds a closed rectangle as a contour of its own.</summary>
+    /// <remarks>
+    /// The contour starts at the top left and runs clockwise on the page, as SVG draws a rectangle. It therefore adds to
+    /// another clockwise contour under <see cref="FillRule.NonZero"/> and cuts a hole under <see cref="FillRule.EvenOdd"/>.
+    /// A rectangle with no width or no height is still recorded. It fills nothing, but a stroke can show it as a line or
+    /// a dot.
+    /// </remarks>
+    public void AddRectangle(RectD rectangle)
+    {
+        MoveTo(new(rectangle.X, rectangle.Y));
+        LineTo(new(rectangle.Right, rectangle.Y));
+        LineTo(new(rectangle.Right, rectangle.Bottom));
+        LineTo(new(rectangle.X, rectangle.Bottom));
+        Close();
+    }
+
+    /// <summary>Adds a closed circle as a contour of its own.</summary>
+    /// <remarks>
+    /// This records the same contour as <see cref="AddEllipse"/> with two equal radii. A circle with no radius is still
+    /// recorded. It fills nothing, but a stroke with round or square ends shows it as a dot.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The radius is negative or not finite, or the circle reaches too far for a coordinate.
+    /// </exception>
+    public void AddCircle(PointD center, double radius)
+    {
+        _ = Finite.Length(radius);
+        if (!double.IsFinite(Math.Max(Math.Abs(center.X), Math.Abs(center.Y)) + radius))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(radius), radius, "Use a smaller radius. The circle reaches too far for a coordinate.");
+        }
+
+        AddEllipse(center, radius, radius);
+    }
+
     /// <summary>Adds a closed ellipse as a contour of its own. Equal radii give a circle.</summary>
     /// <remarks>
     /// Eight cubic curves approximate the ellipse. For a circle, the approximation error is below 0.0005% of the

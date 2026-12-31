@@ -102,6 +102,68 @@ public sealed class PictureBuilder
         FillRectangles(rectangles.AsSpan(), color);
     }
 
+    /// <summary>Draws the outline of a rectangle. The stroke is centered on the edges.</summary>
+    /// <remarks>
+    /// Dashes start at the top left and run clockwise. A rectangle with no width or no height shows as a line. One with
+    /// neither shows only as the cap of the pen.
+    /// </remarks>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    public void DrawRectangle(RectD rectangle, Pen pen)
+    {
+        var path = new PathBuilder();
+        path.AddRectangle(rectangle);
+        DrawPath(path.Build(), pen);
+    }
+
+    /// <summary>Fills the ellipse that touches all four sides of a rectangle.</summary>
+    /// <remarks>
+    /// The curve is that of <see cref="PathBuilder.AddEllipse"/>. An ellipse with no width or no height paints nothing.
+    /// </remarks>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    public void FillEllipse(RectD bounds, Rgba32 color)
+    {
+        FillPath(Ellipse(bounds), color);
+    }
+
+    /// <summary>Draws the outline of the ellipse that touches all four sides of a rectangle.</summary>
+    /// <remarks>
+    /// The stroke is centered on the curve of <see cref="PathBuilder.AddEllipse"/>, so half its width lies outside the
+    /// rectangle. Dashes start at the right and run clockwise. An ellipse with no width or no height shows as a line. One
+    /// with neither shows only as the cap of the pen.
+    /// </remarks>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    public void DrawEllipse(RectD bounds, Pen pen)
+    {
+        DrawPath(Ellipse(bounds), pen);
+    }
+
+    /// <summary>Fills a circle. One with no radius paints nothing.</summary>
+    /// <remarks>
+    /// Use <see cref="DrawSymbols(Path2D, PointD[], Rgba32)"/> for many circles of the same size. The picture then holds the
+    /// shape once.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The radius is negative or not finite, or the circle reaches too far for a coordinate.
+    /// </exception>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    public void FillCircle(PointD center, double radius, Rgba32 color)
+    {
+        FillPath(Circle(center, radius), color);
+    }
+
+    /// <summary>Draws the outline of a circle. The stroke is centered on the curve.</summary>
+    /// <remarks>
+    /// Dashes start at the right and run clockwise. A circle with no radius shows only as the cap of the pen.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The radius is negative or not finite, or the circle reaches too far for a coordinate.
+    /// </exception>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    public void DrawCircle(PointD center, double radius, Pen pen)
+    {
+        DrawPath(Circle(center, radius), pen);
+    }
+
     /// <summary>Fills a path by its <see cref="Path2D.FillRule"/>. An open contour is filled as if it were closed.</summary>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void FillPath(Path2D path, Rgba32 color)
@@ -275,6 +337,26 @@ public sealed class PictureBuilder
     internal void DrawOutlinedText(Picture outlines, PointD baseline, string text)
     {
         AddPicture(outlines, Affine2D.Translation(baseline.X, baseline.Y), null, text);
+    }
+
+    private static Path2D Ellipse(RectD bounds)
+    {
+        var (radiusX, radiusY) = (bounds.Width / 2, bounds.Height / 2);
+        var center = new PointD(bounds.X + radiusX, bounds.Y + radiusY);
+
+        // Next to the largest double, rounding the center can put an edge out of range even though the rectangle fits.
+        _ = Finite.Result(Math.Abs(center.X) + radiusX);
+        _ = Finite.Result(Math.Abs(center.Y) + radiusY);
+        var path = new PathBuilder();
+        path.AddEllipse(center, radiusX, radiusY);
+        return path.Build();
+    }
+
+    private static Path2D Circle(PointD center, double radius)
+    {
+        var path = new PathBuilder();
+        path.AddCircle(center, radius);
+        return path.Build();
     }
 
     private void AddSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32 fill, Pen? outline)
