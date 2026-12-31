@@ -700,8 +700,8 @@ did not test regression, pairs of words or languages other than English.
 **Limits.** The step takes counts only, so `Fit` and `Transform` throw `ArgumentException` for a value such as 0.5. A
 pipeline cannot use it together with `ScaleSparse`, which would undo the length of 1.
 
-**Saved files.** `Save`, `Load` and `LoadClassifier` work as [for any model of documents](#save-a-model-for-documents),
-with words or pairs. Version 0.27.0 and older cannot read a file with weights.
+**Saved files.** `Save` and the methods that load a file work as [for any model of
+documents](#save-a-model-for-documents), with words or pairs. Version 0.27.0 and older cannot read a file with weights.
 
 ## Fit and predict with other number types
 
@@ -1303,7 +1303,7 @@ alone. To scale the counts or weight the words, insert `.Then(Transforms.ScaleSp
 
 `CrossValidate` takes one such plan, and `SelectBest` also takes a grid of settings. The rules for the classes are
 [those for dense features](#validate-a-classifier-for-several-classes). Only the scores can use weights, with
-`WeightUse.ScoreOnly`. You cannot save a pipeline for documents and several classes yet.
+`WeightUse.ScoreOnly`. You can [save the winner](#save-a-classifier-for-documents-and-several-classes).
 
 ### Write a classifier for several classes
 
@@ -2971,6 +2971,45 @@ After a [search for a threshold](#choose-a-text-classifier-and-its-threshold), c
 `TextPipeline.LoadClassifier` then gives a classifier with the chosen threshold.
 
 The file holds the words but no training document. The advice on
+[privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
+
+### Save a classifier for documents and several classes
+
+This saves the winner of the [example with six messages](#classify-documents-into-several-classes).
+`TextPipeline.LoadMulticlassClassifier` reads the file.
+
+```csharp
+using (var file = File.Create("mail.pipeline"))
+{
+    mailChoice.Model.Save(file);
+}
+
+using var savedMail = File.OpenRead("mail.pipeline");
+var loadedMail = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel>(savedMail);
+string[] laterMail = loadedMail.PredictLabels(["Where is my parcel?"]); // "delivery"
+```
+
+```fsharp
+open System.IO
+
+let saveMail (model: FittedTextMulticlassClassificationPipeline<MultinomialLogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadMail path =
+    use file = File.OpenRead path
+    TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> file
+
+saveMail mailChoice.Model "mail.pipeline"
+let laterMail = (loadMail "mail.pipeline").PredictLabels [ "Where is my parcel?" ] // "delivery"
+```
+
+The file holds the words, any weights or scales, the classes in the declared order and the coefficients. It also names
+the rule for ties, by which the class declared first wins. The loaded model predicts from exactly the same words and
+numbers. The last digits of a probability can still depend on the processor, the version of .NET and the other documents
+in the call, as they do without a file.
+
+The file holds no training document, but the words and the labels are readable text. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
 
 ## Data and ownership

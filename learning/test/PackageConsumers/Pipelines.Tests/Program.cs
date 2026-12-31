@@ -252,9 +252,18 @@ var orderProbabilities = orderModel.PredictProbabilities(["Cake!", "unknown"]);
 Near("three classes, documents", 0.5, orderProbabilities[0, 2]);
 Near("three classes, documents, another class", 0.25, orderProbabilities[0, 0]);
 Near("three classes, documents, unknown word", 1.0 / 3, orderProbabilities[1, 2]);
-if (!orderModel.PredictLabels(["Cake!", "unknown"]).AsSpan().SequenceEqual(["B", "C"]))
+using (var file = new MemoryStream())
 {
-    throw new InvalidOperationException("three classes, documents: wrong labels.");
+    orderModel.Save(file);
+    file.Position = 0;
+    var loaded = TextPipeline.LoadMulticlassClassifier<ISparseMulticlassClassificationModel>(file);
+    if (!loaded.Classes.Equals(declared) ||
+        !loaded.PredictProbabilities(["Cake!", "unknown"]).SequenceEqual(orderProbabilities) ||
+        !loaded.PredictLabels(["Cake!", "unknown"]).AsSpan().SequenceEqual(["B", "C"]) ||
+        !orderModel.PredictLabels(["Cake!", "unknown"]).AsSpan().SequenceEqual(["B", "C"]))
+    {
+        throw new InvalidOperationException("three classes, documents: the loaded classifier differs from the saved one.");
+    }
 }
 
 // Other number types.

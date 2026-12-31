@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
@@ -37,6 +38,25 @@ public sealed class FittedTextMulticlassClassificationPipeline<TModel> where TMo
 
     /// <summary>The declared classes. Their order is the order of the probability columns.</summary>
     public ClassLabels Classes => Model.Classes;
+
+    /// <summary>Gets what a saved file of this pipeline keeps from the training documents.</summary>
+    /// <remarks>It is <see cref="SavedTrainingData.None"/> for every model that can be saved, because the file holds no
+    /// document. That does not make a file anonymous. It holds the words, which can include names.</remarks>
+    /// <exception cref="NotSupportedException">The final model has no saved form.</exception>
+    public SavedTrainingData TrainingData => MulticlassClassifierFormat.TrainingDataOf(Model);
+
+    /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <remarks>The file holds every word and pair of the list as readable text, and the labels of the classes in order.
+    /// Other threads can predict meanwhile. Read the file with
+    /// <see cref="TextPipeline.LoadMulticlassClassifier{TModel}"/>.</remarks>
+    /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
+    /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
+    /// <exception cref="ArgumentNullException">The destination is null.</exception>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the steps have
+    /// different numbers of features, a label is not valid Unicode, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        MulticlassClassifierFormat.Save(destination, WordCounter, Weighter, Scaler, Model, limits ?? SavedFileLimits.Default);
 
     /// <summary>Returns a new matrix with one row per document and one column per declared class.</summary>
     /// <param name="documents">Documents in prediction order.</param>

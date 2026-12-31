@@ -56,7 +56,9 @@ Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.Mod
 Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.PredictLabels(System.Collections.Generic.IReadOnlyList<string!>! documents) -> string![]!
 Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.PredictProbabilities(System.Collections.Generic.IReadOnlyList<string!>! documents) -> System.Numerics.Tensors.Tensor<double>!
 Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.PredictProbabilitiesInto(System.Collections.Generic.IReadOnlyList<string!>! documents, System.Span<double> destination) -> void
+Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.Scaler.get -> Axiotypic.MachineLearning.FittedSparseScaler?
+Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.Weighter.get -> Axiotypic.MachineLearning.FittedWordWeighter?
 Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.WordCounter.get -> Axiotypic.MachineLearning.FittedWordCounter!
 Axiotypic.MachineLearning.FittedWordCounter.IncludesPairs.get -> bool
@@ -221,6 +223,7 @@ static Axiotypic.MachineLearning.ProjectionPipeline.Start(Axiotypic.MachineLearn
 static Axiotypic.MachineLearning.Regressors.ElasticNet(double penalty, double l1Ratio, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.Regressors.Lasso(double penalty, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
+static Axiotypic.MachineLearning.TextPipeline.LoadMulticlassClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.TextPipelineExtensions.Then(this Axiotypic.MachineLearning.TextPipeline! pipeline, Axiotypic.MachineLearning.WordWeighter! transform) -> Axiotypic.MachineLearning.TextPipeline!
 static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictLabels<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>! selection, System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
 static Axiotypic.MachineLearning.Transforms.CountWordsAndPairs(int minDocuments) -> Axiotypic.MachineLearning.WordCounter!

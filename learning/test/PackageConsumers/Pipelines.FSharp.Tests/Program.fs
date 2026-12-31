@@ -435,8 +435,18 @@ near "three classes, documents" 0.5 orderProbabilities[2]
 near "three classes, documents, another class" 0.25 orderProbabilities[0]
 near "three classes, documents, unknown word" (1. / 3.) orderProbabilities[5]
 
-if orderModel.PredictLabels [ "Cake!"; "unknown" ] <> [| "B"; "C" |] then
-    failwith "three classes, documents: wrong labels."
+let orderFile = new MemoryStream()
+orderModel.Save orderFile
+orderFile.Position <- 0L
+let loadedOrders = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> orderFile
+
+if
+    loadedOrders.Classes <> declared
+    || not (sameValues (Array.ofSeq (loadedOrders.PredictProbabilities [ "Cake!"; "unknown" ])) orderProbabilities)
+    || loadedOrders.PredictLabels [ "Cake!"; "unknown" ] <> [| "B"; "C" |]
+    || orderModel.PredictLabels [ "Cake!"; "unknown" ] <> [| "B"; "C" |]
+then
+    failwith "three classes, documents: the loaded classifier differs from the saved one."
 
 // The plan fits both kinds of features. A function that does not name one takes a tensor.
 let validateClasses features =

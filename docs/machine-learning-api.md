@@ -315,7 +315,8 @@ public interface IMulticlassClassificationModel
   types in both cases.
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
-  for ties. The format for two labels did not change.
+  for ties. A pipeline for documents has [another format](saved-files.md#the-fields-of-a-text-classifier-for-several-classes)
+  with the same classes and rule. The formats for two labels did not change.
 
 ### Numerical choices that change the answer
 
