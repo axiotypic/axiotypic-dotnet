@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
@@ -379,6 +380,51 @@ public sealed class SavedRunTests
     }
 
     [Fact]
+    public void AChainHasTheRowsOfTheRunsBeforeTheEarlierOne()
+    {
+        var record = Chain();
+        var bytes = Bytes(record);
+        var middle = record.Request.Reanalyzed!;
+        const string Kind = "\"kind\":\"planned\",\"reason\":\"The slopes matter\"";
+        const string Older = ",\"olderRows\":[{\"plan\":{\"array\":\"olderPlan1\"},\"rowFingerprint\":\"" + OriginalRows + "\"}]";
+        var content = Content(bytes);
+        Assert.Contains($"\"rowFingerprint\":\"{middle.RowFingerprint}\",\"plan\":{{\"array\":\"earlierPlan\"}},{Kind}{Older}}}", content, StringComparison.Ordinal);
+        Assert.Equal(bytes, BuildChain(content));
+        Assert.Equal(bytes, Bytes(Load(bytes)));
+        Assert.Equal(record.ComputeFingerprint(), Load(bytes).ComputeFingerprint());
+
+        // The plan of the record uses the columns of the older one, so both rows must have one fingerprint.
+        AssertInvalid("InvalidValue", BuildChain(Change("\"olderPlan1\"},\"rowFingerprint\":\"rows-v1:8", "\"olderPlan1\"},\"rowFingerprint\":\"rows-v1:9")));
+        AssertInvalid("InvalidValue", BuildChain(Change("\"olderPlan1\"},\"rowFingerprint\":\"rows-v1:8", "\"olderPlan1\"},\"rowFingerprint\":\"rows-v2:8")));
+        AssertInvalid("UnknownField", BuildChain(Change("{\"plan\":{\"array\":\"olderPlan1\"}", "{\"seed\":1,\"plan\":{\"array\":\"olderPlan1\"}")));
+        AssertInvalid("InvalidValue", BuildChain(content, PlanText(ReanalysisTests.GroupsOnly())));
+        AssertInvalid("InvalidValue", Build(Change(Older, ",\"olderRows\":[]"), earlierPlan: PlanText(ReanalysisTests.GroupsOnly())));
+
+        string Change(string old, string replacement)
+        {
+            Assert.Contains(old, content, StringComparison.Ordinal);
+            return content.Replace(old, replacement, StringComparison.Ordinal);
+        }
+
+        static byte[] BuildChain(string content, byte[]? older = null) =>
+            Build(content, earlierPlan: PlanText(ReanalysisTests.GroupsOnly()), olderPlan: older ?? PlanText(Plan()));
+    }
+
+    [Fact]
+    public void AnotherLayoutOfAFileKeepsTheFingerprintOfTheRecord()
+    {
+        // A reader ignores a space here. The hash of these bytes is another one, and the record is the same.
+        var usual = Build(s_versionOne);
+        var spaced = Build(s_versionOne.Replace("\"rows\":9", "\"rows\": 9", StringComparison.Ordinal));
+        Assert.NotEqual(usual, spaced);
+        var record = Load(spaced);
+        Assert.Equal(usual, Bytes(record));
+        Assert.Equal(Load(usual).ComputeFingerprint(), record.ComputeFingerprint());
+        Assert.Equal($"run-v1:{Convert.ToHexStringLower(SHA256.HashData(usual))}", record.ComputeFingerprint());
+        Assert.NotEqual($"run-v1:{Convert.ToHexStringLower(SHA256.HashData(spaced))}", record.ComputeFingerprint());
+    }
+
+    [Fact]
     public void ALimitForOneFileDoesNotChangeTheFingerprint()
     {
         // A plan this long needs a higher limit, also to load. The fingerprint takes no limits and must not need them.
@@ -494,6 +540,7 @@ public sealed class SavedRunTests
         ["reanalysis with the same plan"] = () => Finish(Plan().Bind(Data(Original), ReanalysisTests.Reanalyze(Example(), 1))),
         ["reanalysis of a reanalysis"] = () => Finish(ReanalysisTests.GroupsOnly().Bind(Data(Original),
             RunRequest.Reanalyze(Again(), 1, AnalysisKind.Planned, "a\n\ud83d\ude00"))),
+        ["reanalysis with older rows"] = Chain,
         ["replay of a reanalysis"] = () => Finish(ReplicateTests.ChangedPlan().Bind(Data(Original), RunRequest.Replay(Again()))),
         ["changed plan with no grid before"] = () =>
         {
@@ -873,6 +920,14 @@ public sealed class SavedRunTests
         return Finish(bound, MethodOutcome.Canceled(bound, Wald), MethodOutcome.Failed(bound, Nuts, "No start had a finite density."));
     }
 
+    // The run in the middle leaves out the age, and the last one uses it again.
+    private static RunRecord Chain()
+    {
+        var middle = Finish(ReanalysisTests.GroupsOnly().Bind(Data(Original), RunRequest.Reanalyze(Example(), 1, AnalysisKind.Exploratory, "Groups")));
+        return Finish(Plan().Bind(Data(Original), RunRequest.Reanalyze(middle, 4103, AnalysisKind.Planned, "The slopes matter")
+            .WithExpectedGrid(OriginalRequest.ExpectedGrid!)));
+    }
+
     private static byte[] BuildAgain(string content, byte[]? earlierPlan = null) => BuildChanged(content, earlierPlan);
 
     private static byte[] BuildChanged(string content, byte[]? earlierPlan = null) =>
@@ -885,13 +940,19 @@ public sealed class SavedRunTests
         return text.ToArray();
     }
 
-    internal static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived, byte[]? earlierPlan = null)
+    internal static byte[] Build(string content, byte[]? plan = null, SavedTrainingData trainingData = SavedTrainingData.Derived, byte[]? earlierPlan = null,
+        byte[]? olderPlan = null)
     {
         plan ??= PlanText(Plan());
         List<SavedArray> plans = [SavedArray.Create<byte>("plan", plan, plan.Length)];
         if (earlierPlan is not null)
         {
             plans.Add(SavedArray.Create<byte>("earlierPlan", earlierPlan, earlierPlan.Length));
+        }
+
+        if (olderPlan is not null)
+        {
+            plans.Add(SavedArray.Create<byte>("olderPlan1", olderPlan, olderPlan.Length));
         }
 
         using var stream = new MemoryStream();

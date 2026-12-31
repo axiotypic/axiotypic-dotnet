@@ -89,7 +89,7 @@ public sealed class ReanalysisTests
         {
             var issue = Assert.Single(ChangedPlan().Check(Data(cells, "original"), request).Issues);
             Assert.Equal((ReanalysisRowsChanged, IssueScope.Plan, true), (issue.Code, issue.Scope, issue.IsBlocking));
-            Assert.StartsWith("The rows are not those of the earlier run.", issue.Message, StringComparison.Ordinal);
+            Assert.StartsWith("The rows are not those of the earlier run with the plan 'task-success-v1'.", issue.Message, StringComparison.Ordinal);
         }
     }
 
@@ -121,7 +121,7 @@ public sealed class ReanalysisTests
         {
             var issue = Assert.Single(plan.Check(StudyData.FromFrame("original", "v1", frame), request).Issues);
             Assert.Equal(ReanalysisRowsChanged, issue.Code);
-            Assert.StartsWith("A column that the earlier plan used is missing", issue.Message, StringComparison.Ordinal);
+            Assert.StartsWith("A column that the earlier plan 'task-success-v1' used is missing", issue.Message, StringComparison.Ordinal);
         }
 
         // The same holds for a label that is missing.
@@ -133,13 +133,62 @@ public sealed class ReanalysisTests
         var gap = Frame(Original);
         gap[2] = Series.Create(["A", "A", null!, "B", "B", "B", "C", "C", "C"], name: "group");
         Assert.Empty(ages.Check(Data(Original, "original"), request).Issues);
-        Assert.StartsWith("A column that the earlier plan used is missing",
+        Assert.StartsWith("A column that the earlier plan 'task-success-v1' used is missing",
             Assert.Single(ages.Check(StudyData.FromFrame("original", "v1", gap).WithUnit("age", "year"), request).Issues).Message, StringComparison.Ordinal);
 
         // The other way round, a new plan can use a column that the earlier one did not.
         var first = Finish(plan.Bind(Data(Original, "original"), RunRequest.Original(1)));
         Assert.Empty(Plan().Check(Data(Original, "original"), Reanalyze(first, 1)).Issues);
         Assert.Equal([ReanalysisRowsChanged], Codes(Plan().Check(Data(CopyOf(Original), "original"), Reanalyze(first, 1))));
+    }
+
+    [Fact]
+    public void AColumnThatAPlanLeftOutIsStillCheckedLater()
+    {
+        // The second plan leaves out the age, and the third one has it again. The last one leaves it out once more.
+        var data = Data(Original, "original");
+        var first = OriginalRun();
+        var second = SaveAndLoad(Finish(GroupsOnly().Bind(data, RunRequest.Reanalyze(first, 1, AnalysisKind.Exploratory, "r"))));
+        var third = SaveAndLoad(Finish(Plan().Bind(data, Reanalyze(second, 4102))));
+        var fourth = SaveAndLoad(Finish(GroupsOnly().Bind(data, RunRequest.Reanalyze(third, 2, AnalysisKind.Exploratory, "r"))));
+        Assert.Empty(first.Request.Reanalyzed?.OlderRows ?? []);
+        Assert.Empty(second.Request.Reanalyzed!.OlderRows);
+        Assert.Equal((first.Plan.Id, OriginalRows), Rows(Assert.Single(third.Request.Reanalyzed!.OlderRows)));
+        Assert.Equal((second.Plan.Id, second.RowFingerprint), Rows(Assert.Single(fourth.Request.Reanalyzed!.OlderRows)));
+        Assert.Equal(("task-success-v1", OriginalRows), Rows(Assert.Single(Reanalyze(fourth, 4103).Reanalyzed!.OlderRows)));
+
+        // Two rows of a group swap their ages, which leaves the grid as it was.
+        var swapped = Original;
+        (swapped[0], swapped[2]) = (swapped[0] with { Age = 12 }, swapped[2] with { Age = 8 });
+        foreach (var (plan, request) in new[] { (Plan(), Reanalyze(first, 4104)), (Plan(), Reanalyze(second, 4104)), (Plan(), Reanalyze(fourth, 4104)),
+            (GroupsOnly(), RunRequest.Reanalyze(second, 3, AnalysisKind.Exploratory, "r")) })
+        {
+            Assert.Empty(plan.Check(data, request).Issues);
+            var issue = Assert.Single(plan.Check(Data(swapped, "original"), request).Issues);
+            Assert.Equal(ReanalysisRowsChanged, issue.Code);
+            Assert.StartsWith("The rows are not those of the earlier run with the plan 'task-success-v1'.", issue.Message, StringComparison.Ordinal);
+        }
+
+        static (string, string) Rows(PlanRows rows) => (rows.Plan.Id, rows.Fingerprint);
+    }
+
+    [Fact]
+    public void AnotherKeyColumnNeedsTheSameKeys()
+    {
+        var request = RunRequest.Reanalyze(OriginalRun(), 1, AnalysisKind.Exploratory, "r");
+        var plan = GroupsOnly("otherKey");
+        Assert.Empty(plan.Check(WithKeys([.. Original.Select(cell => cell.Id)]), request).Issues);
+        var issue = Assert.Single(plan.Check(WithKeys([.. Original.Select(cell => cell.Id).Reverse()]), request).Issues);
+        Assert.Equal(ReanalysisRowsChanged, issue.Code);
+        Assert.StartsWith("The row keys in 'otherKey' are not those that the earlier run with the plan 'task-success-v1' took from 'cell'.", issue.Message,
+            StringComparison.Ordinal);
+
+        static StudyData WithKeys(string[] keys)
+        {
+            var frame = Frame(Original);
+            frame.Add(Series.Create(keys, name: "otherKey"));
+            return StudyData.FromFrame("original", "v1", frame);
+        }
     }
 
     [Fact]
@@ -244,11 +293,19 @@ public sealed class ReanalysisTests
         RunRequest.Reanalyze(earlier, seed, AnalysisKind.Planned, Reason).WithExpectedGrid(OriginalRequest.ExpectedGrid!);
 
     /// <summary>A plan for the same study that compares the groups without the age.</summary>
-    internal static AnalysisPlan GroupsOnly() => AnalysisPlan.Create("groups-only", Modeling.Formula.Binomial("successes", "trials")
+    internal static AnalysisPlan GroupsOnly(string key = "cell") => AnalysisPlan.Create("groups-only", Modeling.Formula.Binomial("successes", "trials")
             .On(Modeling.Formula.Intercept + Modeling.Formula.Categorical<string>("group", Coding.Treatment("A"), ["A", "B", "C"])))
-        .WithSample(SampleRule.RequireComplete("cell"))
+        .WithSample(SampleRule.RequireComplete(key))
         .WithEstimand(Estimand.LogOddsRatio(Effect, Profile.Empty.With("group", "B"), Profile.Empty.With("group", "A")))
         .WithMethod(MethodSpec.Create(Wald, "k", 1, Effect));
+
+    private static RunRecord SaveAndLoad(RunRecord record)
+    {
+        using var stream = new MemoryStream();
+        record.Save(stream);
+        stream.Position = 0;
+        return RunRecord.Load(stream);
+    }
 
     private static Cell[] CopyOf(Cell[] cells) => [.. cells.Select(cell => cell with { Id = $"x{cell.Id}" })];
 

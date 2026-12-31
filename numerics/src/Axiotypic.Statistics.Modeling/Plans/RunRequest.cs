@@ -42,7 +42,8 @@ public sealed class RunRequest
     /// <remarks>
     /// <para>
     /// The study must have the same name, version of the data and rows as the earlier run, with the same keys in the same order.
-    /// If not, it cannot be bound. The plan can differ in any part. If it does not, use another seed, which shows how much an
+    /// If not, it cannot be bound. If the earlier run is a reanalysis too, this holds for the columns of every run before it.
+    /// The plan can differ in any part. If it does not, use another seed, which shows how much an
     /// estimate depends on the random numbers. Use <see cref="Replay"/> to repeat a run with its plan and its seed.
     /// </para>
     /// <para>
@@ -75,7 +76,7 @@ public sealed class RunRequest
         }
 
         return new RunRequest(seed, null, null, new ReanalyzedRun(earlier.Plan, earlier.StudyId, earlier.Revision, earlier.Request.Seed,
-            earlier.ComputeFingerprint(), earlier.RowFingerprint, kind, reason));
+            earlier.ComputeFingerprint(), earlier.RowFingerprint, kind, reason, ReanalyzedRun.FindOlderRows(earlier)));
     }
 
     /// <summary>Requests an analysis of a new, independent study that repeats an earlier run.</summary>

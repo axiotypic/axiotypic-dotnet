@@ -15,6 +15,7 @@ internal static class RunFormat
 {
     private const string PlanArray = "plan";
     private const string EarlierPlanArray = "earlierPlan";
+    private const string OlderPlanArray = "olderPlan";
 
     private const string RunRule = "run-v1";
 
@@ -46,6 +47,8 @@ internal static class RunFormat
             plans.Add(CreateArray(EarlierPlanArray, reanalyzed.Plan));
         }
 
+        plans.AddRange((record.Request.Reanalyzed?.OlderRows ?? []).Select((rows, i) => CreateArray(NameOlderPlan(i), rows.Plan)));
+
         var limit = Math.Min(limits.MaxManifestBytes, limits.MaxFileBytes);
         SavedFile.Write(destination, FormatOf(record), SavedTrainingData.Derived, writer => Write(writer, record, limit), plans, limits);
 
@@ -56,7 +59,7 @@ internal static class RunFormat
         }
     }
 
-    /// <summary>Hashes the file of a record.</summary>
+    /// <summary>Hashes the file that <see cref="Save"/> writes, which can differ from a file with the same content by another program.</summary>
     public static string ComputeFingerprint(RunRecord record)
     {
         using var hash = SHA256.Create();
@@ -67,6 +70,8 @@ internal static class RunFormat
 
         return $"{RunRule}:{Convert.ToHexStringLower(hash.Hash!)}";
     }
+
+    private static string NameOlderPlan(int index) => string.Create(CultureInfo.InvariantCulture, $"{OlderPlanArray}{index + 1}");
 
     private static SavedFormat FormatOf(RunRecord record) => record.Request.Reanalyzed is null ? s_format : s_reanalysisFormat;
 
@@ -160,6 +165,20 @@ internal static class RunFormat
 
             writer.WriteString("kind", SavedWord.Of(reanalyzed.Kind));
             writer.WriteString("reason", reanalyzed.Reason);
+            if (reanalyzed.OlderRows.Count > 0)
+            {
+                writer.WriteStartArray("olderRows");
+                for (var i = 0; i < reanalyzed.OlderRows.Count; i++)
+                {
+                    writer.WriteStartObject();
+                    SavedJson.WriteReference(writer, "plan", NameOlderPlan(i));
+                    writer.WriteString("rowFingerprint", reanalyzed.OlderRows[i].Fingerprint);
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
+
             writer.WriteEndObject();
         }
 
@@ -449,7 +468,7 @@ internal static class RunFormat
     private static ReanalyzedRun ReadReanalysis(SavedField field, AnalysisPlan plan, string studyId, string revision, ulong seed, string rowFingerprint,
         Func<SavedField, AnalysisPlan> readPlan)
     {
-        field.CheckObject("runFingerprint", "seed", "rowFingerprint", "plan", "kind", "reason");
+        field.CheckObject("runFingerprint", "seed", "rowFingerprint", "plan", "kind", "reason", "olderRows");
         var planField = field.Optional("plan");
         var earlier = planField is { } saved ? readPlan(saved) : plan;
         var earlierSeed = ReadSeed(field.Required("seed"));
@@ -469,7 +488,30 @@ internal static class RunFormat
         }
 
         return new ReanalyzedRun(earlier, studyId, revision, earlierSeed, run, rows, SavedWord.Read<AnalysisKind>(field.Required("kind")),
-            field.Required("reason").NonblankText());
+            field.Required("reason").NonblankText(), field.Optional("olderRows") is { } older ? ReadOlderRows(older, plan, rowFingerprint, earlier, readPlan) : []);
+    }
+
+    /// <summary>Reads the rows of the runs before the earlier one. Each has other columns than those after it.</summary>
+    private static PlanRows[] ReadOlderRows(SavedField field, AnalysisPlan plan, string rowFingerprint, AnalysisPlan earlier, Func<SavedField, AnalysisPlan> readPlan)
+    {
+        var plans = new List<AnalysisPlan> { earlier };
+        var rows = field.Items(item =>
+        {
+            item.CheckObject("plan", "rowFingerprint");
+            var planField = item.Required("plan");
+            var older = readPlan(planField);
+            if (plans.Exists(other => StudyFingerprint.HasSameColumns(older, other)))
+            {
+                throw planField.Invalid("a plan with other columns than those of each later run in the list and of the earlier run");
+            }
+
+            plans.Add(older);
+            var printField = item.Required("rowFingerprint");
+            var print = ReadFingerprint(printField, isRows: true);
+            return print == rowFingerprint || !StudyFingerprint.HasSameColumns(older, plan) ? new PlanRows(older, print)
+                : throw printField.Invalid("the fingerprint of the rows in the study, because both plans use the same columns");
+        });
+        return rows.Length > 0 ? rows : throw field.Invalid("at least one item, or no field");
     }
 
     /// <summary>Reads the names of the methods of the earlier run that started.</summary>

@@ -62,9 +62,15 @@ public sealed class RunRecord : IContentSource
 
     /// <summary>Hashes everything in the record, to identify it. A later <see cref="RunRequest.Reanalyze"/> refers to it by this.</summary>
     /// <remarks>
+    /// <para>
     /// The text is <c>run-v1:</c> and then the SHA-256 hash of the file that <see cref="Save"/> writes, in hexadecimal digits.
     /// Two runs have different fingerprints if anything differs, such as the last digit of an estimate or the version of .NET.
     /// The hash does not show who made a record.
+    /// </para>
+    /// <para>
+    /// A file that another program wrote can have the same content in another layout, such as with more spaces. The fingerprint
+    /// of its record is then not the hash of that file. It is the hash of the file that you get if you load the record and save it.
+    /// </para>
     /// </remarks>
     /// <exception cref="NotSupportedException">The record cannot be saved.</exception>
     public string ComputeFingerprint() => RunFormat.ComputeFingerprint(this);

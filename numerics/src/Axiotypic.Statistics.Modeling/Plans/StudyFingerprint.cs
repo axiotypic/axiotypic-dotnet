@@ -176,7 +176,8 @@ internal sealed record StudyFingerprint(int RowCount, string Rows, string? Obser
         }
     }
 
-    private static string?[] Labels(StudyData data, string column) =>
+    /// <summary>Gets the text of each key in a column that passed its checks.</summary>
+    public static string?[] Labels(StudyData data, string column) =>
         SavedKeyType.TryReadLabels(data.Find(column).Single().Values!)!;
 
     private static (int[] Successes, int[] Trials) Counts(AnalysisPlan plan, StudyData data)
