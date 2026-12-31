@@ -300,6 +300,89 @@ public sealed class CommandLineRunnerTests : IDisposable
         Assert.Equal(42, await RunAsync(Runner(root), "--version"));
     }
 
+    // The last option decides which action runs, so --help is typed and yet help does not run.
+    [Fact]
+    public async Task An_option_after_help_does_not_run_after_a_validator_failed()
+    {
+        var ran = false;
+        var work = new Command("work") { new Option<bool>("--go") { Action = new ClearingAction(() => ran = true) } };
+        work.SetAction(_ => { });
+        work.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(work), "work", "--help", "--go"));
+
+        AssertWrote("", "test-tool failed: InvalidOperationException: No rows.");
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task Help_before_the_command_works_after_its_validator_failed()
+    {
+        var work = new Command("work", "Works.");
+        work.SetAction(_ => 3);
+        work.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(0, await RunAsync(Tool(work), "--help", "work"));
+
+        Assert.Contains("Works.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_error.ToString());
+    }
+
+    // System.CommandLine adds a required option to the result even if the user did not type it.
+    [Fact]
+    public async Task A_version_option_that_nobody_typed_does_not_hide_a_failed_validator()
+    {
+        var handler = new ClearingAction(() => { }, 42);
+        var root = new RootCommand { Action = handler };
+        root.Validators.Add(_ => throw new NotSupportedException("No rows."));
+        var version = root.Options.OfType<VersionOption>().Single();
+        version.Action = handler;
+        version.Required = true;
+
+        Assert.Equal(70, await RunAsync(Runner(root)));
+    }
+
+    [Fact]
+    public async Task A_validator_is_wrapped_once_however_often_it_fails()
+    {
+        var command = new Command("add");
+        command.SetAction(_ => 3);
+        command.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        var runner = Tool(command, new Command("other"));
+
+        Assert.Equal(70, await RunAsync(runner, "add"));
+        var first = Assert.Single(command.Validators);
+        Assert.Equal(70, await RunAsync(runner, "add"));
+
+        Assert.Same(first, Assert.Single(command.Validators));
+    }
+
+    // The inner run also parses again, in the middle of the outer parse that ignores validators.
+    [Fact]
+    public async Task Help_works_if_a_parser_runs_a_command_whose_validator_fails()
+    {
+        var codes = new List<int>();
+        CommandLineRunner? runner = null;
+        var work = new Command("work");
+        work.SetAction(_ => 3);
+        work.Validators.Add(_ => throw new InvalidOperationException("No work."));
+        var day = new Option<int>("--day")
+        {
+            CustomParser = _ =>
+            {
+                codes.Add(runner!.RunAsync(["work"], TextWriter.Null, TextWriter.Null).GetAwaiter().GetResult());
+                return 3;
+            },
+        };
+        var month = new Option<int>("--month");
+        month.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        runner = Runner(new RootCommand { work, new Command("show") { day, month } });
+
+        Assert.Equal(0, await RunAsync(runner, "show", "--day", "3", "--month", "4", "--help"));
+
+        Assert.Equal([70, 70], codes);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

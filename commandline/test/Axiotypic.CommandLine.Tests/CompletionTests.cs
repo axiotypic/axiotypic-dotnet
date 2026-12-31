@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.CommandLine.Completions;
+using System.CommandLine.Invocation;
 using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine.Tests;
@@ -132,6 +133,67 @@ public sealed class CompletionTests
         Assert.Equal("Austin", output.ToString().TrimEnd());
         Assert.Equal(64, code);
         Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task The_tools_own_completion_runs_only_if_the_user_asks_for_it()
+    {
+        var handler = new OwnAction();
+        var root = new RootCommand { Action = handler };
+        root.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        root.Directives.OfType<SuggestDirective>().Single().Action = handler;
+
+        Assert.Equal((70, ""), await RunAsync());
+        Assert.Equal((42, "own"), await RunAsync("[suggest:2]", "--"));
+
+        async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
+        {
+            using var output = new StringWriter();
+            var code = await Runner(root).RunAsync(args, output, TextWriter.Null, TestContext.Current.CancellationToken);
+            return (code, output.ToString().TrimEnd());
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "--city")]
+    [InlineData(false, "")]
+    public async Task Completion_reads_a_response_file_only_if_the_tool_allows_it(bool isAllowed, string expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("axiotypic-commandline-test-");
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var file = Path.Combine(directory.FullName, "a.txt");
+            await File.WriteAllTextAsync(file, "work\n", token);
+            var runner = new CommandLineRunner(new RootCommand { new Command("work") { new Option<string>("--city") } })
+            {
+                ParseErrorExitCode = 64,
+                FailureExitCode = 70,
+                CancellationExitCode = 75,
+                AllowsResponseFiles = isAllowed,
+            };
+            using var output = new StringWriter();
+            var line = $"\"@{file}\" --ci";
+
+            Assert.Equal(0, await runner.RunAsync([FormattableString.Invariant($"[suggest:{line.Length}]"), line], output, TextWriter.Null, token));
+
+            Assert.Equal(expected, output.ToString().TrimEnd());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private sealed class OwnAction : SynchronousCommandLineAction
+    {
+        public override bool ClearsParseErrors => true;
+
+        public override int Invoke(ParseResult parseResult)
+        {
+            parseResult.InvocationConfiguration.Output.WriteLine("own");
+            return 42;
+        }
     }
 
     private static CommandLineRunner Runner(RootCommand root) =>

@@ -49,6 +49,10 @@ A validator that throws, for example because a required option is missing, no lo
 They used to return `FailureExitCode` and now return 0. In any other run, a validator that throws is still a failure.
 The runner then skips any action of an option or a directive that would have run first.
 
+Once a validator has thrown, the runner wraps each validator in the `Validators` lists of the tool. `Remove` with your
+own delegate then returns `false`, and the validator stays in force. Use `RemoveAt` or `Clear` if you change a list
+after a run.
+
 ### A token that is already canceled
 
 `RunAsync` no longer starts a command if its token is canceled before the run or while it reads the arguments. The command
