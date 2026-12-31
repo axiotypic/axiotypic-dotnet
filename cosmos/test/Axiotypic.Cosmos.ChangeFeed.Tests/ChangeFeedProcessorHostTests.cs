@@ -641,8 +641,8 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.Equal(suggestsName, failure.Contains("To keep a position", StringComparison.Ordinal));
         Assert.Empty(_gateway.Read("leases"));
 
-        // The client reads the account when it is created, whether or not a processor uses it.
-        Assert.DoesNotContain(_gateway.Requests, request => request != "GET /");
+        // The client can read the account, and ask what machine it runs on, whether or not a processor uses it.
+        Assert.DoesNotContain(_gateway.Requests, request => request.Contains("/dbs/", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -704,7 +704,7 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             ChangeFeedHostOptionsValidation.DescribeRename("orders-search", "orders-mail"),
             Assert.Single(exception.Failures));
         Assert.Empty(_gateway.Read("leases"));
-        Assert.DoesNotContain(_gateway.Requests, request => request != "GET /");
+        Assert.DoesNotContain(_gateway.Requests, request => request.Contains("/dbs/", StringComparison.Ordinal));
     }
 
     // Lease IDs are compared exactly, so a name in another case has other leases.
