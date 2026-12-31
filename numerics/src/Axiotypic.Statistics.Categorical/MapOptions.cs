@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Controls for a map of a two-way table.</summary>
+/// <summary>Controls for a map of a two-way table, or of several factors.</summary>
 public sealed record MapOptions
 {
     /// <summary>The rank tolerance that applies unless the caller supplies one.</summary>
@@ -20,7 +20,7 @@ public sealed record MapOptions
     public int? MaxDimensions { get; init; }
 
     /// <summary>Gets whether to leave out rows and columns with no counts. The default refuses such a table.</summary>
-    /// <remarks>An empty row or column has no profile. If it is left out, it keeps its position in the results, with
+    /// <remarks>An empty row or column has no profile, and nor does a level that no observation has. If it is left out, it keeps its position in the results, with
     /// undefined (NaN) coordinates.</remarks>
     public bool OmitEmptyLevels { get; init; }
 

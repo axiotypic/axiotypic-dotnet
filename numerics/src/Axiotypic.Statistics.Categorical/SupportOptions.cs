@@ -35,6 +35,9 @@ public sealed record SupportOptions
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = DefaultMaxWorkspaceBytes;
 
+    /// <summary>Gets the same limits, with a budget of at most the given number of bytes.</summary>
+    internal SupportOptions Within(long bytes) => this with { MaxWorkspaceBytes = Math.Min(MaxWorkspaceBytes, bytes) };
+
     internal void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxCells);

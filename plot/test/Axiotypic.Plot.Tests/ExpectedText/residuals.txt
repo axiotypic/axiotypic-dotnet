@@ -3,7 +3,7 @@ panel panel-1
   x: linear from 0 to 22, "Fitted value"
   y: linear from -12 to 12, "Residual"
   layer zero: horizontal rule
-    source: the caller's rows
+    source: a single coordinate
     rows 0 to 0
     y (Int32): 0
   layer residuals: points

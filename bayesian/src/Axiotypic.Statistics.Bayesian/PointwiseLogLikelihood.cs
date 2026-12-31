@@ -22,7 +22,7 @@ internal sealed record ObservedFactor(string Name, string Distribution, Likeliho
     /// <summary>Gets the parts of the regression, or null for any other likelihood.</summary>
     public RegressionParts? Regression { get; init; }
 
-    /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
+    /// <summary>Gets the labels of answers, whose data are positions in this list, or null for other data.</summary>
     public string[]? Answers { get; init; }
 }
 

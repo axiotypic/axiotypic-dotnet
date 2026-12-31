@@ -182,6 +182,34 @@ public sealed class KernelDensityTests
     }
 
     [Fact]
+    public void FractionalWeightsReachTheMinimumTotalForABandwidthRule()
+    {
+        // Ten weights of 0.2 total two. The mean is 4.5 and the sum of the weighted squared deviations is 16.5.
+        double[] sample = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        var curve = KernelDensity.Estimate(sample, [.. Enumerable.Repeat(0.2, 10)],
+            new KernelDensityOptions { Rule = BandwidthRule.NormalReference });
+        Assert.Equal(Math.Pow(2.0 / 3, 0.2) * Math.Sqrt(16.5), curve.Bandwidth, 1e-14);
+    }
+
+    [Fact]
+    public void TiedFractionalWeightsGiveTheCurveOfTheirTotals()
+    {
+        // Each value has ten copies of weight 0.1, equivalent to one observation of weight 1.
+        double[] sample = [.. Enumerable.Repeat(0.0, 10), .. Enumerable.Repeat(1.0, 10)];
+        AssertSame(KernelDensity.Estimate([0.0, 1.0]), KernelDensity.Estimate(sample, [.. Enumerable.Repeat(0.1, 20)]));
+    }
+
+    [Fact]
+    public void FractionalWeightsAtAQuartileBoundaryKeepTheFallbackToStandardDeviation()
+    {
+        // The first 20 values carry two units of weight. Both quartiles fall on 20, which carries the next five.
+        // The weighted sums of values and squares are 161 and 3129, so the variance is (3129 - 161² / 9) / 8.
+        var sample = Enumerable.Range(0, 22).ToArray();
+        var curve = KernelDensity.Estimate(sample, [.. Enumerable.Repeat(0.1, 20), 5.0, 2.0]);
+        Assert.Equal(0.9 * Math.Sqrt(280.0 / 9) * Math.Pow(9, -0.2), curve.Bandwidth, 1e-14);
+    }
+
+    [Fact]
     public void ARuleRefusesWeightsThatAreShares()
     {
         double[] sample = [1, 2, 4];

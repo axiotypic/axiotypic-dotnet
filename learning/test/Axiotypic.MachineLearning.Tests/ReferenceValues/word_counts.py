@@ -1,7 +1,7 @@
 """Write the words and counts of made-up documents, and held-out predictions from scikit-learn.
 
 The rule for a word is written out again here, from Python's own Unicode data. scikit-learn makes the counts and chooses
-the words of each fold. It also joins adjacent words into pairs.
+the words of each fold. It also joins adjacent words into pairs, and weights the words by how rare they are.
 """
 
 import json
@@ -10,13 +10,16 @@ from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
-from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
 from sklearn.linear_model import Ridge
 from sklearn.model_selection import KFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer
 
 DOCUMENTS = 60
+
+# The weights come from the first documents. The others contain words that these do not.
+WEIGHT_DOCUMENTS = 8
 
 # The six documents that the issue for this feature solves by hand.
 FRUIT = ["red apple", "green apple", "red pear", "green pear plum", "red plum", "fig apple"]
@@ -64,10 +67,25 @@ def count(documents, longest, min_documents=1):
     return sorted(names, key=lambda name: name.encode("utf-16-be")), rows
 
 
-def plan(min_documents):
+def weigh(documents, training):
+    """Return the weight of each word in the first `training` documents, and the weighted counts of every document."""
+    vectorizer = CountVectorizer(analyzer=words)
+    transformer = TfidfTransformer(sublinear_tf=True).fit(vectorizer.fit_transform(documents[:training]))
+    weighted = transformer.transform(vectorizer.transform(documents)).tocsr()
+    weighted.sort_indices()
+
+    names = vectorizer.get_feature_names_out().tolist()
+    weights = dict(zip(names, transformer.idf_.tolist(), strict=True))
+    order = sorted(names, key=lambda name: name.encode("utf-16-be"))
+    rows = [dict(sorted((names[j], float(row[0, j])) for j in row.indices)) for row in weighted]
+    return {name: weights[name] for name in order}, rows
+
+
+def plan(min_documents, *steps):
     # The direct solver takes dense features only.
     dense = FunctionTransformer(lambda counts: counts.toarray(), accept_sparse=True)
-    return make_pipeline(CountVectorizer(analyzer=words, min_df=min_documents), dense, Ridge(1.0, solver="cholesky"))
+    counter = CountVectorizer(analyzer=words, min_df=min_documents)
+    return make_pipeline(counter, *steps, dense, Ridge(1.0, solver="cholesky"))
 
 
 def main():
@@ -81,6 +99,7 @@ def main():
 
     names, rows = count(documents, 1)
     pair_names, pair_rows = count(documents, 2, min_documents=2)
+    weights, weighted_rows = weigh(documents, WEIGHT_DOCUMENTS)
 
     # Hold out the first and fourth documents. The other choice of words looks at the held-out documents too.
     held_out, training = [0, 3], [1, 2, 4, 5]
@@ -103,6 +122,12 @@ def main():
         "folds": 5,
         "held_out": cross_val_predict(plan(4), documents, targets, cv=KFold(5)).tolist(),
         "fruit_from_all_documents": leaky.tolist(),
+        "weight_documents": WEIGHT_DOCUMENTS,
+        "word_weights": weights,
+        "weighted_counts": weighted_rows,
+        "held_out_weighted": cross_val_predict(
+            plan(4, TfidfTransformer(sublinear_tf=True)), documents, targets, cv=KFold(5)
+        ).tolist(),
     }
     body = ",\n".join(f"  {json.dumps(key)}: {json.dumps(value, allow_nan=False)}" for key, value in result.items())
     Path(__file__).with_suffix(".json").write_text(f"{{\n{body}\n}}\n", encoding="utf-8", newline="\n")
