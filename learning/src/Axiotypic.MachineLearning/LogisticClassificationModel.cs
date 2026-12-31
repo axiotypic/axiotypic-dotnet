@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 
@@ -162,14 +161,15 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
 
     // Subtracting the centers would fill in the zeros, so this starts from the intercept. If a column varies little around a
     // large value, its product nearly cancels the intercept. The sum therefore also adds up what each step loses to
-    // rounding, as in algorithm Dot2 of Ogita, Rump and Oishi (https://doi.org/10.1137/030601818).
+    // rounding, as in algorithm Dot2 of Ogita, Rump and Oishi (https://doi.org/10.1137/030601818). That is not enough if
+    // two doubles cannot hold the digits of the intercept that are left, so such a row gets an exact sum.
     private void PredictChecked(SparseMatrix<double> features, Span<double> destination)
     {
         for (var row = 0; row < destination.Length; row++)
         {
             var columns = features.RowColumns(row);
             var values = features.RowValues(row)[..columns.Length];
-            var (sum, lost) = (Intercept, _logOdds.InterceptRemainder);
+            var (sum, lost, magnitude) = (Intercept, _logOdds.InterceptRemainder, Math.Abs(Intercept));
             for (var k = 0; k < columns.Length; k++)
             {
                 var slope = _slopes[columns[k]];
@@ -179,17 +179,18 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
                 var back = next - sum;
                 lost += sum - (next - back) + (product - back);
                 sum = next;
+                magnitude += Math.Abs(product);
             }
 
-            destination[row] = double.IsFinite(sum + lost) ? sum + lost : PredictExactly(columns, values);
+            sum += lost;
+            destination[row] = CenteredLinearFunction.NeedsExactSum(sum, magnitude) ? PredictExactly(columns, values) : sum;
         }
     }
 
+    // Rounds once, at the end. This is far slower than an ordinary sum.
     private double PredictExactly(ReadOnlySpan<int> columns, ReadOnlySpan<double> values)
     {
-        var sum = new ExactProductSum();
-        sum.AddProduct(Intercept, 1);
-        sum.AddProduct(_logOdds.InterceptRemainder, 1);
+        var sum = _logOdds.ExactIntercept;
         for (var k = 0; k < columns.Length; k++)
         {
             sum.AddProduct(values[k], _slopes[columns[k]]);
