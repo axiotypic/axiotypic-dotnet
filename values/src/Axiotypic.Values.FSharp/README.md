@@ -5,6 +5,7 @@ alongside the amount in a `DecimalQuantity`. To get a measured decimal back, `in
 quantity kind and convert the amount to the requested unit.
 
 ```fsharp
+open System
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Values.FSharp
 open Axiotypic.Values.Units
@@ -14,16 +15,24 @@ let elapsed: decimal<minute> = UnitBindings.inExact UnitBindings.minutes input
 // elapsed = 1.5M<minute>
 
 let tick = UnitBindings.ofDecimal UnitBindings.seconds 1M<s>
-match UnitBindings.tryInExact UnitBindings.minutes tick with
-| Ok value -> printfn "%M min" (decimal value)
-| Error ConversionError.Inexact ->
-    let rounded = UnitConverter.ConvertRounded(tick, KnownUnits.Minute, 2, System.MidpointRounding.ToEven)
-    printfn "%M min" rounded.Amount
-| Error reason -> printfn "Conversion failed (%A)" reason
+let shown: Result<decimal<minute>, ConversionError> =
+    match UnitBindings.tryInExact UnitBindings.minutes tick with
+    | Error ConversionError.Inexact ->
+        Ok(UnitBindings.inRounded UnitBindings.minutes 2 MidpointRounding.ToEven tick)
+    | exact -> exact
+// shown = Ok 0.02M<minute>
 ```
 
-The bindings `seconds`, `meters` and `kilograms` reuse the standard SI measures `s`, `m` and `kg`. The `minutes` binding
-uses the distinct `minute` measure from this package. Passing `90M<s>` to the minutes binding is a compile-time error.
+`inRounded` takes the target, the number of decimal places, the rounding mode and then the input. The input comes last,
+so you can pipe a quantity into it. It rounds once and throws the same exceptions as `UnitConverter.ConvertRounded`.
+
+| Binding | Measure |
+| --- | --- |
+| `seconds`, `meters`, `kilograms` | The standard SI measures `s`, `m` and `kg` |
+| `minutes`, `grams`, `millimeters` | `minute`, `gram` and `millimeter` from this package |
+
+`Mass` stores grams and `Length` stores millimeters. Passing `90M<s>` to the minutes binding is a compile-time error, as
+is using rounded minutes where the code expects seconds.
 
 For dynamic input, resolve the quantity kind and code with `UnitCatalog.Default` and create a `DecimalQuantity`. Use
 `tryInExact` to handle conversion errors as an F# result. For example, a mass passed to the seconds binding yields
