@@ -68,23 +68,31 @@ public sealed class ParentRun
     /// <summary>Gets why the later study has another plan, or null if it has the same one.</summary>
     public PlanChange? PlanChange { get; }
 
+    /// <summary>Gets the methods that started, in the order of <see cref="Plan"/>.</summary>
+    internal IReadOnlyList<MethodSpec> StartedMethods => _started;
+
     /// <summary>Gets the names of the methods that started, in the order of <see cref="Plan"/>.</summary>
     internal IEnumerable<string> StartedMethodIds => _started.Select(method => method.Id);
 
     /// <summary>Finds each method that would draw some of the same random numbers as a method of the earlier run, or that could.</summary>
     /// <returns>One item at most for each method of the later plan, in its order: the method, the earlier one, and the issue.</returns>
-    internal IEnumerable<(MethodSpec Method, MethodSpec Earlier, RunIssueCode Code)> FindStreamIssues(AnalysisPlan plan, ulong seed)
+    internal IEnumerable<(MethodSpec Method, MethodSpec Earlier, RunIssueCode Code)> FindStreamIssues(AnalysisPlan plan, ulong seed) =>
+        FindStreamIssues(_started, Seed, plan, seed);
+
+    /// <summary>Compares the random numbers of a later run with those of the methods that started in an earlier one.</summary>
+    internal static IEnumerable<(MethodSpec Method, MethodSpec Earlier, RunIssueCode Code)> FindStreamIssues(IReadOnlyList<MethodSpec> started,
+        ulong earlierSeed, AnalysisPlan plan, ulong seed)
     {
         // A file can name many methods, so look each one up. Every method uses run 0 from job 0, so the first one with the same
         // operation is a match.
-        var byOperation = _started.Where(method => method.Streams is not null).ToLookup(method => method.Streams!.Operation);
-        var byId = _started.ToDictionary(method => method.Id, StringComparer.Ordinal);
-        var firstRandomized = _started.FirstOrDefault(method => method.IsRandomized);
-        var firstUnknown = _started.FirstOrDefault(method => method is { IsRandomized: true, Streams: null });
+        var byOperation = started.Where(method => method.Streams is not null).ToLookup(method => method.Streams!.Operation);
+        var byId = started.ToDictionary(method => method.Id, StringComparer.Ordinal);
+        var firstRandomized = started.FirstOrDefault(method => method.IsRandomized);
+        var firstUnknown = started.FirstOrDefault(method => method is { IsRandomized: true, Streams: null });
         foreach (var method in plan.Methods)
         {
-            if (seed == Seed && method.FindStreams(seed) is { } streams &&
-                byOperation[streams.Operation].FirstOrDefault(other => other.FindStreams(Seed)!.Intersect(streams) is not null) is { } match)
+            if (seed == earlierSeed && method.FindStreams(seed) is { } streams &&
+                byOperation[streams.Operation].FirstOrDefault(other => other.FindStreams(earlierSeed)!.Intersect(streams) is not null) is { } match)
             {
                 yield return (method, match, RunIssueCode.StreamOverlap);
                 continue;

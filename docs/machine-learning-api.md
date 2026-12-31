@@ -385,6 +385,37 @@ the reasons in full.
 Mean absolute error and root mean squared error near the overflow limit are recomputed from the original
 operands with exact sums.
 
+### Principal components
+
+Let `C` be the `n` by `p` training matrix minus its column means, and take its thin SVD, `C = UΣVᵀ`. The axes are the
+first rows of `Vᵀ`, and the variance along axis `k` is `σₖ²/n`. The divisor is `n`, so the variances of standardized
+columns add up to the number of columns that vary. The SVD avoids the covariance matrix `CᵀC/n`, whose rounding hides
+variances below about 10⁻¹⁶ of the largest.
+
+* **Centers.** Keep the rounding remainder of each mean, as standardization does. Subtract both parts from training rows
+  and new rows.
+* **Limits.** The centered rows add up to zero, so at most `min(p, n − 1)` directions have any variance. Reject a larger
+  count.
+* **Rank.** Count the singular values above `max(n, p) × 2⁻⁵² × σ₁`, the default of `SvdFactorization`. Reject a count
+  above the rank. Any direction at right angles to the others would fit as well as the next one, so rounding would
+  choose the axis. Do not return fewer components than the caller asked for, because the next step expects that number of
+  columns.
+* **Signs.** Make the largest entry of each axis positive. Entries within a relative 10⁻⁸ of the largest count as tied,
+  and the first of them decides. Without that rule, rounding could flip an axis such as `(1, −1)/√2`.
+* **Ties.** If components have equal variances, only the space that they span is determined. Reconstructions are the same
+  for every valid choice of axes only if the fit keeps all of them. A fit does not report a tie that `count` splits.
+* **Canceling terms.** Add the products for a component or a reconstructed value in up to three ways. Keep the plain sum
+  if it is more than 2⁻²⁶ of the sum of the magnitudes, as least squares does. Otherwise start again from the original
+  values, the means and their remainders. Use a compensated sum if its error bound is below 2⁻²⁶ of the result, and an
+  exact sum if not. The compensated sum avoids slow exact sums for columns that agree to many digits, where every row
+  cancels.
+* **Range.** Reject a kept variance that is not a normal double. If a step overflows, use the exact sum of the original
+  values. Do not rescale the row, because that can round its small values to zero. Throw only if the result does not
+  fit.
+
+The fit has no row weights and does not scale the new columns to equal variance. The decomposition takes no cancellation
+token, so a fit checks its token before and after it.
+
 ## Named data
 
 The [data frame design](data-frames.md#fit-a-recipe-on-training-rows) shows how to combine these rules in C# and F#.
@@ -1152,7 +1183,7 @@ Each addition needs something that ridge does not.
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
-| PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
+| PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). Next, add a pipeline step that each fold fits and a saved pipeline keeps. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
 | Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words, and any adjacent pairs, from the training documents of each fold. Next, add factors from the document frequency in each fold. A fixed number of hashed columns waits for a caller whose pairs need too much memory. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496), hashing used as much memory to fit as pairs did, with a higher log loss. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees

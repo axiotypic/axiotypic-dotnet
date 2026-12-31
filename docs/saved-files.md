@@ -16,9 +16,11 @@ Some words used below:
 The rules start from the [Measurements catalog format](../site/guides/measurements/exchange-data.qmd#catalog-format).
 They keep its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
-Modeling also saves two files that hold no model. An analysis plan states a question. It follows these rules but not the
+Modeling also saves three files that hold no model. An analysis plan states a question. It follows these rules but not the
 layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains. A [run record](#the-fields-of-a-run-record)
-says what each method of a plan answered for one study, and it follows the layout too.
+says what each method of a plan answered for one study, and it follows the layout too. A
+[public report](#the-fields-of-a-public-report) has the parts of a record that its authors share. It is plain JSON, as a
+plan is.
 
 ## The file
 
@@ -74,7 +76,8 @@ The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fi
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
 `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
-`axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.analysis-plan` and an `axiotypic.public-report` are [plain JSON](#the-fields-of-an-analysis-plan) and do not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -352,12 +355,12 @@ let loadPlan (file: Stream) =
 | Property | Value |
 | --- | --- |
 | `Format`, `Version` | The name and version of the saved object, as the file gives them |
-| `TrainingData` | The [training data](#training-data) value, or `null` for a file that does not have one, such as an analysis plan |
-| `Length` | The length of the whole file in bytes, as the header gives it. A plan has no header, so for a plan it is the number of bytes read. |
+| `TrainingData` | The [training data](#training-data) value, or `null` for a file that does not have one, which is an analysis plan or a public report |
+| `Length` | The length of the whole file in bytes, as the header gives it. A plan and a public report have no header, so for these it is the number of bytes read. |
 
 - **It reads only the header and the manifest,** with the limits, strict parsing and errors of a loader. It leaves the
-  stream open just after the manifest. A plan is all manifest, so the call reads it to the end. Go back to the start of
-  the file before loading. If the stream cannot seek, copy it to memory or to a file first.
+  stream open just after the manifest. A plan or a public report is all manifest, so the call reads it to the end. Go
+  back to the start of the file before loading. If the stream cannot seek, copy it to memory or to a file first.
 - **It describes a format, or a version of a format, that the library does not know.** A version above the one that a
   loader reads means that a newer library wrote the file. The name is text from the file, so check it before you put it
   in a log or a page.
@@ -370,7 +373,9 @@ let loadPlan (file: Stream) =
 
 ## Training data
 
-A file holds no training data unless the model needs it. The `trainingData` field always says which case applies.
+A file holds no training data unless the model needs it. The `trainingData` field says which case applies. A file that is
+plain JSON has no such field. A plan has nothing from a study. A public report has rounded results, and what its authors
+release.
 
 | Value | The file holds |
 | --- | --- |
@@ -1790,6 +1795,82 @@ A changed plan adds this to `parent`:
   the status `blocked` or `notAttempted`.
 - **The file has no estimate from the earlier run.** A comparison checks the earlier study, revision, plan, seed,
   fingerprints and methods that started. These can match more than one run.
+
+## The fields of a public report
+
+`axiotypic.public-report` has the parts of a [run record](#the-fields-of-a-run-record) that the authors of a study share.
+People read it before they publish it, so it is one JSON object in UTF-8 with no container and no checksum, as
+[an analysis plan](#the-fields-of-an-analysis-plan) is. Modeling owns the format. This is the report of the record above,
+without most of its plan:
+
+```json
+{
+  "format": "axiotypic.public-report",
+  "version": 1,
+  "kind": "planned",
+  "code": "https://example.org/task-success, commit 4f2a9c1",
+  "dataAccess": "Write to data@example.org. A committee decides within a month.",
+  "remarks": ["No pupil had used the material before."],
+  "study": { "id": "original", "revision": "v1", "rows": 9 },
+  "seed": "4101",
+  "environment": {
+    "library": "0.25.0",
+    "runtime": ".NET 11.0.1",
+    "operatingSystem": "Ubuntu 24.04.5 LTS",
+    "architecture": "x64",
+    "vectorBits": 256
+  },
+  "notes": [],
+  "significantDigits": 3,
+  "outcomes": [
+    {
+      "method": "wald",
+      "status": "succeeded",
+      "effects": [
+        {
+          "estimand": "B-A-at-12",
+          "kind": "maximumLikelihood",
+          "estimate": 1.24,
+          "level": 0.95,
+          "lower": -0.452,
+          "upper": 2.93,
+          "details": [{ "name": "standardError", "value": 0.863 }]
+        }
+      ],
+      "details": [],
+      "withheldDetails": 0
+    },
+    { "method": "nuts", "status": "failed", "effects": [], "details": [], "withheldDetails": 0 }
+  ],
+  "plan": { "format": "axiotypic.analysis-plan", "version": 2, "id": "task-success-v1" }
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `kind` | `planned` if the authors say that the plan was fixed before anyone saw an outcome, or else `exploratory` |
+| `registration` | Optional. Where the plan was registered. |
+| `code`, `dataAccess`, `remarks` | What the authors say about the code, about how to get the rows, and about anything else |
+| `study`, `seed`, `environment` | As in the record, without the fingerprints |
+| `grid` | Optional, because the authors have to release it |
+| `parent` | Present only if the study replicates an earlier one. It has the `study`, `revision`, `seed` and `startedMethods` of the record. `evidence` is optional, because the authors have to release it. |
+| `planChange` | Part of `parent`, and present only if the two plans differ. It has the `kind` of the change, the whole earlier `plan`, and a `reason` if the authors release it. |
+| `replay` | `true` if the run repeats an earlier one on the same rows, and absent if not |
+| `notes` | The notes of the record with their `code`, `column`, `estimand` and `method`. They have no `message`, because that can quote the study. |
+| `significantDigits` | How many digits each number from a method has, from 1 to 17. The `level` of an interval has all of its digits. |
+| `outcomes` | As in the record, with rounded numbers. A method that failed or was blocked has a `reason` only if the authors release it. |
+| `withheldDetails` | How many other values the record has from the method. Their names are not in the file, because a name can describe the study too. |
+| `plan` | The object that [the plan's own file](#the-fields-of-an-analysis-plan) has |
+
+- **The file does not list what the report leaves out.** The library makes that list from the fields that are there, so
+  the two cannot disagree. Only `withheldDetails` is saved, because nothing else shows it.
+- **The reader checks each part against the plan, as it does for a record.** It also refuses a number with more digits than
+  `significantDigits`, and a planned analysis whose plan was changed after someone saw an outcome.
+- **The reader compares the two runs again where it can.** Both seeds and the methods that started give the notes on random
+  streams. Without the fingerprints, the reader cannot tell whether `suspectedReuse` is absent by mistake.
+- **A report cannot start a replication or a replay.** Both need the fingerprints in the record.
+- **A report is not anonymous.** The estimates come from the rows, and in a small study they can reveal the counts. The
+  [guide to reports](../site/guides/modeling/share-a-report.qmd#protect-a-small-study) gives an example.
 
 ## The rules in each format
 
