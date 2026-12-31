@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics;
@@ -561,9 +560,8 @@ public sealed class SparseLogisticTests
                 .Fit(features, targets, cancellationToken: token)));
     }
 
-    // The first point already meets the tolerance, so this fit never starts a search that would notice the request. It last
-    // looks at the token when it has scaled the columns, after about a quarter of its time. The request must come later. The
-    // speed of the machine and of the build decides when that is, so the test measures it. The first fit includes compilation.
+    // The first point already meets the tolerance, so this fit never starts a search that would notice the request. The
+    // solver last looks at the token when it has scaled the columns, after about a quarter of the time.
     [Fact]
     [Trait("Tier", "Slow")]
     public async Task CancellationStopsAFitWithoutIterations()
@@ -572,17 +570,8 @@ public sealed class SparseLogisticTests
         double[] targets = [.. Enumerable.Range(0, Rows).Select(row => row % 2)];
         var features = SparseMatrix.FromCoordinates<double>(Rows, 1, [], [], []);
         var plan = Classifiers.Logistic(1);
-        var shortest = TimeSpan.MaxValue;
-        for (var i = 0; i < 2; i++)
-        {
-            var start = Stopwatch.GetTimestamp();
-            Assert.Equal(0, plan.Fit(features, targets, cancellationToken: Token).Iterations);
-            var elapsed = Stopwatch.GetElapsedTime(start);
-            shortest = elapsed < shortest ? elapsed : shortest;
-        }
-
-        await DelayedCancellation.RunAsync(shortest / 3, token =>
-            Assert.Throws<OperationCanceledException>(() => plan.Fit(features, targets, cancellationToken: token)));
+        await DelayedCancellation.AssertStopsAsync(token =>
+            Assert.Equal(0, plan.Fit(features, targets, cancellationToken: token).Iterations));
     }
 
     private static SparseMatrix<double> Sparse(double[] data, int columns) =>
