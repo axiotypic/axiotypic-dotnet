@@ -33,6 +33,40 @@ public sealed class StudyPrecisionTests
     }
 
     [Fact]
+    public void RepeatedValuesAndUnequalSizesMatchTheSortedDifferences()
+    {
+        Check([7, -3, 0, 7, 4, -2], [4, 0, -3, 8, -10, 1, 10]);
+        Check([1, 1, 1], [1, 1]);
+        Check([0.1, -1e-15, -2.4], [-5, -5, 0, -7]);
+
+        // Whole numbers from a short range, so that many pairs give the same difference.
+        var rng = new Philox(496);
+        for (var i = 0; i < 200; i++)
+        {
+            Check(Whole(1 + (i % 13)), Whole(1 + (i % 17)));
+        }
+
+        Check(Whole(300), Whole(500));
+
+        double[] Whole(int count) =>
+            [.. Enumerable.Range(0, count).Select(_ => Math.Round(2 * NormalDistribution.Standard.Sample(rng)))];
+
+        // The library does not sort the differences.
+        static void Check(double[] original, double[] replication)
+        {
+            double[] differences = [.. (from x in original from y in replication select y - x).Order()];
+            foreach (var tail in new[] { 0.025, 0.25, 0.4 })
+            {
+                var change = ProductPrecision.Measure(Variable([original]), Variable([replication]), 0, tail);
+                Assert.Equal(differences.Average(), change.Mean, 1e-12);
+                Assert.Equal(differences.Count(x => x > 0) / (double)differences.Length, change.Positive.Value);
+                Assert.Equal(Stats.Quantile<double>(differences, tail), change.Lower.Value, 1e-12);
+                Assert.Equal(Stats.Quantile<double>(differences, 1 - tail), change.Upper.Value, 1e-12);
+            }
+        }
+    }
+
+    [Fact]
     public void TheMeanOfTheChangeCanFitEvenWhenTheSumOfDrawsOverflows()
     {
         var large = Math.ScaleB(1, 1023);
