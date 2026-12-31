@@ -214,8 +214,8 @@ and leaves the choice of where to wrap to you. It does not apply fixes.
   limits on input, tests that can fail and evidence for speed.
 - **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
   [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). The merge queue
-  runs these checks again and merges with a squash. No one can bypass this. A change to Markdown or `.qmd` files alone
-  [does not start the builds](docs/development.md#what-ci-checks).
+  runs these checks again and merges with a squash. No one can bypass this. With [a few
+  exceptions](docs/development.md#what-ci-checks), a change to Markdown or `.qmd` files alone does not start the builds.
 
 ## License of your contribution
 

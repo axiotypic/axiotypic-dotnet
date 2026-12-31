@@ -58,7 +58,8 @@ This page covers the layout of the repository, the checks that CI runs and the t
   [the published posteriors](numerical-validation.md#what-the-posterior-check-does) on every runner.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
-  Lint also compiles the examples on the plotting pages.
+  Lint also compiles the examples on the plotting pages. The root `README.md`, `docs/data-frame-json.md` and the
+  `AnalyzerReleases` files do start the builds, because a test or the compiler reads them.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models on five
