@@ -77,7 +77,8 @@ public class PosteriorSimulationTests
     public void Shares_AgreeWithTheStudyPlanningSample()
     {
         // That sample has its own model and 2,000 studies. Its shares at 70 per group are 1.6%, 80.1%, 78.5%, 97.4%, 67.0% and
-        // 65.3%. Here the 95% interval of each share is wider than its own, so six shares rarely miss. The seed is fixed.
+        // 65.3%. The seed is fixed, but processors with different vector instructions round differently and draw other samples.
+        // A 95% interval for each share would then fail for about three seeds in ten, so the limit is four standard errors.
         var result = PosteriorSimulation.Run(
             Examples.Simulation, 70, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
 
@@ -88,6 +89,10 @@ public class PosteriorSimulationTests
         Check(0.670, result.Success!);
         Check(0.653, result.UncertainNarrowClaims!);
 
-        static void Check(double expected, SimulatedShare share) => Assert.InRange(expected, share.Lower, share.Upper);
+        static void Check(double expected, SimulatedShare share)
+        {
+            var standardError = Math.Sqrt(expected * (1 - expected) * ((1 / Examples.Simulation.Studies) + (1.0 / 2000)));
+            Assert.InRange(share.Middle, expected - (4 * standardError), expected + (4 * standardError));
+        }
     }
 }
