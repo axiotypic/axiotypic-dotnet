@@ -96,6 +96,123 @@ public sealed class BlockedWriterTests : IDisposable
         Assert.Equal(["Canceling. Waiting up to 15 seconds for the command to stop.", "Canceled before the command had ended."], _error.Lines);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_message_that_is_not_ready_when_the_run_ends_is_never_written(bool isNotice)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var clock = new StopClock();
+        var end = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hang = new RootCommand();
+        hang.SetAction((_, _) => end.Task);
+        _error.BlocksEncoding = true;
+        try
+        {
+            using var cancellation = new CancellationTokenSource();
+            var run = Tool(hang, clock: clock).RunAsync([], TextWriter.Null, _error, cancellation.Token);
+            await cancellation.CancelAsync();
+            if (isNotice)
+            {
+                await clock.ReachNoticeAsync();
+                await _error.Blocked.Task.WaitAsync(s_limit, token);
+                clock.ReachLimit();
+            }
+            else
+            {
+                await clock.Notice.Task.WaitAsync(s_limit, token);
+                end.SetCanceled(token);
+                await _error.Blocked.Task.WaitAsync(s_limit, token);
+            }
+
+            var lastMessage = await clock.LastMessage.Task.WaitAsync(s_limit, token);
+            Assert.True(lastMessage.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan));
+            Assert.Equal(75, await run.WaitAsync(s_limit, token));
+        }
+        finally
+        {
+            await _error.DisposeAsync();
+            _error.Release.Set();
+        }
+
+        await _error.Ended.Task.WaitAsync(s_limit, token);
+        // Long enough for a message that would still be written.
+        await Task.Delay(TimeSpan.FromMilliseconds(100), token);
+        Assert.Empty(_error.Lines);
+        Assert.False(_error.WasUsedAfterDisposal);
+    }
+
+    [Fact]
+    public async Task A_notice_that_is_out_of_date_once_it_is_ready_is_left_out()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var clock = new StopClock();
+        var end = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hang = new RootCommand();
+        hang.SetAction((_, _) => end.Task);
+        _error.BlocksEncoding = true;
+        using var cancellation = new CancellationTokenSource();
+        var run = Tool(hang, clock: clock).RunAsync([], TextWriter.Null, _error, cancellation.Token);
+        await cancellation.CancelAsync();
+        await clock.ReachNoticeAsync();
+        await _error.Blocked.Task.WaitAsync(s_limit, token);
+        end.SetCanceled(token);
+        await clock.LastMessage.Task.WaitAsync(s_limit, token);
+        _error.Release.Set();
+
+        Assert.Equal(75, await run.WaitAsync(s_limit, token));
+        Assert.Equal(["Canceled."], _error.Lines);
+    }
+
+    [Fact]
+    public async Task A_message_of_the_display_is_not_written_if_the_run_ends_while_the_rows_are_cleared_for_it()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var command = new RootCommand();
+        command.SetAction(async (parsed, canceled) =>
+        {
+            var drawn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reads = 0;
+            var display = ProgressDisplay.Start(parsed, () =>
+            {
+                if (++reads == 2)
+                {
+                    // The rows are on the terminal. Draw nothing more, so that only the message below has to clear them.
+                    drawn.SetResult();
+                    _error.Release.Wait(s_limit, CancellationToken.None);
+                }
+
+                return [new("Files", 2)];
+            }, ProgressTerminalTests.Terminal(), writeToLog: false);
+            await drawn.Task.WaitAsync(s_limit, CancellationToken.None);
+            _error.Blocks = ProgressLinesTests.Erase;
+            _ = Task.Run(() => display.WriteLine("Status"), CancellationToken.None);
+            await Task.Delay(Timeout.InfiniteTimeSpan, canceled);
+        });
+        _error.Blocks = "Nothing starts like this.";
+        try
+        {
+            using var cancellation = new CancellationTokenSource();
+            var run = Tool(command).RunAsync([], TextWriter.Null, _error, cancellation.Token);
+            await _error.Blocked.Task.WaitAsync(s_limit, token);
+            await cancellation.CancelAsync();
+            Assert.Equal(75, await run.WaitAsync(s_limit, token));
+        }
+        finally
+        {
+            await _error.DisposeAsync();
+            _error.Release.Set();
+        }
+
+        await _error.Ended.Task.WaitAsync(s_limit, token);
+        // Long enough for the message, if it were still written.
+        await Task.Delay(TimeSpan.FromMilliseconds(100), token);
+        Assert.Equal(2, _error.Lines.Count);
+        Assert.StartsWith("Files  2  ", _error.Lines[0], StringComparison.Ordinal);
+        Assert.Equal(ProgressLinesTests.Erase, _error.Lines[1]);
+        Assert.False(_error.WasUsedAfterDisposal);
+    }
+
     [Fact]
     public async Task The_last_message_never_follows_a_blocked_write_of_the_command_to_the_same_writer()
     {

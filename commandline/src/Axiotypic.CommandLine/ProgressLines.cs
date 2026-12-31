@@ -40,6 +40,12 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         {
             foreach (var step in steps)
             {
+                // Making a line reads the writer's encoding, so look before that too.
+                if (HasEnded)
+                {
+                    return;
+                }
+
                 Put(Line(step, elapsed, width: null), endsLine: true);
             }
 
@@ -50,22 +56,38 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         Draw(elapsed);
     }
 
-    public void WriteLine(string message, TimeSpan elapsed) => Write(Escape(message), endsLine: true, elapsed);
-
-    /// <summary>Clears the display, writes text as it is, and draws the display again once the line has ended.</summary>
-    public void Write(string? text, bool endsLine, TimeSpan elapsed)
+    /// <summary>Writes a message of the display. Unlike what the command writes itself, it is left out once the run has ended.</summary>
+    public void WriteLine(string message, TimeSpan elapsed)
     {
-        var previous = _steps;
-        Clear();
+        var text = Escape(message);
+        Write(() => Put(text, endsLine: true), text, endsLine: true, elapsed);
+    }
+
+    /// <summary>Clears the display, writes text of the command as it is, and draws the display again once the line has ended.</summary>
+    public void Write(string? text, bool endsLine, TimeSpan elapsed) => Write(() =>
+    {
         if (endsLine)
         {
             error.WriteLine(text);
-            _isLineOpen = false;
         }
         else
         {
             error.Write(text);
-            _isLineOpen = string.IsNullOrEmpty(text) ? _isLineOpen : text[^1] is not '\n';
+        }
+    }, text, endsLine, elapsed);
+
+    private void Write(Action write, string? text, bool endsLine, TimeSpan elapsed)
+    {
+        var previous = _steps;
+        Clear();
+        write();
+        if (endsLine)
+        {
+            _isLineOpen = false;
+        }
+        else if (!string.IsNullOrEmpty(text))
+        {
+            _isLineOpen = text[^1] is not '\n';
         }
 
         _steps = previous;
@@ -77,7 +99,7 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
 
     private void Draw(TimeSpan elapsed)
     {
-        if (terminal is null || HasEnded)
+        if (terminal is null)
         {
             return;
         }
@@ -93,6 +115,11 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         var lines = new StringBuilder();
         for (var i = 0; i < rows; i++)
         {
+            if (HasEnded)
+            {
+                return;
+            }
+
             if (i > 0)
             {
                 _ = lines.Append("\r\n");

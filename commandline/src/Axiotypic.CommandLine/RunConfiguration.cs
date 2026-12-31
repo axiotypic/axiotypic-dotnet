@@ -188,6 +188,12 @@ internal sealed class RunConfiguration : InvocationConfiguration
     {
         try
         {
+            if (_hasEnded || isOutOfDate())
+            {
+                return;
+            }
+
+            var text = Format(message);
             // The command's writer can make several calls for one of the command's. The notice must not come between them.
 #pragma warning disable CA2002 // A synchronized writer locks itself for each call, and this has to take turns with those calls.
             lock (Error)
@@ -197,7 +203,7 @@ internal sealed class RunConfiguration : InvocationConfiguration
                 {
                     if (!_hasEnded && !isOutOfDate())
                     {
-                        WriteMessage(message);
+                        RawError.WriteLine(text);
                     }
                 }
             }
@@ -246,18 +252,19 @@ internal sealed class RunConfiguration : InvocationConfiguration
         try
         {
             StopProgress(finished: true);
-            if (message is null)
+            if (message is null || _hasEnded)
             {
                 return;
             }
 
+            var text = Format(message);
 #pragma warning disable CA2002 // A synchronized writer locks itself for each call. Only that lock keeps the check and the write together.
             lock (RawError)
 #pragma warning restore CA2002
             {
                 if (!_hasEnded)
                 {
-                    WriteMessage(message);
+                    RawError.WriteLine(text);
                 }
             }
         }
@@ -271,7 +278,9 @@ internal sealed class RunConfiguration : InvocationConfiguration
         }
     }
 
-    private void WriteMessage(string message) => RawError.WriteLine(DisplayText.Message(RawError.Encoding, message));
+    // This reads the writer's encoding, which can block as a write can. So do it before the last look at whether the run has
+    // ended, and only if it has not ended yet.
+    private string Format(string message) => DisplayText.Message(RawError.Encoding, message);
 
     /// <summary>
     /// Runs the runner's own writes one after another. Each has a thread of its own, because the writer can block it, and the

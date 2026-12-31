@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
+
 namespace Axiotypic.CommandLine.Tests;
 
 /// <summary>
@@ -18,6 +20,9 @@ internal sealed class BlockingWriter : StringWriter
     /// <summary>How the text starts. Set it before the run.</summary>
     public string Blocks { get; set; } = "";
 
+    /// <summary>Blocks the first read of the encoding instead of a write. A message needs it before it can be written.</summary>
+    public bool BlocksEncoding { get; set; }
+
     /// <summary>Ends when the write has begun to block.</summary>
     public TaskCompletionSource Blocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -27,7 +32,7 @@ internal sealed class BlockingWriter : StringWriter
     /// <summary>Ends when the write that blocked has ended.</summary>
     public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Whether a write began after the writer was disposed.</summary>
+    /// <summary>Whether a write, or a read of the encoding, began after the writer was disposed.</summary>
     public bool WasUsedAfterDisposal => _wasUsedAfterDisposal;
 
     /// <summary>What each write was given, in order.</summary>
@@ -39,6 +44,20 @@ internal sealed class BlockingWriter : StringWriter
             {
                 return [.. _lines];
             }
+        }
+    }
+
+    public override Encoding Encoding
+    {
+        get
+        {
+            _wasUsedAfterDisposal |= _isDisposed;
+            if (BlocksEncoding)
+            {
+                BlockOnce();
+            }
+
+            return base.Encoding;
         }
     }
 
@@ -65,7 +84,15 @@ internal sealed class BlockingWriter : StringWriter
             _lines.Add(value ?? "");
         }
 
-        if (value?.StartsWith(Blocks, StringComparison.Ordinal) == true && Blocked.TrySetResult())
+        if (!BlocksEncoding && value?.StartsWith(Blocks, StringComparison.Ordinal) == true)
+        {
+            BlockOnce();
+        }
+    }
+
+    private void BlockOnce()
+    {
+        if (Blocked.TrySetResult())
         {
             Release.Wait(s_limit);
             Ended.SetResult();
