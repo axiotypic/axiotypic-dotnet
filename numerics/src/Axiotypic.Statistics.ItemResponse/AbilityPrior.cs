@@ -18,7 +18,8 @@ public sealed class AbilityPrior
     private readonly double[] _means;
     private readonly double[] _deviations;
 
-    private AbilityPrior(double[] weights, double[] logWeights, double[] means, double[] deviations)
+    /// <summary>Creates a prior from numbers that are already checked and scaled.</summary>
+    internal AbilityPrior(double[] weights, double[] logWeights, double[] means, double[] deviations)
     {
         _weights = weights;
         _logWeights = logWeights;
@@ -51,7 +52,8 @@ public sealed class AbilityPrior
     /// </summary>
     public static AbilityPrior StandardNormal { get; } = new([1], [0], [0], [1]);
 
-    private AbilityPrior(BentNormal bend, double location, double scale)
+    /// <summary>Creates a prior from a shape, and the zero and the unit that put it on the scale of a bank.</summary>
+    internal AbilityPrior(BentNormal bend, double location, double scale)
         : this([1], [0], [location], [scale])
     {
         Bend = bend;
@@ -177,9 +179,13 @@ public sealed class AbilityPrior
         : FormattableString.Invariant(
             $"a mix of {_weights.Length} normal curves with a mean of {Mean:G4} and a standard deviation of {StandardDeviation:G4}");
 
+    internal static bool IsMean(double value) => Math.Abs(value) <= MaximumMean;
+
+    internal static bool IsDeviation(double value) => value is >= MinimumDeviation and <= MaximumDeviation;
+
     private static void CheckMean(double mean, string parameter)
     {
-        if (!(Math.Abs(mean) <= MaximumMean))
+        if (!IsMean(mean))
         {
             throw new ArgumentOutOfRangeException(parameter, mean, "A mean must be from -1,000 to 1,000.");
         }
@@ -187,7 +193,7 @@ public sealed class AbilityPrior
 
     private static void CheckDeviation(double deviation, string parameter)
     {
-        if (!(deviation is >= MinimumDeviation and <= MaximumDeviation))
+        if (!IsDeviation(deviation))
         {
             throw new ArgumentOutOfRangeException(parameter, deviation, "A standard deviation must be from 0.01 to 10.");
         }

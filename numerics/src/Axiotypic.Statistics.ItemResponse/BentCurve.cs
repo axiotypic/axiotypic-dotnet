@@ -32,12 +32,14 @@ internal sealed class BentCurve(BentNormal shape) : AbilityCurves
 
     internal override ItemFitError Unresolved => ItemFitError.UnresolvedShape;
 
-    internal override bool AreWithinLimits() =>
-        Math.Abs(Shape.Tilt) <= LargestTilt && Shape.Split is >= SmallestSplit and <= LargestSplit;
+    internal override bool AreWithinLimits() => IsWithinLimits(Shape.Tilt, Shape.Split);
 
     // There is only one curve. A normal curve has settled every item before a fit that must settle the shape, so whatever is not
     // settled then is the shape.
     internal override (int Curve, double Share) FindLeastSettled(FitData data, MarginalLikelihood likelihood) => (0, 0);
+
+    internal static bool IsWithinLimits(double tilt, double split) =>
+        Math.Abs(tilt) <= LargestTilt && split is >= SmallestSplit and <= LargestSplit;
 
     internal override int GetFreePlace(int curve) => 0;
 

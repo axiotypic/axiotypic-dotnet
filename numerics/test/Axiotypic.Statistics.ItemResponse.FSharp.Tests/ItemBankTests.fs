@@ -6,6 +6,7 @@ module Axiotypic.Statistics.ItemResponse.FSharp.Tests.ItemBankTests
 
 open System
 open System.Collections.Generic
+open System.IO
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.ItemResponse
 open Xunit
@@ -70,6 +71,29 @@ let ``simulated answers can be fitted`` () =
         | _ -> ""
 
     Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", text)
+
+[<Fact>]
+let ``a bank can be saved to a file and loaded`` () =
+    let save (path: string) (bank: ItemBank) =
+        use file = File.Create path
+        bank.Save file
+
+    let load (path: string) =
+        use file = File.OpenRead path
+        ItemBank.Load file
+
+    let path = Path.GetTempFileName()
+
+    try
+        save path bank
+        let loaded = load path
+
+        let score (bank: ItemBank) = bank.ScorePerson([| "milk"; "jump"; "think" |], [| 1; 1; 0 |])
+
+        Assert.Equal((score bank).Value, (score loaded).Value)
+        Assert.Equal((score bank).StandardError, (score loaded).StandardError)
+    finally
+        File.Delete path
 
 [<Fact>]
 let ``a fit can give each group its own curve`` () =

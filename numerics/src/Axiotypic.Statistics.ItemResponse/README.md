@@ -322,6 +322,51 @@ had no items that almost everyone said yes to, or almost no one.
 A fit with more than one group or with an estimated shape gives no errors, because no trial has shown yet that their
 intervals hold. `HasErrors` is then `false`, and each error is NaN.
 
+## Save the items
+
+A fit needs the answers of many people, but a score needs only the bank. Save the bank to a file, and another program can
+load it and score people.
+
+```csharp
+using (var file = File.Create("words.bank"))
+{
+    fit.Bank.Save(file);
+}
+
+using var saved = File.OpenRead("words.bank");
+var loaded = ItemBank.Load(saved);
+var zoeLater = loaded.Score(answers)["Zoe"];       // 0.50 with an error of 0.66
+```
+
+```fsharp
+open System.IO
+
+let save (path: string) (bank: ItemBank) =
+    use file = File.Create path
+    bank.Save file
+
+let load (path: string) =
+    use file = File.OpenRead path
+    ItemBank.Load file
+
+save "words.bank" bank
+let loaded = load "words.bank"
+```
+
+- **The bank keeps its prior.** That includes one that you set with [`WithPrior`](#use-the-spread-of-one-group), the mix
+  of several groups and an estimated shape. Everyone who loads the file scores people in the same way.
+- **To keep the errors of the items too, save the fit.** `fit.Save` also writes the groups, the counts of answers and the
+  items that were set aside. `ItemFit.Load` reads that file, and `ItemBank.Load` does not.
+- **Neither file has the names of the people or a list of their answers.** That does not make them anonymous. They have
+  the names of the items, and the file of a fit also has the names of the groups. If only one person answered an item,
+  the counts in the file of a fit show what that person said.
+- **The scores have the same bits** on the same machine with the same version of .NET. Elsewhere the last digits can
+  differ, as they do without a file.
+- **A damaged file does not load.** `Load` throws a `FormatException` if the file is too short or if any byte has changed.
+
+The [rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-item-bank)
+list the fields.
+
 ## Know what the error of a score leaves out
 
 - **The error treats the item values as exact.** Values that came from a few hundred people are uncertain, and the true
