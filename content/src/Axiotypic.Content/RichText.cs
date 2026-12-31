@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 
 namespace Axiotypic.Content;
 
-/// <summary>Text for one line, in which each part can have a style or a link. It cannot be changed.</summary>
+/// <summary>Text for one line, in which each part can have a style or a link, or be an equation. It cannot be changed.</summary>
 /// <remarks>
 /// <para>
 /// A string converts to plain text. The text can hold any character. Each writer escapes it, and shows a line break as an
@@ -40,7 +40,7 @@ public sealed class RichText : IEquatable<RichText>
     /// <summary>No text.</summary>
     public static RichText Empty { get; } = new([]);
 
-    /// <summary>The parts of the text, in order. None is empty, and neighbors differ in style or link.</summary>
+    /// <summary>The parts of the text, in order. None is empty. Neighbors differ in style or link, or one of them is an equation.</summary>
     public ImmutableArray<TextRun> Runs
     {
         get
@@ -97,32 +97,40 @@ public sealed class RichText : IEquatable<RichText>
     /// <summary>Makes important text, which is usually bold.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with its style.</returns>
-    public static RichText Strong(string text) => FromRuns(new TextRun(text, RunStyle.Strong));
+    public static RichText Strong(string text) => Styled(text, RunStyle.Strong);
 
     /// <summary>Makes text important, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
-    /// <param name="text">The text. Its links stay, and so does code, because a part has only one style.</param>
+    /// <param name="text">The text. Its links stay, and so do code and equations, because a part has only one style.</param>
     /// <returns>The text with its style.</returns>
     public static RichText Strong(RichText text) => Styled(text, RunStyle.Strong);
 
     /// <summary>Makes stressed text, which is usually italic.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with its style.</returns>
-    public static RichText Emphasis(string text) => FromRuns(new TextRun(text, RunStyle.Emphasis));
+    public static RichText Emphasis(string text) => Styled(text, RunStyle.Emphasis);
 
     /// <summary>Makes text stressed, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
-    /// <param name="text">The text. Its links stay, and so does code, because a part has only one style.</param>
+    /// <param name="text">The text. Its links stay, and so do code and equations, because a part has only one style.</param>
     /// <returns>The text with its style.</returns>
     public static RichText Emphasis(RichText text) => Styled(text, RunStyle.Emphasis);
 
     /// <summary>Makes a name or a value from a program.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with its style.</returns>
-    public static RichText Code(string text) => FromRuns(new TextRun(text, RunStyle.Code));
+    public static RichText Code(string text) => Styled(text, RunStyle.Code);
 
     /// <summary>Makes text a value from a program, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
-    /// <param name="text">The text. Its links stay, and its other styles do not.</param>
+    /// <param name="text">The text. Its links and equations stay, and its other styles do not.</param>
     /// <returns>The text with its style.</returns>
     public static RichText Code(RichText text) => Styled(text, RunStyle.Code);
+
+    /// <summary>Makes an equation that can be part of a sentence. For one on its own line, use <see cref="EquationBlock"/>.</summary>
+    /// <param name="tex">The equation, in the part of TeX that <see cref="Content.Equation"/> describes.</param>
+    /// <returns>The equation as text, which other text can hold or follow.</returns>
+    /// <exception cref="ArgumentException">
+    /// The TeX has something that an equation cannot have. The message says what, and its position counted from 1.
+    /// </exception>
+    public static RichText Equation(string tex) => FromRuns(TextRun.Of(new Equation(tex)));
 
     /// <summary>Makes a link.</summary>
     /// <param name="text">The text to show.</param>
@@ -132,7 +140,8 @@ public sealed class RichText : IEquatable<RichText>
     public static RichText Link(string text, Uri target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return FromRuns(new TextRun(text, Target: target));
+        ArgumentNullException.ThrowIfNull(text);
+        return FromRuns(new TextRun(text, Target: TextRun.Allowed(target)));
     }
 
     /// <summary>Makes text a link, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
@@ -144,13 +153,15 @@ public sealed class RichText : IEquatable<RichText>
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(target);
-        _ = new TextRun("", Target: target); // Checks the address even if the text has no parts.
+        _ = TextRun.Allowed(target); // Checks the address even if the text has no parts.
         return Join(text.Runs.Select(run => run with { Target = target }));
     }
 
     /// <summary>Joins parts that each have their own style.</summary>
     /// <param name="runs">The parts, in order.</param>
-    /// <returns>The text. Empty parts are left out, and neighbors with the same style and link become one.</returns>
+    /// <returns>
+    /// The text. Empty parts are left out, and neighbors with the same style and link become one. An equation stays on its own.
+    /// </returns>
     /// <exception cref="ArgumentException">A part is null.</exception>
     public static RichText FromRuns(params TextRun[] runs)
     {
@@ -167,7 +178,7 @@ public sealed class RichText : IEquatable<RichText>
     /// <param name="value">The text.</param>
     /// <exception cref="InvalidOperationException">The text is complete.</exception>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public void AppendLiteral(string value) => Unfinished().Add(new TextRun(value));
+    public void AppendLiteral(string value) => Unfinished().Add(new TextRun(value ?? throw new ArgumentNullException(nameof(value))));
 
     /// <summary>Adds a string. The compiler calls it. Do not call it in your own code.</summary>
     /// <param name="value">The string. A <see langword="null"/> adds nothing.</param>
@@ -218,11 +229,17 @@ public sealed class RichText : IEquatable<RichText>
     private List<TextRun> Unfinished() =>
         _parts as List<TextRun> ?? throw new InvalidOperationException("The text is complete, so nothing can be added to it.");
 
-    /// <summary>The text with one style. Code keeps its own, because it says what the text is and not how to stress it.</summary>
+    /// <summary>The text with one style. Code and equations stay, because they say what the text is and not how to stress it.</summary>
     private static RichText Styled(RichText text, RunStyle style)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return Join(text.Runs.Select(run => run.Style is RunStyle.Code ? run : run with { Style = style }));
+        return Join(text.Runs.Select(run => run.Style is RunStyle.Code || run.Equation is not null ? run : run with { Style = style }));
+    }
+
+    private static RichText Styled(string text, RunStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return FromRuns(new TextRun(text, style));
     }
 
     internal static RichText Join(IEnumerable<TextRun> runs)
@@ -239,7 +256,7 @@ public sealed class RichText : IEquatable<RichText>
             }
 
             // Copy the text once per group, even for a line made by thousands of calls to Write.
-            while (index < parts.Count && (parts[index].Text.Length is 0 || first.HasSameStyleAndLink(parts[index])))
+            while (first.Equation is null && index < parts.Count && (parts[index].Text.Length is 0 || first.CanJoin(parts[index])))
             {
                 index++;
             }

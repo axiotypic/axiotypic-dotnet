@@ -18,7 +18,7 @@ public sealed record DatabaseStatus
     /// <summary>Whether the database has the release journal.</summary>
     public required bool HasReleaseJournal { get; init; }
 
-    /// <summary>Each release applied, newest first. The first is what the database runs.</summary>
+    /// <summary>Each recorded release, newest first. An unrecorded publish can have changed the database since.</summary>
     public required IReadOnlyList<AppliedRelease> Releases { get; init; }
 
     /// <summary>Whether the database has the step journal.</summary>

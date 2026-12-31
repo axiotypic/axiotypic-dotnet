@@ -23,6 +23,7 @@ In this guide:
 - [Show a report while the program runs](#show-a-report-while-the-program-runs)
 - [Describe your own type](#describe-your-own-type)
 - [Make a table from your own rows](#make-a-table-from-your-own-rows)
+- [Write an equation](#write-an-equation)
 - [Describe a type that you do not own](#describe-a-type-that-you-do-not-own)
 - [Show content in F# Interactive](#show-content-in-f-interactive)
 - [Choose the culture and the limits](#choose-the-culture-and-the-limits)
@@ -156,8 +157,9 @@ To change the format, change the class:
 
 - **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
   with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
-- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. For a bold
-  number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in C#, or `page.Options.Format` in F#.
+- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. It can also
+  hold [an equation](#write-an-equation). For a bold number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in
+  C#, or `page.Options.Format` in F#.
 - **`RichText` does not know the culture of the writer.** So in C# a number inside its `$"..."` does not compile, and the
   error says to use `options.Text`. This covers `RichText.Strong($"{mean:F1}")`, a list item, a table heading, a cell, a
   title and a note.
@@ -170,7 +172,7 @@ To change the format, change the class:
 - **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
   except `ConsoleContentWriter`, because a string has no terminal.
 
-The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, code and a warning.
+The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, an equation and a warning.
 The [TripTimes sample](samples/TripTimes/README.md) writes a data frame, a figure and a regression fit as Markdown.
 
 ## Save a page to a file
@@ -202,7 +204,7 @@ your function returns. If something fails before then, `report.html` stays as it
 - **`HtmlPage` makes a complete page.** Its content security policy blocks scripts and external images. Links can still
   lead to other pages. Set `Language` on the `HtmlPage` if the content is not in English.
 - **With `null` in place of the `HtmlPage`,** you get part of a page, with no stylesheet. Numbers still go to the right.
-  Your stylesheet can use the classes `content-note`, `content-warning` and `content-table-notes`.
+  Your stylesheet can use the classes `content-note`, `content-warning`, `content-table-notes` and `content-equation`.
 - **Images are inside the page,** so it is one file.
 - **The directory must exist.** If it does not, or if the old file cannot be written, `Save` fails before it calls your
   function.
@@ -278,10 +280,41 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
 - **The directories.** The writer makes `docs/images` if it does not exist. It does not make `docs`.
 - **If your function fails,** the old images stay with the old document. Each new image waits beside its place, as the
   document does. A writer that you make yourself has the property `Images`, and it saves each image at once.
+- **If a new file cannot take its place,** `Save` brings back the old images, and the old document stays. The error reaches
+  your program. An old image that cannot come back stays in the directory, with a name that ends in `.tmp`.
 - **Give each document its own directory for images.** The writer names files from image titles and replaces files with
   the same names. Two images with one title in the same document get two files.
 - **Without `Images`,** the document has only the title and the description of each image.
 - **In a GitHub comment,** text such as `#12` can still become a link to an issue.
+
+### Keep the images of each run apart
+
+The new images take their places one at a time, and the document takes its place last. Someone who reads the old document
+at that moment can see a new image in it, or find one missing. If the program is stopped from outside then, the old
+document stays like that.
+
+Two saves with the same directory of images must not overlap, even if they are in different programs. If one of them
+fails, it can bring back old images over the new ones of the other.
+
+To avoid all of this, give each run a directory of its own:
+
+```csharp
+var run = $"{Guid.NewGuid():N}";
+MarkdownContentWriter.Save(
+    "docs/report.md", page => page.Write(figure), new ImageFolder($"docs/images/{run}", $"images/{run}"));
+```
+
+```fsharp
+let run = Guid.NewGuid().ToString "N"
+MarkdownContentWriter.Save(
+    "docs/report.md",
+    (fun page -> page.Write figure),
+    ImageFolder($"docs/images/{run}", $"images/{run}")
+)
+```
+
+The old document then links to its own images until the new document replaces it. The directories of earlier runs stay
+until you delete them, and so does the directory of a run that fails.
 
 ## Write a document for Quarto
 
@@ -394,7 +427,8 @@ Each dose is in milligrams.
 
 - **The scale** is the number of pixels for each unit of the figure. The figure here is 640 units wide, so the image is
   1280 pixels wide. A larger scale gives a sharper image and a larger file.
-- **The last argument of `Save`** is the form of the callouts.
+- **The last argument of `Save`** is the form of the callouts. `SaveWithImages`, which helps you
+  [delete the images of an earlier report](#delete-the-images-of-an-earlier-report), has the same argument.
 
 ## Open a figure from a terminal
 
@@ -731,6 +765,112 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 - **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to treat it like the table of a
   data frame. It then shows at most 100 columns, and fewer if a terminal is too narrow for them.
 
+## Write an equation
+
+Write an equation once and each writer shows it in its own format. You write it in TeX, the language that LaTeX uses for
+mathematics. There `_` starts a subscript, `\beta` is a Greek letter and `\text{...}` holds ordinary words.
+
+An `EquationBlock` is an equation on its own line. `RichText.Equation` makes one that goes inside a sentence, a list item,
+a table cell or any other text. This function uses both. The name of the predictor could come from the data, so it goes
+through `Equation.Text`:
+
+```csharp
+public static void WriteModel(ContentWriter page, string predictor, double slope)
+{
+    var name = Equation.Text(predictor);
+    page.WriteLine("The model of a test score is:");
+    page.WriteBlock(new EquationBlock($$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i"""));
+    page.WriteLine($"The slope {RichText.Equation(@"\beta_1")} is {slope:F1} points for each hour.");
+}
+```
+
+```fsharp
+let writeModel (page: ContentWriter) predictor (slope: float) =
+    let name = Equation.Text predictor
+    let symbol = RichText.Equation @"\beta_1"
+    page.WriteLine "The model of a test score is:"
+    page.WriteBlock(EquationBlock $$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i""")
+    page.WriteLineFormat $"The slope {symbol} is {slope:F1} points for each hour."
+```
+
+`MarkdownContentWriter` puts TeX between dollar signs, which GitHub and Quarto both draw as an equation:
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out);
+WriteModel(page, "hours_slept", 2.4);
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out)
+    writeModel page "hours_slept" 2.4
+```
+
+```markdown
+The model of a test score is:
+
+$${\text{score}}_ {i} = \beta_{0} + \beta_{1} {\text{hours}\underline{\phantom{n}}\text{slept}}_ {i} + \varepsilon_{i}$$
+
+The slope $\beta_{1}$ is 2.4 points for each hour.
+```
+
+A terminal and a text file cannot draw an equation. `ConsoleContentWriter` and `TextContentWriter` use words and brackets:
+
+```text
+The model of a test score is:
+
+score[i] = beta[0] + beta[1] hours_slept[i] + epsilon[i]
+
+The slope beta[1] is 2.4 points for each hour.
+```
+
+`HtmlContentWriter` gives MathML, the part of HTML for mathematics. Firefox, Safari, and Chrome and Edge from version 109
+show it without a script:
+
+```html
+<p>The model of a test score is:</p>
+<p class="content-equation"><math display="block"><msub><mtext>score</mtext><mi>i</mi></msub><mo>=</mo><msub><mi>β</mi><mn>0</mn></msub><mo>+</mo><msub><mi>β</mi><mn>1</mn></msub><msub><mtext>hours_slept</mtext><mi>i</mi></msub><mo>+</mo><msub><mi>ε</mi><mi>i</mi></msub></math></p>
+<p>The slope <math><msub><mi>β</mi><mn>1</mn></msub></math> is 2.4 points for each hour.</p>
+```
+
+An equation can have these parts. The last column is what plain text shows:
+
+| What | TeX | Text |
+| --- | --- | --- |
+| Subscript | `x_i`, `x_{i+1}` | `x[i]`, `x[i + 1]` |
+| Superscript | `x^2`, `x^{n+1}` | `x^2`, `x^(n + 1)` |
+| Fraction | `\frac{a}{b+c}` | `a / (b + c)` |
+| Root | `\sqrt{x}`, `\sqrt[3]{x}` | `sqrt(x)`, `x^(1 / 3)` |
+| Sum | `\sum_{i=1}^{n} x_i` | `sum[i = 1 to n] x[i]` |
+| Greek letter | `\beta`, `\varepsilon`, `\Sigma` | `beta`, `epsilon`, `Sigma` |
+| Function | `\log x`, `\max_i x_i` | `log x`, `max[i] x[i]` |
+| Function with your own name | `\operatorname{logit}(p)` | `logit(p)` |
+| Words | `\text{hours slept}` | `hours slept` |
+| Arithmetic | `a + b - c / d`, `\times`, `\cdot`, `\pm` | `a + b - c/d`, `*`, `*`, `+/-` |
+| Comparison | `=`, `<`, `>`, `\ne`, `\le`, `\ge`, `\approx` | `=`, `<`, `>`, `!=`, `<=`, `>=`, `~=` |
+| Relation | `\sim`, `\propto`, `\in`, `\to` | `~`, `proportional to`, `in`, `->` |
+| Other sign | `\infty`, `\ldots`, `\cdots` | `infinity`, `...`, `...` |
+
+Brackets, braces as `\{` and `\}`, the bars of `|x|`, `\mid` for the bar in `p(y \mid x)`, and the signs `, ; : . !` also
+work.
+
+- **Anything else is an error.** `RichText.Equation(@"\hat{x}")` throws an `ArgumentException`. Its message starts with
+  `An equation cannot have the command \hat at position 1.` No writer leaves out a part that it does not know.
+- **A name or other text from data goes through `Equation.Text`.** It gives TeX that shows the text as it is. Without it,
+  the name `hours_slept` would get a subscript, and most names would show as separate letters.
+- **A number needs the invariant culture in C#.** C# makes `$"..."` into a string with the culture of the machine, and TeX
+  reads the comma of `2,4` as the end of an item in a list. Write
+  `FormattableString.Invariant($$"""y = {{intercept:F2}} + {{slope:F2}} x""")`. F# always writes a period.
+- **The two dollar signs in `$$"""..."""`** make single braces part of the TeX, so only `{{name}}` is a value. If the
+  compiler refuses several braces in a row, put a space between them. TeX ignores it.
+- **An ordinary dollar sign** in other text stays a dollar sign, also beside an equation.
+- **Some signs look different in Markdown.** GitHub, Quarto and Word have no command in common for `$`, `%`, `&` and `#`.
+  In the name of a variable, `&` becomes ∧, the sign for "and" in logic, and `#` becomes a musical sharp. `$` is an S with
+  a line through it, and `%` is made of two small circles and a slash.
+- **GitHub does not draw an equation inside a link.** It shows the TeX there. Put the equation beside the link.
+- **Large signs on a web page** need a font for mathematics. Windows and macOS have one. On Linux, install one such as
+  STIX Two Math if the sign of a sum looks too small.
+
 ## Describe a type that you do not own
 
 You cannot add `IContentSource` to a type from .NET or from another package. Give the writer a formatter instead. A
@@ -873,6 +1013,7 @@ Pass names and comments as text so the writer can escape characters that act on 
 
 - **Text shows as it is.** It cannot add markup in Markdown or HTML. A control character, or one that changes the
   direction of text, shows as an escape such as `\u001B`.
+- **An equation** is TeX, so text in it needs [`Equation.Text`](#write-an-equation) first.
 - **A link** must be an `http`, `https` or `mailto` address. Any other fails where you make it.
 - **Use trusted images.** The HTML writer embeds an image in an `img` element. The Markdown writer saves the original
   bytes. Someone can open an SVG file on its own, where scripts can run.

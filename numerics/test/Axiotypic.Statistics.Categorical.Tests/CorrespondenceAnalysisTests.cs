@@ -411,6 +411,19 @@ public sealed class CorrespondenceAnalysisTests
     }
 
     [Fact]
+    public void AMapOverBudgetDoesNotAllocateTheMargins()
+    {
+        const int columns = 16_384;
+        var table = CreateTable(2, columns, [.. Enumerable.Repeat(1L, 2 * columns)]);
+        foreach (var omit in new[] { true, false })
+        {
+            var options = new MapOptions { OmitEmptyLevels = omit, MaxWorkspaceBytes = 1 };
+            var bytes = AllocationCounter.Allocated(() => Assert.Throws<ArgumentException>("table", () => Fit(table, options)));
+            Assert.True(bytes < sizeof(long) * columns);
+        }
+    }
+
+    [Fact]
     public void AMapThatNeedsTooMuchMemoryIsRefused()
     {
         var table = Distinct.Table();

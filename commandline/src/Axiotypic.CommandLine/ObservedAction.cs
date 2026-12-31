@@ -135,19 +135,18 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
             return true;
         }
 
-        // Decide which ends first even while writing the notice. Neither the delay nor the write extends the limit.
+        // Decide which ends first even while writing the notice. Neither the delay nor the write extends the limit. A write can
+        // block, so do not wait for one here.
         var timeout = run.CancellationTimeout;
         var end = WaitForEndAsync(action, run);
-        run.StopProgress(finished: true);
+        run.RequestStop();
         var delay = TimeSpan.FromSeconds(1);
         if (timeout == Timeout.InfiniteTimeSpan || timeout > delay)
         {
             await ((Task)end).WaitAsync(delay, run.Clock, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (!end.IsCompleted && !action.IsCompleted)
             {
-                // A caller's writer can reject a write. The notice must never prevent the signal to IsOver.
-                await CommandLineRunner.WriteErrorAsync(run.Error, Canceling(timeout))
-                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                run.RequestNotice(Canceling(timeout), () => end.IsCompleted || action.IsCompleted);
             }
         }
 

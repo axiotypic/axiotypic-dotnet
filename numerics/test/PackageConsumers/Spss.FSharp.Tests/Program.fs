@@ -101,6 +101,27 @@ let run () =
         require (shared.HasDuplicateLabels && shared.Codes.Count = 3) "The two codes must keep their label."
         Console.WriteLine "codes: texts and shared labels"
 
+        // Write a survey with a description of its own, and read it again.
+        let answers =
+            ReadOnlyDataFrame.Create(
+                ReadOnlySeries.Create([| 5.; nan |], satisfaction.Name),
+                ReadOnlySeries.Create([| NaValue<string>.Na; NaValue<string>.op_Implicit "Refused" |], "why")
+            )
+        let question =
+            SpssVariable(
+                satisfaction.Name,
+                Label = "How satisfied were you?",
+                Codes = [ SpssCode(99, "Refused", isMissing = true) ],
+                ReasonColumn = "why"
+            )
+        use written = new MemoryStream()
+        do! SpssFrames.WriteAsync(written, SpssDataset(answers, [ question ]), CancellationToken.None)
+        written.Position <- 0L
+        let copy = SpssFrames.Read written
+        same "written" [ 5.; nan ] (copy.Frame.Column satisfaction)
+        copy |> texts "satisfaction_reason" |> same "written reasons" [ "NA"; "Refused" ]
+        Console.WriteLine("written: " + string (copy.Variable(satisfaction).Label))
+
         // A shortened file never looks complete, and the caller sets the limits.
         let whole = bytes "survey.sav"
 

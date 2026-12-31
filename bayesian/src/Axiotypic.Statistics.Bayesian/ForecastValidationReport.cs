@@ -19,19 +19,7 @@ public sealed class ForecastValidationReport : IContentSource
 
     internal ForecastValidationReport(ScoringTarget target, int horizon, ForecastAttempt[] attempts)
     {
-        // Comparing a replay after more data arrive must not depend on rows beyond the last window.
-        var end = attempts[^1].TrainingCutoff + horizon;
-        var identity = target.Identity!;
-        _target = end == identity.RowKeys.Count ? target : target with
-        {
-            Data = target.Data![..end],
-            Trials = target.Trials?[..end],
-            UpperCounts = target.UpperCounts?[..end],
-            Ranges = target.Ranges?[..end],
-            Selection = target.Selection is { Length: > 1 } limits ? limits[..end] : target.Selection,
-            Identity = new ObservationTarget(identity.Name, identity.RowKeys.Take(end).ToArray(),
-                identity.Scale, identity.Conditioning, identity.Horizon),
-        };
+        _target = Through(target, attempts[^1].TrainingCutoff + horizon);
         Horizon = horizon;
         Attempts = Array.AsReadOnly(attempts);
 
@@ -53,6 +41,33 @@ public sealed class ForecastValidationReport : IContentSource
         }
     }
 
+    private static ScoringTarget Through(ScoringTarget target, int end)
+    {
+        var identity = target.Identity!;
+        if (end == identity.RowKeys.Count)
+        {
+            return target;
+        }
+
+        // Only later rows may have ranges or different entry limits. Use the same representation as a model
+        // declared with just the rows through the last forecast window.
+        var data = target.Data![..end];
+        var ranges = target.Ranges is { } reports && Array.FindIndex(reports, 0, end, r => r.Lower != r.Upper) >= 0
+            ? reports[..end] : null;
+        return target with
+        {
+            Data = data,
+            Trials = target.Trials?[..end],
+            UpperCounts = target.UpperCounts is { } upper && Enumerable.Range(0, end).Any(i => upper[i] != data[i])
+                ? upper[..end] : null,
+            Ranges = ranges,
+            Kind = target.Kind == LikelihoodKind.Censored && ranges is null ? LikelihoodKind.Density : target.Kind,
+            Selection = target.Selection is { Length: > 1 } limits ? Truncated.CompactSelection(limits[..end]) : target.Selection,
+            Identity = new ObservationTarget(identity.Name, identity.RowKeys.Take(end).ToArray(),
+                identity.Scale, identity.Conditioning, identity.Horizon),
+        };
+    }
+
     /// <summary>Gets the response keys through the last forecast window, scale, conditioning rule and optional horizon label.</summary>
     public ObservationTarget Target => _target.Identity!;
     /// <summary>Gets the number of periods forecast from each origin.</summary>
@@ -67,6 +82,9 @@ public sealed class ForecastValidationReport : IContentSource
     public double? Elpd { get; }
     /// <summary>Unavailable. A single origin gives only one score, and multiple origins share training rows.</summary>
     public double? StandardError { get; }
+    /// <summary>Gets the exception that the progress callback threw, or null. Its message can include caller data.</summary>
+    /// <remarks>It does not affect the attempts. The callback got no more reports. See <see cref="RefitProgress"/>.</remarks>
+    public Exception? ProgressFailure { get; internal init; }
 
     /// <summary>Subtracts a reference total for the same ordered observations and forecast schedule.</summary>
     /// <exception cref="ArgumentException">The cutoffs, horizon, responses or prediction questions differ.</exception>
@@ -115,6 +133,7 @@ public sealed class ForecastValidationReport : IContentSource
             new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
             new("ELPD", attempt => attempt.Elpd) { Format = "G8" },
             new("Refit reason", attempt => attempt.RefitReason))
+            .WithProgressFailure(ProgressFailure, options)
             .WithTotal(Elpd, options)
             .Add(new CalloutBlock(CalloutKind.Note, note));
     }

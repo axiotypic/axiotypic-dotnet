@@ -8,7 +8,9 @@ internal sealed record ItemFitSettings
 {
     internal static ItemFitSettings Default { get; } = new();
 
-    /// <summary>The number of nodes on each side of 0 at the start.</summary>
+    /// <summary>
+    /// The number of nodes at the start on each side of 0, up to <see cref="MarginalLikelihood.Range"/>.
+    /// </summary>
     internal int Half { get; init; } = 30;
 
     /// <summary>Whether the fit adds nodes when they are too far apart.</summary>

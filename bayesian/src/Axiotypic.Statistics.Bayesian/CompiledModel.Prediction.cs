@@ -162,12 +162,12 @@ public sealed partial class CompiledModel
             }
 
             var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null
-                && outcome.Multinomial is null && outcome.Answers is null
+                && outcome.Multinomial is null && outcome.AnswerLabels is null
                 ? LikelihoodKind.Density : LikelihoodKind.Probability;
             var rows = seed.HasValue
                 ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
                 {
-                    Answers = outcome.Answers?.Thresholds.LabelArray,
+                    Answers = outcome.AnswerLabels,
                 }
                 : null;
             if (reduction is not null)
@@ -185,6 +185,8 @@ public sealed partial class CompiledModel
                 dimensions[i].Length, dimensions[i], null, !seed.HasValue)
             {
                 Simulation = rows,
+                // Only counts by category have both trial totals and several values per row.
+                CategoryTrials = dimensions[i].RowLength > 1 ? outcome.Trials : null,
             };
         }
 
@@ -585,8 +587,8 @@ public sealed partial class CompiledModel
             }
 
             _roots = inputs;
-            // Category counts and ordered answers get their expected values from several inputs, not from one mean.
-            _mean = draws || spec.Categories is not null || spec.Answers is not null ? null
+            // Category counts and named answers calculate their expected values from the distribution inputs.
+            _mean = draws || spec.Categories is not null || spec.Multinomial is not null || spec.AnswerLabels is not null ? null
                 : spec.Multivariate is not null || spec.ProcessTerms is not null ? 0 : inputs.Length - 1;
         }
 
@@ -738,6 +740,30 @@ public sealed partial class CompiledModel
                     if (!DirichletMultinomial.TryGenerate(_inputs, trials[i], row, rng))
                     {
                         throw Refused("shape", _spec.Name, chain, draw, i);
+                    }
+                }
+
+                return;
+            }
+
+            if (_spec.Categorical is not null)
+            {
+                var columns = _spec.Inputs.Length + 1;
+                var rows = _spec.Trials?.Length ?? _spec.Length;
+                for (var i = 0; i < rows; i++)
+                {
+                    var row = new CategoricalRow(workspace, _spec.Inputs, _offsets, i);
+                    if (_spec.Trials is { } trials)
+                    {
+                        row.GenerateCounts(trials[i], values.Slice(i * columns, columns), rng);
+                    }
+                    else if (rng is null)
+                    {
+                        row.Probabilities(values.Slice(i * columns, columns));
+                    }
+                    else
+                    {
+                        values[i] = row.Draw(rng.NextDouble());
                     }
                 }
 

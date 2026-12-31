@@ -48,22 +48,43 @@ internal sealed class RepeatedCounts
             return null;
         }
 
-        var sorted = counts.ToArray();
-        Array.Sort(sorted);
-        var distinct = sorted.Distinct().ToArray();
-        if (distinct.Length > MaximumLength || distinct.Length > counts.Length / MinimumRowsPerCount
-            || distinct[^1] > MaximumCount)
+        // Only the small table needs sorting. Stop as soon as the rows cannot use it.
+        var limit = Math.Min(MaximumLength, counts.Length / MinimumRowsPerCount);
+        Span<int> distinct = stackalloc int[MaximumLength];
+        var length = 0;
+        foreach (var count in counts)
         {
-            return null;
+            if (count > MaximumCount)
+            {
+                return null;
+            }
+
+            if (!distinct[..length].Contains(count))
+            {
+                if (length == limit)
+                {
+                    return null;
+                }
+
+                distinct[length++] = count;
+            }
+        }
+
+        distinct = distinct[..length];
+        distinct.Sort();
+        var values = new double[length];
+        for (var i = 0; i < length; i++)
+        {
+            values[i] = distinct[i];
         }
 
         var places = new int[counts.Length];
         for (var i = 0; i < places.Length; i++)
         {
-            places[i] = Array.BinarySearch(distinct, counts[i]);
+            places[i] = distinct.BinarySearch(counts[i]);
         }
 
-        return new RepeatedCounts(Array.ConvertAll(distinct, k => (double)k), places);
+        return new RepeatedCounts(values, places);
     }
 
     /// <summary>Writes the entry of a table, with one value for each different count, for consecutive rows.</summary>

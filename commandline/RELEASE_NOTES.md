@@ -66,6 +66,15 @@ made with a null name has an empty one too.
 
 Text output no longer overflows the stack when a `RawBlock` holds another in its alternative many thousands of times.
 
+### Cancellation while standard error blocks
+
+A paused terminal or a full pipe on standard error could keep a canceled run from ending. The run now ends at most about
+a second after `CancellationTimeout`, with the same exit code. If the writer still blocks then, the last message is
+missing. See [when standard error blocks](src/Axiotypic.CommandLine/README.md#when-standard-error-blocks).
+
+After a cancellation the runner writes its own messages on another thread. A writer that you pass to `RunAsync` can
+notice that.
+
 ### Breaking change to command results
 
 Rebuild tools that used `ResultWriter<T>.Text` or `.Table`. Set `Content` to a function that takes the result and

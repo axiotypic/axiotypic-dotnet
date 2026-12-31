@@ -75,8 +75,8 @@ The top level has exactly two fields:
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
-`axiotypic.clusters`, `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and
-`axiotypic.sampling-record`. An `axiotypic.analysis-plan` and an `axiotypic.public-report` are
+`axiotypic.multiclass-classifier`, `axiotypic.clusters`, `axiotypic.boosted-trees`, `axiotypic.run-record`,
+`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` and an `axiotypic.public-report` are
 [plain JSON](#the-fields-of-an-analysis-plan) and do not have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
@@ -189,10 +189,11 @@ it.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
-  format has changed. There are three exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a
-  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) without pairs of words
-  keep the version before, because the newest one only adds a part that they do not have.
+  format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
+  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a sampling record that names no
+  target keep the version before, because the newest one only adds a part that they do not have. A
+  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) gets the oldest
+  version that has its steps.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -963,9 +964,10 @@ without. Each fails with `UnsupportedContent` for the other kind.
 
 MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. It has the same three fields as a
 sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
-[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2 counts
-[pairs of words](#pairs-of-words) too, and changes nothing else. The library writes version 2 for a pipeline that counts
-pairs and version 1 for any other, and reads both.
+[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2
+counts [pairs of words](#pairs-of-words) too, and changes nothing else. Version 3 has [word weights](#word-weights). The
+library writes version 3 for a pipeline with weights, version 2 for any other pipeline that counts pairs and version 1
+for the rest. It reads all three.
 
 ```json
 {
@@ -1021,8 +1023,8 @@ training documents and can include names.
 
 **What cannot be saved.** The rules are those of a sparse pipeline.
 
-**Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
-`UnknownFormat`.
+**Loading.** `TextPipeline.Load<TModel>` reads a file with a scaler, with word weights or with neither. The other `Load`
+methods fail with `UnknownFormat`.
 
 ### Pairs of words
 
@@ -1044,13 +1046,42 @@ is not in the list still stands between its neighbors, so they form no pair.
 the list too, as they are after every fit. The error for a wrong pair gives its place and not the pair.
 
 **One first step for each version.** Version 1 has only a `wordCounter` and version 2 only a `wordAndPairCounter`. The
-other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file is still
-version 2, so `FittedWordCounter.IncludesPairs` is the same after loading.
+other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file still
+has a `wordAndPairCounter`, so `FittedWordCounter.IncludesPairs` is the same after loading. Without word weights, that
+file is version 2.
 
 | Option for pairs | Result |
 | --- | --- |
 | **As text among the words** (chosen) | One list gives the name of each column. A word is repeated in each of its pairs. |
 | As the places of the two words, in an array | A shorter file, but the order of the columns needs a rule of its own |
+
+### Word weights
+
+`Transforms.WeightWords` gives rare words more weight. Version 3 of a text pipeline and of a
+[text classifier](#the-fields-of-a-text-classifier) saves such a pipeline. Its first step is a `wordCounter` or a
+`wordAndPairCounter`, with the fields and checks above. The second is a `wordWeighter`, and then comes the model:
+
+```json
+{ "kind": "wordWeighter", "weights": { "array": "weights" } }
+```
+
+**Weights.** `weights` has one number for each feature, in column order. It is ln((1 + n) / (1 + d)) + 1 for a word or
+pair in d of the n training documents.
+
+**Prediction.** For a word that occurs k times in a document, the value is (1 + ln k) times its weight. The row is then
+divided by the square root of the sum of its squares. A row of zeros stays as it is.
+
+**Checks.** Each weight is from 1, for a word in every training document, to 1 + ln 2³⁰, which is about 21.79. No fit
+gives a larger one, because d is at least 1 and n is at most 2³¹ − 1. The file does not hold n, so the reader cannot
+check that all the weights come from the same number of documents.
+
+**Always weights, and never scales.** Version 3 without a `wordWeighter`, or with a `sparseScaler`, gives
+`UnsupportedContent`. So does a `wordWeighter` in version 1 or 2.
+
+| Option for weights | Result |
+| --- | --- |
+| **The weight of each word** (chosen) | The same kind of array as the scales. A loaded pipeline predicts from the same numbers. |
+| The numbers of documents, n and d | Whole numbers that say more about the training data. Each load must calculate the logarithms again, and another machine can round them differently. |
 
 ## The fields of a classifier
 
@@ -1130,8 +1161,8 @@ for the other two kinds, and the message names the right method.
 
 MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. It has the
 same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All fields are
-always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. The library writes
-version 2 for a pipeline that counts pairs and version 1 for any other, and reads both.
+always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. Version 3 has
+[word weights](#word-weights). The library chooses the version as for a text pipeline, and reads all three.
 
 ```json
 {
@@ -1156,18 +1187,19 @@ version 2 for a pipeline that counts pairs and version 1 for any other, and read
 }
 ```
 
-**Steps.** There is one `wordCounter`, then one `sparseScaler` if the pipeline scales the counts, and then one `logistic`
-or `positiveShare` step. The word counter has the fields and checks of [a text pipeline](#the-fields-of-a-text-pipeline),
-and follows the same rules for a file from another version of Unicode. The label rule, the scaler and the classifier have
-the fields and checks of [a classifier](#the-fields-of-a-classifier).
+**Steps.** In version 1 there is one `wordCounter`, then one `sparseScaler` if the pipeline scales the counts, and then
+one `logistic` or `positiveShare` step. The word counter has the fields and checks of
+[a text pipeline](#the-fields-of-a-text-pipeline), and follows the same rules for a file from another version of
+Unicode. The label rule, the scaler and the classifier have the fields and checks of
+[a classifier](#the-fields-of-a-classifier).
 
 **A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) on
 documents, call `Save` on the selection. It writes the refitted pipeline with the chosen `labelRule` in the same
 format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
 
-**Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
-Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
-repeated or out of order, and any list of words or numbers whose length is not `features`.
+**Columns.** The file holds no column numbers. The first word belongs to the first scale or weight, center and slope,
+and so on. Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word
+that is repeated or out of order, and any list of words or numbers whose length is not `features`.
 
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
 that a prediction needs. `minDocuments` only decides which words and pairs are in the list, so the file leaves it out.
@@ -1183,6 +1215,79 @@ names. A scale or a slope can also describe one document, if no other document h
 
 **Loading.** `TextPipeline.LoadClassifier<TModel>` reads a file with or without a scaler. The other methods fail with
 `UnknownFormat`.
+
+## The fields of a classifier for several classes
+
+MachineLearning also owns `axiotypic.multiclass-classifier`, for a
+[classifier for several classes](machine-learning-api.md#classifiers-for-several-classes). Version 1 has the same three
+fields as a pipeline, `features`, `elementType` and `steps`, and two others, `classes` and `tieRule`. All fields are
+always present, except the two optional ones of `standardizer`.
+
+```json
+{
+  "format": "axiotypic.multiclass-classifier",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "classes": ["below", "expected", "above"],
+  "tieRule": "firstDeclared",
+  "steps": [
+    { "kind": "standardizer", "means": { "array": "means" }, "scales": { "array": "scales" } },
+    {
+      "kind": "multinomialLogistic",
+      "penalty": 3,
+      "centerScores": { "array": "centerScores" },
+      "centers": { "array": "centers" },
+      "slopes": { "array": "slopes" },
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Classes.** `classes` lists the labels in the order that the caller declared. The columns of the probabilities have this
+order, and so does every array with a value per class. The reader never sorts the labels.
+
+**Tie rule.** A row gets the class with the largest probability. `firstDeclared` says that the first of several equal ones
+in `classes` wins. It is the only rule, but the file names it. A reader then knows which class a tie gives, and another
+rule would need another word.
+
+**Steps.** There is one `multinomialLogistic` step alone, or a `standardizer`, as in
+[a pipeline](#the-fields-of-a-pipeline), and then one of these:
+
+| Step | Fields |
+| --- | --- |
+| `multinomialLogistic` | `penalty`, `iterations` and `errorBound`, as the model reports them. The three arrays give the scores. |
+| `classShares` | `shares`, the probability of each class for every row |
+
+**Scores.** The score of a class starts from its value in `centerScores`. For each feature it adds the feature minus its
+value in `centers`, times the slope of the class for the feature. `slopes` has the shape `[classes, features]`, so the
+slopes of the first class come first. The probabilities are proportional to the exponentials of the scores. The
+intercepts that the model reports are the scores of a row of zeros, rounded. The reader calculates them again with exact
+sums, so they are not in the file.
+
+**Why a separate format.** Version 0.27.0 of `Axiotypic.MachineLearning` reads version 1 of
+`axiotypic.binary-classifier`. That format has two numbers as labels and a threshold, which do not fit three classes. A
+new version of it could not have been read by version 0.27.0, even for two labels.
+
+**Checks.** There are at least two labels, none is blank and no two are the same. They match by their exact characters,
+as in the [declared classes](machine-learning-api.md#classifiers-for-several-classes). A repeated label gives
+`RepeatedKey`. The message names its position and not the label, because a label can be a name. An array with
+another number of classes or features gives `DimensionMismatch`. Every number is finite, and no intercept can be too large
+for a `float64`. The penalty is positive, and `iterations` and `errorBound` are not negative. Each share is from 0 to 1,
+and they add up to 1 within 10⁻⁶. The limit on [columns in a design](#limits) does not apply.
+
+**Training data.** The file always says `none`. The means, scales and slopes still come from the training rows. They can
+describe one row, if no other row has a value in that column.
+
+**What cannot be saved.** An application's own model and a pipeline inside a pipeline fail with `UnknownStep` before the
+first byte. A label with half of a Unicode character fails with `InvalidText`. A `classShares` model has no method to
+save it alone.
+
+**Loading.** `Pipeline.LoadMulticlassClassifier<TModel>` reads a file with a standardizer, and
+`MultinomialLogisticClassificationModel.Load` reads one with a model alone. Each fails with `UnsupportedContent` for the
+other kind, and the message names the right method.
 
 ## The fields of clusters
 
@@ -1365,8 +1470,9 @@ needs a higher limit.
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
-Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds,
-separate transforms for elements without a design schema and the log likelihood kind `censored`.
+Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds, separate
+transforms for elements without a design schema, the log likelihood kind `censored`, the groups of the rows and columns
+of a table, and the `tuning` of the sampler.
 
 The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
 Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
@@ -1416,7 +1522,29 @@ This small fit has one positive parameter and one response:
     "depth": { "array": "sampler.depth" },
     "leapfrogSteps": { "array": "sampler.leapfrogSteps" },
     "termination": { "array": "sampler.termination" },
-    "terminations": ["turning", "divergence", "maximumDepth"]
+    "terminations": ["turning", "divergence", "maximumDepth"],
+    "tuning": {
+      "parameters": 1,
+      "chains": [
+        {
+          "initialStepSize": 0.25, "stepSize": 0.6800278874487694, "massUpdates": 5, "meanAcceptance": 0.886586224416761,
+          "divergences": 8, "maximumDepthHits": 0, "leapfrogSteps": 3452
+        },
+        {
+          "initialStepSize": 0.5, "stepSize": 0.7961909040620881, "massUpdates": 5, "meanAcceptance": 0.88742511343858,
+          "divergences": 7, "maximumDepthHits": 0, "leapfrogSteps": 3462
+        },
+        {
+          "initialStepSize": 0.5, "stepSize": 0.6805553749793125, "massUpdates": 5, "meanAcceptance": 0.887580901355491,
+          "divergences": 9, "maximumDepthHits": 0, "leapfrogSteps": 3360
+        },
+        {
+          "initialStepSize": 0.25, "stepSize": 0.6630421843669778, "massUpdates": 5, "meanAcceptance": 0.886555300225534,
+          "divergences": 7, "maximumDepthHits": 0, "leapfrogSteps": 3308
+        }
+      ],
+      "inverseMass": { "array": "sampler.inverseMass" }
+    }
   }
 }
 ```
@@ -1428,7 +1556,7 @@ a dimension and a schema, its labels are the columns of the schema.
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
+| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `rowSchema` and `columnSchema`, the positions of the groups of the rows and the columns of a table, which need `elementNames` for its cells and allow neither `trainingRows` nor `curve`; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
 | Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
@@ -1494,7 +1622,7 @@ In `sampler`, `method` is `nuts`. The other settings have these limits:
 | `warmup` | A whole number from 1 to the largest `int32` |
 | `adaptMass` | `true` or `false` |
 | `targetAcceptance` | A number above 0 and below 1. Neither end is allowed. |
-| `initialStepSize` | A finite number above 0. Present only if the caller chose the first step size. |
+| `initialStepSize` | A finite number whose half is above 0 in `float64`. Present only if the caller chose the first step size. |
 | `maxDepth` | A whole number from 1 to 30 |
 | `maxEnergyIncrease` | A finite number above 0 |
 
@@ -1515,10 +1643,35 @@ so their size can differ from `draws`. Each has one type and range:
 | `leapfrogSteps` | `int32` | 1 or more |
 | `termination` | `uint8` | A position in `terminations`, counted from 0 |
 
+At depth d, the sampler has completed d doublings in 2^d − 1 steps. Below `maxDepth`, it can attempt up to 2^d more
+steps in a doubling that it discards. `leapfrogSteps` counts all attempts.
+
+- `maximumDepth` requires all doublings up to `maxDepth`.
+- `divergence` requires at least one extra step and occurs exactly when `maximumEnergyIncrease` exceeds `maxEnergyIncrease`.
+- `turning` requires at least one complete doubling. A turn can occur at its end or after an even number of extra steps,
+  when two parts of the next doubling meet.
+
 `energy` is the kinetic energy of the selected state minus its log density. The file holds it because the kinetic energy
 depends on the momentum, which is not saved. The diagnostics of estimates, such as R-hat, are not saved. The library
 computes them again from the draws, and E-BFMI from the energies. The number of chains that could run at once is not
 saved either, because it does not change the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
+
+**What warm-up learned.** `sampler` has the optional part `tuning` from version 5. An older file does not have it, and
+neither does the file that a newer library makes from its draws.
+
+| Field | Content |
+| --- | --- |
+| `parameters` | How many parameters the original fit had. They come first in the list, because an update adds its own after them. For the kind `posterior` this is all of them. |
+| `chains` | One item for each chain, in order, with the fields below |
+| `inverseMass` | The squared scale of each coordinate of those parameters: a `float64` array of positive numbers with the shape chains, coordinates |
+
+| Field of a chain | Values |
+| --- | --- |
+| `initialStepSize`, `stepSize` | The first step size of warm-up, and the one that every retained transition used. Each has the limits of `initialStepSize` in the settings, and the first must equal that setting if it is present. |
+| `massUpdates` | How often warm-up changed the scales. If `adaptMass` is `false` or `warmup` is below 20, this must be 0 and every inverse mass 1. Otherwise it is from 1 to `warmup`. |
+| `meanAcceptance` | The average over the transitions of warm-up, from 0 to 1 |
+| `divergences`, `maximumDepthHits` | How many of these transitions stopped for each reason. The sum is at most `warmup`. |
+| `leapfrogSteps` | The total over warm-up, at least 1 for each transition and at most 2^`maxDepth` − 1. A transition that reached the maximum depth took all of them. |
 
 **Imports.** `import` keeps what a file from another program says about the original run. It is present instead of
 `sampler`, because such a file does not have the settings, the energies or the reasons to stop.
@@ -1543,7 +1696,7 @@ none.
 | Field | Content |
 | --- | --- |
 | `movesPerParticle` | How often each draw moved, from 1 |
-| `stepSize` | The step size of the moves, a finite number above 0 |
+| `stepSize` | The step size of the moves, a finite number whose half is above 0 in `float64` |
 | `maxDepth` | The largest depth of a transition, from 1 to 30 |
 | `transitions` | The number of transitions, which is `movesPerParticle` times the draws of all chains |
 | `divergences`, `maximumDepthHits` | How many transitions diverged, and how many stopped at the largest depth |
@@ -1560,16 +1713,16 @@ with a step size that the caller fixed.
 | `succeeded` | Whether tuning found a step size that moves every new parameter, and the recorded sweeps moved at least three quarters of the draws of each chain |
 | `transitions`, `divergences`, `meanAcceptance` | The discarded transitions, how many of them diverged, and their average acceptance |
 | `distinctStarts` | How many different draws the tuning started from, from 1 to 8 |
-| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. |
+| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. If `sampler` has `tuning`, they cannot include a parameter that its `parameters` counts. |
 | `scales` | An array with one positive scale for each element of the new parameters, in order |
 
 The text of `Warning` is not saved, because the library makes it from `succeeded` and `distinctStarts`.
 
 **Weights and sources.** These parts let a later update continue in the same way:
 
-- **`weights`** is present for `updated`, and for `imported` with weights. `rawLogWeights` are the weights before any
-  smoothing. `normalized` are the weights that summaries use, and their sum is 1. The file holds both, so a summary does
-  not depend on computing them again.
+- **`weights`** is present for `updated`, and for `imported` with weights. `rawLogWeights` holds the log weights before
+  smoothing. Summaries use the saved `normalized` weights. Each must be between 0 and 1, inclusive, and their sum must
+  be within 10⁻⁶ of 1. A raw log weight of minus infinity requires a normalized weight of zero.
 - **`sources`** is present for `resampled`, and for `updated` after a selection. Original draws with the same number
   descend from one source. The numbers count up from 0 in the order of first use.
 - **`separateChains`** is optional, and `true` if no source has draws in two chains because each chain was selected and
@@ -1996,17 +2149,17 @@ without most of its plan:
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
 | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, number of components and clusters. For trees, their number, the starting value and the categories. |
+| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, classes and tie rule of one for several classes, number of components and clusters. For trees, their number, the starting value and the categories. |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, axes, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Components, and the columns of the centers. Nodes in each array of the trees, and keys in each split on categories. |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Classes in each array that has one value per class. Words and features. Components, and the columns of the centers. Nodes in each array of the trees, and keys in each split on categories. |
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, word and pair counter, logistic, positive share, principal components, k-means |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, word and pair counter, logistic, positive share, multinomial logistic, class shares, first declared class, principal components, k-means |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:

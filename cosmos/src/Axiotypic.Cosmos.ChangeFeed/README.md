@@ -155,8 +155,10 @@ the processor name. The processor then needs no quarantine container.
 
 ## Leases, names and start positions
 
-- **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed.
-  A processor with a new name starts again. The name cannot contain `/`, `\`, `?`, `#`, `%` or `'`.
+- **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed. A processor with a
+  new name starts again. The name cannot contain `/`, `\`, `?`, `#`, `%` or `'`. Only the registration sets it. If other
+  configuration changes `ProcessorName` later and the processor is enabled, [the host does not
+  start](#remove-a-later-processor-name).
 - **Endpoint.** The lease ID also contains the host name of the client's endpoint. Use the account's
   global endpoint, and choose a region with `ApplicationRegion` or `ApplicationPreferredRegions`.
 - **Instance name.** Instances with the same processor name share the work, and each needs an `InstanceName` of its own.
@@ -170,6 +172,33 @@ the processor name. The processor then needs no quarantine container.
   the restart, including the items of a batch that failed.
 - **Shared development containers.** With `IsolateProcessorNamePerMachine`, the processor name includes
   the machine name in the `Development` environment, so each developer receives the whole feed.
+
+### Remove a later processor name
+
+Up to version 0.27.0, a `Configure` or `PostConfigure` that ran after the registration could change `ProcessorName`. The
+processor then saved its position under that name. Now the host throws an `OptionsValidationException` when it starts.
+If you only remove the setting, the processor uses the leases of its registered name. It then starts from its start
+position if there are none, and can skip the changes made while it was stopped.
+
+Suppose that you registered `orders-search`, and a later setting changed the name to `orders-v1`. To keep the saved
+position, do this before you start the new version:
+
+1. Register the processor as `orders-v1`.
+2. Change the key of its `IChangeFeedQuarantineStore` and `IChangeFeedFailureClassifier`, if it has its own, the name in
+   `Configure<ChangeFeedHostOptions>` and the processor name in `AddCosmosChangeFeedContainers` to `orders-v1`.
+3. Remove the setting that changed `ProcessorName`.
+
+If another processor is already registered as `orders-v1`, the two have shared its leases, and each has received only
+part of the feed. Both need the items that they missed. `StartFromBeginning` and `StartTime` have no effect on a name
+that has a saved position, so give each processor a name that has never had leases:
+
+1. Remove the setting that changed `ProcessorName`.
+2. Register each processor with a new name, such as `orders-search-2` and `orders-v2`, and change its services, options
+   and health check to match, as above. `orders-search` can keep its name if it has never had leases.
+3. Set `StartFromBeginning`, or set `StartTime` to a time before the two began to share leases.
+
+Each processor then receives every item from that position again, including those that it has already processed. An item
+that was quarantined before can get a second record, because the ID of a record depends on the processor name.
 
 ## Permissions
 
@@ -215,6 +244,10 @@ exceptions and quarantine reasons.
 
 `ChangeFeedBatchProcessor` applies the same retries and quarantine to a batch that you give it. Use it to test an item
 processor without a Cosmos account. Supply your own `IChangeFeedQuarantineStore` and `IChangeFeedMetrics`.
+
+The constructor throws an `ArgumentException` if the retry or quarantine settings are outside the limits that a host
+allows. For a single attempt, set `MaxAttempts` to 1. To retry without a delay, set `RetryDelay` to zero. The other
+settings can keep their defaults. The options are not copied, so a change to them applies from the next batch.
 
 To make a `ChangeFeedItem` from raw JSON, first read where the document came from with
 `ChangeFeedItemProvenance.TryRead`. It returns `false` for a document without a usable `id`, which the processor

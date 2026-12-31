@@ -17,6 +17,10 @@ public sealed class JsonCasesTests
 
     public static TheoryData<string> FrameNames => [.. s_cases.Frames.Select(static c => c.Name)];
 
+    public static TheoryData<string> CollectionNames => [.. s_cases.Collections.Select(static c => c.Name)];
+
+    public static TheoryData<string> LimitNames => [.. s_cases.Limits.Select(static c => c.Name)];
+
     [Theory]
     [MemberData(nameof(SeriesNames))]
     public void ASeriesIsReadAndWrittenAsTheCaseSays(string name)
@@ -31,7 +35,44 @@ public sealed class JsonCasesTests
     public void AFrameIsReadAndWrittenAsTheCaseSays(string name)
     {
         // A mutable frame names its unnamed columns, so only a read-only frame writes back what it read.
-        Check<ReadOnlyDataFrame>(s_cases.Frames.Single(c => c.Name == name));
+        var @case = s_cases.Frames.Single(c => c.Name == name);
+        Check<ReadOnlyDataFrame>(@case);
+
+        // This library cannot leave out a column of an unknown type. It can check the frame that others then give.
+        if (@case.WithoutUnknown is { } rest)
+        {
+            Assert.True(@case.Rejected);
+            Check<ReadOnlyDataFrame>(new Case(name, rest));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CollectionNames))]
+    public void ACollectionIsReadAndWrittenAsTheCaseSays(string name)
+    {
+        Check<ReadOnlyDataFrameCollection>(s_cases.Collections.Single(c => c.Name == name));
+    }
+
+    [Theory]
+    [MemberData(nameof(LimitNames))]
+    [Trait("Tier", "Slow")]
+    public void ALimitIsWhereTheCaseSays(string name)
+    {
+        var @case = s_cases.Limits.Single(c => c.Name == name);
+        var items = Enumerable.Range(0, @case.Count).Select(i => @case.Item!.Replace("#", $"{i}", StringComparison.Ordinal));
+        var json = @case.Json.Replace("$", string.Join(',', items), StringComparison.Ordinal);
+
+        if (@case.Rejected)
+        {
+            _ = Assert.Throws<JsonException>(() => Read());
+        }
+        else
+        {
+            var series = Read();
+            Assert.Equal(@case.Count, series.Length + (series.Categories?.Count ?? 0) + (series.ValueLabels?.Count ?? 0));
+        }
+
+        Series<int> Read() => JsonSerializer.Deserialize<Series<int>>(json, DataFrameJsonSharedOptions.Default)!;
     }
 
     private static void Check<T>(Case @case)
@@ -51,7 +92,14 @@ public sealed class JsonCasesTests
         }
     }
 
-    private sealed record Cases(Case[] Series, Case[] Frames);
+    private sealed record Cases(Case[] Series, Case[] Frames, Case[] Collections, Case[] Limits);
 
-    private sealed record Case(string Name, string Json, string? Writes, bool Rejected);
+    private sealed record Case(
+        string Name,
+        string Json,
+        string? Writes = null,
+        bool Rejected = false,
+        string? WithoutUnknown = null,
+        string? Item = null,
+        int Count = 0);
 }

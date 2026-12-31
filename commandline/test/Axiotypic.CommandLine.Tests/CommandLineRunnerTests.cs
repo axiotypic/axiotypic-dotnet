@@ -739,40 +739,6 @@ public sealed class CommandLineRunnerTests : IDisposable
 
     private sealed class CopyCanceledException(string message) : OperationCanceledException(message);
 
-    /// <summary>The test releases each timer in turn. Neither timer advances with real time.</summary>
-    private sealed class StopClock : TimeProvider
-    {
-        private ITimer? _deadline;
-
-        public TimeSpan? Limit { get; private set; }
-
-        public TaskCompletionSource<ITimer> Notice { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, period);
-            if (dueTime == TimeSpan.FromSeconds(1))
-            {
-                Notice.SetResult(timer);
-            }
-            else
-            {
-                Limit = dueTime;
-                _deadline = timer;
-            }
-
-            return timer;
-        }
-
-        public async Task ReachNoticeAsync()
-        {
-            var timer = await Notice.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
-            Assert.True(timer.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan));
-        }
-
-        public void ReachLimit() => Assert.True(_deadline!.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan));
-    }
-
     private sealed class ErrorWriter : StringWriter
     {
         public bool RefuseNotice { get; set; }

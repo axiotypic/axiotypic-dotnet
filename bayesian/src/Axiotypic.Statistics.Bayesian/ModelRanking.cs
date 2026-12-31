@@ -44,6 +44,7 @@ public sealed partial class ModelRanking : IContentSource
     /// A score comes from a file. The file does not hold the observed values, so they cannot be compared.
     /// </exception>
     /// <exception cref="ArithmeticException">The search for the weights did not converge.</exception>
+    /// <exception cref="OverflowException">The square matrix of model pairs is too large for an array.</exception>
     public static ModelRanking Create(IEnumerable<KeyValuePair<string, PredictiveScore>> scores)
     {
         var models = Named(scores, nameof(scores));
@@ -61,8 +62,8 @@ public sealed partial class ModelRanking : IContentSource
             }
         }
 
-        // Each check asks whether two things are equal, or whether the draws of both scores passed their own check. Comparing
-        // every score with the first therefore covers every pair.
+        // A score without labels can match either of two conflicting lists. Keep the first labeled score as
+        // the reference once the other checks have established that it describes the same observations.
         var first = models[0];
         foreach (var (name, score) in models.AsSpan(1))
         {
@@ -72,6 +73,11 @@ public sealed partial class ModelRanking : IContentSource
             {
                 throw new ArgumentException(
                     $"Cannot rank {PlanText.Show(first.Key)} with {PlanText.Show(name)}. {reason}", nameof(scores));
+            }
+
+            if (first.Value.Target.Answers is null && score.Target.Answers is not null)
+            {
+                first = KeyValuePair.Create(name, score);
             }
         }
 

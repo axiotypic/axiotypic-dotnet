@@ -69,6 +69,13 @@ let private bits (values: double[]) = values |> Array.collect (fun value -> BitC
 
 let private rule = LabelRule(positiveLabel = 3., negativeLabel = -2., threshold = 0.4, tieIsPositive = false)
 
+// Not in alphabetical order, and two of them differ only in case.
+let private classes = ClassLabels("b", "a", "\u00e9 \"1\"", "B")
+
+let private multiclassOutputs (model: IMulticlassClassificationModel) =
+    let positions = model.PredictLabels newRows |> Array.map (fun label -> double (classes.IndexOf label))
+    Array.append (Array.ofSeq (model.PredictProbabilities newRows)) positions
+
 let private outputs (model: IBinaryClassificationModel) =
     Array.concat [ model.PredictLogOdds newRows; model.PredictProbabilities newRows; model.PredictLabels newRows ]
 
@@ -132,8 +139,13 @@ let private saveAll folder =
     let words = TextPipeline.Start(Transforms.CountWords())
     let pairs = TextPipeline.Start(Transforms.CountWordsAndPairs(minDocuments = 1))
 
-    for name, start in [ "text", words; "textPairs", pairs ] do
-        let text = start.Then(Transforms.ScaleSparse()).Then(plan).Fit(documents, ReadOnlySpan targets)
+    for name, features in
+        [
+            "text", words.Then(Transforms.ScaleSparse())
+            "textPairs", pairs.Then(Transforms.ScaleSparse())
+            "textWeights", words.Then(Transforms.WeightWords())
+        ] do
+        let text = features.Then(plan).Fit(documents, ReadOnlySpan targets)
         using (File.Create(Path.Combine(folder, name + ".pipeline"))) text.Save
         File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (text.Predict newDocuments))
 
@@ -161,6 +173,8 @@ let private saveAll folder =
     saveOutputs "scaledTextClassifier" scaledTextClassifier.Save (textOutputs scaledTextClassifier)
     let pairClassifier = pairs.Then(logistic).Fit(documents, ReadOnlySpan labels)
     saveOutputs "pairClassifier" pairClassifier.Save (textOutputs pairClassifier)
+    let weightClassifier = pairs.Then(Transforms.WeightWords()).Then(logistic).Fit(documents, ReadOnlySpan labels)
+    saveOutputs "weightClassifier" weightClassifier.Save (textOutputs weightClassifier)
 
     let plan = start.Then(Classifiers.PositiveShare(LabelRule(3., -2., 0.5, false)))
     let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(3., -2.), 1., 4.))
@@ -194,6 +208,15 @@ let private saveAll folder =
     saveOutputs "textThreshold" textSelected.Save (Array.append textProbabilities textLabels)
     saveOutputs "textTie" textModel.Save (Array.append textProbabilities (textModel.PredictLabels newDocuments))
 
+    let levels = targets |> Array.mapi (fun row _ -> classes.Labels[row % classes.Count])
+    let multinomial = Classifiers.MultinomialLogistic(classes, penalty = 0.3)
+    let multiclass = start.Then(multinomial).Fit(uneven, levels)
+    saveOutputs "multiclass" multiclass.Save (multiclassOutputs multiclass)
+    let multiclassAlone = multinomial.Fit(uneven, levels)
+    saveOutputs "multiclassAlone" multiclassAlone.Save (multiclassOutputs multiclassAlone)
+    let tied = start.Then(Classifiers.ClassShares classes).Fit(uneven, levels)
+    saveOutputs "tie" tied.Save (multiclassOutputs tied)
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -212,6 +235,7 @@ let private checkText folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let model = TextPipeline.Load<SparseRidgeRegressionModel> file
     Assert.Equal((name = "textPairs"), model.WordCounter.IncludesPairs)
+    Assert.Equal((name = "textWeights"), not (isNull model.Weighter))
     Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (model.Predict newDocuments))
 
 let private checkClassifiers folder =
@@ -231,6 +255,7 @@ let private checkClassifiers folder =
     check "textClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
     check "scaledTextClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
     check "pairClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
+    check "weightClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
 
     // Every probability lies on the threshold, so the tie rule alone decides each label.
     let checkTie
@@ -282,11 +307,27 @@ let private checkClusters folder =
     Assert.Equal(0, (model.Assign newRows)[1])
     Assert.Equal<byte>(expected "centers", bits (centerOutputs model))
 
+let private checkMulticlass folder =
+    let check name (load: Stream -> #IMulticlassClassificationModel) =
+        use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
+        let model = load file
+        Assert.Equal(classes, model.Classes)
+        Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (multiclassOutputs model))
+        model
+
+    check "multiclass" Pipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> |> ignore
+    check "multiclassAlone" MultinomialLogisticClassificationModel.Load |> ignore
+
+    // Every class has a quarter of the rows, so the class declared first wins every tie.
+    let tied = check "tie" Pipeline.LoadMulticlassClassifier<ClassShareClassificationModel>
+    Assert.All(tied.PredictProbabilities newRows, fun p -> Assert.Equal(0.25, p))
+    Assert.All(tied.PredictLabels newRows, fun label -> Assert.Equal("b", label))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(40, Directory.GetFiles(folder).Length))
+        Assert.Equal(50, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -302,8 +343,10 @@ let Load () =
         checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load
         checkText folder "text"
         checkText folder "textPairs"
+        checkText folder "textWeights"
         checkClassifiers folder
-        checkClusters folder)
+        checkClusters folder
+        checkMulticlass folder)
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

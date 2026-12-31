@@ -83,6 +83,24 @@ let ``Each kind of value can be written without a cast`` () =
     Assert.Equal<string>([| "text"; "1.5"; "strong"; "x is 2026-12-08"; ""; "1. one"; "2. two"; "" |], written)
 
 [<Fact>]
+let ``An equation with a number and a name is the same in F# as in C#, on a machine set to German`` () =
+    inGerman (fun () ->
+        let slope, name = -0.25, Equation.Text "hours_slept"
+        let model = RichText.Equation $$"""y = {{slope:F2}} x_{{{name}}} + \varepsilon"""
+
+        let written =
+            write (fun page ->
+                page.WriteBlock(EquationBlock $$"""y = {{slope}} x""")
+                page.WriteLineFormat $"The model is {model}.")
+
+        Assert.Equal<string>([| "y = -0.25 x"; ""; "The model is y = -0.25 x[hours_slept] + epsilon."; "" |], written)
+
+        Assert.Equal(
+            "$y = -0.25 x_{\\text{hours}\\underline{\\phantom{n}}\\text{slept}} + \\varepsilon$\n",
+            MarkdownContentWriter.Render model
+        ))
+
+[<Fact>]
 let ``A table takes functions, and a copy adds a title and notes`` () =
     let options = ContentOptions.Default
 
@@ -256,3 +274,41 @@ let ``A negative number in Hebrew keeps its invisible mark, and text from somebo
     let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "he-IL")
     let name = "\u200Ea"
     Assert.Equal("\\u200Ea \u200E-1.5\n", TextContentWriter.Render(options.Format($"{name} {-1.5:F1}"), options))
+
+/// The name of the argument that an error is about.
+let private argument (action: unit -> obj) =
+    Assert.ThrowsAny<ArgumentException>(fun () -> action () |> ignore).ParamName
+
+[<Fact>]
+let ``An error names the argument that the caller wrote`` () =
+    let refused = Uri "javascript:alert(1)"
+    let missing = Unchecked.defaultof<string>
+
+    Assert.Equal("Title", argument (fun () -> HtmlPage " "))
+    Assert.Equal("value", argument (fun () -> HtmlPage("a", Language = "")))
+    Assert.Equal("Directory", argument (fun () -> ImageFolder("", "images")))
+    Assert.Equal("LinkPath", argument (fun () -> ImageFolder("images", missing)))
+    Assert.Equal("Text", argument (fun () -> TextRun missing))
+    Assert.Equal("Target", argument (fun () -> TextRun("a", Target = refused)))
+    Assert.Equal("text", argument (fun () -> RichText.Strong missing))
+    Assert.Equal("target", argument (fun () -> RichText.Link("a", refused)))
+    Assert.Equal("tex", argument (fun () -> RichText.Equation missing))
+    Assert.Equal("tex", argument (fun () -> EquationBlock " "))
+
+    let table = TableBlock([ TableHeading "a" ], [])
+    Assert.Equal("text", argument (fun () -> ContentOptions.Default.Format $"The data: {table}"))
+
+[<Fact>]
+let ``Another number is not a style or an alignment`` () =
+    for number in [ -1; 4 ] do
+        Assert.Equal("Style", argument (fun () -> TextRun("a", enum<RunStyle> number)))
+
+    for number in [ -1; 2 ] do
+        let alignment = enum<CellAlignment> number
+        Assert.Equal("Alignment", argument (fun () -> TableHeading("a", alignment)))
+        Assert.Equal(
+            "value",
+            argument (fun () -> ContentColumn<int>("a", (fun value -> box value), Alignment = alignment))
+        )
+
+    Assert.Equal(Nullable(), ContentColumn<int>("a", (fun value -> box value), Alignment = Nullable()).Alignment)

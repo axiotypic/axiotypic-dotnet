@@ -13,7 +13,7 @@ public class SqlProjectComparisonTests
 {
     private static readonly ModelDifference s_length = new(ModelDifferenceRule.Length, "shop.order.reference", "EF varchar(max), SQL varchar(20)");
 
-    private static readonly ModelDifference s_deleteBehavior = new(ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id) -> shop.customer", "EF Cascade, SQL NoAction");
+    private static readonly ModelDifference s_deleteBehavior = new(ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id) -> shop.customer(id)", "EF Cascade, SQL NoAction");
 
     [Fact]
     public void A_context_is_compared_with_a_DACPAC_without_a_connection()
@@ -56,8 +56,11 @@ public class SqlProjectComparisonTests
                     SqlProjectComparison.Create(context, path, null),
                     SqlProjectComparison.Create(context, dacpac, null),
                     SqlProjectComparison.Create(context, dacpac, new SqlProjectComparisonOptions()),
+                    SqlProjectComparison.CreateFromStream(context, dacpac, null),
+                    SqlProjectComparison.CreateFromStream(context, dacpac, new SqlProjectComparisonOptions()),
                 ])
             {
+                Assert.Equal(fromStream.Differences, other.Differences);
                 Assert.Equal(fromStream.Unexpected, other.Unexpected);
                 Assert.Equal(fromStream.Reported, other.Reported);
                 Assert.Equal(fromStream.ToString(), other.ToString());
@@ -79,6 +82,55 @@ public class SqlProjectComparisonTests
         // A second overload with two parameters that took a stream would make the first call ambiguous.
         Assert.Throws<ArgumentNullException>("dacpacPath", () => SqlProjectComparison.Create(context, null!));
         Assert.Throws<ArgumentNullException>("dacpac", () => SqlProjectComparison.CreateFromStream(context, null!));
+    }
+
+    [Fact]
+    public void Invalid_arguments_fail_before_opening_the_file_or_reading_the_stream()
+    {
+        using var context = ShopModel.Context();
+        using var dacpac = ShopModel.Sql().ToDacpac();
+        var missing = Path.Combine(AppContext.BaseDirectory, "missing.dacpac");
+        Assert.Throws<ArgumentNullException>("context", () => SqlProjectComparison.Create(null!, missing));
+        Assert.Throws<ArgumentException>("dacpacPath", () => SqlProjectComparison.Create(context, " "));
+        foreach (var options in (SqlProjectComparisonOptions[])
+            [
+                new() { KnownDifferences = null! },
+                new() { KnownDifferences = [null!] },
+                new() { ReportedRules = null! },
+                new() { ReportedRules = new HashSet<ModelDifferenceRule> { (ModelDifferenceRule)(-1) } },
+            ])
+        {
+            Assert.Throws<ArgumentException>("options", () => SqlProjectComparison.Create(context, missing, options));
+            Assert.Throws<ArgumentException>("options", () => SqlProjectComparison.CreateFromStream(context, dacpac, options));
+            Assert.Throws<ArgumentException>("options", () => SqlProjectComparison.Create(context, dacpac, options));
+            Assert.Equal(0, dacpac.Position);
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>("rule", () => new KnownDifference((ModelDifferenceRule)999, "shop.order", "Pending."));
+        dacpac.Close();
+        Assert.Throws<ArgumentException>("dacpac", () => SqlProjectComparison.CreateFromStream(context, dacpac));
+    }
+
+    [Fact]
+    public void The_comparison_uses_the_options_it_validated_even_if_the_context_changes_them()
+    {
+        var known = new List<KnownDifference> { new(ModelDifferenceRule.Length, "shop.order.reference", "Pending.") };
+        var reported = new HashSet<ModelDifferenceRule> { ModelDifferenceRule.DeleteBehavior };
+        var options = new SqlProjectComparisonOptions { KnownDifferences = known, ReportedRules = reported };
+        using var context = ShopModel.Context(_ =>
+        {
+            known.Clear();
+            reported.Clear();
+        });
+        using var dacpac = ShopModel.Sql(reference: new TestColumn("reference", "varchar") { Length = 10 }, customerDeleteAction: 0).ToDacpac();
+
+        var comparison = SqlProjectComparison.CreateFromStream(context, dacpac, options);
+
+        Assert.Empty(known);
+        Assert.Empty(reported);
+        Assert.True(comparison.Matches, comparison.ToString());
+        Assert.Equal([s_deleteBehavior], comparison.Reported);
+        Assert.Equal([ModelDifferenceRule.DeleteBehavior, ModelDifferenceRule.Length], comparison.Differences.Select(difference => difference.Rule));
     }
 
     [Fact]
@@ -116,8 +168,11 @@ public class SqlProjectComparisonTests
         using var context = ShopModel.Context();
         using var dacpac = ShopModel.Sql(reference: new TestColumn("reference", "varchar") { Length = 10 }).ToDacpac();
 
-        var exception = Assert.Throws<SqlProjectMismatchException>(SqlProjectComparison.Create(context, dacpac, null).ThrowIfDifferent);
+        var comparison = SqlProjectComparison.Create(context, dacpac, null);
+        var exception = Assert.Throws<SqlProjectMismatchException>(comparison.ThrowIfDifferent);
 
+        Assert.Same(comparison, exception.Comparison);
+        Assert.Null(new SqlProjectMismatchException("No comparison.").Comparison);
         Assert.StartsWith("The model of ShopContext does not match the SQL project.", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Length shop.order.reference: EF varchar(20), SQL varchar(10)", exception.Message, StringComparison.Ordinal);
     }
@@ -130,6 +185,8 @@ public class SqlProjectComparisonTests
         using var dacpac = ShopModel.Sql().ToDacpac();
 
         Assert.Throws<ArgumentException>("context", () => SqlProjectComparison.Create(context, dacpac, null));
+        Assert.Throws<ArgumentException>("context", () => SqlProjectComparison.Create(context, Path.Combine(AppContext.BaseDirectory, "missing.dacpac")));
+        Assert.Equal(0, dacpac.Position);
     }
 
     [Fact]
@@ -160,6 +217,88 @@ public class SqlProjectComparisonTests
         var known = Create([s_length], new KnownDifference(ModelDifferenceRule.Length, "shop.order.reference", "Pending."));
         Assert.True(known.Matches);
         Assert.Empty(known.Unexpected);
+        Assert.Equal([s_length], known.Differences);
+    }
+
+    [Fact]
+    public void Strict_fails_on_a_required_column_that_the_default_only_reports()
+    {
+        using var context = ShopModel.Context(ef => ef.Entity<Order>().Ignore(order => order.Placed));
+        using var dacpac = ShopModel.Sql().ToDacpac();
+
+        var byDefault = SqlProjectComparison.CreateFromStream(context, dacpac);
+        var strict = SqlProjectComparison.CreateFromStream(context, dacpac, SqlProjectComparisonOptions.Strict);
+
+        byDefault.ThrowIfDifferent();
+        Assert.Equal(ModelDifferenceRule.UnmappedRequiredColumn, Assert.Single(byDefault.Reported).Rule);
+        Assert.Equal(byDefault.Differences, strict.Differences);
+        Assert.Equal(strict.Differences, strict.Unexpected);
+        Assert.Empty(strict.Reported);
+        Assert.Throws<SqlProjectMismatchException>(strict.ThrowIfDifferent);
+        Assert.Empty(SqlProjectComparisonOptions.Strict.ReportedRules);
+        Assert.Throws<NotSupportedException>(() => ((ISet<ModelDifferenceRule>)SqlProjectComparisonOptions.Strict.ReportedRules).Add(ModelDifferenceRule.Length));
+    }
+
+    [Theory]
+    [InlineData("id", "legacy_id")]
+    [InlineData("legacy_id", "id")]
+    public void A_known_difference_can_accept_one_of_two_referenced_keys_on_the_same_table(string first, string second)
+    {
+        const string previous = "shop.order(customer_id) -> shop.client";
+        const string current = previous + "(id)";
+        const string legacy = previous + "(legacy_id)";
+        using var context = ShopModel.Context(ef => ef.Entity<Order>().Ignore(order => order.Customer));
+        using var dacpac = ShopModel.Sql(customerForeignKey: false)
+            .Table("shop.client", new TestColumn("id"), new TestColumn("legacy_id"))
+            .PrimaryKey("shop.client", "id")
+            .ForeignKey("shop.order", ["customer_id"], "shop.client", [first])
+            .ForeignKey("shop.order", ["customer_id"], "shop.client", [second])
+            .ToDacpac();
+        var known = new KnownDifference(ModelDifferenceRule.UnmodeledForeignKey, current, "SQL enforces this relationship.");
+        var strict = SqlProjectComparisonOptions.Strict with { KnownDifferences = [known] };
+
+        var comparison = SqlProjectComparison.CreateFromStream(context, dacpac, strict);
+
+        Assert.False(comparison.Matches);
+        Assert.Equal([current, legacy], comparison.Differences.Select(difference => difference.ObjectName));
+        Assert.Throws<NotSupportedException>(() => ((IList<ModelDifference>)comparison.Differences).Clear());
+        var unexpected = Assert.Single(comparison.Unexpected);
+        Assert.Equal(legacy, unexpected.ObjectName);
+        Assert.Contains("shop.client(legacy_id)", unexpected.Detail, StringComparison.Ordinal);
+        Assert.Empty(comparison.Stale);
+        Assert.Empty(comparison.Ambiguous);
+
+        // The short name cannot accept either relationship, even under the default report-only rule.
+        var old = new KnownDifference(known.Rule, previous, known.Reason);
+        var ambiguous = SqlProjectComparison.CreateFromStream(context, dacpac, new SqlProjectComparisonOptions { KnownDifferences = [old] });
+
+        Assert.False(ambiguous.Matches);
+        Assert.Equal([old], ambiguous.Ambiguous);
+        Assert.Empty(ambiguous.Stale);
+        Assert.Equal(comparison.Differences, ambiguous.Reported);
+        var message = Assert.Throws<SqlProjectMismatchException>(ambiguous.ThrowIfDifferent).Message;
+        Assert.Contains("Include the referenced columns", message, StringComparison.Ordinal);
+        Assert.Contains(current, message, StringComparison.Ordinal);
+        Assert.Contains(legacy, message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_unique_old_foreign_key_name_still_matches_and_duplicates_are_detected_across_names()
+    {
+        using var context = ShopModel.Context();
+        using var dacpac = ShopModel.Sql(customerDeleteAction: 0).ToDacpac();
+        var old = new KnownDifference(ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id) -> shop.customer", "Pending.");
+        var current = new KnownDifference(old.Rule, s_deleteBehavior.ObjectName, old.Reason);
+        var strict = SqlProjectComparisonOptions.Strict with { KnownDifferences = [old] };
+
+        var comparison = SqlProjectComparison.CreateFromStream(context, dacpac, strict);
+        var duplicate = SqlProjectComparison.CreateFromStream(context, dacpac, strict with { KnownDifferences = [old, current] });
+
+        Assert.True(comparison.Matches, comparison.ToString());
+        Assert.Equal([s_deleteBehavior], comparison.Differences);
+        Assert.False(duplicate.Matches);
+        Assert.Equal([current], duplicate.Duplicates);
+        Assert.Empty(duplicate.Stale);
     }
 
     [Fact]

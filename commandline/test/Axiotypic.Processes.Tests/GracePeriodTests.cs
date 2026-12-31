@@ -78,6 +78,155 @@ public sealed class GracePeriodTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
+    // It is in another session and its parent has ended, so only its process group links it to the run. The signals for the
+    // group reach it. The run used not to wait for it, and could kill the group while it still cleaned up.
+    [Fact]
+    public async Task What_shares_a_group_with_something_below_the_program_can_clean_up_too()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        const string Group = "(\"$0\" clean-up:300 &); exec sleep 30";
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("/bin/sh", ["-c", "setsid sh -c \"$0\" \"$1\" & wait", Group, TestProgram.FullPath]), s_long));
+
+        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // The same, but it ignores the request. The first shell collects the other one in the group before the kill, so nothing
+    // leads to the group then. The run used to leave it running.
+    [Fact]
+    public async Task What_shares_a_group_with_something_below_the_program_is_killed_after_the_grace_period()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        const string Group = "(sh -c \"$0\" &); exec sleep 30";
+        const string Stray = "trap '' TERM; echo id $$; echo ready; exec sleep 30";
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("/bin/sh", ["-c", "trap : TERM; setsid sh -c \"$0\" \"$1\" & wait; wait", Group, Stray]), s_short));
+
+        await TestProgram.AssertEndedAsync(TestProgram.Id(Lines(exception.Result)[0]));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // This does not depend on when the system collects what has ended.
+    [Fact]
+    public async Task The_request_finds_what_shares_a_group_with_something_below_the_program_and_what_is_below_that()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        const string Stray = "echo id $$; setsid sleep 30 & echo id $!; wait";
+        const string Group = "(sh -c \\\"\\$0\\\" &); exec sleep 30";
+        using var program = StartTool($"shell:setsid sh -c \"{Group}\" '{Stray}' & wait");
+        int[] expected = [
+            TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!),
+            TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!),
+        ];
+        // Until its parent has ended, it is in the tree.
+        Assert.True(SpinWait.SpinUntil(
+            () => LinuxProcess.Find(expected[0]) is { } stray && LinuxProcess.Find(stray.Parent)?.Group != stray.Group, s_long));
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _));
+
+        Assert.All(expected, id => Assert.Contains(id, below.Ids));
+        await TestProgram.AssertEndedAsync(expected);
+    }
+
+    // The first program shares a group with something below the run, starts others there, and then a shell in a group of its own.
+    // That shell starts one that goes back to the first group. So each group links the other to the session. When one loses its
+    // last link while it is still paused, Linux sends it SIGHUP, and that ends most programs before they can clean up.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_is_in_groups_that_link_each_other_can_clean_up(bool hasOwnSession)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        var command = new ProcessCommand("/bin/sh", ["-c", $"{(hasOwnSession ? "setsid " : "")}sh -c \"$FIRST\" & wait"]) { Environment = LinkedGroups() };
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(command, s_long));
+
+        Assert.Contains("first is clean", Lines(exception.Result));
+        Assert.Single(Lines(exception.Result), "asked by SIGTERM");
+        Assert.Contains("clean", Lines(exception.Result));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // The same programs. The last one is below the first, even if only what is between them has another group.
+    [Fact]
+    public async Task What_the_request_finds_comes_after_its_parent()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        var start = new ProcessStartInfo("/bin/sh", ["-c", "setsid sh -c \"$FIRST\" & wait"]) { RedirectStandardOutput = true, StartDetached = true };
+        foreach (var (name, value) in LinkedGroups())
+        {
+            start.Environment[name] = value;
+        }
+
+        using var program = Process.Start(start)!;
+        List<int> ids = [];
+        while (await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken) is { } line && line is not "ready")
+        {
+            ids.Add(TestProgram.Id(line));
+        }
+
+        // Until its parent has ended, the first one is in the tree.
+        Assert.True(SpinWait.SpinUntil(
+            () => LinuxProcess.Find(ids[0]) is { } first && LinuxProcess.Find(first.Parent)?.Group != first.Group, s_long));
+        Assert.Equal(LinuxProcess.Find(ids[0])?.Group, LinuxProcess.Find(ids[2])?.Group);
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _));
+
+        Assert.Equal(ids, below.Ids.Where(ids.Contains));
+        await TestProgram.AssertEndedAsync([.. ids]);
+    }
+
+    // The group of a program in this one's session can be this one's too. So there, each process gets the signals by itself.
+    [Fact]
+    public async Task What_is_in_linked_groups_in_the_session_of_this_program_can_clean_up_too()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows the group of a process in a file.");
+        var start = new ProcessStartInfo("bash", ["-c", "export GROUP=$(cut -d ' ' -f 5 /proc/$$/stat); eval \"$SECOND\""]) { RedirectStandardOutput = true };
+        foreach (var (name, value) in LinkedGroups())
+        {
+            start.Environment[name] = value;
+        }
+
+        using var program = Process.Start(start)!;
+        List<int> ids = [];
+        while (await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken) is { } line && line is not "ready")
+        {
+            ids.Add(TestProgram.Id(line));
+        }
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _));
+
+        await TestProgram.AssertEndedAsync([.. ids]);
+        var rest = await program.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("first is clean", rest, StringComparison.Ordinal);
+        Assert.Single(rest.Split('\n'), "asked by SIGTERM");
+        Assert.Contains("clean", rest.Split('\n'));
+    }
+
+    // Each process is written as its number, its parent, its group and its session.
+    [Theory]
+    // A shell gives each job a group. The job goes on first, even if the shell started something else in its own group later.
+    [InlineData("10,1,10,10 11,10,11,10 12,11,11,10 13,10,10,10", "11 10")]
+    // The same, with a shell that is a job of another.
+    [InlineData("10,1,10,10 11,10,11,10 12,11,12,10", "12 11 10")]
+    // What has a session of its own is not linked to its parent. But a parent that finds it stopped could take it for ended.
+    [InlineData("10,1,10,10 11,10,11,11 12,11,12,11", "12 11 10")]
+    // The last one goes back to the first group, so neither group can go on before the other. What is below them still can.
+    [InlineData("10,1,10,10 11,10,11,10 12,11,10,10 13,12,13,10", "13")]
+    // Nor can what they link.
+    [InlineData("9,1,9,9 10,9,10,9 11,10,11,9 12,11,10,9", "")]
+    public void A_group_goes_on_before_what_links_it(string processes, string expected)
+    {
+        ArgumentNullException.ThrowIfNull(processes);
+        var tree = processes.Split(' ').Select(process => Array.ConvertAll(process.Split(','), int.Parse))
+            .Select(numbers => new LinuxProcess(numbers[0], numbers[1], numbers[2], numbers[3], State: 'T', Threads: 1, Held: 0, Handled: 0)).ToList();
+
+        Assert.Equal(expected, string.Join(' ', LinuxProcessTree.SortGroups(tree)));
+    }
+
     // Newer C libraries hold back all signals while they start a process. One that was stopped just before that used to start
     // it after the request, and end only then, so nothing showed where the new one came from. This shell holds them back all
     // the time, so it does not matter when it is stopped.
@@ -295,6 +444,15 @@ public sealed class GracePeriodTests
         await TestProgram.AssertEndedAsync(TestProgram.Id(line!));
     }
 
+    /// <summary>The scripts of a program whose parent has ended, a shell below it in a group of its own, and one below that.</summary>
+    private static Dictionary<string, string?> LinkedGroups() => new()
+    {
+        ["TOOL"] = TestProgram.FullPath,
+        ["FIRST"] = "export GROUP=$(cut -d ' ' -f 5 /proc/$$/stat); (bash -c \"$SECOND\" &); exec sleep 30",
+        ["SECOND"] = "trap 'sleep 0.2; echo first is clean; exit' TERM; echo id $$; set -m; for i in $(seq 40); do sleep 30 & done; sh -c \"$THIRD\" & wait",
+        ["THIRD"] = "echo id $$; \"$TOOL\" id join-group:$GROUP clean-up:200 & wait",
+    };
+
     private static void SkipOnWindows() => Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no signal that asks a program to end.");
 
     private static string[] Lines(ProcessResult result) => [.. Assert.IsType<ProcessTextResult>(result).Lines.Select(line => line.Content)];
@@ -306,6 +464,7 @@ public sealed class GracePeriodTests
         return await s_runner.RunAsync(
             new ProcessCommand(command.Program, command.Arguments)
             {
+                Environment = command.Environment,
                 GracePeriod = gracePeriod,
                 OnLine = line =>
                 {

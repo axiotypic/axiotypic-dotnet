@@ -163,6 +163,13 @@ internal static class Sav
 
     internal static SpssDataset Read(byte[] bytes, SpssOptions? options = null) => SpssFrames.Read(new MemoryStream(bytes), options);
 
+    internal static byte[] Write(SpssDataset data)
+    {
+        using var stream = new MemoryStream();
+        SpssFrames.Write(stream, data);
+        return stream.ToArray();
+    }
+
     internal static object?[] Values(SpssDataset data, string name) =>
         Values(data.Frame[name] ?? throw new InvalidOperationException($"The frame has no column '{name}'."));
 

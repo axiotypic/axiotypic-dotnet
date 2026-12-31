@@ -126,8 +126,7 @@ internal static class WeightedGlm
         var means = PredictOmitted(spec, active, solution.Coefficients);
         for (var k = 0; k < active.Rows.Length; k++)
         {
-            var row = active.Rows[k];
-            means[row] = RegressionSpec.Mean(spec.Regression.Link, solution.Predictors[k] + spec.Regression.OffsetAt(row));
+            means[active.Rows[k]] = solution.FittedMean(active.Spec, k);
         }
 
         var residuals = new double[means.Length];

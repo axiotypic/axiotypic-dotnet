@@ -6,21 +6,32 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>Writes and reads two formats. A file of <c>axiotypic.sparse-pipeline</c> holds one regression model for sparse
-/// features, with a column scaler before it or alone. A file of <c>axiotypic.text-pipeline</c> starts with a word counter,
-/// and the same steps follow.</summary>
+/// features, with a column scaler before it or alone. A file of <c>axiotypic.text-pipeline</c> starts with a word counter.
+/// The same steps follow, or word weights and then the model.</summary>
 /// <remarks>Each has its own name and version, so a new kind of step does not change the files of the others.</remarks>
 internal static class SparsePipelineFormat
 {
     public const string WordsKind = "wordCounter";
     public const string PairsKind = "wordAndPairCounter";
+    public const string WeighterKind = "wordWeighter";
     public const string ScalerKind = "sparseScaler";
     private const string RidgeKind = "sparseRidge";
 
     private static readonly SavedFormat s_format = new("axiotypic.sparse-pipeline", 1, SavedElementType.Float64);
-    private static readonly SavedFormat s_textFormat = new("axiotypic.text-pipeline", 1, SavedElementType.Float64);
+    private static readonly SavedFormat[] s_textFormats = TextFormats("axiotypic.text-pipeline");
 
-    // Version 2 counts pairs of words too. A counter without pairs still gives a file of version 1, which older code can read.
-    private static readonly SavedFormat s_pairFormat = new("axiotypic.text-pipeline", 2, SavedElementType.Float64);
+    // No fit gives a larger weight, because each word that the counter keeps is in at least one document.
+    private static readonly double s_largestWeight = WordWeighter.WeightOf(int.MaxValue, 1);
+
+    /// <summary>Gets the three versions of a format for documents, oldest first.</summary>
+    /// <remarks>Version 2 counts pairs of words too, and version 3 weights the words. A pipeline with neither still gives a
+    /// file of version 1, which older code can read.</remarks>
+    public static SavedFormat[] TextFormats(string name) =>
+        [.. Enumerable.Range(1, 3).Select(version => new SavedFormat(name, version, SavedElementType.Float64))];
+
+    /// <summary>Chooses the oldest version that can hold the steps before the model.</summary>
+    public static SavedFormat FormatOf(SavedFormat[] formats, FittedWordCounter words, FittedWordWeighter? weighter) =>
+        formats[weighter is not null ? 2 : words.IncludesPairs ? 1 : 0];
 
     public static SavedTrainingData TrainingDataOf(ISparseRegressionModel model) => model is SparseRidgeRegressionModel
         ? SavedTrainingData.None
@@ -31,28 +42,31 @@ internal static class SparsePipelineFormat
     /// <param name="model">The model.</param>
     /// <param name="limits">The limits that the file must meet.</param>
     /// <param name="words">The first step, or null for a pipeline that starts from counts.</param>
+    /// <param name="weighter">The word weights, or null. A pipeline never has both weights and a scaler.</param>
     public static void Save(Stream destination, FittedSparseScaler? scaler, ISparseRegressionModel model,
-        SavedFileLimits limits, FittedWordCounter? words = null)
+        SavedFileLimits limits, FittedWordCounter? words = null, FittedWordWeighter? weighter = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
         var trainingData = TrainingDataOf(model);
         if ((scaler is not null && scaler.FeatureCount != model.FeatureCount) ||
+            (weighter is not null && weighter.FeatureCount != model.FeatureCount) ||
             (words is not null && words.FeatureCount != model.FeatureCount))
         {
             // An application's regressor can return a model that it fitted to other columns.
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
-        var format = words switch
-        {
-            null => s_format,
-            { IncludesPairs: true } => s_pairFormat,
-            _ => s_textFormat,
-        };
+        var format = words is null ? s_format : FormatOf(s_textFormats, words, weighter);
         PipelineFormat.WriteFile(destination, format, trainingData, limits, model.FeatureCount, null,
-            words is null ? null : writer => Write(writer, words), scaler is null ? null : writer => Write(writer, scaler),
+            words is null ? null : writer => Write(writer, words), WriterOf(weighter, scaler),
             writer => Write(writer, (SparseRidgeRegressionModel)model));
     }
+
+    /// <summary>Gets what writes the step between the words and the model, or null if there is none.</summary>
+    public static Action<StepWriter>? WriterOf(FittedWordWeighter? weighter, FittedSparseScaler? scaler) =>
+        weighter is not null ? writer => Write(writer, weighter)
+        : scaler is not null ? writer => Write(writer, scaler)
+        : null;
 
     public static void Write(StepWriter writer, FittedWordCounter words)
     {
@@ -71,7 +85,7 @@ internal static class SparsePipelineFormat
     public static FittedSparsePipeline<TModel> LoadPipeline<TModel>(Stream source, SavedFileLimits limits)
         where TModel : ISparseRegressionModel
     {
-        var (_, scaler, model) = Load(source, s_format, limits);
+        var (scaler, model) = Load(source, limits);
         return scaler is null
             ? throw SavedFileError.Load(SavedFileError.UnsupportedContent,
                 $"The file holds a model alone. Load it with {nameof(SparseRidgeRegressionModel)}.Load.")
@@ -81,55 +95,76 @@ internal static class SparsePipelineFormat
     public static FittedTextPipeline<TModel> LoadTextPipeline<TModel>(Stream source, SavedFileLimits limits)
         where TModel : ISparseRegressionModel
     {
-        var (words, scaler, model) = Load(source, s_pairFormat, limits);
-        return new FittedTextPipeline<TModel>(words!, scaler, PipelineFormat.As<TModel>(model));
+        var file = SavedFile.Read(source, s_textFormats[^1], limits);
+        var version = s_textFormats[^1].Check(file.Content);
+        var (features, steps) = PipelineFormat.ReadStart(file.Content);
+        var kinds = PipelineFormat.ReadKinds(steps, 3, WordsKind, PairsKind, WeighterKind, ScalerKind, RidgeKind);
+        if (kinds is not [.. var before, RidgeKind] || !AllowsSteps(version, before))
+        {
+            throw UnsupportedSteps(version, "model", steps);
+        }
+
+        var (words, weighter, scaler) = ReadBeforeModel(file, steps, before, features);
+        var model = ReadRidge(file, steps.At(kinds.Length - 1), features);
+        PipelineFormat.CheckTrainingData(file, TrainingDataOf(model));
+        return new FittedTextPipeline<TModel>(words, scaler, PipelineFormat.As<TModel>(model), weighter);
     }
 
     public static SparseRidgeRegressionModel LoadModel(Stream source, SavedFileLimits limits)
     {
-        var (_, scaler, model) = Load(source, s_format, limits);
+        var (scaler, model) = Load(source, limits);
         return scaler is null
             ? model
             : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
                 $"The file holds a pipeline with a scaler. Load it with {nameof(SparsePipeline)}.Load.");
     }
 
-    // The words are null in a sparse pipeline, and never in a text pipeline.
-    private static (FittedWordCounter? Words, FittedSparseScaler? Scaler, SparseRidgeRegressionModel Model) Load(
-        Stream source, SavedFormat format, SavedFileLimits limits)
+    private static (FittedSparseScaler? Scaler, SparseRidgeRegressionModel Model) Load(Stream source, SavedFileLimits limits)
     {
-        var file = SavedFile.Read(source, format, limits);
-        var hasWords = format == s_pairFormat;
-        var wordsKind = hasWords ? WordsKindOf(format.Check(file.Content)) : null;
+        var file = SavedFile.Read(source, s_format, limits);
         var (features, steps) = PipelineFormat.ReadStart(file.Content);
-        var kinds = hasWords
-            ? PipelineFormat.ReadKinds(steps, 3, WordsKind, PairsKind, ScalerKind, RidgeKind)
-            : PipelineFormat.ReadKinds(steps, 2, ScalerKind, RidgeKind);
-        var first = hasWords ? 1 : 0;
-        if (hasWords && (kinds.Length == 0 || kinds[0] != wordsKind))
+        var kinds = PipelineFormat.ReadKinds(steps, 2, ScalerKind, RidgeKind);
+        if (kinds is not ([RidgeKind] or [ScalerKind, RidgeKind]))
         {
-            throw Unsupported();
+            throw SavedFileError.Load(SavedFileError.UnsupportedContent,
+                $"This library reads one model, or one scaler and then one model, at {steps.Path}.");
         }
 
-        var hasScaler = kinds.AsSpan(first) switch
-        {
-            [RidgeKind] => false,
-            [ScalerKind, RidgeKind] => true,
-            _ => throw Unsupported(),
-        };
-        var words = hasWords ? ReadWords(steps.At(0), features) : null;
-        var scaler = hasScaler ? ReadScaler(file, steps.At(first), features) : null;
+        var scaler = kinds.Length == 2 ? ReadScaler(file, steps.At(0), features) : null;
         var model = ReadRidge(file, steps.At(kinds.Length - 1), features);
         PipelineFormat.CheckTrainingData(file, TrainingDataOf(model));
-        return (words, scaler, model);
-
-        FormatException Unsupported() => SavedFileError.Load(SavedFileError.UnsupportedContent, hasWords
-            ? $"This library reads one '{wordsKind}', then perhaps one scaler, and then one model at {steps.Path}."
-            : $"This library reads one model, or one scaler and then one model, at {steps.Path}.");
+        return (scaler, model);
     }
 
-    /// <summary>Gets the only first step that a version of a text format has.</summary>
-    public static string WordsKindOf(int version) => version == 1 ? WordsKind : PairsKind;
+    /// <summary>Tells whether a version of a format for documents can have these steps before the model.</summary>
+    public static bool AllowsSteps(int version, string[] kinds) => version switch
+    {
+        1 => kinds is [WordsKind] or [WordsKind, ScalerKind],
+        2 => kinds is [PairsKind] or [PairsKind, ScalerKind],
+        _ => kinds is [WordsKind or PairsKind, WeighterKind],
+    };
+
+    public static FormatException UnsupportedSteps(int version, string model, SavedField steps) =>
+        SavedFileError.Load(SavedFileError.UnsupportedContent, version switch
+        {
+            1 or 2 => $"This library reads one '{(version == 1 ? WordsKind : PairsKind)}', then perhaps one scaler, and then " +
+                $"one {model} at {steps.Path}.",
+            _ => $"This library reads one '{WordsKind}' or '{PairsKind}', then one '{WeighterKind}', and then one {model} " +
+                $"at {steps.Path}.",
+        });
+
+    /// <summary>Reads the steps that <see cref="AllowsSteps"/> has accepted.</summary>
+    public static (FittedWordCounter Words, FittedWordWeighter? Weighter, FittedSparseScaler? Scaler) ReadBeforeModel(
+        SavedFile file, SavedField steps, string[] kinds, int features)
+    {
+        var words = ReadWords(steps.At(0), features);
+        return kinds switch
+        {
+            [_, WeighterKind] => (words, ReadWeighter(file, steps.At(1), features), null),
+            [_, ScalerKind] => (words, null, ReadScaler(file, steps.At(1), features)),
+            _ => (words, null, null),
+        };
+    }
 
     public static FittedWordCounter ReadWords(SavedField step, int features)
     {
@@ -190,6 +225,22 @@ internal static class SparsePipelineFormat
                 throw field.At(i).Invalid("two words of this list with one space between them");
             }
         }
+    }
+
+    private static void Write(StepWriter writer, FittedWordWeighter weighter)
+    {
+        writer.Json.WriteString("kind", WeighterKind);
+        writer.WriteArray("weights", "weights", weighter.State);
+    }
+
+    private static FittedWordWeighter ReadWeighter(SavedFile file, SavedField step, int features)
+    {
+        step.CheckObject("kind", "weights");
+        var field = step.Required("weights");
+        var weights = PipelineFormat.Finite(file, field, features);
+        return Array.TrueForAll(weights, weight => weight >= 1 && weight <= s_largestWeight)
+            ? new FittedWordWeighter(weights)
+            : throw field.Invalid("numbers from 1 to about 21.79");
     }
 
     public static void Write(StepWriter writer, FittedSparseScaler scaler)
