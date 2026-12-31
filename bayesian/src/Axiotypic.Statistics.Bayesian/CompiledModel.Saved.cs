@@ -154,9 +154,9 @@ public sealed partial class CompiledModel
             throw Mismatch($"The elements of '{name}' have other names, or another order, in the file.");
         }
 
-        if (!SameGroups(dimension?.ColumnGroups, saved?.ColumnGroups))
+        if (!SameGroups(dimension?.RowGroups, saved?.RowGroups) || !SameGroups(dimension?.ColumnGroups, saved?.ColumnGroups))
         {
-            throw Mismatch($"The categories of '{name}' have other keys in the file.");
+            throw Mismatch($"The groups of '{name}' have other keys in the file.");
         }
     }
 

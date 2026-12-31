@@ -125,6 +125,57 @@ public sealed class VectorFunctionsTests
     }
 
     [Fact]
+    public void LogisticProbabilitiesAndWeightedLogSlopesStayAccurateAcrossChunks()
+    {
+        // An ordinary chunk, a chunk with extreme values and a short remainder.
+        var logits = new double[515];
+        var weights = new double[logits.Length];
+        var probability = new double[logits.Length];
+        var gradient = new double[logits.Length];
+        for (var i = 0; i < logits.Length; i++)
+        {
+            logits[i] = ((i * 13 % 31) - 15) * 0.5;
+            weights[i] = i % 2 == 0 ? 2 : -3;
+            gradient[i] = 1;
+        }
+
+        logits[256] = -744;
+        logits[511] = 744;
+        logits[512] = -800;
+        logits[514] = 800;
+        weights[511] = 1e300;
+        weights[514] = -1e300;
+        gradient[511] = 0;
+        gradient[514] = 0;
+
+        VectorFunctions.Logistic(logits, probability);
+        VectorFunctions.AccumulateLogLogisticDerivative(gradient, weights, logits);
+
+        for (var i = 0; i < logits.Length; i++)
+        {
+            var x = logits[i];
+            if (Math.Abs(x) < 10)
+            {
+                var expected = 1 / (1 + Math.Exp(-x));
+                Assert.Equal(expected, probability[i], expected * 2e-15);
+                Assert.Equal(1 + (weights[i] / (1 + Math.Exp(x))), gradient[i], 6e-15);
+            }
+        }
+
+        Assert.Equal(Math.Exp(-744), probability[256]);
+        Assert.Equal(1, probability[511]);
+        Assert.Equal(0, probability[512]);
+        Assert.Equal(1, probability[514]);
+        Assert.Equal(3, gradient[256]);
+        Assert.Equal(3, gradient[512]);
+        // Split the exponent and the weight so neither intermediate underflows.
+        var half = 1e150 * Math.Exp(-372);
+        Assert.Equal(half * half, gradient[511], half * half * 4e-15);
+        half = 1e150 * Math.Exp(-400);
+        Assert.Equal(-half * half, gradient[514], half * half * 4e-15);
+    }
+
+    [Fact]
     [Trait("Tier", "Slow")]
     public void ASeedRepeatsAFitWithExtremeLogOddsAtAnyDepthOfTheStack()
     {

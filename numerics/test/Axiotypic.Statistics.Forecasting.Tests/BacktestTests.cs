@@ -306,18 +306,44 @@ public sealed class BacktestTests
     }
 
     [Fact]
+    public void OverallUsesThePredictionsInPeriodOrderAndCountsEachKnownOutcome()
+    {
+        // With two histories ending in zero, each forecast is zero. The past changes are 1 and 0.5.
+        // The second error one period ahead is 1e308, so its scaled error overflows.
+        var report = Backtest.Run(
+            Forecasters.LastValue(), Series.Create([1, 0, 0, 1e308, Missing, 0]), horizon: 3, origins: 2, season: 1);
+
+        var overall = report.Method.Overall;
+        Assert.Equal([0, 1e308, 1e308, Missing, Missing, 0], overall.Predictions.Select(p => p.Outcome));
+        Assert.Equal(report.Method.Periods.SelectMany(p => p.Predictions), overall.Predictions);
+        Assert.Equal((4, 4, 4), (overall.Count, overall.ScaledCount, overall.CoverageCount));
+        Assert.Equal(5e307, overall.MeanAbsoluteError);
+        Assert.Equal(7.5e307, overall.MeanAbsoluteScaledError);
+        Assert.Equal(0.5, overall.Coverage);
+    }
+
+    [Fact]
     public void AReportCannotBeChangedThroughItsLists()
     {
-        var report = Backtest.Run(Forecasters.LastValue(), Series.Create([1.0, 2, 4, 5.5]), 1, 1, season: 1);
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create([1.0, 2, 4, 5.5]), 2, 1, season: 1);
 
         Check(report.Method.Periods);
         Check(report.Method.Overall.Predictions);
+        Check(report.Method.Total.Predictions);
+        Assert.All(report.Method.Periods, period => Check(period.Predictions));
 
         static void Check<T>(IReadOnlyList<T> list)
         {
             // A read-only wrapper can still give out the array that it wraps, as its SyncRoot.
-            Assert.IsNotType<T[]>(list);
-            Assert.Throws<NotSupportedException>(() => Assert.IsType<System.Collections.ICollection>(list, exactMatch: false).SyncRoot);
+            if (list is IList<T> items)
+            {
+                Assert.Throws<NotSupportedException>(() => items[0] = default!);
+            }
+
+            if (list is System.Collections.ICollection collection)
+            {
+                Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+            }
         }
     }
 

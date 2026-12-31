@@ -74,9 +74,11 @@ public sealed class ModelAverage
                 candidate.Transformation, minimumEffectiveSampleSize, cancellationToken);
             if (i > 0)
             {
-                var baseline = evidence[first.Name];
-                references ??= [.. baseline.Batches.Select(batch => batch.Target)];
-                baseline.CheckCompatible(estimate, references);
+                evidence[first.Name].CheckCompatible(estimate, references);
+            }
+            else if (candidates.Length > 2)
+            {
+                references = estimate.Batches.Select(batch => batch.Target).ToArray();
             }
 
             evidence.Add(candidate.Name, estimate);

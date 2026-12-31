@@ -153,15 +153,20 @@ public sealed class GroupedProportionsTests
     // Each method can take the dimension of the cells for values of another kind. The names then say all there is to know, so
     // a model with only those names can read the file.
     [Theory]
-    [InlineData("Proportions")]
-    [InlineData("Parameter")]
-    [InlineData("FreeParameter")]
-    [InlineData("ZeroSumEffects")]
-    [InlineData("Deterministic")]
-    public void AReusedDimensionKeepsOnlyItsNames(string method)
+    [InlineData("Proportions", false)]
+    [InlineData("Parameter", false)]
+    [InlineData("FreeParameter", false)]
+    [InlineData("ZeroSumEffects", false)]
+    [InlineData("Deterministic", false)]
+    [InlineData("Proportions", true)]
+    [InlineData("Parameter", true)]
+    [InlineData("FreeParameter", true)]
+    [InlineData("ZeroSumEffects", true)]
+    [InlineData("Deterministic", true)]
+    public void AReusedDimensionKeepsOnlyItsNames(string method, bool fromTable)
     {
         var modes = GroupIndex.Create(Series.Create([1, 2, 3], name: "mode"), [1, 2, 3]);
-        var cells = SharesOf(modes)["p"].Dimension!;
+        var cells = Source(modes)["p"].Dimension!;
         Assert.Equal(6, cells.Length);
         var fit = Fit(Reuse(cells));
         var bytes = Save(fit);
@@ -188,11 +193,19 @@ public sealed class GroupedProportionsTests
             return model;
         }
 
-        static PriorDraws SharesOf(GroupIndex categories)
+        PriorDraws Source(GroupIndex categories)
         {
             var children = GroupIndex.Create(Series.Create(["A", "B"], name: "child"), ["A", "B"]);
             var model = new Model();
-            model.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(categories));
+            if (fromTable)
+            {
+                model.ZeroSumTable("p", 1, Dimension.ForGroups(children), Dimension.ForGroups(categories));
+            }
+            else
+            {
+                model.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(categories));
+            }
+
             return model.SamplePrior(5, 1, Token);
         }
     }

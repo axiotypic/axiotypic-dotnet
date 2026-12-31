@@ -159,6 +159,14 @@ internal static partial class PosteriorFormat
 
         public int PositionOf(GroupIndex groups) => _positions[groups.LevelsIdentity];
 
+        private void Add(GroupIndex? groups)
+        {
+            if (groups is not null && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
+            {
+                Schemas.Add(new ModelSchema(null, [groups]));
+            }
+        }
+
         private void Add(DesignSchema? schema, Dimension? dimension)
         {
             if (schema is not null && _positions.TryAdd(schema, Schemas.Count))
@@ -173,15 +181,8 @@ internal static partial class PosteriorFormat
 
             Dimensions.Add(dimension);
             Add(dimension.Groups);
+            Add(dimension.RowGroups);
             Add(dimension.ColumnGroups);
-        }
-
-        private void Add(GroupIndex? groups)
-        {
-            if (groups is not null && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
-            {
-                Schemas.Add(new ModelSchema(null, [groups]));
-            }
         }
     }
 
@@ -288,6 +289,11 @@ internal static partial class PosteriorFormat
                     if (dimension.Groups is { } groups)
                     {
                         json.WriteNumber("schema", labels.PositionOf(groups));
+                    }
+
+                    if (dimension.RowGroups is { } rows)
+                    {
+                        json.WriteNumber("rowSchema", labels.PositionOf(rows));
                     }
 
                     if (dimension.ColumnGroups is { } columns)

@@ -68,6 +68,14 @@ var categories = new Model();
 var stages = GroupIndex.Create(Series.Create([1, 2, 3], name: "stage"), [1, 2, 3]);
 var byStage = categories.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(stages));
 categories.Observe("words", new Multinomial(byStage, children), Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]));
+
+// The rows of the second table have no groups, so the file has only those of its columns.
+var tables = new Model();
+var years = GroupIndex.Create(Series.Create([2024, 2025], name: "year"), [2024, 2025]);
+var sizes = GroupIndex.Create(Series.Create(["small", "large", "medium"], name: "size"), ["small", "medium", "large"]);
+var both = tables.ZeroSumTable("both", 1, Dimension.ForGroups(years), Dimension.ForGroups(sizes));
+var one = tables.ZeroSumTable("one", 1, new Dimension("wave", 2), Dimension.ForGroups(sizes));
+tables.Observe("y", new Normal(both.Values + one.Values, 1), [1, 2, 3, 2, 1, 0]);
 var draws = new Dictionary<string, ParameterDraws>
 {
     ["prior"] = Mixed().SamplePrior(60, 11),
@@ -90,6 +98,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["counts"] = Counts().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["limited"] = selected.WithLogLikelihoods(likelihoods["limited"]),
     ["categories"] = categories.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
+    ["table"] = tables.Sample(new NutsOptions(1596) { Chains = 2, Warmup = 100, Draws = 30 }),
 };
 
 var names = args.Skip(1).ToHashSet();

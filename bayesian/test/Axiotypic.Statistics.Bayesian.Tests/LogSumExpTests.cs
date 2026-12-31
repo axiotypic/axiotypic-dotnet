@@ -60,6 +60,8 @@ public sealed class LogSumExpTests
         ["count of a category"] = x => LogAddExp(1e-308 * Count([3, 0], -Large(x), 0 * x), 0), // About 0.05, and not 0
         ["unordered answer"] = x => LogAddExp(1e-308 * new Categorical(-Large(x), Large(x))
             .LogProbabilities(new UnorderedAnswers(["a", "b", "c"], ["b"])), 0),
+        ["grouped unordered answers"] = x => LogAddExp(1e-308 * new Categorical(-Large(x), 0)
+            .LogProbabilities(Response.Multinomial([[0, 3, 0]])), 0),
         ["category beside one without a count"] = x => LogAddExp(
             1e-308 * new Multinomial(Exp(Concat(Log(0 * x), -Large(x), 0 * x)))
                 .LogProbabilities(Response.Multinomial([[0, 1, 0], [0, 3, 0]])), 0)[1],

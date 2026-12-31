@@ -108,6 +108,18 @@ public sealed class RepeatedCountsTests
         static int[] Cycle(int rows, int length) => [.. Enumerable.Range(0, rows).Select(i => i % length)];
     }
 
+    [Fact]
+    public void RejectingTooManyDifferentCountsAllocatesNothing()
+    {
+        var counts = Enumerable.Range(0, 16_000).ToArray();
+        Assert.Null(RepeatedCounts.Find(counts));
+        var before = AllocationCounter.Start();
+        var table = RepeatedCounts.Find(counts);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Null(table);
+        Assert.Equal(0, allocated);
+    }
+
     // Only a log mean for each row, a common precision and exact counts can use the table.
     [Fact]
     public void AModelUsesTheTableOnlyWhereItApplies()

@@ -62,18 +62,19 @@ var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
 If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
-effects from `ZeroSumEffects`, every latent curve and the coefficients of every approximate curve, such as
-`trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others, to check
-that it matches the file.
+effects from `ZeroSumEffects` and `ZeroSumTable`, every latent curve and the coefficients of every approximate curve,
+such as `trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others,
+to check that it matches the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
 
 - the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
-- the keys of a group, or their order, including the groups of the categories in `ProportionsBy`
-- the element names of a parameter or of the effects from `ZeroSumEffects`, or their order, if both the model and the
-  file have names
+- the keys of a group, or their order, including the groups of the rows and columns of a `ZeroSumTable` and
+  those of the categories in `ProportionsBy`
+- the element names of a parameter or of the effects from `ZeroSumEffects` or `ZeroSumTable`, or their order, if both the
+  model and the file have names
 - the [distribution of a response](#the-likelihood-of-a-response), or the link or kind of offset of a regression
 - the interval or the number of functions of an approximate curve
 - the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every

@@ -232,12 +232,12 @@ public sealed class SummaryNameTests
 
     private static string[] Names(VariableDraws variable) => [.. variable.Summaries().Select(summary => summary.Name)];
 
-    private readonly record struct Room(string Building, int Number)
+    internal readonly record struct Room(string Building, int Number)
     {
         public override string ToString() => Building;
     }
 
-    private sealed class Rooms(Room[] values) : IReadOnlySeries<Room>
+    internal sealed class Rooms(Room[] values) : IReadOnlySeries<Room>
     {
         public Room this[int index] => values[index];
         public string? Name => "room";

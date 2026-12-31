@@ -342,19 +342,25 @@ internal static partial class PosteriorFormat
             field.CheckObject("rawLogWeights", "normalized");
             var raw = Values<double>(field.Required("rawLogWeights"), Rows).ToArray();
             var normalized = Values<double>(field.Required("normalized"), Rows).ToArray();
-            var excluded = Array.ConvertAll(raw, double.IsNegativeInfinity);
-            if (Array.Exists(raw, value => double.IsNaN(value) || double.IsPositiveInfinity(value)) ||
-                Array.TrueForAll(excluded, value => value))
-            {
-                throw field.Required("rawLogWeights").Invalid("log weights below infinity, with at least one finite");
-            }
-
             var sum = 0.0;
             for (var i = 0; i < normalized.Length; i++)
             {
-                if (!(normalized[i] >= 0) || (excluded[i] && normalized[i] != 0))
+                if (!(raw[i] < double.PositiveInfinity))
                 {
-                    throw field.Required("normalized").Invalid("weights of zero or more, and zero for an excluded draw");
+                    throw field.Required("rawLogWeights").Invalid("log weights below infinity");
+                }
+
+                // A finite log weight can round to zero after normalization and recover in a later update.
+                var excluded = double.IsNegativeInfinity(raw[i]);
+                if (excluded)
+                {
+                    _excluded ??= new bool[raw.Length];
+                    _excluded[i] = true;
+                }
+
+                if (normalized[i] is not (>= 0 and <= 1) || (excluded && normalized[i] != 0))
+                {
+                    throw field.Required("normalized").Invalid("weights from 0 to 1, and zero for an excluded draw");
                 }
 
                 sum += normalized[i];
@@ -365,7 +371,6 @@ internal static partial class PosteriorFormat
                 throw field.Required("normalized").Invalid("weights with a sum of 1");
             }
 
-            _excluded = Array.Exists(excluded, value => value) ? excluded : null;
             return new ImportanceWeights(raw, normalized, check, original, independent);
         }
 
@@ -389,8 +394,8 @@ internal static partial class PosteriorFormat
                 AdaptMass = field.Required("adaptMass").Boolean(),
                 TargetAcceptance = target.FiniteNumber() is > 0 and < 1 and var acceptance
                     ? acceptance : throw target.Invalid("a number between 0 and 1"),
-                InitialStepSize = field.Optional("initialStepSize") is { } size ? Positive(size) : null,
-                MaxDepth = Whole(field.Required("maxDepth"), 1, 30),
+                InitialStepSize = field.Optional("initialStepSize") is { } size ? ReadStepSize(size) : null,
+                MaxDepth = Whole(field.Required("maxDepth"), 1, NutsTrajectory.DepthLimit),
                 MaxEnergyIncrease = Positive(field.Required("maxEnergyIncrease")),
             };
 
@@ -415,6 +420,11 @@ internal static partial class PosteriorFormat
                 if ((terminations[codes[i]] == NutsTermination.Divergence) != (increase[i] > options.MaxEnergyIncrease))
                 {
                     throw field.Required("termination").Invalid("a divergence exactly where the energy increase is above the maximum");
+                }
+
+                if (!NutsTrajectory.IsValidWork(depth[i], steps[i], terminations[codes[i]], options.MaxDepth))
+                {
+                    throw field.Required("leapfrogSteps").Invalid("a step count consistent with the depth and termination");
                 }
             }
 
@@ -465,8 +475,8 @@ internal static partial class PosteriorFormat
 
         private Dimension ReadDimension(SavedField field, ModelSchema[] schemas)
         {
-            // Version 1 has no approximate curves, and only version 5 has the groups of categories.
-            string[] added = version >= 5 ? ["curve", "columnSchema"] : version >= 2 ? ["curve"] : [];
+            // Version 1 has no approximate curves.
+            string[] added = version >= 5 ? ["curve", "rowSchema", "columnSchema"] : version >= 2 ? ["curve"] : [];
             field.CheckObject(["name", "length", "elementNames", "schema", "trainingRows", .. added]);
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
@@ -482,15 +492,18 @@ internal static partial class PosteriorFormat
                 throw settings.Invalid("no groups and no training rows for the functions of a curve");
             }
 
-            var columns = field.Optional("columnSchema");
-            if (columns is { } side && (field.Optional("elementNames") is null || trainingRows is not null || curve is not null))
+            var (rows, columns) = (field.Optional("rowSchema"), field.Optional("columnSchema"));
+            if ((rows ?? columns) is { } side && (field.Optional("elementNames") is null || trainingRows is not null || curve is not null))
             {
-                throw side.Invalid("groups only for categories whose dimension names its elements");
+                throw side.Invalid("groups only for a table that names its cells");
             }
 
             if (field.Optional("elementNames") is { } names)
             {
-                return WithCurve(ReadElementNames(field, names, name, length, columns is { } item ? ReadGroups(item) : null));
+                var named = ReadElementNames(field, names, name, length);
+                return rows is null && columns is null ? WithCurve(named)
+                    : named.WithTableGroups(ReadGroups(rows), ReadGroups(columns))
+                        ?? throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the cells at {field.Path}.");
             }
 
             if (field.Optional("schema") is not { } reference)
@@ -498,13 +511,14 @@ internal static partial class PosteriorFormat
                 return WithCurve(new Dimension(name, length) { HasTrainingRows = trainingRows is not null });
             }
 
-            var dimension = Dimension.ForGroups(ReadGroups(reference));
+            var dimension = Dimension.ForGroups(ReadGroups(reference)!);
             return dimension.Name == name && dimension.Length == length ? dimension
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the dimension at {field.Path}.");
 
-            GroupIndex ReadGroups(SavedField position) => Position(position, schemas) is { Population: null } schema
-                ? schema.Groups[0]
-                : throw position.Invalid("the position of a set of groups");
+            GroupIndex? ReadGroups(SavedField? position) =>
+                position is not { } item ? null
+                    : Position(item, schemas) is { Population: null } schema ? schema.Groups[0]
+                    : throw item.Invalid("the position of a set of groups");
 
             Dimension WithCurve(Dimension plain) =>
                 curve is { } item ? Dimension.ForRecord(plain, ReadCurve(item, length))! : plain;
@@ -521,7 +535,7 @@ internal static partial class PosteriorFormat
         }
 
         // Groups already have keys. Other dimensions can give each element a name, even on training rows.
-        private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length, GroupIndex? columns)
+        private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length)
         {
             if (field.Optional("schema") is not null)
             {
@@ -535,7 +549,7 @@ internal static partial class PosteriorFormat
 
             var names = ReadItems(list, item => item.NonblankText());
             return names.Distinct(StringComparer.Ordinal).Count() == names.Length
-                ? new Dimension(name, names) { HasTrainingRows = field.Optional("trainingRows") is not null, ColumnGroups = columns }
+                ? new Dimension(name, names) { HasTrainingRows = field.Optional("trainingRows") is not null }
                 : throw list.Invalid("a different name for each element");
         }
 
@@ -608,6 +622,22 @@ internal static partial class PosteriorFormat
                 }
 
                 var block = ReadShape(item, dimensions, kind, groups);
+
+                // A table is a calculation. Of the parameters, only the shares of several groups can have groups of columns.
+                // The groups of their rows are in proportionGroups.
+                if (block.Dimension is { HasTableGroups: true } table)
+                {
+                    if (groups is null || table.RowGroups is not null)
+                    {
+                        throw item.Required("dimension").Invalid("a dimension without the groups of a table");
+                    }
+
+                    if ((long)groups.Count * table.ColumnGroups!.Count != table.Length)
+                    {
+                        throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the shares at {item.Path}.");
+                    }
+                }
+
                 if (kind == ParameterTransform.StickBreaking && item.Optional("schema") is not null)
                 {
                     throw item.Invalid("a vector of proportions without a design");
@@ -922,7 +952,8 @@ internal static partial class PosteriorFormat
             // A transition that diverged cannot also have stopped at the depth limit.
             var divergences = Whole(field.Required("divergences"), 0, transitions);
             var depthHits = Whole(field.Required("maximumDepthHits"), 0, transitions - divergences);
-            return new MoveDiagnostics(sweeps, Positive(field.Required("stepSize")), Whole(field.Required("maxDepth"), 1, 30),
+            return new MoveDiagnostics(sweeps, ReadStepSize(field.Required("stepSize")),
+                Whole(field.Required("maxDepth"), 1, NutsTrajectory.DepthLimit),
                 transitions, divergences, depthHits, Fraction(field.Required("meanAcceptance")),
                 Fraction(field.Required("parentAcceptanceRate")), Whole(field.Required("distinctParents"), 1, (int)particles))
             {
@@ -1081,8 +1112,7 @@ internal static partial class PosteriorFormat
             var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
             var sets = groups?.Count ?? 1;
             var valid = transform == ParameterTransform.StickBreaking
-                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0 &&
-                    (dimension.ColumnGroups is not { } categories || categories.Count == dimension.Length / sets)
+                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0
                 : dimension is null || dimension.Length == length;
             return valid
                 ? new ModelParameter(name, 0, length, dimension, transform, null) { ProportionGroups = groups }
@@ -1160,6 +1190,12 @@ internal static partial class PosteriorFormat
 
         private static double Positive(SavedField field) =>
             field.FiniteNumber() is > 0 and var value ? value : throw field.Invalid("a positive number");
+
+        private static double ReadStepSize(SavedField field)
+        {
+            var step = field.FiniteNumber();
+            return NutsTrajectory.IsValidStepSize(step) ? step : throw field.Invalid("a step size with a positive half step");
+        }
 
         private static double Fraction(SavedField field) =>
             field.FiniteNumber() is >= 0 and <= 1 and var value ? value : throw field.Invalid("a number from 0 to 1");

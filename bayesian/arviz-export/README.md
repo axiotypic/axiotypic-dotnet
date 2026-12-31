@@ -243,7 +243,8 @@ uv run --locked pytest
 with the hashes, names, summaries and LOO scores that .NET has for the same draws in memory.
 
 The version 5 file `limited.axiotypic` has a censored response and a prior with different bounds for each element.
-The version 5 file `categories.axiotypic` has three shares per child, and the categories have numbers for keys.
+The version 5 file `table.axiotypic` has two tables of effects, with groups for both sides of one and for the columns of
+the other. The version 5 file `categories.axiotypic` has three shares per child, and the categories have numbers for keys.
 
 Version 4 added proportions. For each group the tree keeps all K shares and their labels. The file also holds the
 K − 1 log odds that the sampler used for that group. The version 4 fixtures cover a normal prior (`normal.axiotypic`),
