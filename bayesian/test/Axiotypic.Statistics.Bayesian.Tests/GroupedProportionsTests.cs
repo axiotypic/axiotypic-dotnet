@@ -150,6 +150,72 @@ public sealed class GroupedProportionsTests
         Assert.StartsWith("UnknownType. ", error.Message, StringComparison.Ordinal);
     }
 
+    // Each method can take the dimension of the cells for values of another kind. The names then say all there is to know, so
+    // a model with only those names can read the file.
+    [Theory]
+    [InlineData("Proportions")]
+    [InlineData("Parameter")]
+    [InlineData("FreeParameter")]
+    [InlineData("ZeroSumEffects")]
+    [InlineData("Deterministic")]
+    public void AReusedDimensionKeepsOnlyItsNames(string method)
+    {
+        var modes = GroupIndex.Create(Series.Create([1, 2, 3], name: "mode"), [1, 2, 3]);
+        var cells = SharesOf(modes)["p"].Dimension!;
+        Assert.Equal(6, cells.Length);
+        var fit = Fit(Reuse(cells));
+        var bytes = Save(fit);
+        var loaded = Load<Posterior>(bytes);
+        Assert.Equal(cells.ElementNames, loaded["q"].Dimension!.ElementNames);
+
+        var named = Reuse(new Dimension(cells.Name, cells.ElementNames!));
+        Assert.Equal(fit["q"].Draws(4), named.PredictExpectedResponse(loaded, Token)["next"].Draws(4));
+        Assert.Null(Parts(bytes).Manifest["content"]!["schemas"]);
+
+        Model Reuse(Dimension dimension)
+        {
+            var model = new Model();
+            var values = method switch
+            {
+                "Proportions" => model.Proportions("q", new Dirichlet(1, 1, 1, 1, 1, 1), dimension),
+                "Parameter" => model.Parameter("q", new Normal(0, 1), dimension),
+                "FreeParameter" => model.FreeParameter("q", dimension),
+                "ZeroSumEffects" => model.ZeroSumEffects("q", 1, dimension),
+                _ => model.Deterministic("q", 2 * model.Parameter("x", new Normal(0, 1), new Dimension("cell", 6)), dimension),
+            };
+            model.Observe("y", new Normal(values, 1), [0.1, 0.2, 0.3, -0.1, -0.2, -0.3]);
+            model.Outcome("next", new Normal(values, 1), 6);
+            return model;
+        }
+
+        static PriorDraws SharesOf(GroupIndex categories)
+        {
+            var children = GroupIndex.Create(Series.Create(["A", "B"], name: "child"), ["A", "B"]);
+            var model = new Model();
+            model.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(categories));
+            return model.SamplePrior(5, 1, Token);
+        }
+    }
+
+    // An update takes the draws of p and adds a parameter with the same cells.
+    [Fact]
+    public void AnUpdateCanReuseTheDimensionOfTheSharesItRead()
+    {
+        var fit = Fit(Categories());
+        var cells = fit["p"].Dimension!;
+        var batch = fit.BeginUpdate();
+        batch.Proportions("q", new Dirichlet(1, 1, 1, 1, 1, 1), cells);
+        batch.Deterministic("double", 2 * batch.Fitted("p"), cells);
+        var updated = batch.Update(cancellationToken: Token);
+        var loaded = Reload(updated);
+        Assert.Equal(cells.ElementNames, loaded["q"].Dimension!.ElementNames);
+        Assert.Equal(cells.ElementNames, loaded["double"].Dimension!.ElementNames);
+        Assert.Equal(updated["q"].Draws(5), loaded["q"].Draws(5));
+
+        // The shares keep the keys of their own categories.
+        Assert.Single(Parts(Save(loaded)).Manifest["content"]!["dimensions"]!.AsArray(), item => item!["columnSchema"] is not null);
+    }
+
     private static Model Counts(Dimension categories)
     {
         var children = GroupIndex.Create(Series.Create(["A", "B"], name: "child"), ["A", "B"]);

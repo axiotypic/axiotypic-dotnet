@@ -94,8 +94,9 @@ public sealed partial class Dimension
 
     // What a file must know about recorded values stays with them under any name and dimension.
     // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
+    // In the same way, the groups of the categories stay with the shares of ProportionsBy. Other values keep only the names.
     internal static Dimension? ForOtherValues(Dimension? chosen) =>
-        chosen is { HoldsCoefficients: true } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
+        chosen is { HoldsCoefficients: true } or { ColumnGroups: not null } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
 
     internal static Dimension? ForRecord(Dimension? chosen, Dimension? origin) =>
         origin is not ({ HasTrainingRows: true } or { Basis: not null }) ? ForOtherValues(chosen)
