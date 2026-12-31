@@ -12,6 +12,18 @@ Axiotypic.MachineLearning.ClassLabels.Labels.get -> System.Collections.Generic.I
 Axiotypic.MachineLearning.ClassShareClassificationModel
 Axiotypic.MachineLearning.ClassShareClassificationModel.Shares.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.MachineLearning.ClassShareClassifier
+Axiotypic.MachineLearning.ElasticNetRegressionModel
+Axiotypic.MachineLearning.ElasticNetRegressionModel.ErrorBound.get -> double
+Axiotypic.MachineLearning.ElasticNetRegressionModel.Intercept.get -> double
+Axiotypic.MachineLearning.ElasticNetRegressionModel.Iterations.get -> int
+Axiotypic.MachineLearning.ElasticNetRegressionModel.L1Ratio.get -> double
+Axiotypic.MachineLearning.ElasticNetRegressionModel.Penalty.get -> double
+Axiotypic.MachineLearning.ElasticNetRegressionModel.Slopes.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.ElasticNetRegressor
+Axiotypic.MachineLearning.ElasticNetRegressor.L1Ratio.get -> double
+Axiotypic.MachineLearning.ElasticNetRegressor.MaxIterations.get -> int
+Axiotypic.MachineLearning.ElasticNetRegressor.Penalty.get -> double
+Axiotypic.MachineLearning.ElasticNetRegressor.Tolerance.get -> double
 Axiotypic.MachineLearning.FittedKMeansPipeline
 Axiotypic.MachineLearning.FittedKMeansPipeline.Assign(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> int[]!
 Axiotypic.MachineLearning.FittedKMeansPipeline.AssignInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<int> destination, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
@@ -169,6 +181,8 @@ static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.Predict
 static Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.MultinomialLogisticClassificationModel!
 static Axiotypic.MachineLearning.Pipeline.LoadMulticlassClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.ProjectionPipeline.Start(Axiotypic.MachineLearning.PrincipalComponents! transform) -> Axiotypic.MachineLearning.ProjectionPipeline!
+static Axiotypic.MachineLearning.Regressors.ElasticNet(double penalty, double l1Ratio, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
+static Axiotypic.MachineLearning.Regressors.Lasso(double penalty, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictLabels<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>! selection, System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
 static Axiotypic.MachineLearning.Transforms.CountWordsAndPairs(int minDocuments) -> Axiotypic.MachineLearning.WordCounter!

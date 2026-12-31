@@ -203,7 +203,8 @@ do worse. Each person had one ability. The times are single runs on four cores.
   and tries again, because a bad item can drag good items with it. `Unresolved` lists what was removed. Those items are
   not in the bank, so they cannot affect a score. In the trial the first two rules found each bad item with few or
   one-sided answers, left the other items as they were without it, and removed none of 1,600 ordinary items. They missed
-  the item that 100 people answered alone. The check for flatness is new and needs its own trial.
+  the item that 100 people answered alone. The check for flatness finds it, and [step 3](#3-items-and-scores) gives the
+  trial that set its limit.
 - **Every group must stay linked.** Setting an item aside can remove the only item that two groups share. After each
   removal, the fit checks that every group still shares an item with the others, directly or through a third group. If
   one does not, the fit fails and names it, and there is no bank. A mean of 0 and a standard deviation of 1 over
@@ -416,17 +417,25 @@ The prototype stopped on the likelihood and missed one value below by 0.0015.
 
 A Newton step divides by the second derivatives of the likelihood, so it fails where the likelihood is flat. Free
 weights for the nodes would always cause that in a short test. The two numbers of an estimated shape join the Newton
-steps instead. Before these steps, and again at the end, scale the second derivatives so that each parameter has a value
-of 1, and find the smallest eigenvalue. It measures the flattest direction. The trial called a fit flat below 10⁻⁴. Fits
-with a normal curve and 10 to 40 items stayed above 0.04, and two groups with one shared item gave 0.0016. One of three
-fits with two numbers and 20 items fell below the limit although ability was normal, so set the limit in a larger trial.
-If the flat direction belongs to one item, set the item aside. If it belongs to a group or to the shape, the fit fails
-and says which.
+steps instead. Before these steps, and again at the end, find the direction in which the answers say the least compared
+with what they would say if each person's ability were known. That share is 1 if nothing is missing and 0 if the
+likelihood is flat. If the flat direction belongs to one item, set the item aside. If it belongs to a group or to the
+shape, the fit fails and says which.
 
-Take standard errors from the second derivatives of the likelihood, without the unresolved items. The trial did not test
-this method. It also gave no errors for an estimated shape or for groups of people. Give none for those until a
-simulation shows that their intervals hold. Save a bank with its prior, and a fit, under the [rules for saved
-files](saved-files.md).
+The first plan was to scale the second derivatives so that each parameter has a value of 1, and to call a smallest
+eigenvalue below 10⁻⁴ flat. A larger trial showed that this does not separate the cases. It fitted the 2PL to 684 sets
+of 3 to 150 items with a normal curve, and changed how many people linked one item to the others. An item that 100
+people answered alone gave values up to 0.15, because at a difficulty of 0 the second derivative of its discrimination
+is itself zero. Ordinary sets gave values down to 1.8 × 10⁻⁶. The share of the complete information was at most 3.6 ×
+10⁻⁸ for the items answered alone, and at least 2.4 × 10⁻⁵ for every other set. The limit is 10⁻⁶. Fits with groups or
+an estimated shape need their own trial. In the first trial, two groups with one shared item gave 0.0016 on the old
+measure.
+
+Take standard errors from the second derivatives of the likelihood, without the unresolved items. In 1,000 sets of 500
+people and 10 items, their 95% intervals held the true values of a 2PL in 95.2% of cases for discrimination and 95.6%
+for difficulty. Errors from the products of each person's first derivatives gave 95.6% and 95.8%. Give no errors for
+an estimated shape or for groups of people until a simulation shows that their intervals hold. Save a bank with its
+prior, and a fit, under the [rules for saved files](saved-files.md).
 
 **Tests.** Match the [reference values](#reference-values). Match a Rasch fit with the mixed model, for the likelihood
 and the items after the conversion. Give a short form to half the people at random, then to the younger half, and then

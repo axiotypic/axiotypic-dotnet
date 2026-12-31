@@ -78,6 +78,25 @@ public sealed class SavedDocumentTests : IDisposable
     }
 
     [Fact]
+    public void ADocumentHasTheFormOfCalloutThatTheCallerChose()
+    {
+        var path = Path.Combine(_root, "report.qmd");
+        MarkdownContentWriter.Save(path, Write, callouts: CalloutForm.Quarto);
+        Assert.Equal("::: {.callout-note}\na\n:::\n", File.ReadAllText(path));
+
+        // Programs that were compiled before there was a choice call this overload.
+        MarkdownContentWriter.Save(path, Write, null, null);
+        Assert.Equal("> **Note:** a\n", File.ReadAllText(path));
+
+        // A form that does not exist fails before the work, and keeps the old file.
+        Assert.Throws<ArgumentOutOfRangeException>("callouts", () => MarkdownContentWriter.Save(
+            path, _ => Assert.Fail("The document was written."), callouts: (CalloutForm)3));
+        Assert.Equal("> **Note:** a\n", File.ReadAllText(path));
+
+        static void Write(MarkdownContentWriter page) => page.WriteBlock(new CalloutBlock(CalloutKind.Note, "a"));
+    }
+
+    [Fact]
     public void AFailureAlsoKeepsTheOldImages()
     {
         var path = Path.Combine(_root, "report.md");

@@ -189,9 +189,10 @@ it.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
-  format has changed. There are two exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population and [boosted trees](#the-fields-of-boosted-trees) without categories keep the version before, because the
-  newest one only adds a part that they do not have.
+  format has changed. There are three exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
+  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a
+  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) without pairs of words
+  keep the version before, because the newest one only adds a part that they do not have.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -960,9 +961,11 @@ without. Each fails with `UnsupportedContent` for the other kind.
 
 ## The fields of a text pipeline
 
-MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. Version 1 has the same three fields
-as a sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
-[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present.
+MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. It has the same three fields as a
+sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
+[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2 counts
+[pairs of words](#pairs-of-words) too, and changes nothing else. The library writes version 2 for a pipeline that counts
+pairs and version 1 for any other, and reads both.
 
 ```json
 {
@@ -1020,6 +1023,34 @@ training documents and can include names.
 
 **Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
 `UnknownFormat`.
+
+### Pairs of words
+
+`Transforms.CountWordsAndPairs` also counts each pair of words that follow each other. Version 2 of a text pipeline and
+of a [text classifier](#the-fields-of-a-text-classifier) saves such a counter. Its first step is a `wordAndPairCounter`,
+with the same fields as a `wordCounter`:
+
+```json
+{ "kind": "wordAndPairCounter", "unicodeVersion": "18.0.0", "words": ["café", "café the", "the"] }
+```
+
+**Order.** `words` holds the words and the pairs in one list, in column order. `features` is the length of that list. A
+pair is its two words with one space (U+0020) between them. No word contains a space, so a text with one is a pair.
+
+**Counting.** A pair is counted where its two words follow each other in a document, whatever separates them. A word that
+is not in the list still stands between its neighbors, so they form no pair.
+
+**Checks.** The words have the checks of version 1, and the order covers the whole list. Both words of a pair must be in
+the list too, as they are after every fit. The error for a wrong pair gives its place and not the pair.
+
+**One first step for each version.** Version 1 has only a `wordCounter` and version 2 only a `wordAndPairCounter`. The
+other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file is still
+version 2, so `FittedWordCounter.IncludesPairs` is the same after loading.
+
+| Option for pairs | Result |
+| --- | --- |
+| **As text among the words** (chosen) | One list gives the name of each column. A word is repeated in each of its pairs. |
+| As the places of the two words, in an array | A shorter file, but the order of the columns needs a rule of its own |
 
 ## The fields of a classifier
 
@@ -1097,9 +1128,10 @@ for the other two kinds, and the message names the right method.
 
 ## The fields of a text classifier
 
-MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. Version 1
-has the same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All
-fields are always present.
+MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. It has the
+same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All fields are
+always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. The library writes
+version 2 for a pipeline that counts pairs and version 1 for any other, and reads both.
 
 ```json
 {
@@ -1131,17 +1163,14 @@ the fields and checks of [a classifier](#the-fields-of-a-classifier).
 
 **A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) on
 documents, call `Save` on the selection. It writes the refitted pipeline with the chosen `labelRule` in the same
-version 1 format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
+format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
 
 **Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
 Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
 repeated or out of order, and any list of words or numbers whose length is not `features`.
 
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
-that a prediction needs. `minDocuments` only decides which words are in the list, so the file leaves it out.
-
-**Chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) from
-documents, call `Save` on the selection. The file has this format, and its `labelRule` is the chosen rule.
+that a prediction needs. `minDocuments` only decides which words and pairs are in the list, so the file leaves it out.
 
 **Why a separate format.** Version 0.26.0 of `Axiotypic.MachineLearning` reads version 1 of `axiotypic.text-pipeline` and
 of `axiotypic.binary-classifier`. New steps in either would have needed a new version. Version 0.26.0 could then have
@@ -2047,7 +2076,7 @@ without most of its plan:
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share, multinomial logistic, class shares, first declared class, principal components, k-means |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, word and pair counter, logistic, positive share, multinomial logistic, class shares, first declared class, principal components, k-means |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:

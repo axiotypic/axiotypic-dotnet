@@ -15,6 +15,7 @@ intercept themselves.
 | If you want to | Start with |
 | --- | --- |
 | Predict a number from a table | [Fit a regression model](#fit-and-predict-in-c) |
+| Leave out features that add little | [Set some slopes to zero](#set-some-slopes-to-zero) |
 | Work with mostly zero entries | [Fit a sparse model](#fit-features-that-are-mostly-zero) |
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
 | Predict a label from text | [Classify documents](#classify-documents) |
@@ -107,6 +108,8 @@ predictions on new rows. Choose the penalty using [held-out predictions](#compar
 | `Regressors.Mean()` | Predict the training target mean as a baseline. |
 | `Regressors.OrdinaryLeastSquares()` | Fit an intercept and slopes using multiple regression from Statistics. The predictor retains coefficients and scaling information proportional to the feature count. |
 | `Regressors.Ridge(penalty)` | Minimize the sum of squared residuals plus a positive penalty times the sum of squared slopes using augmented QR. Set `penalizeIntercept` to include the intercept. |
+| `Regressors.Lasso(penalty)` | Minimize half the sum of squared residuals plus a penalty on the absolute slopes, which can [set some slopes to zero](#set-some-slopes-to-zero). |
+| `Regressors.ElasticNet(penalty, l1Ratio)` | Divide the penalty between the absolute and the squared slopes. |
 | `Regressors.SparseRidge(penalty)` | Minimize the same loss for a [sparse matrix](#fit-features-that-are-mostly-zero), with no penalty on the intercept. `SparsePipeline` can [scale its columns](#scale-sparse-columns). |
 
 In ridge regression, constant columns get zero slopes when the intercept has no penalty. If every feature is constant,
@@ -134,6 +137,89 @@ twice, only the sum of its two slopes is determined. Ridge can handle such a pai
 the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
 rank deficient. Use `Predict` or `PredictInto` to score new rows. Recomputing a prediction from the displayed intercept
 and slopes can lose precision or overflow at extreme scales.
+
+## Set some slopes to zero
+
+If many features overlap, ridge gives a slope to every one of them. The **lasso** charges for the size of each slope
+instead of its square, and that can make a slope exactly zero. A feature with a slope of zero has no effect on a
+prediction. `Predict` still needs all the columns, and every value must be finite. If you call it on the model itself
+and do not have one of those features, supply any finite number in its place. The **elastic net** divides the penalty
+between the two charges.
+
+```csharp
+using Axiotypic.MachineLearning;
+using System.Numerics.Tensors;
+
+// Each row sets two features to -1 or 1.
+var settings = Tensor.Create(new double[] { -1, -1, -1, 1, 1, -1, 1, 1 }, [4, 2]);
+double[] yields = [1, 3, 7, 9];
+
+var lasso = Regressors.Lasso(penalty: 6.0).Fit(settings, yields);
+Console.WriteLine($"{lasso.Slopes[0]} and {lasso.Slopes[1]}"); // 1.5 and 0
+
+var net = Regressors.ElasticNet(penalty: 12.0, l1Ratio: 0.5).Fit(settings, yields);
+Console.WriteLine($"{net.Slopes[0]} and {net.Slopes[1]}"); // 0.6 and 0
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+
+let settings =
+    Tensor.Create([| -1.; -1.; -1.; 1.; 1.; -1.; 1.; 1. |], ReadOnlySpan<nativeint>([| 4n; 2n |]))
+
+let yields = [| 1.; 3.; 7.; 9. |]
+
+let lasso = Regressors.Lasso(penalty = 6.).Fit(settings, yields)
+printfn "%g and %g" lasso.Slopes[0] lasso.Slopes[1] // 1.5 and 0
+
+let net = Regressors.ElasticNet(penalty = 12., l1Ratio = 0.5).Fit(settings, yields)
+printfn "%g and %g" net.Slopes[0] net.Slopes[1] // 0.6 and 0
+```
+
+You can check these by hand, because the two features are uncorrelated and have mean zero. Multiply each feature by the
+target and add up the rows, which gives 12 and 4. Least squares divides each sum by the sum of the squared feature, 4, so
+its slopes are 3 and 1. The lasso first moves each sum towards zero by the penalty of 6 and stops at zero. That leaves
+6 and 0, and slopes of 1.5 and 0. The elastic net moves each sum by 12 × 0.5 = 6 and also adds 12 × 0.5 = 6 to each
+divisor, so the slopes are 6 / 10 and 0.
+
+**What the fit minimizes.** It is half the sum of squared residuals plus `penalty` times this sum: `l1Ratio` times the
+sum of the absolute slopes, plus `1 - l1Ratio` times half the sum of the squared slopes. The intercept has no penalty. To
+move a fit from another estimator, use these settings:
+
+| Estimator | The same fit |
+| --- | --- |
+| `Regressors.Ridge(penalty)` | `Regressors.ElasticNet(penalty, l1Ratio: 0)` |
+| scikit-learn's `Lasso(alpha)` with `n` rows | `Regressors.Lasso(n * alpha)` |
+| scikit-learn's `ElasticNet(alpha, l1_ratio)` with `n` rows | `Regressors.ElasticNet(n * alpha, l1_ratio)` |
+
+**Choose the penalty.** A change of units changes a slope and so its penalty. Put `Transforms.Standardize()` first if the
+features have different units, and [compare several penalties](#compare-plans-and-keep-the-best) on held-out rows. A
+[grid][search-space] can combine penalties with ratios. With standardized features, every slope is zero once the penalty
+reaches the number of rows times the standard deviation of the targets, divided by the ratio. The residuals are summed
+over the rows, so the same penalty has less effect with more rows.
+
+In a [simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Elastic-net.md) with 100
+rows and 200 features, only 10 of the features mattered. The median held-out error was 1.617 for ridge, 1.295 for the
+lasso and 1.002 for the true slopes. That example suits the lasso. If most features matter a little, ridge can predict
+better.
+
+**A slope of zero does not show that a feature is unrelated to the target.** If two features carry almost the same
+information, the lasso often keeps only one, and a small change in the data can make it keep the other. A slope that is
+not zero does not show that a feature matters either. In that simulation the lasso kept a median of 36 features. A ratio
+below 1 tends to give similar slopes to features that vary together.
+
+**When the fit stops.** The fit is iterative. `ErrorBound` limits how far the training predictions are from those of the
+exact fit, as a root mean square and relative to the standard deviation of the targets. The fit stops once this bound is
+at most `tolerance`, which is 10⁻⁶ by default. If it needs more than `maxIterations`, it throws
+`InvalidOperationException`. A small penalty on features that overlap needs the most iterations. Rounding can also keep
+the bound above the tolerance. For the lasso, that can happen with a tolerance below about 10⁻⁸, or with a tiny penalty
+on features that are almost equal. It can also happen if the features are so large that the penalty hardly counts, such
+as a penalty of 1 on features in the trillions. Standardizing the features usually avoids that.
+
+These models do not support [row weights](#weight-the-rows), sparse matrices or [saving](#save-and-load-a-pipeline). The
+calls that need them throw `NotSupportedException` or do not compile.
 
 ## Reduce the number of columns
 
@@ -522,7 +608,9 @@ times as long. On newsgroup messages, with a penalty of 1, pairs did not help. T
 and 0.103 with `CountWordsAndPairs(2)`. [The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496)
 describes the data and how it chose the penalties.
 
-**Saving.** A pipeline that counts pairs cannot be saved yet. `Save` throws `NotSupportedException` and writes nothing.
+**Saving.** A pipeline that counts pairs is saved and loaded [like any other for documents](#save-a-classifier-for-documents).
+Version 0.27.0 and older cannot read its file. The file is also larger. For the reviews in the table it takes about 5 MiB,
+against about 1 MiB with `CountWords()`.
 
 ## Fit and predict with other number types
 
@@ -2458,7 +2546,8 @@ let loadText path =
 **Privacy.** The file holds every word of the list as text that anyone can read. The words come from the training
 documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
 that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
-leaves out more of the rare words, but a name can occur in many documents.
+leaves out more of the rare words, but a name can occur in many documents. If the pipeline counts pairs, the list can
+also hold a first name and a surname together.
 
 **Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
 those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
@@ -2477,8 +2566,8 @@ let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
     model.WordCounter.UnicodeVersion = WordCounter.CurrentUnicodeVersion
 ```
 
-**Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
-million words of eight letters.
+**Size.** The words and pairs count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is
+about 1.5 million words of eight letters.
 
 The rest is the same as for a sparse pipeline.
 

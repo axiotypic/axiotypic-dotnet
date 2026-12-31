@@ -64,6 +64,10 @@ public sealed partial class PointwiseLogLikelihood
         Units = Array.AsReadOnly(keys);
     }
 
+    // Only the method that sampled a bound study can say which study the rows are from.
+    internal PointwiseLogLikelihood From(ScoredStudy study) =>
+        new(Source, Distribution, _values, _target with { Study = study }, [.. Units]);
+
     // One joint term for each group, from this library's own evaluation of the rows.
     internal static PointwiseLogLikelihood ForGroups(Posterior source, ObservedFactor observed, double[] values, int[] map, int[] keys)
     {

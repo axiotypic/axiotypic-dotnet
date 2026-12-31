@@ -51,7 +51,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         _steps = CompileSteps([root], out _size, out var connected, out _, useBlocks: true);
         if (connected != parameters.Sum(block => block.Length))
         {
-            throw new InvalidOperationException("Every declared parameter must contribute to the log density.");
+            throw UnusedParameter();
         }
 
         // Keep derived quantities off the gradient path and out of every leapfrog step.
