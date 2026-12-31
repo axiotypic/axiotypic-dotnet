@@ -180,6 +180,27 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor) =>
         _factor.EstimateRow(weights, factor);
 
+    // Both parts of the gradient use the same coefficients. Add their projections before taking the norm.
+    private protected double GradientError(ReadOnlySpan<double> gradient, ReadOnlySpan<double> smallGradient)
+    {
+        var row = new double[gradient.Length];
+        _factor.GetRow(gradient, row);
+        if (smallGradient.IsEmpty)
+        {
+            return ScaledNorm.Measure(row).Restore();
+        }
+
+        var small = new double[row.Length];
+        _factor.GetRow(smallGradient, small);
+        var norm = new ScaledNorm();
+        for (var i = 0; i < row.Length; i++)
+        {
+            norm.Add(new Scaled(row[i], 0).AddSmall(small[i]));
+        }
+
+        return norm.Length.Restore();
+    }
+
     internal override double[] EstimateDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)
     {
         var coefficients = Coefficients.AsReadOnlySpan();

@@ -38,17 +38,23 @@ public sealed class PopulationEstimateTests
     [InlineData(-680, 1_000_000_000, PopulationPrediction.ExpectedSuccesses)]
     [InlineData(680, 1, PopulationPrediction.ExpectedSuccesses)]
     [InlineData(680, 1_000_000_000, PopulationPrediction.ProbabilityPerTrial)]
-    public void TheLessLikelyOutcomeStillDeterminesTheStandardError(int x, int trials, PopulationPrediction prediction)
+    [InlineData(680, 1_000_000_000, PopulationPrediction.ProbabilityPerTrial, 0.001)]
+    [InlineData(680, 1, PopulationPrediction.ProbabilityPerTrial, 1, 256)]
+    [InlineData(-676, 1, PopulationPrediction.ProbabilityPerTrial, 0.001, 256)]
+    public void TheLessLikelyOutcomeStillDeterminesTheStandardError(int x, int trials, PopulationPrediction prediction,
+        double unit = 1, int cells = 1)
     {
+        // Changing units or dividing the same population among identical cells cannot change a rate or its error.
+        var cell = new PopulationCell(Profile.Empty.With("x", x * unit), trials);
         var target = PopulationTarget.Create("visits", "Census 2025", "visit", prediction,
-            new PopulationCell(Profile.Empty.With("x", (double)x), trials)).AllowExtrapolation();
+            [.. Enumerable.Repeat(cell, cells)]).AllowExtrapolation();
         var formula = Formula.Binomial("successes", "trials").On(Formula.Intercept + Formula.Continuous<double>("x"));
         var plan = AnalysisPlan.Create("visits", formula).WithUnit("x", "1")
             .WithSample(SampleRule.RequireComplete("cell")).WithPopulation(target);
         DataFrame rows =
         [
             Series.Create(["a", "b"], name: "cell"),
-            Series.Create([0d, 1], name: "x"),
+            Series.Create([0d, unit], name: "x"),
             Series.Create([2, 3], name: "successes"),
             Series.Create([4, 4], name: "trials"),
         ];
@@ -61,10 +67,10 @@ public sealed class PopulationEstimateTests
         // are (1-x) times the first plus x times the second. The smaller probability rounds away from the
         // larger one, or even to zero itself. The derivative with respect to the slope can still be nonzero.
         var half = Math.Pow(3, -Math.Abs(x) / 2.0);
-        var weight = prediction == PopulationPrediction.ExpectedSuccesses ? trials : 1;
+        var weight = prediction == PopulationPrediction.ExpectedSuccesses ? (double)trials * cells : 1;
         var expected = x < 0 ? weight * half * half : weight;
         var error = weight * half * Math.Sqrt((1 - x) * (1 - x) + 4.0 / 3 * x * x) * half;
-        Assert.Equal(1, result.Estimate / expected, 1e-7);
+        Assert.Equal(expected, result.Estimate, Math.Max(2 * double.Epsilon, expected * 1e-7));
         Assert.Equal(error, result.StandardError, Math.Max(2 * double.Epsilon, error * 1e-7));
     }
 
