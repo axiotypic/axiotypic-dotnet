@@ -41,13 +41,16 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
         var stop = (int)Math.Min(bottom, Math.Ceiling(shape.Bottom + offset.Y));
         // Vertical edges starting and ending on row boundaries give identical spans on every subrow.
         var repeats = shape.ConstantAcrossRow && double.IsInteger(offset.Y) && clip is null ? Samples : 1;
-        // A distant symbol origin can swallow the sample coordinates. Translate each edge as it enters
-        // the active set in that case, keeping the prepared edges available for the other copies.
-        var translate = Shape.Edge.IsDistant(offset.X, offset.Y);
-        var move = translate ? offset : default;
+        // Move distant origins to the page before sampling. Leave a small offset on the other
+        // axis for the sample calculation, since adding it to a distant endpoint can erase it.
+        var moveX = Shape.Edge.IsDistant(offset.X);
+        var moveY = Shape.Edge.IsDistant(offset.Y);
+        var translate = moveX || moveY;
+        PointD move = default;
         if (translate)
         {
-            offset = default;
+            move = new(moveX ? offset.X : 0, moveY ? offset.Y : 0);
+            offset = new(moveX ? 0 : offset.X, moveY ? 0 : offset.Y);
         }
 
         var nextTop = edges[0].Top + move.Y;

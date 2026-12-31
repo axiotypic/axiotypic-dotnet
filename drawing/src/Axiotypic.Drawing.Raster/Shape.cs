@@ -165,9 +165,9 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
     {
         // At this magnitude the spacing reaches 1/4096 pixel. Subtracting a large displacement
         // can lose the entire visible part of an edge.
-        internal static bool IsDistant(double first, double second)
+        internal static bool IsDistant(double coordinate)
         {
-            return Math.Max(Math.Abs(first), Math.Abs(second)) >= 1L << 40;
+            return Math.Abs(coordinate) >= 1L << 40;
         }
 
         internal Edge Translate(PointD offset)
@@ -183,7 +183,7 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
                 return X;
             }
 
-            if (IsDistant(X, EndX))
+            if (IsDistant(X) || IsDistant(EndX))
             {
                 return DistantIntersection(y);
             }
