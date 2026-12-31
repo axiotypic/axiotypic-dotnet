@@ -36,10 +36,12 @@ public abstract class Forecaster
     /// <exception cref="ArgumentException">The history holds an infinite value, or too few values for the
     /// method.</exception>
     /// <exception cref="OverflowException">A value is too large for a <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">A custom method returned no model, or the method cannot fit the
+    /// supplied data. See the requirements of each method in <see cref="Forecasters"/>.</exception>
     public ForecastModel Fit<T>(IReadOnlySeries<T> history)
         where T : struct, INumberBase<T>
     {
-        return FitCore(History.Read(history, nameof(history)));
+        return FitChecked(History.Read(history, nameof(history)));
     }
 
     /// <summary>Fits the method to past values, where NaN marks a missing one.</summary>
@@ -48,8 +50,11 @@ public abstract class Forecaster
     {
         History.ThrowIfInfinite(history, nameof(history));
 
-        return FitCore(history);
+        return FitChecked(history);
     }
+
+    private ForecastModel FitChecked(ReadOnlySpan<double> history) =>
+        FitCore(history) ?? throw new InvalidOperationException("The method returned no fitted model.");
 
     /// <summary>Fits the method to past values, which are finite or NaN.</summary>
     /// <param name="history">The past values in order of time. Copy what the model needs, because the values can change

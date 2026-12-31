@@ -1,0 +1,25 @@
+{
+  "batches": 20,
+  "cases": [
+    {
+      "gain": 0.0,
+      "batchesDiffer": false,
+      "claims": 0.02552011187947851
+    },
+    {
+      "gain": 0.0,
+      "batchesDiffer": true,
+      "claims": 0.07412581794451213
+    },
+    {
+      "gain": 0.15,
+      "batchesDiffer": false,
+      "claims": 0.858797336865755
+    },
+    {
+      "gain": 0.15,
+      "batchesDiffer": true,
+      "claims": 0.7882939279266638
+    }
+  ]
+}

@@ -122,8 +122,9 @@ public sealed partial class MixedModelFit : IContentSource
     /// <remarks>
     /// These need the rows: <see cref="Specification"/>, <see cref="FittedValues"/>, <see cref="Residuals"/>,
     /// <see cref="FittedGroupEffects.Block"/> and <see cref="ParametricBootstrapTest"/>. So does <see cref="KenwardRoger"/>,
-    /// unless the file was saved with it. Without the rows, encode new ones with <see cref="Schema"/> to predict, or fit
-    /// the original data again. <see cref="TrainingData"/> does not answer this question, because it describes the file.
+    /// unless the file was saved with it, and <see cref="IsSeparated"/> for a binomial fit. Without the rows, encode new ones
+    /// with <see cref="Schema"/> to predict, or fit the original data again. <see cref="TrainingData"/> does not answer this
+    /// question, because it describes the file.
     /// </remarks>
     public bool HasTrainingRows => _specification is not null;
     /// <summary>Gets the fitted specification, including the original group lookups.</summary>
@@ -180,6 +181,46 @@ public sealed partial class MixedModelFit : IContentSource
     /// variation than the model allows. Such a fit can converge. The Satterthwaite tests are unavailable.
     /// </remarks>
     public bool IsSingular => Varying.Any(x => x.IsSingular);
+    /// <summary>Whether the coefficients and the group deviations together separate the yes answers from the no answers.</summary>
+    /// <remarks>
+    /// <para>
+    /// This is true for a binomial fit if each row has only successes or only failures, and its fitted probability is above one
+    /// half for successes and below it for failures. An offset does not count for this. Larger coefficients and deviations
+    /// then fit the rows even better. So the likelihood stays above a positive value however large the group variances become,
+    /// and the data may set no upper limit on them. The coefficients grow with the standard deviations. Do not rely on the
+    /// size of either.
+    /// </para>
+    /// <para>
+    /// If this is false, the data can still leave the variances without a limit. For example, one yes or no answer from each
+    /// group says little about how much the groups vary. If the coefficients separate the answers without the groups, the
+    /// result is <see cref="Separated"/> in place of a fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The fit is binomial and <see cref="HasTrainingRows"/> is false.</exception>
+    public bool IsSeparated
+    {
+        get
+        {
+            if (Summary.Link != Link.Logit)
+            {
+                return false;
+            }
+
+            var response = (BinomialResponse)Specification.Response;
+            var means = Specification.Offset is null ? FittedValues
+                : Predict(Specification.Design, [.. Varying.Select(e => e.ForRows(e.Block.Design, e.Block.Groups))], [], Coefficients.AsReadOnlySpan());
+            for (var i = 0; i < means.Length; i++)
+            {
+                // A row whose probability is one half is on neither side.
+                if (means[i] > 0.5 ? response.Successes[i] != response.Trials[i] : means[i] == 0.5 || response.Successes[i] != 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
 
     /// <summary>Whether rounding could change a t statistic of the population coefficients by more than about 0.01.</summary>
     /// <remarks>
@@ -293,8 +334,9 @@ public sealed partial class MixedModelFit : IContentSource
     /// so its table has only the estimates and their standard errors.
     /// </para>
     /// <para>
-    /// A warning says if the fit is singular, or why a Gaussian fit has no tests. No number needs the training rows, so a fit
-    /// from a file has the same tables.
+    /// A warning says if the fit is singular, if it <see cref="IsSeparated">separates</see> the answers, or why a Gaussian fit has
+    /// no tests. No number needs the training rows, so a fit from a file has the same tables. A binomial fit from a file has no
+    /// warning about separation. A note says so.
     /// </para>
     /// </remarks>
     /// <param name="options">The culture and the number of digits. The tables show every coefficient and group term, whatever

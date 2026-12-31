@@ -1071,6 +1071,61 @@ Then standardize the features, or try a larger penalty.
 
 This classifier does not accept row weights yet.
 
+### Classify sparse features into several classes
+
+`Classifiers.MultinomialLogistic` also fits a [`SparseMatrix<double>`][sparse-matrices], such as a table of word counts.
+It never makes a dense matrix.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+var tickets = SparseMatrix.FromCoordinates<double>(6, 4,
+    [0, 1, 1, 2, 3, 3, 4, 5], [0, 0, 1, 2, 0, 2, 1, 2], [2, 1, 2, 1, 1, 1, 1, 2]);
+string[] subjects = ["billing", "delivery", "returns", "billing", "delivery", "returns"];
+var topics = new ClassLabels("billing", "delivery", "returns");
+
+var router = Classifiers.MultinomialLogistic(topics, penalty: 0.5).Fit(tickets, subjects);
+var topicChances = router.PredictProbabilities(tickets); // The first row is 0.888, 0.081, 0.031
+string[] routed = router.PredictLabels(tickets); // The same as subjects
+double returnsSlope = router.Slopes[2, 2]; // 0.768
+```
+
+```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+let tickets =
+    SparseMatrix.FromCoordinates(
+        6,
+        4,
+        ReadOnlySpan [| 0; 1; 1; 2; 3; 3; 4; 5 |],
+        ReadOnlySpan [| 0; 0; 1; 2; 0; 2; 1; 2 |],
+        ReadOnlySpan [| 2.; 1.; 2.; 1.; 1.; 1.; 1.; 2. |]
+    )
+
+let subjects = [| "billing"; "delivery"; "returns"; "billing"; "delivery"; "returns" |]
+let topics = ClassLabels("billing", "delivery", "returns")
+
+let router = Classifiers.MultinomialLogistic(topics, penalty = 0.5).Fit(tickets, subjects)
+let topicChances = router.PredictProbabilities tickets // The first row is 0.888, 0.081, 0.031
+let routed = router.PredictLabels tickets // The same as subjects
+let returnsSlope = router.Slopes[ReadOnlySpan<nativeint> [| 2n; 2n |]] // 0.768
+```
+
+**Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
+tolerance and rounding. The columns keep the declared order of the classes. A word that no training message contains
+gets a slope of zero for every class. The scores of a message with no words are the intercepts.
+
+**What does not work yet.** A sparse fit does not accept row weights. Sparse scaling, validation and the comparison of
+plans do not support several classes. If a few words have much larger counts than the others, you can store the logarithm
+of 1 plus each count instead. A count of zero then stays zero.
+
+**Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns, 100 words in each row and three classes,
+a fit took between 0.8 and 3.8 seconds on one thread, depending on the penalty. It allocated less than 270 MB, and the
+whole process never used more than 300 MB. A dense matrix would need 8 GB. Predicting all the rows took under 0.1
+seconds.
+
 ### Score predictions of several classes
 
 **Log loss** is the mean of −ln(p), where p is the probability that the model gave to the class that occurred. Lower is
@@ -1177,8 +1232,9 @@ same order. You can also
 [search a grid or sample settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings)
 with a function that builds each plan.
 
-You can [save the winner](#save-a-classifier-for-several-classes). Nested and repeated selection, learning curves, sparse
-features and documents do not support several classes yet.
+You can [save the winner](#save-a-classifier-for-several-classes). Nested and repeated selection, learning curves and
+documents do not support several classes yet. Neither does a comparison on
+[sparse features](#classify-sparse-features-into-several-classes).
 
 ### Write a classifier for several classes
 
@@ -1186,6 +1242,9 @@ Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `M
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
 probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
 probabilities of a row must not depend on the other rows.
+
+For sparse features there is no base class. Implement `ISparseMulticlassClassifier<TModel>` and
+`ISparseMulticlassClassificationModel`, and check the data yourself.
 
 ## Divide rows into clusters
 
@@ -2388,6 +2447,8 @@ search throws `NotSupportedException` and names the step.
 | Mean and ordinary least squares | Yes | No sparse plan |
 | Ridge and logistic regression | Yes | No |
 | Positive share | Yes | Yes |
+| Class shares | Yes | No sparse plan |
+| Logistic regression for several classes | No | No |
 | Standardization and sparse scaling | Yes, weighted means and scales | No |
 | Boosted trees for regression and classification, including early stopping, in `Axiotypic.MachineLearning.Trees` (no package yet) | Yes | No sparse plan |
 | Single regression tree in `Axiotypic.MachineLearning.Trees`, exact Gaussian process in `Axiotypic.MachineLearning.GaussianProcesses` | No | No sparse plan |

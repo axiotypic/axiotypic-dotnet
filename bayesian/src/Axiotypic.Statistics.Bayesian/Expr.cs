@@ -25,6 +25,7 @@ internal enum Operation
     Thresholds, OrderedLogistic,
     LogProportions, Multinomial, MultinomialOfLog,
     ValueRange,
+    ZeroSum,
     Categorical,
     LogProbability,
 }
@@ -165,14 +166,14 @@ public sealed class Expr
     internal Dimension? NamedDimension => _unnamed is not null ? _names : Dimension is { HasLabels: true } ? Dimension : null;
 
     /// <summary>Gets the operands whose elements stay in their places, including any names from a calculation.</summary>
-    internal ReadOnlySpan<Expr?> PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
+    internal (Expr? Left, Expr? Right) PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
         Operation.ScaledLogistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp or Operation.Max or
         Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum or
         Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.InverseCloglog or
         Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.LogCloglogSurvival or
         Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival
-        ? new Expr?[] { _left, _right } : default;
+        ? (_left, _right) : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
     internal Expr WithNames(Dimension names) => new(this, this, names);
@@ -191,6 +192,11 @@ public sealed class Expr
     internal SpectralWeightsNode? Weights { get; init; }
     internal CustomFunctionNode? Function { get; init; }
     internal LogProbabilityCheck? Check { get; init; }
+
+    /// <summary>Gets whether these are group effects that add up to zero. Every one depends on all the sampled values, so a
+    /// copy for some rows keeps them all.</summary>
+    internal bool IsZeroSum { get; init; }
+
     // Null where the node has nothing to gain from them. A copy that only adds names is never evaluated and has neither.
     internal RepeatedCounts? Repeated { get; init; }
     internal RowRuns? Runs { get; }
