@@ -1,5 +1,5 @@
 {
-  "description": "Series and data frames as JSON text, and what a reader does with each. It rejects a case that has rejected, and accepts the rest. writes is the JSON that .NET then writes, if that differs from json. A writer can escape a character in a string in another way, or write a number with other digits that mean the same. Libraries in other languages read this file too, so that all of them accept the same data. JsonCasesTests checks it.",
+  "description": "Series and data frames as JSON text, and what a reader does with each. It rejects a case that has rejected, and accepts the rest. writes is the JSON that .NET then writes, if that differs from json. A writer can escape a character in a string in another way, or write a number with other digits that mean the same. Libraries in other languages read this file too, so that all of them accept the same data. JsonCasesTests checks it. docs/data-frame-json.md describes the rules. withoutUnknown is the frame that a reader gives if the caller asks it to leave out columns of an unknown type. In limits, replace $ in json with count copies of item, with commas between them. In each copy, replace every # with its number, from 0.",
   "series": [
     {"name": "float64", "json": "{\"vec\":{\"d\":\"float64\",\"l\":12,\"v\":[0,-0,1.5,-2.25,0.1,1e-7,1e21,1.7976931348623157e308,5e-324,\"NaN\",\"Infinity\",\"-Infinity\"]}}", "writes": "{\"vec\":{\"d\":\"float64\",\"l\":12,\"v\":[0,-0,1.5,-2.25,0.1,1E-07,1E+21,1.7976931348623157E+308,5E-324,\"NaN\",\"Infinity\",\"-Infinity\"]}}"},
     {"name": "float32", "json": "{\"vec\":{\"d\":\"float32\",\"l\":8,\"v\":[0,0.1,-1.25,3.4028235e38,1e-45,\"NaN\",\"Infinity\",\"-Infinity\"]}}", "writes": "{\"vec\":{\"d\":\"float32\",\"l\":8,\"v\":[0,0.1,-1.25,3.4028235E+38,1E-45,\"NaN\",\"Infinity\",\"-Infinity\"]}}"},
@@ -261,7 +261,21 @@
     {"name": "a label for text that is not a number", "json": "{\"lbl\":{\"d\":\"int32\",\"l\":1,\"v\":{\"No\":\"0\"}},\"vec\":{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}}", "rejected": true},
     {"name": "labels in an array", "json": "{\"lbl\":{\"d\":\"int32\",\"l\":1,\"v\":[0]},\"vec\":{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}}", "rejected": true},
     {"name": "a label with half of a surrogate pair", "json": "{\"lbl\":{\"d\":\"int32\",\"l\":1,\"v\":{\"\\ud800\":0}},\"vec\":{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}}", "rejected": true},
-    {"name": "labels without a type", "json": "{\"lbl\":{\"l\":0},\"vec\":{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}}", "rejected": true}
+    {"name": "labels without a type", "json": "{\"lbl\":{\"l\":0},\"vec\":{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}}", "rejected": true},
+    {"name": "times with an offset, in other spellings", "json": "{\"vec\":{\"d\":\"datetimeoffset\",\"l\":3,\"v\":[\"2024-02-29T09:30Z\",\"2024-02-29T24:00:00Z\",\"2024-02-29T09:30:00.12345678+01:00\"]}}", "writes": "{\"vec\":{\"d\":\"datetimeoffset\",\"l\":3,\"v\":[\"2024-02-29T09:30:00+00:00\",\"2024-03-01T00:00:00+00:00\",\"2024-02-29T09:30:00.1234567+01:00\"]}}"},
+    {"name": "missing datetime64 values from other spellings", "json": "{\"vec\":{\"d\":\"na_datetime64\",\"l\":3,\"v\":[\"NaN\",\"na\",\"NULL\"]}}", "writes": "{\"vec\":{\"d\":\"na_datetime64\",\"l\":3,\"v\":[null,null,null]}}"},
+    {"name": "na_datetime: \"NA\"", "json": "{\"vec\":{\"d\":\"na_datetime\",\"l\":1,\"v\":[\"NA\"]}}", "rejected": true},
+    {"name": "na_bool: \"NA\"", "json": "{\"vec\":{\"d\":\"na_bool\",\"l\":1,\"v\":[\"NA\"]}}", "rejected": true},
+    {"name": "missing values and an empty set of categories", "json": "{\"cat\":{\"d\":\"na_int32\",\"l\":0,\"v\":[]},\"vec\":{\"d\":\"na_int32\",\"l\":1,\"v\":[null]}}", "writes": "{\"vec\":{\"d\":\"na_int32\",\"l\":1,\"v\":[null]}}"},
+    {"name": "a property in another case", "json": "{\"Vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}}", "rejected": true},
+    {"name": "a zero with another sign than its category", "json": "{\"cat\":{\"d\":\"float64\",\"l\":1,\"v\":[0]},\"vec\":{\"d\":\"float64\",\"l\":1,\"v\":[-0]}}"},
+    {"name": "a repeated zero category with another sign", "json": "{\"cat\":{\"d\":\"float64\",\"l\":2,\"v\":[0,-0]},\"vec\":{\"d\":\"float64\",\"l\":1,\"v\":[0]}}", "rejected": true},
+    {"name": "a repeated missing category", "json": "{\"cat\":{\"d\":\"na_int32\",\"l\":3,\"v\":[1,null,null]},\"vec\":{\"d\":\"na_int32\",\"l\":1,\"v\":[1]}}", "rejected": true},
+    {"name": "a repeated category that is not a number", "json": "{\"cat\":{\"d\":\"float64\",\"l\":3,\"v\":[1,\"NaN\",\"NaN\"]},\"vec\":{\"d\":\"float64\",\"l\":1,\"v\":[1]}}", "rejected": true},
+    {"name": "a repeated datetime category, with and without Z", "json": "{\"cat\":{\"d\":\"datetime\",\"l\":2,\"v\":[\"2024-01-01T09:00:00\",\"2024-01-01T09:00:00Z\"]},\"vec\":{\"d\":\"datetime\",\"l\":0,\"v\":[]}}", "rejected": true},
+    {"name": "an accent spelled in two ways, as two categories", "json": "{\"cat\":{\"d\":\"string\",\"l\":2,\"v\":[\"\\u00e9\",\"e\\u0301\"]},\"vec\":{\"d\":\"string\",\"l\":1,\"v\":[\"e\\u0301\"]}}", "writes": "{\"cat\":{\"d\":\"string\",\"l\":2,\"v\":[\"é\",\"é\"]},\"vec\":{\"d\":\"string\",\"l\":1,\"v\":[\"é\"]}}"},
+    {"name": "an order for the labels", "json": "{\"lbl\":{\"d\":\"int32\",\"l\":1,\"ord\":true,\"v\":{\"No\":0}},\"vec\":{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}}", "rejected": true},
+    {"name": "two labels for one decimal with another scale", "json": "{\"lbl\":{\"d\":\"decimal\",\"l\":2,\"v\":{\"Half\":0.5,\"0.50\":0.50}},\"vec\":{\"d\":\"decimal\",\"l\":1,\"v\":[0.5]}}", "rejected": true}
   ],
   "frames": [
     {"name": "a frame", "json": "{\"name\":\"frame\",\"col\":[{\"name\":\"a\",\"vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}},{\"name\":\"b\",\"vec\":{\"d\":\"string\",\"l\":1,\"v\":[\"x\"]}}]}"},
@@ -281,6 +295,32 @@
     {"name": "a name that is not text", "json": "{\"name\":1,\"col\":[]}", "rejected": true},
     {"name": "an array instead of a frame", "json": "[]", "rejected": true},
     {"name": "a column that is not a series", "json": "{\"col\":[1]}", "rejected": true},
-    {"name": "repeated columns", "json": "{\"col\":[],\"col\":[]}", "rejected": true}
+    {"name": "repeated columns", "json": "{\"col\":[],\"col\":[]}", "rejected": true},
+    {"name": "a column of an unknown type", "json": "{\"name\":\"frame\",\"col\":[{\"name\":\"a\",\"vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}},{\"name\":\"b\",\"vec\":{\"d\":\"not_a_type\",\"l\":1,\"v\":[\"x\"]}}]}", "rejected": true, "withoutUnknown": "{\"name\":\"frame\",\"col\":[{\"name\":\"a\",\"vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}}]}"},
+    {"name": "an unknown type and an unknown property", "json": "{\"col\":[{\"name\":\"a\",\"vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}},{\"name\":\"b\",\"vec\":{\"d\":\"not_a_type\",\"l\":1,\"v\":[\"x\"]}}],\"rows\":1}", "rejected": true},
+    {"name": "an unknown property in a column of an unknown type", "json": "{\"col\":[{\"name\":\"b\",\"vec\":{\"d\":\"not_a_type\",\"l\":1,\"v\":[\"x\"]},\"other\":1}]}", "rejected": true},
+    {"name": "a version", "json": "{\"version\":1,\"col\":[{\"name\":\"a\",\"vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}}]}", "rejected": true}
+  ],
+  "collections": [
+    {"name": "a collection", "json": "{\"name\":\"study\",\"frames\":[{\"col\":[{\"name\":\"a\",\"vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}}]},{\"name\":\"empty\",\"col\":[]}]}"},
+    {"name": "no name", "json": "{\"frames\":[{\"col\":[{\"name\":\"a\",\"vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}}]}]}"},
+    {"name": "a null name", "json": "{\"name\":null,\"frames\":[]}", "writes": "{\"frames\":[]}"},
+    {"name": "the name last", "json": "{\"frames\":[],\"name\":\"study\"}", "writes": "{\"name\":\"study\",\"frames\":[]}"},
+    {"name": "no array of frames", "json": "{\"name\":\"study\"}", "writes": "{\"name\":\"study\",\"frames\":[]}"},
+    {"name": "nothing", "json": "{}", "writes": "{\"frames\":[]}"},
+    {"name": "two frames with one name", "json": "{\"frames\":[{\"name\":\"a\",\"col\":[]},{\"name\":\"a\",\"col\":[]}]}"},
+    {"name": "null frames", "json": "{\"frames\":null}", "rejected": true},
+    {"name": "a null frame", "json": "{\"frames\":[null]}", "rejected": true},
+    {"name": "an unknown property", "json": "{\"frames\":[],\"count\":0}", "rejected": true},
+    {"name": "repeated frames", "json": "{\"frames\":[],\"frames\":[]}", "rejected": true},
+    {"name": "a frame that is not valid", "json": "{\"frames\":[{\"col\":null}]}", "rejected": true}
+  ],
+  "limits": [
+    {"name": "as many values as a column can have", "json": "{\"vec\":{\"d\":\"int32\",\"v\":[$]}}", "item": "#", "count": 1048576},
+    {"name": "as many categories as a column can have", "json": "{\"cat\":{\"d\":\"int32\",\"v\":[$]},\"vec\":{\"d\":\"int32\",\"v\":[]}}", "item": "#", "count": 1048576},
+    {"name": "as many labels as a column can have", "json": "{\"lbl\":{\"d\":\"int32\",\"l\":1048576,\"v\":{$}},\"vec\":{\"d\":\"int32\",\"v\":[]}}", "item": "\"n#\":#", "count": 1048576},
+    {"name": "one value more than a column can have", "json": "{\"vec\":{\"d\":\"int32\",\"v\":[$]}}", "item": "#", "count": 1048577, "rejected": true},
+    {"name": "one category more than a column can have", "json": "{\"cat\":{\"d\":\"int32\",\"v\":[$]},\"vec\":{\"d\":\"int32\",\"v\":[]}}", "item": "#", "count": 1048577, "rejected": true},
+    {"name": "one label more than a column can have", "json": "{\"lbl\":{\"d\":\"int32\",\"l\":1048577,\"v\":{$}},\"vec\":{\"d\":\"int32\",\"v\":[]}}", "item": "\"n#\":#", "count": 1048577, "rejected": true}
   ]
 }
