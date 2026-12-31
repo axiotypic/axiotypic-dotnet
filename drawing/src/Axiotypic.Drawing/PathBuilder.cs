@@ -125,8 +125,8 @@ public sealed class PathBuilder
         // Check the whole ellipse first, so that a failure adds nothing.
         _ = Finite.Length(radiusX);
         _ = Finite.Length(radiusY);
-        _ = Finite.Argument(Math.Abs(center.X) + radiusX, nameof(radiusX));
-        _ = Finite.Argument(Math.Abs(center.Y) + radiusY, nameof(radiusY));
+        Finite.Edge(Math.Abs(center.X) + radiusX, radiusX);
+        Finite.Edge(Math.Abs(center.Y) + radiusY, radiusY);
 
         AddEllipseContour(
             new(center.X - radiusX, center.Y - radiusY), center, new(center.X + radiusX, center.Y + radiusY), radiusX, radiusY);
