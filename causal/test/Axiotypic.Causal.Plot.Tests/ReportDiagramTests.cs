@@ -271,6 +271,66 @@ public sealed class ReportDiagramTests
     }
 
     [Fact]
+    public void AReportSaysWhenItsTrailOpensThroughAHiddenArrow()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var c = builder.Observed("c");
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var y = builder.Observed("y");
+        var graph = builder.Arrow(a, c).Arrow(a, s).Arrow(y, c).Arrow(y, t).Arrow(y, s).Arrow(c, t).Arrow(t, s).Build();
+        var check = graph.TotalEffect(t, y).CheckAdjustment(s);
+        var finding = Assert.Single(check.Report.Diagnostics, d => d.Code == AdjustmentCode.OpenedCollider);
+        Assert.Equal([t, s, a, c, y], finding.Path);
+        Assert.Equal([c, t, s], finding.Trail!.OpeningRoute(c));
+
+        // The intervention keeps every arrow of the path and hides c -> t, which opens the collider c.
+        var view = CausalPlot.Diagram(graph).Highlight(check, finding).Intervene(t, 1).Layout(Page, Style);
+        Assert.DoesNotContain(view.HiddenArrows, arrow => arrow.IsHighlighted);
+        Assert.Contains("Highlighted path of the original graph, using hidden arrows (OpenedCollider)\n", view.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AViewAboutAnotherQuestionDropsTheReportAndItsLabels()
+    {
+        var highlighted = _diagram.Highlight(_question.CheckAdjustment(_prior));
+        var other = _graph.TotalEffect(_practice, _passed);
+        AssertDropped(highlighted.Intervene(_practice, 1), null);
+        AssertDropped(highlighted.AdjustmentView(other), _passed);
+        AssertDropped(highlighted.AdjustmentView(_graph.TotalEffect(_tutoring, _reply)), _reply);
+
+        // The outcome label belongs to the earlier view, so another treatment drops it too.
+        AssertDropped(_diagram.AdjustmentView(_question).Intervene(_practice, 1), null);
+        // The same treatment keeps it.
+        var same = _diagram.AdjustmentView(_question).Intervene(_tutoring, 1).Layout(Page, Style);
+        Assert.Same(_passed, Assert.Single(same.Nodes, n => n.IsOutcome).Variable);
+
+        static void AssertDropped(DagDiagram diagram, DagVariable? outcome)
+        {
+            var view = diagram.Layout(Page, Style);
+            Assert.DoesNotContain("Adjustment criterion", view.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain(view.Nodes, n => n.IsAdjusted);
+            Assert.Equal(outcome, view.Nodes.SingleOrDefault(n => n.IsOutcome)?.Variable);
+        }
+    }
+
+    [Fact]
+    public void TheLastViewDecidesWhichReportsFit()
+    {
+        var check = _question.CheckAdjustment(_prior);
+        var reply = _graph.TotalEffect(_tutoring, _reply).CheckAdjustment(_prior);
+
+        // A highlight does not make the diagram forget that it shows an adjustment view.
+        Assert.Throws<ArgumentException>("report", () => _diagram.AdjustmentView(_question).Highlight(check).Highlight(reply));
+        // An intervention in place of the adjustment view accepts another outcome.
+        var view = _diagram.AdjustmentView(_question).Intervene(_tutoring, 1).Highlight(reply).Layout(Page, Style);
+        Assert.Equal([(_prior, _tutoring)], view.HiddenArrows.Select(a => (a.From, a.To)));
+        // An adjustment view in place of the intervention does not.
+        Assert.Throws<ArgumentException>("report", () => _diagram.Intervene(_tutoring, 1).AdjustmentView(_question).Highlight(reply));
+    }
+
+    [Fact]
     public void AReportAboutAnotherQuestionCannotUndoAView()
     {
         var other = _graph.TotalEffect(_practice, _passed).CheckAdjustment(_tutoring);
