@@ -816,35 +816,26 @@ internal sealed class PlaneMixtureIntegral
     // What the lattice has seen of a part.
     private double SeenOf(int part) => _parts[part].Highest + Math.Log(_parts[part].Sum) + _integral.LogCell;
 
-    // Splits off the part that saves the most points, if that leaves no more than the given share of them. A narrow part
-    // needs short steps, and a wide one then needs many of them. In a lattice of its own it can have longer steps.
+    // Splits the mixture that saves the most points, if that leaves no more than the given share of them. A narrow part
+    // needs short steps, and a wide one then needs many of them. In a lattice of its own it can have longer steps. A part
+    // that is negligible at every point does not count. If it matters elsewhere, it needs a lattice of its own anyway.
     private bool Split(double mostLeft)
     {
         var (best, fewest) = (-1, mostLeft * _integral.Count);
         for (var m = 0; m < _shares.Length && _canSplit; m++)
         {
-            if (!IsSplittable(m))
-            {
-                continue;
-            }
-
+            var (last, count, left) = (-1, 0, 0.0);
             for (var p = _starts[m]; p < _starts[m + 1]; p++)
             {
-                if (!Matters(p))
+                if (_included[p] && _parts[p].Highest >= _integral.Lowest)
                 {
-                    continue;
+                    (last, count, left) = (p, count + 1, left + _parts[p].PointsAlone);
                 }
+            }
 
-                var left = _parts[p].PointsAlone;
-                for (var other = _starts[m]; other < _starts[m + 1]; other++)
-                {
-                    left += Matters(other) && other != p ? _parts[other].PointsAlone : 0;
-                }
-
-                if (left <= fewest)
-                {
-                    (best, fewest) = (p, left);
-                }
+            if (count > 1 && left <= fewest)
+            {
+                (best, fewest) = (last, left);
             }
         }
 

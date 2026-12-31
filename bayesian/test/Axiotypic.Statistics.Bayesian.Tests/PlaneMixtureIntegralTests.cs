@@ -272,6 +272,25 @@ public sealed class PlaneMixtureIntegralTests
         }
     }
 
+    // Each reading has two precise parts, and a lattice for the peak of one of them sees nothing of the other. The parts that
+    // it does see must decide whether a split saves points. Otherwise the first few lattices can use up the limit.
+    [Fact]
+    public void APartThatTheLatticeDoesNotSeeDoesNotStopASplit()
+    {
+        Part[] parts = [new(0.3, 0.4, 0.002), new(0.3, -1.1, 0.01), new(0.4, 0, 1)];
+        Row[] rows = [new(-0.5, 0.2, parts), new(1, 0.7, parts)];
+        var expected = ClosedForm(rows);
+        var random = new Philox(1721);
+        for (var i = 0; i < 400; i++)
+        {
+            var start = PlaneFrame.Normal(NormalDistribution.Standard.Sample(random), NormalDistribution.Standard.Sample(random), 0.6, 0.7, 0);
+            var integral = Integrate(rows, start);
+            Assert.True(integral.IsSettled);
+            Assert.Equal(expected, integral.Value, 1e-6);
+            Assert.InRange(integral.Evaluations, 1, PlaneMixtureIntegral.MaximumEvaluations / 2);
+        }
+    }
+
     // The two narrow parts together have long tails in four directions, so an integral for only those parts needs too many
     // points. One lattice for all parts needs fewer, so this must try without a split.
     [Theory]

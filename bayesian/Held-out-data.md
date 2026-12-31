@@ -171,7 +171,7 @@ that were fitted to the same scores, so it makes the model look better than it i
   - It looks for one peak, and can miss another that is far away, with almost nothing between them. For two effects and
     a mixture, it also looks for peaks that need another part for one measurement of the group, or for two if at least
     one of the parts is narrow or far away. It can miss a peak that needs other parts for three or more. In a test with
-    very uneven mixtures, 12 of 4,800 averages for 3 or 5 measurements were wrong, by up to 0.26. In groups with very
+    very uneven mixtures, 14 of 4,800 averages for 3 or 5 measurements were wrong, by up to 0.05. In groups with very
     many measurements, the call checks only some of the pairs.
   - It can miss a narrow peak on the side of a wide one if you calculate the mixture in another way, such as
     `Log(Exp(x) + Exp(y))`.

@@ -226,6 +226,9 @@ internal sealed class PlaneIntegral
     /// <summary>Gets the logarithm of the area that each point of the lattice stands for.</summary>
     internal double LogCell => Math.Log(Math.Abs((_first.X * _second.Y) - (_first.Y * _second.X)));
 
+    /// <summary>Gets the logarithm of the lowest value that is not negligible in the lattice.</summary>
+    internal double Lowest => _peak - _negligible;
+
     /// <summary>Gets whether the last value of the lattice was too low to add its neighbors.</summary>
     internal bool IsLastNegligible { get; private set; }
 
