@@ -87,13 +87,13 @@ public sealed class ItemChecks : IReadOnlyList<ItemCheck>, IContentSource
         List<RichText> notes = [ShownRows.DescribeChance(options, TestedCount, "items")];
         if (TestedCount < Count)
         {
-            notes.Add("A blank p-value means that the answers cannot tell.");
+            notes.Add("A blank means that the answers cannot tell.");
         }
 
         return RichContent.Create(new TableBlock(TableBlock.Create(options, rows.Take(shown),
             new ContentColumn<ItemCheck>("Item", check => check.Name),
             new ContentColumn<ItemCheck>("Answers", check => check.AnswerCount),
-            new ContentColumn<ItemCheck>("Gap", check => check.Gap),
+            new ContentColumn<ItemCheck>("Gap", check => double.IsNaN(check.Gap) ? null : check.Gap),
             new ContentColumn<ItemCheck>("P-value", check => double.IsNaN(check.PValue) ? null : check.PValue)))
         {
             Notes = [.. notes],

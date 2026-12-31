@@ -213,28 +213,20 @@ internal sealed class MarginalLikelihood
     }
 
     /// <summary>
-    /// Gets the odds against one of a person's answers, given all the others and the curve, after <see cref="Evaluate"/>.
+    /// Writes the weight of every node for a person without one of their answers, after <see cref="Evaluate"/>. The weights
+    /// add up to 1.
     /// </summary>
-    /// <remarks>
-    /// A person's weights leave out nodes that hardly matter given all the answers. Some of these can matter given all but
-    /// one, so this goes over every node.
-    /// </remarks>
     /// <param name="person">The person.</param>
     /// <param name="item">The item.</param>
     /// <param name="answer">The answer that the person gave.</param>
-    /// <param name="log">Room for a number for each node.</param>
-    internal double GetOddsAgainst(int person, int item, bool answer, double[] log)
+    /// <param name="weights">Receives a weight for each node.</param>
+    internal void WriteWeightsWithout(int person, int item, bool answer, double[] weights)
     {
-        AddLogs(person, log, 0, NodeCount);
-        var given = (answer ? _logYes : _logNo).AsSpan(item * NodeCount, NodeCount);
-        var other = (answer ? _logNo : _logYes).AsSpan(item * NodeCount, NodeCount);
-        var odds = 0.0;
-        for (var node = 0; node < NodeCount; node++)
-        {
-            odds += Math.Exp(log[node] - _logLikelihoods[person] + (other[node] - given[node]));
-        }
-
-        return odds;
+        AddLogs(person, weights, 0, NodeCount);
+        TensorPrimitives.Subtract(weights, (answer ? _logYes : _logNo).AsSpan(item * NodeCount, NodeCount), weights);
+        TensorPrimitives.Subtract(weights, TensorPrimitives.Max<double>(weights), weights);
+        TensorPrimitives.Exp(weights, weights);
+        TensorPrimitives.Divide(weights, TensorPrimitives.Sum<double>(weights), weights);
     }
 
     /// <summary>Gets the expected number of people of a curve at each node, after <see cref="CountAnswers"/>.</summary>

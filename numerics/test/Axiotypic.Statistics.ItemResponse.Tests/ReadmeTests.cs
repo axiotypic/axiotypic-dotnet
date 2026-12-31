@@ -96,6 +96,25 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheChecksMatch()
+    {
+        var rows = s_bank.Simulate(people: 2_000, seed: 42, cancellationToken: Token).ToDataFrame();
+        var asked = rows.Column<string>("item");
+        var said = rows.Column<int>("answer")
+            .Select((answer, row) => asked[row] == "think" && row / s_words.Length % 5 == 0 ? 1 : answer);
+        var guesses = ItemResponses.Create(rows.Column<string>("person"), asked, Series.Create([.. said]));
+
+        var guessFit = ItemResponseModel.Fit(guesses, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var checks = guessFit.CheckItems(guesses, cancellationToken: Token);
+
+        Assert.Equal(["think", "milk", "jump"], checks.OrderBy(check => check.PValue).Take(3).Select(check => check.Name));
+        Assert.Equal("think: a gap of 0.066, with a p-value of 2.6E-05", checks["think"].ToString());
+        Assert.Equal("milk: a gap of 0.026, with a p-value of 0.13", checks["milk"].ToString());
+        Assert.Contains("about 0.4 fall below 0.05 by chance.", checks.ToString(), StringComparison.Ordinal);
+        Assert.Equal("below -1.5: 134 people, 0.22 said yes, and the model expects 0.10", checks["think"].Levels[0].ToString());
+    }
+
+    [Fact]
     public void TheSavedBankMatches()
     {
         var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);

@@ -8,7 +8,8 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// <summary>The people in one range of ability who answered an item, with how many of them said yes.</summary>
 /// <remarks>
 /// Nobody's ability is known exactly. Each person therefore counts in part in each range, with the chance that their
-/// ability lies there, given all their answers.
+/// ability lies there, given all their answers. For the item that is checked, this uses the curve that describes the answers
+/// best. The curve of the model would make the two shares look more alike than they are.
 /// </remarks>
 public sealed class ItemCheckLevel
 {

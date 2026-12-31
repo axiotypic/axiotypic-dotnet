@@ -1,15 +1,18 @@
 """Write checks.json. README.md says how to run this, after fits.py, groups.py and shape.py.
 
 This checks the items of the fits in the other files. It works out each number from its definition: the chance of one
-answer of a person given all the others, how that chance moves with each value of the item, and the distance between the
-observed and the expected shares. The library uses an algebraic shortcut for the first two. This script takes the
-derivatives with complex steps instead.
+answer of a person given all the others, how that chance moves with each value of the item, and the curve that makes the
+answers to the item most likely if its log odds also depend on the square of ability. The library uses algebra for the
+derivatives, and this script uses complex steps. The library finds the curve with Fisher's scoring steps. This script
+lets SciPy find a maximum and then a zero of the derivatives.
 """
 
 import json
 from pathlib import Path
 
 import numpy as np
+from scipy.optimize import minimize, root
+from scipy.special import expit
 from scipy.stats import chi2
 
 HERE = Path(__file__).parent
@@ -42,13 +45,33 @@ def bent(tilt, split):
     return density / density.sum()
 
 
+def find_curve(y, others, start):
+    """Return the chance of a yes on the best curve.
+
+    `others` has the abilities of each person, given their other answers.
+    """
+
+    def differentiate(values):
+        odds = values @ FUNCTIONS
+        given = np.where(y == 1, others @ expit(odds), others @ expit(-odds))
+        moved = [others @ (1 / (1 + np.exp(-odds - 1j * STEP * f))).imag / STEP for f in FUNCTIONS]
+        return np.array([np.sum(np.where(y == 1, move, -move) / given) for move in moved])
+
+    def lose(values):
+        odds = values @ FUNCTIONS
+        return -np.sum(np.log(np.where(y == 1, others @ expit(odds), others @ expit(-odds))))
+
+    near = minimize(lose, start, jac=lambda values: -differentiate(values), method="BFGS").x
+    exact = root(differentiate, near, tol=1e-13)
+    assert np.abs(differentiate(exact.x)).max() < 1e-7 and np.abs(exact.x - near).max() < 1e-2
+    return expit(exact.x @ FUNCTIONS)
+
+
 def check(answers, density, slopes, places, shared):
     """Return a p-value, a gap and the shares by range for each item. `density` has a row for each person."""
     odds = slopes[:, None] * (ABILITY - places[:, None])
     log_yes, log_no = -np.logaddexp(0, -odds), -np.logaddexp(0, odds)
     logs = (answers == 1).astype(float) @ log_yes + (answers == 0).astype(float) @ log_no
-    joint = np.exp(logs) * density
-    posterior = joint / joint.sum(axis=1, keepdims=True)
 
     scores, information, gaps, levels = [], [], [], []
     for item in range(answers.shape[1]):
@@ -65,10 +88,14 @@ def check(answers, density, slopes, places, shared):
         scores.append(moves @ ((y - chance) / spread))
         information.append((moves / spread) @ moves.T)
 
-        weights = posterior[asked]
+        # Weigh the abilities of each person again on the best curve.
+        model = np.exp(log_yes[item])
+        best = find_curve(y, others, np.array([-slopes[item] * places[item], slopes[item], 0.0]))
+        weights = others * np.where(y[:, None] == 1, best, 1 - best)
+        weights /= weights.sum(axis=1, keepdims=True)
         people, yes = weights.sum(axis=0), y @ weights
-        expected = people * np.exp(log_yes[item])
-        gaps.append(np.sqrt(np.sum((yes - expected) ** 2 / people) / len(y)))
+        expected = people * model
+        gaps.append(np.sqrt(people @ (best - model) ** 2 / len(y)))
         parts = [part.reshape(5, -1).sum(axis=1) for part in (people, yes, expected)]
         levels.append(np.array([parts[0], parts[1] / parts[0], parts[2] / parts[0]]).T.tolist())
 

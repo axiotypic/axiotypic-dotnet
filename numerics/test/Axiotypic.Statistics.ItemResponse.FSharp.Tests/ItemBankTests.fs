@@ -73,6 +73,28 @@ let ``simulated answers can be fitted`` () =
     Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", text)
 
 [<Fact>]
+let ``the items of a fit can be checked`` () =
+    let rows = bank.Simulate(people = 2_000, seed = 42UL).ToDataFrame()
+    let asked = rows.Column<string> "item"
+
+    // One child in five says yes to this word without knowing it.
+    let said =
+        rows.Column<int> "answer"
+        |> Seq.mapi (fun row answer -> if asked[row] = "think" && row / words.Length % 5 = 0 then 1 else answer)
+        |> Array.ofSeq
+
+    let guesses = ItemResponses.Create(rows.Column<string> "person", asked, Series.Create said)
+    let fit = ItemResponseModel.Fit(guesses, ItemModel.TwoParameter).GetFitOrThrow()
+
+    let doubtful =
+        [
+            for check in fit.CheckItems guesses do
+                if check.PValue < 0.05 then string check
+        ]
+
+    Assert.Equal<string>([ "think: a gap of 0.066, with a p-value of 2.6E-05" ], doubtful)
+
+[<Fact>]
 let ``a bank can be saved to a file and loaded`` () =
     let save (path: string) (bank: ItemBank) =
         use file = File.Create path

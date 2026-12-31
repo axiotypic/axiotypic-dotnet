@@ -65,7 +65,10 @@ internal sealed class FittedAnswers
         }
 
         var (curves, values) = GetCurves(fit, places);
-        var likelihood = new MarginalLikelihood(data, ItemFitSettings.Default.Half, curves.Range, workers);
+
+        // Start with nodes half as far apart as in a fit. The curve that describes an item best can be steeper than that of the
+        // model.
+        var likelihood = new MarginalLikelihood(data, 2 * ItemFitSettings.Default.Half, curves.Range, workers);
         var logLikelihood = likelihood.Evaluate(values, curves, cancellationToken);
         while (likelihood.IsTooCoarse(values.LargestSlope))
         {

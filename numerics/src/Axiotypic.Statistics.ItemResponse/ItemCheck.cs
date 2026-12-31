@@ -30,15 +30,19 @@ public sealed class ItemCheck
     /// <summary>Gets the number of people who answered the item.</summary>
     public int AnswerCount { get; }
 
-    /// <summary>Gets the typical distance between the share of people who said yes and the share that the model expects.</summary>
+    /// <summary>
+    /// Gets the typical distance between the curve of the model and the curve that describes the answers to this item best. It is
+    /// NaN if the answers cannot tell.
+    /// </summary>
     /// <remarks>
     /// <para>
     /// It is the root mean square of that distance over the abilities of the people who answered. A value of 0.05 means that the
-    /// two shares typically differ by 5 percentage points. Other programs call it the root mean square deviation, or RMSD.
+    /// chance of a yes typically differs by 5 percentage points. The log odds of the better curve also depend on the square of
+    /// ability, so it can level off or turn back. The other items stay as they are.
     /// </para>
     /// <para>
-    /// It is above 0 even if the model is right, because the people are a sample. It is also a little too small if the item is
-    /// wrong, because the model helps to say what ability each person has. The fewer items there are, the more this matters.
+    /// It is above 0 even if the model is right, because the people are a sample. The fewer people and items there are, the
+    /// larger it is by chance.
     /// </para>
     /// </remarks>
     public double Gap { get; }

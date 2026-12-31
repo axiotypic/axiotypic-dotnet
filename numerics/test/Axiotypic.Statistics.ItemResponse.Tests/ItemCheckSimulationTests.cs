@@ -45,24 +45,71 @@ public sealed class ItemCheckSimulationTests
         const int Guessed = 15;
         var bank = MakeBank(20, model);
 
-        var checks = Run(Sets, set =>
-        {
-            var seed = 20_000 + (ulong)set;
-            var responses = bank.Simulate(2_000, seed, cancellationToken: Token);
-            var random = new Philox(seed);
-            var rows = new AnswerRows().Add(responses, (_, item) => item != Guessed);
-            for (var person = 0; person < responses.People.Count; person++)
-            {
-                var isYes = responses.GetAnswers(person).Answers.Span[Guessed] || random.NextDouble() < 0.2;
-                rows.Add(responses.People[person], responses.Items[Guessed], isYes ? 1 : 0);
-            }
-
-            return Check(rows.ToResponses(), model);
-        });
+        var checks = Run(Sets, set => Check(Simulate(bank, 2_000, 20_000 + (ulong)set, Guessed,
+            ability => 0.2 + 0.8 * GetChance(bank.Items[Guessed].Discrimination, bank.Items[Guessed].Difficulty, ability)), model));
 
         Assert.Equal(1.16, bank.Items[Guessed].Difficulty, 0.01);
         Assert.InRange(GetShare(checks, bank.Items[Guessed].Name), 0.8, 1);
     }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch, 5)]
+    [InlineData(ItemModel.Rasch, 20)]
+    [InlineData(ItemModel.TwoParameter, 5)]
+    [InlineData(ItemModel.TwoParameter, 20)]
+    public void TheGapIsRightInAShortTestToo(ItemModel model, int items)
+    {
+        // The last item has a curve that levels off below an ability of -1, which the model does not allow and the check does. The
+        // people are many, so that chance adds little.
+        const int Sets = 40;
+        var bank = MakeBank(items, model);
+        var name = bank.Items[^1].Name;
+
+        var results = Run(Sets, set =>
+        {
+            var responses = Simulate(bank, 10_000, 30_000 + (ulong)set, items - 1, GetTruth);
+            var fit = ItemResponseModel.Fit(responses, model, cancellationToken: Token).GetFitOrThrow();
+            return (Check: fit.CheckItems(responses, cancellationToken: Token)[name], Item: fit.Items[^1]);
+        });
+
+        // The distance between the true curve and the average curve of the model, over a normal ability.
+        var (discrimination, difficulty) = (results.Average(result => result.Item.Discrimination), results.Average(result => result.Item.Difficulty));
+        var (squares, people, lowYes, lowPeople) = (0.0, 0.0, 0.0, 0.0);
+        for (var step = -600; step <= 600; step++)
+        {
+            var ability = step / 100.0;
+            var weight = Math.Exp(-ability * ability / 2);
+            var distance = GetTruth(ability) - GetChance(discrimination, difficulty, ability);
+            (squares, people) = (squares + weight * distance * distance, people + weight);
+            if (ability < -1.5)
+            {
+                (lowYes, lowPeople) = (lowYes + weight * GetTruth(ability), lowPeople + weight);
+            }
+        }
+
+        var gap = Math.Sqrt(squares / people);
+        Assert.Equal(gap, results.Average(result => result.Check.Gap), 0.1 * gap);
+        Assert.Equal(lowYes / lowPeople, results.Average(result => result.Check.Levels[0].YesShare), 0.02);
+
+        static double GetTruth(double ability) => 1 / (1 + Math.Exp(1 - ability - 0.3 * ability * ability));
+    }
+
+    /// <summary>Simulates answers where one item has a curve of its own.</summary>
+    private static ItemResponses Simulate(ItemBank bank, int people, ulong seed, int item, Func<double, double> curve)
+    {
+        var responses = bank.Simulate(people, seed, cancellationToken: Token);
+        var random = new Philox(seed);
+        var rows = new AnswerRows().Add(responses, (_, other) => other != item);
+        for (var person = 0; person < people; person++)
+        {
+            rows.Add(responses.People[person], responses.Items[item], random.NextDouble() < curve(responses.TrueAbilities![person]) ? 1 : 0);
+        }
+
+        return rows.ToResponses();
+    }
+
+    private static double GetChance(double discrimination, double difficulty, double ability) =>
+        1 / (1 + Math.Exp(-discrimination * (ability - difficulty)));
 
     private static ItemBank MakeBank(int items, ItemModel model) => ItemBank.FromDifficulty(
         Enumerable.Range(0, items).Select(i => $"item {i}"),

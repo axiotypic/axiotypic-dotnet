@@ -7,11 +7,11 @@ namespace Axiotypic.Statistics.ItemResponse;
 
 /// <summary>Five ranges of ability, with weights that add up a function of ability over each of them.</summary>
 /// <remarks>
-/// The nodes are up to 0.3 apart, and an end of a range can lie anywhere between two of them. Counting only the nodes inside
+/// The nodes are up to 0.15 apart, and an end of a range can lie anywhere between two of them. Counting only the nodes inside
 /// would be wrong by up to one node at each end. The curves of people's abilities are smooth enough for the nodes to settle
 /// what lies between them (Shannon's sampling theorem). The area below a point is then a sum over all the nodes, where the
-/// weight of a node is the area of <c>sin(πu) / (πu)</c> below the distance from the node to that point in steps. This is
-/// wrong by about 2e-6 of the people at the largest distance between nodes that a fit allows.
+/// weight of a node is the area of <c>sin(πu) / (πu)</c> below the distance from the node to that point in steps. With
+/// nodes 0.3 apart this would be wrong by about 2e-6 of the people.
 /// </remarks>
 internal sealed class AbilityRanges
 {

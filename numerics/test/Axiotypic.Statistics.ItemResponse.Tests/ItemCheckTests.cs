@@ -13,8 +13,8 @@ public sealed class ItemCheckTests
     private const double SciPyTolerance = 1e-7;
     private const double MirtTolerance = 1e-4;
 
-    // The library adds up a range of ability from nodes that lie up to 0.3 apart. SciPy uses 120 nodes in each range.
-    private const double ShareTolerance = 1e-4;
+    // The library adds up a range of ability from nodes that lie up to 0.15 apart. SciPy uses 120 nodes in each range.
+    private const double ShareTolerance = 1e-5;
 
     private static readonly JsonElement s_checks = ReferenceFile.Load("checks.json").GetProperty("cases");
     private static readonly JsonElement s_gaps = ReferenceFile.Load("gaps.json").GetProperty("cases");
@@ -66,15 +66,17 @@ public sealed class ItemCheckTests
         }
     }
 
-    [Fact]
-    public void TheGapsMatchMirt()
+    [Theory]
+    [InlineData(ItemModel.Rasch, "rasch")]
+    [InlineData(ItemModel.TwoParameter, "twoParameter")]
+    public void TheGapsMatchMirt(ItemModel model, string name)
     {
         var (responses, _) = Read("shape");
-        var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var fit = Fit(responses, model);
 
         var checks = fit.CheckItems(responses, cancellationToken: Token);
 
-        Assert.All(ReferenceFile.Doubles(s_gaps[0].GetProperty("gaps")),
+        Assert.All(ReferenceFile.Doubles(ReferenceFile.Find(s_gaps, name).GetProperty("gaps")),
             (gap, i) => Assert.Equal(gap, checks[$"item {i}"].Gap, MirtTolerance));
     }
 
@@ -117,7 +119,7 @@ public sealed class ItemCheckTests
         Assert.Equal(guessed, checks.MinBy(check => check.PValue));
 
         // People with little ability say yes more often than any curve of the model can allow.
-        Assert.True(guessed.Levels[0].YesShare > guessed.Levels[0].ModelShare + 0.02);
+        Assert.True(guessed.Levels[0].YesShare > guessed.Levels[0].ModelShare + 0.05);
     }
 
     [Fact]
@@ -255,61 +257,92 @@ public sealed class ItemCheckTests
     }
 
     [Fact]
-    public void TheOddsAgainstAnAnswerCoverEveryNode()
+    public void APassMatchesASumOverManyAbilities()
     {
-        // The other answers put the person high up, and a steep easy item says that they are low. Without that item, the
+        // The other answers put the first person high up, and a steep easy item says that they are low. Without that item, the
         // nodes that matter are far from the ones that the person's weights hold.
         double[] slopes = [40, 2, 2, 2, 2, 2, 2];
-        double[] intercepts = [80, 0, 0, 0, 0, 0, 0];
-        var data = FitData.Create(AnswerRows.Read(["0111111", "1010101"]).ToResponses(), [.. Enumerable.Range(0, 7)], Token);
-        var values = new ItemValues(slopes, intercepts);
-        var likelihood = new MarginalLikelihood(data, 480, MarginalLikelihood.Range, workers: 1);
-        likelihood.Evaluate(values, NormalCurves.Create(data), Token);
-        var log = new double[likelihood.NodeCount];
+        double[] difficulties = [-2, 0, 0, 0, 0, 0, 0];
+        string[] rows = ["0111111", "1010101"];
+        var answers = Weigh(rows, slopes, difficulties);
 
-        Assert.Equal(GetOdds(0, 0), likelihood.GetOddsAgainst(0, 0, answer: false, log), 1e-9 * GetOdds(0, 0));
-        Assert.Equal(GetOdds(1, 1), likelihood.GetOddsAgainst(1, 1, answer: false, log), 1e-9 * GetOdds(1, 1));
-        Assert.True(GetOddsFromWeights(0, 0) < 0.5 * GetOdds(0, 0));
-        Assert.Equal(GetOdds(1, 1), GetOddsFromWeights(1, 1), 1e-9 * GetOdds(1, 1));
+        var pass = new ItemCurveSearch(answers).Start(0);
+        var withoutFarNodes = new ItemCurveSearch(answers, largestEnd: 1).Start(0);
 
-        // The odds against a no, given the other answers: a sum over abilities 0.001 apart.
-        double GetOdds(int person, int item)
+        var derivatives = new double[3];
+        var information = new double[9];
+        foreach (var row in rows)
         {
-            var (yes, no) = (0.0, 0.0);
+            // The chance of each answer to the steep item, and how it moves, with the other answers fixed.
+            var (yes, no, all) = (0.0, 0.0, 0.0);
+            var moves = new double[3];
             for (var step = -9_000; step <= 9_000; step++)
             {
                 var ability = step / 1_000.0;
-                var chance = Math.Exp(-ability * ability / 2);
-                for (var i = data.PersonStarts[person]; i < data.PersonStarts[person + 1]; i++)
+                var weight = Math.Exp(-ability * ability / 2);
+                for (var item = 1; item < slopes.Length; item++)
                 {
-                    if (data.PersonItems[i] != item)
-                    {
-                        chance *= GetChance(data.PersonItems[i], data.PersonAnswers[i], ability);
-                    }
+                    weight *= GetChance(item, row[item] == '1', ability);
                 }
 
-                yes += chance * GetChance(item, true, ability);
-                no += chance * GetChance(item, false, ability);
+                var chance = GetChance(0, true, ability);
+                (yes, no, all) = (yes + weight * chance, no + weight * GetChance(0, false, ability), all + weight);
+                for (var function = 0; function < 3; function++)
+                {
+                    moves[function] += weight * chance * GetChance(0, false, ability) * Math.Pow(ability, function);
+                }
             }
 
-            return yes / no;
-        }
-
-        double GetOddsFromWeights(int person, int item)
-        {
-            var sum = 0.0;
-            var weights = likelihood.GetWeights(person);
-            for (var i = 0; i < weights.Length; i++)
+            for (var i = 0; i < 3; i++)
             {
-                var ability = likelihood.Abilities[likelihood.GetFirstNode(person) + i];
-                sum += weights[i] * Math.Exp(slopes[item] * ability + intercepts[item]);
+                derivatives[i] += row[0] == '1' ? moves[i] / yes : -moves[i] / no;
+                for (var j = 0; j < 3; j++)
+                {
+                    information[3 * i + j] += moves[i] * moves[j] / (yes * no);
+                }
             }
-
-            return sum;
         }
+
+        Assert.All(derivatives, (value, i) => Assert.Equal(value, pass.Derivatives[i], 1e-9 * Math.Abs(value)));
+        Assert.All(information, (value, i) => Assert.Equal(value, pass.Information[i], 1e-9 * Math.Abs(value)));
+        Assert.NotEqual(information[0], withoutFarNodes.Information[0], 1e-3 * information[0]);
 
         double GetChance(int item, bool answer, double ability) =>
-            1 / (1 + Math.Exp((answer ? -1 : 1) * (slopes[item] * ability + intercepts[item])));
+            1 / (1 + Math.Exp((answer ? -1 : 1) * slopes[item] * (ability - difficulties[item])));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void TheNodesOfAPersonGiveTheResultOfAllNodes(ItemModel model)
+    {
+        const double Tolerance = 1e-9;
+        var answers = FittedAnswers.Create(Fit(s_responses, model), s_responses, groups: null, workers: 1, Token);
+        var (some, all) = (new ItemCurveSearch(answers), new ItemCurveSearch(answers, largestEnd: -1));
+
+        for (var item = 0; item < answers.Data.ItemCount; item++)
+        {
+            Assert.True(some.Improve(some.Start(item)));
+            Assert.True(all.Improve(all.Start(item)));
+            some.CountPeople();
+            all.CountPeople();
+
+            for (var node = 0; node < answers.Likelihood.NodeCount; node++)
+            {
+                Assert.Equal(all.YesChances[node], some.YesChances[node], 1e-7);
+                Assert.Equal(all.YesCounts[node], some.YesCounts[node], 1e-7);
+                Assert.Equal(all.NoCounts[node], some.NoCounts[node], 1e-7);
+                Assert.Equal(all.ModelChances[node], some.ModelChances[node], Tolerance);
+            }
+        }
+    }
+
+    [Fact]
+    public void AnItemThatTooFewPeopleAnsweredHasNoGap()
+    {
+        var search = new ItemCurveSearch(Weigh(["011", "101"], [1, 1, 1], [0, 0, 0]));
+
+        Assert.False(search.Improve(search.Start(0)));
     }
 
     [Fact]
@@ -318,7 +351,7 @@ public sealed class ItemCheckTests
         var checks = new ItemChecks(
         [
             new ItemCheck("a", 90, 0.01, 0.5, []),
-            new ItemCheck("b", 80, 0.02, double.NaN, []),
+            new ItemCheck("b", 80, double.NaN, double.NaN, []),
             new ItemCheck("c", 70, 0.125, 0.001, []),
         ]);
         var frame = checks.ToDataFrame();
@@ -329,14 +362,14 @@ public sealed class ItemCheckTests
             ----  -------  -----  -------
             c          70  0.125    0.001
             a          90   0.01      0.5
-            b          80   0.02
+            b          80
 
             2 items have a p-value. If the model is right for all of them, about 0.1 fall below 0.05 by chance.
-            A blank p-value means that the answers cannot tell.
+            A blank means that the answers cannot tell.
             """.ReplaceLineEndings(), checks.ToString().ReplaceLineEndings().TrimEnd());
         Assert.Equal(["a", "b", "c"], frame.Column<string>("item"));
         Assert.Equal([90, 80, 70], frame.Column<int>("answers"));
-        Assert.Equal([0.01, 0.02, 0.125], frame.Column<double>("gap"));
+        Assert.Equal([0.01, double.NaN, 0.125], frame.Column<double>("gap"));
         Assert.Equal([0.5, double.NaN, 0.001], frame.Column<double>("pValue"));
         Assert.Equal("c: a gap of 0.125, with a p-value of 0.001", checks[2].ToString());
         Assert.Throws<ArgumentOutOfRangeException>(() => checks[3]);
@@ -353,6 +386,23 @@ public sealed class ItemCheckTests
             new ItemCheckLevel(-0.5, 0.5, 12.3, 0.25, 0.111).ToString());
         Assert.Equal("above 1.5: 12 people, 0.25 said yes, and the model expects 0.11",
             new ItemCheckLevel(1.5, double.PositiveInfinity, 12.3, 0.25, 0.111).ToString());
+    }
+
+    /// <summary>Weighs the abilities of a few people for items with known values.</summary>
+    private static FittedAnswers Weigh(string[] rows, double[] slopes, double[] difficulties)
+    {
+        var responses = AnswerRows.Read(rows).ToResponses();
+        var items = responses.Items.Select((name, item) => new FittedItem(name, slopes[item], difficulties[item], 0, 0,
+            rows.Length, rows.Count(row => row[item] == '1')));
+
+        // The check compares the likelihood with that of the fit, so work it out first.
+        var data = FitData.Create(responses, [.. Enumerable.Range(0, slopes.Length)], Token);
+        var likelihood = new MarginalLikelihood(data, 480, MarginalLikelihood.Range, workers: 1);
+        var logLikelihood = likelihood.Evaluate(new ItemValues(slopes, [.. slopes.Zip(difficulties, (slope, place) => -slope * place)]),
+            NormalCurves.Create(data), Token);
+        var fit = new ItemFit(ItemModel.TwoParameter, AbilityShape.Normal, [.. items], [], [], AbilityPrior.StandardNormal, logLikelihood,
+            rows.Length, likelihood.NodeCount, 1);
+        return FittedAnswers.Create(fit, responses, groups: null, workers: 1, Token);
     }
 
     private static ItemFit Fit(ItemResponses responses, ItemModel model) =>
