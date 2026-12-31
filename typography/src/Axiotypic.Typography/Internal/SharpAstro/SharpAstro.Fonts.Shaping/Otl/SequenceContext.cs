@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.Shaping;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
@@ -28,10 +29,6 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// </summary>
 internal static class SequenceContext
 {
-    // Input sequences longer than this are not supported (real contexts are a handful of glyphs); the
-    // cap bounds the stack buffer of matched positions. The glyphs around them need no positions.
-    private const int MaxSeq = 64;
-
     // How a rule names a glyph. Any other number is the offset of a class definition, and the rule names a class.
     private const int ByGlyph = -1;
     internal const int ByCoverage = -2;
@@ -39,17 +36,17 @@ internal static class SequenceContext
     // ---- Context (GSUB 5 / GPOS 7) ----------------------------------------------------
 
     public static bool ApplyContext(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
         => ReadU16(subtable, 0) switch
         {
-            1 => ContextFormat1(runner, lookup, subtable, buffer, ref i, depth),
-            2 => ContextFormat2(runner, lookup, subtable, buffer, ref i, depth),
-            3 => ContextFormat3(runner, lookup, subtable, buffer, ref i, depth),
+            1 => ContextFormat1(runner, lookup, subtable, buffer, ref i, stack),
+            2 => ContextFormat2(runner, lookup, subtable, buffer, ref i, stack),
+            3 => ContextFormat3(runner, lookup, subtable, buffer, ref i, stack),
             var format => throw LayoutException.UnsupportedFormat(format),
         };
 
     private static bool ContextFormat1(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         var covIdx = Coverage.IndexOf(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]);
         if (covIdx < 0)
@@ -64,11 +61,11 @@ internal static class SequenceContext
         }
 
         return TryRuleSet(runner, lookup, subtable, ReadU16(subtable, 6 + covIdx * 2),
-            buffer, ref i, depth, inputClassOffset: ByGlyph);
+            buffer, ref i, stack, inputClassOffset: ByGlyph);
     }
 
     private static bool ContextFormat2(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         if (!Coverage.Covers(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]))
         {
@@ -84,11 +81,11 @@ internal static class SequenceContext
         }
 
         return TryRuleSet(runner, lookup, subtable, ReadU16(subtable, 8 + cls * 2),
-            buffer, ref i, depth, inputClassOffset: classDefOffset);
+            buffer, ref i, stack, inputClassOffset: classDefOffset);
     }
 
     private static bool ContextFormat3(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         var glyphCount = ReadU16(subtable, 2);
         var recordCount = ReadU16(subtable, 4);
@@ -99,30 +96,30 @@ internal static class SequenceContext
 
         var covArrayPos = 6;
         var recordsPos = covArrayPos + glyphCount * 2;
-        Span<int> inputPos = stackalloc int[MaxSeq];
+        Span<int> inputPos = stack.Current.Positions;
         if (!MatchCoverageInput(runner, lookup, subtable, covArrayPos, glyphCount, buffer, i, inputPos, out _))
         {
             return false;
         }
 
-        i = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, inputPos, glyphCount, buffer, depth);
+        i = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, glyphCount, buffer, stack);
         return true;
     }
 
     // ---- Chained context (GSUB 6 / GPOS 8) --------------------------------------------
 
     public static bool ApplyChainedContext(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
         => ReadU16(subtable, 0) switch
         {
-            1 => ChainedFormat1(runner, lookup, subtable, buffer, ref i, depth),
-            2 => ChainedFormat2(runner, lookup, subtable, buffer, ref i, depth),
-            3 => ChainedFormat3(runner, lookup, subtable, buffer, ref i, depth),
+            1 => ChainedFormat1(runner, lookup, subtable, buffer, ref i, stack),
+            2 => ChainedFormat2(runner, lookup, subtable, buffer, ref i, stack),
+            3 => ChainedFormat3(runner, lookup, subtable, buffer, ref i, stack),
             var format => throw LayoutException.UnsupportedFormat(format),
         };
 
     private static bool ChainedFormat1(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         var covIdx = Coverage.IndexOf(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]);
         if (covIdx < 0)
@@ -137,11 +134,11 @@ internal static class SequenceContext
         }
 
         return TryChainedRuleSet(runner, lookup, subtable, ReadU16(subtable, 6 + covIdx * 2),
-            buffer, ref i, depth, ByGlyph, ByGlyph, ByGlyph);
+            buffer, ref i, stack, ByGlyph, ByGlyph, ByGlyph);
     }
 
     private static bool ChainedFormat2(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         if (!Coverage.Covers(subtable, ReadU16(subtable, 2), buffer.GlyphsMutable[i]))
         {
@@ -159,11 +156,11 @@ internal static class SequenceContext
         }
 
         return TryChainedRuleSet(runner, lookup, subtable, ReadU16(subtable, 12 + cls * 2),
-            buffer, ref i, depth, backtrackClassOffset, inputClassOffset, lookaheadClassOffset);
+            buffer, ref i, stack, backtrackClassOffset, inputClassOffset, lookaheadClassOffset);
     }
 
     private static bool ChainedFormat3(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         var font = runner.Font;
         var pos = 2;
@@ -183,7 +180,7 @@ internal static class SequenceContext
         pos += lookaheadCount * 2;
         var recordCount = ReadCount(subtable, ref pos);
         var recordsPos = pos;
-        Span<int> inputPos = stackalloc int[MaxSeq];
+        Span<int> inputPos = stack.Current.Positions;
         if (!MatchCoverageInput(runner, lookup, subtable, inputCovPos, inputCount, buffer, i, inputPos, out var last))
         {
             return false;
@@ -195,14 +192,14 @@ internal static class SequenceContext
             return false;
         }
 
-        i = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, inputPos, inputCount, buffer, depth);
+        i = ApplyLookupRecords(runner, BigEndianReader.From(subtable, recordsPos), recordCount, inputCount, buffer, stack);
         return true;
     }
 
     // ---- rule-set iteration (formats 1/2) ---------------------------------------------
 
     private static bool TryRuleSet(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        int ruleSetOffset, ShapeBuffer buffer, ref int i, int depth, int inputClassOffset)
+        int ruleSetOffset, ShapeBuffer buffer, ref int i, LookupStack stack, int inputClassOffset)
     {
         if (ruleSetOffset == 0)
         {
@@ -220,7 +217,7 @@ internal static class SequenceContext
                 continue;
             }
 
-            if (TryContextRule(runner, lookup, subtable, BigEndianReader.From(ruleSet, ruleOffset), buffer, ref i, depth, inputClassOffset))
+            if (TryContextRule(runner, lookup, subtable, BigEndianReader.From(ruleSet, ruleOffset), buffer, ref i, stack, inputClassOffset))
             {
                 return true;
             }
@@ -231,7 +228,7 @@ internal static class SequenceContext
     // SequenceRule / ClassSequenceRule: glyphCount(2), seqLookupCount(2),
     // inputSequence[glyphCount-1] (2 each), seqLookupRecords[seqLookupCount] (4 each).
     private static bool TryContextRule(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ReadOnlySpan<byte> rule, ShapeBuffer buffer, ref int i, int depth, int inputClassOffset)
+        ReadOnlySpan<byte> rule, ShapeBuffer buffer, ref int i, LookupStack stack, int inputClassOffset)
     {
         var glyphCount = ReadU16(rule, 0);
         var recordCount = ReadU16(rule, 2);
@@ -242,19 +239,19 @@ internal static class SequenceContext
 
         var inputValsPos = 4;
         var recordsPos = inputValsPos + (glyphCount - 1) * 2;
-        Span<int> inputPos = stackalloc int[MaxSeq];
+        Span<int> inputPos = stack.Current.Positions;
         inputPos[0] = i;
         if (!MatchForward(runner.Font, lookup, buffer, i, subtable, inputClassOffset, rule, inputValsPos, glyphCount - 1, inputPos[1..]))
         {
             return false;
         }
 
-        i = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, inputPos, glyphCount, buffer, depth);
+        i = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, glyphCount, buffer, stack);
         return true;
     }
 
     private static bool TryChainedRuleSet(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        int ruleSetOffset, ShapeBuffer buffer, ref int i, int depth,
+        int ruleSetOffset, ShapeBuffer buffer, ref int i, LookupStack stack,
         int backtrackClassOffset, int inputClassOffset, int lookaheadClassOffset)
     {
         if (ruleSetOffset == 0)
@@ -274,7 +271,7 @@ internal static class SequenceContext
             }
 
             if (TryChainedRule(runner, lookup, subtable, BigEndianReader.From(ruleSet, ruleOffset),
-                    buffer, ref i, depth, backtrackClassOffset, inputClassOffset, lookaheadClassOffset))
+                    buffer, ref i, stack, backtrackClassOffset, inputClassOffset, lookaheadClassOffset))
             {
                 return true;
             }
@@ -286,7 +283,7 @@ internal static class SequenceContext
     // inputCount(2), input[inputCount-1] (2 each), lookaheadCount(2), lookahead[] (2 each),
     // seqLookupCount(2), records[] (4 each). Backtrack is stored nearest-first.
     private static bool TryChainedRule(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ReadOnlySpan<byte> rule, ShapeBuffer buffer, ref int i, int depth,
+        ReadOnlySpan<byte> rule, ShapeBuffer buffer, ref int i, LookupStack stack,
         int backtrackClassOffset, int inputClassOffset, int lookaheadClassOffset)
     {
         var font = runner.Font;
@@ -307,7 +304,7 @@ internal static class SequenceContext
         pos += lookaheadCount * 2;
         var recordCount = ReadCount(rule, ref pos);
         var recordsPos = pos;
-        Span<int> inputPos = stackalloc int[MaxSeq];
+        Span<int> inputPos = stack.Current.Positions;
         inputPos[0] = i;
         if (!MatchForward(font, lookup, buffer, i, subtable, inputClassOffset, rule, inputValsPos, inputCount - 1, inputPos[1..], out var last)
             || !MatchBackward(font, lookup, buffer, i, subtable, backtrackClassOffset, rule, backtrackValsPos, backtrackCount)
@@ -316,7 +313,7 @@ internal static class SequenceContext
             return false;
         }
 
-        i = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, inputPos, inputCount, buffer, depth);
+        i = ApplyLookupRecords(runner, BigEndianReader.From(rule, recordsPos), recordCount, inputCount, buffer, stack);
         return true;
     }
 
@@ -407,90 +404,39 @@ internal static class SequenceContext
         };
 
     /// <summary>
-    /// Apply the subtable's seqLookupRecords: each (sequenceIndex, lookupListIndex) runs the
-    /// referenced lookup at the input glyph with that sequence index. The index counts in the sequence
-    /// as the records before it left it. The first <paramref name="count"/> positions are those of the matched
-    /// glyphs, which must fit, and the rest is room for new ones. Returns the position after the sequence, where matching goes on.
+    /// Apply the actions in order. Each substitution updates the positions of all active matches.
+    /// A later action counts inputs in the sequence as the earlier actions left it.
     /// </summary>
     private static int ApplyLookupRecords(LookupRunner runner, ReadOnlySpan<byte> records,
-        int recordCount, Span<int> positions, int count, ShapeBuffer buffer, int depth)
+        int recordCount, int matched, ShapeBuffer buffer, LookupStack stack)
     {
-        if (count > positions.Length)
+        ref var match = ref stack.Current;
+        Span<int> positions = match.Positions;
+        if (matched > positions.Length)
         {
-            throw LayoutException.Unsupported($"depends on a sequence of {count} glyphs");
+            throw LayoutException.Unsupported($"depends on a sequence of {matched} glyphs");
         }
 
-        var matched = count;
-        var end = positions[count - 1] + 1;
+        match.Count = matched;
+        match.End = positions[matched - 1] + 1;
         for (var r = 0; r < recordCount; r++)
         {
             buffer.Spend(1);
             var seqIndex = ReadU16(records, r * 4);
             var lookupIndex = ReadU16(records, r * 4 + 2);
-            if (seqIndex >= Math.Max(matched, count))
+            if (seqIndex >= Math.Max(matched, match.Count))
             {
                 throw LayoutException.Damaged($"changes glyph {seqIndex} of a sequence of {matched}");
             }
 
             // An earlier record can have removed the glyph.
-            if (seqIndex >= count || positions[seqIndex] >= buffer.Length)
+            if (seqIndex < match.Count)
             {
-                continue;
+                runner.ApplyNested(lookupIndex, buffer, positions[seqIndex], stack);
             }
-
-            var position = positions[seqIndex];
-            var before = buffer.Length;
-            var after = runner.ApplyNested(lookupIndex, buffer, position, depth);
-            var change = buffer.Length - before;
-            if (change == 0)
-            {
-                continue;
-            }
-
-            end += change;
-            if (end < position)
-            {
-                // The nested lookup also took glyphs after the sequence. As in HarfBuzz, go on at the glyph that it made.
-                change += position - end;
-                end = position;
-            }
-
-            // A ligature keeps its first slot. A deletion removes that slot too, so the
-            // next matched glyph takes its place even when the lookup skipped marks.
-            var next = after == position && change < 0 ? seqIndex : seqIndex + 1;
-            count = ChangeSequence(positions, count, next, change);
         }
 
-        return end;
-    }
-
-    /// <summary>
-    /// Follow a change in the number of glyphs: add places for new glyphs from <paramref name="next"/>, or remove places
-    /// there, and move the rest. Returns the new number of places.
-    /// </summary>
-    private static int ChangeSequence(Span<int> positions, int count, int next, int change)
-    {
-        // No more places can go than there are.
-        change = Math.Max(change, next - count);
-        if (count + change > positions.Length)
-        {
-            throw LayoutException.Unsupported($"makes a sequence of {count + change} glyphs");
-        }
-
-        var rest = positions[(next + Math.Max(0, -change))..count];
-        rest.CopyTo(positions[(next + Math.Max(0, change))..]);
-        for (var k = next; k < next + change; k++)
-        {
-            positions[k] = positions[k - 1] + 1;
-        }
-
-        count += change;
-        for (var k = next + Math.Max(0, change); k < count; k++)
-        {
-            positions[k] += change;
-        }
-
-        return count;
+        return match.End;
     }
 
     /// <summary>Read a uint16 count at <paramref name="pos"/> and advance past it.</summary>
@@ -503,4 +449,85 @@ internal static class SequenceContext
 
     private static ushort ReadU16(ReadOnlySpan<byte> data, int offset)
         => BigEndianReader.ReadUInt16At(data, offset);
+}
+
+/// <summary>The input positions of the contextual lookups active on one run.</summary>
+internal readonly ref struct LookupStack(Span<LookupStack.Match> matches, int depth = 0)
+{
+    public const int MaxDepth = 6;
+
+    private readonly Span<Match> _matches = matches;
+
+    public ref Match Current => ref _matches[depth];
+
+    public LookupStack Nested()
+    {
+        if (depth >= MaxDepth)
+        {
+            throw FontError.TooLarge($"The font nests lookups more than {MaxDepth} deep.");
+        }
+
+        return new(_matches, depth + 1);
+    }
+
+    // Only the lookups above the substitution have matches. They can have skipped
+    // different glyphs, so the same change can affect different inputs in each.
+    public void Replace(int position, int outputCount)
+    {
+        foreach (ref var match in _matches[..depth])
+        {
+            match.Replace(position, outputCount);
+        }
+    }
+
+    internal struct Match
+    {
+        // Only the input needs a slot per glyph. Lookahead and backtrack can be longer.
+        [InlineArray(64)]
+        internal struct InputPositions
+        {
+            private int _first;
+        }
+
+        public InputPositions Positions;
+        public int Count;
+        public int End;
+
+        public void Replace(int position, int outputCount)
+        {
+            if (position >= End)
+            {
+                return;
+            }
+
+            var change = outputCount - 1;
+            End += change;
+            Span<int> positions = Positions;
+            var index = positions[..Count].BinarySearch(position);
+            if (index < 0)
+            {
+                // A skipped glyph moves the later inputs without adding or removing any.
+                index = ~index;
+            }
+            else
+            {
+                if (Count + change > positions.Length)
+                {
+                    throw LayoutException.Unsupported($"makes a sequence of {Count + change} glyphs");
+                }
+
+                positions[(index + 1)..Count].CopyTo(positions[(index + outputCount)..]);
+                Count += change;
+                for (var i = 0; i < outputCount; i++)
+                {
+                    positions[index++] = position + i;
+                }
+            }
+
+            for (; index < Count; index++)
+            {
+                positions[index] += change;
+            }
+        }
+    }
 }

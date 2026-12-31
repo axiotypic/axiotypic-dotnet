@@ -19,9 +19,6 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// </summary>
 internal sealed class LookupRunner
 {
-    // Bound recursion even for a lookup that references itself.
-    private const int MaxNestingDepth = 6;
-
     // GSUB type 8 is Reverse Chaining Contextual Single Substitution — applied back-to-front.
     // (GPOS type 8 is chained context, applied forward like the others.)
     private const ushort GsubReverseChainType = 8;
@@ -52,6 +49,8 @@ internal sealed class LookupRunner
             buffer.FindBases();
         }
 
+        // One frame per possible nesting level, reused across all lookups and glyphs.
+        var stack = new LookupStack(stackalloc LookupStack.Match[LookupStack.MaxDepth + 1]);
         foreach (var p in planned)
         {
             var lookup = _table.Lookups[p.LookupIndex];
@@ -67,7 +66,7 @@ internal sealed class LookupRunner
 
             try
             {
-                RunAlong(lookup, p.Mask, buffer);
+                RunAlong(lookup, p.Mask, buffer, stack);
             }
             catch (LayoutException exception)
             {
@@ -78,7 +77,7 @@ internal sealed class LookupRunner
         buffer.CloseGap();
     }
 
-    private void RunAlong(Lookup lookup, ushort mask, ShapeBuffer buffer)
+    private void RunAlong(Lookup lookup, ushort mask, ShapeBuffer buffer, LookupStack stack)
     {
         if (_isSubstitution && lookup.Type == GsubReverseChainType)
         {
@@ -103,7 +102,7 @@ internal sealed class LookupRunner
                 i++;
                 continue;
             }
-            if (!ApplyLookup(lookup, buffer, ref i, depth: 0))
+            if (!ApplyLookup(lookup, buffer, ref i, stack))
             {
                 i++;
             }
@@ -139,7 +138,7 @@ internal sealed class LookupRunner
     /// <summary>Apply a lookup's subtables at position <paramref name="i"/> (first match wins),
     /// advancing <paramref name="i"/> past the output on success. False means no match.</summary>
     /// <exception cref="TypographyException">The lookup is damaged or unsupported.</exception>
-    public bool ApplyLookup(Lookup lookup, ShapeBuffer buffer, ref int i, int depth)
+    private bool ApplyLookup(Lookup lookup, ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         try
         {
@@ -147,8 +146,8 @@ internal sealed class LookupRunner
             {
                 buffer.Spend(1);
                 if (_isSubstitution
-                    ? GsubApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth)
-                    : GposApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth))
+                    ? GsubApplier.Apply(this, lookup, subtable.Span, buffer, ref i, stack)
+                    : GposApplier.Apply(this, lookup, subtable.Span, buffer, ref i, stack))
                 {
                     return true;
                 }
@@ -165,10 +164,9 @@ internal sealed class LookupRunner
     /// Apply a contextual lookup's nested action at <paramref name="position"/>. The enclosing
     /// lookup has already checked the feature mask. The nested lookup uses its own flags.
     /// </summary>
-    /// <returns>The position after the output, or the original position for a deletion or no match.</returns>
     /// <exception cref="LayoutException">The font has no lookup at the index, or it is damaged or unsupported.</exception>
     /// <exception cref="TypographyException">The font nests or runs more lookups than the limits allow.</exception>
-    public int ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, int depth)
+    public void ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, LookupStack stack)
     {
         if ((uint)lookupIndex >= (uint)_table.Lookups.Length)
         {
@@ -183,22 +181,16 @@ internal sealed class LookupRunner
 
         if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length)
         {
-            return position;
+            return;
         }
 
-        if (depth >= MaxNestingDepth)
-        {
-            throw FontError.TooLarge($"The font nests lookups more than {MaxNestingDepth} deep.");
-        }
-
+        var nested = stack.Nested();
         buffer.CountNestedLookup();
         // The outer lookup can match a glyph that the nested lookup ignores.
         if (!Skips(lookup, buffer, position))
         {
-            ApplyLookup(lookup, buffer, ref position, depth + 1);
+            ApplyLookup(lookup, buffer, ref position, nested);
         }
-
-        return position;
     }
 
     private string Describe(Lookup lookup) => $"Lookup {lookup.Index} in table '{_table.Name}'";

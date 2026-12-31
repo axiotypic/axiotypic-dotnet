@@ -60,6 +60,41 @@ public class SubstitutionTests
     }
 
     [Fact]
+    public void AJoinedMarkThatTheContextSkippedDoesNotRemoveAnotherInput()
+    {
+        // The context matched A and B. Only the ligature includes the accent.
+        var context = RunAt([1, 2], (0, 1), (1, 2)) with { Flags = 8 };
+        Assert.Equal([30, 29], Glyphs("A\u0301B", context, Join(30, 1, 27), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void ADeletionInsideAnotherContextKeepsTheOuterMatch()
+    {
+        // Both contexts skip the mark. The inner one deletes A, leaving B as the first input of the outer one.
+        var outer = RunAt([1, 2], (0, 1), (0, 3)) with { Flags = 8 };
+        var inner = RunAt([1, 2], (0, 2)) with { Flags = 8 };
+        Assert.Equal([27, 29], Glyphs("A\u0301B", outer, inner, Expand(1, 0), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void AnExpansionInsideAnotherContextAddsInputsWhereItHappened()
+    {
+        // B expands after the skipped mark. The first copy of B is still the second input.
+        var outer = RunAt([1, 2], (0, 1), (1, 3)) with { Flags = 8 };
+        var inner = RunAt([1, 2], (1, 2)) with { Flags = 8 };
+        Assert.Equal([1, 27, 29, 2], Glyphs("A\u0301B", outer, inner, Expand(2, 2), Replace(2, 29)));
+    }
+
+    [Fact]
+    public void TheOuterInputsCanMoveEvenWhenTheLengthStaysTheSame()
+    {
+        // Removing A and doubling B leaves three glyphs. The accent is now before both inputs.
+        var outer = RunAt([1, 2], (0, 1), (0, 4)) with { Flags = 8 };
+        var inner = RunAt([1, 2], (0, 2), (0, 3)) with { Flags = 8 };
+        Assert.Equal([27, 29, 2], Glyphs("A\u0301B", outer, inner, Expand(1, 0), Expand(2, 2), Replace(2, 29)));
+    }
+
+    [Fact]
     public void APlaceCountsTheGlyphsThatALookupAdded()
     {
         // The first record turns glyph 1 into 1 and 24, so place 1 has the new glyph.

@@ -23,7 +23,7 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 internal static class GposApplier
 {
     public static bool Apply(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         var font = runner.Font;
         return lookup.Type switch
@@ -32,8 +32,8 @@ internal static class GposApplier
             2 => ApplyPair(lookup, subtable, font, buffer, ref i),
             3 => ApplyCursive(lookup, subtable, font, buffer, ref i),
             4 or 5 or 6 => ApplyMark(lookup, subtable, font, buffer, ref i),
-            7 => SequenceContext.ApplyContext(runner, lookup, subtable, buffer, ref i, depth),
-            8 => SequenceContext.ApplyChainedContext(runner, lookup, subtable, buffer, ref i, depth),
+            7 => SequenceContext.ApplyContext(runner, lookup, subtable, buffer, ref i, stack),
+            8 => SequenceContext.ApplyChainedContext(runner, lookup, subtable, buffer, ref i, stack),
             _ => throw LayoutException.Unsupported($"has type {lookup.Type}"),
         };
     }
