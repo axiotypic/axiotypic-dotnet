@@ -40,7 +40,7 @@ internal static class BatchSettingsValidation
         }
 
         if (options.QuarantineTimeToLive is { } quarantineTimeToLive
-            && (quarantineTimeToLive <= TimeSpan.Zero || Math.Ceiling(quarantineTimeToLive.TotalSeconds) > int.MaxValue))
+            && (quarantineTimeToLive <= TimeSpan.Zero || RoundUpToSeconds(quarantineTimeToLive) > int.MaxValue))
         {
             Add($"{nameof(options.QuarantineTimeToLive)} must be positive and at most {int.MaxValue} seconds when set.");
         }
@@ -48,5 +48,14 @@ internal static class BatchSettingsValidation
         return failures;
 
         void Add(string failure) => (failures ??= []).Add(failure);
+    }
+
+    /// <summary>
+    /// Rounds a positive time up to whole seconds, as Cosmos stores a time to live. It counts in ticks, because
+    /// <see cref="TimeSpan.TotalSeconds"/> can round one away.
+    /// </summary>
+    public static long RoundUpToSeconds(TimeSpan positiveTime)
+    {
+        return 1 + ((positiveTime.Ticks - 1) / TimeSpan.TicksPerSecond);
     }
 }

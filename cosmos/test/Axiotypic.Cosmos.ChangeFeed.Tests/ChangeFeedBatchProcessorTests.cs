@@ -699,6 +699,7 @@ public sealed class ChangeFeedBatchProcessorTests
     [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), 0, false)]
     [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), 1, true)]
     [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), int.MaxValue * TimeSpan.TicksPerSecond, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), (int.MaxValue * TimeSpan.TicksPerSecond) + 1, false)]
     [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), (int.MaxValue + 1L) * TimeSpan.TicksPerSecond, false)]
     public async Task ChecksTheBatchSettingsAsAHostDoes(string setting, long value, bool isValid)
     {
@@ -737,6 +738,22 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(1, _metrics.BatchesFailed);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(TimeSpan.TicksPerSecond, 1)]
+    [InlineData(TimeSpan.TicksPerSecond + 1, 2)]
+    [InlineData((2_147_483_646 * TimeSpan.TicksPerSecond) + 1, int.MaxValue)]
+    [InlineData(int.MaxValue * TimeSpan.TicksPerSecond, int.MaxValue)]
+    public async Task RoundsTheTimeToLiveUpToAWholeSecond(long ticks, int expected)
+    {
+        _options.QuarantineTimeToLive = TimeSpan.FromTicks(ticks);
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        Assert.Equal(expected, Assert.Single(_quarantine.Items).TimeToLive);
+    }
+
     [Fact]
     public void ReportsEveryInvalidBatchSetting()
     {
@@ -748,6 +765,33 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Contains(nameof(ChangeFeedHostOptions.MaxAttempts), exception.Message, StringComparison.Ordinal);
         Assert.Contains(
             nameof(ChangeFeedHostOptions.MaxQuarantinedDocumentBytes), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ABatchReportsEverySettingThatBecameInvalid()
+    {
+        var processor = CreateBatchProcessor();
+        _options.MaxAttempts = 0;
+        _options.MaxQuarantinedDocumentBytes = -1;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [], TestContext.Current.CancellationToken));
+
+        Assert.Contains(nameof(ChangeFeedHostOptions.MaxAttempts), exception.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            nameof(ChangeFeedHostOptions.MaxQuarantinedDocumentBytes), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ACanceledBatchIsNotAFailureWhateverItsSettings()
+    {
+        var processor = CreateBatchProcessor();
+        _options.MaxAttempts = 0;
+
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(() => processor.ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], new CancellationToken(canceled: true)));
+
+        Assert.Equal(0, _metrics.BatchesFailed);
     }
 
     [Fact]

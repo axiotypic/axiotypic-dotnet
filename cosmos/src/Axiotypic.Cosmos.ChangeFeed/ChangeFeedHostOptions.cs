@@ -10,7 +10,8 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// failures.
 /// </summary>
 /// <remarks>
-/// They are named options, whose name is the processor name. The host reads them once, when it starts. A
+/// They are named options, whose name is the processor name. The host copies them when it starts, so a
+/// later change to them has no effect on it. A
 /// <see cref="ChangeFeedBatchProcessor"/> that you create keeps a reference to the options that you give it.
 /// </remarks>
 public sealed class ChangeFeedHostOptions
@@ -44,13 +45,14 @@ public sealed class ChangeFeedHostOptions
 
     /// <summary>
     /// Gets or sets the processor name.
-    /// <see cref="ChangeFeedServiceCollectionExtensions.AddCosmosChangeFeedProcessor"/> replaces any other
-    /// value with the name that it was given.
+    /// <see cref="ChangeFeedServiceCollectionExtensions.AddCosmosChangeFeedProcessor"/> sets it, and ignores
+    /// any other value from its callback.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// It also replaces a value from a later <c>Configure</c> or <c>PostConfigure</c>, and logs a warning if the
-    /// processor is enabled. Remove such a setting. To use other leases, register the processor with another name.
+    /// If a later <c>Configure</c> or <c>PostConfigure</c> changes it and the processor is enabled, the host throws an
+    /// <see cref="Microsoft.Extensions.Options.OptionsValidationException"/> when it starts. To keep the
+    /// position that a processor saved under the other name, register it with that name before you remove the setting.
     /// </para>
     /// <para>
     /// The Cosmos SDK starts the id of each lease with it, so it identifies the processor's position in
@@ -219,4 +221,12 @@ public sealed class ChangeFeedHostOptions
     /// feed, rather than divide it between them. It has no effect in any other environment.
     /// </remarks>
     public bool IsolateProcessorNamePerMachine { get; set; }
+
+    /// <summary>
+    /// Copies the settings, so that a host does not see a later change to an object that it shares.
+    /// </summary>
+    internal ChangeFeedHostOptions Copy()
+    {
+        return (ChangeFeedHostOptions)MemberwiseClone();
+    }
 }

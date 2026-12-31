@@ -27,6 +27,9 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChangeFeedProcessorHost> _logger;
 
+    // Copied when the host starts.
+    private ChangeFeedHostOptions? _options;
+
     public ChangeFeedProcessorHost(
         string optionsName,
         IServiceProvider serviceProvider,
@@ -45,9 +48,31 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         _logger = logger;
     }
 
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        // The monitor gives the same object to everyone who asks for it.
+        var options = _optionsMonitor.Get(_optionsName).Copy();
+
+        // Validation refuses another name, but an application can replace the monitor with one that does not validate.
+        // Fail here and not in ExecuteAsync, whose exceptions a host can be set to ignore. A blank name conflicts with
+        // nothing, so the registered one is used.
+        if (options.Enabled
+            && !string.IsNullOrWhiteSpace(options.ProcessorName)
+            && !string.Equals(options.ProcessorName, _optionsName, StringComparison.Ordinal))
+        {
+            throw new OptionsValidationException(
+                _optionsName,
+                typeof(ChangeFeedHostOptions),
+                [ChangeFeedHostOptionsValidation.DescribeRename(_optionsName, options.ProcessorName)]);
+        }
+
+        _options = options;
+        return base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var options = _optionsMonitor.Get(_optionsName);
+        var options = _options!;
 
         if (!options.Enabled)
         {

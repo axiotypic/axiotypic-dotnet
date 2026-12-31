@@ -151,10 +151,4 @@ internal static partial class ChangeFeedLog
         Level = LogLevel.Information,
         Message = "Processor '{ProcessorName}' lost lease {LeaseToken} to another instance, which continues from the last checkpoint")]
     public static partial void LeaseLost(ILogger logger, string processorName, string leaseToken);
-
-    [LoggerMessage(
-        EventId = 18,
-        Level = LogLevel.Warning,
-        Message = "Processor '{ProcessorName}' keeps the name that it was registered with, which identifies its leases; remove the later configuration that set ProcessorName to '{IgnoredName}'")]
-    public static partial void ProcessorNameIgnored(ILogger logger, string processorName, string? ignoredName);
 }

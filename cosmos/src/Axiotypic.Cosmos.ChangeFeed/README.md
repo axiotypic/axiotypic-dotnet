@@ -155,10 +155,10 @@ the processor name. The processor then needs no quarantine container.
 
 ## Leases, names and start positions
 
-- **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed.
-  A processor with a new name starts again. The name cannot contain `/`, `\`, `?`, `#`, `%` or `'`.
-  Only the registration sets it. If other configuration sets `ProcessorName`, the processor keeps its registered name
-  and logs a warning. Remove that setting. To use other leases, register the processor with another name.
+- **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed. A processor with a
+  new name starts again. The name cannot contain `/`, `\`, `?`, `#`, `%` or `'`. Only the registration sets it. If other
+  configuration changes `ProcessorName` later and the processor is enabled, [the host does not
+  start](#remove-a-later-processor-name).
 - **Endpoint.** The lease ID also contains the host name of the client's endpoint. Use the account's
   global endpoint, and choose a region with `ApplicationRegion` or `ApplicationPreferredRegions`.
 - **Instance name.** Instances with the same processor name share the work, and each needs an `InstanceName` of its own.
@@ -172,6 +172,25 @@ the processor name. The processor then needs no quarantine container.
   the restart, including the items of a batch that failed.
 - **Shared development containers.** With `IsolateProcessorNamePerMachine`, the processor name includes
   the machine name in the `Development` environment, so each developer receives the whole feed.
+
+### Remove a later processor name
+
+Up to version 0.27.0, a `Configure` or `PostConfigure` that ran after the registration could change `ProcessorName`. The
+processor then saved its position under that name. Now the host throws an `OptionsValidationException` when it starts.
+If you only remove the setting, the processor uses the leases of its registered name. It then starts from its start
+position if there are none, and can skip the changes made while it was stopped.
+
+Suppose that you registered `orders-search`, and a later setting changed the name to `orders-v1`. To keep the saved
+position, do this before you start the new version:
+
+1. Register the processor as `orders-v1`.
+2. Change the key of its `IChangeFeedQuarantineStore` and `IChangeFeedFailureClassifier`, if it has its own, the name in
+   `Configure<ChangeFeedHostOptions>` and the processor name in `AddCosmosChangeFeedContainers` to `orders-v1`.
+3. Remove the setting that changed `ProcessorName`.
+
+If another processor is already registered as `orders-v1`, the two have shared its leases, and each has received only
+part of the feed. Remove the setting, and use `StartFromBeginning` or `StartTime` to give the processor the changes that
+it missed under its registered name.
 
 ## Permissions
 

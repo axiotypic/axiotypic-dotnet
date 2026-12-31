@@ -22,8 +22,9 @@ public static class ChangeFeedServiceCollectionExtensions
     /// </summary>
     /// <remarks>
     /// Register a <see cref="CosmosClient"/> as well. Call this once for each processor, with different
-    /// names, to read the same container more than once or to read several containers. Nothing that configures the
-    /// options can change the name.
+    /// names, to read the same container more than once or to read several containers. A name that
+    /// <paramref name="configure"/> sets is ignored. If other configuration changes the name of an enabled processor,
+    /// the host does not start.
     /// </remarks>
     /// <typeparam name="TProcessor">The item processor. It is registered as a scoped service whose key is the
     /// processor name, and each batch has a scope of its own.</typeparam>
@@ -70,7 +71,7 @@ public static class ChangeFeedServiceCollectionExtensions
                 configure(options);
 
                 // The name is also the key of the processor's services, so the callback cannot change it. The
-                // validation does the same for callbacks that run after this one.
+                // validation refuses a change by a callback that runs after this one.
                 options.ProcessorName = processorName;
             })
             .ValidateOnStart();

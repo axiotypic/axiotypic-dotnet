@@ -2,15 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed;
 
 /// <summary>
-/// Validates <see cref="ChangeFeedHostOptions"/> when the host starts, and gives a processor back the name that it was
-/// registered with.
+/// Validates <see cref="ChangeFeedHostOptions"/> when the host starts.
 /// </summary>
 internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeFeedHostOptions>
 {
@@ -37,8 +34,6 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        RestoreProcessorName(name, options);
-
         if (!options.Enabled)
         {
             // A disabled processor never starts, so an environment without its containers need not name them.
@@ -46,11 +41,21 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
         }
 
         var failures = new List<string>();
-        var usesQuarantineContainer = !_serviceProvider.HasQuarantineStore(options.ProcessorName);
+
+        // The key of a registered processor's services. Configuration that runs after the registration can change the
+        // property, but not the key.
+        var processorName = name is not null && _serviceProvider.HasProcessor(name) ? name : options.ProcessorName;
+        var usesQuarantineContainer = !_serviceProvider.HasQuarantineStore(processorName);
+
+        if (!string.Equals(options.ProcessorName, processorName, StringComparison.Ordinal))
+        {
+            // Two processors with one name would share leases and divide the work between them.
+            failures.Add(DescribeRename(processorName, options.ProcessorName));
+        }
 
         foreach (var (label, value) in new[]
         {
-            (nameof(options.ProcessorName), options.ProcessorName),
+            (nameof(options.ProcessorName), processorName),
             (nameof(options.ProcessorVersion), options.ProcessorVersion),
             (nameof(options.DatabaseName), options.DatabaseName),
             (nameof(options.SourceContainerName), options.SourceContainerName),
@@ -68,7 +73,7 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             failures.Add($"{nameof(options.QuarantineContainerName)} is required when the processor is enabled.");
         }
 
-        if (options.ProcessorName.AsSpan().ContainsAny(s_forbiddenNameCharacters))
+        if (processorName.AsSpan().ContainsAny(s_forbiddenNameCharacters))
         {
             failures.Add($"{nameof(options.ProcessorName)} cannot contain {ForbiddenNameCharacters}.");
         }
@@ -138,24 +143,23 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             : ValidateOptionsResult.Fail(failures);
     }
 
-    // Validation is the only step that runs after every Configure and PostConfigure callback. The host uses the
-    // registered name whatever this property says. Restoring it here means that whoever reads the options sees it too.
-    private void RestoreProcessorName(string? name, ChangeFeedHostOptions options)
+    /// <summary>
+    /// Says how to correct options whose name is not the one that the processor was registered with.
+    /// </summary>
+    internal static string DescribeRename(string registeredName, string? otherName)
     {
-        if (name is null
-            || string.Equals(options.ProcessorName, name, StringComparison.Ordinal)
-            || !_serviceProvider.HasProcessor(name))
-        {
-            return;
-        }
+        const string Name = nameof(ChangeFeedHostOptions.ProcessorName);
+        var failure = $"{Name} is '{otherName}', but the processor is registered as '{registeredName}', which identifies its leases.";
 
-        // The callback of the registration cannot cause this, because the registration has already replaced its value.
-        if (options.Enabled && _serviceProvider.GetService<ILogger<ChangeFeedProcessorHost>>() is { } logger)
-        {
-            ChangeFeedLog.ProcessorNameIgnored(logger, name, options.ProcessorName);
-        }
+        // No processor can have run with a name that is not usable, so it has no position to keep.
+        return IsUsableName(otherName)
+            ? $"{failure} To keep a position saved under '{otherName}', register the processor as '{otherName}', change the keys of its services and the name of its options to match, and then remove the configuration that sets {Name}. If you only remove that configuration, the processor uses the leases of '{registeredName}' and can skip changes."
+            : $"{failure} Remove the configuration that sets {Name}.";
+    }
 
-        options.ProcessorName = name;
+    private static bool IsUsableName(string? name)
+    {
+        return !string.IsNullOrWhiteSpace(name) && !name.AsSpan().ContainsAny(s_forbiddenNameCharacters);
     }
 
     private static bool IsInterval(TimeSpan value)
