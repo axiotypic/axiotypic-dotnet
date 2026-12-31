@@ -23,8 +23,8 @@ namespace LogisticComparison;
 internal sealed partial class Logistic
 {
     // The timed runs of both methods keep 2,000 draws. At that number the standard error of a 1% tail is 0.22 points and its
-    // limit is 0.2, so the rule on accuracy uses more. The first comparison showed that 64,000 are still too few for a 1% tail
-    // where the weights differ widely. The follow-up in "more" was added after that, and no rule depends on it.
+    // limit is 0.2, so the rule on accuracy uses more. In the first comparison many sets still missed the
+    // limit for the 1% tail with 64,000. The follow-up in "more" was added after that, and no rule depends on it.
     private const int FewDraws = 2000;
     private const int ManyDraws = 64_000;
     private const int MostDraws = 1_024_000;
@@ -260,7 +260,8 @@ internal sealed partial class Logistic
                 (reference.Means[row], reference.Bounds[2 * row], reference.Bounds[(2 * row) + 1]) = (fields[0], fields[1], fields[2]);
             }
 
-            Run Nuts(int seed) => model.Measure(false, 4, 500, 500, seed);
+            // Both methods predict only the eight observed groups.
+            Run Nuts(int seed) => model.Measure(false, 4, 500, 500, seed, newGroup: false);
 
             // Let the JIT finish both methods before the paired runs.
             foreach (var warm in new Action[] { () => Nuts(2), () => model.TimeWeights(2, 1), () => model.TimeWeights(2, 4) })

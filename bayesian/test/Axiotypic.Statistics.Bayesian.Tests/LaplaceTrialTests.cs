@@ -396,6 +396,64 @@ public sealed class LaplaceTrialTests
         Assert.Equal(upper, quantile(0.95));
     }
 
+    // The cumulative weight is flat across draws without weight, so a search must not stop on one of them.
+    [Fact]
+    public void AQuantileIsNeverADrawWithoutWeight()
+    {
+        var ratios = new double[25];
+        ratios.AsSpan(1, 5).Fill(double.NegativeInfinity);
+        var quantile = LaplaceWeights.Create(ratios).Quantiles([.. Enumerable.Range(0, 25).Select(i => (double)i)]);
+        Assert.Equal(0, quantile(0.05));
+        Assert.Equal(6, quantile(0.051));
+        Assert.Equal(24, quantile(1));
+    }
+
+    [Theory]
+    [InlineData(2000)]
+    [InlineData(64_000)]
+    public void EqualWeightsGiveTheOrdinaryQuantiles(int count)
+    {
+        var quantile = LaplaceWeights.Create(new double[count]).Quantiles([.. Enumerable.Range(1, count).Select(i => (double)i)]);
+        foreach (var percent in new[] { 1, 5, 95, 99 })
+        {
+            Assert.Equal(count / 100 * percent, quantile(percent / 100.0));
+        }
+    }
+
+    // A tail with one repeated value has no shape to fit, so the check must warn.
+    [Fact]
+    public void ATailOfEqualRatiosWarns()
+    {
+        var ratios = new double[25];
+        ratios.AsSpan(0, 5).Fill(1);
+        var weights = LaplaceWeights.Create(ratios);
+        Assert.True(weights.Check.Warns);
+        Assert.Single(weights.Values[..5].ToArray().Distinct());
+        Assert.Equal(Math.E, weights.Values[0] / weights.Values[5], 1e-12);
+    }
+
+    // Rounded ratios repeat inside the tail and at its cutoff. The order of the sort must not decide which draw counts for more.
+    [Theory]
+    [InlineData(2000, 0.5)]
+    [InlineData(2000, 0.05)]
+    [InlineData(40, 0.5)]
+    public void DrawsWithEqualRatiosHaveEqualWeights(int count, double step)
+    {
+        var ratios = new double[count];
+        NormalDistribution.Standard.Sample(ratios, new Philox(11));
+        ratios = Array.ConvertAll(ratios, x => step * Math.Round(x / step));
+        var weights = LaplaceWeights.Create(ratios);
+        var expected = new ImportanceWeights([.. ratios], 1, count, independent: true, smooth: true);
+        Assert.Equal(expected.Check.ParetoK, weights.Check.Value, 1e-10);
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal(expected.Normalized[i], weights.Values[i], 1e-13);
+        }
+
+        Assert.All(ratios.Zip(weights.Values.ToArray()).GroupBy(pair => pair.First),
+            draws => Assert.Single(draws.Select(pair => pair.Second).Distinct()));
+    }
+
     [Fact]
     public void WeightsCorrectTheProbabilityAfterNoHits()
     {

@@ -68,7 +68,13 @@ internal sealed class LaplaceWeights
 
         var count = (int)Math.Min(n / 5.0, 3 * Math.Sqrt(n));
         var cutoff = sorted[count];
-        if (!double.IsFinite(cutoff))
+        while (count > 0 && sorted[count - 1] == cutoff)
+        {
+            count--;
+        }
+
+        // The fit needs five draws above the cutoff, with at least two different ratios among them.
+        if (!double.IsFinite(cutoff) || count < 5 || sorted[0] == sorted[count - 1])
         {
             return new LaplaceWeights(weights, double.PositiveInfinity);
         }
@@ -86,11 +92,24 @@ internal sealed class LaplaceWeights
             return new LaplaceWeights(weights, double.PositiveInfinity);
         }
 
-        for (var i = 0; i < count; i++)
+        // Draws with the same ratio share their part of the tail equally. The order of the sort says nothing about them.
+        for (var first = 0; first < count;)
         {
-            var t = -Math.Log((count - i - 0.5) / count);
-            var quantile = k == 0 ? t : ExpMinusOne(k * t) / k;
-            weights[order[count - 1 - i]] = Math.Min(1, Math.Exp(cutoff) + (scale * quantile));
+            var end = first;
+            var total = 0.0;
+            for (; end < count && sorted[end] == sorted[first]; end++)
+            {
+                var t = -Math.Log((end + 0.5) / count);
+                var quantile = k == 0 ? t : ExpMinusOne(k * t) / k;
+                total += Math.Min(1, Math.Exp(cutoff) + (scale * quantile));
+            }
+
+            foreach (var draw in order.AsSpan(first, end - first))
+            {
+                weights[draw] = total / (end - first);
+            }
+
+            first = end;
         }
 
         return new LaplaceWeights(weights, k);
@@ -104,19 +123,44 @@ internal sealed class LaplaceWeights
         var sorted = values.ToArray();
         var share = (double[])_weights.Clone();
         Array.Sort(sorted, share);
-        // Rounding can leave the sum just below one, so stop at the last draw that has any weight.
-        var last = Array.FindLastIndex(share, weight => weight > 0);
+        // Keep only the draws that have weight, so that no other draw can be the answer. Carry the rounding error of each sum
+        // into the next one, and allow for the last digit of the total, as the library does.
+        var count = 0;
         var sum = 0.0;
+        var error = 0.0;
         for (var i = 0; i < share.Length; i++)
         {
-            sum += share[i];
-            share[i] = sum;
+            if (share[i] > 0)
+            {
+                var term = share[i] - error;
+                var next = sum + term;
+                error = (next - sum) - term;
+                sum = next;
+                sorted[count] = sorted[i];
+                share[count] = Math.BitIncrement(sum);
+                count++;
+            }
         }
 
         return probability =>
         {
-            var index = Array.BinarySearch(share, probability);
-            return sorted[Math.Min(index < 0 ? ~index : index, last)];
+            // Tiny weights can leave the sum unchanged, so look for the first draw that reaches the probability.
+            var low = 0;
+            var high = count - 1;
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (share[middle] >= probability)
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            return sorted[low];
         };
     }
 
