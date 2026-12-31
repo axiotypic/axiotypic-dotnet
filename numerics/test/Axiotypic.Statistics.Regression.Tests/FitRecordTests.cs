@@ -41,6 +41,15 @@ public sealed class FitRecordTests
     }
 
     [Fact]
+    public void APreliminaryFitSharesTheRefitPolicyOfTheMixedFit()
+    {
+        var spec = MixedFitExamples.Balanced().Specification;
+        var record = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions(), Token).Record;
+        record.Preliminary!.Policy = RefitPolicy.LibraryDefaults;
+        Assert.Throws<FormatException>(() => RoundTrip(record));
+    }
+
+    [Fact]
     public void ACountFitCannotSucceedWithoutAnIteration()
     {
         var spec = FitExamples.All["poisson"]().Specification;
@@ -173,7 +182,7 @@ public sealed class FitRecordTests
 
         string[] names = ["StoppingCriterion", "EffectiveQuadratureOrder"];
         string[] expected = example == "count" ? names : [.. names, .. names.Select(name => "Preliminary." + name), "Mixed.UseSeveralStarts"];
-        Assert.Superset(expected.ToHashSet(), tested.ToHashSet());
+        Assert.Equal(expected.ToHashSet(), tested.ToHashSet());
 
         static byte[] Save(FitRecord record)
         {

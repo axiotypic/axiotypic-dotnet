@@ -773,6 +773,18 @@ def test_responses_start_in_version_3_and_never_apply_to_the_prior(path, name, v
         assert_refused(path, word)
 
 
+def test_what_warm_up_learned_starts_in_version_5_and_stays_out_of_the_tree(path):
+    file = SavedFile("scored")
+    file.content["version"] = 4
+    file.content["sampler"]["tuning"] = {}
+    assert "tuning" in assert_refused(file.write(path), "UnknownField")
+
+    # A file of older draws that a newer library wrote again has version 5 and no such part.
+    file = SavedFile("limited")
+    del file.content["sampler"]["tuning"], file.arrays["sampler.inverseMass"]
+    assert_same_bits(read_draws(FILES / "limited.axiotypic"), read_draws(file.write(path)))
+
+
 def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
     file = SavedFile("bounded")
     file.content["version"] = 1

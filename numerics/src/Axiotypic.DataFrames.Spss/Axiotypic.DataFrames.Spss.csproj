@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Read SPSS data files into typed data frames.</Description>
+    <Description>Read SPSS data files into typed data frames, and write frames to SPSS files.</Description>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.Globalization" />

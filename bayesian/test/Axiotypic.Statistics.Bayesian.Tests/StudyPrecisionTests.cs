@@ -33,6 +33,49 @@ public sealed class StudyPrecisionTests
     }
 
     [Fact]
+    public void RepeatedValuesAndUnequalSizesMatchTheSortedDifferences()
+    {
+        const uint seed = 496;
+        Check("Repeats in one set", [7, -3, 0, 7, 4, -2], [4, 0, -3, 8, -10, 1, 10]);
+        Check("Equal values", [1, 1, 1], [1, 1]);
+        Check("Fractions", [0.1, -1e-15, -2.4], [-5, -5, 0, -7]);
+
+        // Whole numbers from a short range, so that many pairs give the same difference.
+        var rng = new Philox(seed);
+        for (var i = 0; i < 200; i++)
+        {
+            Check($"Random pair {i} of seed {seed}", Whole(1 + (i % 13)), Whole(1 + (i % 17)));
+        }
+
+        Check($"Large pair of seed {seed}", Whole(300), Whole(500));
+
+        double[] Whole(int count) =>
+            [.. Enumerable.Range(0, count).Select(_ => Math.Round(2 * NormalDistribution.Standard.Sample(rng)))];
+
+        // The library does not sort the differences.
+        static void Check(string name, double[] original, double[] replication)
+        {
+            double[] differences = [.. (from x in original from y in replication select y - x).Order()];
+            foreach (var tail in new[] { 0.025, 0.25, 0.4 })
+            {
+                try
+                {
+                    var change = ProductPrecision.Measure(Variable([original]), Variable([replication]), 0, tail);
+                    Assert.Equal(differences.Average(), change.Mean, 1e-12);
+                    Assert.Equal(differences.Count(x => x > 0) / (double)differences.Length, change.Positive.Value);
+                    Assert.Equal(Stats.Quantile<double>(differences, tail), change.Lower.Value, 1e-12);
+                    Assert.Equal(Stats.Quantile<double>(differences, 1 - tail), change.Upper.Value, 1e-12);
+                }
+                catch
+                {
+                    TestContext.Current.TestOutputHelper?.WriteLine($"{name} failed at a tail of {tail}.");
+                    throw;
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void TheMeanOfTheChangeCanFitEvenWhenTheSumOfDrawsOverflows()
     {
         var large = Math.ScaleB(1, 1023);

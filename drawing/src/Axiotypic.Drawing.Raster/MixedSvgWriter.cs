@@ -44,14 +44,19 @@ public static class MixedSvgWriter
     /// <param name="options">The title, the description and the prefix of the identifiers.</param>
     /// <param name="cancellationToken">Stops the rendering of the images. Writing them is not interrupted.</param>
     /// <exception cref="ArgumentNullException">The picture, stream or list of parts is null.</exception>
-    /// <exception cref="ArgumentException">The picture has no part with one of the names, or the stream is not writable.</exception>
+    /// <exception cref="ArgumentException">
+    /// The picture has no part with one of the names, or the stream is not writable, for example because it is read-only
+    /// or closed. Nothing is written.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite, or it makes an image too large.</exception>
     /// <exception cref="InvalidOperationException">
     /// A part exceeds a geometry or replay limit, or a named part is inside more than 256 nested pictures.
     /// </exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
-    /// <exception cref="IOException">The stream failed to accept the data.</exception>
+    /// <exception cref="IOException">
+    /// The stream failed to accept the data. It can hold part of the file, which the caller should discard.
+    /// </exception>
     public static void Write(
         Picture picture,
         Stream stream,

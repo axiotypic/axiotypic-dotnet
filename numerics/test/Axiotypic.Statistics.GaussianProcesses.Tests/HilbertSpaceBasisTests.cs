@@ -355,9 +355,12 @@ public sealed class HilbertSpaceBasisTests
             () => basis.Weights(1, 1, new double[3], new double[4], new double[3]));
         Assert.Throws<ArgumentException>("varianceDerivatives",
             () => basis.Weights(1, 1, new double[3], new double[3], default));
-        Assert.Throws<ArgumentException>(() => basis.Weights(1, 1, values.AsSpan(0, 3), values.AsSpan(2, 3), values.AsSpan(6, 3)));
-        Assert.Throws<ArgumentException>(() => basis.Weights(1, 1, values.AsSpan(0, 3), values.AsSpan(3, 3), values.AsSpan(2, 3)));
-        Assert.Throws<ArgumentException>(() => basis.Weights(1, 1, values.AsSpan(0, 3), values.AsSpan(3, 3), values.AsSpan(5, 3)));
+        Assert.Throws<ArgumentException>("lengthScaleDerivatives",
+            () => basis.Weights(1, 1, values.AsSpan(0, 3), values.AsSpan(2, 3), values.AsSpan(6, 3)));
+        Assert.Throws<ArgumentException>("varianceDerivatives",
+            () => basis.Weights(1, 1, values.AsSpan(0, 3), values.AsSpan(3, 3), values.AsSpan(2, 3)));
+        Assert.Throws<ArgumentException>("varianceDerivatives",
+            () => basis.Weights(1, 1, values.AsSpan(0, 3), values.AsSpan(3, 3), values.AsSpan(5, 3)));
         Assert.All(values, value => Assert.Equal(7, value));
     }
 
@@ -393,6 +396,47 @@ public sealed class HilbertSpaceBasisTests
         Assert.Throws<ArgumentOutOfRangeException>("halfWidth", () => new HilbertSpaceBasis(1e20, 1, 3));
         Assert.Throws<ArgumentOutOfRangeException>("halfWidth", () => new HilbertSpaceBasis(1e308, 1e308, 3));
         Assert.Throws<ArgumentOutOfRangeException>("halfWidth", () => new HilbertSpaceBasis(-1e308, 1e308, 3));
+    }
+
+    [Fact]
+    public void AFiniteIntermediateCanHideDensityOverflow()
+    {
+        // At zero frequency S = 1.5 × sqrt(2π) × variance. Dividing the overflow midpoint
+        // (2^1024 − 2^970) by the multiplier places it between these two adjacent doubles.
+        const double TooLarge = 4.781171991226484e307;
+        Assert.Throws<OverflowException>(() => HilbertSpaceBasis.SpectralDensity(0, 1.5, TooLarge));
+        Assert.Equal(double.MaxValue, HilbertSpaceBasis.SpectralDensity(0, 1.5, Math.BitDecrement(TooLarge)));
+    }
+
+    [Fact]
+    public void TheFirstStepFromAnEndOrTheCenterCanBeSubnormal()
+    {
+        // At these distances the cubic term of the sine is too small to affect rounding.
+        var values = new double[2];
+        var matrix = new TensorSpan<double>(values, [1, 2]);
+        new HilbertSpaceBasis(1, 1, 2).Evaluate([double.Epsilon], matrix);
+        Assert.Equal(2 * double.Epsilon, values[0]); // π/2 units
+        Assert.Equal(3 * double.Epsilon, values[1]); // π units
+        new HilbertSpaceBasis(0, 2, 2).Evaluate([double.Epsilon], matrix);
+        Assert.Equal(-double.Epsilon, values[1]); // −π/(2√2) units
+    }
+
+    [Fact]
+    public void HighFrequenciesClearEveryUnusedWeightAndDerivative()
+    {
+        var basis = new HilbertSpaceBasis(0, 1, 128);
+        var weights = Enumerable.Repeat(7.0, basis.Count).ToArray();
+        var byScale = weights.ToArray();
+        var byVariance = weights.ToArray();
+        var only = weights.ToArray();
+        basis.Weights(1, 1, weights, byScale, byVariance);
+        basis.Weights(1, 1, only);
+        Assert.Equal(weights, only);
+        Assert.True(weights[0] > 0);
+        // For j ≥ 64, the factor exp(−(jπ/2)²/4) is below exp(−2500).
+        Assert.All(weights[63..], value => Assert.Equal(0, value));
+        Assert.All(byScale[63..], value => Assert.Equal(0, value));
+        Assert.All(byVariance[63..], value => Assert.Equal(0, value));
     }
 
     [Fact]

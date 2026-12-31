@@ -1,21 +1,22 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics;
 using Axiotypic.Numerics;
 
-namespace Axiotypic.DataFrames.Csv;
+namespace Axiotypic.DataFrames.Import;
 
-internal sealed record CsvCodec<T>(Func<ReadOnlySpan<char>, CultureInfo, T> Parse, Func<T, CultureInfo, string> Format);
+internal sealed record TextCodec<T>(Func<ReadOnlySpan<char>, CultureInfo, T> Parse, Func<T, CultureInfo, string> Format);
 
 // Each supported scalar and its NA counterpart have a closed, typed codec even under Native AOT.
-internal static class CsvCodecs
+internal static class TextCodecs
 {
     private static readonly Dictionary<Type, object> s_codecs = Create();
 
-    internal static CsvCodec<T> Get<T>() =>
-        s_codecs.TryGetValue(typeof(T), out object? codec) ? (CsvCodec<T>)codec
-        : throw new ArgumentException($"CSV cannot parse {typeof(T)}. Use a converter from string.");
+    internal static TextCodec<T> Get<T>() =>
+        s_codecs.TryGetValue(typeof(T), out object? codec) ? (TextCodec<T>)codec
+        : throw new ArgumentException($"No text format is defined for {typeof(T)}. Use a converter from string.");
 
     private static Dictionary<Type, object> Create()
     {
@@ -36,7 +37,7 @@ internal static class CsvCodecs
         Value<string>(static (s, _) => s.ToString(), static (s, _) => s);
         Value<char>(static (s, _) => s.Length == 1 ? s[0] : throw new FormatException(), static (c, _) => c.ToString());
         Value<bool>(static (s, _) => bool.Parse(ScalarText(s)), static (b, _) => b ? "true" : "false");
-        Value<decimal>(CsvDecimal.Parse, static (d, culture) => d.ToString(culture));
+        Value<decimal>(TextDecimal.Parse, static (d, culture) => d.ToString(culture));
         Value<DateOnly>(static (s, _) => DateOnly.ParseExact(ScalarText(s), "O", CultureInfo.InvariantCulture),
             static (d, _) => d.ToString("O", CultureInfo.InvariantCulture));
         Value<DateTime>(ParseDateTime, FormatDateTime);
@@ -51,8 +52,8 @@ internal static class CsvCodecs
         void Pair<T, TNa>(Func<ReadOnlySpan<char>, CultureInfo, T> parse, Func<T, CultureInfo, string> format,
             Func<T, TNa> wrap, Func<TNa, T> unwrap)
         {
-            codecs.Add(typeof(T), new CsvCodec<T>(parse, format));
-            codecs.Add(typeof(TNa), new CsvCodec<TNa>((text, culture) => wrap(parse(text, culture)),
+            codecs.Add(typeof(T), new TextCodec<T>(parse, format));
+            codecs.Add(typeof(TNa), new TextCodec<TNa>((text, culture) => wrap(parse(text, culture)),
                 (value, culture) => format(unwrap(value), culture)));
         }
 
@@ -77,7 +78,7 @@ internal static class CsvCodecs
         var value = T.Parse(ScalarText(text), styles, culture);
         if (T.IsNaN(value))
         {
-            // NaN is missing in a frame. Only an explicit token may create it from CSV text.
+            // NaN is missing in a frame. Only an explicit token may create it from text.
             throw new FormatException();
         }
 
@@ -114,7 +115,7 @@ internal static class CsvCodecs
     {
         if (value.Kind == DateTimeKind.Local)
         {
-            throw new InvalidOperationException("Use DateTimeOffset or convert local dates to UTC before writing CSV.");
+            throw new InvalidOperationException("Use DateTimeOffset or convert local dates to UTC before writing text.");
         }
 
         return value.ToString("O", CultureInfo.InvariantCulture);

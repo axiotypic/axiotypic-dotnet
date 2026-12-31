@@ -159,10 +159,15 @@ public sealed class GroupedProportionsTests
     {
         var keys = Dimension.ForGroups(GroupIndex.Create(Series.Create(["x", "y"], name: "mode"), ["x", "y"]));
         var fit = Fit(Counts(keys));
-        var loaded = Change(Save(fit), (manifest, _) =>
+        var loaded = Change(Save(fit), (manifest, arrays) =>
         {
             var content = manifest["content"]!;
             content["version"] = version;
+            if (version < 5)
+            {
+                RemoveTuning(content.AsObject(), arrays);
+            }
+
             Assert.True(content["dimensions"]![0]!.AsObject().Remove("columnSchema", out var position));
             content["schemas"]!.AsArray().RemoveAt((int)position!);
             content["parameters"]![0]!["proportionGroups"] = 0;

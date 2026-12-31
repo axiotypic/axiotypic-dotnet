@@ -46,6 +46,27 @@ public sealed class PosteriorBatchTests
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void MissingValuesIdentifyTheOriginalTableAndRow(int batch)
+    {
+        var x = Series.Create([0d, 1, 2], name: "x");
+        var y = Series.Create([1d, 2, 3], name: "y");
+        var spec = Gaussian(y).On(Intercept + x);
+        var beta = Tensor.Create<double>([0, 1], [1, 1, 2]);
+        ReadOnlyDataFrame good = [ReadOnlySeries.Create([1d], name: "x")];
+        ReadOnlyDataFrame missing = [ReadOnlySeries.Create([1d, 2, 3, double.NaN], name: "x")];
+        void Explain(ReadOnlyDataFrame reference, ReadOnlyDataFrame rows) =>
+            PosteriorShap.ExactFromCoefficients(spec, beta, reference, rows, PredictionScale.Mean,
+                limits: new ShapLimits { MaxBatchRows = batch }, cancellationToken: TestContext.Current.CancellationToken);
+
+        var referenceError = Assert.Throws<ArgumentException>("reference", () => Explain(missing, good));
+        var queryError = Assert.Throws<ArgumentException>("rows", () => Explain(good, missing));
+        Assert.Contains("Missing 'x' at row 3.", referenceError.Message, StringComparison.Ordinal);
+        Assert.Contains("Missing 'x' at row 3.", queryError.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(8)]

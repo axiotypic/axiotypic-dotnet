@@ -1462,6 +1462,32 @@ let ``A prior can be an argument, a piped value or a choice between two kinds`` 
         Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)
 
 [<Fact>]
+let ``A reloaded fit keeps the step size and the scales that warm-up learned`` () =
+    let compiled =
+        bayes {
+            let! _ = parameter "narrow" (Normal(0., 1.))
+            let! _ = parameter "wide" (Normal(0., 100.))
+            return ()
+        }
+        |> build
+        |> _.Compile()
+
+    let fit = compiled.Sample(NutsOptions(42UL, Chains = 2, Draws = 20))
+    use stream = new MemoryStream()
+    fit.Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<Posterior> stream
+
+    for chain in 0..1 do
+        let first, second = nonNull (fit.Warmup chain), nonNull (loaded.Warmup chain)
+        Assert.Equal(struct (first.StepSize, first.Divergences), struct (second.StepSize, second.Divergences))
+        Assert.Equal<float>(first.InverseMass, second.InverseMass)
+
+        for parameter in compiled.Parameters do
+            let expected = if parameter.Name = "wide" then 100. else 1.
+            Assert.InRange(sqrt second.InverseMass[parameter.Offset] / expected, 0.7, 1.4)
+
+[<Fact>]
 let ``A uniform scale keeps its bounds through fitting, prediction, reload and update`` () =
     let model =
         bayes {
