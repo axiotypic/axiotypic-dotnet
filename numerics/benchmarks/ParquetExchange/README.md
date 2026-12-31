@@ -37,9 +37,11 @@ and wrote the next file. These results are the same for the fixture and for the 
 | .NET | DuckDB | pyarrow | 1.2 became 1.20. Labels, levels and order lost. | The DuckDB table lost the labels. The Parquet file that DuckDB wrote lost the levels and their order. |
 | Python | Arrow | pyarrow | Decimal precision went from 9 to 38 | `ArrowFrame` wrote the decimals with 38 digits |
 | Python | DuckDB | pyarrow | Labels, levels and order lost | DuckDB read the category as text |
-| Either | Arrow | pandas, defaults | **Large integers rounded, with no error.** Integers with gaps became `float64`. Labels lost. | pandas read integers with gaps as `float64` and dropped the labels |
-| Either | DuckDB | pandas, defaults | **Rejected in .NET, after a silent change in pandas** | pandas read integers with gaps as `float64` |
+| Either | Arrow | pandas, defaults | **Large integers rounded, with no error.** Integers with gaps became `float64`. Labels lost. | From .NET, the same as with pyarrow. From Python, pandas read integers with gaps as `float64` and dropped the labels. |
+| Either | DuckDB | pandas, defaults | **Rejected in .NET, after a silent change in pandas** | From .NET, the same as with pyarrow. From Python, pandas read integers with gaps as `float64` and dropped the labels. |
 | Either | Either | pandas, with the schema | The same as pyarrow | The same as pyarrow |
+
+From either start, pandas with its defaults is the step that rounds large integers.
 
 Row order, gaps, dates, integers, floating-point numbers, text and the numeric values of the decimals never changed in
 the routes with pyarrow. [results.csv](results.csv) lists each change to a property of a column, with the step, the
