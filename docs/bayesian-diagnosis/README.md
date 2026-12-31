@@ -586,8 +586,8 @@ changes only the sampler's random numbers. It is the control, because some failu
   In 144 fits of a noncentered model, 15 had divergences at a target of 0.9, and 3 at 0.95.
 
 The advice of `CheckSampling` follows these results. All the fits in this test have normal data and one level of groups.
-Two of the [unseen models](#unseen-models) agree. All 8 centered fits of success rates had divergences, and 7 passed in the
-noncentered form. No noncentered fit with 100 rows in each group had one, and all 8 passed in the centered form.
+Two of the [unseen models](#unseen-models) agree. All 8 centered fits of success rates had divergences, and 7 passed in
+the noncentered form. No noncentered fit with 100 rows in each group had one, and all 8 passed in the centered form.
 
 ## `GroupEffects`
 
