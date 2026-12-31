@@ -14,7 +14,7 @@ namespace Axiotypic.Sql.Deployment;
 /// </summary>
 internal static partial class DataLoss
 {
-    private static readonly (DataLossKind Classification, Regex Pattern, bool Authorizable)[] s_shapes =
+    private static readonly (DataLossKind Classification, Regex Pattern, bool CanBeAuthorized)[] s_shapes =
     [
         (DataLossKind.ColumnDrop, ColumnDropPattern(), false),
         // Before TypeChange, which matches it too.
@@ -37,12 +37,12 @@ internal static partial class DataLoss
     private static DataLossIssue Classify(string text, Lazy<IReadOnlySet<string>> retiredColumns)
     {
         var (classification, match, authorizable) = s_shapes
-            .Select(shape => (shape.Classification, Match: shape.Pattern.Match(text), shape.Authorizable))
+            .Select(shape => (shape.Classification, Match: shape.Pattern.Match(text), shape.CanBeAuthorized))
             .FirstOrDefault(shape => shape.Match.Success);
         var issue = new DataLossIssue
         {
             Classification = classification,
-            Authorizable = authorizable,
+            CanBeAuthorized = authorizable,
             DeclaredRetirement = false,
             Text = text,
         };
@@ -52,7 +52,7 @@ internal static partial class DataLoss
             var declared = retiredColumns.Value.Contains(match.Groups["name"].Value);
             return issue with
             {
-                Authorizable = declared,
+                CanBeAuthorized = declared,
                 DeclaredRetirement = declared,
                 Table = match.Groups["table"].Value,
                 Column = match.Groups["column"].Value,
@@ -76,7 +76,7 @@ internal static partial class DataLoss
 
     public static GateResult Gate(IReadOnlyList<DataLossIssue> issues, bool allowed)
     {
-        var unauthorizable = issues.Where(issue => !issue.Authorizable).ToList();
+        var unauthorizable = issues.Where(issue => !issue.CanBeAuthorized).ToList();
         if (unauthorizable.Count > 0)
         {
             return GateResult.Refuse("dataLoss",

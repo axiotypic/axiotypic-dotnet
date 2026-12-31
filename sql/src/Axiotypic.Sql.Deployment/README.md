@@ -11,11 +11,14 @@ package.
 
 ## Report, review, publish
 
+The database id identifies a project in a release bundle. The database name identifies the target on the server.
+For example, `shop.dacpac` can deploy to `Shop_Staging`. Use the same inputs in both jobs below.
+
 ```csharp
 using Axiotypic.Sql.Deployment;
 
-var deployer = new SqlDeployer(new SqlDeploymentSettings(), Console.Out);
-var target = new SqlServerTarget("sql.example.com", "shop", SqlSignIn.FromAzureCli());
+var deployer = new SqlDeployer();
+var target = new SqlServerTarget("sql.example.com", "Shop_Staging", SqlSignIn.FromAzureCli());
 var release = new ReleaseRequest
 {
     BundleDirectory = "bundle",
@@ -23,54 +26,106 @@ var release = new ReleaseRequest
     Tag = "v1.4.0",
     Commit = "0123456789abcdef0123456789abcdef01234567",
 };
+```
 
-DeploymentVerdict report = await deployer.ReportAsync(new ReportRequest
-{
-    Database = "shop",
-    Environment = "production",
-    Target = target,
-    Release = release,
-    OutputDirectory = "review",
-});
+### Produce a report
 
-if (report.Outcome != DeploymentOutcome.Permitted)
-{
-    Console.Error.WriteLine(report.ToJson());
-    return;
-}
+Run this job first. It only reads the database. Save the review directory even when a check refuses the change.
 
-// Continue only after someone has approved review/publish-script.sql and review/verdict.json.
-DeploymentVerdict verdict = await deployer.PublishAsync(new PublishRequest
+```csharp
+var request = ReportRequest.ForRelease("shop", "staging", target, release, "review");
+var report = await deployer.ReportAsync(request);
+Console.WriteLine(report.ToJson());
+return report.Outcome switch
 {
-    Database = "shop",
-    Environment = "production",
+    DeploymentOutcome.Permitted => 0,
+    DeploymentOutcome.Refused => 1,
+    _ => 2,
+};
+```
+
+A permitted report means that the checks passed. Have someone review `review/publish-script.sql` and
+`review/verdict.json`. Protect those files against changes. Require approval before the publish job can start.
+
+### Publish the approved release
+
+Give this job the approved directory and the same bundle. Choose a separate output directory. The publisher
+repeats the report with the profile it will use to publish. The scripts must match apart from CRLF versus LF
+and the order of consecutive module refreshes.
+
+```csharp
+var verdict = await deployer.PublishAsync(new PublishRequest
+{
+    DatabaseId = "shop",
+    Environment = "staging",
     Target = target,
     Release = release,
     ReviewedDirectory = "review",
     OutputDirectory = "publish",
 });
 
-Console.WriteLine($"Outcome: {verdict.Outcome}. Phase: {verdict.Publish?.Phase.ToString() ?? "none"}.");
-if (verdict.Outcome is not DeploymentOutcome.Permitted)
+if (verdict.VerdictWriteError is { } warning)
 {
-    Console.WriteLine(verdict.Publish?.Phase is null or PublishPhase.Checking
-        ? "The publish did not change the database."
-        : "Inspect the database before you publish again.");
+    Console.Error.WriteLine(warning);
+}
+
+Console.WriteLine(verdict.ToJson());
+verdict.EnsurePermitted();
+```
+
+After publishing, the library checks for remaining operations and missing step records before it writes the
+release row. A permitted publish means it recorded that row. If the database returns from another repository,
+set `ReleaseRequest.ReturnedFrom` for both jobs. The approved report must show a return from that repository.
+
+### Preview a single DACPAC
+
+Use `ReportRequest.ForDacpac` to see what an unreleased DACPAC would do. A preview cannot authorize a publish.
+For example, in F# you can stop the job on a refusal or a failure.
+
+```fsharp
+open Axiotypic.Sql.Deployment
+
+let preview (target: SqlServerTarget) =
+    task {
+        let request = ReportRequest.ForDacpac("shop", "staging", target, "shop.dacpac", "preview")
+        let! verdict = SqlDeployer().ReportAsync(request)
+        verdict.EnsurePermitted()
+        return verdict
+    }
+```
+
+## Read a verdict
+
+Use `IsPermitted` for a yes or no answer. Use `Outcome` when you need to distinguish a refusal from a failure.
+For a refusal, `GetRefusalReasons()` lists the gates or upgrade stages that refused the change and why.
+For a failure, read `Failure`. If you prefer an exception, `EnsurePermitted()` throws a `SqlDeploymentException`
+for either outcome. Its `Verdict` holds the full result, including the publish phase.
+
+```csharp
+await using var file = File.OpenRead("review/verdict.json");
+var saved = await System.Text.Json.JsonSerializer.DeserializeAsync(file, DeploymentVerdict.JsonTypeInfo);
+if (saved is { IsPermitted: false })
+{
+    foreach (var reason in saved.GetRefusalReasons())
+    {
+        Console.Error.WriteLine(reason);
+    }
+
+    if (saved.Failure is { } failure)
+    {
+        Console.Error.WriteLine(failure);
+    }
 }
 ```
 
-A verdict's `Outcome` is `Permitted`, `Refused` or `Failed`. Use a separate output directory for each run you want
-to keep. A run replaces its earlier files there, including `verdict.json`. A canceled report or upgrade check can
-throw. A publish that is canceled while it checks or runs returns a failed verdict, and `Publish?.Phase` says
-[how far it got](#after-a-publish-that-was-canceled-or-failed). Even if it cannot save the verdict, `PublishAsync` still
-returns it.
+The deployer rejects invalid requests with `ArgumentException` and unknown configured environments with
+`SqlDeploymentException`. It checks the request and any prior cancellation before it replaces files in the output
+directory. Use a separate directory for every run you want to keep.
 
-`ReportAsync` only reads the database. Give it a `DacpacPath` instead of a `Release` to see what an unreleased DACPAC
-would do. Such a report cannot be published.
-
-A publish repeats the report under the same profile it will use to publish. The scripts must match apart from
-CRLF versus LF and the order of consecutive module refreshes. After publishing, the library checks for remaining
-operations and missing step records before writing the release row.
+Once a run starts, a report or upgrade check can throw on cancellation or if it cannot save its verdict. A publish
+returns a verdict even in those cases. Check `VerdictWriteError` before relying on the file. A write error alone
+does not mean that the publish failed. Read the [publish phase](#after-a-publish-that-was-canceled-or-failed)
+before you retry.
 
 ## After a publish that was canceled or failed
 
@@ -134,7 +189,8 @@ foreach (var (name, sql) in new JournalSettings().CreateModelScripts())
 `deploy.applied_schema` records the repository, release tag, commit, DACPAC's SHA-256, time and run URL for each
 confirmed publish. `deploy.applied_step` records each once-only step. Columns written by the publisher or a step
 must accept explicit values. Extra columns can be nullable, have a default, or be generated by SQL Server.
-`GetStatusAsync` reads both tables.
+`GetStatusAsync` reads both tables, newest first. The latest entry in `Releases` identifies the last recorded
+publish. The database may have changed since then, for example if a later publish stopped before it wrote its row.
 
 If a publish lands and its row cannot be written, the verdict says so and `journal-row.sql` has the statement to run. A
 later publish to the same directory renames that file and keeps it.
@@ -225,13 +281,30 @@ path.
 }
 ```
 
-Once `environments` names any environment, no other is accepted. The built-in profile keeps extra tables but can
-drop columns from tables in the model. A profile that names a target or enables `CreateNewDatabase` is refused.
+Once `environments` names any environment, no other is accepted. Environment names are case-sensitive.
+The built-in profile keeps extra tables but can drop columns from tables in the model. The deployer refuses
+profiles that name a target or enable `CreateNewDatabase`.
 Leave `BlockOnPossibleDataLoss` out of the sqlpackage properties. Each request controls the allowance.
-`SqlDeployer` copies the sqlpackage arguments and properties when you construct it. Create another deployer to change them.
+The deployer copies the settings and their collections when you construct it. Create another deployer to change them.
 
-If a check constraint calls a function of yours, list values that satisfy it under `upgradeCheck.validationFunctions`,
-so that the upgrade check can generate a row.
+`EnvironmentSettings.PublishProfile` (`publishProfile` in JSON) applies to the report you review and to the publish.
+`EnvironmentSettings.UpgradeComparisonProfile` (`reportProfile` in JSON) controls the comparison in an upgrade check.
+
+If a check constraint calls a function of yours, list values that satisfy it under `upgradeCheck.validationFunctions`
+so that the upgrade check can generate a row. The check ignores case when it matches function names.
+
+## Read or write query results
+
+For data analysis, use
+[`Axiotypic.DataFrames.Import`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Import/README.md).
+Start with `DbCommand.ExecuteReaderAsync` and a schema for the columns you want.
+
+| Python or R | .NET |
+| --- | --- |
+| `pandas.read_sql_query` or `DBI::dbGetQuery` | Call `reader.ReadFrameAsync(schema, ct)` to read one frame. |
+| `chunksize` or repeated `DBI::dbFetch` calls | Loop over `reader.ReadBatchesAsync(schema, 1024, ct)` to read up to 1,024 rows at a time. |
+
+To load a frame into a SQL Server table, pass the reader from `frame.AsDataReader()` to `SqlBulkCopy`.
 
 ## Trust and limits
 

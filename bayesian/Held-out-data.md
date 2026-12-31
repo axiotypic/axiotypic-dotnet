@@ -235,8 +235,8 @@ one call at a time. Completion order does not change the order or streams in `At
 Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
 Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
 inputs independent of the withheld data. It refuses `AddLogDensity`, multiple observation factors, joint Gaussian
-process observations and scores supplied with `FromValues`. It also refuses custom likelihoods and any input with one
-value per row, such as a predictor, unless you [keep the inputs](#keep-the-inputs-of-a-regression).
+process observations and scores supplied with `FromValues`. It also refuses custom likelihoods, custom functions and any
+input with one value per row, such as a predictor, unless you [keep the inputs](#keep-the-inputs-of-a-regression).
 
 For learned transformations, use `loo.RefitFlagged(options, rebuild)` or call `rebuild(loo.LeaveOut(unit))`
 for one unit. The [C# and F# examples](samples/Refits)
@@ -321,6 +321,10 @@ parameter by zero, or that has no trials, does not count as a use.
 The choice also accepts a `CustomDistribution`, a `CustomCountDistribution` and terms from `ObserveLogLikelihoods`. The
 term of each row must use the response of that row only. Otherwise the terms of the training rows can still hold a
 held-out response.
+
+It also accepts a [custom function][custom-function]. The library cannot see the data in your code, so check that the
+function uses no response. Each fit still calculates every value of the function. If the value for a held-out row is not
+finite, the fit rejects the position, so that row still limits the parameters.
 
 ## How much does a row change a posterior mean?
 
@@ -538,6 +542,7 @@ predictions for the omitted observation from the refitted model.
 [group-folds]: samples/GroupFolds
 [kept-inputs]: samples/KeptInputs
 [free-parameter]: Groups.md#compose-a-varying-intercept
+[custom-function]: Custom-models.md#call-a-function-that-supplies-its-own-derivative
 [visit-trends]: samples/VisitTrends
 [batch-forecasts]: samples/BatchForecasts
 [forecast-backtest]: ../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data

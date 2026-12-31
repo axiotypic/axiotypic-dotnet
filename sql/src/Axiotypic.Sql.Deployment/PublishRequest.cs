@@ -7,7 +7,7 @@ namespace Axiotypic.Sql.Deployment;
 public sealed record PublishRequest
 {
     /// <summary>The database's id, which names its DACPAC in the release bundle.</summary>
-    public required string Database { get; init; }
+    public required string DatabaseId { get; init; }
 
     /// <summary>The environment, which selects the profile.</summary>
     public required string Environment { get; init; }
@@ -27,7 +27,7 @@ public sealed record PublishRequest
     /// <summary>Whether to allow the data loss that the reviewed report did.</summary>
     public bool AllowDataLoss { get; init; }
 
-    /// <summary>The URL of the run that publishes, for the journal, or <see langword="null"/>.</summary>
+    /// <summary>The run's absolute URL for the journal, up to 256 characters, or <see langword="null"/>.</summary>
     public string? RunUrl { get; init; }
 
     /// <summary>The directory to write the logs, reports and verdict to. It must not be the reviewed one.</summary>
