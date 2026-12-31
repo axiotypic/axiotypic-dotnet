@@ -197,7 +197,7 @@ internal ref struct TreeShapWalk
                 }
 
                 _source[frame.Column] = 0;
-                frame.Accumulate(ref _totals[frame.Column], excluded);
+                new Change(frame.Included, excluded, frame.Weight, frame.Exponent).AddTo(ref _totals[frame.Column]);
                 _pairs?.Leave(frame.Column, depth - 1, queries, frame.Weight * depth, frame.Exponent);
 
                 // For a query ancestor, q of the d possible positions for this column place it
@@ -270,6 +270,68 @@ internal ref struct TreeShapWalk
         }
     }
 
+    // A weighted gain minus a weighted loss, with what the subtraction and the product round away. For example, 1e16 - 1
+    // rounds to 1e16, and another branch can then cancel all but that 1. Subtract before weighting, so that equal means
+    // add nothing. Two large products that cancel could push a small term out of the running total, and the products of
+    // the smallest numbers with a weight can round to the same value.
+    internal readonly struct Change
+    {
+        private readonly double _gain;
+        private readonly double _loss;
+        private readonly double _rest;
+
+        internal Change(Mean gain, Mean loss, double weight, int exponent)
+        {
+            if (exponent != 0)
+            {
+                // The walk scales a tiny weight up, so it can exceed one. Bring it back below one before multiplying.
+                weight = Math.ScaleB(weight, -32);
+                exponent += 32;
+            }
+
+            var remainder = gain.Remainder - loss.Remainder;
+            var difference = gain.Value - loss.Value;
+            if (double.IsFinite(difference))
+            {
+                // Start from the larger number to recover what the subtraction lost. Knuth's TwoSum needs no comparison,
+                // but it can overflow when one of the two is double.MaxValue.
+                remainder += Math.Abs(gain.Value) >= Math.Abs(loss.Value)
+                    ? gain.Value - difference - loss.Value : gain.Value - (loss.Value + difference);
+                _gain = difference * weight;
+                _rest = Math.FusedMultiplyAdd(difference, weight, -_gain) + remainder * weight;
+            }
+            else
+            {
+                // Opposite extremes can still have a finite weighted or averaged difference.
+                _gain = gain.Value * weight;
+                _loss = loss.Value * weight;
+                _rest = Math.FusedMultiplyAdd(gain.Value, weight, -_gain) - Math.FusedMultiplyAdd(loss.Value, weight, -_loss)
+                    + remainder * weight;
+            }
+
+            if (exponent != 0)
+            {
+                _gain = Math.ScaleB(_gain, exponent);
+                _loss = Math.ScaleB(_loss, exponent);
+                _rest = Math.ScaleB(_rest, exponent);
+            }
+        }
+
+        internal void AddTo(ref CompensatedTotal total)
+        {
+            total.Add(_gain);
+            if (_loss != 0)
+            {
+                total.Add(-_loss);
+            }
+
+            if (_rest != 0)
+            {
+                total.Add(_rest);
+            }
+        }
+    }
+
     // Only a split where two sources disagree for the first time needs a stack entry.
     private struct Frame(int column, int reference, double weight, int exponent)
     {
@@ -279,28 +341,5 @@ internal ref struct TreeShapWalk
         internal readonly int Exponent = exponent;
         internal Mean Included;
         internal Mean Excluded;
-
-        internal readonly void Accumulate(ref CompensatedTotal total, Mean other)
-        {
-            var difference = Included.Value - other.Value;
-            if (double.IsFinite(difference))
-            {
-                total.Add(Weighted(difference));
-            }
-            else
-            {
-                // Opposite extremes can still have a finite weighted or averaged difference.
-                total.Add(Weighted(Included.Value));
-                total.Add(Weighted(-other.Value));
-            }
-
-            if (Included.Remainder != other.Remainder)
-            {
-                total.Add(Weighted(Included.Remainder - other.Remainder));
-            }
-        }
-
-        private readonly double Weighted(double value) =>
-            Exponent == 0 ? value * Weight : Math.ScaleB(value * Weight, Exponent);
     }
 }
