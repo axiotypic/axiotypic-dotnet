@@ -215,6 +215,25 @@ public sealed class SparseScalerTests
         Assert.Empty(fitted.Predict(SparseMatrix.FromCompressedRows<double>(0, 2, [0], [], [])));
     }
 
+    [Fact]
+    public void ACancellationThatTheRegressorIgnoresStopsThePipeline()
+    {
+        Action<RecordingRegressor, CancellationToken>[] fits =
+        [
+            (regressor, token) => SparsePipeline.Start(Transforms.ScaleSparse()).Then(regressor)
+                .Fit(Sparse([1, 2], 1), [1, 2], cancellationToken: token),
+            (regressor, token) => TextPipeline.Start(Transforms.CountWords()).Then(regressor)
+                .Fit(["a", "a a"], [1, 2], cancellationToken: token),
+        ];
+        foreach (var fit in fits)
+        {
+            using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            var regressor = new RecordingRegressor(source.Cancel);
+            Assert.Throws<OperationCanceledException>(() => fit(regressor, source.Token));
+            Assert.NotNull(regressor.Model);
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
@@ -311,7 +330,7 @@ public sealed class SparseScalerTests
         }
     }
 
-    private sealed class RecordingRegressor : ISparseRegressor<SumModel>
+    private sealed class RecordingRegressor(Action? afterFit = null) : ISparseRegressor<SumModel>
     {
         public SumModel? Model { get; private set; }
 
@@ -327,7 +346,9 @@ public sealed class SparseScalerTests
             CancellationToken cancellationToken = default)
         {
             (Features, Targets, Options, Token) = (features, targets.ToArray(), options, cancellationToken);
-            return Model = new(features.ColumnCount);
+            Model = new(features.ColumnCount);
+            afterFit?.Invoke();
+            return Model;
         }
     }
 
