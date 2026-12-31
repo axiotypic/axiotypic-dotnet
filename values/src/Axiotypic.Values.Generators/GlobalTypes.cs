@@ -9,7 +9,6 @@ internal static class GlobalTypes
     public const string Span = "global::System.Span";
     public const string ReadOnlySpan = "global::System.ReadOnlySpan";
 
-    public const string IEquatable = "global::System.IEquatable";
     public const string IFormattable = "global::System.IFormattable";
     public const string IParsable = "global::System.IParsable";
 

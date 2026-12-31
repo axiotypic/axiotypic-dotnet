@@ -79,8 +79,8 @@ public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverte
                 return false;
             }
 
-            // The type can have its own parser that accepts the text of the default.
-            if (UninitializedValue.Is<TValue, T>(value) && !TryParse(data[..charsWritten], out _))
+            // Parse the text, because IsValidValue can accept a default whose text cannot be read, or reject one whose text can.
+            if (value.Equals(default) && !TryParse(data[..charsWritten], out _))
             {
                 UninitializedValue.ThrowCannotWrite<TValue>();
             }

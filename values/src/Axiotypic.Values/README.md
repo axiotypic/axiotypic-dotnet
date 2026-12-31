@@ -92,8 +92,8 @@ printfn "%b" hasRequiredValues // true
 
 Up to version 0.27.0, an uninitialized `Tag`, `Identifier`, `Label`, `AlphaCode`, `AlphaNumericCode`, `Etag` or
 `ContainsPattern` was written to JSON as `""`, as a value or a dictionary key. The same converter then refused to read
-it. Writing one now throws `InvalidOperationException`. So does writing your own wrapper if it rejects its default and
-cannot read back the text or number. All JSON that could be read before can still be read.
+it. Writing one now throws `InvalidOperationException`. So does writing the default of your own wrapper if
+its text or number cannot be read back. All JSON that could be read before can still be read.
 
 Change an optional `Tag` property to `Tag?`, and set it to `null` in place of `Tag.Empty`. If you must exchange `""` with
 another program, or read old JSON that contains it, derive a converter that accepts it. It then writes `""` too:

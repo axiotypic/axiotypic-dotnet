@@ -99,6 +99,23 @@ public sealed class UninitializedJsonTests
     }
 
     [Fact]
+    public void A_default_that_only_the_wrapped_type_rejects_is_refused()
+    {
+        Assert.True(CharsCategory.IsValidValue(Tag.Empty));
+        AssertRefusesDefault<CharsCategory>();
+        AssertRefusesDefault<BytesCategory>();
+        AssertReadsBack(CharsCategory.FromValue(new Tag("a-tag")), "\"a-tag\"");
+        AssertReadsBack(BytesCategory.FromValue(new Tag("a-tag")), "\"a-tag\"");
+    }
+
+    private static void AssertRefusesDefault<T>() where T : struct
+    {
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<T>("\"\""));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(default(T)));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(new Dictionary<T, int> { [default] = 1 }));
+    }
+
+    [Fact]
     public void Each_named_converter_refuses_an_empty_value_and_key()
     {
         AssertRefusesEmpty(JsonStringTagConverter.Default);
@@ -213,4 +230,19 @@ internal readonly partial struct BytesOrNone : IEquatableValue<BytesOrNone, int>
         result = default;
         return utf8Text.SequenceEqual("none"u8) || (int.TryParse(utf8Text, provider, out var value) && TryFromValue(value, out result));
     }
+}
+
+// These accept every tag, but no tag can be read from the text of Tag.Empty.
+[EquatableValue(MaxSerializedCharLength = 100, Json = ValueJson.String)]
+internal readonly partial struct CharsCategory : IEquatableValue<CharsCategory, Tag>
+{
+    public static bool IsValidValue(Tag value) => true;
+}
+
+[EquatableValue(MaxSerializedCharLength = 100, Json = ValueJson.String)]
+internal readonly partial struct BytesCategory : IEquatableValue<BytesCategory, Tag>, IUtf8SpanSerializable<BytesCategory>
+{
+    public static int MaxSerializedByteLength => 100;
+
+    public static bool IsValidValue(Tag value) => true;
 }

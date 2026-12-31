@@ -71,6 +71,18 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
 
                 public static implicit operator Flag(bool value) => FromValue(value ? (byte)1 : (byte)0);
             }
+
+            [EquatableValue(MaxSerializedCharLength = 31)]
+            public readonly partial struct Price : IEquatableValue<Price, decimal>
+            {
+                public static bool IsValidValue(decimal value) => value > 0;
+            }
+        }
+
+        [Axiotypic.Values.EquatableValue(MaxSerializedCharLength = 11)]
+        public readonly partial struct GlobalAmount : Axiotypic.Values.IEquatableValue<GlobalAmount, int>
+        {
+            public static bool IsValidValue(int value) => value > 0;
         }
         """;
 
@@ -110,8 +122,51 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
 
         var uninitialized = Activator.CreateInstance(GetValueType(converter, value))!;
         var exception = Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
-        Assert.Contains($"uninitialized {value}", exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"Cannot store this {value},", exception.Message, StringComparison.Ordinal);
         Assert.IsType(readError, exception.InnerException);
+    }
+
+    [Fact]
+    public void Refuses_a_default_that_only_the_wrapped_type_rejects()
+    {
+        var converter = Generate("""
+            [EquatableValue(MaxSerializedCharLength = 100)]
+            public readonly partial struct Category : IEquatableValue<Category, Tag>
+            {
+                public static bool IsValidValue(Tag value) => true;
+            }
+
+            [EfCoreValueConverter<Category, string>]
+            public sealed partial class Converter;
+            """);
+
+        var uninitialized = Activator.CreateInstance(GetValueType(converter, "Storage.Category"))!;
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Equal("a-tag", Invoke(converter, "ToStore", Invoke(converter, "FromStore", "a-tag")));
+    }
+
+    [Fact]
+    public void Refuses_a_value_that_becomes_unreadable_when_it_loses_its_fraction()
+    {
+        var converter = Generate("[EfCoreValueConverter<Price, int>] public sealed partial class Converter;");
+        var fromValue = GetValueType(converter, "Price").GetMethod("FromValue")!;
+
+        var half = fromValue.Invoke(null, [0.5m])!;
+        var exception = Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", half)));
+        Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
+
+        Assert.Equal(1, Invoke(converter, "ToStore", fromValue.Invoke(null, [1.99m])!));
+    }
+
+    [Fact]
+    public void Converts_a_value_type_in_the_global_namespace()
+    {
+        var converter = Generate("[EfCoreValueConverter<GlobalAmount, int>] public sealed partial class Converter;");
+
+        Assert.Equal(7, Invoke(converter, "ToStore", Invoke(converter, "FromStore", 7)));
+        var uninitialized = Activator.CreateInstance(converter.Assembly.GetType("GlobalAmount", throwOnError: true)!)!;
+        var exception = Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Contains("Cannot store this GlobalAmount,", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

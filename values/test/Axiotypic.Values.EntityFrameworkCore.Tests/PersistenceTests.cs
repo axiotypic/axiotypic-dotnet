@@ -68,7 +68,7 @@ public sealed class PersistenceTests
 
     private static void AssertRefused(Exception? exception)
     {
-        Assert.Contains("uninitialized Tag", Assert.IsType<InvalidOperationException>(exception).Message, StringComparison.Ordinal);
+        Assert.Contains("Cannot store this Tag,", Assert.IsType<InvalidOperationException>(exception).Message, StringComparison.Ordinal);
     }
 
     private sealed class Record

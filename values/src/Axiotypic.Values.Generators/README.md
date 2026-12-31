@@ -149,8 +149,8 @@ Conversions to `T` and `AsciiString`, `AsAsciiString()`, formatting (including U
 `TryGetValue`.
 
 The shared JSON converters check the guard before they write a value or a property name, even if the type has a custom
-formatter. Without the guard, they still throw `InvalidOperationException` for a default that `IsValidValue` rejects,
-unless the type's own `TryParse` accepts the text, or its `TryFromValue` accepts the number. `Equals`, `GetHashCode`,
+formatter. Without the guard, they still throw `InvalidOperationException` for a default that they could not read back,
+because `TryParse` rejects its text or `TryFromValue` rejects its number. `Equals`, `GetHashCode`,
 `CompareTo` and the equality and comparison operators still read the field directly. The guard adds no field, so the
 struct's size and layout do not change. Calling a member you write yourself bypasses the guard. Generated formatting
 overloads check the guard before calling a custom formatter, unless you set `TryFormatDefault`. A matching
@@ -266,12 +266,13 @@ Conversions between signed and unsigned integers of the same width keep every bi
 128-bit pairs and the native pair `nint` and `nuint`. For example, a converter stores `ulong.MaxValue` as `-1` in a
 `long` column. Other numeric conversions use a checked context, including conversions between native and fixed-width
 integers. Converting a fractional value to an integer drops the fraction, so `1.99` stored as `int` reads back as `1`.
+If the type rejects zero, storing `0.5` as `int` throws.
 
 Stored text that is not a valid value throws `FormatException` from `Parse`.
 
-`ToStore` throws `InvalidOperationException` for a default that `IsValidValue` rejects, unless `FromStore` can read its
-store form. Use a nullable property for a missing value. Up to version 0.27.0, `ToStore` stored such a default as empty
-text or zero. Before you rebuild a converter with a later version,
+`ToStore` passes each result to `FromStore`, and throws `InvalidOperationException` if it cannot be read back. An
+uninitialized value often cannot, so use a nullable property for a missing value. Up to version 0.27.0, `ToStore` stored
+such a value as empty text or zero. Before you rebuild a converter with a later version,
 [look for those rows](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.EntityFrameworkCore/README.md#find-empty-text-that-is-already-stored).
 
 ### Diagnostics

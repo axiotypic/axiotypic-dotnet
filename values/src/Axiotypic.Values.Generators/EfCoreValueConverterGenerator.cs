@@ -73,6 +73,7 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
             Namespace = ValueTypesGenerator.GetNamespace(converter),
             ParentClass = parent,
             ValueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            ValueTypeShortName = valueType.Name,
             StoreTypeName = storeType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
         };
 
@@ -224,16 +225,12 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
                             /// </summary>
                             /// <param name="value">The value to convert.</param>
                             /// <returns>The store form of <paramref name="value"/>.</returns>
-                            /// <exception cref="{{GlobalTypes.InvalidOperationException}}"><paramref name="value"/> is uninitialized, and
-                            /// <see cref="FromStore"/> could not read its store form.</exception>
+                            /// <exception cref="{{GlobalTypes.InvalidOperationException}}"><see cref="FromStore"/> could not read the store
+                            /// form of <paramref name="value"/>, for example because the value is uninitialized.</exception>
                             public static {{spec.StoreTypeName}} ToStore({{spec.ValueTypeName}} value)
                             {
                                 var store = {{toStore}};
-                                if (IsUninitialized<{{spec.ValueTypeName}}, {{spec.UnderlyingTypeName}}>(value))
-                                {
-                                    EnsureReadable(store);
-                                }
-
+                                EnsureReadable(store);
                                 return store;
                             }
 
@@ -248,14 +245,8 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
                             }
                             """);
 
-        // Compare the wrappers, because converting one that sets RejectDefault throws. The wrapper may have its own parser
-        // or conversion that reads the store form of its default, so try it.
+        // Check every value, not only the default. A conversion can lose a fraction and leave a zero that the type rejects.
         writer.WriteBlock($$"""
-                            private static bool IsUninitialized<TSelf, T>(TSelf value)
-                                where T : {{GlobalTypes.IEquatable}}<T>
-                                where TSelf : struct, {{Namespaces.Values}}.IValue<TSelf, T>
-                                => value.Equals(default(TSelf)) && (default(T) is null || !TSelf.IsValidValue(default(T)));
-
                             private static void EnsureReadable({{spec.StoreTypeName}} store)
                             {
                                 try
@@ -265,7 +256,7 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
                                 catch ({{GlobalTypes.Exception}} exception)
                                 {
                                     throw new {{GlobalTypes.InvalidOperationException}}(
-                                        $"Cannot store an uninitialized {nameof({{spec.ValueTypeName}})}, because it could not be read back. Use a nullable property for a missing value.",
+                                        "Cannot store this {{spec.ValueTypeShortName}}, because it could not be read back. Use a nullable property for a missing value.",
                                         exception);
                                 }
                             }

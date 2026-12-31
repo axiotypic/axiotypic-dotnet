@@ -120,8 +120,8 @@ public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConv
                 throw new JsonException("The formatted value contains invalid UTF-8.");
             }
 
-            // The type can have its own parser that accepts the text of the default.
-            if (UninitializedValue.Is<TValue, T>(value) && !TValue.TryParse(text, CultureInfo.InvariantCulture, out _))
+            // Parse the text, because IsValidValue can accept a default whose text cannot be read, or reject one whose text can.
+            if (value.Equals(default) && !TValue.TryParse(text, CultureInfo.InvariantCulture, out _))
             {
                 UninitializedValue.ThrowCannotWrite<TValue>();
             }
