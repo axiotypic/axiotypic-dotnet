@@ -182,12 +182,31 @@ public sealed class BenchmarkComparisonTests
     [Fact]
     public void AnOlderVersionBuildsWithoutTheProjectsThatItLacks()
     {
-        string[] lines = ["#:property A=b", "#:project ../old.csproj", "#:project ../new.csproj", "return 0;"];
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var program = directory.CreateSubdirectory("program").FullName;
+            File.WriteAllText(Path.Combine(directory.CreateSubdirectory("Old").FullName, "Old.csproj"), "");
+            string[] lines = ["#:property A=b", "#:project ../Old/Old.csproj", "#:project ../Old", "#:project ../New/New.csproj", "#:project ../New", "return 0;"];
 
-        var left = OldVersion.WithoutMissingProjects(lines, path => path == "../old.csproj");
+            var left = OldVersion.WithoutMissingProjects(lines, program);
 
-        Assert.Equal(["#:property A=b", "#:project ../old.csproj", "return 0;"], left);
+            Assert.Equal(["#:property A=b", "#:project ../Old/Old.csproj", "#:project ../Old", "return 0;"], left);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
+
+    // A command whose parts and cases all give false here has nothing to time, and must not report success.
+    [Theory]
+    [InlineData("one-thread", false, false, true)]
+    [InlineData("all-threads", false, false, false)]
+    [InlineData("all-threads", true, false, true)]
+    [InlineData("all-threads", false, true, true)]
+    public void ACaseOnOneThreadIsTimedWithAllThreadsOnlyNextToPython(string part, bool usesThreads, bool python, bool expected) =>
+        Assert.Equal(expected, SuiteProgram.IsTimed(part, new Doubling(usesThreads), python));
 
     [Fact]
     public void AFileOfResultsAcceptsOnlyTheSameMachineAndMethod()
@@ -249,8 +268,7 @@ public sealed class BenchmarkComparisonTests
 
     private static Selection? Parse(params string[] arguments) =>
         Selection.Parse(arguments, ["gradients", "fits"], ["schools", "radon"], ["--pairs", "--limit"], []);
-
-    private sealed class Doubling : Case
+    private sealed class Doubling(bool usesThreads = false) : Case
     {
         internal override string Name => "doubling";
 
@@ -259,6 +277,8 @@ public sealed class BenchmarkComparisonTests
         internal override int[] Sizes => [1, 2];
 
         internal override double Tolerance => 1e-3;
+
+        internal override bool UsesThreads => usesThreads;
 
         internal override Dictionary<string, double[]> Inputs(int size) => new() { ["x"] = new double[size] };
 

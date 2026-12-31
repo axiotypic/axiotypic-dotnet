@@ -87,8 +87,31 @@ internal sealed class SuiteProgram(string directory, string other)
 
     private Case Find(string name) => _cases.Single(c => c.Name == name);
 
+    /// <summary>
+    /// Whether a part times a case. On its own, Axiotypic has nothing to show with more threads than it uses.
+    /// </summary>
+    internal static bool IsTimed(string part, Case item, bool python) =>
+        part == "one-thread" || item.UsesThreads || (python && item.HasPython);
+
+    // Without this, a command that times nothing would report success.
+    private bool IsEmpty(Selection selection, bool python)
+    {
+        if (selection.Parts.Any(part => Rows(selection).Any(r => IsTimed(part, r.Case, python))))
+        {
+            return false;
+        }
+
+        Console.Error.WriteLine($"There is nothing to time: Axiotypic uses one thread for {string.Join(", ", selection.Names)}. Choose the part one-thread.");
+        return true;
+    }
+
     private int Time(string file, Selection selection, int repeats, bool python)
     {
+        if (IsEmpty(selection, python))
+        {
+            return 2;
+        }
+
         JsonElement? about = null;
         if (python)
         {
@@ -98,7 +121,8 @@ internal sealed class SuiteProgram(string directory, string other)
 
         string[] inputs = [.. Directory.EnumerateFiles(Path.Combine(directory, "Cases"), "*.cs").Order(StringComparer.Ordinal), "cases.py"];
         var machine = Machine.Read(directory, about, Machine.Hash(directory, "", inputs), "",
-            Machine.Hash(Path.GetDirectoryName(_script)!, "", "Case.cs", "FixedRandom.cs", "SuiteProgram.cs", "serve.py", "../TurnTimer.cs"), repeats);
+            Machine.Hash(Path.GetDirectoryName(_script)!, "", "Case.cs", "FixedRandom.cs", "SuiteProgram.cs", "serve.py", "../TurnTimer.cs",
+                "../PythonEnvironment.cs"), repeats);
         if (ResultFile.Open(file, machine.ToRow(), Console.Error) is not { } results)
         {
             return 2;
@@ -109,18 +133,11 @@ internal sealed class SuiteProgram(string directory, string other)
         var clock = Stopwatch.StartNew();
         foreach (var part in selection.Parts)
         {
-            foreach (var (item, size) in Rows(selection).Where(r => !done.Contains((part, r.Case.Name, r.Size))))
+            foreach (var (item, size) in Rows(selection).Where(r => IsTimed(part, r.Case, python) && !done.Contains((part, r.Case.Name, r.Size))))
             {
-                var compare = python && item.HasPython;
-                // On its own, Axiotypic has nothing to show with more threads than it uses.
-                if (part != "one-thread" && !compare && !item.UsesThreads)
-                {
-                    continue;
-                }
-
                 try
                 {
-                    var rows = Time(part, item, size, repeats, compare);
+                    var rows = Time(part, item, size, repeats, python && item.HasPython);
                     results.Add(rows.Select(r => r.ToJsonString()));
                     Console.Error.WriteLine($"{clock.Elapsed:hh\\:mm\\:ss} {part} {item.Name} {size}: {string.Join(", ", rows.Where(r => r.ContainsKey("seconds")).GroupBy(r => (string)r["engine"]!).Select(g => $"{g.Key} {ReportTables.Digits(1e6 * g.Min(r => (double)r["seconds"]!))} µs"))}");
                 }
@@ -196,6 +213,11 @@ internal sealed class SuiteProgram(string directory, string other)
 
     private int Versions(string commit, Selection selection, int pairs, double limit)
     {
+        if (IsEmpty(selection, python: false))
+        {
+            return 2;
+        }
+
         using var old = OldVersion.Build(directory, commit);
         if (old is null)
         {
@@ -216,7 +238,7 @@ internal sealed class SuiteProgram(string directory, string other)
     private static Ratios[] Measure(string name, Case item, int size, string program, string[] parts, int pairs)
     {
         Ratios[] ratios = [.. Parts.Select(part => new Ratios(part, []))];
-        foreach (var part in ratios.Where(r => parts.Contains(r.Measure) && (r.Measure == "one-thread" || item.UsesThreads)))
+        foreach (var part in ratios.Where(r => parts.Contains(r.Measure) && IsTimed(r.Measure, item, python: false)))
         {
             for (var pair = 0; pair < pairs; pair++)
             {

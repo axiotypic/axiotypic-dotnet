@@ -94,8 +94,8 @@ jobs:
         run: |
           dotnet build "$SUITE/Compare.cs" --configuration Release -p:RunAnalyzers=false
           dotnet build-server shutdown
-          # The name of an artifact cannot hold a slash.
-          echo "SUITE_NAME=${SUITE##*/}" >> "$GITHUB_ENV"
+          # The name of an artifact cannot hold a slash. Two families can have a suite with the same last name.
+          echo "SUITE_NAME=${SUITE//\//-}" >> "$GITHUB_ENV"
 
       # The name of the file becomes the name of the machine in the report.
       - name: Time this commit
@@ -107,7 +107,7 @@ jobs:
         run: |
           read -ra select <<< "$SELECT"
           dotnet run --no-build --file "$SUITE/Compare.cs" --configuration Release -- \
-            run "artifacts/benchmarks/$SUITE_NAME/$RUNNER_LABEL.jsonl" --no-python "${select[@]}"
+            run "artifacts/benchmarks/$SUITE/$RUNNER_LABEL.jsonl" --no-python "${select[@]}"
 
       # Exits with 1 when a case or model is slower beyond the limit. The table still reaches the report.
       - name: Compare with the baseline
@@ -121,7 +121,7 @@ jobs:
         run: |
           read -ra select <<< "$SELECT"
           dotnet run --no-build --file "$SUITE/Compare.cs" --configuration Release -- \
-            versions "$BASELINE" "${select[@]}" | tee "artifacts/benchmarks/$SUITE_NAME/$RUNNER_LABEL.versions.md"
+            versions "$BASELINE" "${select[@]}" | tee "artifacts/benchmarks/$SUITE/$RUNNER_LABEL.versions.md"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -156,19 +156,19 @@ jobs:
       - name: Write the report
         run: |
           cd artifacts/benchmarks
-          # Each directory has the name of a suite, whose program knows how to report its results.
-          for name in */; do
-            name="${name%/}"
-            program="$(ls "$GITHUB_WORKSPACE"/*/benchmarks/"$name"/Compare.cs)"
+          # The results of a suite are under its path in the repository, and its program knows how to report them.
+          mapfile -t suites < <(find . -name '*.jsonl' -printf '%P\n' | xargs -r -d '\n' dirname | sort -u)
+          for suite in "${suites[@]}"; do
+            program="$GITHUB_WORKSPACE/$suite/Compare.cs"
             dotnet build "$program" --configuration Release -p:RunAnalyzers=false
             {
-              echo "## $name: this commit on each runner"
+              echo "## $suite: this commit on each runner"
               echo
-              dotnet run --no-build --file "$program" --configuration Release -- report "$name"/*.jsonl
-              if ls "$name"/*.versions.md > /dev/null 2>&1; then
-                echo "## $name: compared with the baseline on the same machine"
+              dotnet run --no-build --file "$program" --configuration Release -- report "$suite"/*.jsonl
+              if ls "$suite"/*.versions.md > /dev/null 2>&1; then
+                echo "## $suite: compared with the baseline on the same machine"
                 echo
-                cat "$name"/*.versions.md
+                cat "$suite"/*.versions.md
               fi
             } >> report.md
           done

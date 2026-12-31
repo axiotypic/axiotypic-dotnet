@@ -92,7 +92,8 @@ static int Run(string directory, string file, Selection selection, int repeats, 
 
     var data = JsonSerializer.Serialize(Datasets.Create(directory));
     var machine = Machine.Read(directory, about, Machine.Hash(directory, data, "Models.cs", "models.py"), Study.DescribeSettings(),
-        Machine.Hash(directory, "", "Study.cs", "Engines.cs", "Scoring.cs", "fit.py", "../../../eng/benchmarks/TurnTimer.cs"), repeats);
+        Machine.Hash(directory, "", "Study.cs", "Engines.cs", "Scoring.cs", "fit.py", "../../../eng/benchmarks/TurnTimer.cs",
+            "../../../eng/benchmarks/PythonEnvironment.cs"), repeats);
     if (ResultFile.Open(file, machine.ToRow(), Console.Error) is not { } results)
     {
         return 2;
