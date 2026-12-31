@@ -476,7 +476,7 @@ internal static partial class PosteriorFormat
         private Dimension ReadDimension(SavedField field, ModelSchema[] schemas)
         {
             // Version 1 has no approximate curves.
-            string[] added = version >= 2 ? ["curve"] : [];
+            string[] added = version >= 5 ? ["curve", "rowSchema", "columnSchema"] : version >= 2 ? ["curve"] : [];
             field.CheckObject(["name", "length", "elementNames", "schema", "trainingRows", .. added]);
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
@@ -492,9 +492,18 @@ internal static partial class PosteriorFormat
                 throw settings.Invalid("no groups and no training rows for the functions of a curve");
             }
 
+            var (rows, columns) = (field.Optional("rowSchema"), field.Optional("columnSchema"));
+            if ((rows ?? columns) is { } side && (field.Optional("elementNames") is null || trainingRows is not null || curve is not null))
+            {
+                throw side.Invalid("groups only for a table that names its cells");
+            }
+
             if (field.Optional("elementNames") is { } names)
             {
-                return WithCurve(ReadElementNames(field, names, name, length));
+                var named = ReadElementNames(field, names, name, length);
+                return rows is null && columns is null ? WithCurve(named)
+                    : named.WithTableGroups(ReadGroups(rows), ReadGroups(columns))
+                        ?? throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the cells at {field.Path}.");
             }
 
             if (field.Optional("schema") is not { } reference)
@@ -502,14 +511,14 @@ internal static partial class PosteriorFormat
                 return WithCurve(new Dimension(name, length) { HasTrainingRows = trainingRows is not null });
             }
 
-            if (Position(reference, schemas) is not { Population: null } schema)
-            {
-                throw reference.Invalid("the position of a set of groups");
-            }
-
-            var dimension = Dimension.ForGroups(schema.Groups[0]);
+            var dimension = Dimension.ForGroups(ReadGroups(reference)!);
             return dimension.Name == name && dimension.Length == length ? dimension
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the dimension at {field.Path}.");
+
+            GroupIndex? ReadGroups(SavedField? position) =>
+                position is not { } item ? null
+                    : Position(item, schemas) is { Population: null } schema ? schema.Groups[0]
+                    : throw item.Invalid("the position of a set of groups");
 
             Dimension WithCurve(Dimension plain) =>
                 curve is { } item ? Dimension.ForRecord(plain, ReadCurve(item, length))! : plain;

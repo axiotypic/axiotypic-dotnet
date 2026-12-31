@@ -25,6 +25,7 @@ internal enum Operation
     Thresholds, OrderedLogistic,
     LogProportions, Multinomial, MultinomialOfLog,
     ValueRange,
+    ZeroSum,
     Categorical,
 }
 
