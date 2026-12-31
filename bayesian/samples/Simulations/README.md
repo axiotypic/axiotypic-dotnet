@@ -13,6 +13,10 @@ report. Both programs run fresh fits and print the same comparisons. Each headin
 candidate. Read the job counts and sampling warnings before the table. The short run illustrates the output.
 Its rank counts have little power to detect a faulty fit.
 
+The sample has a scheduler of its own to show each step. For your own experiment, start with
+[`StudySimulation`](../../../numerics/src/Axiotypic.Statistics/README.md#simulated-studies). It gives each study its random
+numbers, keeps failures in the count and calculates bias, coverage and the rate of any goal.
+
 | Experiment | Short run | Full run | What changes between datasets |
 | --- | ---: | ---: | --- |
 | Recovery | 16 | 256 | Responses at each fixed truth |

@@ -20,7 +20,8 @@ public closed partial class ParameterDraws
         Sampler = saved.Sampler;
         Import = saved.Import;
         IsReloaded = true;
-        KnownParameterCount = saved.Importance is null && saved.Lineage is null ? Parameters.Count : 0;
+        KnownParameterCount = saved.TunedParameters
+            ?? (saved.Importance is null && saved.Lineage is null ? Parameters.Count : 0);
         Responses = saved.Responses ?? [];
     }
 
@@ -77,4 +78,5 @@ public closed partial class ParameterDraws
 /// <summary>The checked parts of a file that every kind of draws has.</summary>
 internal sealed record SavedDraws(ulong Seed, VariableDraws[] Variables, ModelParameter[] Parameters, int MoveCount,
     SamplerDiagnostics? Sampler = null, ImportanceWeights? Importance = null, ParticleLineage? Lineage = null,
-    int[]? RowIds = null, ImportedRun? Import = null, bool SeparateChains = false, ResponseRecord[]? Responses = null);
+    int[]? RowIds = null, ImportedRun? Import = null, bool SeparateChains = false, ResponseRecord[]? Responses = null,
+    int? TunedParameters = null);

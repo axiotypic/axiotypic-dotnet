@@ -97,3 +97,46 @@ let ``The exception for a missing plan explains the finding`` () =
         + "Affected variable prior. Source 'tutoring'. Row 2 (zero-based).",
         error.Message
     )
+
+let private noPlan (code: ModelCode) (binding: OutcomeBinding) =
+    match binding.TryGetPlan() with
+    | true, _ -> failwith "The binding has a plan."
+    | false, plan -> Assert.Null plan
+
+    let error = Assert.Throws<OutcomeBindingException>(fun () -> binding.RequirePlan() |> ignore)
+    Assert.Same(binding, error.Binding)
+    Assert.StartsWith($"No comparison plan. Check the graph and data reports for {code}.\n", error.Message)
+
+[<Fact>]
+let ``A model without the treatment does not claim that the data supports the comparison`` () =
+    let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + s)
+    let binding = question.BindOutcome(recipe, students [| 0; 0; 0; 0 |])
+
+    Assert.False binding.DataReport.Passed
+    Assert.Empty binding.DataReport.Diagnostics
+    Assert.Equal(BindingStatus.NotEvaluated, binding.DataReport.Status)
+    Assert.Equal(BindingStatus.NotEvaluated, binding.DataReport.TreatmentSupport)
+
+    Assert.Equal(
+        lines
+            [ "The data checks are incomplete. Treatment support was not checked. The graph report gives the reason." ],
+        string binding.DataReport
+    )
+
+    noPlan ModelCode.TreatmentAbsent binding
+
+[<Fact>]
+let ``The graph and the data can each pass when the other fails`` () =
+    let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + t + s)
+    let mismatch = question.AdjustFor([||]).BindOutcome(recipe, students [| 0; 1; 0; 1 |])
+    Assert.False mismatch.Report.Passed
+    Assert.True mismatch.DataReport.Passed
+    Assert.Equal(BindingStatus.Passed, mismatch.DataReport.Status)
+    Assert.Equal(lines [ "The data passed the checks." ], string mismatch.DataReport)
+    noPlan ModelCode.SetMismatch mismatch
+
+    let sparse = question.AdjustFor([| prior |]).BindOutcome(recipe, students [| 0; 1; 0; 0 |])
+    Assert.True sparse.Report.Passed
+    Assert.Equal(BindingStatus.Failed, sparse.DataReport.Status)
+    Assert.Equal(BindingStatus.Failed, sparse.DataReport.TreatmentSupport)
+    noPlan ModelCode.EmptyStratum sparse

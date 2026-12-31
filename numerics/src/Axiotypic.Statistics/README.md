@@ -256,7 +256,8 @@ round the smallest values to zero.
 that is three quarters of the way from 10 to 20, giving 17.5.
 
 `Quantiles` takes several probabilities or uses equally spaced probabilities. Ties can give repeated cut points, so
-the resulting groups can differ in size. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
+the resulting groups can differ in size. To put each row in its group, use
+[`QuantileBins`](#groups-of-about-equal-size). `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
 NumPy and R also default to linear interpolation at the same positions.
 
 Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
@@ -270,6 +271,51 @@ When a quantile falls between a negative and a positive integer or decimal, roun
 first can erase the result. When computing in `double`, `Quantile`, `Quantiles` and `Describe` keep the original
 pair if conversion could lose digits. `Median` does the same for a midpoint. For example,
 `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives −0.5. Converting the two values first would give zero.
+
+### Groups of about equal size
+
+`QuantileBins` takes a number of groups and returns the
+[bins](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins)
+that split a column into them. The edges are the quantiles of the values that are present.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var score = Col.Named<double>("score");
+ReadOnlyDataFrame training = [ReadOnlySeries.Create([31.0, 40, 44, 52, 47, 60], "score")];
+
+var thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high");
+var grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds));
+// thirds.Edges = 42.666666666666664, 48.666666666666664
+// group = low, low, middle, high, middle, high
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let score = Col.Named<float>("score")
+let training = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 31.; 40.; 44.; 52.; 47.; 60. |], "score"))
+
+let thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high")
+let grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds))
+```
+
+Use `thirds` on new scores to put them in the training groups. The ends are open, so a new score below 31 is low and one
+above 60 is high.
+
+Equal values always share a group. If many are equal, quantiles repeat and there are fewer groups than you asked for.
+`QuantileBins` then throws `ArgumentException`. Pass `allowFewer: true` to accept them and read how many there are from
+`Count`. By default a value equal to an edge goes in the group below it. `ClosedSide.Left` puts it in the group above.
+
+A method such as `InvertedCdf` picks one of the values as the edge. Closed on the left, the lowest group can then be
+empty, even if all values differ.
+
+An edge is a `double`. If a quantile rounds across a value, the edge moves to the nearest `double` that keeps the value
+in its group. Two large whole numbers can be too close for any `double` to separate them, and that is an error.
 
 ## Skewness, kurtosis and Describe
 
@@ -1857,6 +1903,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
 | [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
 | [`BinomialTest.Exact(successes, trials, nullProbability, tail)`](#exact-test-of-one-proportion) | `binomtest` | Does a count of successes agree with this probability? |
+| [`PValueAdjustment.BenjaminiHochberg(pValues)`](#adjust-p-values-for-several-tests) | `false_discovery_control` | Which of many results stand out, if a few may be false positives? |
 
 ```csharp
 using Axiotypic.Statistics;
@@ -1989,6 +2036,45 @@ the counts.
 A missing value gives NaN for both U and the p-value. An infinite value counts as the largest or the smallest. If all the
 values are equal, only one U is possible and the p-value is 1, where SciPy's approximation can give NaN. Values tie only
 if they are exactly equal, so round calculated values first if tiny differences should not count.
+
+### Adjust p-values for several tests
+
+If you run 100 tests of true null hypotheses at 0.05, expect about five small p-values by chance. `PValueAdjustment`
+limits the false discovery rate instead. This is the expected share of true null hypotheses among those that you reject,
+counted as zero if you reject none. To keep it to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] pValues = [0.01, 0.04, 0.03];
+double[] adjusted = PValueAdjustment.BenjaminiHochberg(pValues);       // 0.03, 0.04, 0.04
+double[] anyDependence = PValueAdjustment.BenjaminiYekutieli(pValues); // 0.055, 0.0733, 0.0733
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let pValues = [| 0.01; 0.04; 0.03 |]
+let adjusted = PValueAdjustment.BenjaminiHochberg(ReadOnlySpan pValues)       // 0.03, 0.04, 0.04
+let anyDependence = PValueAdjustment.BenjaminiYekutieli(ReadOnlySpan pValues) // 0.055, 0.0733, 0.0733
+```
+
+| Method | Use it if the tests |
+| --- | --- |
+| `BenjaminiHochberg` | Are independent, or depend on each other in a suitable positive way |
+| `BenjaminiYekutieli` | May depend on each other in any way. It rejects fewer hypotheses. |
+
+The results are in the order of the input, and an empty input gives an empty array. A missing value or one outside 0 to
+1 throws `NumericsArgumentException`, because leaving it out would change the other results. Pass the p-values of every
+test that you ran, and not only the small ones.
+
+Holm's method answers a stricter question. It limits the chance of rejecting even one true null hypothesis. For the
+p-values above, it multiplies the smallest by 3, the next by 2 and the largest by 1, and never lets a value fall below
+the one before. That gives 0.03, 0.06 and 0.06, in the order of the input. At 0.05, Holm's method rejects only the first
+hypothesis. Benjamini and Hochberg's method rejects all three, and accepts that some rejections may be wrong. Choose
+Holm's criterion if a single false positive would be costly, and the false discovery rate to pick out results for further
+study.
 
 ## Power and sample size
 
@@ -2255,6 +2341,11 @@ You decide what a size means. Here it is the number of pupils who start in each 
   and the number of the study. Other sizes and the number of workers change nothing. Reusing the same draws can reduce
   the random error of the difference when the two plans tend to succeed on the same data. Use another seed to check a
   result independently.
+- **Compare two analyses with one run each.** Give both runs the same seed, the same sizes and the same `generate`. They
+  then analyze the same data, and each report counts its own failures. If one run did both analyses, a study in which one
+  of them failed would have no result for the other either. Do not catch the exception and return null instead. The
+  study then counts as completed, so `Missing` stays the same and the rate has no bounds. The goal also gets the null. A
+  goal such as `result => result is { PValue: <= 0.05 }` counts it as a miss, and one that does not expect it can throw.
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
@@ -2280,6 +2371,28 @@ if (rate.Missing > 0)
 allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
 only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
 not pass its checks.
+
+The report does not keep the data. To look into a failure, make the data again from the same random numbers. `generate`
+is the function that you gave to `Run`:
+
+```csharp
+var report = reports[0];
+var failed = report.Outcomes.First(outcome => outcome.Status == StudyStatus.Failed);
+var random = PhiloxStreams.Create(report.Seed, report.Streams.Operation, report.Size, failed.Study.Index);
+random.NextUInt64(); // The seed of the analysis comes first. It is also in failed.Study.AnalysisSeed.
+var (data, gain) = generate(report.Size, random);
+```
+
+```fsharp
+let report = reports[0]
+let failed = report.Outcomes |> Seq.find (fun outcome -> outcome.Status = StudyStatus.Failed)
+let random = PhiloxStreams.Create(report.Seed, report.Streams.Operation, report.Size, failed.Study.Index)
+random.NextUInt64() |> ignore // The seed of the analysis comes first. It is also in failed.Study.AnalysisSeed.
+let study = generate report.Size random
+```
+
+With that seed, the analysis does what it did in the run. You can also give a Bayesian fit another seed or more draws, to
+see whether the data or the draws caused the failure. The study still counts as failed in the plan.
 
 If you cancel the token, `Run` returns the studies that finished and does not throw. The others count as missing. Pass a
 fresh `StudySimulationProgress` to follow a long run from another thread.

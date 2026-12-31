@@ -233,7 +233,7 @@ same key type, keys, order and labels. Declare the levels in advance if the pane
 
 `WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
 explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
-sample. The title, color override, opacity and line width must agree. A marker, its size, dashes and a pattern must
+sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
 agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
 layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
 restore local legends.
@@ -1341,21 +1341,24 @@ outliers of a box plot also get an outline 1.5 units wide in the background colo
 other markers. The outline covers none of an opaque marker. In a translucent layer some color shows through the inner
 half of the outline.
 
-A line and its points share a legend sample 24 units wide. A marker above the default size widens the samples, so that as
-much of the dashes shows beside it as in a sample without a marker. A large marker also keeps the plot area further from
-the edges of the page or grid cell, so that a point on a limit is drawn whole. The limits of the axes stay the same.
+A line and its points share a legend sample 24 units wide. Dashes beside a marker, a marker above the default size, or
+dashes on a line wider than 2 units can widen the samples, so that each part of the dashes shows. This leaves less room
+for the labels. A fill under the same title leaves a clear strip for the line, because the line has the color of the
+fill. A large marker also keeps the plot area further from the edges of the page or grid cell, so that a point on a
+limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
 it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each
 change only that part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
 
 In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an
-entry. Different settings get separate samples under the same title. A marker, dashes or a pattern part two layers only
-if both can use it, so a line with dashes and points with a marker share a sample. Line dashes, point shapes and fill
-patterns still distinguish series without color. There are six such styles by default. If two titled series with the
-same kinds of marks have the same one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once.
-Line widths and marker sizes do not count as a difference. Untitled layers other than rules count toward the six but are
-not checked.
+entry. Different settings get separate samples under the same title. A line width, a marker, dashes or a pattern part
+two layers only if both can use it, so a wide line with dashes and points with a marker share a sample. If two lines of
+different widths and points have one title, the points share the row of the line that comes first in the panel. Give the
+lines different titles to choose the row yourself. Line dashes, point shapes and fill patterns still distinguish series
+without color. There are six such styles by default. If two titled series with the same kinds of marks have the same
+one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once. Line widths and marker sizes do
+not count as a difference. Untitled layers other than rules count toward the six but are not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses

@@ -8,6 +8,7 @@
     <Compile Include="DataFrameTests.fs" />
     <Compile Include="FrameBindingTests.fs" />
     <Compile Include="FrameOperationsTests.fs" />
+    <Compile Include="NumericBinsTests.fs" />
     <Compile Include="FrameGroupingTests.fs" />
     <Compile Include="FrameCombineTests.fs" />
     <Compile Include="DateOnlySeriesTests.fs" />

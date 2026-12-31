@@ -16,21 +16,25 @@ internal sealed class SavDictionary
     internal const int CellSize = 8;
 
     // The numbers of the extension records that we use. The others hold nothing that the reader returns.
-    private const int IntegerInfo = 3;
-    private const int FloatInfo = 4;
-    private const int Display = 11;
-    private const int LongNames = 13;
-    private const int LongTexts = 14;
-    private const int LongRowCount = 16;
-    private const int EncodingName = 20;
-    private const int LongTextLabels = 21;
-    private const int LongTextMissing = 22;
+    internal const int IntegerInfo = 3;
+    internal const int FloatInfo = 4;
+    internal const int Display = 11;
+    internal const int LongNames = 13;
+    internal const int LongTexts = 14;
+    internal const int LongRowCount = 16;
+    internal const int EncodingName = 20;
+    internal const int LongTextLabels = 21;
+    internal const int LongTextMissing = 22;
 
     // How SPSS stores a text of more than 255 bytes.
-    private const int MaxPart = 255;
-    private const int WidthPerPart = 252;
-    private const int MaxWidth = 32767;
+    internal const int MaxPart = 255;
+    internal const int WidthPerPart = 252;
+    internal const int MaxWidth = 32767;
     private const int MaxParts = (MaxWidth + WidthPerPart - 1) / WidthPerPart;
+
+    // LOWEST in a range, for a file that we write or one that does not name its own number. The lowest number of all means
+    // that there is no answer.
+    internal static readonly double Lowest = Math.BitIncrement(-double.MaxValue);
 
     private readonly SavBytes _input;
     private readonly List<Record> _records = [];
@@ -55,7 +59,7 @@ internal sealed class SavDictionary
         // The machine floating-point record lists SYSMIS, HIGHEST and LOWEST, in that order.
         var floats = _input.Part(Extension(FloatInfo, sizeof(double), 3));
         (SystemMissing, _highest, _lowest) = floats.Remaining == 0
-            ? (-double.MaxValue, double.MaxValue, Math.BitIncrement(-double.MaxValue))
+            ? (-double.MaxValue, double.MaxValue, Lowest)
             : (floats.Double(), floats.Double(), floats.Double());
         var rows = Extension(LongRowCount, sizeof(long), 2);
         if (!rows.IsEmpty && _input.ToInt64(rows.Span[sizeof(long)..]) is >= 0 and var count)
@@ -585,7 +589,7 @@ internal sealed class SavDictionary
         return bytes.IsEmpty ? null : Text.Decode(bytes, where, isFull: mayBeCut && bytes.Length == field.Length);
     }
 
-    private static int Cells(int width) => Math.Max(1, (width + CellSize - 1) / CellSize);
+    internal static int Cells(int width) => Math.Max(1, (width + CellSize - 1) / CellSize);
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Record(ReadOnlyMemory<byte> Name, ReadOnlyMemory<byte> Label, int Width, int Format, int FirstCell,

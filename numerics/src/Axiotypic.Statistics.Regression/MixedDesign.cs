@@ -27,6 +27,9 @@ internal sealed partial class MixedDesign
     // Standard deviations of the group effects in a ladder, in units of the residuals.
     private static readonly double[] s_rungs = [0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 1e4];
 
+    // Standard deviations of correlated group effects at a starting point, in units of the residuals.
+    private static readonly double[] s_correlatedEffects = [10, 100];
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
@@ -140,6 +143,33 @@ internal sealed partial class MixedDesign
         int[] alone = terms.Length > 1 ? terms : [];
         return alone.Select(term => (int?)term).Prepend(null)
             .Select(term => Array.ConvertAll(s_rungs, size => Uncorrelated(size, term)));
+    }
+
+    // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. The order of the rows
+    // decides the signs of the orthonormal columns. So for two or three columns, use every pattern of signs. Then a change of sign
+    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, use only the
+    // pattern with equal signs, and those where one column after the first differs. They still give each two columns both signs.
+    internal IEnumerable<double[]> Correlated()
+    {
+        foreach (var (first, order) in FactorBlocks.Where(block => block.Order > 1))
+        {
+            // The column whose sign differs from all others, or -1 if none does.
+            var differing = Enumerable.Range(1, order - 1).Prepend(-1);
+            foreach (var column in order == 3 ? differing.Append(0) : differing)
+            {
+                foreach (var size in s_correlatedEffects)
+                {
+                    var point = Uncorrelated(s_rungs[0]);
+                    for (var j = 0; j < order; j++)
+                    {
+                        // A pattern and its opposite are the same point, so the first column always has a positive sign.
+                        point[first + Packed(j, 0)] = j > 0 && (column == j || column == 0) ? -size : size;
+                    }
+
+                    yield return point;
+                }
+            }
+        }
     }
 
     // For counts, a likelihood at the usual coefficients says little about a size of the group effects. So search from a few extreme

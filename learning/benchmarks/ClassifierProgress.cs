@@ -38,7 +38,7 @@ var x = Tensor.Create(values, [Rows, Columns]);
 var plan = TreeClassifiers.BoostedTrees(8, 0.2, positiveWeight: 2, tree: TreeRegressors.RegressionTree(maxLeaves: 8),
     rowShare: 0.8, columnShare: 0.8);
 var stopping = plan.StopEarly(Splits.Holdout(0.2), patience: 3,
-    scores: [ValidationScore.LogLoss, ValidationScore.AveragePrecision]);
+    scores: [ValidationScore.LogLoss, ValidationScore.AveragePrecision], stopOnAnyScore: true);
 string[] modes = ["plain", "unread", "poll"];
 Console.Out.WriteLine(Probe.Header);
 foreach (var workers in new[] { 1, 4 })

@@ -108,6 +108,8 @@ public sealed class SelectedRowsTests
         ["ordered answers with one predictor"] = v => Answers(v, v.Shared, ["low", "middle", "high", "top"]),
         ["unordered answers"] = v => new Categorical(v.Row, v.Shared).LogProbabilities(
             new UnorderedAnswers(["home", "school", "clinic"], ["school", "clinic", "home", "school"])),
+        ["grouped unordered answers"] = v => new Categorical(v.Row, v.Shared)
+            .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 0, 0], [5, 1, 2], [0, 3, 4]])),
         // Only the second row reads the thresholds of the second group.
         ["ordered answers of groups"] = v => Answers(v, v.Row, ["low", "middle", "high"], "a", "b", "c", "a"),
         // There are as many thresholds as rows, in another order.
@@ -128,6 +130,11 @@ public sealed class SelectedRowsTests
         ["proportions of groups"] = v => GroupedProportions(v, out var groups)[1][groups] * v.Row,
         ["multinomial from proportions of groups"] = v => new Multinomial(GroupedProportions(v, out var groups), groups)
             .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 4, 0], [5, 1, 2], [0, 3, 4]])),
+        // No row has the third group or the cell in the first row and the third column.
+        ["effects that add up to zero"] = v => v.Model.ZeroSumEffects("effects", v.PositiveShared, new Dimension("group", 4))
+            [[3, 0, 1, 0]] * v.Row,
+        ["a table that adds up to zero"] = v => v.Model.ZeroSumTable("table", v.PositiveShared, new Dimension("row", 2),
+            new Dimension("column", 3)).Values[[4, 0, 1, 5]] * v.Row,
         // The first input looks up two rows of a product, so its copy needs only those.
         ["custom function"] = v => Functions.Custom("scaled squares", [(v.Row * 2)[[3, 1]], v.Shared], Rows,
             (inputs, result, _) =>

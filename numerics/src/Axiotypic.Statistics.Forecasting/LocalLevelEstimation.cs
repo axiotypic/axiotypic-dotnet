@@ -42,34 +42,7 @@ internal sealed class LocalLevelEstimation
 
     internal static LocalLevelEstimate Fit(ReadOnlySpan<double> history, int maxEvaluations = 1024)
     {
-        History.ThrowIfInfinite(history, nameof(history));
-        var count = 0;
-        var minimum = double.PositiveInfinity;
-        var maximum = double.NegativeInfinity;
-        foreach (var value in history)
-        {
-            if (!double.IsNaN(value))
-            {
-                count++;
-                minimum = Math.Min(minimum, value);
-                maximum = Math.Max(maximum, value);
-            }
-        }
-
-        if (count < 3)
-        {
-            throw new ArgumentException("Estimating both variances needs at least three observed values.", nameof(history));
-        }
-
-        if (minimum == maximum)
-        {
-            throw new InvalidOperationException("A constant history has no positive maximum likelihood scale.");
-        }
-
-        // Tie decisions use the normalized log likelihood. Base the unit
-        // on the spread so an exact translation cannot change that unit.
-        var range = maximum - minimum;
-        var exponent = double.IsFinite(range) ? Math.ILogB(range) : 1024;
+        var exponent = LocalLevelUnits.FromHistory(history, minimumCount: 3, out _).Exponent;
         var search = new LocalLevelEstimation(history, exponent, maxEvaluations);
         var best = search.FindMaximum();
         var q = Restore(best, best.Gain * best.Gain, exponent);
