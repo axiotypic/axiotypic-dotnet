@@ -16,9 +16,13 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 /// call <see cref="Save"/>.
 /// </para>
 /// <para>
+/// If the study was analyzed more than once, give the whole <see cref="StudyHistory"/>. The report is then about one attempt and
+/// lists all of them, so that a reader cannot take one of several analyses for the only one.
+/// </para>
+/// <para>
 /// A report is not anonymous. The plan has the levels of each category, and a small study can be worked out from its estimates.
 /// </para>
-/// To check a report against its record, make it again with <see cref="Create"/> and the <see cref="Disclosure"/> of the report. Both
+/// To check a report against its record, make it again with <c>Create</c> and the <see cref="Disclosure"/> of the report. Both
 /// save the same bytes if nothing from the record changed. What the authors say is not in the record, so compare that by eye. A
 /// reader without the record cannot tell whether someone changed the report.
 /// </remarks>
@@ -27,8 +31,8 @@ public sealed class PublicReport : IContentSource
     private readonly int[] _withheldDetails;
 
     internal PublicReport(Disclosure disclosure, AnalysisPlan plan, string studyId, string revision, int rowCount, ulong seed,
-        BinomialGrid? expectedGrid, bool isReplay, PublicParentRun? parent, RunEnvironment environment, RunIssue[] notes,
-        MethodOutcome[] outcomes, int[] withheldDetails)
+        BinomialGrid? expectedGrid, bool isReplay, PublicParentRun? parent, PublicAttempt[] attempts, int attempt, RunEnvironment environment,
+        RunIssue[] notes, MethodOutcome[] outcomes, int[] withheldDetails)
     {
         Disclosure = disclosure;
         Plan = plan;
@@ -39,6 +43,8 @@ public sealed class PublicReport : IContentSource
         ExpectedGrid = expectedGrid;
         IsReplay = isReplay;
         Parent = parent;
+        Attempts = ImmutableCollectionsMarshal.AsImmutableArray(attempts);
+        Attempt = attempts.Length == 0 ? null : attempts[attempt - 1];
         Environment = environment;
         Notes = ImmutableCollectionsMarshal.AsImmutableArray(notes);
         Outcomes = ImmutableCollectionsMarshal.AsImmutableArray(outcomes);
@@ -74,6 +80,16 @@ public sealed class PublicReport : IContentSource
     /// <summary>Gets the earlier run that the study replicates, or null for a first analysis.</summary>
     public PublicParentRun? Parent { get; }
 
+    /// <summary>Gets the attempt that the report is about, or null if the report comes from one record.</summary>
+    public PublicAttempt? Attempt { get; }
+
+    /// <summary>Gets every attempt in the history of the study, or none if the report comes from one record.</summary>
+    /// <remarks>
+    /// All of them analyze the same rows, so a later one is not independent evidence. The authors gave the list. It cannot show that
+    /// they left out an attempt that no other one follows.
+    /// </remarks>
+    public IReadOnlyList<PublicAttempt> Attempts { get; }
+
     /// <summary>Gets the version of the library and the system of the program that made the record.</summary>
     public RunEnvironment Environment { get; }
 
@@ -93,23 +109,58 @@ public sealed class PublicReport : IContentSource
     /// <summary>Gets what the report leaves out, and what its reader cannot check without that.</summary>
     public IReadOnlyList<WithheldItem> Withheld { get; }
 
-    /// <summary>Takes a report from a record. It writes no file.</summary>
+    /// <summary>Takes a report from the record of a first run or of a replay. It writes no file.</summary>
+    /// <remarks>One record cannot say whether there were later analyses, and the report says so.</remarks>
     /// <param name="record">The private record, which does not change.</param>
     /// <param name="disclosure">What the authors say, and what they release.</param>
     /// <exception cref="ArgumentException">
     /// The disclosure names a method that the plan does not have, or a value that a method with estimates did not give. Or it says
     /// that an analysis was planned although its plan was changed after someone saw an outcome. Or a text that the report needs has
-    /// a hash, and the disclosure does not allow one. Or a number is too large to round.
+    /// a hash, and the disclosure does not allow one. Or a number is too large to round. Or the record is a later analysis of its
+    /// study, which needs the <see cref="StudyHistory"/>.
     /// </exception>
-    /// <exception cref="NotSupportedException">The record is a reanalysis. See <see cref="RunRequest.Reanalyze"/>.</exception>
     public static PublicReport Create(RunRecord record, Disclosure disclosure)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(disclosure);
         if (record.Request.Reanalyzed is not null)
         {
-            // Without the earlier runs, a reader could take one of several analyses for the only one.
-            throw new NotSupportedException("A report cannot yet say that a run analyzes a study again. Report the first run of the study.");
+            // Without the other attempts, a reader could take one of several analyses for the only one.
+            throw new ArgumentException(record.Request.IsReplay
+                ? "The record repeats a later analysis of its study. Report the analysis that it repeats, with the StudyHistory of the study."
+                : "The record is a later analysis of its study. Give the StudyHistory with every attempt, and the number of this one.", nameof(record));
+        }
+
+        return Create(record, null, 0, disclosure);
+    }
+
+    /// <summary>Takes a report about one attempt from the history of a study, and lists every attempt. It writes no file.</summary>
+    /// <remarks>
+    /// The list has the plan, the seed and the status of each attempt. It says what was planned and what was exploratory. It has no
+    /// estimates, so make a report about each attempt whose answers you want to share.
+    /// </remarks>
+    /// <param name="history">The private history, with every attempt at the study.</param>
+    /// <param name="number">The <see cref="StudyAttempt.Number"/> of the attempt that the report is about. The first run is 1.</param>
+    /// <param name="disclosure">What the authors say about this attempt, and what they release.</param>
+    /// <exception cref="ArgumentException">
+    /// The disclosure does not fit the record of the attempt, as in the other overload. Or it says that an analysis was planned and
+    /// the record says that it was exploratory. Or it releases the reason for an attempt that the history does not have.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The history has no attempt with this number.</exception>
+    public static PublicReport Create(StudyHistory history, int number, Disclosure disclosure)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentOutOfRangeException.ThrowIfLessThan(number, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(number, history.Attempts.Count);
+        ArgumentNullException.ThrowIfNull(disclosure);
+        return Create(history.Attempts[number - 1].Record, history, number, disclosure);
+    }
+
+    private static PublicReport Create(RunRecord record, StudyHistory? history, int number, Disclosure disclosure)
+    {
+        if (disclosure.AttemptReasons.FirstOrDefault(attempt => attempt > (history?.Attempts.Count ?? 0)) is > 0 and var absent)
+        {
+            throw new ArgumentException(FormattableString.Invariant($"The report has no attempt {absent}."), nameof(disclosure));
         }
 
         if (disclosure.Reasons.Concat(disclosure.Details.Keys).FirstOrDefault(id => record.Plan.FindMethod(id) is null) is { } unknown)
@@ -121,6 +172,11 @@ public sealed class PublicReport : IContentSource
         {
             throw new ArgumentException("The record says that the plan was changed after someone saw an outcome, so the analysis is exploratory.",
                 nameof(disclosure));
+        }
+
+        if (disclosure.Kind == AnalysisKind.Planned && record.Request.Reanalyzed?.Kind == AnalysisKind.Exploratory)
+        {
+            throw new ArgumentException("The record says that this attempt is exploratory, so the authors cannot say that they planned it.", nameof(disclosure));
         }
 
         PublicParentRun? parent = null;
@@ -148,7 +204,26 @@ public sealed class PublicReport : IContentSource
 
         return new PublicReport(disclosure, record.Plan, CheckText(record.StudyId, "The name of the study", disclosure),
             CheckText(record.Revision, "The version of the data", disclosure), record.RowCount, record.Request.Seed,
-            disclosure.ReleasesGrid ? record.Request.ExpectedGrid : null, record.Request.IsReplay, parent, record.Environment, notes, outcomes, withheld);
+            disclosure.ReleasesGrid ? record.Request.ExpectedGrid : null, record.Request.IsReplay, parent, history is null ? [] : ListAttempts(history, number, disclosure), number,
+            record.Environment, notes, outcomes, withheld);
+    }
+
+    private static PublicAttempt[] ListAttempts(StudyHistory history, int reported, Disclosure disclosure)
+    {
+        var attempts = new PublicAttempt[history.Attempts.Count];
+        foreach (var attempt in history.Attempts)
+        {
+            // An attempt comes after the one that it follows, so that one is in the list already.
+            var link = attempt.Record.Request.Reanalyzed;
+            attempts[attempt.Number - 1] = new PublicAttempt(attempt.Number, attempt.Earlier is { } earlier ? attempts[earlier.Number - 1] : null,
+                attempt.Record.Plan, attempt.Record.Request.Seed, attempt.Record.Status,
+                link is null ? null : attempt.Number == reported ? disclosure.Kind : link.Kind,
+                link is not null && disclosure.AttemptReasons.Contains(attempt.Number)
+                    ? CheckText(link.Reason, FormattableString.Invariant($"The reason for attempt {attempt.Number}"), disclosure) : null,
+                attempt.Record.Request.Parent is { } parent ? CheckText(parent.StudyId, "The name of the earlier study", disclosure) : null);
+        }
+
+        return attempts;
     }
 
     /// <summary>Shows everything that the file of the report has, and what the report leaves out.</summary>
@@ -282,6 +357,16 @@ public sealed class PublicReport : IContentSource
         if (Parent is { PlanChangeKind: not null, PlanChangeReason: null })
         {
             yield return new(WithheldPart.PlanChangeReason, "You cannot judge why the plan was changed.");
+        }
+
+        if (Attempts.Count > 1)
+        {
+            yield return new(WithheldPart.OtherAttempts, "You cannot see what the other attempts at this study answered, or how much the answers differ.");
+        }
+
+        foreach (var attempt in Attempts.Where(attempt => attempt is { Earlier: not null, Reason: null }))
+        {
+            yield return new(WithheldPart.AttemptReason, FormattableString.Invariant($"The record says why there was an attempt {attempt.Number}."));
         }
 
         for (var i = 0; i < Outcomes.Count; i++)

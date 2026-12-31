@@ -38,8 +38,14 @@ internal static class PublicReportContent
             content = content.Add(new ParagraphBlock("This run repeats an earlier one on the same rows. It is not new evidence."));
         }
 
+        content = content.Add(new ParagraphBlock(options.Text($"{AttemptText(report)}")));
         content = AddResults(content, report, options);
         content = AddPlan(content, report, options);
+        if (report.Attempts.Count > 1)
+        {
+            content = AddAttempts(content, report.Attempts, options);
+        }
+
         if (report.Parent is { } parent)
         {
             content = AddParent(content, report.Plan, parent, options);
@@ -54,6 +60,23 @@ internal static class PublicReportContent
         return disclosure.Remarks.Count == 0 ? content
             : content.Add(new HeadingBlock(2, "Remarks from the authors"),
                 new ListBlock(ListKind.Bulleted, [.. disclosure.Remarks.Select(remark => options.Text($"{remark}"))]));
+    }
+
+    /// <summary>Says near the top how many analyses there were, so that nobody takes one of several for the only one.</summary>
+    private static string AttemptText(PublicReport report)
+    {
+        if (report.Attempt is not { } attempt)
+        {
+            return "The report comes from one record, which cannot say whether the authors analyzed the study again.";
+        }
+
+        var count = report.Attempts.Count;
+        return count == 1 ? "The authors list no other analysis of this study."
+            : FormattableString.Invariant($"This is attempt {attempt.Number} of {count} at the same rows. ") +
+                (attempt.Earlier is null ? "It is the first run of the study."
+                    : "It is a later analysis of the data of the first run, so it is not independent evidence.") +
+                (attempt.ReplicatedStudyId is null && report.Attempts[0].ReplicatedStudyId is { } study
+                    ? $" The first run replicates the study '{study}', and a report about that run says more." : "");
     }
 
     private static string KindText(AnalysisKind kind) => kind == AnalysisKind.Planned
@@ -163,6 +186,22 @@ internal static class PublicReportContent
             new("Settings", method => method.Settings.ToString()),
             new("Random numbers", method => method.Streams is { } streams ? $"{streams.Operation}, {PlanText.Show(streams.Count)} streams"
                 : method.IsRandomized ? "Unknown streams" : "None")));
+    }
+
+    private static RichContent AddAttempts(RichContent content, IReadOnlyList<PublicAttempt> attempts, ContentOptions options)
+    {
+        content = content.Add(new HeadingBlock(2, "Every attempt at this study"),
+            new ParagraphBlock("The authors gave this list. Nobody can tell from this report whether they left out an attempt."),
+            PlanContent.Table<PublicAttempt>(options, attempts, attempts.Count,
+                new("Attempt", attempt => attempt.Number), new("Follows", attempt => attempt.Earlier?.Number), new("Plan", attempt => attempt.Plan.Id),
+                new("Seed", attempt => attempt.Seed), new("Kind", attempt => attempt.Kind is { } kind ? kind.ToString() : "First run"),
+                new("Status", attempt => attempt.Status), new("Reason", attempt => attempt.Reason)));
+        var changes = attempts.SelectMany(attempt => attempt.PlanDifferences.Select(difference => (attempt.Number, difference))).ToArray();
+        return content.Add(new HeadingBlock(3, "What each attempt changed in the plan"), changes.Length == 0
+            ? new ParagraphBlock("Every attempt has the same plan.")
+            : PlanContent.Table<(int Number, PlanDifference Item)>(options, changes, changes.Length, new("Attempt", row => row.Number),
+                new("Part", row => row.Item.Part), new("Name", row => row.Item.Name), new("Place", row => row.Item.Field),
+                new("In the attempt that it follows", row => row.Item.Earlier), new("In this attempt", row => row.Item.Later)));
     }
 
     private static RichContent AddParent(RichContent content, AnalysisPlan plan, PublicParentRun parent, ContentOptions options)

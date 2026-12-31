@@ -860,6 +860,8 @@ public sealed class SavedRunTests
     {
         Assert.Equal(["notAttempted", "succeeded", "failed", "blocked", "canceled"], Words<MethodStatus>());
         Assert.Equal(["maximumLikelihood", "posteriorMean"], Words<EstimateKind>());
+        Assert.Equal(["unsuccessful", "partial", "succeeded"], Words<RunStatus>());
+        Assert.Equal(["planned", "exploratory"], Words<AnalysisKind>());
         Assert.Equal(["plannedAmendment", "exploratoryAnalysis"], Words<PlanChangeKind>());
         Assert.Equal(["probabilityPerTrial", "expectedSuccesses"], Words<PopulationPrediction>());
         Assert.Equal(["fitted", "newGroup", "averageOverGroups"], Words<PopulationGroup>());

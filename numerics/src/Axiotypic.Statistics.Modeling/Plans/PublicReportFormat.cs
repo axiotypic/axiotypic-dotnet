@@ -15,6 +15,9 @@ internal static class PublicReportFormat
 {
     private static readonly SavedFormat s_format = new("axiotypic.public-report", 1);
 
+    // Only a report from a history needs this version, so an earlier library can still read every other report.
+    private static readonly SavedFormat s_historyFormat = new("axiotypic.public-report", 2);
+
     public static void Save(Stream destination, PublicReport report, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
@@ -42,7 +45,7 @@ internal static class PublicReportFormat
     {
         var disclosure = report.Disclosure;
         writer.WriteStartObject();
-        s_format.Write(writer);
+        (report.Attempt is null ? s_format : s_historyFormat).Write(writer);
         writer.WriteString("kind", SavedWord.Of(disclosure.Kind));
         RunFormat.WriteText(writer, "registration", disclosure.Registration);
         writer.WriteString("code", disclosure.Code);
@@ -87,6 +90,18 @@ internal static class PublicReportFormat
             writer.WriteBoolean("replay", true);
         }
 
+        if (report.Attempt is { } reported)
+        {
+            writer.WriteNumber("attempt", reported.Number);
+            writer.WriteStartArray("attempts");
+            foreach (var attempt in report.Attempts)
+            {
+                WriteAttempt(writer, attempt, report.Plan);
+            }
+
+            writer.WriteEndArray();
+        }
+
         RunFormat.WriteEnvironment(writer, report.Environment);
         writer.WriteStartArray("notes");
         foreach (var note in report.Notes)
@@ -120,11 +135,33 @@ internal static class PublicReportFormat
         writer.WriteEndObject();
     }
 
+    private static void WriteAttempt(Utf8JsonWriter writer, PublicAttempt attempt, AnalysisPlan plan)
+    {
+        writer.WriteStartObject();
+        if (attempt is { Earlier: { } earlier, Kind: { } kind })
+        {
+            writer.WriteNumber("follows", earlier.Number);
+            writer.WriteString("kind", SavedWord.Of(kind));
+        }
+
+        RunFormat.WriteText(writer, "reason", attempt.Reason);
+        RunFormat.WriteText(writer, "replicates", attempt.ReplicatedStudyId);
+        RunFormat.WriteSeed(writer, attempt.Seed);
+        writer.WriteString("status", SavedWord.Of(attempt.Status));
+        if (PlanDifference.Find(attempt.Plan, plan).Count > 0)
+        {
+            writer.WritePropertyName("plan");
+            PlanFormat.Write(writer, attempt.Plan);
+        }
+
+        writer.WriteEndObject();
+    }
+
     private static PublicReport Read(SavedField root, SavedFileLimits limits)
     {
-        s_format.Check(root);
+        var version = s_historyFormat.Check(root);
         root.CheckObject("format", "version", "kind", "registration", "code", "dataAccess", "remarks", "study", "seed", "grid", "parent",
-            "replay", "environment", "notes", "significantDigits", "outcomes", "plan");
+            "replay", "attempt", "attempts", "environment", "notes", "significantDigits", "outcomes", "plan");
         var plan = ReadPlan(root.Required("plan"), limits);
         var study = root.Required("study");
         study.CheckObject("id", "revision", "rows");
@@ -177,23 +214,41 @@ internal static class PublicReportFormat
             throw kindField.Invalid("an exploratory analysis, because its plan was changed after someone saw an outcome");
         }
 
+        // An earlier library reads version 1, so a file of it cannot have the new fields, and one without them cannot need version 2.
+        var attemptsField = root.Optional("attempts");
+        if (attemptsField is not null != (version == s_historyFormat.Version) || root.Optional("attempt") is not null != attemptsField is not null)
+        {
+            throw root.Invalid("the attempts at the study and the number of one in version 2 of the format, and neither in version 1");
+        }
+
+        PublicAttempt[] attempts = [];
+        var attemptNumber = 0;
+        if (attemptsField is { } list)
+        {
+            attempts = ReadAttempts(list, plan, limits);
+            attemptNumber = ReadNumber(root.Required("attempt"), attempts.Length);
+            CheckAttempt(list, attempts, attempts[attemptNumber - 1], plan, seed, RunRecord.FindStatus(outcomes), kind, id, parent, isReplay);
+        }
+
         var revision = study.Required("revision").NonblankText();
         var disclosure = Disclosure.Create(kind, root.Required("code").NonblankText(), root.Required("dataAccess").NonblankText())
             .WithSignificantDigits(digits);
         disclosure = root.Optional("registration") is { } registration ? disclosure.WithRegistration(registration.NonblankText()) : disclosure;
         disclosure = root.Required("remarks").Items(item => item.NonblankText()).Aggregate(disclosure, (all, remark) => all.WithRemark(remark));
-        return new PublicReport(Release(disclosure, id, revision, grid, parent, outcomes), plan, id, revision, rows, seed, grid, isReplay, parent,
-            RunFormat.ReadEnvironment(root.Required("environment")), notes, outcomes, withheld);
+        return new PublicReport(Release(disclosure, id, revision, grid, parent, attempts, outcomes), plan, id, revision, rows, seed, grid, isReplay, parent,
+            attempts, attemptNumber, RunFormat.ReadEnvironment(root.Required("environment")), notes, outcomes, withheld);
     }
 
     /// <summary>Adds the choices that give this report again from its record.</summary>
     private static Disclosure Release(Disclosure disclosure, string id, string revision, BinomialGrid? grid, PublicParentRun? parent,
-        MethodOutcome[] outcomes)
+        PublicAttempt[] attempts, MethodOutcome[] outcomes)
     {
         disclosure = grid is null ? disclosure : disclosure.ReleaseExpectedGrid();
         disclosure = parent?.Evidence is null ? disclosure : disclosure.ReleaseEvidence();
         disclosure = parent?.PlanChangeReason is null ? disclosure : disclosure.ReleasePlanChangeReason();
-        List<string?> texts = [id, revision, parent?.StudyId, parent?.Revision, parent?.Evidence, parent?.PlanChangeReason];
+        List<string?> texts = [id, revision, parent?.StudyId, parent?.Revision, parent?.Evidence, parent?.PlanChangeReason,
+            .. attempts.Select(attempt => attempt.Reason), .. attempts.Select(attempt => attempt.ReplicatedStudyId)];
+        disclosure = attempts.Where(attempt => attempt.Reason is not null).Aggregate(disclosure, (all, attempt) => all.ReleaseAttemptReason(attempt.Number));
         foreach (var outcome in outcomes)
         {
             disclosure = outcome.Reason is null ? disclosure : disclosure.ReleaseReason(outcome.MethodId);
@@ -226,6 +281,55 @@ internal static class PublicReportFormat
         return new PublicParentRun(earlier, field.Required("study").NonblankText(), field.Required("revision").NonblankText(),
             RunFormat.ReadSeed(field.Required("seed")), RunFormat.ReadStartedMethods(field.Required("startedMethods"), earlier),
             field.Optional("evidence")?.NonblankText(), kind, reason);
+    }
+
+    /// <summary>Reads every attempt. The file has the plan of one only if that differs from the plan of the report.</summary>
+    private static PublicAttempt[] ReadAttempts(SavedField list, AnalysisPlan plan, SavedFileLimits limits)
+    {
+        var attempts = new List<PublicAttempt>();
+        foreach (var field in list.Items(item => item))
+        {
+            field.CheckObject("follows", "kind", "reason", "replicates", "seed", "status", "plan");
+            var isFirst = attempts.Count == 0;
+            var (follows, kind, reason) = (field.Optional("follows"), field.Optional("kind"), field.Optional("reason"));
+            if (isFirst ? (follows ?? kind ?? reason) is not null : follows is null || kind is null || field.Optional("replicates") is not null)
+            {
+                throw field.Invalid("a first run, or an attempt that names the one it follows, says whether it was planned and replicates no study");
+            }
+
+            var earlier = follows is { } number ? attempts[ReadNumber(number, attempts.Count) - 1] : null;
+            var attemptPlan = field.Optional("plan") is { } planField ? ReadPlan(planField, limits) : plan;
+            if (!ReferenceEquals(attemptPlan, plan) && PlanDifference.Find(attemptPlan, plan).Count == 0)
+            {
+                throw field.Invalid("the plan of the attempt only if it differs from that of the report");
+            }
+
+            var attempt = new PublicAttempt(attempts.Count + 1, earlier, attemptPlan, RunFormat.ReadSeed(field.Required("seed")),
+                SavedWord.Read<RunStatus>(field.Required("status")), kind is { } word ? SavedWord.Read<AnalysisKind>(word) : null,
+                reason?.NonblankText(), field.Optional("replicates")?.NonblankText());
+            if (earlier is not null && attempt.PlanDifferences.Count == 0 && attempt.Seed == earlier.Seed)
+            {
+                throw field.Invalid("another plan or another seed than the attempt that it follows");
+            }
+
+            attempts.Add(attempt);
+        }
+
+        return attempts.Count > 0 ? [.. attempts] : throw list.Invalid("at least the first run of the study");
+    }
+
+    private static int ReadNumber(SavedField field, int count) => field.Integer<int>() is var number && number >= 1 && number <= count ? number
+        : throw field.Invalid(FormattableString.Invariant($"the number of an attempt, from 1 to {count}"));
+
+    /// <summary>Requires that the attempt of the report has what the rest of the file says about it.</summary>
+    private static void CheckAttempt(SavedField field, PublicAttempt[] attempts, PublicAttempt attempt, AnalysisPlan plan, ulong seed, RunStatus status,
+        AnalysisKind kind, string studyId, PublicParentRun? parent, bool isReplay)
+    {
+        if (isReplay || !ReferenceEquals(attempt.Plan, plan) || attempt.Seed != seed || attempt.Status != status || (attempt.Kind ?? kind) != kind ||
+            attempts[0].ReplicatedStudyId == studyId || parent?.StudyId != attempt.ReplicatedStudyId)
+        {
+            throw field.Invalid("an attempt with the plan, seed, status, kind and earlier study of the report, which is not a replay");
+        }
     }
 
     /// <summary>Requires the notes about the earlier run that a record can have. The file has no hashes, so it cannot decide between

@@ -12,7 +12,7 @@ using Axiotypic.Statistics.Regression;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 // Normally you load the private record from a file.
-var record = RunStudy();
+var record = RunStudy(0.95, null);
 
 // Say what only you can know, and name each private value that you decide to release.
 var disclosure = Disclosure.Create(AnalysisKind.Planned,
@@ -40,6 +40,25 @@ foreach (var item in published.Withheld)
     Console.WriteLine(item.MethodId is null ? $"  {item.Part}" : $"  {item.Part} of {item.MethodId}");
 }
 
+// A later analysis of the same rows needs the whole history, so that nobody takes it for the only one.
+var second = RunStudy(0.99, record);
+var history = StudyHistory.Create(record, second);
+var later = SaveAndLoad(PublicReport.Create(history, number: 2, Disclosure.Create(AnalysisKind.Exploratory,
+        code: "https://example.org/task-success, commit 81d07be",
+        dataAccess: "Write to data@example.org. A committee decides within a month.")
+    .ReleaseAttemptReason(2)));
+var wider = later.Outcomes[0].Effects[0];
+Console.WriteLine($"Attempt {later.Attempt!.Number} of {later.Attempts.Count}: {wider.Estimate}, 99% interval {wider.Lower} to {wider.Upper}");
+foreach (var attempt in later.Attempts)
+{
+    var kind = attempt.Kind is { } known ? $"{known}. {attempt.Reason}." : "First run.";
+    Console.WriteLine($"  {attempt.Number}: {attempt.Status}. {kind}");
+    foreach (var difference in attempt.PlanDifferences)
+    {
+        Console.WriteLine($"    {difference}");
+    }
+}
+
 // A reader has only the file.
 static PublicReport SaveAndLoad(PublicReport report)
 {
@@ -61,8 +80,8 @@ static PublicReport SaveAndLoad(PublicReport report)
     }
 }
 
-// Run one method on synthetic rows, and record its answer.
-static RunRecord RunStudy()
+// Run one method on synthetic rows, and record its answer. A later analysis follows an earlier record.
+static RunRecord RunStudy(double level, RunRecord? earlier)
 {
     var years = Formula.Continuous<double>("age", Center.At(10));
     var arm = Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
@@ -73,7 +92,7 @@ static RunRecord RunStudy()
         .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
         .WithEstimand(Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A")))
         .WithMethod(MethodSpec.Create("wald", "wald-logit", 1, "B-A-at-12")
-            .WithSettings(MethodValues.Empty.With("level", 0.95).With("maxIterations", 50).With("tolerance", 1e-9)));
+            .WithSettings(MethodValues.Empty.With("level", level).With("maxIterations", 50).With("tolerance", 1e-9)));
 
     DataFrame frame =
     [
@@ -84,7 +103,9 @@ static RunRecord RunStudy()
         Series.Create([10, 10, 10, 10, 10, 10, 10, 10, 10], name: "trials")
     ];
     var data = StudyData.FromFrame("original", "v1", frame).WithUnit("age", "year");
-    var request = RunRequest.Original(4101).WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [8, 10, 12], 10));
+    var start = earlier is null ? RunRequest.Original(4101)
+        : RunRequest.Reanalyze(earlier, 4101, AnalysisKind.Exploratory, "A reader asked for a 99% interval");
+    var request = start.WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [8, 10, 12], 10));
     var bound = plan.Bind(data, request);
     var run = bound.StartRun();
     run.Record(WaldLogit.Run(bound, "wald").Outcome);
