@@ -607,6 +607,58 @@ public class PathTests
         Assert.Equal(3, builder.Build().Commands.Length);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void AnEllipseThatReachesTooFarReportsTheSuppliedRadiusAndAddsNothing(int sign)
+    {
+        // A negative center takes the left or top edge out of range, and a positive one the right or bottom edge.
+        const double Radius = double.MaxValue / 2;
+        var center = sign * double.MaxValue;
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(1, 1));
+
+        Reject();
+        builder.LineTo(new(2, 2));
+        builder.MoveTo(new(3, 3));
+        Reject();
+        builder.LineTo(new(4, 4));
+
+        var path = builder.Build();
+        Assert.Equal([PathCommand.Move, PathCommand.Line, PathCommand.Line, PathCommand.Move, PathCommand.Line],
+            path.Commands.ToArray());
+        Assert.Equal([new(0, 0), new(1, 1), new(2, 2), new(3, 3), new(4, 4)], path.Points.ToArray());
+
+        void Reject()
+        {
+            var x = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(new(center, 0), Radius, 1));
+            var y = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(new(0, center), 1, Radius));
+            Assert.Equal(Radius, x.ActualValue);
+            Assert.Equal(Radius, y.ActualValue);
+            Assert.Contains("edge", x.Message, StringComparison.Ordinal);
+            Assert.Contains("edge", y.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void ABadRadiusIsReportedAsSuppliedEvenFarFromTheOrigin(double bad)
+    {
+        var builder = new PathBuilder();
+
+        var x = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(new(double.MaxValue, 0), bad, 1));
+        var y = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(new(0, double.MaxValue), 1, bad));
+
+        Assert.Equal(bad, x.ActualValue);
+        Assert.Equal(bad, y.ActualValue);
+        Assert.DoesNotContain("edge", x.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("edge", y.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnEllipseCanHaveNoSize()
     {

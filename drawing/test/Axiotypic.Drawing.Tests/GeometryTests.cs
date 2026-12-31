@@ -122,6 +122,40 @@ public class GeometryTests
     }
 
     [Fact]
+    public void AnEdgeThatOverflowsReportsTheSuppliedLength()
+    {
+        // The two lengths differ, so that a report of the wrong one fails.
+        const double Large = double.MaxValue;
+        const double Half = Large / 2;
+
+        var width = Assert.Throws<ArgumentOutOfRangeException>("width", () => new RectD(Large, 0, Half, 1));
+        var height = Assert.Throws<ArgumentOutOfRangeException>("height", () => new RectD(0, Large, 1, Half));
+
+        Assert.Equal(Half, width.ActualValue);
+        Assert.Equal(Half, height.ActualValue);
+        Assert.Contains("edge", width.Message, StringComparison.Ordinal);
+        Assert.Contains("edge", height.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void ABadLengthIsReportedAsSuppliedEvenFarFromTheOrigin(double bad)
+    {
+        const double Large = double.MaxValue;
+
+        var width = Assert.Throws<ArgumentOutOfRangeException>("width", () => new RectD(Large, 0, bad, 1));
+        var height = Assert.Throws<ArgumentOutOfRangeException>("height", () => new RectD(0, Large, 1, bad));
+
+        Assert.Equal(bad, width.ActualValue);
+        Assert.Equal(bad, height.ActualValue);
+        Assert.DoesNotContain("edge", width.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("edge", height.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CornersCanComeInAnyOrder()
     {
         var expected = new RectD(-1, 2, 4, 5);
