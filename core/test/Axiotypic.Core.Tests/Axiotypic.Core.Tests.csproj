@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Using Include="Axiotypic.Testing" />
+    <Content Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <Using Include="System.Globalization" />
   </ItemGroup>

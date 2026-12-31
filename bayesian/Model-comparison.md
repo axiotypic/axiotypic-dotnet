@@ -85,7 +85,9 @@ the comparison cannot detect swapped units with identical responses and denomina
 Declare an `ObservationTarget` on each model after `Observe` and before fitting. Use one distinct nonblank key per
 original row in observation order, even for several measurements on a row. Include the scale, what is known at
 prediction time and, for a forecast, the horizon with units. Use the same descriptions on both sides. Comparisons
-use ordinal equality. These declarations cannot prove that two fits came from the same study.
+use ordinal equality. These declarations cannot prove that two fits came from the same study. For two models of a study
+that was bound to an analysis plan, [`BayesianLogitResult.LogLikelihood`](Analysis-plans.md#compare-two-models-of-one-study)
+takes the keys from the binding, and the comparison checks the study too.
 
 In C#, for a response named `y` with three visits, declare the target before sampling either model.
 

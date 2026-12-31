@@ -1,0 +1,56 @@
+# Callouts in the form of GitHub
+
+> [!NOTE]
+> This is a note, with **strong** text.
+
+> [!WARNING]
+> This is a warning.
+
+## Values that try to act as markup
+
+Each value below is the text of one note.
+
+> [!NOTE]
+> \:\::
+
+> [!NOTE]
+> \:\:: \{.callout-warning}
+
+> [!NOTE]
+> \[!WARNING\]
+
+> [!NOTE]
+> \# This is not a title
+
+> [!NOTE]
+> \<script>alert(1)\</script> and \<b>not bold\</b>
+
+> [!NOTE]
+> It costs \$5 or \$6, H\~2\~O is not x\^2\^, and \~\~nothing is struck out\~\~
+
+> [!NOTE]
+> \:<span></span>smile: is not a picture, and 12:30:45 is a time
+
+> [!NOTE]
+> https\:<!-- -->//example.com/ and www<!-- -->\.example.com are not links, and nor is name\@<!-- -->example.com
+
+> [!NOTE]
+> \@<!-- -->name is not a person, #1 is not an issue, and \[\^1\] is not a footnote
+
+> [!NOTE]
+> \{\{< env HOME >}} is not the name of a directory
+
+> [!NOTE]
+> \"Straight\" quotes, two dashes \-\- and three dots\...
+
+> [!NOTE]
+> \[<!-- -->x\] This is not a task
+
+> [!NOTE]
+> iv\) This is not the fourth item
+
+> [!NOTE]
+> \&copy; is not a sign, and \\alpha is not a letter
+
+> [!NOTE]
+> An escape character (\\u001B) and one that reverses text (\\u202E) show as escapes
