@@ -279,7 +279,9 @@ public sealed partial class CompiledModel
 
     // A new group would also need a new value of any other effect that has separate values for the groups. There are two
     // signs of that. Each value is used by one group only. Or the other effect has the same dimension. The second
-    // sign also works if just one group has rows, or if a total over all groups makes each group use every value.
+    // sign also works if just one group has rows, or if a total over all groups makes each group use every value. If the
+    // labels show which effect belongs to which group, the second sign alone decides for effects that add up to zero. Each
+    // person can rate one other, for example, and then each value is used by one group but is not its own.
     private void CheckOtherEffects(Dictionary<Expr, int[]> users, ObservedFactor observed, GroupedEffect[] effects,
         string argument, Func<Expr, OtherEffect, int[], bool> hasSameGroups)
     {
@@ -290,8 +292,8 @@ public sealed partial class CompiledModel
                 continue;
             }
 
-            if ((!groups.Contains(ElementDependencies.Several) && groups.Where(group => group >= 0).Distinct().Skip(1).Any())
-                || hasSameGroups(node, other, groups))
+            var isSplit = !groups.Contains(ElementDependencies.Several) && groups.Where(group => group >= 0).Distinct().Skip(1).Any();
+            if ((isSplit && !(other.IsZeroSum && HasLabelsOf(effects, other.Groups))) || hasSameGroups(node, other, groups))
             {
                 throw new ArgumentException($"'{observed.Name}' also depends on '{other.Name}', which has " + (other.IsZeroSum
                     ? $"effects that add up to zero over the groups of {Describe(effects)}. A new group has no such effect. Use " +
@@ -301,6 +303,14 @@ public sealed partial class CompiledModel
             }
         }
     }
+
+    // Whether labels show which element of another dimension belongs to each group.
+    private bool HasLabelsOf(GroupedEffect[] effects, Dimension? other) => Array.TrueForAll(effects, effect =>
+    {
+        var dimension = Parameters[effect.Parameter].Dimension;
+        return HasSameGroups(dimension, other) && Array.TrueForAll(effect.Keys, key =>
+            dimension!.ElementLabel(key) is { } label && Enumerable.Range(0, other!.Length).Any(i => other.ElementLabel(i) == label));
+    });
 
     // The prior of one effect can depend on the other effect of the same group, as in a normal distribution with a
     // correlation. It cannot depend on the effects of other groups, or on a third parameter that a new group would need.

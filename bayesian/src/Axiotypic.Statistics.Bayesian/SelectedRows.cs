@@ -61,6 +61,8 @@ internal static class SelectedRows
             var isWhole = elements.Length == node.Length;
             _kept.Add(node, node.Operation switch
             {
+                // The effects that no row uses still count in the sum, and the average over a new group must recognize them.
+                _ when node.IsZeroSum => (node, null),
                 // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
                 // whichever results the rows use.
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),

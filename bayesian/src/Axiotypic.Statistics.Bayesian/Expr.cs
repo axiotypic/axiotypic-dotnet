@@ -185,6 +185,11 @@ public sealed class Expr
     internal Categorical? Categorical { get; init; }
     internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
+
+    /// <summary>Gets whether these are group effects that add up to zero. Every one depends on all the sampled values, so a
+    /// copy for some rows keeps them all.</summary>
+    internal bool IsZeroSum { get; init; }
+
     // Null where the node has nothing to gain from them. A copy that only adds names is never evaluated and has neither.
     internal RepeatedCounts? Repeated { get; init; }
     internal RowRuns? Runs { get; }
