@@ -172,7 +172,7 @@ public sealed class Expr
         Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum or
         Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.InverseCloglog or
         Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.LogCloglogSurvival or
-        Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival
+        Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or Operation.LogProbability
         ? (_left, _right) : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>

@@ -292,6 +292,19 @@ public sealed class LogProbabilityCheckTests
             ? distribution.LogProbabilities([new CountRange(0), new CountRange(1)]) : distribution.LogProbabilities(counts);
     }
 
+    // Without the names, a dimension with the same names in another order would label the wrong elements.
+    [Fact]
+    public void TheCheckKeepsTheNamesOfTheElements()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1), new Dimension("site", ["north", "south"]));
+        var distribution = new CustomCountDistribution("Custom", [x], (_, inputs) => Functions.LogLogistic(inputs[0]));
+        var terms = distribution.LogProbabilities(Response.Poisson([0, 1]));
+        Assert.Throws<ArgumentException>("dimension", () =>
+            model.Deterministic("terms", terms, new Dimension("site", ["south", "north"])));
+        model.Deterministic("terms", terms, new Dimension("site", ["north", "south"]));
+    }
+
     // The component gives a positive count no probability. The other component still explains it. The larger number of rows
     // is evaluated in blocks.
     [Theory]
