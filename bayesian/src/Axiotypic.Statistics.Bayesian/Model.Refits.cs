@@ -180,9 +180,9 @@ public sealed partial class Model
     /// <param name="score">The LOO score of the full fit of this model.</param>
     /// <param name="options">The settings of each fit. Its seed is options.Seed plus the zero-based score position.</param>
     /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
-    /// <param name="workers">The most refits at the same time.</param>
+    /// <param name="workers">The most refits at the same time. Each one runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
-    /// <param name="progress">Optional synchronous, serialized reports from worker threads. The callback must not throw.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, from worker threads. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Stops the remaining work. The report has the completed work.</param>
     /// <remarks>
     /// A fit fails if only its held-out rows use a parameter without a prior. The report keeps the error and the other fits.

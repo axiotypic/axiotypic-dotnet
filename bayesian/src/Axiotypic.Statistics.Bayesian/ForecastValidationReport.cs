@@ -67,6 +67,9 @@ public sealed class ForecastValidationReport : IContentSource
     public double? Elpd { get; }
     /// <summary>Unavailable. A single origin gives only one score, and multiple origins share training rows.</summary>
     public double? StandardError { get; }
+    /// <summary>Gets the exception that the progress callback threw, or null. Its message can include caller data.</summary>
+    /// <remarks>It does not affect the attempts. The callback got no more reports. See <see cref="RefitProgress"/>.</remarks>
+    public Exception? ProgressFailure { get; internal init; }
 
     /// <summary>Subtracts a reference total for the same ordered observations and forecast schedule.</summary>
     /// <exception cref="ArgumentException">The cutoffs, horizon, responses or prediction questions differ.</exception>
@@ -115,6 +118,7 @@ public sealed class ForecastValidationReport : IContentSource
             new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
             new("ELPD", attempt => attempt.Elpd) { Format = "G8" },
             new("Refit reason", attempt => attempt.RefitReason))
+            .WithProgressFailure(ProgressFailure, options)
             .WithTotal(Elpd, options)
             .Add(new CalloutBlock(CalloutKind.Note, note));
     }

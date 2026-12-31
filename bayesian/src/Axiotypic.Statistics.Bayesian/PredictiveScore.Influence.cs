@@ -17,7 +17,7 @@ public sealed partial class PredictiveScore
     /// <param name="rebuild">A fresh model per split. Use Model.LeaveOut for fixed, common inputs.</param>
     /// <param name="workers">Maximum concurrent builders and fits. Each sampler runs its chains on one worker.</param>
     /// <param name="checks">Sampling checks for both the full and omitted fits, or null for defaults.</param>
-    /// <param name="progress">Optional synchronous, serialized progress callback. The callback must not throw.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, from worker threads. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Interrupts refits and returns completed work and all unfinished keys.</param>
     /// <exception cref="ArgumentException">The posterior, target, keys, scalar or schedule is incompatible.</exception>
     /// <exception cref="InvalidOperationException">The score does not support row influence or the full fit failed its check.</exception>
@@ -45,8 +45,8 @@ public sealed partial class PredictiveScore
             throw new InvalidOperationException($"The full mean of '{target.Name}' is not finite.");
         }
 
-        var attempts = RunRefits(indices, options, Prepare, workers, checks, progress, cancellationToken, Estimate);
-        return new InfluenceReport(target, this, summary, attempts);
+        var (attempts, progressFailure) = RunRefits(indices, options, Prepare, workers, checks, progress, cancellationToken, Estimate);
+        return new InfluenceReport(target, this, summary, attempts) { ProgressFailure = progressFailure };
 
         RefitModel Prepare(RefitSplit split)
         {
