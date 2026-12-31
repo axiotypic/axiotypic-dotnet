@@ -18,7 +18,9 @@ public static class StudyCode
             throw new ArgumentException("The inputs are not complete.", nameof(inputs));
         }
 
-        return inputs.Analysis == AnalysisKind.PValue ? CreatePlan(inputs) : CreateSimulation(inputs);
+        return inputs.Design == StudyDesign.Regression ? CreateRegressionPlan(inputs)
+            : inputs.Analysis == AnalysisKind.PValue ? CreatePlan(inputs)
+            : CreateSimulation(inputs);
     }
 
     private static string CreatePlan(StudyInputs inputs)
@@ -70,6 +72,67 @@ public static class StudyCode
             var needed = {{name}}.FindSize({{target}}, gains);
             Console.WriteLine($"Size for the target success: {needed.Size?.ToString() ?? "none"}");
             Console.WriteLine($"Highest possible success: {needed.Ceiling:P1}");
+
+            """;
+    }
+
+    // Axiotypic.Statistics has no planned test for a regression coefficient, so the program does what StudyTest does.
+    private static string CreateRegressionPlan(StudyInputs inputs)
+    {
+        var regression = inputs.Regression!;
+        var twoSided = inputs.Claim == StudyClaim.GainOrLoss;
+        var (level, target, gain, size) = (Write(inputs.Level), Write(inputs.Target), Write(inputs.Gain), inputs.PlannedSize);
+        var success = inputs.GainIsUncertain
+            ? $$"""
+
+                // The gains that are plausible before the study. A two-sided test claims a gain when the one-sided test at half its level does.
+                var gains = new NormalDistribution(mean: {{gain}}, standardDeviation: {{Write(inputs.GainStandardDeviation)}});
+                double Succeed(int people) => GetTest(people, AlternativeHypothesis.Greater, {{Write(twoSided ? inputs.Level / 2 : inputs.Level)}}).GetProbabilityOfSuccess(people - others - 1, gains);
+                Console.WriteLine($"Probability of success: {Succeed({{size}}):P1}");
+                Console.WriteLine($"Size for the target success: {FindSize(Succeed)?.ToString() ?? "none"}");
+
+                """
+            : "";
+        return $$"""
+            #:package Axiotypic.Statistics@*
+
+            using Axiotypic.Statistics;
+            {{(inputs.GainIsUncertain ? "using Axiotypic.Statistics.Distributions;\n" : "")}}
+            // The regression has this many other variables. In a large study, its standard error is the spread divided by the square
+            // root of the number of people. The causal graph gives the spread.
+            const int others = {{regression.Adjusted.Length}};
+            const double spread = {{Write(inputs.StandardDeviation)}} * {{Write(regression.Spread)}};
+
+            var planned = GetTest({{size}}, AlternativeHypothesis.{{(twoSided ? "TwoSided" : "Greater")}}, {{level}}).GetResult({{size}} - others - 1, effect: {{gain}});
+            Console.WriteLine($"Power: {planned.Power:P1}");
+            Console.WriteLine($"Exaggeration: {planned.Exaggeration:F2}");
+            Console.WriteLine($"Size for the target power: {FindSize(people => GetTest(people, AlternativeHypothesis.{{(twoSided ? "TwoSided" : "Greater")}}, {{level}}).GetPower(people - others - 1, effect: {{gain}}))}");
+            {{success}}
+            // A test of one mean that has the standard error and the degrees of freedom of the regression's t test.
+            static PlannedTTest GetTest(int people, AlternativeHypothesis alternative, double level) =>
+                PlannedTTest.OneSample(spread * Math.Sqrt((people - others - 1) / (people - others - 3.0)), alternative, level);
+
+            static int? FindSize(Func<int, double> getChance)
+            {
+                var (tooSmall, enough) = (others + 3, others + 4);
+                while (getChance(enough) < {{target}})
+                {
+                    if (enough > 1_000_000)
+                    {
+                        return null;
+                    }
+
+                    (tooSmall, enough) = (enough, 2 * enough);
+                }
+
+                while (enough - tooSmall > 1)
+                {
+                    var middle = (tooSmall + enough) / 2;
+                    (tooSmall, enough) = getChance(middle) >= {{target}} ? (tooSmall, middle) : (middle, enough);
+                }
+
+                return enough;
+            }
 
             """;
     }

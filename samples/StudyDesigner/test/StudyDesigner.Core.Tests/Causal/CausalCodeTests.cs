@@ -1,0 +1,42 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using static StudyDesigner.Core.Causal.CausalExamples;
+
+namespace StudyDesigner.Core.Causal;
+
+/// <summary>Runs the programs that the page shows, and compares what they print with the page.</summary>
+[Trait("Tier", "Functional")]
+public sealed class CausalCodeTests : IDisposable
+{
+    private readonly ShownProgram _program = new();
+
+    public void Dispose() => _program.Dispose();
+
+    [Fact]
+    public async Task ValidAnalysis_PrintsTheNumbersOfThePage()
+    {
+        var lines = await RunAsync(Tutored);
+
+        Assert.Equal("Valid: True", lines[0]);
+        Assert.Contains("It is enough to adjust for: Prior grade", lines);
+        Assert.Contains("No link: Prior grade and Practice, given Tutoring", lines);
+        Assert.Equal(["Power: 85.1%", "People for the target power: 132"], lines.TakeLast(2));
+    }
+
+    // The names are ones that C# or the program already uses, or that are no name in C# at all.
+    [Fact]
+    public async Task UnusualNames_StillCompile()
+    {
+        var graph = Tutored.Graph.Rename(Grade, "Graph").Rename(ExamVersion, "class").Rename(Distance, "10 \"km\" \\ 6 {mi}")
+            .Rename(Practice, "\u00dcben").Rename(Reply, "\u7b54").Rename(Score, "IQ").SetEffect(Tutoring, Score, -0.5);
+        var lines = await RunAsync(Tutored.WithGraph(graph) with { Adjusted = [ExamVersion] });
+
+        Assert.Equal("Valid: False", lines[0]);
+        Assert.StartsWith("OpenBackDoor: Tutoring, Graph, IQ.", lines[1], StringComparison.Ordinal);
+        Assert.Contains("No link: Graph and 10 \"km\" \\ 6 {mi}, given", lines);
+    }
+
+    private Task<string[]> RunAsync(CausalInputs inputs) =>
+        _program.RunAsync(CausalCode.Create(new CausalAnalyst().Analyze(inputs, TestContext.Current.CancellationToken)));
+}

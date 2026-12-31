@@ -81,6 +81,11 @@ public static class StudyReport
     private static IEnumerable<(string Name, string Value)> GetAssumptions(StudyInputs inputs)
     {
         yield return ("Design", Name(inputs.Design));
+        if (inputs is { Design: StudyDesign.Regression, Regression: { } regression })
+        {
+            yield return ("Regression", regression.ToFormula());
+        }
+
         yield return ("Expected gain", Points(inputs.Gain));
         yield return ("Standard deviation of plausible gains",
             inputs.GainIsUncertain ? Points(inputs.GainStandardDeviation) : "None. The gain is exactly the one that is expected.");
@@ -88,7 +93,8 @@ public static class StudyReport
             Points(inputs.StandardDeviation));
         if (inputs.Analysis == AnalysisKind.PValue)
         {
-            yield return ("Analysis", inputs.Claim == StudyClaim.GainOnly ? "One-sided t test" : "Two-sided t test");
+            yield return ("Analysis", (inputs.Claim == StudyClaim.GainOnly ? "One-sided t test" : "Two-sided t test")
+                + (inputs.Design == StudyDesign.Regression ? " of the cause's coefficient" : ""));
             yield return ("Significance level", Entered(inputs.Level));
             yield return (SizeName(inputs.Design), Count(inputs.PlannedSize));
         }

@@ -14,6 +14,7 @@ namespace StudyDesigner.Core;
 public sealed class StudyPlanner
 {
     private const int CurvePoints = 80;
+    private const int LargestSize = 1_000_000;
 
     private (StudyInputs Inputs, PlannedSize Power, PlannedSize? Success)? _sizes;
     private (StudyInputs Inputs, int LargestSize, ImmutableArray<SizePoint> Points)? _curve;
@@ -69,47 +70,49 @@ public sealed class StudyPlanner
     private static double GainLevel(StudyInputs inputs) =>
         inputs.Claim == StudyClaim.GainOnly ? inputs.Level : inputs.Level / 2;
 
-    private static PlannedTTest CreateTest(StudyInputs inputs, double standardDeviation) => CreateTest(inputs.Design,
+    private static StudyTest CreateTest(StudyInputs inputs, double standardDeviation) => CreateTest(inputs,
         standardDeviation,
         inputs.Claim == StudyClaim.GainOnly ? AlternativeHypothesis.Greater : AlternativeHypothesis.TwoSided,
         inputs.Level);
 
     // Success is a claim of a gain that is there. A two-sided test claims a gain exactly when the one-sided test at half its
     // level does, and only the one-sided test has a probability of success.
-    private static PlannedTTest CreateSuccessTest(StudyInputs inputs) =>
-        CreateTest(inputs.Design, inputs.StandardDeviation, AlternativeHypothesis.Greater, GainLevel(inputs));
+    private static StudyTest CreateSuccessTest(StudyInputs inputs) =>
+        CreateTest(inputs, inputs.StandardDeviation, AlternativeHypothesis.Greater, GainLevel(inputs));
 
-    private static PlannedTTest CreateTest(
-        StudyDesign design, double standardDeviation, AlternativeHypothesis alternative, double level) => design switch
+    private static StudyTest CreateTest(
+        StudyInputs inputs, double standardDeviation, AlternativeHypothesis alternative, double level) => inputs.Design switch
         {
-            StudyDesign.Paired => PlannedTTest.Paired(standardDeviation, alternative, level),
-            StudyDesign.OneGroup => PlannedTTest.OneSample(standardDeviation, alternative, level),
-            _ => PlannedTTest.TwoSample(standardDeviation, alternative, level),
+            StudyDesign.Regression => StudyTest.ForRegression(standardDeviation * inputs.Regression!.Spread,
+                inputs.Regression.Adjusted.Length, alternative, level),
+            StudyDesign.Paired => StudyTest.ForMeans(PlannedTTest.Paired(standardDeviation, alternative, level)),
+            StudyDesign.OneGroup => StudyTest.ForMeans(PlannedTTest.OneSample(standardDeviation, alternative, level)),
+            _ => StudyTest.ForMeans(PlannedTTest.TwoSample(standardDeviation, alternative, level)),
         };
 
     private (PlannedSize Power, PlannedSize? Success) FindSizes(
-        StudyInputs inputs, PlannedTTest test, PlannedTTest successTest, NormalDistribution? beliefs)
+        StudyInputs inputs, StudyTest test, StudyTest successTest, NormalDistribution? beliefs)
     {
         // The needed sizes do not depend on the planned size.
         var key = inputs with { Size = 0 };
         if (_sizes is not { } known || known.Inputs != key)
         {
-            known = (key, test.FindSize(inputs.Target, inputs.Gain),
-                beliefs is null ? null : successTest.FindSize(inputs.Target, beliefs));
+            known = (key, test.FindSize(inputs.Target, inputs.Gain, LargestSize),
+                beliefs is null ? null : successTest.FindSize(inputs.Target, beliefs, LargestSize));
             _sizes = known;
         }
 
         return (known.Power, known.Success);
     }
 
-    private ImmutableArray<SizePoint> GetCurve(StudyInputs inputs, int largestSize, PlannedTTest test, PlannedTTest successTest,
+    private ImmutableArray<SizePoint> GetCurve(StudyInputs inputs, int largestSize, StudyTest test, StudyTest successTest,
         NormalDistribution? beliefs, CancellationToken cancellationToken)
     {
         var key = inputs with { Size = 0, TargetPercent = 0 };
         if (_curve is not { } known || known.Inputs != key || known.LargestSize != largestSize)
         {
             var points = ImmutableArray.CreateBuilder<SizePoint>();
-            foreach (var size in Grid.Sizes(largestSize, CurvePoints))
+            foreach (var size in Grid.Sizes(inputs.SmallestSize, largestSize, CurvePoints))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 points.Add(new(size, test.GetPower(size, inputs.Gain),
@@ -138,7 +141,7 @@ public sealed class StudyPlanner
         return (int)NiceNumber.AtLeast(double.Max(10, 1.35 * largest));
     }
 
-    private static ImmutableArray<PlausibleGain> GetPlausibleGains(int size, PlannedTTest test, NormalDistribution beliefs)
+    private static ImmutableArray<PlausibleGain> GetPlausibleGains(int size, StudyTest test, NormalDistribution beliefs)
     {
         var reach = 3.4 * beliefs.StandardDeviation;
         var gains = Grid.Between(beliefs.Mean - reach, beliefs.Mean + reach, 121).ToList();

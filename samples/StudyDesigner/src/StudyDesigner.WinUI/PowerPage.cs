@@ -11,16 +11,14 @@ using static Microsoft.UI.Reactor.Factories;
 namespace StudyDesigner.WinUI;
 
 /// <summary>
-/// The power and assurance page. It holds the inputs, starts the work that they need, and shows the page that
+/// The power and assurance page. It starts the work that the inputs need, and shows the page that
 /// <see cref="StudyDesigner.Core"/> makes of the results.
 /// </summary>
-internal sealed class PowerPage : Component
+internal sealed class PowerPage : Component<PowerPageProps>
 {
-    private const double InputsWidth = 340;
-
     public override Element Render()
     {
-        var (inputs, update) = UseReducer(new StudyInputs());
+        var (inputs, update) = (Props.Inputs, Props.Update);
         var (plan, setPlan) = UseState<StudyPage?>(null);
         var (simulation, setSimulation) = UseState<SimulationState?>(null);
         var (error, setError) = UseState<Exception?>(null);
@@ -71,8 +69,8 @@ internal sealed class PowerPage : Component
         var page = !isComplete ? StudyPage.ForProblems(inputs)
             : isPlan ? plan
             : SimulationPage.Create(simulation?.IsFor(inputs) == true ? simulation with { Inputs = inputs } : new(inputs));
-        var isWide = windowWidth >= 1000;
-        var resultsWidth = windowWidth - (2 * Parts.PagePadding) - (isWide ? InputsWidth + Parts.Gap : 0);
+        var isWide = windowWidth >= Parts.WideWindow;
+        var resultsWidth = windowWidth - (2 * Parts.PagePadding) - (isWide ? Parts.InputsWidth + Parts.Gap : 0);
         var form = Component<InputsPanel, InputsPanelProps>(new(inputs, update));
         var results = page is null
             ? Empty()
@@ -81,21 +79,12 @@ internal sealed class PowerPage : Component
 
         return Grid([GridSize.Star()], [GridSize.Star()],
             ScrollView(VStack(Parts.Gap,
-                Header(page, isComplete, () => setIsCodeOpen(true)),
-                isWide
-                    ? Parts.SideBySide(Parts.Gap, [GridSize.Px(InputsWidth), GridSize.Star()], form, results)
-                    : VStack(Parts.Gap, form, results)).Padding(Parts.PagePadding)),
+                Parts.Header("Power and assurance", "How likely is this study to find a gain, and how many people does it need?",
+                    page is { Tiles.IsEmpty: false } ? () => (StudyReport.ToMarkdown(page), StudyReport.ToHtml(page)) : null,
+                    isComplete ? () => setIsCodeOpen(true) : null),
+                Parts.Split(isWide, [GridSize.Px(Parts.InputsWidth), GridSize.Star()], form, results)).Padding(Parts.PagePadding)),
             Component<CodeDialog, CodeDialogProps>(new(isCodeOpen && isComplete ? StudyCode.Create(inputs) : null,
                 () => setIsCodeOpen(false))));
     }
 
-    private static GridElement Header(StudyPage? page, bool isComplete, Action showCode) =>
-        Parts.SideBySide(Parts.Gap, [GridSize.Star(), GridSize.Auto],
-            VStack(4,
-                Title("Power and assurance").HeadingLevel(Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1),
-                TextBlock("How likely is this study to find a gain, and how many people does it need?")
-                    .TextWrapping().Foreground(Theme.SecondaryText)),
-            HStack(8,
-                Component<CopyButton, CopyButtonProps>(new("Copy report", page is { Tiles.IsEmpty: false } ? page : null)),
-                Button("Show code", showCode).IsEnabled(isComplete)).VAlign(Microsoft.UI.Xaml.VerticalAlignment.Center));
 }

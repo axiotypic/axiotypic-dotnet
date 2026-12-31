@@ -56,6 +56,7 @@ public class StudyChartTests
         {
             var inputs = new StudyInputs
             {
+                Regression = new("Dose", "Score", [.. Enumerable.Range(0, random.Next(3)).Select(id => "V" + id)], Pick([0.1, 1, 3])),
                 Design = Pick(Enum.GetValues<StudyDesign>()),
                 Claim = Pick(Enum.GetValues<StudyClaim>()),
                 Gain = Pick(amounts),
@@ -66,6 +67,7 @@ public class StudyChartTests
                 Size = Pick(sizes),
                 TargetPercent = Pick([50, 80, 99.9]),
             };
+            inputs = inputs with { Size = double.Max(inputs.Size, inputs.SmallestSize) };
             Assert.Empty(inputs.GetProblems());
             foreach (var chart in GetCharts(inputs))
             {

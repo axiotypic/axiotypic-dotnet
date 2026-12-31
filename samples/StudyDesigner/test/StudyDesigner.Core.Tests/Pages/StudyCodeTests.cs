@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text.RegularExpressions;
-using Axiotypic.Testing;
 using StudyDesigner.Core.Simulation;
 
 namespace StudyDesigner.Core.Pages;
@@ -11,9 +9,9 @@ namespace StudyDesigner.Core.Pages;
 [Trait("Tier", "Functional")]
 public sealed class StudyCodeTests : IDisposable
 {
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("study-designer-");
+    private readonly ShownProgram _program = new();
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    public void Dispose() => _program.Dispose();
 
     [Fact]
     public async Task OneSidedPlan_PrintsTheNumbersOfThePage() => Assert.Equal(
@@ -48,6 +46,27 @@ public sealed class StudyCodeTests : IDisposable
         await RunAsync(Examples.Plan with { GainIsUncertain = false }));
 
     [Theory]
+    [InlineData(StudyClaim.GainOnly, true)]
+    [InlineData(StudyClaim.GainOrLoss, true)]
+    [InlineData(StudyClaim.GainOnly, false)]
+    public async Task Regression_PrintsTheNumbersOfThePage(StudyClaim claim, bool isUncertain)
+    {
+        var inputs = Examples.Regression with { Claim = claim, Level = 0.05, GainIsUncertain = isUncertain };
+        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
+        var tiles = PlanPage.Create(plan).Tiles;
+        string[] expected =
+        [
+            "Power: " + tiles[0].Value, $"Exaggeration: {tiles[3].Value.TrimEnd('\u00d7')}", $"Size for the target power: {plan.SizeForPower.Size}",
+        ];
+
+        Assert.Equal(
+            isUncertain
+                ? [.. expected, "Probability of success: " + tiles[1].Value, $"Size for the target success: {plan.SizeForSuccess!.Value.Size}"]
+                : expected,
+            await RunAsync(inputs));
+    }
+
+    [Theory]
     [InlineData(StudyDesign.TwoGroups, true)]
     [InlineData(StudyDesign.OneGroup, false)]
     public async Task Simulation_PrintsTheNumbersOfThePage(StudyDesign design, bool isUncertain)
@@ -61,30 +80,5 @@ public sealed class StudyCodeTests : IDisposable
             (await RunAsync(inputs)).Select(line => line[(line.LastIndexOf(": ", StringComparison.Ordinal) + 2)..]));
     }
 
-    private async Task<string[]> RunAsync(StudyInputs inputs)
-    {
-        // The program gets the libraries of this build in place of the published packages. It is outside the repository, so that
-        // it has only the settings of a new project.
-        var code = StudyCode.Create(inputs);
-        Assert.Matches(new Regex("^#:package Axiotypic\\."), code);
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "Program.cs"), string.Join('\n', code.Split('\n').Skip(1)),
-            TestContext.Current.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "Directory.Build.props"), $"""
-            <Project>
-              <PropertyGroup><PublishAot>false</PublishAot><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
-              <ItemGroup>
-                <Reference Include="{Path.Combine(AppContext.BaseDirectory, "Axiotypic.*.dll")}" />
-                <Reference Include="{Path.Combine(AppContext.BaseDirectory, "System.Numerics.Tensors.dll")}" />
-              </ItemGroup>
-            </Project>
-            """, TestContext.Current.CancellationToken);
-
-        var result = await SampleProgram.RunAsync("dotnet", SampleProgram.DefaultLimit, TestContext.Current.CancellationToken,
-            "run", "--file", Path.Combine(_directory.FullName, "Program.cs"));
-        result.EnsureSuccess();
-
-        // The invariant culture writes "80.1 %".
-        return [.. result.StandardOutput.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Replace(" %", "%", StringComparison.Ordinal))];
-    }
+    private Task<string[]> RunAsync(StudyInputs inputs) => _program.RunAsync(StudyCode.Create(inputs));
 }
