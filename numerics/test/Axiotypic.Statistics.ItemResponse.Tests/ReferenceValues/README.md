@@ -12,6 +12,7 @@ read the files, so they need neither Python nor R. All items and answers are inv
 | `ltm.R` | `ltm.json` | The same four fits from [ltm](https://doi.org/10.18637/jss.v017.i05) |
 | `groups.py` | `groups.json` | Rasch and two-parameter fits to two groups of people with different averages, who share four of eight items. [SciPy](https://scipy.org/) finds the values. The file also holds the answers |
 | `Mirt/mirt.R` | `Mirt/mirt.json` | The same two fits from [mirt](https://doi.org/10.18637/jss.v048.i06) |
+| `shape.py` | `shape.json` | Rasch and two-parameter fits to people with exponential ability, together with the two numbers that bend the normal curve, and the scores of the first 12 people. SciPy finds the values. The file also holds the answers |
 
 The scripts share no code with the library and use other methods. The library adds up equal steps that go outward from
 the peak of the posterior, and `scores.py` uses Gauss-Legendre integration between fixed points. catR reports a
@@ -19,9 +20,11 @@ likelihood estimate to about four decimals, so `catr.R` solves the package's own
 checks that the result agrees with what the package reports.
 
 The library fits items with the EM algorithm, over equal steps in ability, and finds the errors with Louis's formula.
-`fits.py` and `groups.py` work on the likelihood itself. They use Gauss-Legendre integration, and take derivatives with
-complex steps. ltm uses Gauss-Hermite integration and differences. mirt also uses the EM algorithm, so SciPy is
-the more independent check of the groups.
+`fits.py`, `groups.py` and `shape.py` work on the likelihood itself. They use Gauss-Legendre integration, and take
+derivatives with complex steps. ltm uses Gauss-Hermite integration and differences. mirt also uses the EM algorithm, so
+SciPy is the more independent check of the groups.
+
+No package that we know of fits the same two numbers for the shape, so only SciPy checks them.
 
 catR, ltm and mirt use the GPL. The scripts run them, and this directory holds none of their code or data.
 
@@ -36,7 +39,7 @@ and its values are then up to 2e-6 from those of SciPy. The first limit of 1e-6 
 | `catr.json` | 1e-8 |
 | `fits.json` | 1e-7 |
 | `ltm.json` | 1e-5 |
-| `groups.json` | 1e-7 |
+| `groups.json` and `shape.json` | 1e-7 |
 | `Mirt/mirt.json` | 1e-4 |
 | The [table in the plan](../../../../docs/item-response-plan.md#reference-values), which has eight decimals | 1e-7 |
 
@@ -55,6 +58,10 @@ uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked fits.py
 
 ```shell
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked groups.py
+```
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked shape.py
 ```
 
 For the others, [install R and

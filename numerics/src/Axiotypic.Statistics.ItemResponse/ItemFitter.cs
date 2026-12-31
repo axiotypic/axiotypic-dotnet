@@ -86,6 +86,9 @@ internal sealed class ItemFitter
 
     internal AbilityCurves Curves => _curves;
 
+    /// <summary>Gets the values on a scale where ability has a mean of 0 and a standard deviation of 1 over everyone.</summary>
+    internal ItemValues GetStandardValues() => _curves.Standardize(Values);
+
     internal double LogLikelihood { get; private set; }
 
     internal int NodeCount => _likelihood.NodeCount;
@@ -272,6 +275,13 @@ internal sealed class ItemFitter
                     continue;
                 }
 
+                var layout = new ValueLayout(Values.Count, _isShared, _curves.FreeCount);
+                if (_curves is BentCurve bent &&
+                    bent.CountPeopleBehind(factor, layout.ItemRows) < _settings.FewestPeopleBehindShape)
+                {
+                    return FailCurve(0);
+                }
+
                 _factor = factor;
                 _ = FindItemWithoutPositiveSlope();
                 return true;
@@ -309,7 +319,8 @@ internal sealed class ItemFitter
     /// <remarks>
     /// <para>
     /// The model cannot tell a scale from its mirror image. In a two-parameter fit this holds for each set of linked items by
-    /// itself, so each set chooses its own direction. Groups can tie sets together, and then these choose one direction.
+    /// itself, so each set chooses its own direction. Groups or an estimated shape can tie sets together, and then these choose
+    /// one direction.
     /// </para>
     /// <para>
     /// Each item votes for the direction in which its slope is positive. A vote counts for more if the slope is clearly
@@ -403,23 +414,24 @@ internal sealed class ItemFitter
 
     private bool FindSteepItem()
     {
+        var slopes = GetStandardValues().Slopes;
         var steepest = 0;
-        for (var item = 1; item < Values.Count; item++)
+        for (var item = 1; item < slopes.Length; item++)
         {
-            if (Math.Abs(Values.Slopes[item]) > Math.Abs(Values.Slopes[steepest]))
+            if (Math.Abs(slopes[item]) > Math.Abs(slopes[steepest]))
             {
                 steepest = item;
             }
         }
 
-        if (Math.Abs(Values.Slopes[steepest]) <= LargestSlope)
+        if (Math.Abs(slopes[steepest]) <= LargestSlope)
         {
             return false;
         }
 
-        return _isShared
-            ? Fail(ItemFitError.FlatLikelihood)
-            : SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination);
+        return !_isShared ? SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination)
+            : _curves is BentCurve ? FailCurve(0)
+            : Fail(ItemFitError.FlatLikelihood);
     }
 
     /// <summary>Finds what can move without an effect on the likelihood. It sets an item aside, and nothing else.</summary>
@@ -461,17 +473,18 @@ internal sealed class ItemFitter
 
     private bool FindItemWithoutPositiveSlope()
     {
-        var item = Array.IndexOf(Values.Slopes, Values.Slopes.Min());
-        if (Values.Slopes[item] >= SmallestSlope)
+        var values = GetStandardValues();
+        var item = Array.IndexOf(values.Slopes, values.Slopes.Min());
+        if (values.Slopes[item] >= SmallestSlope)
         {
             // An item with a slope of almost zero can have a difficulty that the bank cannot hold.
             item = 0;
-            while (item < Values.Count && Math.Abs(Values.Intercepts[item] / Values.Slopes[item]) <= LargestDifficulty)
+            while (item < values.Count && Math.Abs(values.Intercepts[item] / values.Slopes[item]) <= LargestDifficulty)
             {
                 item++;
             }
 
-            if (item == Values.Count)
+            if (item == values.Count)
             {
                 return false;
             }
@@ -485,7 +498,7 @@ internal sealed class ItemFitter
     private bool FailCurve(int curve)
     {
         FailedCurve = curve;
-        return Fail(ItemFitError.UnresolvedGroup);
+        return Fail(_curves.Unresolved);
     }
 
     private bool Fail(ItemFitError error)

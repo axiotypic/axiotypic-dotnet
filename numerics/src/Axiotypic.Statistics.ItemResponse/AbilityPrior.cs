@@ -3,7 +3,10 @@
 
 namespace Axiotypic.Statistics.ItemResponse;
 
-/// <summary>The spread of ability that a score starts from. It is a normal curve, or a mix of several.</summary>
+/// <summary>
+/// The spread of ability that a score starts from. It is a normal curve, a mix of several, or the shape that a fit with
+/// <see cref="AbilityShape.Estimated"/> found.
+/// </summary>
 public sealed class AbilityPrior
 {
     internal const double MaximumMean = 1_000;
@@ -15,7 +18,8 @@ public sealed class AbilityPrior
     private readonly double[] _means;
     private readonly double[] _deviations;
 
-    private AbilityPrior(double[] weights, double[] logWeights, double[] means, double[] deviations)
+    /// <summary>Creates a prior from numbers that are already checked and scaled.</summary>
+    internal AbilityPrior(double[] weights, double[] logWeights, double[] means, double[] deviations)
     {
         _weights = weights;
         _logWeights = logWeights;
@@ -48,6 +52,15 @@ public sealed class AbilityPrior
     /// </summary>
     public static AbilityPrior StandardNormal { get; } = new([1], [0], [0], [1]);
 
+    /// <summary>Creates a prior from a shape, and the zero and the unit that put it on the scale of a bank.</summary>
+    internal AbilityPrior(BentNormal bend, double location, double scale)
+        : this([1], [0], [location], [scale])
+    {
+        Bend = bend;
+        Mean = location + scale * bend.Mean;
+        StandardDeviation = scale * bend.Deviation;
+    }
+
     /// <summary>Gets the mean ability.</summary>
     public double Mean { get; }
 
@@ -66,6 +79,12 @@ public sealed class AbilityPrior
     internal ReadOnlySpan<double> Means => _means;
 
     internal ReadOnlySpan<double> Deviations => _deviations;
+
+    /// <summary>
+    /// Gets the shape that bends the only curve, or null. It applies to the distance from the mean of that curve in its
+    /// standard deviations.
+    /// </summary>
+    internal BentNormal? Bend { get; }
 
     /// <summary>Creates a normal curve, such as the curve of one group of people.</summary>
     /// <param name="mean">The mean, from −1,000 to 1,000.</param>
@@ -148,16 +167,25 @@ public sealed class AbilityPrior
         return new AbilityPrior(weight, logWeight, mean, deviation);
     }
 
+    /// <summary>Creates a prior from an estimated shape, with a mean of 0 and a standard deviation of 1.</summary>
+    internal static AbilityPrior Bent(BentNormal shape) => new(shape, -shape.Mean / shape.Deviation, 1 / shape.Deviation);
+
     /// <summary>Describes the curves in the invariant culture.</summary>
-    public override string ToString() => _weights.Length == 1
+    public override string ToString() => Bend is not null
+        ? "a curve with an estimated shape, a mean of 0 and a standard deviation of 1"
+        : _weights.Length == 1
         ? FormattableString.Invariant(
             $"a normal curve with a mean of {Mean:G4} and a standard deviation of {StandardDeviation:G4}")
         : FormattableString.Invariant(
             $"a mix of {_weights.Length} normal curves with a mean of {Mean:G4} and a standard deviation of {StandardDeviation:G4}");
 
+    internal static bool IsMean(double value) => Math.Abs(value) <= MaximumMean;
+
+    internal static bool IsDeviation(double value) => value is >= MinimumDeviation and <= MaximumDeviation;
+
     private static void CheckMean(double mean, string parameter)
     {
-        if (!(Math.Abs(mean) <= MaximumMean))
+        if (!IsMean(mean))
         {
             throw new ArgumentOutOfRangeException(parameter, mean, "A mean must be from -1,000 to 1,000.");
         }
@@ -165,7 +193,7 @@ public sealed class AbilityPrior
 
     private static void CheckDeviation(double deviation, string parameter)
     {
-        if (!(deviation is >= MinimumDeviation and <= MaximumDeviation))
+        if (!IsDeviation(deviation))
         {
             throw new ArgumentOutOfRangeException(parameter, deviation, "A standard deviation must be from 0.01 to 10.");
         }
