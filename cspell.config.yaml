@@ -293,6 +293,7 @@ words:
   - Garbow
   - gdef
   - gelman
+  - gelsd
   - gelss
   - gelsy
   - gemv
@@ -479,6 +480,7 @@ words:
   - LXXVI
   - Maathuis
   - Machado
+  - machdep
   - mackinnon
   - majumdar
   - Makransky
@@ -496,6 +498,7 @@ words:
   - Mathtext
   - matérn
   - mavro
+  - maxcor
   - maxfev
   - Mayol
   - maxclust
@@ -616,6 +619,7 @@ words:
   - Olsson
   - Olver
   - oneill
+  - OPENBLAS
   - opset
   - opsets
   - optout
@@ -887,6 +891,7 @@ words:
   - Vankelecom
   - vanzee
   - varepsilon
+  - VECLIB
   - vectorizer
   - vehtari
   - Verbeek

@@ -1,11 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Nodes;
+using Axiotypic.Benchmarking;
+using Axiotypic.Benchmarking.Suite;
 using Axiotypic.Statistics.Bayesian.PyMCComparison;
 
 namespace Axiotypic.Engineering;
 
-/// <summary>Checks the parts of the PyMC comparison that decide whether a version is slower.</summary>
+/// <summary>Checks the parts of the benchmark comparisons that decide whether an answer is right and a version slower.</summary>
 public sealed class BenchmarkComparisonTests
 {
     private static readonly double[] s_steady = [0.98, 1.01, 1.00, 0.99, 1.02, 1.00, 1.01, 0.99, 1.00];
@@ -93,19 +96,142 @@ public sealed class BenchmarkComparisonTests
         Assert.Equal(expected, Parse("--limit", text)!.Ratio("--limit", 1.1));
 
     [Fact]
-    public void ArgumentsSelectPartsAndModelsInAnyOrder()
+    public void ArgumentsSelectPartsAndNamesInAnyOrder()
     {
         var chosen = Parse("radon", "--pairs", "12", "fits")!;
 
         Assert.Equal(["fits"], chosen.Parts);
-        Assert.Equal(["radon"], chosen.ModelNames);
+        Assert.Equal(["radon"], chosen.Names);
         Assert.Equal(12, chosen.Count("--pairs", 9));
         Assert.Equal(1.1, chosen.Ratio("--limit", 1.1));
-        Assert.Equal(["schools", "radon"], Parse("fits")!.ModelNames);
+        Assert.Equal(["schools", "radon"], Parse("fits")!.Names);
         Assert.Null(Parse("nothing"));
         Assert.Null(Parse("--pairs"));
     }
 
+    [Fact]
+    public void TheTableNamesWhatIsSlowerWrongOrNew()
+    {
+        using var output = new StringWriter();
+
+        var code = Compare(output, name => name switch
+        {
+            "slow" => [new("one-thread", [.. s_steady.Select(r => 1.5 * r)]), new("all-threads", [])],
+            "wrong" => throw new InvalidDataException("different answers"),
+            "added" => null,
+            _ => [new("one-thread", [.. s_steady]), new("all-threads", [.. s_steady])],
+        });
+
+        Assert.Equal(1, code);
+        var text = output.ToString();
+        Assert.Contains("| slow | 1.50 (1.48 to 1.52) **slower** |  |", text, StringComparison.Ordinal);
+        Assert.Contains("| wrong | failed | |", text, StringComparison.Ordinal);
+        Assert.Contains("| added | new | |", text, StringComparison.Ordinal);
+        Assert.Contains("| steady | 1.00 (0.99 to 1.01) | 1.00 (0.99 to 1.01) |", text, StringComparison.Ordinal);
+        Assert.Contains("Failed: slow (one-thread), wrong (different answers).", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANewCaseAloneIsNoFailure() => Assert.Equal(0, Compare(TextWriter.Null, _ => null));
+
+    // The compiler writes the path of the file first, on Windows with the other slash.
+    [Theory]
+    [InlineData("/tmp/old/x/Cases/One.cs(9,5): error CS0117: no", "One.cs")]
+    [InlineData("""  C:\old\Cases\One.cs(9,5): error CS0117: no [C:\old\Compare.csproj]""", "One.cs")]
+    [InlineData("/old/Cases/One.cs(9,5): error CS0117: no\n/old/Cases/One.cs(9,5): error CS0117: no\n/old/Cases/Two.cs(1,1): error CS0246: no",
+        "One.cs Two.cs")]
+    [InlineData("/old/Cases/One.cs(9,5): error CS0117: no\n/old/eng/benchmarks/Machine.cs(1,1): error CS0246: no", "")]
+    [InlineData("/old/Cases/One.cs(9,5): warning CS0618: old", "")]
+    [InlineData("error NU1101: no package", "")]
+    public void OnlyErrorsInCasesLeaveCasesOut(string output, string expected) =>
+        Assert.Equal(expected, string.Join(' ', OldVersion.CasesWithErrors(output)));
+
+    [Fact]
+    public void AnswersAgreeWithinTheTolerance()
+    {
+        var item = new Doubling();
+
+        Assert.Null(item.Disagreement([1, 1000], [1.5, 1000]));
+        Assert.NotNull(item.Disagreement([1, 1000], [2.5, 1000]));
+        Assert.NotNull(item.Disagreement([1, 1000], [1, 1000, 1]));
+        Assert.NotNull(item.Disagreement([1, double.NaN], [1, 1000]));
+        Assert.NotNull(item.Disagreement([], []));
+    }
+
+    [Fact]
+    public void AFileOfResultsAcceptsOnlyTheSameMachineAndMethod()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "new", "machine.jsonl");
+            using var error = new StringWriter();
+            ResultFile.Open(path, Machine("a"), error)!.Add(["""{"case":"one"}"""]);
+
+            var again = ResultFile.Open(path, Machine("a"), error)!;
+            Assert.Equal("one", (string)Assert.Single(again.Earlier)["case"]!);
+            Assert.Equal("", error.ToString());
+            Assert.Null(ResultFile.Open(path, Machine("b"), error));
+            Assert.Contains("harness: a in the file, b now", error.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+
+        static JsonObject Machine(string harness) => new() { ["kind"] = "machine", ["harness"] = harness };
+    }
+
+    [Fact]
+    public void TheReportDividesTheOtherTimeByOursAndMarksAnUnclearOrder()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllLines(file,
+            [
+                """{"kind":"machine","processor":"any"}""",
+                """{"kind":"check","part":"one-thread","case":"sum","size":2000,"unit":"values","gap":1E-16,"tolerance":1E-10}""",
+                .. Times(2000, "axiotypic", 1, 1.1, 1.2), .. Times(2000, "scipy", 3, 3.3, 3.6),
+                .. Times(10, "axiotypic", 1, 1.1, 1.2), .. Times(10, "scipy", 1.15, 1.32, 1.4),
+            ]);
+            using var output = new StringWriter();
+
+            SuiteReport.Write("SciPy", [file], output);
+
+            Assert.Contains("| sum | 2,000 values | 3.00 |", output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("| sum | 10 values | ~1.20 |", output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("| sum | 2,000 values | SciPy | 3,300,000 |", output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        static IEnumerable<string> Times(int size, string engine, params double[] seconds) => seconds.Select(s =>
+            FormattableString.Invariant($$"""{"kind":"time","part":"one-thread","case":"sum","size":{{size}},"unit":"values","engine":"{{engine}}","threads":1,"seconds":{{s}}}"""));
+    }
+
+    private static int Compare(TextWriter output, Func<string, Ratios[]?> measure) =>
+        VersionTable.Write(("old", "new"), "case", ["Time on one thread", "Time on all threads"],
+            ["slow", "wrong", "added", "steady"], 9, 1.1, measure, output);
+
     private static Selection? Parse(params string[] arguments) =>
         Selection.Parse(arguments, ["gradients", "fits"], ["schools", "radon"], ["--pairs", "--limit"], []);
+
+    private sealed class Doubling : Case
+    {
+        internal override string Name => "doubling";
+
+        internal override string Unit => "values";
+
+        internal override int[] Sizes => [1, 2];
+
+        internal override double Tolerance => 1e-3;
+
+        internal override Dictionary<string, double[]> Inputs(int size) => new() { ["x"] = new double[size] };
+
+        internal override Calculation Prepare(int size, Dictionary<string, double[]> inputs, int threads) =>
+            Calculation.Of(() => inputs["x"].Select(x => 2 * x), values => [.. values]);
+    }
 }
