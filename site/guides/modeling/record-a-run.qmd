@@ -179,5 +179,5 @@ list with a reason.
 - **A new version of the data is not the same study.** Neither is one with more rows. Start with `RunRequest.Original` for
   those, or with `RunRequest.Replicate` for new, independent data.
 - **A reanalysis starts from the run itself.** `RunRequest.Reanalyze` refuses the record of a replay.
-- **You cannot make a public report of a reanalysis yet.** `PublicReport.Create` throws, because the report could not say
-  that other analyses came first.
+- **A public report of a reanalysis needs the whole history.** Give `PublicReport.Create` the `StudyHistory` and the number
+  of the attempt. The report then [lists every attempt](share-a-report.qmd#report-one-of-several-analyses).

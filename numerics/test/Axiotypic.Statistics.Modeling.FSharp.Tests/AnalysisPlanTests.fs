@@ -404,6 +404,18 @@ let private createReport (record: RunRecord) =
     | None -> PublicReport.Create(record, disclosure.ReleaseReason "nuts")
     | Some _ -> PublicReport.Create(record, disclosure)
 
+/// The report about the second attempt. The C# half makes the same one.
+let private createHistoryReport (original: RunRecord) (again: RunRecord) =
+    let disclosure =
+        Disclosure.Create(
+            AnalysisKind.Exploratory,
+            "https://example.org/analysis, commit 4f2a",
+            "Ask the data committee."
+        )
+
+    let history = StudyHistory.Create(original, again)
+    PublicReport.Create(history, 2, disclosure.ReleaseAttemptReason history.Attempts[1])
+
 let private saveReport (report: PublicReport) =
     use stream = new MemoryStream()
     report.Save stream
@@ -440,6 +452,34 @@ let ``A public report has only what its authors release`` () =
     Assert.Contains("The analysis is exploratory.", string (PublicReport.Create(record, exploratory)))
 
 [<Fact>]
+let ``A report of a later attempt lists every attempt`` () =
+    let original = createRecord (createPlan ())
+    let history = StudyHistory.Create(original, reanalyze original)
+    let disclosure = Disclosure.Create(AnalysisKind.Exploratory, "commit 4f2a", "Nobody can get the rows.")
+    let report = PublicReport.Create(history, 2, disclosure)
+
+    let attempts =
+        [
+            for item in report.Attempts ->
+                item.Number,
+                item.Earlier |> Option.ofObj |> Option.map _.Number,
+                Option.ofNullable item.Kind,
+                Option.ofObj item.Reason
+        ]
+
+    Assert.Equal<(int * int option * AnalysisKind option * string option) list>(
+        [ 1, None, None, None; 2, Some 1, Some AnalysisKind.Exploratory, None ],
+        attempts
+    )
+    Assert.DoesNotContain("A wider prior", string report)
+    let released = PublicReport.Create(history, 2, disclosure.ReleaseAttemptReason history.Attempts[1])
+    Assert.Equal(Some "A wider prior", released.Attempt |> Option.ofObj |> Option.bind (_.Reason >> Option.ofObj))
+
+    // Without the history, a reader could take the later analysis for the only one.
+    Assert.Throws<ArgumentException>(fun () -> PublicReport.Create(history.Attempts[1].Record, disclosure) |> ignore)
+    |> ignore
+
+[<Fact>]
 let ``A setting is found by its name and type`` () =
     let settings = createPlan().Methods[0].Settings
 
@@ -472,6 +512,11 @@ let private saveAll folder =
     File.WriteAllBytes(
         Path.Combine(folder, "replication.report.json"),
         saveReport (createReport (createReplication (createRecord plan)))
+    )
+
+    File.WriteAllBytes(
+        Path.Combine(folder, "reanalysis.report.json"),
+        saveReport (createHistoryReport (createRecord plan) (reanalyze (createRecord plan)))
     )
 
 [<Fact>]
@@ -509,7 +554,13 @@ let Load () =
         let earlier = nonNull (RunRecord.Load stream).Request.Reanalyzed
         use stream = new MemoryStream(first)
         use later = new MemoryStream(bytes)
-        checkHistory (RunRecord.Load stream) (RunRecord.Load later)
+        let original, again = RunRecord.Load stream, RunRecord.Load later
+        checkHistory original again
+        let report = File.ReadAllBytes(Path.Combine(folder, "reanalysis.report.json"))
+        Assert.Equal<byte>(report, saveReport (createHistoryReport original again))
+        use saved = new MemoryStream(report)
+        let choices = (PublicReport.Load saved).Disclosure
+        Assert.Equal<byte>(report, saveReport (PublicReport.Create(StudyHistory.Create(original, again), 2, choices)))
         let hash = Convert.ToHexStringLower(Security.Cryptography.SHA256.HashData first)
         Assert.Equal($"run-v1:{hash}", earlier.RunFingerprint)
         Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason))
@@ -549,7 +600,7 @@ let ``a plan saved in one language binds in a new process of the other`` writer 
 
         try
             do! ExchangeProcess.run writer (writerClass + ".Save") FolderVariable folder.FullName
-            Assert.Equal(7, folder.GetFiles().Length)
+            Assert.Equal(8, folder.GetFiles().Length)
             do! ExchangeProcess.run reader (readerClass + ".Load") FolderVariable folder.FullName
         finally
             folder.Delete true

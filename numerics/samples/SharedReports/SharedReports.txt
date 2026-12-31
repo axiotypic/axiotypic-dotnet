@@ -7,3 +7,7 @@ The report leaves out 5 parts:
   Digits
   ExpectedGrid
   Details of wald
+Attempt 2 of 2: 1.24, 99% interval -0.984 to 3.46
+  1: Succeeded. First run.
+  2: Succeeded. Exploratory. A reader asked for a 99% interval.
+    method 'wald', settings.level: changed from 0.95 to 0.99

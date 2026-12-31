@@ -194,7 +194,7 @@ execution. A second formula language would create a second set of semantics to t
 | --- | --- | --- |
 | Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `ReanalyzedRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
 | Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `StudyHistory`, `StudyAttempt`, `AttemptComparison`, `AttemptedEstimate`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
-| Axiotypic.Statistics.Modeling | `Disclosure`, `AnalysisKind`, `PublicReport`, `PublicParentRun`, `WithheldItem` | Take what the authors release from a private record, and say what a reader can no longer check |
+| Axiotypic.Statistics.Modeling | `Disclosure`, `AnalysisKind`, `PublicReport`, `PublicParentRun`, `PublicAttempt`, `WithheldItem` | Take what the authors release from a private record, and say what a reader can no longer check |
 | Axiotypic.Statistics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Statistics.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
@@ -1141,9 +1141,11 @@ rule that uses it.
 
 - **Public report.** `PublicReport` withholds by default, and `Disclosure` names each part to release. The report never
   has a fingerprint, of this study or of the earlier one. Its [file](saved-files.md#the-fields-of-a-public-report) is
-  plain JSON, so that people can read it before they publish it. Rounding does not protect a small study. In the
-  [worked study](#2-the-worked-study), three digits of the estimate and its limits fit the same 40 sets of counts as all
-  the digits do. The report does not cover attached files.
+  plain JSON, so that people can read it before they publish it. Rounding does not protect a small study. In the [worked
+  study](#2-the-worked-study), three digits of the estimate and its limits fit the same 40 sets of counts as all the
+  digits do. The report does not cover attached files. A report of a later analysis needs the whole `StudyHistory`. It
+  lists every attempt and says which were planned and which were exploratory. It has no estimates from the others, and
+  says so.
 
 - **Compatibility.** Version the envelope and method payloads separately. Readers support released versions or return a
   specific unsupported-version error. Retain golden fixtures for each release. Unknown user-defined code requires a
