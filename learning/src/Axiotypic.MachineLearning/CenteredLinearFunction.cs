@@ -20,7 +20,13 @@ internal sealed class CenteredLinearFunction
         CenterRemainder = centerRemainder;
         _centers = centers;
         _slopes = slopes;
-        var sum = CenteredSum();
+
+        // This adds up the products in storage of a fixed size. ExactProductSum.AddProduct would allocate for each one.
+        var sum = ExactDotProduct.Compute(centers, slopes);
+        sum.Multiply(-1);
+        sum.AddProduct(centerValue, 1);
+        sum.AddProduct(centerRemainder, 1);
+        ExactIntercept = sum;
         Intercept = sum.GetSum();
 
         // An exact sum takes finite numbers only. Infinity would shift its integer by about 2³¹ bits. The caller refuses an
@@ -40,36 +46,34 @@ internal sealed class CenteredLinearFunction
     // The value for a row of zeros.
     internal double Intercept { get; }
 
-    // What the intercept loses when it is rounded to a double.
+    // What the intercept loses when it is rounded to a double. This is rounded too, so the two can still differ from the
+    // exact intercept.
     internal double InterceptRemainder { get; }
+
+    // The value for a row of zeros, without rounding.
+    internal ExactProductSum ExactIntercept { get; }
+
+    // Whether to work out a sum again without rounding. As in ScaledLinearSolution, this is so when cancellation costs about
+    // half the significand. The magnitude is the sum of the sizes of the terms.
+    internal static bool NeedsExactSum(double sum, double magnitude) =>
+        !double.IsFinite(sum) || (magnitude > 0 && Math.Abs(sum) <= magnitude * (1.0 / (1 << 26)));
 
     internal double Evaluate(ReadOnlySpan<double> values)
     {
         var sum = CenteredSums.Compute(values, _centers, _slopes, out var magnitude);
 
-        // As in ScaledLinearSolution, retry when cancellation costs about half the significand. Start from
-        // the original values because subtracting the centers can itself have lost the decisive digits.
+        // The exact sum starts from the original values because subtracting the centers can itself have lost the decisive
+        // digits.
         sum = sum + CenterRemainder + CenterValue;
         magnitude += Math.Abs(CenterRemainder) + Math.Abs(CenterValue);
-        return !double.IsFinite(sum) || (magnitude > 0 && Math.Abs(sum) <= magnitude * (1.0 / (1 << 26)))
-            ? EvaluateExactly(values) : sum;
+        return NeedsExactSum(sum, magnitude) ? EvaluateExactly(values) : sum;
     }
 
     // Rounds once, at the end. This is far slower than an ordinary sum.
     private double EvaluateExactly(ReadOnlySpan<double> values)
     {
-        var sum = CenteredSum();
+        var sum = ExactIntercept;
         sum.Add(ExactDotProduct.Compute(values, _slopes));
         return sum.GetSum();
-    }
-
-    private ExactProductSum CenteredSum()
-    {
-        // This adds up the products in storage of a fixed size. ExactProductSum.AddProduct would allocate for each one.
-        var sum = ExactDotProduct.Compute(_centers, _slopes);
-        sum.Multiply(-1);
-        sum.AddProduct(CenterValue, 1);
-        sum.AddProduct(CenterRemainder, 1);
-        return sum;
     }
 }

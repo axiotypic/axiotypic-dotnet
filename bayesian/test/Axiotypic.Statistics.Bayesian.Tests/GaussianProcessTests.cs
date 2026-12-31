@@ -13,6 +13,122 @@ public sealed class GaussianProcessTests
     private static double Scale => 1 / Math.Sqrt(2 * Math.Log(2));
 
     [Fact]
+    public void ALengthScaleDerivativeSurvivesAnUnderflowingCorrelation()
+    {
+        const double Scale = 1e-240;
+        var node = new GaussianProcessNode("f", [0, 9e-238], GaussianProcessKernel.Exponential, 0, latent: true);
+        double[] x = [1, 0];
+        double[] parameters = [Scale, 1e300];
+        var work = new double[node.WorkspaceLength];
+        var output = new double[2];
+        node.Forward(x, parameters, work, output);
+        var dp = new double[2];
+        node.Reverse(x, parameters, work, [0, 1], new double[node.WorkspaceLength], new double[2], dp);
+
+        var expected = 900 * output[1] / Scale;
+        Assert.InRange(expected, 122.80, 122.81);
+        Assert.Equal(expected, dp[0], expected * 1e-13);
+
+        const double Step = Scale * 1e-8;
+        node.Forward(x, [Scale + Step, parameters[1]], work, output);
+        var above = output[1];
+        node.Forward(x, [Scale - Step, parameters[1]], work, output);
+        var difference = (above - output[1]) / (2 * Step);
+        Assert.Equal(difference, dp[0], expected * 1e-7);
+    }
+
+    [Fact]
+    public void AVarianceDerivativeSurvivesAnUnderflowingCorrelation()
+    {
+        var node = new GaussianProcessNode("f", [0, 800], GaussianProcessKernel.Exponential, 0, latent: true);
+        double[] x = [1, 0];
+        double[] parameters = [1, 1e-200];
+        var work = new double[node.WorkspaceLength];
+        var output = new double[2];
+        node.Forward(x, parameters, work, output);
+        var dp = new double[2];
+        node.Reverse(x, parameters, work, [0, 1], new double[node.WorkspaceLength], new double[2], dp);
+
+        Assert.Equal(0, output[1]);
+        var half = Math.Exp(-400);
+        var expected = half * (half / Math.Sqrt(parameters[1]));
+        Assert.Equal(expected, dp[1], expected * 1e-14);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(0.25, -0.5)]
+    public void ALargeFiniteLogLikelihoodHasFiniteDerivatives(double variance, double weight)
+    {
+        var node = new GaussianProcessNode("f", [0], GaussianProcessKernel.Exponential, 0, latent: false);
+        double[] x = [1.5e154 * variance];
+        double[] parameters = [1, variance, 0];
+        var work = new double[node.WorkspaceLength];
+        var output = new double[1];
+        node.Forward(x, parameters, work, output);
+        var dx = new double[1];
+        var dp = new double[3];
+        node.Reverse(x, parameters, work, [weight], new double[node.WorkspaceLength], dx, dp);
+
+        // For one observation the score is (alpha² - 1 / variance) / 2.
+        // The second term is too small to affect this result.
+        var alpha = x[0] / variance;
+        var score = 0.5 * alpha * alpha;
+        Assert.Equal(-variance * score, output[0]);
+        Assert.Equal(-weight * alpha, dx[0]);
+        Assert.Equal<double[]>([0, weight * score, weight * score], dp);
+    }
+
+    [Theory]
+    [InlineData(4e-309, 1)]
+    [InlineData(0.5, 1.5e308)]
+    public void TheDiagonalScoreIncludesTheHalfBeforeRestoringItsScale(double variance, double weight)
+    {
+        var node = new GaussianProcessNode("f", [0], GaussianProcessKernel.Exponential, 0, latent: false);
+        double[] parameters = [1, variance, 0];
+        var work = new double[node.WorkspaceLength];
+        var output = new double[1];
+        node.Forward([0], parameters, work, output);
+        Assert.True(double.IsFinite(output[0]));
+        var dp = new double[3];
+        node.Reverse([0], parameters, work, [weight], new double[node.WorkspaceLength], new double[1], dp);
+
+        var expected = -0.5 * weight / variance;
+        Assert.Equal(0, dp[0]);
+        Assert.Equal(expected, dp[1], Math.Abs(expected) * 1e-14);
+        Assert.Equal(dp[1], dp[2]);
+    }
+
+    [Fact]
+    public void AScaledMarginalScorePreservesOffDiagonalContributions()
+    {
+        // Across a block boundary the first and last points are correlated.
+        // At this magnitude only the quadratic part of the score affects the result.
+        var node = new GaussianProcessNode("f", [0, 50, 100, 150, 1], GaussianProcessKernel.Exponential, 0, latent: false);
+        double[] parameters = [1, 1, 0];
+        double[] Gradient(double residual)
+        {
+            double[] x = [residual, 0, 0, 0, 0];
+            var work = new double[node.WorkspaceLength];
+            var output = new double[1];
+            node.Forward(x, parameters, work, output);
+            Assert.True(double.IsFinite(output[0]));
+            var dp = new double[3];
+            node.Reverse(x, parameters, work, [1], new double[node.WorkspaceLength], new double[x.Length], dp);
+            return dp;
+        }
+
+        var large = Gradient(1.35e154);
+        var smaller = Gradient(Math.ScaleB(1.35e154, -10));
+        for (var i = 0; i < large.Length; i++)
+        {
+            Assert.True(double.IsFinite(large[i]));
+            Assert.NotEqual(0, large[i]);
+            Assert.Equal(Math.ScaleB(smaller[i], 20), large[i]);
+        }
+    }
+
+    [Fact]
     public void OnlyJointPredictionsProvideCovarianceAndSamples()
     {
         var fit = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0.5);

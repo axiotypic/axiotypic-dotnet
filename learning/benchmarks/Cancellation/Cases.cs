@@ -230,10 +230,11 @@ internal sealed class Cases(string directory, TextWriter output, bool reference,
         var calls = 0;
         var plan = y.Length == 4
             ? TreeRegressors.BoostedTrees(8, 0.5, tree: TreeRegressors.RegressionTree(maxLeaves: 2))
-                .StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2, metrics: [Metrics.RootMeanSquaredError])
+                .StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2, scores: [ValidationScore.RootMeanSquaredError])
             : TreeRegressors.BoostedTrees(8, 0.2, tree: TreeRegressors.RegressionTree(maxLeaves: y.Length == 8192 ? 8 : 16),
                 rowShare: 0.8, columnShare: 0.8).StopEarly(Splits.Holdout(0.2), patience: 3,
-                    metrics: [stop == "callback" ? Delayed : Metrics.MeanAbsoluteError]);
+                    scores: [stop == "callback" ? new ValidationScore("delayed", Delayed, BestScore.Smallest)
+                        : ValidationScore.MeanAbsoluteError]);
         var options = new FitOptions { Seed = (ulong)seed, MaxDegreeOfParallelism = workers };
         var model = probe.Run(() => progress is null ? plan.Fit(x, y, options, probe.Token)
             : plan.FitWithProgress(x, y, progress, options: options, cancellationToken: probe.Token),
@@ -304,7 +305,7 @@ internal sealed class Cases(string directory, TextWriter output, bool reference,
 
         probe.Write(output, mode, y.Length, seed, workers);
 
-        double Delayed(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
+        double Delayed(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
         {
             if (++calls == 2)
             {
@@ -312,7 +313,7 @@ internal sealed class Cases(string directory, TextWriter output, bool reference,
                 Thread.Sleep(5);
             }
 
-            return Metrics.MeanAbsoluteError(targets, predictions, weights);
+            return Metrics.MeanAbsoluteError(targets, predictions);
         }
     }
 

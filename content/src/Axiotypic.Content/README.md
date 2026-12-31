@@ -50,6 +50,8 @@ languages. It shows how to:
   where its file is saved and how to turn that off
 - [show a report while the program runs](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-a-report-while-the-program-runs),
   then save its sections in the order that suits a reader
+- [write an equation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-an-equation) once for
+  every format
 - [describe your own type](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-your-own-type)
   or [one that you do not own](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own)
 - [show content in F# Interactive](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-content-in-f-interactive)

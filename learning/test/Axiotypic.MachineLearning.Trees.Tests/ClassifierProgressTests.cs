@@ -26,7 +26,7 @@ public sealed class ClassifierProgressTests
             return Metrics.AveragePrecision(labels, probabilities);
         }, BestScore.Largest, input: ScoreInput.Probabilities);
         var plan = Plan.StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2,
-            scores: [ValidationScore.LogLoss, precision]);
+            scores: [ValidationScore.LogLoss, precision], stopOnAnyScore: true);
         var model = plan.FitWithProgress(Column(1, 2, 3, 4), [0, 0, 1, 1], progress, options: Options(1),
             cancellationToken: Token);
 
@@ -37,6 +37,9 @@ public sealed class ClassifierProgressTests
         Assert.Equal([3, 1], report.BestTreeCounts);
         Assert.Equal(1, model.TreeCount);
 
+        Assert.Equal(ValidationScore.LogLoss.Name, progress.Read().ScoreName);
+        Assert.Equal(model.TreeCount, progress.Read().RetainedTreeCount);
+        Assert.All(previous, snapshot => Assert.Null(snapshot.RetainedTreeCount));
         Assert.Equal(4, previous.Count);
         var preparing = previous[0];
         Assert.Equal(BoostingPhase.Preparing, preparing.Phase);

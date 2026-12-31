@@ -15,9 +15,8 @@ public sealed record MixedFitOptions
     /// <summary>Gets the requested likelihood criterion.</summary>
     [JsonRequired]
     public MixedModelMethod Method { get; init; }
-    /// <summary>Gets the outer iteration budget, shared by restarts.</summary>
-    /// <remarks>A Gaussian fit can make several attempts, and so can any fit with <see cref="UseSeveralStarts"/>. Each of them
-    /// has this budget.</remarks>
+    /// <summary>Gets the outer iteration budget for one attempt, including its restarts.</summary>
+    /// <remarks>A Gaussian fit can make several attempts, and so can any fit with <see cref="UseSeveralStarts"/>.</remarks>
     [JsonRequired]
     public int MaxIterations { get; init; } = 300;
     /// <summary>Gets the positive finite search tolerance. It defaults to 1e-6 and is capped at 0.2.</summary>
@@ -39,9 +38,10 @@ public sealed record MixedFitOptions
     /// <remarks>
     /// <para>
     /// A likelihood can have several maxima, and one search can stop at a lower one. For counts, this happens most often if a
-    /// slope varies between groups. With this setting, the solver also starts from other sizes of the group deviations. It keeps
-    /// the result of the usual start unless the log likelihood of another is more than 0.01 higher. A fit then takes several times
-    /// as long. Without this setting, only a Gaussian fit searches again, and only if its residuals suggest a higher maximum.
+    /// slope varies between groups. With this setting, the solver also starts from other sizes of the group deviations. A Gaussian
+    /// fit also starts from strong correlations between them. The solver keeps the result of the usual start unless the log
+    /// likelihood of another is more than 0.01 higher. A fit then takes several times as long. Without this setting, only a
+    /// Gaussian fit searches again, and only if its residuals suggest a higher maximum.
     /// </para>
     /// <para>
     /// If a group has only zeros or only successes, the approximations for counts can be too high where the group deviations are

@@ -51,8 +51,8 @@ public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRul
     /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
     /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
     /// <exception cref="ArgumentNullException">The destination is null.</exception>
-    /// <exception cref="NotSupportedException">The pipeline weights the words, the final model is not from this library or
-    /// has no saved form, the steps have different numbers of features, or the file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the steps have
+    /// different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BinaryClassifierFormat.Save(destination, WordCounter, Weighter, Scaler, Model, limits ?? SavedFileLimits.Default);
 

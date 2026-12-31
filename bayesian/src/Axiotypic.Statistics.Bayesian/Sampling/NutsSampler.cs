@@ -223,7 +223,9 @@ public static class NutsSampler
             var warm = NutsWarmup.RunChain(starts[i], rng, options, mode, out _, token, optimizer,
                 writer: writer);
 
-            capture?.Adapted(i, warm);
+            // Record it now, because a later transition can fail.
+            var learned = warm.ToRecord();
+            capture?.Adapted(i, learned);
             writer?.Sampling(warm);
             var state = warm.State;
             var values = new double[length];
@@ -239,7 +241,7 @@ public static class NutsSampler
                 writer?.Retain(state.Position, next.Termination, draw == options.Draws - 1);
             }
 
-            return new NutsChain(i, values, diagnostics, warm);
+            return new NutsChain(i, values, diagnostics, warm, learned);
         }
     }
 

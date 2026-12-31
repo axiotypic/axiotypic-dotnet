@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
@@ -51,12 +53,8 @@ internal static class MatrixConstraints
         }
 
         var row = Enumerable.Range(0, rows).ToArray();
-        for (var k = 0; k < rank; k++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!Eliminate(work, totals, row, k))
-                return MatrixFitError.NumericalFailure;
-        }
+        if (!Eliminate(work, totals, row, rank, cancellationToken))
+            return MatrixFitError.NumericalFailure;
 
         for (var j = rank; j < columns; j++)
         {
@@ -83,26 +81,51 @@ internal static class MatrixConstraints
                     return MatrixFitError.InvalidStart;
             }
         }
-        else if (reduceOffset)
-        {
-            // Subtract the combination of columns that agrees with the offset on the pivot rows. The other
-            // rows now hold the remaining offset, so small updates no longer disappear into a large common term.
-            for (var i = 0; i < rows; i++)
-                logs[row[i]] = i < rank ? 0 : work[columns][row[i]].High;
-            if (NeedsReduction(logs))
-                return MatrixFitError.NumericalFailure;
-        }
+        else if (reduceOffset && !StoreOffset(logs, work[columns], row, rank))
+            return MatrixFitError.NumericalFailure;
 
         return null;
     }
 
-    // At this spacing a single update can lose more than the default tolerance on the log scale.
-    private static bool NeedsReduction(ReadOnlySpan<double> logs)
+    // For margins on an incomplete table the basis has independent indicator columns, already at unit scale.
+    internal static bool ReduceOffset(DesignMatrix basis, Span<double> logs, CancellationToken cancellationToken)
     {
-        foreach (var log in logs)
+        var (rows, rank) = (basis.RowCount, basis.ColumnCount);
+        if (rank == rows)
         {
-            var size = Math.Abs(log);
-            if (!(Math.BitIncrement(size) - size <= IpfOptions.DefaultTolerance))
+            logs.Clear();
+            return true;
+        }
+
+        var work = new DoubleDouble[rank + 1][];
+        for (var j = 0; j <= rank; j++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            work[j] = new DoubleDouble[rows];
+            for (var i = 0; i < rows; i++)
+                work[j][i] = j == rank ? logs[i] : basis[i, j];
+        }
+
+        var row = Enumerable.Range(0, rows).ToArray();
+        return Eliminate(work, new DoubleDouble[rank], row, rank, cancellationToken) && StoreOffset(logs, work[rank], row, rank);
+    }
+
+    // Subtract the combination of columns that agrees with the offset on the pivot rows. The other
+    // rows now hold the remaining offset, so small updates no longer disappear into a large common term.
+    private static bool StoreOffset(Span<double> logs, DoubleDouble[] offset, int[] row, int rank)
+    {
+        for (var i = 0; i < row.Length; i++)
+            logs[row[i]] = i < rank ? 0 : offset[row[i]].High;
+        return !NeedsReduction(logs);
+    }
+
+    // At this spacing a single update can lose more than the default tolerance on the log scale.
+    internal static bool NeedsReduction(ReadOnlySpan<double> logs, CellMask? support = null)
+    {
+        for (var i = 0; i < logs.Length; i++)
+        {
+            var size = Math.Abs(logs[i]);
+            if (!(Math.BitIncrement(size) - size <= IpfOptions.DefaultTolerance) && (support is null || support[i]))
                 return true;
         }
 
@@ -110,7 +133,18 @@ internal static class MatrixConstraints
     }
 
     // Gauss-Jordan elimination with complete pivoting within the design only. The SVD has already determined the rank.
-    private static bool Eliminate(DoubleDouble[][] work, DoubleDouble[] totals, int[] row, int k)
+    private static bool Eliminate(DoubleDouble[][] work, DoubleDouble[] totals, int[] row, int rank, CancellationToken cancellationToken)
+    {
+        for (var k = 0; k < rank; k++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Pivot(work, totals, row, k))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool Pivot(DoubleDouble[][] work, DoubleDouble[] totals, int[] row, int k)
     {
         double largest = 0;
         int pivotRow = k, pivotColumn = k;
