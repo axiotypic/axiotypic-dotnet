@@ -255,13 +255,17 @@ values. The [integration benchmarks](benchmarks/Integration-performance.md#integ
 cause. This table gives the time in seconds of one run of the No-U-Turn sampler (NUTS) on a Poisson log density written
 by hand, with 5,000 rows, 20 parameters and 400 transitions. The draws are the same in every case.
 
-| Build | `Fill(0)` | `Clear` | `Clear`, then a delegate made from `Math.Exp` |
-| --- | ---: | ---: | ---: |
-| JIT with default settings | 0.62 | 0.63 | 3.01 |
-| JIT without profile-guided optimization | 0.63 | 3.18 | 3.31 |
-| Native AOT with `IlcInstructionSet=native` | 0.62 | 2.98 | 3.16 |
+| Build | `Fill(0)`, direct calls | `Clear`, direct calls | `Fill(0)`, delegate | `Clear`, delegate |
+| --- | ---: | ---: | ---: | ---: |
+| JIT with default settings | 0.67 | 0.67 | 3.21 | 3.25 |
+| JIT without profile-guided optimization | 0.66 | 3.17 | 0.68 | 3.27 |
+| Native AOT with `IlcInstructionSet=native` | 0.66 | 3.19 | 0.66 | 3.28 |
 
-The figures are from 29 December 2026 on a shared virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the
+With the default JIT settings, a delegate made from `Math.Exp` is slow even after `Fill(0)`. The JIT copies the code of
+`Fill` into the density, which then uses 256-bit registers. It resets them before a direct call to `Math.Exp`, but not
+before a call through a delegate.
+
+The figures are from 31 December 2026 on a shared virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the
 median of five processes, which each gave the median of three runs. Other processors and systems can differ. To repeat
 the comparison, follow [these steps](../notes/performance/aot-jit-comparison/Reproduce.md#compare-ways-to-reset-a-gradient).
 

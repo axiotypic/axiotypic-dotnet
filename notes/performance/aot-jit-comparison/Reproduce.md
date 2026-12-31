@@ -129,7 +129,8 @@ run the first program again. Run one process at a time.
 | --- | --- |
 | `fill` | `Fill(0)`, then direct calls |
 | `clear` | `Clear`, then direct calls |
-| `delegate` | `Clear`, then calls through a delegate made from `Math.Exp` |
+| `fill-delegate` | `Fill(0)`, then calls through a delegate made from `Math.Exp` |
+| `clear-delegate` | `Clear`, then calls through a delegate made from `Math.Exp` |
 
 Each process prints the median time of three runs, after two that it does not time. It also prints the number of
 evaluations in a run and the last coordinate of the last draw. Both should be the same for every case.
