@@ -36,41 +36,49 @@ public static class OutcomeBinder
         List<ModelDiagnostic> findings = [.. report.Diagnostics.Where(d =>
             d.Code is ModelCode.MissingValues or ModelCode.UnsupportedTerm)];
 
+        if (!question.IsSupported)
+        {
+            // The graph report stops at the latent endpoint, but a missing row is still a fault in the data.
+            findings.AddRange(SpecificationInputs.FindMissing(spec, VariableMap.Resolve(question.Graph, map)));
+        }
+
         if (spec.Response is not (BinomialResponse or GaussianResponse))
         {
             findings.Add(new(ModelCode.UnsupportedTerm, "Use one Bernoulli or Gaussian outcome per row.", [question.Outcome],
                 ModelSeverity.Unverified, spec.Response.Name));
         }
 
+        var exposure = report.Mapping.FirstOrDefault(s => s.Role == SourceRole.Predictor && s.Variable == question.Treatment);
         var descendants = question.Graph.Descendants(question.Treatment).ToHashSet();
-        foreach (var source in report.Mapping)
+        foreach (var source in report.Mapping.Where(s => s.Role == SourceRole.Predictor && s != exposure))
         {
-            if (source is not { Role: SourceRole.Predictor, Variable: { } variable } || variable == question.Treatment)
-            {
-                continue;
-            }
-
-            if (descendants.Contains(variable))
+            IReadOnlyList<DagVariable> variables = source.Variable is { } variable ? [variable] : [];
+            if (variables.Any(descendants.Contains))
             {
                 findings.Add(new(ModelCode.PostTreatmentInput, "Use baseline inputs measured before treatment.",
-                    [variable], sourceName: source.Name));
+                    variables, sourceName: source.Name));
             }
 
-            if (source.Terms.Any(term => term.Kind == TermKind.Continuous) && IsContinuous(source.Input!.ItemType))
+            // The strata use every input, even one outside the graph. If no input matches the treatment, one without
+            // a variable could be the treatment under another name, so it might not be a baseline input.
+            if ((source.Variable is not null || exposure is not null)
+                && source.Terms.Any(term => term.Kind == TermKind.Continuous) && IsContinuous(source.Input!.ItemType))
             {
                 findings.Add(new(ModelCode.UnsupportedTerm, "Use a categorical input or integer baseline codes.",
-                    [variable], ModelSeverity.Unverified, source.Name));
+                    variables, ModelSeverity.Unverified, source.Name));
             }
         }
 
         OutcomePlan? plan = null;
-        var exposure = report.Mapping.FirstOrDefault(s => s.Role == SourceRole.Predictor && s.Variable == question.Treatment);
+        var support = BindingStatus.NotEvaluated;
         if (findings.Count == 0 && exposure is not null)
         {
             plan = InterventionRows.CreatePlan(report, snapshot, exposure, findings);
+            support = findings.Any(d => d.Code is ModelCode.NonBinaryTreatment or ModelCode.EmptyStratum)
+                ? BindingStatus.Failed : BindingStatus.Passed;
         }
 
-        return new(report, new([.. findings]), plan);
+        return new(report, new([.. findings], support), plan);
     }
 
     private static bool IsContinuous(Type type) =>

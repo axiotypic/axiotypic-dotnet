@@ -4,8 +4,15 @@ abstract Axiotypic.Drawing.PictureSink.DrawPath(Axiotypic.Drawing.Path2D! path, 
 abstract Axiotypic.Drawing.PictureSink.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, Axiotypic.Drawing.Rgba32? fill, Axiotypic.Drawing.Pen? outline) -> void
 abstract Axiotypic.Drawing.PictureSink.EndPicture() -> void
 abstract Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
+Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
 Axiotypic.Drawing.Picture.Replay(Axiotypic.Drawing.PictureSink! sink) -> void
+Axiotypic.Drawing.PictureBuilder.DrawCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.DrawEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Pen! pen) -> void
 Axiotypic.Drawing.PictureBuilder.DrawPart(Axiotypic.Drawing.Picture! picture, string! name) -> void
+Axiotypic.Drawing.PictureBuilder.DrawRectangle(Axiotypic.Drawing.RectD rectangle, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.FillCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PictureSink
 Axiotypic.Drawing.PictureSink.PictureSink() -> void
 virtual Axiotypic.Drawing.PictureSink.BeginPart(string! name) -> void

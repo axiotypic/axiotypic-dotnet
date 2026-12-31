@@ -41,8 +41,8 @@ public closed partial class ParameterDraws : DrawSet
     // Whether these draws, or those that they were made from, came from a file.
     internal bool IsReloaded { get; private protected init; }
 
-    // How many parameters the original model has at least, if the draws came from a file. An update can add parameters,
-    // and a file with updated draws does not say which ones, so the number is 0 for such a file.
+    // How many parameters the original model has at least. An update can add parameters. A file with updated draws says
+    // how many came first only if it has the results of warm-up. The number is 0 if it does not, and for new prior draws.
     internal int KnownParameterCount { get; private protected init; }
 
     // The likelihood of the original fit. Prior draws and imported draws have none, and an update does not add its own.
@@ -75,7 +75,7 @@ public closed partial class ParameterDraws : DrawSet
     /// <summary>Pairs one scalar quantity with its retained transitions and checks sampling with the given or default limits.</summary>
     /// <remarks>
     /// Choose a quantity from this fit or from its named calculations and expected responses. The check includes
-    /// every quantity in the fit and the selected prediction. Starts and warm-up stay in <see cref="Posterior.Record"/>.
+    /// every quantity in the fit and the selected prediction. It leaves out <see cref="SamplerDiagnostics.Warmup"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The quantity is null.</exception>
     /// <exception cref="ArgumentException">The quantity comes from another fit, has different indices or is a simulation.</exception>
