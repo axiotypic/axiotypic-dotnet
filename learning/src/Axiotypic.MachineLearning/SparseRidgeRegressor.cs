@@ -61,6 +61,8 @@ public sealed class SparseRidgeRegressor : ISparseRegressor<SparseRidgeRegressio
         cancellationToken.ThrowIfCancellationRequested();
         _ = FitOptions.Resolve(options);
         SparseData.ValidateTraining(features, targets);
-        return SparseRidgeSolver.Fit(features, targets, this, cancellationToken);
+        var model = SparseRidgeSolver.Fit(features, targets, this, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return model;
     }
 }

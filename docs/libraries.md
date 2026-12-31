@@ -66,7 +66,7 @@ To replace NetMC, see [how to move from it](../bayesian/Move-from-NetMC.md).
 
 | Library | Contents |
 | --- | --- |
-| [MachineLearning](../learning/src/Axiotypic.MachineLearning/README.md) | Regression, classification with two labels, k-means clusters, word counts and cross-validation |
+| [MachineLearning](../learning/src/Axiotypic.MachineLearning/README.md) | Regression, classification with two or more classes, k-means clusters, word counts and cross-validation |
 | [MachineLearning.Modeling](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) | Feature plans and saved ridge predictors for named columns |
 | [MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md) | Exact Gaussian process regression |
 | [MachineLearning.Explainability](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) | SHAP explanations, with [figures](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) (figures: next release) |

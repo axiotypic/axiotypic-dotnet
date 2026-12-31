@@ -76,7 +76,8 @@ public sealed partial class CompiledModel
         {
             var spread = GroupPairAverage.Spread(source, inputs, effects);
             var rows = new RowSchedule(plan);
-            create = () => new GroupPairAverage(plan, spread, rows);
+            var mixtures = new GroupMixtures(plan);
+            create = () => new GroupPairAverage(plan, spread, rows, mixtures);
         }
 
         var values = AverageDraws(source, inputs, plan, create, workers, cancellationToken);

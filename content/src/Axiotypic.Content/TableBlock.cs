@@ -154,7 +154,7 @@ public sealed class TableBlock : Block
                 columns[column].Alignment ?? (isNumeric && !hasText ? CellAlignment.End : CellAlignment.Start));
             for (var row = 0; row < cells.Length; row++)
             {
-                cells[row][column] = options.Cell(values[row][column], columns[column].Format, hasTime, out var lostDigits);
+                cells[row][column] = options.Cell(values[row][column], columns[column].Format, hasTime, nameof(columns), out var lostDigits);
                 isRounded |= lostDigits;
             }
         }

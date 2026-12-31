@@ -13,8 +13,8 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// Text must be well-formed UTF-16 and fit within <see cref="ISpanSerializable{TSelf}.MaxSerializedCharLength"/>.
 /// </summary>
 /// <remarks>
-/// If <typeparamref name="TValue"/> sets <see cref="ValueAttribute.RejectDefault"/>, writing an uninitialized instance
-/// throws <see cref="InvalidOperationException"/>, even if the type has its own formatter.
+/// Writing an uninitialized instance throws <see cref="InvalidOperationException"/> if the text could not be read back.
+/// If <typeparamref name="TValue"/> sets <see cref="ValueAttribute.RejectDefault"/>, it always throws.
 /// </remarks>
 public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverter<TValue>
     where T : IEquatable<T>, ISpanParsable<T>, ISpanFormattable
@@ -64,12 +64,28 @@ public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverte
             var length = TValue.MaxSerializedCharLength;
             // The base class writes an empty string without calling the formatter for a zero-sized buffer.
             // A wrapper still needs to validate the value, for example if it rejects its default.
-            if (length < 0 || (length == 0 && !value.TryFormat([], out _, default, CultureInfo.InvariantCulture)))
+            if (length < 0 || (length == 0 && !TryFormat(value, [], out _)))
             {
                 throw new FormatException($"Could not convert {typeof(TValue).Name} value.");
             }
 
             return length;
+        }
+
+        protected override bool TryFormat(TValue value, Span<char> data, out int charsWritten)
+        {
+            if (!base.TryFormat(value, data, out charsWritten))
+            {
+                return false;
+            }
+
+            // Parse the text, because IsValidValue can accept a default whose text cannot be read, or reject one whose text can.
+            if (value.Equals(default) && !TryParse(data[..charsWritten], out _))
+            {
+                UninitializedValue.ThrowCannotWrite<TValue>();
+            }
+
+            return true;
         }
     }
 }

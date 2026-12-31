@@ -201,8 +201,8 @@ public sealed class ImageFolderTests : IDisposable
     [Fact]
     public void AFolderNeedsADirectoryAndAPath()
     {
-        Assert.Throws<ArgumentException>("directory", () => new ImageFolder(" ", "images"));
-        Assert.Throws<ArgumentNullException>("linkPath", () => new ImageFolder("images", null!));
+        Assert.Throws<ArgumentException>("Directory", () => new ImageFolder(" ", "images"));
+        Assert.Throws<ArgumentNullException>("LinkPath", () => new ImageFolder("images", null!));
     }
 
     private static ImageBlock Figure(string? title) => new("a", ImageSource.Svg(output => output.Write("<svg/>"u8))) { Title = title };

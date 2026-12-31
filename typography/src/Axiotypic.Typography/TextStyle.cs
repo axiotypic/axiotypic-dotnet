@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Axiotypic.Typography.Internal.Planning;
 using Axiotypic.Typography.Internal.Unicode;
@@ -76,7 +77,15 @@ public sealed partial class TextStyle
     public double Size { get; }
 
     /// <summary>What to do with text that the library cannot set or the font lacks.</summary>
-    public UnsupportedText UnsupportedText { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a known choice.</exception>
+    public UnsupportedText UnsupportedText
+    {
+        get;
+        init => field = value is UnsupportedText.Reject or UnsupportedText.Replace
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(value), value, $"Use a known choice for {nameof(UnsupportedText)}: Reject or Replace.");
+    }
 
     /// <summary>
     /// The language of the text as a BCP 47 tag, such as <c>sr</c> or <c>sr-Cyrl-RS</c>, or <see langword="null"/>.
@@ -112,8 +121,13 @@ public sealed partial class TextStyle
         get;
         init
         {
-            field = value.IsDefault ? [] : value;
-            CheckFeatures(field);
+            ImmutableArray<FontFeature> features = value.IsDefault ? [] : value;
+            if (FindMistake(features) is { } mistake)
+            {
+                throw new ArgumentException($"{nameof(Features)} is not valid. {mistake}", nameof(value));
+            }
+
+            field = features;
         }
     } = [];
 
@@ -142,20 +156,22 @@ public sealed partial class TextStyle
         RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant)]
     private static partial Regex LanguageTag();
 
-    private static void CheckFeatures(ImmutableArray<FontFeature> features)
+    // The setter throws, so that the exception names its own argument.
+    private static string? FindMistake(ImmutableArray<FontFeature> features)
     {
         var values = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var feature in features)
         {
             if (feature is null)
             {
-                throw new ArgumentException("A feature is null.", nameof(features));
+                return "A feature is null.";
             }
 
             if (!values.TryAdd(feature.Tag, feature.Value) && values[feature.Tag] != feature.Value)
             {
-                throw new ArgumentException(
-                    $"Feature '{feature.Tag}' has the values {values[feature.Tag]} and {feature.Value}.", nameof(features));
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Feature '{feature.Tag}' has the values {values[feature.Tag]} and {feature.Value}.");
             }
         }
 
@@ -163,8 +179,10 @@ public sealed partial class TextStyle
         {
             if (values.GetValueOrDefault(first) > 0 && values.GetValueOrDefault(second) > 0)
             {
-                throw new ArgumentException($"Features '{first}' and '{second}' cannot both be on.", nameof(features));
+                return $"Features '{first}' and '{second}' cannot both be on.";
             }
         }
+
+        return null;
     }
 }

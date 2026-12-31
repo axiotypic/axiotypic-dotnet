@@ -8,7 +8,9 @@ public sealed class EffectRow
 {
     /// <summary>Creates one row. Supply both finite limits in nondecreasing order for an interval.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A measure or interval kind is unknown, or the estimate is outside its scale.</exception>
-    /// <exception cref="ArgumentException">A label is null or blank, or the limits do not describe the specified interval.</exception>
+    /// <exception cref="ArgumentException">A label is null or blank, or the limits do not describe the specified interval.
+    /// The error names the limit that is missing, not finite or supplied without an interval. If the limits are in the wrong
+    /// order, it names the upper one.</exception>
     public EffectRow(EffectMeasure measure, double value, string treated, string control, string target,
         EffectInterval interval = EffectInterval.None, double? lower = null, double? upper = null)
     {
@@ -37,10 +39,11 @@ public sealed class EffectRow
         ArgumentException.ThrowIfNullOrWhiteSpace(control);
         ArgumentException.ThrowIfNullOrWhiteSpace(target);
         // A normal approximation can extend beyond the probability scale.
-        if (interval == EffectInterval.None ? lower.HasValue || upper.HasValue
-            : lower is not double low || upper is not double high || !double.IsFinite(low) || !double.IsFinite(high) || low > high)
+        CheckLimit(lower, nameof(lower));
+        CheckLimit(upper, nameof(upper));
+        if (lower > upper)
         {
-            throw new ArgumentException("Supply ordered finite bounds only for a confidence or credible interval.", nameof(interval));
+            throw new ArgumentException("The upper limit must not be below the lower limit.", nameof(upper));
         }
 
         Measure = measure;
@@ -51,6 +54,14 @@ public sealed class EffectRow
         Interval = interval;
         Lower = lower;
         Upper = upper;
+
+        void CheckLimit(double? limit, string name)
+        {
+            if (interval == EffectInterval.None ? limit.HasValue : limit is not double number || !double.IsFinite(number))
+            {
+                throw new ArgumentException("Supply finite limits for a confidence or credible interval, and none otherwise.", name);
+            }
+        }
     }
 
     /// <summary>Gets the quantity and its scale.</summary>

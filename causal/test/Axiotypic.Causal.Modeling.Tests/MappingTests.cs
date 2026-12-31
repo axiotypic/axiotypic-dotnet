@@ -231,8 +231,10 @@ public sealed class MappingTests
             Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity);
         var original = VariableMap.Create();
         var map = original.Map(x, "X");
-        Assert.Throws<ArgumentException>(() => map.Map(t, "X"));
-        Assert.Throws<ArgumentException>(() => map.Map(x, "other"));
+        Assert.Throws<ArgumentException>("sourceName", () => map.Map(t, "X"));
+        Assert.Throws<ArgumentException>("variable", () => map.Map(x, "other"));
+        Assert.Throws<ArgumentException>("variable", () => map.Map(x, "X"));
+        Assert.Throws<ArgumentNullException>("variable", () => map.Map(null!, "other"));
         Assert.Throws<ArgumentException>(() => question.CheckOutcome(spec, original.Map(x, "t")));
         Assert.Throws<ArgumentException>(() => question.CheckOutcome(spec, original.Map(foreign, "x")));
         Assert.Throws<ArgumentException>(() => graph.CheckMechanism(foreign, spec));

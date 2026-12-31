@@ -412,6 +412,7 @@ public sealed class SparseLogisticTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AHundredThousandColumnsNeedNoDenseMatrix()
     {
         // The words of a document follow a typical pattern: a few are common and most are rare. A dense matrix would need
@@ -455,6 +456,13 @@ public sealed class SparseLogisticTests
         Assert.Contains(false, used);
         var correct = model.PredictLabels(features).Zip(targets).Count(pair => pair.First == pair.Second);
         Assert.InRange(correct, 0.8 * Rows, Rows);
+
+        // No row loses half its digits, so none needs an exact sum.
+        var output = new double[Rows];
+        model.PredictLogOddsInto(features, output);
+        var start = AllocationCounter.Start();
+        model.PredictLogOddsInto(features, output);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
     }
 
     [Fact]
@@ -469,6 +477,56 @@ public sealed class SparseLogisticTests
         Assert.Equal([double.PositiveInfinity, double.NegativeInfinity], logOdds[1..3]);
         Assert.Equal(steep.Intercept, logOdds[3]);
         Assert.Equal([1, 0], steep.PredictProbabilities(Sparse([1e308, 1e308, -1e308, -1e308], 2)));
+    }
+
+    [Fact]
+    public void AnInterceptThatTwoDoublesCannotHoldIsExact()
+    {
+        // The first two features equal their centers, so the log odds are 1. Two doubles hold the terms 2¹²⁰ and 2⁶⁰ of the
+        // intercept, but not the 1. The other two products are zero in the first row. In the second they overflow and cancel.
+        double[] centers = [Math.ScaleB(1, 120), Math.ScaleB(1, 60), 0, 0];
+        double[] rows = [.. centers, centers[0], centers[1], 1e308, -1e308];
+        var original = new LogisticClassificationModel(1, centers, [1, 1, 4, 4], new LabelRule(), 1, 0, 0);
+        using var file = new MemoryStream();
+        original.Save(file);
+        file.Position = 0;
+        foreach (var model in new[] { original, LogisticClassificationModel.Load(file) })
+        {
+            Assert.Equal([1, 1], model.PredictLogOdds(Tensor.Create(rows, [2, 4])));
+            Assert.Equal([1, 1], model.PredictLogOdds(Sparse(rows, 4)));
+            Assert.All(model.PredictProbabilities(Sparse(rows, 4)), p => Assert.Equal(1 / (1 + Math.Exp(-1)), p, 1e-15));
+        }
+    }
+
+    [Fact]
+    public void AnExactPredictionAddsUpEveryEntryOfALongRow()
+    {
+        // As above, the first two products cancel all of the intercept but 1. The others add 1 + 2 + … + 598 = 179,101.
+        const int Columns = 600;
+        double[] row = [.. Enumerable.Range(-1, Columns).Select(k => (double)k)], centers = new double[Columns];
+        (row[0], row[1]) = (centers[0], centers[1]) = (Math.ScaleB(1, 120), Math.ScaleB(1, 60));
+        var model = new LogisticClassificationModel(1, centers, [.. Enumerable.Repeat(1.0, Columns)], new LabelRule(), 1, 0, 0);
+        Assert.Equal([179_102], model.PredictLogOdds(Sparse(row, Columns)));
+    }
+
+    [Fact]
+    public void RowsThatTieAllocateNothing()
+    {
+        // The words of the first document count against the positive label, and those of the second as much for it. A document
+        // with all of them has log odds of zero, which needs an exact sum.
+        const int Rows = 10, Words = 100;
+        var training = SparseMatrix.FromCompressedRows<double>(2, Words, [0, Words / 2, Words],
+            [.. Enumerable.Range(0, Words)], [.. Enumerable.Repeat(1.0, Words)]);
+        var model = Classifiers.Logistic(1).Fit(training, [0, 1], cancellationToken: Token);
+        Assert.True(model.Slopes[0] < 0 && model.Slopes[^1] > 0);
+        var features = Sparse([.. Enumerable.Repeat(1.0, Rows * Words)], Words);
+        var output = new double[Rows];
+        Array.Fill(output, double.NaN);
+        model.PredictLogOddsInto(features, output);
+        Assert.All(output, value => Assert.Equal(0, value));
+        var start = AllocationCounter.Start();
+        model.PredictLogOddsInto(features, output);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
     }
 
     [Fact]
@@ -532,6 +590,20 @@ public sealed class SparseLogisticTests
         await DelayedCancellation.RunAsync(TimeSpan.FromMilliseconds(100), token =>
             Assert.Throws<OperationCanceledException>(() => Classifiers.Logistic(1e-9, tolerance: 1e-15)
                 .Fit(features, targets, cancellationToken: token)));
+    }
+
+    // The first point already meets the tolerance, so this fit never starts a search that would notice the request. The
+    // solver last looks at the token when it has scaled the columns, after about a quarter of the time.
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public async Task CancellationStopsAFitWithoutIterations()
+    {
+        const int Rows = 3_000_000;
+        double[] targets = [.. Enumerable.Range(0, Rows).Select(row => row % 2)];
+        var features = SparseMatrix.FromCoordinates<double>(Rows, 1, [], [], []);
+        var plan = Classifiers.Logistic(1);
+        await DelayedCancellation.AssertStopsAsync(token =>
+            Assert.Equal(0, plan.Fit(features, targets, cancellationToken: token).Iterations));
     }
 
     private static SparseMatrix<double> Sparse(double[] data, int columns) =>
