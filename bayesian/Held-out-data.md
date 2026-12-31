@@ -167,6 +167,11 @@ that were fitted to the same scores, so it makes the model look better than it i
     262,144 points. A narrow part with long tails also needs more. For a Student t part 1,000 times as narrow as the
     other, one measurement took about 15,000 points with 5 degrees of freedom. With 3, the call threw an exception for
     half of 400 simulated averages, and with 2 for all of them.
+  - With two effects, the parts of a mixture can have mixtures in them. An example is a hidden Markov model, which adds
+    up every path from state to state. If there are more than 256 paths, a narrow part cannot have points of its own.
+    The call still looks for it, and then needs steps that fit it everywhere. In a test with 9 to 11 steps, all of 80
+    averages were right with one state 10 times as precise as the other. With 30 times, the call threw an exception for
+    63 of 80, and with 100,000 times for all of them.
 - **Its limits.** The call gives no error in these cases:
   - It looks for one peak, and can miss another that is far away, with almost nothing between them. For two effects and
     a mixture, it also looks for peaks that need another part for one measurement of the group, or for two if at least
@@ -175,6 +180,8 @@ that were fitted to the same scores, so it makes the model look better than it i
     many measurements, the call checks only some of the pairs.
   - It can miss a narrow peak on the side of a wide one if you calculate the mixture in another way, such as
     `Log(Exp(x) + Exp(y))`.
+  - It can miss a very narrow part of a mixture whose density is exactly zero at every point that the call tries. Uniform
+    noise is an example. No value then shows that the part is there.
   - With two effects, a likelihood with many small ripples can agree by chance in every check. The error is then usually
     small. In 45,450 simulated averages, the largest was 6.8e-6 in the logarithm.
 - **Corners.** Some likelihoods have corners, such as that of Laplace noise. They need many more points. With two

@@ -23,7 +23,7 @@ public sealed partial class CompiledModel
         private readonly int[] _second;
         private readonly GroupMixtures _mixtures;
         private readonly double[] _shares;
-        private readonly double[] _totals;
+        private readonly double[] _logs;
         private readonly PlaneMixtureIntegral[] _integrals;
         private readonly bool _priorsDependOnEffects;
         private readonly double[] _values;
@@ -36,8 +36,8 @@ public sealed partial class CompiledModel
             _spread = spread;
             _rows = rows;
             _mixtures = mixtures;
-            _shares = new double[mixtures.MostParts];
-            _totals = new double[mixtures.Most];
+            _shares = new double[mixtures.Length];
+            _logs = new double[mixtures.Length];
             _priorsDependOnEffects = plan.Roots.AsSpan(1).ContainsAny([.. plan.Dependent.Select(step => step.Node)]);
             _workspace = new double[plan.Size];
             _first = Array.ConvertAll(plan.Effects[0].Keys, key => plan.Offsets[0] + key);
@@ -45,7 +45,7 @@ public sealed partial class CompiledModel
             _integrals = new PlaneMixtureIntegral[_first.Length];
             for (var g = 0; g < _integrals.Length; g++)
             {
-                _integrals[g] = new PlaneMixtureIntegral(mixtures.Sizes(g));
+                _integrals[g] = mixtures.CreateIntegral(g);
             }
 
             _values = new double[_first.Length];
@@ -165,7 +165,8 @@ public sealed partial class CompiledModel
             foreach (var g in active)
             {
                 var integral = _integrals[g];
-                integral.Add(_values[g], _mixtures.Shares(g, _workspace, _shares), _mixtures.Totals(g, _workspace, _totals));
+                _mixtures.Read(g, _workspace, _shares, _logs);
+                integral.Add(_values[g], _shares, _logs);
                 if (integral.IsActive)
                 {
                     position[_first[g]] = integral.X;

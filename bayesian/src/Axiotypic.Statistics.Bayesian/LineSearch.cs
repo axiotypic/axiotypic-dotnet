@@ -33,7 +33,7 @@ internal sealed class LineSearch
     /// <summary>Gets whether the search needs the value at another point.</summary>
     internal bool IsActive => _phase < Phase.Found;
 
-    /// <summary>Gets whether the search found the top. If not, that is beyond the limit.</summary>
+    /// <summary>Gets whether the search found a top. If not, that is beyond the limit.</summary>
     internal bool IsFound => _phase == Phase.Found;
 
     /// <summary>Gets the next point. After the search, this is the top.</summary>
@@ -43,7 +43,7 @@ internal sealed class LineSearch
     internal double Width { get; private set; }
 
     /// <summary>Starts at zero, with a first step of one.</summary>
-    /// <param name="limit">The furthest from zero that the top can be.</param>
+    /// <param name="limit">The search finds any top up to this distance from zero. Its points can be four times as far.</param>
     internal void Start(double limit)
     {
         (_limit, _count, _phase, Position, Width) = (limit, 0, Phase.Middle, 0, double.NaN);
@@ -94,8 +94,9 @@ internal sealed class LineSearch
     // Takes a step twice as long as the last one, which went up.
     private void Rise(double last)
     {
+        // The top is beyond the last point but one. The highest point can be on the other side of it.
         Position = _middle.Position + (2 * (_middle.Position - last));
-        _phase = Math.Abs(Position) <= _limit ? Phase.Rise : Phase.Failed;
+        _phase = Math.Abs(last) < _limit ? Phase.Rise : Phase.Failed;
     }
 
     private void AddRise((double Position, double Value) point)

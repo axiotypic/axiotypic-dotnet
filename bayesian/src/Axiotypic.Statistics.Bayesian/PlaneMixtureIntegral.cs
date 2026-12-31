@@ -37,6 +37,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// If one of several integrals fails, this starts again with one integral for everything. With long tails, that can need
 /// fewer points.
 /// </item>
+/// <item>
+/// Some mixtures have too many parts to split. They only get the checks. If a lattice missed something, one with shorter steps
+/// starts there. It can then need too many points for the rest, and so this fails instead of giving a wrong value.
+/// </item>
 /// </list>
 /// </remarks>
 internal sealed class PlaneMixtureIntegral
@@ -79,6 +83,9 @@ internal sealed class PlaneMixtureIntegral
     // The first part of each mixture, and the number of all parts.
     private readonly int[] _starts;
     private readonly int[] _mixtureOf;
+
+    // The number of mixtures that can split. The others are after them.
+    private readonly int _splittable;
     private readonly PlaneIntegral _integral = new();
     private readonly PartSum[] _parts;
     private readonly double[] _shares;
@@ -129,8 +136,10 @@ internal sealed class PlaneMixtureIntegral
 
     /// <summary>Creates an integral that can be used again for functions with the same mixtures.</summary>
     /// <param name="sizes">The number of parts of each mixture.</param>
-    internal PlaneMixtureIntegral(ReadOnlySpan<int> sizes)
+    /// <param name="splittable">The number of mixtures that can split. The others are after them, and only get checks.</param>
+    internal PlaneMixtureIntegral(ReadOnlySpan<int> sizes, int splittable = int.MaxValue)
     {
+        _splittable = splittable;
         _starts = new int[sizes.Length + 1];
         for (var m = 0; m < sizes.Length; m++)
         {
@@ -188,13 +197,16 @@ internal sealed class PlaneMixtureIntegral
     /// <summary>Takes the logarithm of the function at the next point, and chooses the one after it.</summary>
     /// <param name="value">The logarithm of the function.</param>
     /// <param name="shares">The logarithm of the share of each part in its mixture. Minus infinity is a share of zero.</param>
-    /// <param name="totals">The logarithm of each mixture.</param>
-    internal void Add(double value, ReadOnlySpan<double> shares, ReadOnlySpan<double> totals)
+    /// <param name="logs">
+    /// The logarithm of each part, to look for long tails. For a mixture that only gets checks, this can leave out factors of
+    /// the part that are mixtures too.
+    /// </param>
+    internal void Add(double value, ReadOnlySpan<double> shares, ReadOnlySpan<double> logs)
     {
         Evaluations++;
         if (_isOnLine)
         {
-            _line.Add(shares[_nextRidge] + totals[_mixtureOf[_nextRidge]]);
+            _line.Add(logs[_nextRidge]);
             GoOn();
             return;
         }
@@ -209,7 +221,7 @@ internal sealed class PlaneMixtureIntegral
         {
             for (var p = 0; p < _parts.Length; p++)
             {
-                _probes[(p * ProbePoints) + _probe] = shares[p] + totals[_mixtureOf[p]];
+                _probes[(p * ProbePoints) + _probe] = logs[p];
             }
 
             _probe++;
@@ -287,7 +299,7 @@ internal sealed class PlaneMixtureIntegral
     }
 
     // Whether at least two parts of a mixture hold something.
-    private bool IsSplittable(int mixture)
+    private bool HasParts(int mixture)
     {
         var count = 0;
         for (var p = _starts[mixture]; p < _starts[mixture + 1]; p++)
@@ -297,6 +309,8 @@ internal sealed class PlaneMixtureIntegral
 
         return count > 1;
     }
+
+    private bool CanSplit(int mixture) => _canSplit && mixture < _splittable;
 
     // Whether the present integral includes a part that is not zero at every point of the lattice.
     private bool Matters(int part) => _included[part] && (_isSmall || !double.IsNegativeInfinity(_parts[part].Highest));
@@ -671,7 +685,7 @@ internal sealed class PlaneMixtureIntegral
         }
 
         var mixture = _mixtureOf[p];
-        if (!_canSplit || _included.AsSpan(_starts[mixture], _starts[mixture + 1] - _starts[mixture]).Count(true) < 2)
+        if (!CanSplit(mixture) || _included.AsSpan(_starts[mixture], _starts[mixture + 1] - _starts[mixture]).Count(true) < 2)
         {
             return Restart(frame);
         }
@@ -687,7 +701,7 @@ internal sealed class PlaneMixtureIntegral
     {
         for (var m = 0; m < _shares.Length; m++)
         {
-            if (!IsSplittable(m))
+            if (!HasParts(m))
             {
                 continue;
             }
@@ -707,8 +721,8 @@ internal sealed class PlaneMixtureIntegral
 
         while (!_isSmall && _pointsOfPairs < MaximumOfPairs && NextPair() is var (first, second))
         {
-            if (_mixtureOf[first] != _mixtureOf[second] && Matters(second) && IsSplittable(_mixtureOf[first])
-                && IsSplittable(_mixtureOf[second]))
+            if (_mixtureOf[first] != _mixtureOf[second] && Matters(second) && HasParts(_mixtureOf[first])
+                && HasParts(_mixtureOf[second]))
             {
                 StartSearch(first, second, FrameAt(_parts[first]));
                 return true;
@@ -777,7 +791,7 @@ internal sealed class PlaneMixtureIntegral
             return true;
         }
 
-        if (!_canSplit)
+        if (!CanSplit(_mixtureOf[p]) || (second >= 0 && !CanSplit(_mixtureOf[second])))
         {
             return Restart(frame);
         }
@@ -822,7 +836,7 @@ internal sealed class PlaneMixtureIntegral
     private bool Split(double mostLeft)
     {
         var (best, fewest) = (-1, mostLeft * _integral.Count);
-        for (var m = 0; m < _shares.Length && _canSplit; m++)
+        for (var m = 0; m < _shares.Length && CanSplit(m); m++)
         {
             var (last, count, left) = (-1, 0, 0.0);
             for (var p = _starts[m]; p < _starts[m + 1]; p++)
@@ -939,8 +953,8 @@ internal sealed class PlaneMixtureIntegral
                 (Highest, X, Y) = (value, x, y);
             }
 
-            // This also leaves out NaN.
-            if (value >= Highest - 40)
+            // This also leaves out NaN. A value of zero adds nothing, and has no ratio to a highest value of zero.
+            if (value >= Highest - 40 && !double.IsNegativeInfinity(value))
             {
                 var term = Math.Exp(value - Highest);
                 _count += value >= Highest - PlaneIntegral.Negligible ? 1 : 0;

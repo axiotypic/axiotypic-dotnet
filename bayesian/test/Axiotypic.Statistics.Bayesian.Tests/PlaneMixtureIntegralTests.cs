@@ -48,7 +48,7 @@ public sealed class PlaneMixtureIntegralTests
     private static void Run(PlaneMixtureIntegral integral, Row[] rows, PlaneFrame start)
     {
         var shares = new double[rows.Sum(row => row.Parts.Length)];
-        var totals = new double[rows.Length];
+        var logs = new double[shares.Length];
         integral.Start(start, s_prior);
         while (integral.IsActive)
         {
@@ -63,16 +63,17 @@ public sealed class PlaneMixtureIntegralTests
                     own[p] = row.Parts[p].LogDensity(row.Reading - integral.X - (row.Slope * integral.Y));
                 }
 
-                totals[r] = LogSum(own);
+                own.CopyTo(logs.AsSpan(next));
+                var total = LogSum(own);
                 foreach (ref var share in own)
                 {
-                    share -= totals[r];
+                    share -= total;
                 }
 
-                (value, next) = (value + totals[r], next + own.Length);
+                (value, next) = (value + total, next + own.Length);
             }
 
-            integral.Add(value, shares, totals);
+            integral.Add(value, shares, logs);
         }
     }
 
@@ -249,6 +250,19 @@ public sealed class PlaneMixtureIntegralTests
         }
     }
 
+    // The prior makes the wide part highest far from the ridge. The search for the ridge then has to go nearly as far as it can.
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4.2)]
+    [InlineData(5)]
+    public void ADistantRidgeWithLongTailsIsNotMissed(double reading)
+    {
+        Row row = new(1, reading, [new(0.5, 0, 1e-5, 5), new(0.5, reading, 10)]);
+        var integral = Integrate([row], s_prior);
+        Assert.True(integral.IsSettled);
+        Assert.Equal(AddUpPoints(row), integral.Value, 1e-6);
+    }
+
     [Fact]
     public void ACrossingOfTwoRidgesWithLongTailsIsNotMissed()
     {
@@ -381,7 +395,7 @@ public sealed class PlaneMixtureIntegralTests
         inner.Start(start, s_prior);
         integral.Start(start, s_prior);
         var own = new double[4];
-        var totals = new double[2];
+        var logs = new double[4];
         while (inner.IsActive)
         {
             Assert.Equal((inner.X, inner.Y), (integral.X, integral.Y));
@@ -394,14 +408,16 @@ public sealed class PlaneMixtureIntegralTests
                     own[(2 * r) + p] = (-0.5 * ((z * z) + s_logTwoPi)) + Math.Log(0.5 / rows[r].Parts[p].Deviation);
                 }
 
-                totals[r] = LogSum(own.AsSpan(2 * r, 2));
-                value += totals[r];
-                own[2 * r] -= totals[r];
-                own[(2 * r) + 1] -= totals[r];
+                own.AsSpan(2 * r, 2).CopyTo(logs.AsSpan(2 * r));
+                var total = LogSum(own.AsSpan(2 * r, 2));
+                value += total;
+                own[2 * r] -= total;
+                own[(2 * r) + 1] -= total;
             }
 
-            inner.Add(value, own, totals);
-            integral.Add(value, [own[0], double.NegativeInfinity, own[1], own[2], own[3], double.NegativeInfinity], totals);
+            inner.Add(value, own, logs);
+            integral.Add(value, [own[0], double.NegativeInfinity, own[1], own[2], own[3], double.NegativeInfinity],
+                [logs[0], double.NegativeInfinity, logs[1], logs[2], logs[3], double.NegativeInfinity]);
         }
 
         Assert.True(integral.IsSettled);

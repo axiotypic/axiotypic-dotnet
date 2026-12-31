@@ -12,7 +12,7 @@ public sealed class LineSearchTests
         search.Start(limit);
         while (search.IsActive)
         {
-            Assert.InRange(Math.Abs(search.Position), 0, limit);
+            Assert.InRange(Math.Abs(search.Position), 0, 4 * limit);
             search.Add(function(search.Position));
             points++;
         }
@@ -63,6 +63,20 @@ public sealed class LineSearchTests
         var (search, points) = Run(x => direction * x, limit: 20);
         Assert.False(search.IsFound);
         Assert.InRange(points, 2, 10);
+    }
+
+    // The steps are at 1, 3, 7 and 15, so the last one would pass the limit.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ATopJustInsideTheLimitIsFound(double direction)
+    {
+        foreach (var top in (double[])[6.5, 8, 11, 14.6])
+        {
+            var (search, _) = Run(x => -Math.Abs(x - (direction * top)) / 1e-5, limit: 14.7);
+            Assert.True(search.IsFound);
+            Assert.Equal(direction * top, search.Position, 1e-4);
+        }
     }
 
     [Fact]

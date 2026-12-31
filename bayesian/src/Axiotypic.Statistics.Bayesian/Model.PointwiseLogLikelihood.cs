@@ -172,12 +172,12 @@ public sealed partial class Model
     /// <see cref="Functions.LogAddExp"/> or <see cref="Functions.LogSumExp"/>, this checks each part, and pairs of parts
     /// of two rows. A part that the lattice does not fit then gets a lattice of its own. A narrow part with long tails, such
     /// as a Student t distribution with three degrees of freedom, often needs too many points, and the call then throws an
-    /// exception.
+    /// exception. So does a narrow part of a mixture that has other mixtures in it, if that makes more than 256 parts.
     /// </para>
     /// <para>
     /// Otherwise it looks for one peak, and gives no error if it misses another. That can happen if the likelihood of a
     /// group has peaks with almost nothing between them, if a peak needs other parts of a mixture for three or more rows,
-    /// or if you calculate a mixture in another way.
+    /// if a narrow part is exactly zero at every point of the lattice, or if you calculate a mixture in another way.
     /// </para>
     /// </remarks>
     /// <example>
