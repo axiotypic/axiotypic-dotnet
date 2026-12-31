@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 public sealed class PublicAttempt
 {
     internal PublicAttempt(int number, PublicAttempt? earlier, AnalysisPlan plan, ulong seed, RunStatus status, AnalysisKind? kind, string? reason,
-        string? replicatedStudyId)
+        string? replicatedStudyId, RunIssueCode? reuse)
     {
         Number = number;
         Earlier = earlier;
@@ -18,6 +18,7 @@ public sealed class PublicAttempt
         Kind = kind;
         Reason = reason;
         ReplicatedStudyId = replicatedStudyId;
+        ReuseIssue = reuse;
         PlanDifferences = earlier is null ? [] : PlanDifference.Find(earlier.Plan, plan);
     }
 
@@ -51,4 +52,13 @@ public sealed class PublicAttempt
 
     /// <summary>Gets the name of the independent study that the first run replicates. It is null if there is none, and for each later attempt.</summary>
     public string? ReplicatedStudyId { get; }
+
+    /// <summary>Gets the issue that the first run can have the data of the study that it replicates, or null if its record has none.</summary>
+    /// <remarks>It is <see cref="RunIssueCode.SuspectedReuse"/> or <see cref="RunIssueCode.ReuseNotChecked"/>. Without it, the two studies
+    /// can still depend on each other.</remarks>
+    public RunIssueCode? ReuseIssue { get; }
+
+    /// <summary>Finds the issue that says that a study can have the data of the one that it replicates.</summary>
+    internal static RunIssueCode? FindReuse(IReadOnlyList<RunIssue> notes) =>
+        notes.FirstOrDefault(note => note.Code is RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked)?.Code;
 }

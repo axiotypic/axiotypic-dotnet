@@ -76,7 +76,8 @@ internal static class PublicReportContent
                 (attempt.Earlier is null ? "It is the first run of the study."
                     : "It is a later analysis of the data of the first run, so it is not independent evidence.") +
                 (attempt.ReplicatedStudyId is null && report.Attempts[0].ReplicatedStudyId is { } study
-                    ? $" The first run replicates the study '{study}', and a report about that run says more." : "");
+                    ? $" The first run replicates the study '{study}', and a report about that run says more." +
+                        (report.Attempts[0].ReuseIssue is { } reuse ? $" It has the issue {reuse}. {Describe(reuse)}" : "") : "");
     }
 
     private static string KindText(AnalysisKind kind) => kind == AnalysisKind.Planned

@@ -18,7 +18,7 @@ Axiotypic.Statistics.Modeling.Plans.Disclosure.Code.get -> string!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.DataAccess.get -> string!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.Kind.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
 Axiotypic.Statistics.Modeling.Plans.Disclosure.Registration.get -> string?
-Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseAttemptReason(int number) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
+Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseAttemptReason(Axiotypic.Statistics.Modeling.Plans.StudyAttempt! attempt) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseDetails(string! methodId, params string![]! names) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseEvidence() -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseExpectedGrid() -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
@@ -37,6 +37,7 @@ Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Plan.get -> Axiotypic.Statisti
 Axiotypic.Statistics.Modeling.Plans.PublicAttempt.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
 Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Reason.get -> string?
 Axiotypic.Statistics.Modeling.Plans.PublicAttempt.ReplicatedStudyId.get -> string?
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.ReuseIssue.get -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode?
 Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Seed.get -> ulong
 Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Status.get -> Axiotypic.Statistics.Modeling.Plans.RunStatus
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun

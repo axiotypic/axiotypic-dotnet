@@ -144,7 +144,7 @@ public sealed class PublicReport : IContentSource
     /// <param name="disclosure">What the authors say about this attempt, and what they release.</param>
     /// <exception cref="ArgumentException">
     /// The disclosure does not fit the record of the attempt, as in the other overload. Or it says that an analysis was planned and
-    /// the record says that it was exploratory. Or it releases the reason for an attempt that the history does not have.
+    /// the record says that it was exploratory. Or it releases a reason that the attempt does not have.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The history has no attempt with this number.</exception>
     public static PublicReport Create(StudyHistory history, int number, Disclosure disclosure)
@@ -158,9 +158,19 @@ public sealed class PublicReport : IContentSource
 
     private static PublicReport Create(RunRecord record, StudyHistory? history, int number, Disclosure disclosure)
     {
-        if (disclosure.AttemptReasons.FirstOrDefault(attempt => attempt > (history?.Attempts.Count ?? 0)) is > 0 and var absent)
+        foreach (var (position, reason) in disclosure.AttemptReasons)
         {
-            throw new ArgumentException(FormattableString.Invariant($"The report has no attempt {absent}."), nameof(disclosure));
+            if (position > (history?.Attempts.Count ?? 0))
+            {
+                throw new ArgumentException(FormattableString.Invariant($"The report has no attempt {position}."), nameof(disclosure));
+            }
+
+            // The number depends on the order of the records. Only the text shows what the authors chose to release.
+            if (history!.Attempts[position - 1].Record.Request.Reanalyzed?.Reason != reason)
+            {
+                throw new ArgumentException(FormattableString.Invariant($"Attempt {position} has another reason than the one that the disclosure releases. ") +
+                    "Give the records in the same order as before, or release the reason of this attempt.", nameof(disclosure));
+            }
         }
 
         if (disclosure.Reasons.Concat(disclosure.Details.Keys).FirstOrDefault(id => record.Plan.FindMethod(id) is null) is { } unknown)
@@ -218,9 +228,10 @@ public sealed class PublicReport : IContentSource
             attempts[attempt.Number - 1] = new PublicAttempt(attempt.Number, attempt.Earlier is { } earlier ? attempts[earlier.Number - 1] : null,
                 attempt.Record.Plan, attempt.Record.Request.Seed, attempt.Record.Status,
                 link is null ? null : attempt.Number == reported ? disclosure.Kind : link.Kind,
-                link is not null && disclosure.AttemptReasons.Contains(attempt.Number)
+                link is not null && disclosure.AttemptReasons.ContainsKey(attempt.Number)
                     ? CheckText(link.Reason, FormattableString.Invariant($"The reason for attempt {attempt.Number}"), disclosure) : null,
-                attempt.Record.Request.Parent is { } parent ? CheckText(parent.StudyId, "The name of the earlier study", disclosure) : null);
+                attempt.Record.Request.Parent is { } parent ? CheckText(parent.StudyId, "The name of the earlier study", disclosure) : null,
+                PublicAttempt.FindReuse(attempt.Record.Notes));
         }
 
         return attempts;

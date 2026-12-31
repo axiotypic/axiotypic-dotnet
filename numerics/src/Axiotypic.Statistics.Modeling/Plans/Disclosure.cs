@@ -60,8 +60,8 @@ public sealed class Disclosure
     /// <summary>Gets the methods whose reason is released.</summary>
     internal ImmutableSortedSet<string> Reasons { get; private init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
 
-    /// <summary>Gets the numbers of the attempts whose reason is released.</summary>
-    internal ImmutableSortedSet<int> AttemptReasons { get; private init; } = [];
+    /// <summary>Gets the reasons that are released, by the number of the attempt.</summary>
+    internal ImmutableSortedDictionary<int, string> AttemptReasons { get; private init; } = ImmutableSortedDictionary<int, string>.Empty;
 
     /// <summary>Gets the names of the values that are released, by method.</summary>
     internal ImmutableSortedDictionary<string, ImmutableSortedSet<string>> Details { get; private init; } =
@@ -119,14 +119,21 @@ public sealed class Disclosure
     public Disclosure ReleaseReason(string methodId) => new(this) { Reasons = Reasons.Add(PlanText.Require(methodId, nameof(methodId))) };
 
     /// <summary>Copies the disclosure and releases why there was another attempt at the study.</summary>
-    /// <remarks>A reason can quote the study. If it does, leave it out and use <see cref="WithRemark"/>.</remarks>
-    /// <param name="number">The <see cref="StudyAttempt.Number"/> of the attempt. The first run is 1 and has no reason.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The number is less than 2.</exception>
-    public Disclosure ReleaseAttemptReason(int number)
+    /// <remarks>
+    /// A reason can quote the study. If it does, leave it out and use <see cref="WithRemark"/>. This releases the text that the attempt
+    /// has now. A report refuses another text at the same place in the history, such as when two attempts changed places.
+    /// </remarks>
+    /// <param name="attempt">The attempt, from the history that you report.</param>
+    /// <exception cref="ArgumentException">The attempt is the first run, which has no reason.</exception>
+    public Disclosure ReleaseAttemptReason(StudyAttempt attempt)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(number, 2);
-        return new(this) { AttemptReasons = AttemptReasons.Add(number) };
+        ArgumentNullException.ThrowIfNull(attempt);
+        return attempt.Record.Request.Reanalyzed is { } link ? ReleaseAttemptReason(attempt.Number, link.Reason)
+            : throw new ArgumentException("The first run of a study has no reason.", nameof(attempt));
     }
+
+    /// <summary>Copies the disclosure and releases one text as the reason for the attempt with this number.</summary>
+    internal Disclosure ReleaseAttemptReason(int number, string reason) => new(this) { AttemptReasons = AttemptReasons.SetItem(number, reason) };
 
     /// <summary>Copies the disclosure and releases some of the other values that a method gave, such as a standard error.</summary>
     /// <param name="methodId">The name of the method in the plan.</param>

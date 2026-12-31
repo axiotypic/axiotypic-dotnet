@@ -35,7 +35,7 @@ public sealed class HistoryReportTests
     public void AReportOfOneAttemptListsAllOfThem()
     {
         var history = History();
-        var report = PublicReport.Create(history, 3, Exploratory().ReleaseAttemptReason(2));
+        var report = PublicReport.Create(history, 3, Exploratory().ReleaseAttemptReason(history.Attempts[1]));
         Assert.Same(report.Attempts[2], report.Attempt);
         Assert.Equal(history.Attempts.Select(attempt => (attempt.Number, attempt.Earlier?.Number, attempt.Record.Plan, attempt.Record.Request.Seed, attempt.Record.Status)),
             report.Attempts.Select(attempt => (attempt.Number, attempt.Earlier?.Number, attempt.Plan, attempt.Seed, attempt.Status)));
@@ -72,7 +72,7 @@ public sealed class HistoryReportTests
                 "AttemptReason: The record says why there was an attempt 2.", "AttemptReason: The record says why there was an attempt 3.",
             ],
             report.Withheld.Where(item => item.Part is WithheldPart.OtherAttempts or WithheldPart.AttemptReason).Select(item => item.ToString()));
-        Assert.DoesNotContain(PublicReport.Create(history, 2, Planned().ReleaseAttemptReason(2).ReleaseAttemptReason(3)).Withheld,
+        Assert.DoesNotContain(PublicReport.Create(history, 2, Planned().ReleaseAttemptReason(history.Attempts[1]).ReleaseAttemptReason(history.Attempts[2])).Withheld,
             item => item.Part == WithheldPart.AttemptReason);
         Assert.DoesNotContain(PublicReport.Create(StudyHistory.Create(history.Primary.Record), 1, Planned()).Withheld, item => item.Part == WithheldPart.OtherAttempts);
     }
@@ -143,11 +143,68 @@ public sealed class HistoryReportTests
         Assert.Throws<ArgumentNullException>("disclosure", () => PublicReport.Create(history, 1, null!));
         Assert.Throws<ArgumentOutOfRangeException>("number", () => PublicReport.Create(history, 0, Planned()));
         Assert.Throws<ArgumentOutOfRangeException>("number", () => PublicReport.Create(history, 4, Planned()));
-        Assert.Throws<ArgumentOutOfRangeException>("number", () => Planned().ReleaseAttemptReason(1));
-        var absent = Planned().ReleaseAttemptReason(2).ReleaseAttemptReason(4);
-        Assert.StartsWith("The report has no attempt 4.", Assert.Throws<ArgumentException>("disclosure", () => PublicReport.Create(history, 1, absent)).Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("attempt", () => Planned().ReleaseAttemptReason(history.Primary));
+        Assert.Throws<ArgumentNullException>("attempt", () => Planned().ReleaseAttemptReason(null!));
+        var absent = Planned().ReleaseAttemptReason(history.Attempts[1]).ReleaseAttemptReason(history.Attempts[2]);
+        var shorter = StudyHistory.Create(history.Primary.Record, history.Attempts[1].Record);
+        Assert.StartsWith("The report has no attempt 3.", Assert.Throws<ArgumentException>("disclosure", () => PublicReport.Create(shorter, 1, absent)).Message, StringComparison.Ordinal);
         Assert.StartsWith("The report has no attempt 2.",
             Assert.Throws<ArgumentException>("disclosure", () => PublicReport.Create(history.Primary.Record, absent)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReasonIsReleasedOnlyWithTheTextThatTheAuthorsChose()
+    {
+        // The two attempts differ only in their reasons, so their order in the history is that of the caller.
+        var first = OriginalRun();
+        var (one, two) = (Attempt("The public reason"), Attempt("Pupil o7 left"));
+        var history = StudyHistory.Create(first, one, two);
+        var swapped = StudyHistory.Create(first, two, one);
+        var report = PublicReport.Create(history, 1, Planned().ReleaseAttemptReason(history.Attempts[1]));
+        foreach (var disclosure in new[] { report.Disclosure, Load(FileOf(report)).Disclosure })
+        {
+            Assert.Equal(FileOf(report), FileOf(PublicReport.Create(history, 1, disclosure)));
+            var message = Assert.Throws<ArgumentException>("disclosure", () => PublicReport.Create(swapped, 1, disclosure)).Message;
+            Assert.StartsWith("Attempt 2 has another reason than the one that the disclosure releases.", message, StringComparison.Ordinal);
+            Assert.DoesNotContain("o7", message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal([null, null, "The public reason"],
+            PublicReport.Create(swapped, 1, Planned().ReleaseAttemptReason(swapped.Attempts[2])).Attempts.Select(attempt => attempt.Reason));
+
+        RunRecord Attempt(string reason) => Finish(Plan().Bind(Data(Original, "original"), Again(first, 4102, AnalysisKind.Planned, reason)));
+    }
+
+    [Fact]
+    public void ALaterReportKeepsTheIssueThatTheFirstRunCanBeACopy()
+    {
+        // The first run has the counts of the study that it replicates, so its record says so.
+        var history = CopyHistory();
+        var report = Load(FileOf(PublicReport.Create(history, 2, Planned())));
+        Assert.Equal([RunIssueCode.SuspectedReuse, null], report.Attempts.Select(attempt => attempt.ReuseIssue));
+        Assert.Empty(report.Notes);
+        Assert.Contains("It has the issue SuspectedReuse. The study has the same counts as the earlier one.", Line(report), StringComparison.Ordinal);
+        Assert.DoesNotContain("Other schools", FileOf(report) + report, StringComparison.Ordinal);
+        Assert.Null(PublicReport.Create(ReplicationHistory(), 2, Planned()).Attempts[0].ReuseIssue);
+
+        // The attempt of the report must have the issue in its notes. Without a study to replicate, there is nothing to reuse.
+        const string Issue = "\"reuse\": \"suspectedReuse\"";
+        var first = FileOf(PublicReport.Create(history, 1, Planned()));
+        AssertInvalid("InvalidValue", Change(first, Issue, "\"reuse\": \"reuseNotChecked\""));
+        AssertInvalid("InvalidValue", Change(first, $"{Issue},", ""));
+        var second = FileOf(report);
+        AssertInvalid("InvalidValue", Change(second, Issue, "\"reuse\": \"planChanged\""));
+        AssertInvalid("InvalidValue", Change(second, "\"replicates\": \"original\",", ""));
+    }
+
+    [Fact]
+    public void AnAttemptWithOneMethodIsNotPartial()
+    {
+        var first = OriginalRun();
+        var again = Finish(ReanalysisTests.GroupsOnly().Bind(Data(Original, "original"), RunRequest.Reanalyze(first, 1, AnalysisKind.Exploratory, "r")));
+        var text = FileOf(PublicReport.Create(StudyHistory.Create(first, again), 1, Planned()));
+        _ = Load(Change(text, "\"status\": \"unsuccessful\"", "\"status\": \"succeeded\""));
+        AssertInvalid("InvalidValue", Change(text, "\"status\": \"unsuccessful\"", "\"status\": \"partial\""));
     }
 
     [Fact]
@@ -157,7 +214,7 @@ public sealed class HistoryReportTests
         var request = RunRequest.Reanalyze(first, 4102, AnalysisKind.Planned, $"The file {Hash} came later").WithExpectedGrid(OriginalRequest.ExpectedGrid!);
         var history = StudyHistory.Create(first, Finish(Plan().Bind(Data(Original, "original"), request)));
         _ = PublicReport.Create(history, 1, Planned());
-        var disclosure = Planned().ReleaseAttemptReason(2);
+        var disclosure = Planned().ReleaseAttemptReason(history.Attempts[1]);
         var message = Assert.Throws<ArgumentException>("disclosure", () => PublicReport.Create(history, 1, disclosure)).Message;
         Assert.StartsWith("The reason for attempt 2 has a hash.", message, StringComparison.Ordinal);
         var text = FileOf(PublicReport.Create(history, 1, disclosure.AllowHashes()));
@@ -174,7 +231,7 @@ public sealed class HistoryReportTests
     [Fact]
     public void AFileHasTheDocumentedContent()
     {
-        using var parsed = JsonDocument.Parse(FileOf(PublicReport.Create(History(), 2, Planned().ReleaseAttemptReason(2))));
+        using var parsed = JsonDocument.Parse(FileOf(PublicReport.Create(History(), 2, Planned().ReleaseAttemptReason(History().Attempts[1]))));
         Assert.Equal(VersionTwo.ReplaceLineEndings("").Replace("PLAN", PlanText(Plan()), StringComparison.Ordinal)
             .Replace("LATER", PlanText(ChangedPlan()), StringComparison.Ordinal), Compact(parsed));
     }
@@ -198,7 +255,7 @@ public sealed class HistoryReportTests
     [InlineData("\"status\": \"unsuccessful\"", "\"status\": \"partial\"")]
     public void AListThatContradictsTheReportIsRefused(string old, string replacement)
     {
-        var text = FileOf(PublicReport.Create(History(), 2, Planned().ReleaseAttemptReason(2)));
+        var text = FileOf(PublicReport.Create(History(), 2, Planned().ReleaseAttemptReason(History().Attempts[1])));
         _ = Load(text);
         AssertInvalid("InvalidValue", Change(text, old, replacement));
     }
@@ -252,6 +309,13 @@ public sealed class HistoryReportTests
             MethodOutcome.Blocked(bound, Nuts, "StreamOverlap"),
         ]);
         return StudyHistory.Create(first, Finish(Plan().Bind(Data(Replication), Again(first, 9204, AnalysisKind.Planned, "The first plan"))));
+    }
+
+    /// <summary>A replication with the counts of the original study, and a later analysis of the same rows.</summary>
+    internal static StudyHistory CopyHistory()
+    {
+        var first = Finish(Plan().Bind(Data(Original), Replicate(OriginalRun(), 9203, [8, 10, 12], 10)));
+        return StudyHistory.Create(first, Finish(Plan().Bind(Data(Original), Again(first, 9204, AnalysisKind.Planned, "Another seed"))));
     }
 
     private static RunRequest Again(RunRecord earlier, ulong seed, AnalysisKind kind, string reason) =>

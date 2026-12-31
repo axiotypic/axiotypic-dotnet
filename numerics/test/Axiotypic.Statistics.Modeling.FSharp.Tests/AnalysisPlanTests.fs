@@ -413,7 +413,8 @@ let private createHistoryReport (original: RunRecord) (again: RunRecord) =
             "Ask the data committee."
         )
 
-    PublicReport.Create(StudyHistory.Create(original, again), 2, disclosure.ReleaseAttemptReason 2)
+    let history = StudyHistory.Create(original, again)
+    PublicReport.Create(history, 2, disclosure.ReleaseAttemptReason history.Attempts[1])
 
 let private saveReport (report: PublicReport) =
     use stream = new MemoryStream()
@@ -471,7 +472,7 @@ let ``A report of a later attempt lists every attempt`` () =
         attempts
     )
     Assert.DoesNotContain("A wider prior", string report)
-    let released = PublicReport.Create(history, 2, disclosure.ReleaseAttemptReason 2)
+    let released = PublicReport.Create(history, 2, disclosure.ReleaseAttemptReason history.Attempts[1])
     Assert.Equal(Some "A wider prior", released.Attempt |> Option.ofObj |> Option.bind (_.Reason >> Option.ofObj))
 
     // Without the history, a reader could take the later analysis for the only one.

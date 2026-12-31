@@ -104,7 +104,7 @@ public sealed class PlanExchangeTests
     }
 
     private static PublicReport HistoryReport(StudyHistory history) => PublicReport.Create(history, 2,
-        Disclosure.Create(AnalysisKind.Exploratory, "https://example.org/analysis, commit 4f2a", "Ask the data committee.").ReleaseAttemptReason(2));
+        Disclosure.Create(AnalysisKind.Exploratory, "https://example.org/analysis, commit 4f2a", "Ask the data committee.").ReleaseAttemptReason(history.Attempts[1]));
 
     // The F# half makes the same choices. The report of the replication does not say why its second method was blocked.
     private static PublicReport Report(RunRecord record)

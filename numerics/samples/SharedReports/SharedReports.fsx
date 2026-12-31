@@ -113,7 +113,7 @@ let choices =
             code = "https://example.org/task-success, commit 81d07be",
             dataAccess = "Write to data@example.org. A committee decides within a month."
         )
-        .ReleaseAttemptReason(2)
+        .ReleaseAttemptReason(history.Attempts[1])
 
 let later = saveAndLoad (PublicReport.Create(history, 2, choices))
 let wider = later.Outcomes[0].Effects[0]

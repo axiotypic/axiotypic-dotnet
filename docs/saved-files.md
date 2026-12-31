@@ -2057,6 +2057,7 @@ plan of the first:
 | `kind` | `planned` or `exploratory`, as the record says. For the attempt that the report is about, it is the `kind` of the report. It is absent for the first run, because a record does not say it. |
 | `reason` | Optional, because the authors have to release it. Why there was another attempt. |
 | `replicates` | The name of the independent study that the first run replicates. It is absent if there is none, and for each later attempt. |
+| `reuse` | Only with `replicates`. It is `suspectedReuse` or `reuseNotChecked` if the notes of the first run have that issue. |
 | `seed` | As in the record |
 | `status` | `succeeded`, `partial` or `unsuccessful`, for all, some or none of the methods |
 | `plan` | The whole plan of the attempt, and present only if it differs from that of the report |
@@ -2064,8 +2065,9 @@ plan of the first:
 - **The list has no estimate and no fingerprint.** It cannot show that the attempts belong together. Only someone with
   the records can check that.
 - **The reader compares the list with the rest of the report.** The attempt of the report must have its plan, seed,
-  status, kind and earlier study. An attempt with the plan of the one that it follows must have another seed. A replay
-  is not an attempt, so a file cannot have both `replay` and `attempts`.
+  status, kind, earlier study and any `reuse` issue. An attempt with one method cannot be `partial`. One with the plan
+  of the one that it follows must have another seed. A replay is not an attempt, so a file cannot have both `replay` and
+  `attempts`.
 
 ## The rules in each format
 

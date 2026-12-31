@@ -146,6 +146,7 @@ internal static class PublicReportFormat
 
         RunFormat.WriteText(writer, "reason", attempt.Reason);
         RunFormat.WriteText(writer, "replicates", attempt.ReplicatedStudyId);
+        RunFormat.WriteText(writer, "reuse", attempt.ReuseIssue is { } reuse ? SavedWord.Of(reuse) : null);
         RunFormat.WriteSeed(writer, attempt.Seed);
         writer.WriteString("status", SavedWord.Of(attempt.Status));
         if (PlanDifference.Find(attempt.Plan, plan).Count > 0)
@@ -227,7 +228,7 @@ internal static class PublicReportFormat
         {
             attempts = ReadAttempts(list, plan, limits);
             attemptNumber = ReadNumber(root.Required("attempt"), attempts.Length);
-            CheckAttempt(list, attempts, attempts[attemptNumber - 1], plan, seed, RunRecord.FindStatus(outcomes), kind, id, parent, isReplay);
+            CheckAttempt(list, attempts, attempts[attemptNumber - 1], plan, seed, RunRecord.FindStatus(outcomes), kind, id, parent, notes, isReplay);
         }
 
         var revision = study.Required("revision").NonblankText();
@@ -248,7 +249,7 @@ internal static class PublicReportFormat
         disclosure = parent?.PlanChangeReason is null ? disclosure : disclosure.ReleasePlanChangeReason();
         List<string?> texts = [id, revision, parent?.StudyId, parent?.Revision, parent?.Evidence, parent?.PlanChangeReason,
             .. attempts.Select(attempt => attempt.Reason), .. attempts.Select(attempt => attempt.ReplicatedStudyId)];
-        disclosure = attempts.Where(attempt => attempt.Reason is not null).Aggregate(disclosure, (all, attempt) => all.ReleaseAttemptReason(attempt.Number));
+        disclosure = attempts.Where(attempt => attempt.Reason is not null).Aggregate(disclosure, (all, attempt) => all.ReleaseAttemptReason(attempt.Number, attempt.Reason!));
         foreach (var outcome in outcomes)
         {
             disclosure = outcome.Reason is null ? disclosure : disclosure.ReleaseReason(outcome.MethodId);
@@ -289,7 +290,7 @@ internal static class PublicReportFormat
         var attempts = new List<PublicAttempt>();
         foreach (var field in list.Items(item => item))
         {
-            field.CheckObject("follows", "kind", "reason", "replicates", "seed", "status", "plan");
+            field.CheckObject("follows", "kind", "reason", "replicates", "reuse", "seed", "status", "plan");
             var isFirst = attempts.Count == 0;
             var (follows, kind, reason) = (field.Optional("follows"), field.Optional("kind"), field.Optional("reason"));
             if (isFirst ? (follows ?? kind ?? reason) is not null : follows is null || kind is null || field.Optional("replicates") is not null)
@@ -304,9 +305,22 @@ internal static class PublicReportFormat
                 throw field.Invalid("the plan of the attempt only if it differs from that of the report");
             }
 
+            RunIssueCode? reuse = field.Optional("reuse") is { } issue ? SavedWord.Read<RunIssueCode>(issue) : null;
+            if (reuse is not (null or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked) || (reuse is not null && field.Optional("replicates") is null))
+            {
+                throw field.Invalid("suspectedReuse or reuseNotChecked, and only for a run that replicates a study");
+            }
+
+            var statusField = field.Required("status");
+            var status = SavedWord.Read<RunStatus>(statusField);
+            if (status == RunStatus.Partial && attemptPlan.Methods.Count == 1)
+            {
+                throw statusField.Invalid("succeeded or unsuccessful for a plan with one method");
+            }
+
             var attempt = new PublicAttempt(attempts.Count + 1, earlier, attemptPlan, RunFormat.ReadSeed(field.Required("seed")),
-                SavedWord.Read<RunStatus>(field.Required("status")), kind is { } word ? SavedWord.Read<AnalysisKind>(word) : null,
-                reason?.NonblankText(), field.Optional("replicates")?.NonblankText());
+                status, kind is { } word ? SavedWord.Read<AnalysisKind>(word) : null,
+                reason?.NonblankText(), field.Optional("replicates")?.NonblankText(), reuse);
             if (earlier is not null && attempt.PlanDifferences.Count == 0 && attempt.Seed == earlier.Seed)
             {
                 throw field.Invalid("another plan or another seed than the attempt that it follows");
@@ -323,12 +337,12 @@ internal static class PublicReportFormat
 
     /// <summary>Requires that the attempt of the report has what the rest of the file says about it.</summary>
     private static void CheckAttempt(SavedField field, PublicAttempt[] attempts, PublicAttempt attempt, AnalysisPlan plan, ulong seed, RunStatus status,
-        AnalysisKind kind, string studyId, PublicParentRun? parent, bool isReplay)
+        AnalysisKind kind, string studyId, PublicParentRun? parent, RunIssue[] notes, bool isReplay)
     {
         if (isReplay || !ReferenceEquals(attempt.Plan, plan) || attempt.Seed != seed || attempt.Status != status || (attempt.Kind ?? kind) != kind ||
-            attempts[0].ReplicatedStudyId == studyId || parent?.StudyId != attempt.ReplicatedStudyId)
+            attempts[0].ReplicatedStudyId == studyId || parent?.StudyId != attempt.ReplicatedStudyId || PublicAttempt.FindReuse(notes) != attempt.ReuseIssue)
         {
-            throw field.Invalid("an attempt with the plan, seed, status, kind and earlier study of the report, which is not a replay");
+            throw field.Invalid("an attempt with the plan, seed, status, kind, earlier study and issues of the report, which is not a replay");
         }
     }
 

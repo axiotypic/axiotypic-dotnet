@@ -46,7 +46,7 @@ var history = StudyHistory.Create(record, second);
 var later = SaveAndLoad(PublicReport.Create(history, number: 2, Disclosure.Create(AnalysisKind.Exploratory,
         code: "https://example.org/task-success, commit 81d07be",
         dataAccess: "Write to data@example.org. A committee decides within a month.")
-    .ReleaseAttemptReason(2)));
+    .ReleaseAttemptReason(history.Attempts[1])));
 var wider = later.Outcomes[0].Effects[0];
 Console.WriteLine($"Attempt {later.Attempt!.Number} of {later.Attempts.Count}: {wider.Estimate}, 99% interval {wider.Lower} to {wider.Upper}");
 foreach (var attempt in later.Attempts)

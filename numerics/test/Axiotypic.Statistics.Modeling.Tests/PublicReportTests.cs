@@ -535,9 +535,10 @@ public sealed class PublicReportTests
         ["first of a history"] = (choices => PublicReport.Create(HistoryReportTests.History(), 1, choices), Planned),
         ["failed attempt"] = (choices => PublicReport.Create(HistoryReportTests.History(), 2, choices), Planned),
         ["last attempt"] = (choices => PublicReport.Create(HistoryReportTests.History(), 3, choices),
-            () => Exploratory().WithSignificantDigits(17).ReleaseAttemptReason(2).ReleaseAttemptReason(3)),
+            () => Exploratory().WithSignificantDigits(17).ReleaseAttemptReason(HistoryReportTests.History().Attempts[1]).ReleaseAttemptReason(HistoryReportTests.History().Attempts[2])),
         ["replication"] = (choices => PublicReport.Create(HistoryReportTests.ReplicationHistory(), 1, choices), Everything),
         ["replication again"] = (choices => PublicReport.Create(HistoryReportTests.ReplicationHistory(), 2, choices), Planned),
+        ["copy again"] = (choices => PublicReport.Create(HistoryReportTests.CopyHistory(), 2, choices), Planned),
         ["only attempt"] = (choices => PublicReport.Create(StudyHistory.Create(Private()), 1, choices), Planned),
     };
 
