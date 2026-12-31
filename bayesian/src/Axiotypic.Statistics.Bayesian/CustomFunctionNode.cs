@@ -32,6 +32,10 @@ internal sealed class CustomFunctionNode
     internal string Name { get; }
     internal Expr[] Inputs { get; }
 
+    /// <summary>Returns the same calculation for a copy of the graph, where each input has a copy of the same length.</summary>
+    internal CustomFunctionNode WithInputs(Converter<Expr, Expr> copy) =>
+        new(Name, Array.ConvertAll(Inputs, copy), _spaceLength, _values, _derivatives);
+
     /// <summary>Gets where each input starts among the joined values, and then their number.</summary>
     internal ReadOnlySpan<int> Starts => _starts;
 
