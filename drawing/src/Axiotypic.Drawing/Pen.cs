@@ -22,6 +22,27 @@ public sealed class Pen
         Width = Finite.Length(width);
     }
 
+    /// <summary>Creates a copy of a pen. Set the options to change after it.</summary>
+    /// <remarks>
+    /// In C#, <c>new Pen(pen) { DashPhase = 3 }</c> changes only the phase. In F#, write <c>Pen(pen, DashPhase = 3.)</c>.
+    /// The copy shares the immutable array of <see cref="Dashes"/>. To change the color or the width, start from
+    /// <see cref="Pen(Rgba32, double)"/>.
+    /// </remarks>
+    /// <param name="source">The pen to copy. It does not change.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    public Pen(Pen source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        Color = source.Color;
+        Width = source.Width;
+        Join = source.Join;
+        Cap = source.Cap;
+        MiterLimit = source.MiterLimit;
+        Dashes = source.Dashes;
+        DashPhase = source.DashPhase;
+    }
+
     /// <summary>Gets the color.</summary>
     public Rgba32 Color { get; }
 
@@ -68,8 +89,19 @@ public sealed class Pen
     /// Gets the lengths of the dashes and gaps in turn, starting with a dash. An empty pattern draws a solid line.
     /// </summary>
     /// <remarks>
-    /// The pen keeps the immutable array. The pattern starts again at each contour. If it has an odd number of
-    /// lengths, dashes and gaps change places in every other repeat. A dash with no length draws only its caps.
+    /// <para>
+    /// The lengths are in logical units along the path, and the width of the pen does not change them. Matplotlib and R
+    /// usually multiply them by the line width, so multiply them yourself to match. A transform that enlarges a picture
+    /// lengthens its dashes too.
+    /// </para>
+    /// <para>
+    /// Round and square caps make each dash longer by half the width at both ends, and so make the gaps shorter.
+    /// </para>
+    /// <para>
+    /// The pattern continues around corners and starts again at each contour. If it has an odd number of lengths, dashes
+    /// and gaps change places in every other repeat: <c>[5, 3, 2]</c> draws 5, skips 3, draws 2, skips 5, draws 3 and
+    /// skips 2. A dash with no length draws only its caps. The pen keeps the immutable array.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A length is negative or not finite.</exception>
     /// <exception cref="ArgumentException">The lengths add up to zero, or to more than a double can hold.</exception>
@@ -84,7 +116,11 @@ public sealed class Pen
     } = [];
 
     /// <summary>Gets how far into the pattern of <see cref="Dashes"/> each contour starts.</summary>
-    /// <remarks>A negative phase starts in the repeat before the first one.</remarks>
+    /// <remarks>
+    /// The phase is in the same units as <see cref="Dashes"/>. With the pattern <c>[4, 2]</c> and butt caps, a phase of 1
+    /// draws 3 units, skips 2 and goes on with a whole dash of 4. A phase of -1 starts 1 unit before the pattern, so it
+    /// skips 1 unit and then draws 4. The phase has no effect on a solid line.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
     public double DashPhase { get; init => field = Finite.Argument(value); }
 

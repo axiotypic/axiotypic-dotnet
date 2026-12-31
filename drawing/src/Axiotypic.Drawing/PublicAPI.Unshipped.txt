@@ -1,2 +1,3 @@
 #nullable enable
+Axiotypic.Drawing.Pen.Pen(Axiotypic.Drawing.Pen! source) -> void
 Axiotypic.Drawing.PictureBuilder.DrawPart(Axiotypic.Drawing.Picture! picture, string! name) -> void

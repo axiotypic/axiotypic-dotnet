@@ -34,6 +34,20 @@ let ``A pen takes its options by name`` () =
     Assert.Equal(1., pen.DashPhase)
 
 [<Fact>]
+let ``A pen can be copied with one option changed`` () =
+    let dashed = Pen(Colors.Navy, 2., Dashes = ImmutableArray.Create(4., 2.), MiterLimit = 10.)
+    let shifted = Pen(dashed, DashPhase = 1.)
+    let solid = Pen(source = dashed, Dashes = ImmutableArray.Empty)
+
+    Assert.Equal((Colors.Navy, 2., 10., 1.), (shifted.Color, shifted.Width, shifted.MiterLimit, shifted.DashPhase))
+    Assert.Equal<float>([ 4.; 2. ], shifted.Dashes)
+    Assert.Empty solid.Dashes
+    Assert.Equal(10., solid.MiterLimit)
+    Assert.Equal(0., dashed.DashPhase)
+    Assert.Equal<float>([ 4.; 2. ], dashed.Dashes)
+    Assert.NotEqual(dashed, Pen dashed)
+
+[<Fact>]
 let ``A picture stays the same after its builder changes`` () =
     let builder = PictureBuilder(SizeD(100., 100.))
     let empty = builder.Build()
