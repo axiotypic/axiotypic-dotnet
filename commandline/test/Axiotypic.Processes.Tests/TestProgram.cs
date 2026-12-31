@@ -101,5 +101,28 @@ internal sealed class TestDirectory : IDisposable
         return path;
     }
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    public void Dispose() => Delete(() => _directory.Delete(recursive: true), TimeSpan.FromSeconds(10));
+
+    /// <summary>Tries again until the limit, because Windows can keep the files of a program open for a moment after it ends.</summary>
+    internal static void Delete(Action delete, TimeSpan limit)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                delete();
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (Stopwatch.GetElapsedTime(start) >= limit)
+                {
+                    throw;
+                }
+            }
+
+            Thread.Sleep(20);
+        }
+    }
 }
