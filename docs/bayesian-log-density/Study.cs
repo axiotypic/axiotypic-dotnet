@@ -23,7 +23,7 @@ switch (args)
         Array.ForEach(Fits.Run(int.Parse(first, CultureInfo.InvariantCulture), int.Parse(count, CultureInfo.InvariantCulture), names), Console.WriteLine);
         break;
     case ["report", var path]:
-        Report.Write(File.ReadAllLines(path), Console.Out);
+        Report.Write(Report.Read(File.ReadAllLines(path)), Console.Out);
         break;
     default:
         throw new ArgumentException("Give fits, the first dataset and the number of datasets, with the names of cases to run only those. Or give report and a file.");

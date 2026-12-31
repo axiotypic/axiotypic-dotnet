@@ -15,10 +15,12 @@ warning changes nothing.
 
 ## The fits
 
-[Study.cs](Study.cs) fits each case in [Cases.cs](Cases.cs) to datasets 4001 to 4100. The diagnosis trial did not use
-these numbers. Unless a case says otherwise, a fit has four chains, 500 warm-up steps, 1,000 draws for each chain and
-the default settings. The log density gets the default limits for a quantity. It warns if rank R-hat is above 1.01, or
-if the bulk or tail effective sample size (ESS) is below 100 for each chain.
+[Study.cs](Study.cs) fits each of the 71 cases in [Cases.cs](Cases.cs) to 100 datasets of its own. The first case gets
+datasets 4001 to 4100, the next one 4101 to 4200, and so on up to 11100. The number of a dataset sets its data and the
+random numbers of the sampler, so no two fits share either. The diagnosis trial did not use these numbers. Unless a case
+says otherwise, a fit has four chains, 500 warm-up steps, 1,000 draws for each chain and the default settings. The log
+density gets the default limits for a quantity. It warns if rank R-hat is above 1.01, or if the bulk or tail effective
+sample size (ESS) is below 100 for each chain.
 
 | Group | Cases | What they are |
 | --- | ---: | --- |
@@ -45,23 +47,30 @@ Check the log density by default only if **both** statements hold. Otherwise kee
 1. **It finds trouble.** Either of these is enough:
    - Among the hard fits that pass today, the log density warns on enough of them that the lower 95% limit of the share
      is at least 5%.
-   - At least 10 fits of built models pass today with wrong values, and the log density warns on more than half of
-     those.
+   - At least 10 fits of built models pass today with wrong values. The log density warns on more than half of those, and
+     it warns on them more often than on the accurate fits of the same variants. If each variant spread its warnings
+     over its passing fits at random, the chance of at least as many on wrong fits must be at most 5%.
 2. **It raises few false alarms.** Among the sound fits that pass today, the upper 95% limit of the share with a warning
    is at most 2%.
 
-Both limits are one-sided exact binomial limits. If the result is unclear, the present check stays.
+Both limits are one-sided exact binomial limits. The chance is the exact one-sided test of Mantel and Haenszel. It
+compares fits only within a variant, because a harder variant can have more wrong fits and more warnings at once. If the
+result is unclear, the present check stays.
+
+[Report.cs](Report.cs) applies the rule only to the complete run, with each planned fit once. For any other file it
+prints the tables and says that they are exploratory.
 
 The development fits suggest that about 130 hard fits and 4,000 sound fits will pass today. The first statement would
 then need a warning on 12 of the hard fits, or 9%. The second would allow a warning on up to 65 of the sound fits.
 
-A warning on a built fit whose values are right does not count as a find. We made those models to favor the log density,
-so a warning alone would only show that we succeeded.
+A warning on a built fit whose values are right does not count as a find. We made those models to favor the log
+density, so a warning alone would only show that we succeeded.
 
 ## What we saw before writing the rule
 
 We ran seven development datasets, 3001 to 3004 and 3101 to 3103, to test the program. We also ran 24 fits for each of
-five versions of the model with two widths. None of these fits count, but they shaped the plan.
+five versions of the model with two widths. These fits shared random numbers across cases, which the plan no longer
+does. None of them count, but they shaped the plan.
 
 - The log density alone warned on none of the 9 hard fits that passed, and on none of the 282 sound fits that passed.
 - With widths of 1 and 1.5, it alone warned on 20 of the 21 passing fits. Their values were about as accurate as those
@@ -75,9 +84,7 @@ result made us ask whether such a warning means that values are wrong.
 
 - **The groups are labels.** A hard model can give an accurate fit, and we have exact answers only for the built models.
 - **The models are small.** Most have fewer than 60 parameters.
-- **The binomial limits treat fits as independent.** Fits of the same case share a model, so the true uncertainty is
-  larger.
-- **We chose the cases.** The shares describe these models and not the models that people fit.
+- **We chose the cases.** The shares and their limits describe these models, and not the models that people fit.
 
 ## Run it
 

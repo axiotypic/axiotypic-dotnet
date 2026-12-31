@@ -13,17 +13,21 @@ internal static class Fits
     internal const string Header = "group,case,variant,dataset,passed,findings,logDensityFindings,rhat,bulkEss,tailEss,ebfmi,"
         + "logDensityRHat,logDensityBulkEss,logDensityTailEss,shareWrong";
 
-    // The tolerances of the R-hat decision in issue 949, in standard deviations and as a probability.
+    /// <summary>The first dataset and the number of datasets for each case in the run that counts.</summary>
+    internal const int First = 4001;
+    internal const int Count = 100;
+
+    // The tolerances of the R-hat decision in issue 949, in standard deviations.
     private const double MeanTolerance = 0.05;
     private const double QuantileTolerance = 0.15;
-    private const double TailTolerance = 0.01;
+
+    /// <summary>Gives every case its own datasets, so no two fits share data or random numbers.</summary>
+    internal static IEnumerable<(StudyCase Case, int Dataset)> Plan(int first, int count) =>
+        Cases.All.SelectMany((c, i) => Enumerable.Range(first + (i * count), count).Select(dataset => (c, dataset)));
 
     internal static string[] Run(int first, int count, string[] names)
     {
-        var jobs = (from c in Cases.All
-                    where names.Length == 0 || names.Contains(c.Case)
-                    from dataset in Enumerable.Range(first, count)
-                    select (Case: c, Dataset: dataset)).ToArray();
+        var jobs = Plan(first, count).Where(job => names.Length == 0 || names.Contains(job.Case.Case)).ToArray();
         var lines = new string[jobs.Length];
         // Each fit uses one thread, so the fits run side by side. The order of the lines does not depend on timing.
         Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, jobs.Length), EnumerablePartitionerOptions.NoBuffering),
@@ -77,9 +81,11 @@ internal static class Fits
         var below = (int)place;
         var quantile = double.Lerp(draws[below], draws[below + 1], place - below);
         var limit = exact.Exceeded(0.025);
-        var above = draws.Count(v => v > limit) / (double)draws.Length;
         return Math.Abs(TensorPrimitives.Average(draws)) > MeanTolerance * exact.Sd
             || Math.Abs(quantile - exact.Exceeded(0.05)) > QuantileTolerance * exact.Sd
-            || Math.Abs(above - 0.025) > TailTolerance;
+            || MissesTail(draws.Count(v => v > limit), draws.Length);
     }
+
+    /// <summary>Whether a share is more than 1 percentage point from 2.5%. Whole numbers keep an error of exactly 1 point inside.</summary>
+    internal static bool MissesTail(int above, int count) => 5 * Math.Abs((40L * above) - count) > 2L * count;
 }
