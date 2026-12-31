@@ -228,7 +228,9 @@ public sealed partial class Model
     /// <summary>Adds one log probability or log density per observation to the target and to pointwise scores.</summary>
     /// <param name="name">The response name for scoring and comparison.</param>
     /// <param name="logLikelihoods">One term per row in order, including all normalizing constants.</param>
-    /// <param name="kind">What each term measures. Log probabilities must be nonpositive.</param>
+    /// <param name="kind">
+    /// What each term measures. A log probability cannot be above zero. A log density can be positive.
+    /// </param>
     /// <param name="observed">The finite responses in row order. The model copies them for comparison.</param>
     /// <param name="trials">For successes in known trials, the number of trials per row. The model copies them.</param>
     /// <remarks>
@@ -236,8 +238,17 @@ public sealed partial class Model
     /// unit. Prior sampling remains available. Simulation and expected responses require a distribution and will
     /// throw <see cref="InvalidOperationException"/> naming this response. See <see cref="CustomDistribution"/> and
     /// <see cref="CustomCountDistribution"/>.
+    /// <para>
+    /// The model checks every log probability wherever it calculates one, such as in a fit, an update or a score. A term
+    /// above zero by more than 1e-6 stops the calculation with an <see cref="ArithmeticException"/> that names the
+    /// response and the row, even if the total is negative. During a fit it can arrive inside an
+    /// <see cref="AggregateException"/>. The model keeps a smaller excess as it is, because rounding can cause it.
+    /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentException">The name, kind, expression, responses or trial counts are invalid.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name, kind, expression, responses or trial counts are invalid, or the terms depend on no parameter and one of
+    /// them is a log probability above zero. The model then stays as it was.
+    /// </exception>
     public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
         ReadOnlySpan<int> trials = default)
     {
@@ -248,7 +259,9 @@ public sealed partial class Model
         }
 
         PointwiseLogLikelihood.CheckObservations(kind, observed, trials);
-        var factor = new ObservedFactor(name, "Custom", kind, logLikelihoods, observed.ToArray(),
+        var terms = kind == LikelihoodKind.Probability
+            ? CheckLogProbabilities(name, logLikelihoods, nameof(logLikelihoods)) : logLikelihoods;
+        var factor = new ObservedFactor(name, "Custom", kind, terms, observed.ToArray(),
             trials.IsEmpty ? null : trials.ToArray())
         {
             ScoresOnly = true,
@@ -256,7 +269,20 @@ public sealed partial class Model
         Reserve(name);
         _observations.Add(factor);
         _outcomes.Add(new(name, observed.Length, null, ScoresOnly: true));
-        AddFactor(Functions.Sum(logLikelihoods));
+        AddFactor(Functions.Sum(terms));
+    }
+
+    // The check is part of the graph, so a fit, an update and a score all make it for the rows that they read. Call this
+    // before the model changes. Terms without a parameter have the same values everywhere, so refuse them here.
+    private static Expr CheckLogProbabilities(string name, Expr terms, string? parameter)
+    {
+        var check = new LogProbabilityCheck(name);
+        if (terms.Owner is null && check.FindError(CompiledModel.EvaluateConstant(terms)) is { } error)
+        {
+            throw new ArgumentException(error, parameter);
+        }
+
+        return new Expr(Operation.LogProbability, terms.Length, terms, dimension: terms.GroupDimension) { Check = check };
     }
 
     /// <summary>Copies counts of successes and adds their independent log likelihoods, with every constant.</summary>
@@ -314,8 +340,8 @@ public sealed partial class Model
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// A count is missing, the name is invalid or in use, or the distribution does not fit the rows or model. A
-    /// <see cref="CustomCountDistribution"/> does not fit if its formula gives another number of terms or uses a parameter
-    /// that no input depends on.
+    /// <see cref="CustomCountDistribution"/> does not fit if its formula gives another number of terms, uses a parameter
+    /// that no input depends on, or gives a log probability above zero without a parameter.
     /// </exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts)
     {
@@ -386,6 +412,11 @@ public sealed partial class Model
         string? parameter = null)
     {
         var terms = distribution.LogTerms(counts, upper, parameter);
+        if (distribution is CustomCountDistribution)
+        {
+            terms = CheckLogProbabilities(name, terms, parameter);
+        }
+
         CountOutcome(name, distribution, counts.Count, useDrawStream: false);
         AddProbabilities(name, distribution.Name, terms, counts.Counts, null, upper);
     }

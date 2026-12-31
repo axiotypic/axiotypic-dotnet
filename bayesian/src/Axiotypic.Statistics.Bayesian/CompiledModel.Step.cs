@@ -164,6 +164,10 @@ public sealed partial class CompiledModel
                     }
 
                     return;
+                case Operation.LogProbability:
+                    x.CopyTo(output);
+                    node.Check!.Verify(output, first);
+                    return;
                 case Operation.Add:
                     VectorKernels.Add(x, y, output);
                     return;
@@ -609,6 +613,9 @@ public sealed partial class CompiledModel
             // The remaining operations are unary, so only the left operand is active.
             switch (node.Operation)
             {
+                case Operation.LogProbability:
+                    VectorKernels.Accumulate(dx, upstream);
+                    return;
                 case Operation.Negate:
                     VectorKernels.AccumulateNegated(dx, upstream);
                     return;

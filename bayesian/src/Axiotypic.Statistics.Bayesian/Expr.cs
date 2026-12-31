@@ -26,6 +26,7 @@ internal enum Operation
     LogProportions, Multinomial, MultinomialOfLog,
     ValueRange,
     Categorical,
+    LogProbability,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
@@ -76,6 +77,7 @@ public sealed class Expr
         Categorical = value.Categorical;
         Weights = value.Weights;
         Function = value.Function;
+        Check = value.Check;
         Length = value.Length;
         Left = value.Left;
         Right = value.Right;
@@ -188,6 +190,7 @@ public sealed class Expr
     internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
     internal CustomFunctionNode? Function { get; init; }
+    internal LogProbabilityCheck? Check { get; init; }
     // Null where the node has nothing to gain from them. A copy that only adds names is never evaluated and has neither.
     internal RepeatedCounts? Repeated { get; init; }
     internal RowRuns? Runs { get; }

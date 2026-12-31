@@ -122,6 +122,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// <exception cref="ArgumentException">
     /// The spans overlap or either length differs from <see cref="CoordinateCount"/>.
     /// </exception>
+    /// <exception cref="ArithmeticException">
+    /// A custom log probability is above zero. See <see cref="Model.ObserveLogLikelihoods"/>.
+    /// </exception>
     /// <example>
     /// For a standard normal prior the log density is a constant minus x² / 2. Its slope at x = 2 is −2.
     /// <code language="csharp">
@@ -173,6 +176,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// <exception cref="ArgumentException">
     /// Spans overlap, the workspace is too short, or the position or gradient length differs from
     /// <see cref="CoordinateCount"/>.
+    /// </exception>
+    /// <exception cref="ArithmeticException">
+    /// A custom log probability is above zero. See <see cref="Model.ObserveLogLikelihoods"/>.
     /// </exception>
     /// <remarks>
     /// The three regions must be disjoint. A non-finite graph value or final gradient rejects the

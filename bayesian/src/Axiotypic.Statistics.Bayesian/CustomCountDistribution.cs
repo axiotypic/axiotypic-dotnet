@@ -95,7 +95,8 @@ public sealed class CustomCountDistribution : CountDistribution
     /// not imply a Poisson distribution. Each call to <see cref="Model.Observe(string, CountDistribution, PoissonResponse)"/>
     /// or <see cref="CountDistribution.LogProbabilities(PoissonResponse)"/> calls the formula once. A refit calls it once
     /// for its training rows and once for its held-out rows, and refits on several workers may call it concurrently. The
-    /// caller is responsible for normalization and valid input domains.
+    /// caller is responsible for normalization and valid input domains. A fit, an update or a score throws
+    /// <see cref="ArithmeticException"/> if a log probability is above zero by more than 1e-6, which allows for rounding.
     /// </param>
     /// <param name="draw">
     /// Optional generator retained for repeated calls. Use only its inputs and random stream. Concurrent predictions

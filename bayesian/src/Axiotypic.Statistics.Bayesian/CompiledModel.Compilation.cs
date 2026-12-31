@@ -155,6 +155,15 @@ public sealed partial class CompiledModel
         // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
         || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null };
 
+    // Returns the values of an expression that depends on no parameter.
+    internal static double[] EvaluateConstant(Expr value)
+    {
+        var plan = CompileSteps([value], out var size, out _, out var offsets);
+        var workspace = new double[size];
+        Run(plan, [], workspace);
+        return workspace.AsSpan(offsets[0], value.Length).ToArray();
+    }
+
     // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks. Only
     // the density uses them.
     private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets,
