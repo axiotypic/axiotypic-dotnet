@@ -29,15 +29,7 @@ public sealed class ContentColumn<TRow>
     /// least one number and all its other values are numbers or null. Other columns go to the start.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of those of <see cref="CellAlignment"/>.</exception>
-    public CellAlignment? Alignment
-    {
-        get;
-        init
-        {
-            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)(value ?? CellAlignment.Start), (uint)CellAlignment.End, nameof(value));
-            field = value;
-        }
-    }
+    public CellAlignment? Alignment { get; init => field = value is { } chosen ? TableHeading.Defined(chosen, nameof(value)) : null; }
 
     /// <summary>
     /// The format of the numbers or dates, such as <c>F2</c>. If it is <see langword="null"/>, floating-point numbers follow

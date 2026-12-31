@@ -98,7 +98,9 @@ public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? 
 
     private static RunStyle Defined(RunStyle style, [CallerArgumentExpression(nameof(style))] string? name = null)
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)style, (uint)RunStyle.Code, name);
+        // The comparison is signed so that the error has the number that the caller gave.
+        ArgumentOutOfRangeException.ThrowIfNegative((int)style, name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)style, (int)RunStyle.Code, name);
         return style;
     }
 

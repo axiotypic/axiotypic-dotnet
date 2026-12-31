@@ -46,6 +46,12 @@ public sealed class ArgumentTests
             Assert.Throws<ArgumentException>("value", () => new ImageFolder("a", "") { Directory = empty });
             Assert.Throws<ArgumentException>("value", () => folder with { Directory = empty });
         }
+
+        // Without this check, the first image would fail, with the name of a parameter that the caller never wrote.
+        const string NotAPath = "a\0b";
+        Assert.Throws<ArgumentException>("Directory", () => new ImageFolder(NotAPath, ""));
+        Assert.Throws<ArgumentException>("value", () => new ImageFolder("a", "") { Directory = NotAPath });
+        Assert.Throws<ArgumentException>("value", () => folder with { Directory = NotAPath });
     }
 
     [Fact]
@@ -111,6 +117,9 @@ public sealed class ArgumentTests
         using var page = new TextContentWriter(TextWriter.Null);
 
         Assert.Throws<ArgumentException>("value", () => ContentOptions.Default.Text($"The data: {table}"));
+        Assert.Throws<ArgumentException>("value", () => page.Write($"The data: {table}"));
+        Assert.Throws<ArgumentException>("value", () => page.WriteLine($"The data: {table}"));
+        Assert.Throws<ArgumentException>("value", () => page.WriteHeading(1, $"The data: {table}"));
         Assert.Throws<ArgumentException>("text", () => ContentOptions.Default.Format(text));
         Assert.Throws<ArgumentException>("text", () => page.WriteFormat(text));
         Assert.Throws<ArgumentException>("text", () => page.WriteLineFormat(text));
@@ -170,10 +179,10 @@ public sealed class ArgumentTests
     {
         var style = (RunStyle)number;
         var run = new TextRun("a", RunStyle.Strong);
-        Assert.Throws<ArgumentOutOfRangeException>("Style", () => new TextRun("a", style));
+        Assert.Equal(number, Assert.Throws<ArgumentOutOfRangeException>("Style", () => new TextRun("a", style)).ActualValue);
         Assert.Throws<ArgumentOutOfRangeException>("Style", () => new TextRun("", style));
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new TextRun("a") { Style = style });
-        Assert.Throws<ArgumentOutOfRangeException>("value", () => run with { Style = style });
+        Assert.Equal(number, Assert.Throws<ArgumentOutOfRangeException>("value", () => run with { Style = style }).ActualValue);
         Assert.Throws<ArgumentOutOfRangeException>("Style", () => JsonSerializer.Deserialize<TextRun>($$"""{ "Text": "a", "Style": {{number}} }"""));
     }
 
@@ -187,10 +196,12 @@ public sealed class ArgumentTests
     {
         var alignment = (CellAlignment)number;
         var heading = new TableHeading("a", CellAlignment.End);
-        Assert.Throws<ArgumentOutOfRangeException>("Alignment", () => new TableHeading("a", alignment));
+        Assert.Equal(number, Assert.Throws<ArgumentOutOfRangeException>("Alignment", () => new TableHeading("a", alignment)).ActualValue);
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableHeading("a") { Alignment = alignment });
-        Assert.Throws<ArgumentOutOfRangeException>("value", () => heading with { Alignment = alignment });
-        Assert.Throws<ArgumentOutOfRangeException>("value", () => new ContentColumn<int>("a", value => value) { Alignment = alignment });
+        Assert.Equal(number, Assert.Throws<ArgumentOutOfRangeException>("value", () => heading with { Alignment = alignment }).ActualValue);
+        Assert.Equal(
+            number,
+            Assert.Throws<ArgumentOutOfRangeException>("value", () => new ContentColumn<int>("a", value => value) { Alignment = alignment }).ActualValue);
         Assert.Throws<ArgumentNullException>("Text", () => new TableHeading(null!));
         Assert.Throws<ArgumentNullException>("value", () => heading with { Text = null! });
     }

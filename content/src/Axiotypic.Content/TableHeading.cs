@@ -28,9 +28,11 @@ public sealed record TableHeading(RichText Text, CellAlignment Alignment = CellA
     } = Text ?? throw new ArgumentNullException(nameof(Text));
 
     // The compiler gives the name that the caller knows: Alignment for the constructor, or value for the property.
-    private static CellAlignment Defined(CellAlignment alignment, [CallerArgumentExpression(nameof(alignment))] string? name = null)
+    internal static CellAlignment Defined(CellAlignment alignment, [CallerArgumentExpression(nameof(alignment))] string? name = null)
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)alignment, (uint)CellAlignment.End, name);
+        // The comparison is signed so that the error has the number that the caller gave.
+        ArgumentOutOfRangeException.ThrowIfNegative((int)alignment, name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)alignment, (int)CellAlignment.End, name);
         return alignment;
     }
 }

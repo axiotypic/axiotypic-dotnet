@@ -15,21 +15,25 @@ namespace Axiotypic.Content;
 /// <c>docs/images</c>, it is <c>images</c>. It is empty if they are in the same directory. The writer preserves escapes such as
 /// <c>%20</c>, escapes colons and reduces multiple leading slashes to one.
 /// </param>
-/// <exception cref="ArgumentException">The directory is empty.</exception>
+/// <exception cref="ArgumentException">The directory is empty or has a null character.</exception>
 public sealed record ImageFolder(string Directory, string LinkPath)
 {
     /// <summary>The directory for the files.</summary>
-    /// <exception cref="ArgumentException">The directory is empty.</exception>
-    public string Directory { get; init => field = NotEmpty(value); } = NotEmpty(Directory);
+    /// <exception cref="ArgumentException">The directory is empty or has a null character.</exception>
+    public string Directory { get; init => field = PathOf(value); } = PathOf(Directory);
 
     /// <summary>The path from the document to that directory.</summary>
     public string LinkPath { get; init => field = NotNull(value); } = NotNull(LinkPath);
 
     // The compiler gives the name that the caller knows: that of the constructor's parameter, or value for a property.
-    private static string NotEmpty(string directory, [CallerArgumentExpression(nameof(directory))] string? name = null)
+    private static string PathOf(string directory, [CallerArgumentExpression(nameof(directory))] string? name = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory, name);
-        return directory;
+
+        // The path stays relative until the first image, so check now for what Path.GetFullPath refuses then.
+        return directory.Contains('\0', StringComparison.Ordinal)
+            ? throw new ArgumentException("A path cannot have a null character.", name)
+            : directory;
     }
 
     private static string NotNull(string linkPath, [CallerArgumentExpression(nameof(linkPath))] string? name = null)
