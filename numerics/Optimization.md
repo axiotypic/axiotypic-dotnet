@@ -261,9 +261,9 @@ by hand, with 5,000 rows, 20 parameters and 400 transitions. The draws are the s
 | JIT without profile-guided optimization | 0.66 | 3.17 | 0.68 | 3.27 |
 | Native AOT with `IlcInstructionSet=native` | 0.66 | 3.19 | 0.66 | 3.28 |
 
-With the default JIT settings, a delegate made from `Math.Exp` is slow even after `Fill(0)`. The JIT copies the code of
-`Fill` into the density, which then uses 256-bit registers. It resets them before a direct call to `Math.Exp`, but not
-before a call through a delegate.
+In the Linux test, the default JIT inlined `Fill` into the density, which then used 256-bit registers.
+It emitted `vzeroupper` to clear their upper halves before the direct call to `Math.Exp`, but omitted it before
+the delegate call. That explains why the delegate was slow even after `Fill(0)`.
 
 The figures are from 31 December 2026 on a shared virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the
 median of five processes, which each gave the median of three runs. Other processors and systems can differ. To repeat
