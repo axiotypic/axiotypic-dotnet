@@ -1,0 +1,24 @@
+start,route,step,row,visited,fee,rate,count,large,hours,site,grade
+net,arrow,.NET frame,int64,na_date,na_decimal,na_decimal,na_int32,na_int64,float64,na_string,"na_string, ordered categories"
+net,arrow,pyarrow reads Arrow,int64 not null,date32[day],"decimal128(38, 2)","decimal128(38, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+net,arrow,pyarrow writes Parquet,int64 not null,date32[day],"decimal128(38, 2)","decimal128(38, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+net,arrow,pyarrow reads Parquet and writes Arrow,int64 not null,date32[day],"decimal128(38, 2)","decimal128(38, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+net,arrow,ArrowFrame reads Arrow,int64,na_date,na_decimal,na_decimal,na_int32,na_int64,float64,na_string,"na_string, ordered categories"
+net,duckdb,.NET frame,int64,na_date,na_decimal,na_decimal,na_int32,na_int64,float64,na_string,"na_string, ordered categories"
+net,duckdb,DuckDB table,BIGINT,DATE,"DECIMAL(9,2)","DECIMAL(9,2)",INTEGER,BIGINT,DOUBLE,VARCHAR,"ENUM('low', 'medium', 'high', 'top')"
+net,duckdb,pyarrow reads Parquet,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,string
+net,duckdb,pyarrow reads and writes Parquet,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,string
+net,duckdb,DuckDB reads Parquet,BIGINT,DATE,"DECIMAL(9,2)","DECIMAL(9,2)",INTEGER,BIGINT,DOUBLE,VARCHAR,VARCHAR
+net,duckdb,Import reads DuckDB,int64,na_date,na_decimal,na_decimal,na_int32,na_int64,float64,na_string,na_string
+python,arrow,Python table,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+python,arrow,pyarrow writes Parquet,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+python,arrow,pyarrow reads Parquet and writes Arrow,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+python,arrow,ArrowFrame reads Arrow,int64,na_date,na_decimal,na_decimal,na_int32,na_int64,na_float64,na_string,"na_string, ordered categories"
+python,arrow,pyarrow reads Arrow,int64 not null,date32[day],"decimal128(38, 2)","decimal128(38, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+python,arrow,pyarrow writes Parquet again,int64 not null,date32[day],"decimal128(38, 2)","decimal128(38, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+python,duckdb,Python table,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+python,duckdb,pyarrow writes Parquet,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,"dictionary<values=string, indices=int32, ordered=1>"
+python,duckdb,DuckDB reads Parquet,BIGINT,DATE,"DECIMAL(9,2)","DECIMAL(9,2)",INTEGER,BIGINT,DOUBLE,VARCHAR,VARCHAR
+python,duckdb,Import reads DuckDB,int64,na_date,na_decimal,na_decimal,na_int32,na_int64,float64,na_string,na_string
+python,duckdb,DuckDB table,BIGINT,DATE,"DECIMAL(9,2)","DECIMAL(9,2)",INTEGER,BIGINT,DOUBLE,VARCHAR,VARCHAR
+python,duckdb,pyarrow reads Parquet,int64 not null,date32[day],"decimal128(9, 2)","decimal128(9, 2)",int32,int64,double,string,string

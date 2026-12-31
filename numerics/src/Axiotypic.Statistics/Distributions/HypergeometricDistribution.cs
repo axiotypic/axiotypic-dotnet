@@ -20,6 +20,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// Exchanging the successes and the draws gives the same distribution. The cost of a tail and of a sample grows with
 /// the standard deviation, which is at most about 11,600.
 /// </para>
+/// <para>
+/// For the probability of a count, see the notes on
+/// <see href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.hypergeom.html">hypergeom in SciPy</see>.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code>

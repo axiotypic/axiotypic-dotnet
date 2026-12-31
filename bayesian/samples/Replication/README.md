@@ -88,7 +88,8 @@ packages are in [Directory.Packages.props](../../../Directory.Packages.props) an
 
 These rows are synthetic. With real data, keep the whole folder private. A record has no rows, but it has fingerprints of
 them, and someone can [guess the rows of a small study](../../../site/guides/modeling/record-a-run.qmd#read-a-record)
-from these.
+from these. [Share a report](../PublicReports/README.md) of each record instead. The two files in [bundle](bundle/) that
+end with `.report.json` are such reports.
 
 See [how the plans work](../../Analysis-plans.md) and
 [how the tests get the expected numbers](../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication).

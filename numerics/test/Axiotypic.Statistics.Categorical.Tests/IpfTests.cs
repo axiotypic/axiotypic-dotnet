@@ -295,6 +295,31 @@ public sealed class IpfTests
         AllNear(expected, fit.FittedCounts);
     }
 
+    [Theory]
+    [InlineData("AB AC BC", 2, 3, 2, 10)]
+    [InlineData("AB C", 3, 2, 2, 7)]
+    [InlineData("AB AC BC", 1, 4, 3, 12)]
+    [InlineData("A BC", 3, 1, 1, 3)]
+    [InlineData("AB AC BC", 1, 1, 1, 1)]
+    public void ImpossibleLevelsLeaveASmallerCompleteTable(string model, int first, int second, int third, int rank)
+    {
+        // The possible cells are every combination of the last levels of each axis. The rank is that of a table without the
+        // other levels, by hand.
+        var axes = SupportAnalysisTests.Axes(3, 4, 3);
+        var empty = CountTable.Create(axes, new long[36]);
+        var possible = Enumerable.Range(0, 36).Select(cell => empty.GetCoordinates(cell) is var place
+            && place[0] >= 3 - first && place[1] >= 4 - second && place[2] >= 3 - third).ToArray();
+        var table = CountTable.Create(axes, [.. possible.Select((isPossible, cell) => isPossible ? 1L + (7 * cell % 11) : 0)],
+            CellMask.Create(possible));
+        var problem = MarginProblem.Create(axes, SupportAnalysisTests.Margins(table, model), table.Support);
+        var fit = Regular(Ipf.Fit(problem, new IpfOptions(), TestContext.Current.CancellationToken));
+        var regular = LogLinearTests.Regular(LogLinear.Fit(SupportAnalysisTests.Model(table, model, SamplingPlan.Poisson),
+            new LogLinearOptions(), TestContext.Current.CancellationToken));
+        Assert.Equal((rank, (first * second * third) - rank), (fit.Rank, fit.DegreesOfFreedom));
+        Assert.Equal((regular.Rank, regular.DegreesOfFreedom), (fit.Rank, fit.DegreesOfFreedom));
+        AllNear(regular.FittedCounts, fit.FittedCounts);
+    }
+
     [Fact]
     public void OffsetsBelongToCellsOfTheFullTable()
     {

@@ -52,17 +52,121 @@ At each draw of the other parameters, the call multiplies the likelihoods of bot
 then averages those products over the normal prior of the effect. Averaging each visit separately would give the visits
 independent effects.
 
-- **Which effects it accepts.** The effect has a normal prior and one value for each group, and each row uses one of
-  those values. Name the parameter, or a named calculation that multiplies it by a standard deviation. For
-  `GroupEffects("child", ...)` with only an intercept, the name is `child.intercept.effect`.
-- **What it refuses.** A new group must need nothing else. So the call throws an exception if the rows of a group share
-  a second effect, such as a slope, or if another response, prior or factor uses the same effect.
-- **Accuracy.** The call adds up points at equal steps around the peak of each group. It halves the steps until that
-  changes the logarithm by no more than 1e-6, and throws an exception if it cannot reach that. It looks for one peak, so
-  it can miss a second one that is far away.
-- **Time.** It runs on one thread. In a trial with 500 people, 20 yes or no answers each and 1,000 draws, it took 7.5
-  seconds. A likelihood with corners, such as Laplace noise, needs many more points and takes longer. The call checks
-  the cancellation token at each draw.
+### Average over a level and a slope
+
+In a growth model each person usually has a level and a slope, which is the change over time. A new person brings a new
+value of both, so name both effects. Here twelve children take a reading test at the start of each of four terms. The
+scores are invented.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+
+double[] scores =
+[
+    19, 21, 23, 28, 11, 12, 13, 14, 13, 18, 21, 23, 13, 18, 22, 26, 13, 14, 17, 19, 20, 20, 25, 27,
+    16, 17, 21, 24, 17, 21, 22, 27, 15, 17, 21, 24, 21, 25, 26, 31, 15, 20, 21, 21, 19, 17, 17, 15,
+];
+int[] rows = [.. Enumerable.Range(0, scores.Length)];
+var score = Series.Create(scores, name: "score");
+var child = Series.Create([.. rows.Select(row => row / 4)], name: "child",
+    categories: new CategorySet<int>([.. Enumerable.Range(0, 12)]));
+var term = Series.Create([.. rows.Select(row => row % 4 - 1.5)], name: "term");
+var line = Intercept + term;
+var spec = Gaussian(score).On(line + (line | child));
+
+var growth = new Model();
+var beta = growth.Coefficients("beta", spec.Design.Schema, new Normal(0, 20));
+var prior = GaussianGroupPrior.Correlated([new HalfNormal(5), new HalfNormal(2)], CorrelationPrior.Lkj(2));
+var children = growth.GroupEffects("child", spec.Varying[0], prior);
+var noise = growth.Parameter("noise", new HalfNormal(2));
+growth.Observe("score", spec, beta, standardDeviation: noise, varying: [children]);
+var growthFit = growth.Sample(new NutsOptions(1598));
+string[] effects = ["child.intercept.effect", "child.slope.effect"];
+var newChildren = growth.LogLikelihood(growthFit, "score", averageOver: effects, workers: 4).Loo();
+Console.WriteLine($"{newChildren.Elpd:F1}, {newChildren.WarningCount} warnings");
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+
+let scores =
+    [| 19.; 21.; 23.; 28.; 11.; 12.; 13.; 14.; 13.; 18.; 21.; 23.; 13.; 18.; 22.; 26.
+       13.; 14.; 17.; 19.; 20.; 20.; 25.; 27.; 16.; 17.; 21.; 24.; 17.; 21.; 22.; 27.
+       15.; 17.; 21.; 24.; 21.; 25.; 26.; 31.; 15.; 20.; 21.; 21.; 19.; 17.; 17.; 15. |]
+let score = Series.Create(scores, name = "score")
+let ids = CategorySet<int>(Array.init 12 id)
+let child = Series.Create(Array.init scores.Length (fun row -> row / 4), name = "child", categories = ids)
+let term = Series.Create(Array.init scores.Length (fun row -> float (row % 4) - 1.5), name = "term")
+let line = Intercept + Effect term
+let spec = Gaussian(score).On(line + Varying(line, child))
+
+let growth = Model()
+let beta = growth.Coefficients("beta", spec.Design.Schema, Normal(0., 20.))
+let prior = GaussianGroupPrior.Correlated([| HalfNormal 5.; HalfNormal 2. |], CorrelationPrior.Lkj 2.)
+let children = growth.GroupEffects("child", spec.Varying[0], prior)
+let noise = growth.Parameter("noise", HalfNormal 2.)
+growth.Observe("score", spec, beta, standardDeviation = noise, varying = [| children |])
+let growthFit = growth.Sample(NutsOptions 1598UL)
+let effects = [| "child.intercept.effect"; "child.slope.effect" |]
+let newChildren = growth.LogLikelihood(growthFit, "score", averageOver = effects, workers = 4).Loo()
+printfn "%.1f, %d warnings" newChildren.Elpd newChildren.WarningCount
+```
+
+At each draw, the call averages over all pairs of a level and a slope that a new child could have. The joint normal prior
+at that draw gives the weight of each pair, so the average includes the correlation of the two effects. The order of the
+names does not matter. `workers` is the most threads that the call can use. It changes the time but not the result. To
+use several threads for one effect, pass a list with one name.
+
+The score is about −110. `Loo` warns about the last child, whose scores fell. With some seeds it also warns about one
+other child. To check the score, we fitted the model twelve times, each time without one child. Those fits gave −110.5.
+`ByGroup` with the original draws gives about −87, with a warning for nearly every child. It uses the level and slope
+that were fitted to the same scores, so it makes the model look better than it is.
+
+### Check what the average accepts
+
+- **Which effects it accepts.** Name one or two effects. Each has a normal prior and one value for each group, and each
+  row uses one of those values. Name the parameter, or a named calculation that multiplies it by a standard deviation.
+  `GroupEffects("child", ...)` names its effects `child.intercept.effect` and `child.slope.effect`. If you declare the
+  effects yourself, the prior of one can depend on the value of the other for the same group. That is another way to
+  give the two a correlation.
+- **What it refuses.** A new group must need nothing else. So the call throws an exception in these cases:
+  - The rows of a group share an effect that you did not name, or more than two effects.
+  - The two effects have different groups, such as children and classes.
+  - The prior of an effect depends on a value that belongs to another group, or on another effect that you did not name.
+  - Another response, prior or factor uses the same effect.
+- **Effects of the same groups.** Give them the same `GroupIndex`, or dimensions with the same name and length. The call
+  can then tell whether a group uses its own value of an effect that you did not name, or its own proportions from
+  `ProportionsBy`. Without that, it can miss such an effect if only one group has rows, or if each group also uses the
+  values of the others, such as their mean.
+- **How it numbers the groups.** `Unit` is the position of a group in the effect that the model declares first. The order
+  of the names does not matter.
+- **Three or more effects.** The number of points grows quickly with each effect, so the call takes at most two.
+- **Accuracy.** The call adds up points at equal distances around the peak of each group. It puts more points between
+  them until that changes the logarithm by no more than 1e-6. If it cannot reach that, it throws an exception that names
+  the draw and the group. It looks for one peak, so it can miss a second one that is far away.
+- **Corners.** Some likelihoods have corners, such as that of Laplace noise. They need many more points. With two
+  effects, a group then usually needs more than the limit of 65,536 points, and the call throws an exception. This
+  happened for 269 of 300 simulated groups. For the other 31, the error was at most 3e-6.
+
+The next table gives the time in seconds for 500 people with 20 answers each and 1,000 draws. We ran each case once, on
+a cloud machine with four cores at 2.1 GHz.
+
+| Answers | Effects | 1 thread | 2 threads | 4 threads |
+| --- | ---: | ---: | ---: | ---: |
+| Yes or no | 1 | 7.1 | 3.9 | 1.9 |
+| Yes or no | 2 | 149 | 73 | 31 |
+| Normal | 1 | 2.9 | 1.1 | 0.5 |
+| Normal | 2 | 61 | 26 | 14 |
+
+With two effects the points cover a plane instead of a line, so on one thread the call took about 20 times as long.
+Beta-binomial answers take longer again. We timed 50 people and 50 draws. In proportion, the case in the table would
+take about 6 minutes for two effects on four threads. The call checks the cancellation token at least once per draw.
 
 For any other effect, calculate the averages yourself and pass them to `PointwiseLogLikelihood.FromValues`. It copies
 finite log likelihoods in **[chain, draw, unit]** order, including all constants. Supply the original responses in row
@@ -70,11 +174,13 @@ order and, for binomial data, the original `trials`. Use `LikelihoodKind.Probabi
 `groups` for one term per row. Otherwise supply one key per row and one term per distinct key in first-appearance order.
 The same comparison checks apply even if every group has just one row.
 
+### Check the score
+
 Check the Pareto diagnostics again. If you calculated the averages yourself, also check their error, for example with
 more points. If a unit still has a warning, fit without it. Supply the log of the mean held-out likelihood under that
-fit. For example, we can refit without participant 0 analytically. Each remaining pair has mean with variance
-`tau² + 1/2` about the population mean. Updating its standard normal prior gives the following predictive score for the
-omitted pair.
+fit. For example, we can refit the model of the visits without participant 0 analytically. Each remaining pair has mean
+with variance `tau² + 1/2` about the population mean. Updating its standard normal prior gives the following predictive
+score for the omitted pair.
 
 ```csharp
 var variance = tau * tau + 0.5;
@@ -89,7 +195,9 @@ var revised = loo.WithExactRefits(new Dictionary<int, double> { [0] = exact });
 
 Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recalculates totals and standard errors,
 and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
-on the score and `HasExactRefits` on a comparison.
+on the score and `HasExactRefits` on a comparison. If the score is from [an analysis
+plan](Analysis-plans.md#compare-two-models-of-one-study), no comparison accepts the new score, because nothing shows which
+rows your values are for. `RefitFlagged` in the next section has no such limit.
 
 ## Refit warned LOO units
 
@@ -123,8 +231,9 @@ one call at a time. Completion order does not change the order or streams in `At
 
 Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
 Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
-inputs independent of the withheld data. It refuses row-dependent inputs, custom likelihoods, `AddLogDensity`,
-multiple observation factors, joint Gaussian process observations and scores supplied with `FromValues`.
+inputs independent of the withheld data. It refuses `AddLogDensity`, multiple observation factors, joint Gaussian
+process observations and scores supplied with `FromValues`. It also refuses custom likelihoods and any input with one
+value per row, such as a predictor, unless you [keep the inputs](#keep-the-inputs-of-a-regression).
 
 For learned transformations, use `loo.RefitFlagged(options, rebuild)` or call `rebuild(loo.LeaveOut(unit))`
 for one unit. The [C# and F# examples](samples/Refits)
@@ -134,6 +243,81 @@ Build a fresh model with any other training factors and call `split.Prepare(mode
 It supplies the responses and any corresponding trial counts or reporting ranges. Both laws use the same
 parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
 check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
+
+## Keep the inputs of a regression
+
+A regression has a predictor with one value per row. Without a builder, `CrossValidate`, `LeaveOut` and `RefitFlagged`
+refuse such a model by default. They cannot see how you calculated the predictor, and it may hold information about the
+responses that you want to predict.
+
+If you did not calculate any prior or input from the responses, tell the refits to keep them. Here nine pupils in three
+classes took a test before and after a course. `hours` is the time that each pupil studied, less a planned time, and
+`gain` is the change in the test score.
+
+```csharp
+double[] hours = [-1.5, 0.5, 1, -1, 0, 1.5, -0.5, 0.5, -0.5];
+double[] gain = [-0.4, 1.6, 0.9, -1.4, 0.5, 1.2, 0.1, -0.9, -1.3];
+int[] pupils = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+var lessons = new Model();
+var a = lessons.Parameter("a", new Normal(0, 2));
+var b = lessons.Parameter("b", new Normal(0, 2));
+lessons.Observe("gain", new Normal(a + b * hours, 1), gain);
+var report = lessons.CrossValidate("gain", pupils, new NutsOptions(72300), HeldOutInputs.KeepAsFitted);
+Console.WriteLine(report);
+```
+
+```fsharp
+let hours = [| -1.5; 0.5; 1.; -1.; 0.; 1.5; -0.5; 0.5; -0.5 |]
+let gain = [| -0.4; 1.6; 0.9; -1.4; 0.5; 1.2; 0.1; -0.9; -1.3 |]
+let pupils = [| 0..8 |]
+let lessons = Model()
+let a = lessons.Parameter("a", Normal(0., 2.))
+let b = lessons.Parameter("b", Normal(0., 2.))
+let mean = a + b * Expr.Constant(System.ReadOnlySpan hours)
+lessons.Observe("gain", Normal(mean, 1.), System.ReadOnlySpan<float> gain)
+let report =
+    lessons.CrossValidate("gain", System.ReadOnlySpan pupils, NutsOptions 72300UL, HeldOutInputs.KeepAsFitted)
+printf "%O" report
+```
+
+Each fit has the priors and inputs of the model that you declared. It leaves out only the likelihood of the held-out
+rows. The score of a row is the log of its average likelihood over the draws of that fit. The report says that the fits
+kept the inputs, so a reader can tell how you made the score. `LeaveOut` and `RefitFlagged` take the same choice.
+
+### Which inputs can you keep?
+
+You can keep a predictor that someone measured or fixed without using the responses. Examples are an age, a dose, a date
+and the hours above. These inputs leak, because each can carry a held-out response into the training fit:
+
+- an average of the responses, for example of each class
+- the previous response in a series
+- a missing predictor that you filled in from the responses
+- a prior that you set from the responses
+
+The last one also matters without this choice. The refits keep the priors of the model unless a builder sets new ones.
+
+The [KeptInputs programs][kept-inputs] replace the hours with the average gain of each class. Every average includes the
+gain of the pupil that a fit leaves out. If each fit keeps the averages, the exact total score is −13.48. If a builder
+calculates them again from the training pupils, it is −15.32. A model with only the intercept scores −14.21. So the leak
+makes the class averages look useful when they make the predictions worse. The library cannot detect this.
+
+It is also possible to center a predictor on the mean of all rows and keep the result. The center uses no responses.
+But it depends on the predictors of the held-out rows, so the prior of the intercept refers to a slightly different
+point than it would with a center from the training rows. If this matters, calculate the center in a builder.
+
+### Groups and parameters without a prior
+
+If a fold holds every row of a group, that fit has no data about the effect of the group. Its draws come from the prior
+of the effect, given the draws of the other parameters. The score then averages over the effects that a new group could
+have. With `units`, the rows of the group share one effect at each draw.
+
+If only the held-out rows use a [parameter without a prior][free-parameter], nothing limits its value in that fit. The
+fit stops with an error that names the parameter, such as `a[2]`. Give the parameter a prior. A row that multiplies the
+parameter by zero, or that has no trials, does not count as a use.
+
+The choice also accepts a `CustomDistribution`, a `CustomCountDistribution` and terms from `ObserveLogLikelihoods`. The
+term of each row must use the response of that row only. Otherwise the terms of the training rows can still hold a
+held-out response.
 
 ## How much does a row change a posterior mean?
 
@@ -160,6 +344,9 @@ Use the same scalar and scale in both fits. When you center a predictor separate
 refer to different predictor values. Compare predictions at a fixed value instead. The library checks the scalar
 name, shape and role. You are responsible for the calculation and its units.
 
+If an input has one value per row, `model.LeaveOut` alone refuses the model. If it is fair to
+[keep the inputs](#keep-the-inputs-of-a-regression), pass `split => model.LeaveOut(split, HeldOutInputs.KeepAsFitted)`.
+
 The [batch examples](samples/Workflow) use an explicit builder for row-dependent inputs. They pass `requiredPopulations`
 to `InfluenceTarget` because both processes must remain represented. A deletion that removes the last member of a
 required population fails with an explanation. Group labels used for display have no effect on deletion.
@@ -168,6 +355,9 @@ The full fit must pass `CheckSampling`. Results follow request order, and seeds 
 As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, canceled or unstarted row has no
 omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
 `row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
+
+A mean can stay the same while the rest of the posterior changes. The [LaunchRisk sample](samples/LaunchRisk/README.md)
+refits without each row and measures the change in the whole posterior and in the predictions.
 
 ## Predict new participants with grouped cross-validation
 
@@ -198,7 +388,8 @@ printf "%O" report
 Each fold's score sums the joint scores of its participants. Read `report.Pointwise` for the fold, unit key and
 score of each participant, as in the [grouped examples][group-folds].
 
-Automatic deletion has the same restrictions as `LeaveOut`. Use `split.Prepare` for training and held-out
+Without a builder, `CrossValidate` has the same restrictions as `LeaveOut`. For a regression, you can
+[keep the inputs](#keep-the-inputs-of-a-regression) instead. In a builder, use `split.Prepare` for training and held-out
 laws that factor by row given the training draw. The score sums the log likelihoods within each unit before
 averaging likelihoods over draws. Learn transformations on `split.Training(column)` and reuse them for prediction.
 
@@ -342,6 +533,8 @@ leading three. Check these warnings even when the test does not reject. To repai
 predictions for the omitted observation from the refitted model.
 
 [group-folds]: samples/GroupFolds
+[kept-inputs]: samples/KeptInputs
+[free-parameter]: Groups.md#compose-a-varying-intercept
 [visit-trends]: samples/VisitTrends
 [batch-forecasts]: samples/BatchForecasts
 [forecast-backtest]: ../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data

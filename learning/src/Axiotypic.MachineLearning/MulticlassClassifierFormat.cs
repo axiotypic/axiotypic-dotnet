@@ -1,0 +1,192 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Numerics.Serialization;
+
+namespace Axiotypic.MachineLearning;
+
+/// <summary>Writes and reads the <c>axiotypic.multiclass-classifier</c> format: a classifier for several declared classes,
+/// with a standardizer before it or alone.</summary>
+internal static class MulticlassClassifierFormat
+{
+    private const string MultinomialLogisticKind = "multinomialLogistic";
+    private const string ClassSharesKind = "classShares";
+
+    // ClassLabels.Decide follows this rule. The file names it, so that another rule would need another word.
+    private const string FirstDeclared = "firstDeclared";
+
+    private static readonly SavedFormat s_format = new("axiotypic.multiclass-classifier", 1, SavedElementType.Float64);
+
+    public static SavedTrainingData TrainingDataOf(IMulticlassClassificationModel model)
+    {
+        _ = Supported(model);
+        return SavedTrainingData.None;
+    }
+
+    /// <summary>Writes a pipeline.</summary>
+    public static void Save(Stream destination, FittedStandardizer standardizer, IMulticlassClassificationModel model,
+        SavedFileLimits limits) => Save(destination, Supported(model), limits, standardizer);
+
+    /// <summary>Writes a model alone.</summary>
+    public static void Save(Stream destination, MultinomialLogisticClassificationModel model, SavedFileLimits limits) =>
+        Save(destination, model, limits, null);
+
+    public static FittedMulticlassClassificationPipeline<TModel> LoadPipeline<TModel>(Stream source, SavedFileLimits limits)
+        where TModel : IMulticlassClassificationModel
+    {
+        var (standardizer, model) = Load(source, limits);
+        return standardizer is null
+            ? throw SavedFileError.Load(SavedFileError.UnsupportedContent, "The file holds a model alone. Load it with "
+                + $"{nameof(MultinomialLogisticClassificationModel)}.{nameof(MultinomialLogisticClassificationModel.Load)}.")
+            : new FittedMulticlassClassificationPipeline<TModel>(standardizer, PipelineFormat.As<TModel>(model));
+    }
+
+    public static MultinomialLogisticClassificationModel LoadModel(Stream source, SavedFileLimits limits)
+    {
+        // Without a standardizer, the model is always logistic.
+        var (standardizer, model) = Load(source, limits);
+        return standardizer is null
+            ? (MultinomialLogisticClassificationModel)model
+            : throw SavedFileError.Load(SavedFileError.UnsupportedContent, "The file holds a pipeline. Load it with "
+                + $"{nameof(Pipeline)}.{nameof(Pipeline.LoadMulticlassClassifier)}.");
+    }
+
+    private static MulticlassClassificationModel Supported(IMulticlassClassificationModel model) => model switch
+    {
+        MultinomialLogisticClassificationModel logistic => logistic,
+        ClassShareClassificationModel shares => shares,
+        _ => throw SavedFileError.Save(SavedFileError.UnknownStep, $"The model '{model.GetType().Name}' has no saved form."),
+    };
+
+    private static void Save(Stream destination, MulticlassClassificationModel model, SavedFileLimits limits,
+        FittedStandardizer? standardizer)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (standardizer is not null && standardizer.FeatureCount != model.FeatureCount)
+        {
+            // An application's classifier can return a model that it fitted to other columns.
+            throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
+        }
+
+        PipelineFormat.WriteFile(destination, s_format, SavedTrainingData.None, limits, model.FeatureCount,
+            json => Write(json, model.Classes),
+            standardizer is null ? null : writer => PipelineFormat.Write(writer, standardizer),
+            writer => Write(writer, model));
+    }
+
+    private static (FittedStandardizer? Standardizer, MulticlassClassificationModel Model) Load(Stream source,
+        SavedFileLimits limits)
+    {
+        var file = SavedFile.Read(source, s_format, limits);
+        var (features, steps) = PipelineFormat.ReadStart(file.Content, "classes", "tieRule");
+        var kinds = PipelineFormat.ReadKinds(steps, 2, PipelineFormat.StandardizerKind, MultinomialLogisticKind,
+            ClassSharesKind);
+        if (kinds is not ([MultinomialLogisticKind] or
+            [PipelineFormat.StandardizerKind, MultinomialLogisticKind or ClassSharesKind]))
+        {
+            throw SavedFileError.Load(SavedFileError.UnsupportedContent, "This library reads one "
+                + $"'{MultinomialLogisticKind}' step, or one standardizer and then one classifier, at {steps.Path}.");
+        }
+
+        var classes = ReadClasses(file.Content);
+        var standardizer = kinds.Length == 1 ? null : PipelineFormat.ReadStandardizer(file, steps.At(0), features);
+        var last = steps.At(kinds.Length - 1);
+        MulticlassClassificationModel model = kinds[^1] == MultinomialLogisticKind
+            ? ReadMultinomialLogistic(file, last, features, classes)
+            : ReadClassShares(file, last, features, classes);
+        PipelineFormat.CheckTrainingData(file, SavedTrainingData.None);
+        return (standardizer, model);
+    }
+
+    private static void Write(Utf8JsonWriter json, ClassLabels classes)
+    {
+        json.WriteStartArray("classes");
+        for (var position = 0; position < classes.Count; position++)
+        {
+            SavedJson.CheckText(classes.Labels[position], $"The class at position {position}");
+            json.WriteStringValue(classes.Labels[position]);
+        }
+
+        json.WriteEndArray();
+        json.WriteString("tieRule", FirstDeclared);
+    }
+
+    // The constructor of ClassLabels checks the same rules, but its messages repeat a label, which can be personal data.
+    private static ClassLabels ReadClasses(SavedField content)
+    {
+        var field = content.Required("classes");
+        var labels = field.Items(item => item.NonblankText());
+        if (labels.Length < 2)
+        {
+            throw field.Invalid("at least two labels");
+        }
+
+        var seen = new HashSet<string>(labels.Length, StringComparer.Ordinal);
+        for (var position = 0; position < labels.Length; position++)
+        {
+            if (!seen.Add(labels[position]))
+            {
+                throw SavedFileError.Load(SavedFileError.RepeatedKey,
+                    $"The label at {field.At(position).Path} is the same as an earlier one.");
+            }
+        }
+
+        var tieRule = content.Required("tieRule");
+        return tieRule.Text() == FirstDeclared
+            ? new ClassLabels(labels)
+            : throw tieRule.Invalid($"'{FirstDeclared}'");
+    }
+
+    private static void Write(StepWriter writer, MulticlassClassificationModel model)
+    {
+        if (model is ClassShareClassificationModel baseline)
+        {
+            writer.Json.WriteString("kind", ClassSharesKind);
+            writer.WriteArray("shares", "shares", [.. baseline.Shares]);
+            return;
+        }
+
+        var logistic = (MultinomialLogisticClassificationModel)model;
+        var (centerScores, centers, slopes) = logistic.State;
+        writer.Json.WriteString("kind", MultinomialLogisticKind);
+        SavedJson.WriteFiniteNumber(writer.Json, "penalty", logistic.Penalty);
+        writer.WriteArray("centerScores", "centerScores", centerScores);
+        writer.WriteArray("centers", "centers", centers);
+        writer.WriteArray("slopes", "slopes", slopes, model.Classes.Count, model.FeatureCount);
+        writer.Json.WriteNumber("iterations", logistic.Iterations);
+        SavedJson.WriteFiniteNumber(writer.Json, "errorBound", logistic.ErrorBound);
+    }
+
+    private static MultinomialLogisticClassificationModel ReadMultinomialLogistic(SavedFile file, SavedField step,
+        int features, ClassLabels classes)
+    {
+        step.CheckObject("kind", "penalty", "centerScores", "centers", "slopes", "iterations", "errorBound");
+        var (penalty, iterations, errorBound) = PipelineFormat.ReadFit(step);
+        var model = new MultinomialLogisticClassificationModel(classes,
+            PipelineFormat.Finite(file, step.Required("centerScores"), classes.Count),
+            PipelineFormat.Finite(file, step.Required("centers"), features),
+            PipelineFormat.Finite(file, step.Required("slopes"), classes.Count, features),
+            penalty, iterations, errorBound);
+        foreach (var intercept in model.Intercepts)
+        {
+            if (!double.IsFinite(intercept))
+            {
+                throw SavedFileError.Load(SavedFileError.LimitExceeded, $"An intercept at {step.Path} is too large.");
+            }
+        }
+
+        return model;
+    }
+
+    private static ClassShareClassificationModel ReadClassShares(SavedFile file, SavedField step, int features,
+        ClassLabels classes)
+    {
+        step.CheckObject("kind", "shares");
+        var field = step.Required("shares");
+        var shares = PipelineFormat.Finite(file, field, classes.Count);
+        return Metrics.FindInvalidRow(shares, classes.Count) is null
+            ? new ClassShareClassificationModel(features, classes, shares)
+            : throw field.Invalid("numbers from 0 to 1 that add up to 1");
+    }
+}

@@ -1,9 +1,9 @@
 # Rules for saved files
 
 Four libraries save a model to a file: design schemas, regression predictors, analysis plans and run records in Modeling,
-fits in Regression, draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in MachineLearning.
-They share these rules. A saved file outlives the program that wrote it, so each rule takes the simple choice that a
-later version can extend.
+fits in Regression, draws in Bayesian, and pipelines, frame predictors, classifiers, clusters and boosted trees in
+MachineLearning. They share these rules. A saved file outlives the program that wrote it, so each rule takes the simple
+choice that a later version can extend.
 
 Some words used below:
 
@@ -16,9 +16,11 @@ Some words used below:
 The rules start from the [Measurements catalog format](../site/guides/measurements/exchange-data.qmd#catalog-format).
 They keep its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
-Modeling also saves two files that hold no model. An analysis plan states a question. It follows these rules but not the
+Modeling also saves three files that hold no model. An analysis plan states a question. It follows these rules but not the
 layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains. A [run record](#the-fields-of-a-run-record)
-says what each method of a plan answered for one study, and it follows the layout too.
+says what each method of a plan answered for one study, and it follows the layout too. A
+[public report](#the-fields-of-a-public-report) has the parts of a record that its authors share. It is plain JSON, as a
+plan is.
 
 ## The file
 
@@ -73,8 +75,9 @@ The top level has exactly two fields:
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
-`axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
-`axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.multiclass-classifier`, `axiotypic.clusters`, `axiotypic.boosted-trees`, `axiotypic.run-record`,
+`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` and an `axiotypic.public-report` are
+[plain JSON](#the-fields-of-an-analysis-plan) and do not have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -186,9 +189,10 @@ it.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
-  format has changed. There are two exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population and [boosted trees](#the-fields-of-boosted-trees) without categories keep the version before, because the
-  newest one only adds a part that they do not have.
+  format has changed. There are three exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
+  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a
+  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) without pairs of words
+  keep the version before, because the newest one only adds a part that they do not have.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -352,12 +356,12 @@ let loadPlan (file: Stream) =
 | Property | Value |
 | --- | --- |
 | `Format`, `Version` | The name and version of the saved object, as the file gives them |
-| `TrainingData` | The [training data](#training-data) value, or `null` for a file that does not have one, such as an analysis plan |
-| `Length` | The length of the whole file in bytes, as the header gives it. A plan has no header, so for a plan it is the number of bytes read. |
+| `TrainingData` | The [training data](#training-data) value, or `null` for a file that does not have one, which is an analysis plan or a public report |
+| `Length` | The length of the whole file in bytes, as the header gives it. A plan and a public report have no header, so for these it is the number of bytes read. |
 
 - **It reads only the header and the manifest,** with the limits, strict parsing and errors of a loader. It leaves the
-  stream open just after the manifest. A plan is all manifest, so the call reads it to the end. Go back to the start of
-  the file before loading. If the stream cannot seek, copy it to memory or to a file first.
+  stream open just after the manifest. A plan or a public report is all manifest, so the call reads it to the end. Go
+  back to the start of the file before loading. If the stream cannot seek, copy it to memory or to a file first.
 - **It describes a format, or a version of a format, that the library does not know.** A version above the one that a
   loader reads means that a newer library wrote the file. The name is text from the file, so check it before you put it
   in a log or a page.
@@ -370,7 +374,9 @@ let loadPlan (file: Stream) =
 
 ## Training data
 
-A file holds no training data unless the model needs it. The `trainingData` field always says which case applies.
+A file holds no training data unless the model needs it. The `trainingData` field says which case applies. A file that is
+plain JSON has no such field. A plan has nothing from a study. A public report has rounded results, and what its authors
+release.
 
 | Value | The file holds |
 | --- | --- |
@@ -845,9 +851,10 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Version 1 of
-each format saves the rules for preparing named columns and a fitted model. Each reader checks the format
-name and the kind of the final step. The ridge format and its version stay unchanged.
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Each format saves
+the rules for preparing named columns and a fitted model. Each reader checks the format name and the kind of the
+final step. Version 2 of both adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`, and changes nothing else.
+The library writes version 2 and reads both.
 
 | Field | Content |
 | --- | --- |
@@ -861,10 +868,20 @@ name and the kind of the final step. The ridge format and its version stay uncha
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
 corresponding schema input. The encoded column names must be distinct and match the coding order.
 
-- `imputeMean` replaces NaN with the finite `fill`. The optional `scaler` holds a one-column `standardizer` with any mean
-  remainder and multiplier. Array names start with the zero-based input position, as in `input0.means`. The schema
-  takes the prepared doubles with center 0 and divisor 1. The reader checks that the mean and scale are finite in
-  the original units, the scale is positive and the standardized fill is finite.
+- `imputeMean` replaces NaN with the finite `fill`. From version 2, `imputeMedian` does the same. The two names record
+  where the number came from. The schema takes the prepared doubles with center 0 and divisor 1.
+- Either of them can have a `scaler`, which applies after filling. The reader checks that the center and scale are finite
+  in the original units, the scale is positive and the scaled fill is finite. A constant column has scale 1. The `kind`
+  of the scaler is one of these:
+  - `standardizer` for one column, with any mean remainder and multiplier. Array names start with the zero-based input
+    position, as in `input0.means`.
+  - `rangeScaler`, from version 2. It subtracts `center`, the training minimum, and divides by `scale`, the maximum
+    minus the minimum.
+  - `interquartileRangeScaler`, from version 2. It subtracts `center`, the training median, and divides by `scale`, the
+    distance between the quartiles. Optional: `centerRemainder`, the part of the median that rounding lost, which it
+    subtracts after `center`, and `multiplier`, which it applies to the value first. With a `multiplier`, the other
+    three numbers are in multiplied units. The writer adds one of 2^96 when the distance is too small for a double to
+    hold with full precision.
 - `trimTreatment` trims text and matches keys using `ordinal` or `ordinalIgnoreCase`. The schema holds the reference
   position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
   unseen key fails. A missing string always fails.
@@ -944,9 +961,11 @@ without. Each fails with `UnsupportedContent` for the other kind.
 
 ## The fields of a text pipeline
 
-MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. Version 1 has the same three fields
-as a sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
-[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present.
+MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. It has the same three fields as a
+sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
+[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2 counts
+[pairs of words](#pairs-of-words) too, and changes nothing else. The library writes version 2 for a pipeline that counts
+pairs and version 1 for any other, and reads both.
 
 ```json
 {
@@ -1004,6 +1023,34 @@ training documents and can include names.
 
 **Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
 `UnknownFormat`.
+
+### Pairs of words
+
+`Transforms.CountWordsAndPairs` also counts each pair of words that follow each other. Version 2 of a text pipeline and
+of a [text classifier](#the-fields-of-a-text-classifier) saves such a counter. Its first step is a `wordAndPairCounter`,
+with the same fields as a `wordCounter`:
+
+```json
+{ "kind": "wordAndPairCounter", "unicodeVersion": "18.0.0", "words": ["café", "café the", "the"] }
+```
+
+**Order.** `words` holds the words and the pairs in one list, in column order. `features` is the length of that list. A
+pair is its two words with one space (U+0020) between them. No word contains a space, so a text with one is a pair.
+
+**Counting.** A pair is counted where its two words follow each other in a document, whatever separates them. A word that
+is not in the list still stands between its neighbors, so they form no pair.
+
+**Checks.** The words have the checks of version 1, and the order covers the whole list. Both words of a pair must be in
+the list too, as they are after every fit. The error for a wrong pair gives its place and not the pair.
+
+**One first step for each version.** Version 1 has only a `wordCounter` and version 2 only a `wordAndPairCounter`. The
+other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file is still
+version 2, so `FittedWordCounter.IncludesPairs` is the same after loading.
+
+| Option for pairs | Result |
+| --- | --- |
+| **As text among the words** (chosen) | One list gives the name of each column. A word is repeated in each of its pairs. |
+| As the places of the two words, in an array | A shorter file, but the order of the columns needs a rule of its own |
 
 ## The fields of a classifier
 
@@ -1081,9 +1128,10 @@ for the other two kinds, and the message names the right method.
 
 ## The fields of a text classifier
 
-MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. Version 1
-has the same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All
-fields are always present.
+MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. It has the
+same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All fields are
+always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. The library writes
+version 2 for a pipeline that counts pairs and version 1 for any other, and reads both.
 
 ```json
 {
@@ -1115,17 +1163,14 @@ the fields and checks of [a classifier](#the-fields-of-a-classifier).
 
 **A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) on
 documents, call `Save` on the selection. It writes the refitted pipeline with the chosen `labelRule` in the same
-version 1 format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
+format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
 
 **Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
 Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
 repeated or out of order, and any list of words or numbers whose length is not `features`.
 
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
-that a prediction needs. `minDocuments` only decides which words are in the list, so the file leaves it out.
-
-**Chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) from
-documents, call `Save` on the selection. The file has this format, and its `labelRule` is the chosen rule.
+that a prediction needs. `minDocuments` only decides which words and pairs are in the list, so the file leaves it out.
 
 **Why a separate format.** Version 0.26.0 of `Axiotypic.MachineLearning` reads version 1 of `axiotypic.text-pipeline` and
 of `axiotypic.binary-classifier`. New steps in either would have needed a new version. Version 0.26.0 could then have
@@ -1138,6 +1183,167 @@ names. A scale or a slope can also describe one document, if no other document h
 
 **Loading.** `TextPipeline.LoadClassifier<TModel>` reads a file with or without a scaler. The other methods fail with
 `UnknownFormat`.
+
+## The fields of a classifier for several classes
+
+MachineLearning also owns `axiotypic.multiclass-classifier`, for a
+[classifier for several classes](machine-learning-api.md#classifiers-for-several-classes). Version 1 has the same three
+fields as a pipeline, `features`, `elementType` and `steps`, and two others, `classes` and `tieRule`. All fields are
+always present, except the two optional ones of `standardizer`.
+
+```json
+{
+  "format": "axiotypic.multiclass-classifier",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "classes": ["below", "expected", "above"],
+  "tieRule": "firstDeclared",
+  "steps": [
+    { "kind": "standardizer", "means": { "array": "means" }, "scales": { "array": "scales" } },
+    {
+      "kind": "multinomialLogistic",
+      "penalty": 3,
+      "centerScores": { "array": "centerScores" },
+      "centers": { "array": "centers" },
+      "slopes": { "array": "slopes" },
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Classes.** `classes` lists the labels in the order that the caller declared. The columns of the probabilities have this
+order, and so does every array with a value per class. The reader never sorts the labels.
+
+**Tie rule.** A row gets the class with the largest probability. `firstDeclared` says that the first of several equal ones
+in `classes` wins. It is the only rule, but the file names it. A reader then knows which class a tie gives, and another
+rule would need another word.
+
+**Steps.** There is one `multinomialLogistic` step alone, or a `standardizer`, as in
+[a pipeline](#the-fields-of-a-pipeline), and then one of these:
+
+| Step | Fields |
+| --- | --- |
+| `multinomialLogistic` | `penalty`, `iterations` and `errorBound`, as the model reports them. The three arrays give the scores. |
+| `classShares` | `shares`, the probability of each class for every row |
+
+**Scores.** The score of a class starts from its value in `centerScores`. For each feature it adds the feature minus its
+value in `centers`, times the slope of the class for the feature. `slopes` has the shape `[classes, features]`, so the
+slopes of the first class come first. The probabilities are proportional to the exponentials of the scores. The
+intercepts that the model reports are the scores of a row of zeros, rounded. The reader calculates them again with exact
+sums, so they are not in the file.
+
+**Why a separate format.** Version 0.27.0 of `Axiotypic.MachineLearning` reads version 1 of
+`axiotypic.binary-classifier`. That format has two numbers as labels and a threshold, which do not fit three classes. A
+new version of it could not have been read by version 0.27.0, even for two labels.
+
+**Checks.** There are at least two labels, none is blank and no two are the same. They match by their exact characters,
+as in the [declared classes](machine-learning-api.md#classifiers-for-several-classes). A repeated label gives
+`RepeatedKey`. The message names its position and not the label, because a label can be a name. An array with
+another number of classes or features gives `DimensionMismatch`. Every number is finite, and no intercept can be too large
+for a `float64`. The penalty is positive, and `iterations` and `errorBound` are not negative. Each share is from 0 to 1,
+and they add up to 1 within 10⁻⁶. The limit on [columns in a design](#limits) does not apply.
+
+**Training data.** The file always says `none`. The means, scales and slopes still come from the training rows. They can
+describe one row, if no other row has a value in that column.
+
+**What cannot be saved.** An application's own model and a pipeline inside a pipeline fail with `UnknownStep` before the
+first byte. A label with half of a Unicode character fails with `InvalidText`. A `classShares` model has no method to
+save it alone.
+
+**Loading.** `Pipeline.LoadMulticlassClassifier<TModel>` reads a file with a standardizer, and
+`MultinomialLogisticClassificationModel.Load` reads one with a model alone. Each fails with `UnsupportedContent` for the
+other kind, and the message names the right method.
+
+## The fields of clusters
+
+MachineLearning also owns `axiotypic.clusters`, for the centers of [k-means clusters](machine-learning-api.md#k-means).
+[Principal components](machine-learning-api.md#principal-components) can come before them. Version 1 has the same three
+fields as a pipeline, `features`, `elementType` and `steps`. All fields are always present.
+
+```json
+{
+  "format": "axiotypic.clusters",
+  "version": 1,
+  "features": 3,
+  "elementType": "float64",
+  "steps": [
+    {
+      "kind": "principalComponents",
+      "components": 2,
+      "rank": 3,
+      "totalVariance": 5.5,
+      "means": { "array": "means" },
+      "meanRemainders": { "array": "meanRemainders" },
+      "axes": { "array": "axes" },
+      "variances": { "array": "variances" }
+    },
+    {
+      "kind": "kMeans",
+      "clusters": 4,
+      "sumOfSquaredDistances": 1.5,
+      "iterations": 7,
+      "centers": { "array": "centers" }
+    }
+  ]
+}
+```
+
+**Steps.** There is one `kMeans` step alone, or one `principalComponents` step and then one `kMeans` step.
+
+| Step | Fields |
+| --- | --- |
+| `principalComponents` | `means`, `meanRemainders` and `axes` give the components. `components` is their number. `rank`, `totalVariance` and `variances` are as the model reports them. |
+| `kMeans` | `centers` gives the clusters. `clusters` is their number. `sumOfSquaredDistances` and `iterations` are as the model reports them. |
+
+**Projection.** `axes` has one row per component and one column per feature, so its shape is `[2, 3]` here. To get
+component `k` of a new row, subtract `means` and `meanRemainders` from the row. Then multiply each difference by the entry
+of axis `k` for that feature, and add the products. `meanRemainders` is the part of each mean that rounding lost. The
+features must have the same order as in training. The order of the additions depends on the processor, so the last digits
+of a component can too.
+
+**Clusters.** `centers` has one row per cluster. It has one column per component after a projection, so its shape is
+`[4, 2]` here, and one column per feature without one. The row of a center is the number of its cluster, from 0. A new
+row gets the number of the center with the smallest squared distance. If several distances are equal, the lowest number
+wins. Another reader must calculate each distance in `float64` in these steps to give the same number to every row:
+
+1. For each column in order, subtract the center from the row and square the difference.
+2. With fewer than 16 columns, add the squares in order. With 16 or more, start four totals, and leave out the columns
+   after the last multiple of four. Add the square of column `j`, from 0, to total `j` mod 4. Then add total 2 to total
+   0, total 3 to total 1, and the second of these sums to the first. Add the squares of the other columns to it in order.
+3. If the result is infinite or at most 10⁻²⁹⁰, replace it. Take the largest absolute difference `s`. If `s` is 0 or
+   infinite, it is the result. Otherwise divide each difference by `s`, square it, and add the squares in order. Multiply
+   the sum by `s`, and then by `s` again.
+
+Round after every operation, and do not fuse a multiplication with an addition. Rounding can decide between two centers
+that are equally close. For example, the squared distance from a row of zeros to `(1, 1, 1, 2²⁷)` and to `(2²⁷, 1, 1, 1)`
+is 2⁵⁴ + 3. The steps give 2⁵⁴ + 4 for the first and 2⁵⁴ for the second, so the second wins. The steps and the rule for
+ties are part of the `kind`, so no field repeats them. Another rule would need another `kind` or a new version.
+
+**Why a separate format.** The steps of a pipeline end in a model that predicts a number, and these files give cluster
+numbers. New steps in `axiotypic.pipeline` would also have needed a new version. Version 0.27.0 of
+`Axiotypic.MachineLearning` could then have read no new file of a regression pipeline. The existing formats do not change.
+
+**Checks.** Every number is finite. The numbers of features, components, clusters and iterations are at least 1. `rank`
+is from `components` to `features`. The variances are positive and do not increase, and `totalVariance` is at least
+their sum. The squares of each axis add up to 1, within 10⁻⁶. `sumOfSquaredDistances` is not negative. The reader does
+not check that the axes are at right angles to each other, or that the reported sums fit the centers. A changed file can
+therefore report values that no fit would give.
+
+**Training data.** The file always says `none`, because it holds no list of rows and no cluster number of a training
+row. The means, axes and centers still come from the rows. Each center is the mean of the rows that its cluster had
+before the last iteration. If that was one row, or several equal rows, the center is that row, or its components. The
+last iteration can then move rows, so the sizes of the clusters at the end do not rule this out. If the components keep
+all the variance, the means and axes turn those back into the row. Do not share such a file if no single row may be
+known.
+
+**What cannot be saved.** The file has no names for the columns or the clusters. It cannot continue a fit, because it has
+neither the rows nor the settings, such as the seed and the tolerance. Principal components have no file of their own.
+
+**Loading.** `FittedKMeansPipeline.Load` reads a file with a projection, and `KMeansModel.Load` one without. Each fails
+with `UnsupportedContent` for the other kind, and the message names the right method.
 
 ## The fields of boosted trees
 
@@ -1296,7 +1502,7 @@ a dimension and a schema, its labels are the columns of the schema.
 | Item | Fields |
 | --- | --- |
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
-| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. The parameter can also have a `dimension` and a `schema` for the columns of a design. |
+| Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
@@ -1311,10 +1517,14 @@ parameter itself.
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
 
-For `stickBreaking`, the parameter's `length` counts the K − 1 coordinates. Each is the log odds of taking a fraction
-of the remaining total. The required `dimension` describes the K values in category order. Each is between zero and one,
-and the sum must be within 1e-12 of one. The last axis of `values` has length K and that of `coordinates` has length
-K − 1. This transform takes no bounds or design schema.
+For `stickBreaking`, each set of K proportions has K − 1 coordinates. Each coordinate is the log odds of taking a
+fraction of the remaining total. The required `dimension` describes the shares in category order. Each share is between
+zero and one. The shares in each set must sum to one within 1e-12. This transform takes no bounds or design schema.
+
+Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns.
+With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
+Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
+G × (K − 1) coordinates. The last axis of `values` has length G × K.
 
 Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
 prediction must have the same bounds.
@@ -1619,7 +1829,9 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
-  columns before it builds a term.
+  columns before it builds a term. Both `Check` and `Bind` can need much more memory than the load. They build a dense
+  design for the study and one for any reference population, and keep a contrast for each estimand. For plans from other
+  people, lower `MaxColumns` and check the numbers of cells and estimands before binding.
 - **A plan has nothing from a study.** The file has no study rows, seeds, expected study grids or results. Category
   keys and reference profiles can still contain names.
 
@@ -1708,10 +1920,11 @@ is what the check compares with a grid.
 - **A list holds the details.** The layout gives an object with a field named `array` a meaning of its own, and a method
   can choose that name.
 - **The reader checks each part against the plan.** The plan must have a sample rule, a method and a unit for each number.
-  The number of rows must be the number of cells in any grid. The groups of a grid must be levels in the plan, and its
-  numbers must be ones that their column can hold and tell apart. Each method must have one outcome. Each note must be one
-  that a study can have under the plan. An `outsideObservedRange` note names an estimand or population that allows
-  extrapolation. Both use the `estimand` field.
+  The number of rows must be the number of cells in any grid. The groups must be levels in the plan and include every
+  group that an estimand needs. The numeric column must hold the grid values and tell them apart. The trials column must
+  hold the count per cell exactly. Each method must have one outcome. Each note must be one that a study can have under
+  the plan. An `outsideObservedRange` note names an estimand or population that allows extrapolation. Both use the
+  `estimand` field.
 - **The random streams are not in the record.** The plan and the seed give them.
 - **The environment explains a difference and proves nothing.** The same calculation can give other last digits in another
   environment. The reader accepts any text that is not blank and any number of bits from 0, because a later system can
@@ -1776,21 +1989,97 @@ A changed plan adds this to `parent`:
 - **The file has no estimate from the earlier run.** A comparison checks the earlier study, revision, plan, seed,
   fingerprints and methods that started. These can match more than one run.
 
+## The fields of a public report
+
+`axiotypic.public-report` has the parts of a [run record](#the-fields-of-a-run-record) that the authors of a study share.
+People read it before they publish it, so it is one JSON object in UTF-8 with no container and no checksum, as
+[an analysis plan](#the-fields-of-an-analysis-plan) is. Modeling owns the format. This is the report of the record above,
+without most of its plan:
+
+```json
+{
+  "format": "axiotypic.public-report",
+  "version": 1,
+  "kind": "planned",
+  "code": "https://example.org/task-success, commit 4f2a9c1",
+  "dataAccess": "Write to data@example.org. A committee decides within a month.",
+  "remarks": ["No pupil had used the material before."],
+  "study": { "id": "original", "revision": "v1", "rows": 9 },
+  "seed": "4101",
+  "environment": {
+    "library": "0.25.0",
+    "runtime": ".NET 11.0.1",
+    "operatingSystem": "Ubuntu 24.04.5 LTS",
+    "architecture": "x64",
+    "vectorBits": 256
+  },
+  "notes": [],
+  "significantDigits": 3,
+  "outcomes": [
+    {
+      "method": "wald",
+      "status": "succeeded",
+      "effects": [
+        {
+          "estimand": "B-A-at-12",
+          "kind": "maximumLikelihood",
+          "estimate": 1.24,
+          "level": 0.95,
+          "lower": -0.452,
+          "upper": 2.93,
+          "details": [{ "name": "standardError", "value": 0.863 }]
+        }
+      ],
+      "details": [],
+      "withheldDetails": 0
+    },
+    { "method": "nuts", "status": "failed", "effects": [], "details": [], "withheldDetails": 0 }
+  ],
+  "plan": { "format": "axiotypic.analysis-plan", "version": 2, "id": "task-success-v1" }
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `kind` | `planned` if the authors say that the plan was fixed before anyone saw an outcome, or else `exploratory` |
+| `registration` | Optional. Where the plan was registered. |
+| `code`, `dataAccess`, `remarks` | What the authors say about the code, about how to get the rows, and about anything else |
+| `study`, `seed`, `environment` | As in the record, without the fingerprints |
+| `grid` | Optional, because the authors have to release it |
+| `parent` | Present only if the study replicates an earlier one. It has the `study`, `revision`, `seed` and `startedMethods` of the record. `evidence` is optional, because the authors have to release it. |
+| `planChange` | Part of `parent`, and present only if the two plans differ. It has the `kind` of the change, the whole earlier `plan`, and a `reason` if the authors release it. |
+| `replay` | `true` if the run repeats an earlier one on the same rows, and absent if not |
+| `notes` | The notes of the record with their `code`, `column`, `estimand` and `method`. They have no `message`, because that can quote the study. |
+| `significantDigits` | How many digits each number from a method has, from 1 to 17. The `level` of an interval has all of its digits. |
+| `outcomes` | As in the record, with rounded numbers. A method that failed or was blocked has a `reason` only if the authors release it. |
+| `withheldDetails` | How many other values the record has from the method. Their names are not in the file, because a name can describe the study too. |
+| `plan` | The object that [the plan's own file](#the-fields-of-an-analysis-plan) has |
+
+- **The file does not list what the report leaves out.** The library makes that list from the fields that are there, so
+  the two cannot disagree. Only `withheldDetails` is saved, because nothing else shows it.
+- **The reader checks each part against the plan, as it does for a record.** It also refuses a number with more digits than
+  `significantDigits`, and a planned analysis whose plan was changed after someone saw an outcome.
+- **The reader compares the two runs again where it can.** Both seeds and the methods that started give the notes on random
+  streams. Without the fingerprints, the reader cannot tell whether `suspectedReuse` is absent by mistake.
+- **A report cannot start a replication or a replay.** Both need the fingerprints in the record.
+- **A report is not anonymous.** The estimates come from the rows, and in a small study they can reveal the counts. The
+  [guide to reports](../site/guides/modeling/share-a-report.qmd#protect-a-small-study) gives an example.
+
 ## The rules in each format
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
 | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number, the starting value and the categories. |
-| In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
+| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, classes and tie rule of one for several classes, number of components and clusters. For trees, their number, the starting value and the categories. |
+| In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, axes, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees, and keys in each split on categories. |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Classes in each array that has one value per class. Words and features. Components, and the columns of the centers. Nodes in each array of the trees, and keys in each split on categories. |
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Categories of trees are `int32`. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean and median filling, trimmed treatment coding, standardizer, range scaler, interquartile range scaler, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, word and pair counter, logistic, positive share, multinomial logistic, class shares, first declared class, principal components, k-means |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:

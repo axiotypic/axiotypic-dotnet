@@ -14,6 +14,7 @@ internal static class Hierarchies
 {
     internal const string FormsHeader = "groups,rowsPerGroup,seed,form," + Signals.Header + ",scaleMean,scaleError";
     internal const string RefitsHeader = "groups,rowsPerGroup,seed,form,twinPassed,twinRhat,twinDivergences";
+    internal const string RepairsHeader = "groups,rowsPerGroup,seed,form,findings,divergences,again,target095,target099,longer,otherForm";
     internal const string LibraryHeader = "rowsPerGroup,seed,form,passed,findings,stepsPerDraw";
 
     private static readonly int[] s_groups = [8, 30];
@@ -54,6 +55,32 @@ internal static class Hierarchies
                 : Checks.Describe(Groups(Checks.Simulated(m, fit, j.seed), j.rows, j.centered).Sample(options));
             return FormattableString.Invariant($"{j.groups},{j.rows},{j.seed},{(j.centered ? "centered" : "noncentered")},{twin}");
         });
+
+    // Tries four changes on each failure. Another random seed is the control, because some failures would pass a second time anyway.
+    internal static string[] Repairs(int first, int count) => [.. Trial.Run(
+        from groups in s_groups
+        from rows in s_rowsPerGroup
+        from seed in Enumerable.Range(first, count)
+        from centered in s_centered
+        select (groups, rows, seed, centered), j =>
+        {
+            var y = Data(j.groups, j.rows, j.seed);
+            var m = Groups(y, j.rows, j.centered);
+            var options = Options(j.seed, j.centered);
+            var check = m.Sample(options).CheckSampling();
+            if (check.Passed)
+            {
+                return "";
+            }
+
+            var other = options with { Seed = options.Seed + 1_000_000 };
+            NutsOptions[] changes = [other, other with { TargetAcceptance = 0.95 }, other with { TargetAcceptance = 0.99 },
+                other with { Warmup = 4 * other.Warmup, Draws = 4 * other.Draws }];
+            var passed = changes.Select(o => m.Sample(o)).Append(Groups(y, j.rows, !j.centered).Sample(other)).Select(f => f.CheckSampling().Passed ? 1 : 0);
+            var divergences = check.Findings.Where(f => f.Diagnostic == SamplingDiagnostic.Divergences).Sum(f => f.Value);
+            return FormattableString.Invariant($"{j.groups},{j.rows},{j.seed},{(j.centered ? "centered" : "noncentered")},")
+                + FormattableString.Invariant($"{string.Join('+', check.Findings.Select(f => f.Diagnostic).Distinct().Order())},{divergences},{string.Join(',', passed)}");
+        }).Where(line => line.Length > 0)];
 
     // The two forms share a dataset and not the sampler's random numbers, so their Monte Carlo errors are independent.
     private static NutsOptions Options(int seed, bool centered) => new((ulong)(seed + (centered ? 500_000 : 0))) { MaxDegreeOfParallelism = 1 };

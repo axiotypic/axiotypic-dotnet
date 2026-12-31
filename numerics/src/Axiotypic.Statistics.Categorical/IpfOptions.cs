@@ -23,16 +23,32 @@ public sealed record IpfOptions
     /// </remarks>
     public double Tolerance { get; init; } = DefaultTolerance;
 
+    /// <summary>Gets what <see cref="Ipf"/> does if the margins force a possible cell to zero.</summary>
+    /// <remarks>
+    /// <see cref="MatrixIpf"/> accepts only <see cref="BoundaryPolicy.Reject"/>. The search for forced zeros needs margins, and
+    /// it cannot use the totals of an arbitrary design.
+    /// </remarks>
+    public BoundaryPolicy Boundary { get; init; } = BoundaryPolicy.Reject;
+
+    /// <summary>Gets the limits on the search for forced zeros, which only <see cref="BoundaryPolicy.Extend"/> uses.</summary>
+    /// <remarks>The search must also stay within <see cref="MaxWorkspaceBytes"/>.</remarks>
+    public SupportOptions Support { get; init; } = new();
+
     /// <summary>Gets the budget in bytes for the numerical buffers.</summary>
     /// <remarks>
-    /// A table with impossible cells needs a design matrix to count its parameters and may need an exact check of
-    /// dependent totals. As in <see cref="SupportOptions.MaxWorkspaceBytes"/>, the estimate omits extra digits of large
-    /// integers. The error history takes about eight bytes per completed sweep outside the estimate.
+    /// If the possible cells are not every combination of some levels, the fit needs a design matrix to count
+    /// parameters and may need an exact check of dependent totals. As in <see cref="SupportOptions.MaxWorkspaceBytes"/>,
+    /// the estimate omits extra digits of large integers. The error history takes about eight bytes per completed
+    /// sweep outside the estimate.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = LogLinearOptions.DefaultMaxWorkspaceBytes;
 
     internal void Validate()
     {
+        ArgumentNullException.ThrowIfNull(Support);
+        if (!Enum.IsDefined(Boundary))
+            throw new ArgumentOutOfRangeException(nameof(Boundary), Boundary, "Expected a defined policy.");
+        Support.Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxSweeps);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
         if (Tolerance is not (> 0 and < 1))

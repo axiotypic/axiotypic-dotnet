@@ -133,6 +133,37 @@ public sealed class CategorySetComparerTests
         AssertCounts<string>([1, 2], [first, second, second], [first, second], ReferenceEqualityComparer.Instance);
     }
 
+    [Fact]
+    public void HiddenComparer_CanAssignEqualTextToDifferentCategories()
+    {
+        var first = new string('a', 3);
+        var alias = new string('a', 3);
+
+        // Only the first instance belongs to the first category. Its spelling alone cannot identify it.
+        var byInstance = EqualityComparer<string>.Create(
+            (x, y) => ReferenceEquals(x, first) == ReferenceEquals(y, first),
+            value => ReferenceEquals(value, first) ? 1 : 0);
+        AssertCounts([1, 2], [first, alias, alias], [first, "other"], byInstance);
+        AssertCounts([3, 0], [first, alias, alias], [first, "other"], StringComparer.Ordinal);
+
+        var wrapped = EqualityComparer<NaValue<string>>.Create(
+            (x, y) => x.IsNa || y.IsNa ? x.IsNa == y.IsNa : byInstance.Equals(x.Value, y.Value),
+            value => value.IsNa ? -1 : byInstance.GetHashCode(value.Value));
+        AssertCounts<NaValue<string>>([1, 2, 1], [first, alias, alias, default], [first, "other", default], wrapped);
+    }
+
+    [Fact]
+    public void HiddenComparer_RejectsAnUnlistedInstanceAfterAMutation()
+    {
+        var first = new string('a', 3);
+        var levels = new OpaqueSet<string>([first], ReferenceEqualityComparer.Instance);
+        string[] values = [first];
+        var series = new ReadOnlySeries<string>(values, categories: ReadOnlyCategorySet.Create(levels));
+        values[0] = new string('a', 3);
+
+        _ = Assert.Throws<NumericsArgumentException>(() => series.CategoryCounts());
+    }
+
     /// <summary>Checks that the counts are the same whether or not the set hides its comparer.</summary>
     private static void AssertCounts<T>(int[] expected, T[] values, T[] categories, IEqualityComparer<T> comparer)
         where T : IEquatable<T>

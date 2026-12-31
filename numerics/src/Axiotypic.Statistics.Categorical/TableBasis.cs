@@ -206,6 +206,16 @@ public sealed class TableBasis
     internal double[] Project(Contrast contrast, string parameter) =>
         ColumnSpace.Project(ColumnRank, contrast, parameter, "Basis.ColumnRank", "table");
 
+    /// <summary>Gets one row of a contrast on the schema of this basis. The other basis has the same columns for other cells, and
+    /// the contrast is on the schema of either.</summary>
+    /// <remarks>The origins of the scores do not depend on the cells, so the row keeps its extra precision.</remarks>
+    internal Contrast Rebind(TableBasis other, Contrast contrast, int row)
+    {
+        var source = contrast.Schema == ColumnRank.Schema ? ColumnRank : other.ColumnRank;
+        return LinearFunction.WithFittedRow(ColumnRank.Schema, contrast.RowSpan(row), contrast.Labels[row],
+            source.FittedRow(contrast, row).ToArray());
+    }
+
     private DesignMatrix Build(int[]? selected, CancellationToken cancellationToken, bool centered = false)
     {
         var builder = new DesignMatrixBuilder(Design.RowToCell.Length).Intercept();

@@ -113,6 +113,35 @@ let ``a previous visit and the mean belong to the same participant`` () =
     Assert.Equal<float>([| 10.5; 10.5; 51.; 51. |], compared.Column<float>("score_mean"))
 
 [<Fact>]
+let ``running totals stay within each participant and choose their type from the column`` () =
+    let participant = Col.Named<string>("participant")
+    let hours = Col.Named<float>("hours")
+    let visits = Col.Named<int>("visits")
+    let fee = Col.Named<NaValue<decimal>>("fee")
+    let amount (value: decimal) = NaValue<decimal>.op_Implicit value
+    let data =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "A"; "B"; "A"; "C"; "B"; "A"; "A"; "B"; "C" |], "participant"),
+            ReadOnlySeries.Create([| 2.; nan; nan; nan; 10.; nan; 5.; nan; nan |], "hours"),
+            ReadOnlySeries.Create(Array.create 9 1, "visits"),
+            ReadOnlySeries.Create(Array.init 9 (fun i -> if i = 2 then NaValue<decimal>.Na else amount 0.10M), "fee")
+        )
+    let groups = data |> Frame.groupByColumns [ participant ]
+    let result =
+        data
+        |> Frame.withSeries (groups.RunningTotal(hours))
+        |> Frame.withSeries (groups.RunningTotal(hours, Missing.Omit).WithName("known"))
+        |> Frame.withSeries (groups.RunningTotal(visits))
+        |> Frame.withSeries (groups.RunningTotal(fee, missing = Missing.Omit))
+    Assert.Equal<float>([| 2.; nan; nan; nan; nan; nan; nan; nan; nan |], result.Column<float>("hours_running_total"))
+    Assert.Equal<float>([| 2.; nan; nan; nan; 10.; nan; 7.; nan; nan |], result.Column<float>("known"))
+    let counts = result.Column<NaInt<int64>>("visits_running_total") |> Seq.map NaInt<int64>.op_Explicit
+    Assert.Equal<int64>([| 1L; 1L; 2L; 1L; 2L; 3L; 4L; 3L; 2L |], counts)
+    let fees = result.Column<NaValue<decimal>>("fee_running_total")
+    Assert.False(fees[2].HasValue)
+    Assert.Equal(0.30M, fees[6].Value)
+
+[<Fact>]
 let ``a decimal change can use a floating point result while the mean stays decimal`` () =
     let fee = Col.Named<decimal>("fee")
     let data =

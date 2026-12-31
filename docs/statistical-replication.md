@@ -1,6 +1,6 @@
 # Replicating a statistical analysis in Axiotypic
 
-**Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in
+**Design, partly built.** The types for a plan, a check, a run, a record, a replay and a public report exist in
 `Axiotypic.Statistics.Modeling.Plans`. `WaldLogit` and `FrequentistComparison` exist in Regression, and `BayesianLogit`,
 `NutsRecipe`, `CoefficientPrior` and `BayesianComparison` in Bayesian. The
 [Modeling guide](../site/guides/modeling/plan-an-analysis.qmd) and the
@@ -194,6 +194,7 @@ execution. A second formula language would create a second set of semantics to t
 | --- | --- | --- |
 | Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
 | Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Statistics.Modeling | `Disclosure`, `AnalysisKind`, `PublicReport`, `PublicParentRun`, `WithheldItem` | Take what the authors release from a private record, and say what a reader can no longer check |
 | Axiotypic.Statistics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Statistics.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
@@ -672,7 +673,8 @@ methods check study independence and return a typed outcome with estimates, inte
 the comparison is unavailable. Never reconstruct a missing posterior from two rounded endpoints.
 
 The [replication sample](../bayesian/samples/Replication/README.md) runs this example in both directions. It has a
-finished pair of studies and one command that fits them again and checks every file.
+finished pair of studies and one command that fits them again and checks every file. The
+[sample for reports](../bayesian/samples/PublicReports/README.md) makes public reports of the same studies.
 
 ### Predict for one reference population
 
@@ -1007,6 +1009,8 @@ declares neither a success threshold nor a margin. Never infer one from the obse
 paired LOO or WAIC differences on the same held-out units. Require matching observed responses, denominators, likelihood
 kind and grouping, plus aligned observation identity for verified comparisons. Different predictor matrices are allowed.
 Keep the existing refusal on unverifiable reloads. Independently recruited cohorts must not enter this paired API.
+[Compare two models of one study](../bayesian/Analysis-plans.md#compare-two-models-of-one-study) shows how to do this
+for two plans.
 
 **Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Refit with independent
 Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example, while retaining the same profiles. Report every estimate
@@ -1027,7 +1031,7 @@ artifacts. Existing files remain usable without either sidecar. An old fit with 
 | `study.run` | Plan, purpose, study and revision, parents, expected grid and digest, private observed-cell fingerprint and version, ordered row digest, observed counts and discrepancies, transforms, stream assignments and verification, settings, outcomes, diagnostics, deviations and artifact digests | Private by default |
 | Fit or posterior | Existing estimates, schema, posterior draws, supported diagnostics and optional likelihoods | Explicit save with current `TrainingData` classification |
 | Restricted attachments | Source snapshots or controlled-access references, row maps, group assignments, custom starts and any sensitive calibration values | Separate access controls |
-| Publication export | Redacted summaries, methods, protocol and registry links, data access conditions, source and environment references, limitations | Preview before release. Never auto-publish |
+| `study.report.json` | Redacted summaries, methods, protocol and registry links, data access conditions, source and environment references, limitations | Preview before release. Never auto-publish |
 
 The plan is strict UTF-8 JSON that people can review. The run record uses the
 [layout with a checksum](saved-files.md#the-fields-of-a-run-record) that fits and posteriors have, and it holds the whole
@@ -1090,6 +1094,12 @@ rule that uses it.
   identify controlled-access inputs and missing verification capabilities. Honor the project’s
   [training-data classifications][training-data-classifications]. A checksum detects accidental changes. Authorship,
   independence and priority require separate evidence.
+
+- **Public report.** `PublicReport` withholds by default, and `Disclosure` names each part to release. The report never
+  has a fingerprint, of this study or of the earlier one. Its [file](saved-files.md#the-fields-of-a-public-report) is
+  plain JSON, so that people can read it before they publish it. Rounding does not protect a small study. In the
+  [worked study](#2-the-worked-study), three digits of the estimate and its limits fit the same 40 sets of counts as all
+  the digits do. The report does not cover attached files.
 
 - **Compatibility.** Version the envelope and method payloads separately. Readers support released versions or return a
   specific unsupported-version error. Retain golden fixtures for each release. Unknown user-defined code requires a

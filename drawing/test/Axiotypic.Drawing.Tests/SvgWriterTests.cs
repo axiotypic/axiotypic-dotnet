@@ -248,6 +248,27 @@ public class SvgWriterTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DifferentCopiesCanNeedANewOriginOnDifferentAxes(bool horizontalFirst)
+    {
+        // Each copy shows one arm of the corner. At a billion, single precision loses the offset of 23.
+        const double far = 1e9;
+        var corner = Build(builder => builder.DrawPolyline(
+            [new(far + 1e7, far + 23), new(far + 23, far + 23), new(far + 23, far + 1e7)],
+            new(Colors.Black, 6)));
+        var horizontal = new Affine2D(1e-6, 0, 0, 1, -1000, -far);
+        var vertical = new Affine2D(1, 0, 0, 1e-6, -far, -1000);
+        var picture = Build(builder =>
+        {
+            builder.DrawPicture(corner, horizontalFirst ? horizontal : vertical);
+            builder.DrawPicture(corner, horizontalFirst ? vertical : horizontal);
+        });
+
+        Assert.Equal(4, CountShownInABrowser(PageMark.Replay(picture), Parse(Write(picture))));
+    }
+
+    [Theory]
     [InlineData(20)]
     [InlineData(28)]
     [InlineData(400)]
@@ -638,6 +659,25 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void ALongPrefixNeedsNoCopyPerDefinitionOrReference()
+    {
+        var picture = Build(builder =>
+        {
+            for (var i = 1; i <= 32; i++)
+            {
+                var icon = Icon();
+                builder.DrawPicture(icon, Affine2D.Identity);
+                builder.DrawPicture(icon, Affine2D.Identity, new(0, 0, i, 10));
+            }
+        });
+
+        // Copying the prefix for even just the 32 clips would cost 256 KiB.
+        var shortPrefix = BytesAllocatedToWrite(picture, new() { IdPrefix = "a" });
+        var longPrefix = BytesAllocatedToWrite(picture, new() { IdPrefix = new string('a', 4096) });
+        Assert.InRange(longPrefix, 0, shortPrefix + (16 * 1024));
+    }
+
+    [Fact]
     public void ALongPathIsWhole()
     {
         var numbers = new GeneratedNumbers(20261226);
@@ -895,6 +935,17 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void AReadOnlyStreamIsRejected()
+    {
+        using var stream = new MemoryStream([], writable: false);
+        var picture = Icon();
+
+        _ = Assert.Throws<ArgumentException>("stream", () => SvgWriter.Write(picture, stream));
+        _ = Assert.Throws<ArgumentException>("stream", () => SvgWriter.Write(picture, stream, new SvgOptions()));
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
     public void MissingArgumentsAreRejected()
     {
         var picture = new PictureBuilder(s_page).Build();
@@ -1130,12 +1181,12 @@ public class SvgWriterTests
         return builder.Build();
     }
 
-    private static long BytesAllocatedToWrite(Picture picture)
+    private static long BytesAllocatedToWrite(Picture picture, SvgOptions? options = null)
     {
-        SvgWriter.Write(picture, Stream.Null);
+        SvgWriter.Write(picture, Stream.Null, options ?? new());
         return AllocationCounter.Allocated(() =>
         {
-            SvgWriter.Write(picture, Stream.Null);
+            SvgWriter.Write(picture, Stream.Null, options ?? new());
             return Stream.Null;
         });
     }

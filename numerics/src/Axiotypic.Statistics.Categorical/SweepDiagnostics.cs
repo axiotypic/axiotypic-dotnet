@@ -53,6 +53,7 @@ public sealed class SweepDiagnostics
     /// The fit requires <see cref="SmallestFittedCount"/> to exceed this bound. In exact arithmetic, the corrected counts
     /// would then all be positive. This is the condition for a finite fit. Rounding can prevent the check from passing
     /// when the smallest count is below about 1e-13 of the largest total.
+    /// The bound can be larger if the possible cells are not every combination of some levels.
     /// </remarks>
     public double LargestCorrection { get; }
 }

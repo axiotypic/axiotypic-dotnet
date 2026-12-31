@@ -49,6 +49,10 @@ public sealed partial class ModelScope
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _model.ParameterBy(Qualify(name), prior, groups);
 
+    /// <inheritdoc cref="Model.ProportionsBy"/>
+    public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
+        _model.ProportionsBy(Qualify(name), prior, groups, dimension);
+
     /// <inheritdoc cref="Model.Proportions"/>
     public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
         _model.Proportions(Qualify(name), prior, dimension);
@@ -89,6 +93,11 @@ public sealed partial class ModelScope
         GroupCoordinates coordinates) =>
         _model.GroupEffects(Qualify(name), block, prior, coefficients, coordinates);
 
+    /// <summary>Declares one effect per group in this scope, with all the effects adding up to zero.</summary>
+    /// <inheritdoc cref="Model.ZeroSumEffects" path="/param|/returns|/remarks|/exception"/>
+    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension) =>
+        _model.ZeroSumEffects(Qualify(name), scale, dimension);
+
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
@@ -126,6 +135,10 @@ public sealed partial class ModelScope
     /// <summary>Adds a log probability for each row of category counts.</summary>
     public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, Categorical, UnorderedAnswers)"/>
+    public void Observe(string name, Categorical distribution, UnorderedAnswers answers) =>
+        _model.Observe(Qualify(name), distribution, answers);
 
     /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
@@ -171,6 +184,10 @@ public sealed partial class ModelScope
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
     public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, int)"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, int count) =>
+        _model.Outcome(Qualify(name), distribution, labels, count);
 
     /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) =>

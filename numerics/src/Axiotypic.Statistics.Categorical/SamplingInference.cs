@@ -151,6 +151,9 @@ public sealed class SamplingInference
         return result;
     }
 
+    // The diagonal alone needs no covariance matrix, even for a table with many cells.
+    internal double CountStandardError(int row) => TensorPrimitives.Norm(Directions(row)) * _roots[row];
+
     /// <summary>Estimates linear functions of the coefficients, such as one coefficient or the difference between two.</summary>
     /// <param name="contrast">A contrast on the schema of <see cref="TableBasis.ColumnRank"/>, which has every column of the
     /// design.</param>

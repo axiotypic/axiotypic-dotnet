@@ -91,6 +91,30 @@ public sealed class GlmTests
     }
 
     [Fact]
+    public void TheGradientRetainsTheChangeBetweenAdjacentTreatmentValues()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        double next = Math.BitIncrement(1);
+        DataFrame data = [
+            Series.Create([1d, 1, 1, 1, next, next, next, next], name: "t"),
+            Series.Create([1, 1, 1, 0, 1, 1, 1, 0], name: "y")
+        ];
+        var recipe = Formula.Bernoulli("y").On(Formula.Continuous<double>("t"));
+        var plan = question.BindOutcome(recipe, data).RequirePlan();
+
+        // Without an intercept, beta is log(3) and its information is 8 * 3/16 to rounding.
+        // For h = next - 1 the difference is h * beta * p(1 - p) to first order.
+        // Differentiate in beta at p = 3/4. The omitted terms are of order h squared.
+        double gradient = (next - 1) * (3d / 16) * (1 - Math.Log(3) / 2);
+        double expected = gradient / Math.Sqrt(1.5);
+        Assert.Equal(expected, plan.Compare(next, 1d).FitGlm().StandardError!.Value, 1e-27);
+        Assert.Equal(expected, plan.Compare(1d, next).FitGlm().StandardError!.Value, 1e-27);
+    }
+
+    [Fact]
     public void ThePairedGradientIncludesCovarianceBetweenPredictions()
     {
         // Half the students in every cell pass. The baseline groups have 2 and 8 treated students out of 10.

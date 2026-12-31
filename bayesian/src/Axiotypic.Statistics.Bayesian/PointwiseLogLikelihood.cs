@@ -22,7 +22,7 @@ internal sealed record ObservedFactor(string Name, string Distribution, Likeliho
     /// <summary>Gets the parts of the regression, or null for any other likelihood.</summary>
     public RegressionParts? Regression { get; init; }
 
-    /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
+    /// <summary>Gets the labels of answers, whose data are positions in this list, or null for other data.</summary>
     public string[]? Answers { get; init; }
 }
 
@@ -63,6 +63,10 @@ public sealed partial class PointwiseLogLikelihood
         IsGrouped = target.Groups is not null;
         Units = Array.AsReadOnly(keys);
     }
+
+    // Only the method that sampled a bound study can say which study the rows are from.
+    internal PointwiseLogLikelihood From(ScoredStudy study) =>
+        new(Source, Distribution, _values, _target with { Study = study }, [.. Units]);
 
     // One joint term for each group, from this library's own evaluation of the rows.
     internal static PointwiseLogLikelihood ForGroups(Posterior source, ObservedFactor observed, double[] values, int[] map, int[] keys)
