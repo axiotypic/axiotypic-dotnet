@@ -30,6 +30,21 @@ let ``A picture renders into owned rows, caller storage and PNG streams`` () =
     Assert.Equal(137uy, copy.ToArray()[0])
 
 [<Fact>]
+let ``A size query gives exactly enough storage`` () =
+    let builder = PictureBuilder(SizeD(2.1, 1.2))
+    builder.FillRectangle(RectD(0., 0., 2., 1.), Colors.Navy)
+    let picture = builder.Build()
+    let size = Rasterizer.GetPixelSize(picture, scale = 2)
+    Assert.Equal((5, 3, 20), (size.Width, size.Height, size.RowBytes))
+    Assert.Equal(66, size.GetRequiredByteCount 23)
+    let pixels = Array.zeroCreate<byte>(size.GetRequiredByteCount size.RowBytes)
+    Rasterizer.RenderInto(picture, pixels.AsSpan(), size.RowBytes, scale = 2)
+    use bitmap = Rasterizer.Render(picture, scale = 2)
+    Assert.Equal(size.RowBytes, bitmap.RowBytes)
+    let rows = [| for y in 0 .. bitmap.Height - 1 -> bitmap.GetRowSpan(y).ToArray() |]
+    Assert.Equal<byte>(Array.concat rows, pixels)
+
+[<Fact>]
 let ``A named part becomes an image between the vectors around it`` () =
     let dots = PictureBuilder(SizeD(20., 10.))
     dots.FillRectangle(RectD(2., 2., 4., 4.), Colors.Navy)

@@ -82,9 +82,10 @@ internal static class TestProgram
 }
 
 /// <summary>A directory that is deleted with everything in it.</summary>
-internal sealed class TestDirectory : IDisposable
+internal sealed class TestDirectory(Action<DirectoryInfo>? delete = null) : IDisposable
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("axiotypic-processes-test-");
+    private readonly Action<DirectoryInfo> _delete = delete ?? (directory => directory.Delete(recursive: true));
 
     public string FullName => _directory.FullName;
 
@@ -101,5 +102,28 @@ internal sealed class TestDirectory : IDisposable
         return path;
     }
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    public void Dispose() => Delete(() => _delete(_directory), TimeSpan.FromSeconds(10));
+
+    /// <summary>Tries again until the limit, because Windows can keep the files of a program open for a moment after it ends.</summary>
+    internal static void Delete(Action delete, TimeSpan limit)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                delete();
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (Stopwatch.GetElapsedTime(start) >= limit)
+                {
+                    throw;
+                }
+            }
+
+            Thread.Sleep(20);
+        }
+    }
 }

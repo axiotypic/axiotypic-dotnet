@@ -22,7 +22,7 @@ PngWriter.Write(picture, file, scale: 2);
 
 using var bitmap = Rasterizer.Render(picture, background: Colors.White);
 ReadOnlySpan<byte> top = bitmap.GetRowSpan(0);
-int stride = bitmap.Width * 4;
+int stride = bitmap.RowBytes;
 var buffer = new byte[stride * bitmap.Height];
 bitmap.CopyPixelsTo(buffer, stride);
 ```
@@ -40,11 +40,37 @@ let picture = builder.Build()
 let export (file: Stream) =
     PngWriter.Write(picture, file, scale = 2)
     use bitmap = Rasterizer.Render(picture, background = Colors.White)
-    let stride = bitmap.Width * 4
+    let stride = bitmap.RowBytes
     let buffer = Array.zeroCreate<byte> (stride * bitmap.Height)
     bitmap.CopyPixelsTo(buffer.AsSpan(), stride)
     buffer
 ```
+
+## Render into your own buffer
+
+`GetPixelSize` gives the size of the image without rendering it. Allocate a buffer once and reuse it for every picture of
+that size.
+
+```csharp
+var size = Rasterizer.GetPixelSize(picture, scale: 2); // 160 × 80 pixels
+int rowStride = size.RowBytes; // or more, to leave padding after each row
+var pixels = new byte[size.GetRequiredByteCount(rowStride)];
+Rasterizer.RenderInto(picture, pixels, rowStride, scale: 2);
+```
+
+```fsharp
+let size = Rasterizer.GetPixelSize(picture, scale = 2) // 160 × 80 pixels
+let rowStride = size.RowBytes // or more, to leave padding after each row
+let pixels = Array.zeroCreate<byte> (size.GetRequiredByteCount rowStride)
+Rasterizer.RenderInto(picture, pixels.AsSpan(), rowStride, scale = 2)
+```
+
+- **What it checks.** An invalid scale and an empty or oversized page throw the same `ArgumentOutOfRangeException` as
+  `Render`. A valid size does not promise that rendering succeeds, because the picture can still exceed one of the
+  [other limits](#scope-and-limits).
+- **Length.** The last row needs no padding, so the buffer needs `(Height - 1) * stride + RowBytes` bytes.
+  `GetRequiredByteCount` throws `ArgumentOutOfRangeException` if the stride is less than `RowBytes`, or if the total is
+  more than `int.MaxValue`, the most that a span can hold.
 
 ## Put a dense part in an SVG file as a bitmap
 
@@ -107,8 +133,7 @@ and rounds only after applying the background, which defaults to transparent.
 - The bitmap returned by `Render` owns its buffer. Dispose it after the last use of its read-only row spans.
 - To draw directly into your buffer, call `Rasterizer.RenderInto(picture, buffer, stride)` in C# or
   `Rasterizer.RenderInto(picture, buffer.AsSpan(), stride)` in F#. Both `RenderInto` and `CopyPixelsTo`
-  leave padding alone. With stride in bytes, allow at least `4 * width` per row and
-  `(height - 1) * stride + 4 * width` overall. The last row needs no padding.
+  leave padding alone. [Get the length of the buffer](#render-into-your-own-buffer) from `GetPixelSize`.
 - `PngWriter.Write` renders in bands using up to 4 MiB for the color buffer. It writes non-interlaced RGBA8 PNG
   with adaptive filters and a single zlib stream across data chunks of at most 32 KiB. Storage for paths, marks,
   coverage and compression is separate.

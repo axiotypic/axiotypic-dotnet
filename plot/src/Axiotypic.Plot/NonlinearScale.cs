@@ -41,6 +41,19 @@ internal sealed class NonlinearScale
 
     public bool IsSquareRoot { get; }
 
+    /// <summary>Says why a value has no place on the axis, or returns null when it has one.</summary>
+    public string? Problem(ExactNumber value) => IsSquareRoot
+        ? value.Sign < 0 ? "A square-root axis takes no negative value." : null
+        : value.Sign <= 0 ? "A logarithmic axis needs a positive value." : null;
+
+    private void RequireValid(ExactNumber value)
+    {
+        if (Problem(value) is { } problem)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), problem);
+        }
+    }
+
     /// <summary>Returns the share of the axis as a double, without reducing the final fraction.</summary>
     public double Share(ExactNumber value)
     {
@@ -50,7 +63,7 @@ internal sealed class NonlinearScale
             return LogRatio(value, start).ToShare(ExactNumber.FromInteger(0), _span);
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegative(value.Sign, nameof(value));
+        RequireValid(value);
         return start.IsZero ? Root(value / end).ToDouble() : value.ToRootShare(start, _span);
     }
 
@@ -111,7 +124,7 @@ internal sealed class NonlinearScale
                 : LogRatio(value, start) / span;
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegative(value.Sign, nameof(value));
+        RequireValid(value);
         return start.IsZero ? value.RootRatio(end) : (value.RootRatio(start) - ExactNumber.FromInteger(1)) / _span;
     }
 

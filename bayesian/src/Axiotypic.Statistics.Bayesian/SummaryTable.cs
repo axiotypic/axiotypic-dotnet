@@ -88,7 +88,8 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
     public override string ToString() => TextContentWriter.Render(this);
 
-    private static RichText Percent(double probability, ContentOptions options)
+    /// <summary>Writes a probability as a percentage. A level between 0 and 1 is never 0% or 100%.</summary>
+    internal static RichText Percent(double probability, ContentOptions options)
     {
         // Drop the rounding noise in (1 - level) / 2, but don't label a partial interval as 100%.
         var percent = 100 * probability;

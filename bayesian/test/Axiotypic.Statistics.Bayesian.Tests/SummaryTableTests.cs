@@ -101,6 +101,18 @@ public sealed class SummaryTableTests
         Assert.Equal(expected, lines[4].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
     }
 
+    [Theory]
+    [InlineData(0.00001, "0.001%")]
+    [InlineData(0.07, "7%")]
+    [InlineData(0.12345678, "12.345678%")]
+    [InlineData(0.975, "97.5%")]
+    [InlineData(0.99999, "99.999%")]
+    public void TheTitleKeepsTheDigitsOfTheLevel(double level, string expected)
+    {
+        var row = new ElementSummary("x", 0, 1, -1, 1, 100, 1);
+        Assert.StartsWith($"{expected} central interval", new SummaryTable([row], new SummaryOptions(level)).ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AFrameIsAnIndependentCopyOfAllTheUnroundedNumbers()
     {

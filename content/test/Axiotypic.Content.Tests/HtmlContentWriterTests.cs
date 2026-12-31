@@ -117,7 +117,7 @@ public sealed partial class HtmlContentWriterTests
     public void AnEmptyPageIsStillAPage()
     {
         Assert.EndsWith("<body>\n</body>\n</html>\n", Write(_ => { }, new HtmlPage("a")), StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>("value", () => new HtmlPage(" "));
+        Assert.Throws<ArgumentException>("Title", () => new HtmlPage(" "));
         Assert.Throws<ArgumentException>("value", () => new HtmlPage("a") { Language = "" });
     }
 

@@ -23,7 +23,7 @@ public readonly ref struct BlockTextHandler
 
     /// <summary>Adds the text between two values.</summary>
     /// <param name="value">The text.</param>
-    public void AppendLiteral(string value) => _runs.Add(new TextRun(value));
+    public void AppendLiteral(string value) => _runs.Add(new TextRun(value ?? throw new ArgumentNullException(nameof(value))));
 
     /// <summary>Adds a string.</summary>
     /// <param name="value">The string. A <see langword="null"/> adds nothing.</param>
