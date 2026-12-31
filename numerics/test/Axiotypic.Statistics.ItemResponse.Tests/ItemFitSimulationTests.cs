@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
+
 namespace Axiotypic.Statistics.ItemResponse;
 
 /// <summary>Fits many simulated sets of answers and compares the results with the values behind them.</summary>
@@ -105,6 +107,67 @@ public sealed class ItemFitSimulationTests
 
         double GetShare(double truth, Func<ItemFit, (double Lower, double Upper)> getInterval) =>
             fits.Count(fit => getInterval(fit) is var (lower, upper) && lower <= truth && truth <= upper) / (double)Sets;
+    }
+
+    [Fact]
+    public void AnEstimatedShapeReducesTheErrorsWhenAbilityIsExponential()
+    {
+        const int Sets = 100;
+        var bank = ItemFitTests.MakeBank(10);
+
+        var (normal, estimated) = FitBothShapes(Sets, set => SimulateExponential(bank, 1_000, seed: 500 + (ulong)set));
+
+        // A few sets do not settle the shape.
+        Assert.InRange(estimated.Length, 95, Sets);
+        Assert.True(GetLargestAverageError(bank, estimated, item => item.Difficulty) <
+            0.5 * GetLargestAverageError(bank, normal, item => item.Difficulty));
+        Assert.True(GetLargestAverageError(bank, estimated, item => item.Discrimination) <
+            0.5 * GetLargestAverageError(bank, normal, item => item.Discrimination));
+    }
+
+    [Fact]
+    public void AnEstimatedShapeHasACostWhenAbilityIsNormal()
+    {
+        const int Sets = 100;
+        var bank = ItemFitTests.MakeBank(10);
+
+        var (normal, estimated) = FitBothShapes(Sets,
+            set => bank.Simulate(1_000, seed: 600 + (ulong)set, cancellationToken: Token));
+
+        // A curve that is close to normal says little about the two numbers, so many sets do not settle them.
+        Assert.InRange(estimated.Length, 40, 80);
+        Assert.InRange(GetLargestAverageError(bank, normal, item => item.Discrimination), 0, 0.1);
+        Assert.InRange(GetLargestAverageError(bank, estimated, item => item.Discrimination), 0.1, 0.3);
+        Assert.InRange(GetLargestAverageError(bank, estimated, item => item.Difficulty), 0, 0.1);
+    }
+
+    /// <summary>Fits both shapes, and keeps the sets that settle the shape.</summary>
+    private static (ItemFit[] Normal, ItemFit[] Estimated) FitBothShapes(int sets, Func<int, ItemResponses> simulate)
+    {
+        var pairs = Run(sets, set =>
+        {
+            var responses = simulate(set);
+            return (Normal: Fit(responses, ItemModel.TwoParameter), Estimated: ItemResponseModel.Fit(responses,
+                ItemModel.TwoParameter, AbilityShape.Estimated, cancellationToken: Token));
+        }).Where(pair => pair.Estimated is ItemFitResult.Fitted).ToArray();
+        return ([.. pairs.Select(pair => pair.Normal)], [.. pairs.Select(pair => pair.Estimated.GetFitOrThrow())]);
+    }
+
+    /// <summary>Simulates people whose ability follows an exponential curve with a mean of 0 and a deviation of 1.</summary>
+    private static ItemResponses SimulateExponential(ItemBank bank, int people, ulong seed)
+    {
+        var random = new Philox(seed);
+        var rows = new AnswerRows();
+        for (var person = 0; person < people; person++)
+        {
+            var ability = -Math.Log(1 - random.NextDouble()) - 1;
+            foreach (var item in bank.Items)
+            {
+                rows.Add($"person {person}", item.Name, random.NextDouble() < item.Probability(ability) ? 1 : 0);
+            }
+        }
+
+        return rows.ToResponses();
     }
 
     private static ItemBank MakeRouteBank()

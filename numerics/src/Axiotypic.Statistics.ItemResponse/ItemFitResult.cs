@@ -68,6 +68,8 @@ public closed class ItemFitResult
                     $", after the fit set aside {_unresolved.Length} of the items.")),
             ItemFitError.UnresolvedGroup =>
                 $"The answers do not settle the mean or the spread of ability in the group {MessageText.Describe(Group)}.",
+            ItemFitError.UnresolvedShape =>
+                "The answers do not settle the shape of ability. Use a normal curve, or ask more items.",
             _ => "It stopped before the values settled."
         };
     }
