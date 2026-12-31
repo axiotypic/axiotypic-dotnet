@@ -273,4 +273,32 @@ public sealed class OutcomeBindingTests
         var s = builder.Observed("s");
         return builder.Arrow(t, y).Arrow(s, y).Build().TotalEffect(t, y);
     }
+
+    [Theory]
+    [InlineData(new[] { 0d, 1, 0, 1 }, new[] { 0d, 1, 2, 1 }, true, "'y'")]
+    [InlineData(new[] { 0d, 1, 0, 1 }, new[] { 0d, 1, -1, 1 }, true, "'y'")]
+    [InlineData(new[] { 0d, 1, 0, 1 }, new[] { 0d, 1, double.PositiveInfinity, 1 }, false, "'y'")]
+    [InlineData(new[] { 0d, double.PositiveInfinity, 0, 1 }, new[] { 0d, 1, 0, 1 }, false, "'t'")]
+    [InlineData(new double[0], new double[0], true, "no rows")]
+    [InlineData(new double[0], new double[0], false, "no rows")]
+    public void AnErrorInTheDataNamesTheFrame(double[] treatment, double[] outcome, bool bernoulli, string detail)
+    {
+        DataFrame frame = [
+            Series.Create(treatment, name: "t"),
+            bernoulli ? Series.Create(outcome.Select(v => (int)v).ToArray(), name: "y") : Series.Create(outcome, name: "y")
+        ];
+        var terms = Formula.Intercept + Formula.Continuous<double>("t");
+        var recipe = bernoulli ? Formula.Bernoulli("y").On(terms) : Formula.Gaussian("y").On(terms);
+        var question = Question();
+        Check(() => question.BindOutcome(recipe, frame));
+        Check(() => question.AdjustFor().BindOutcome(recipe, frame));
+
+        void Check(Func<OutcomeBinding> bind)
+        {
+            var error = Assert.Throws<ArgumentException>("frame", bind);
+            Assert.Contains(detail, error.Message, StringComparison.Ordinal);
+            // The message names one parameter, and it is the caller's.
+            Assert.Equal(2, error.Message.Split("(Parameter '").Length);
+        }
+    }
 }

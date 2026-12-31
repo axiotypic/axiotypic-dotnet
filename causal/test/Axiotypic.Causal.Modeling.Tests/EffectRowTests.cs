@@ -48,6 +48,13 @@ public sealed class EffectRowTests
             new(EffectMeasure.TreatedProbability, estimate, "A", "B", "Training rows", interval, lower, upper);
     }
 
+    [Fact]
+    public void AnIntervalCanHaveNoWidth()
+    {
+        var row = new EffectRow(EffectMeasure.MeanDifference, 1, "A", "B", "Training rows", EffectInterval.Confidence, 1, 1);
+        Assert.Equal(row.Lower, row.Upper);
+    }
+
     // Where two arguments disagree, the error names the later one.
     [Theory]
     [InlineData(EffectInterval.Confidence, 0d, double.NaN, "upper")]

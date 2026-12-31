@@ -15,7 +15,9 @@ public static class OutcomeBinder
     /// Supply one Bernoulli or Gaussian observation per row, a binary treatment and discrete baseline inputs.
     /// </summary>
     /// <exception cref="ArgumentNullException">The question, formula or frame is null.</exception>
-    /// <exception cref="ArgumentException">The mapping is invalid or the formula cannot bind the supplied columns.</exception>
+    /// <exception cref="ArgumentException">
+    /// The mapping is invalid, or the formula cannot bind the columns of the frame. The second error names the frame.
+    /// </exception>
     public static OutcomeBinding BindOutcome(this TotalEffectQuestion question, RegressionFormula formula,
         IReadOnlyDataFrame frame, VariableMap? map = null)
     {
@@ -31,7 +33,23 @@ public static class OutcomeBinder
 
         // Training, support checks and both interventions must read the same untransformed rows.
         var snapshot = frame.Snapshot();
-        var spec = formula.Bind(snapshot);
+        if (snapshot.RowCount == 0)
+        {
+            throw new ArgumentException("The frame has no rows.", nameof(frame));
+        }
+
+        RegressionSpec spec;
+        try
+        {
+            spec = formula.Bind(snapshot);
+        }
+        catch (ArgumentException exception) when (exception.ParamName != nameof(frame))
+        {
+            // The columns are arguments of internal calls. The message says which one is at fault.
+            string message = exception.Message.Replace($" (Parameter '{exception.ParamName}')", "", StringComparison.Ordinal);
+            throw new ArgumentException($"The formula cannot bind the frame. {message}", nameof(frame), exception);
+        }
+
         var report = RegressionChecks.Outcome(question, spec, map, declared);
         List<ModelDiagnostic> findings = [.. report.Diagnostics.Where(d =>
             d.Code is ModelCode.MissingValues or ModelCode.UnsupportedTerm)];
