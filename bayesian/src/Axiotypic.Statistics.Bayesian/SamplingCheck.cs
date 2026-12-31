@@ -91,15 +91,16 @@ public sealed class SamplingCheck : IContentSource
     /// <summary>Gets every diagnostic outside its limit or undefined, in chain order then quantity order.</summary>
     public IReadOnlyList<SamplingFinding> Findings { get; }
 
-    /// <summary>Gets the checks that could not run and the reason for each.</summary>
+    /// <summary>Gets the checks that could not run, or could not cover every parameter, and the reason for each.</summary>
+    /// <remarks><see cref="Findings"/> still has the problems of the variables that an incomplete check did cover.</remarks>
     public IReadOnlyList<UnavailableSamplingCheck> Unavailable { get; }
 
-    /// <summary>Describes the result, with a warning for each finding and for each check that could not run.</summary>
+    /// <summary>Describes the result, with a warning for each finding and for each check that is missing or incomplete.</summary>
     /// <param name="options">The culture, and the most findings to show.</param>
     /// <returns>A paragraph that says whether the check passed, then the warnings.</returns>
     /// <remarks>
     /// If there are more findings than <see cref="ContentOptions.MaxRows"/>, it shows the first ones and a warning gives the
-    /// number of the others. It always names every check that could not run.
+    /// number of the others. It always names every check in <see cref="Unavailable"/>.
     /// </remarks>
     public RichContent ToContent(ContentOptions options)
     {
@@ -118,8 +119,8 @@ public sealed class SamplingCheck : IContentSource
             warnings.Add(options.Text($"{hidden} more {(hidden == 1 ? "problem is" : "problems are")} not shown."));
         }
 
-        warnings.AddRange(Unavailable.Select(missing =>
-            (RichText)$"The check of {SamplingFinding.Name(missing.Diagnostic)} could not run. {missing.Reason}"));
+        warnings.AddRange(Unavailable.Select(missing => (RichText)(
+            $"The check of {SamplingFinding.Name(missing.Diagnostic)} {(missing.IsIncomplete ? "is incomplete" : "could not run")}. {missing.Reason}")));
         return RichContent.Create([
             new ParagraphBlock(DescribeResult(options)),
             .. warnings.Select(warning => new CalloutBlock(CalloutKind.Warning, warning)),
@@ -131,8 +132,19 @@ public sealed class SamplingCheck : IContentSource
         var problems = Findings.Count == 0 ? "no problem"
             : options.Text($"{Findings.Count} {(Findings.Count == 1 ? "problem" : "problems")}");
         var result = options.Text($"The sampling check did not pass. It found {problems}");
-        return Unavailable.Count == 0 ? result + "."
-            : result + options.Text($", and {Unavailable.Count} {(Unavailable.Count == 1 ? "check" : "checks")} could not run.");
+        var incomplete = Unavailable.Count(missing => missing.IsIncomplete);
+        var absent = Unavailable.Count - incomplete;
+        if (absent > 0)
+        {
+            result += options.Text($", {(incomplete == 0 ? "and " : "")}{absent} {(absent == 1 ? "check" : "checks")} could not run");
+        }
+
+        if (incomplete > 0)
+        {
+            result += options.Text($", and {incomplete} {(incomplete == 1 ? "check was" : "checks were")} incomplete");
+        }
+
+        return result + ".";
     }
 
     /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
@@ -209,19 +221,11 @@ public sealed class SamplingCheck : IContentSource
 
     private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction)
     {
-        // Too few draws rule out a diagnostic for every variable, so that reason comes before a dropped parameter.
         var omission = DescribeOmission(fit);
-        if ((fit.Draws < 4 ? "Rank R-hat needs at least four draws per chain." : omission) is { } noRHat)
-        {
-            _unavailable.Add(new(RankNormalizedRHat, noRHat));
-        }
-
-        if ((fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : omission) is { } noEss)
-        {
-            _unavailable.Add(new(BulkEffectiveSampleSize, noEss));
-            _unavailable.Add(new(TailEffectiveSampleSize, noEss));
-        }
-
+        var noEss = fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : null;
+        AddMissing(RankNormalizedRHat, fit.Draws < 4 ? "Rank R-hat needs at least four draws per chain." : null, omission);
+        AddMissing(BulkEffectiveSampleSize, noEss, omission);
+        AddMissing(TailEffectiveSampleSize, noEss, omission);
         if (fit.Draws < 4)
         {
             return;
@@ -253,6 +257,17 @@ public sealed class SamplingCheck : IContentSource
                     _findings.Add(new(TailEffectiveSampleSize, ranks.TailEffectiveSampleSize, minimum, quantity, null));
                 }
             }
+        }
+    }
+
+    // Too few draws rule out a diagnostic for every variable. A dropped parameter leaves it for the variables that remain. A
+    // longer run cures only the first, so a check with both names both.
+    private void AddMissing(SamplingDiagnostic diagnostic, string? shortage, string? omission)
+    {
+        if (shortage is not null || omission is not null)
+        {
+            var reason = shortage is null || omission is null ? shortage ?? omission! : $"{shortage} {omission}";
+            _unavailable.Add(new(diagnostic, reason, isIncomplete: shortage is null));
         }
     }
 

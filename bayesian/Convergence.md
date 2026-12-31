@@ -46,9 +46,10 @@ Check the original fit before an importance update. Weights change the target, a
 time order of the draws. Both make the checks unavailable.
 
 **Check the fit before you call `Keep`.** If you drop a parameter, R-hat and ESS cannot cover it. If that parameter did
-not converge, the draws of the others can be wrong too. `Unavailable` then lists the three measures and names the
-parameter, so `Passed` is false. This also holds for draws that you save after `Keep` and load again. You can drop a
-`Deterministic` output, because the parameters determine it.
+not converge, the draws of the others can be wrong too. `Unavailable` then lists the three measures as incomplete and
+names the parameter, so `Passed` is false. `Findings` still has the problems of the variables that remain. This also
+holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
+determine it.
 
 ## Choose what to change after a warning
 

@@ -199,15 +199,11 @@ public sealed class SamplingCheckTests
         }
     }
 
-    // The chains cannot cross between the two peaks of b. Before a check knew what Keep had dropped, it passed without b.
+    // Before a check knew what Keep had dropped, it passed without b.
     [Fact]
     public void DroppingAParameterThatFailedCannotGiveAPass()
     {
-        var model = new Model();
-        model.Parameter("a", new Normal(0, 1));
-        var b = model.Parameter("b", new Normal(0, 100));
-        model.AddLogDensity(Functions.LogAddExp(-0.5 * (b + 10) * (b + 10), -0.5 * (b - 10) * (b - 10)));
-        var fit = model.Sample(new NutsOptions(1), cancellationToken: TestContext.Current.CancellationToken);
+        var fit = TwoPeaks();
         Assert.Contains(fit.CheckSampling().Findings, item => item.Diagnostic == RankNormalizedRHat && item.Quantity!.Name == "b");
 
         var kept = fit.Keep("a");
@@ -217,6 +213,21 @@ public sealed class SamplingCheckTests
         }
 
         AssertOmits(kept.Trace(kept.Quantities[0]).Check, "The draws omit the parameter 'b'. Check the fit before calling Keep.");
+    }
+
+    // The checks ran for b and found its problems, so the report must not say that they could not run.
+    [Fact]
+    public void DroppingAnotherParameterKeepsTheFindingsOfTheOneThatFailed()
+    {
+        var fit = TwoPeaks();
+        var check = fit.Keep("b").CheckSampling();
+        AssertOmits(check, "The draws omit the parameter 'a'. Check the fit before calling Keep.");
+        var problems = fit.CheckSampling().Findings.Where(item => item.Quantity?.Name == "b").ToArray();
+        Assert.Contains(problems, item => item.Diagnostic == RankNormalizedRHat);
+        Assert.Equal(problems.Select(item => (item.Diagnostic, item.Value)), check.Findings.Select(item => (item.Diagnostic, item.Value)));
+        Assert.StartsWith($"The sampling check did not pass. It found {problems.Length} problems, and 3 checks were incomplete.\n",
+            check.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("could not run", check.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -253,19 +264,22 @@ public sealed class SamplingCheckTests
         Assert.Equal(3, check.ToString().Split(Reason).Length - 1);
     }
 
-    // With so few draws a diagnostic is missing for every variable, so the check gives that reason and lists it once.
+    // Too few draws rule out a diagnostic for every variable. A longer run would still lack b, so each reason names it.
     [Theory]
-    [InlineData(3, 0)]
-    [InlineData(5, 1)]
-    public void ShortChainsListADiagnosticOnceAfterDroppingAParameter(int draws, int omissions)
+    [InlineData(3, "It found no problem, and 3 checks could not run.")]
+    [InlineData(5, "It found no problem, 2 checks could not run, and 1 check was incomplete.")]
+    public void ShortChainsListADiagnosticOnceAndNameTheDroppedParameter(int draws, string summary)
     {
         var model = new Model();
         model.Parameter("a", new Normal(0, 1));
         model.Parameter("b", new Normal(0, 1));
         var fit = model.Sample(new NutsOptions(4) { Warmup = 50, Draws = draws }, cancellationToken: TestContext.Current.CancellationToken);
-        var missing = fit.Keep("a").CheckSampling(s_loose).Unavailable;
-        Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize], missing.Select(item => item.Diagnostic).Order());
-        Assert.Equal(omissions, missing.Count(item => item.Reason.Contains("omit", StringComparison.Ordinal)));
+        var check = fit.Keep("a").CheckSampling(s_loose);
+        Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize], check.Unavailable.Select(item => item.Diagnostic));
+        const string Omission = "The draws omit the parameter 'b'. Check the fit before calling Keep.";
+        Assert.Equal(draws < 4 ? $"Rank R-hat needs at least four draws per chain. {Omission}" : Omission, check.Unavailable[0].Reason);
+        Assert.All(check.Unavailable.Skip(1), item => Assert.Equal($"Rank ESS needs at least six draws per chain. {Omission}", item.Reason));
+        Assert.StartsWith($"The sampling check did not pass. {summary}\n", check.ToString(), StringComparison.Ordinal);
     }
 
     // A NetMC file does not say which variables are parameters. The records that it lacks prevent a pass in any case.
@@ -471,7 +485,18 @@ public sealed class SamplingCheckTests
         Assert.False(result.Passed);
         Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize], result.Unavailable.Select(item => item.Diagnostic));
         Assert.All(result.Unavailable, item => Assert.Equal(reason, item.Reason));
-        Assert.Contains($"The check of rank R-hat could not run. {reason}", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"The check of rank R-hat is incomplete. {reason}", result.ToString(), StringComparison.Ordinal);
+        Assert.Equal($"rank R-hat incomplete. {reason}", result.Unavailable[0].ToString());
+    }
+
+    // The chains cannot cross between the two peaks of b, and a does not depend on b.
+    private static Posterior TwoPeaks()
+    {
+        var model = new Model();
+        model.Parameter("a", new Normal(0, 1));
+        var b = model.Parameter("b", new Normal(0, 100));
+        model.AddLogDensity(Functions.LogAddExp(-0.5 * (b + 10) * (b + 10), -0.5 * (b - 10) * (b - 10)));
+        return model.Sample(new NutsOptions(1), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private static SamplingFinding Only(SamplingCheck result, SamplingDiagnostic diagnostic)

@@ -70,7 +70,7 @@ public closed partial class ParameterDraws : DrawSet
     /// Missing records appear in <see cref="SamplingCheck.Unavailable"/>. For weighted or importance-selected draws,
     /// all checks are unavailable. Check the original fit before updating or resampling it, and before
     /// <see cref="Posterior.Keep"/> drops a parameter. Without the draws of every parameter, the rank diagnostics are
-    /// listed as unavailable, and the check cannot pass.
+    /// incomplete, and the check cannot pass.
     /// </remarks>
     public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => new(this, options ?? new SamplingCheckOptions());
 
