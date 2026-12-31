@@ -20,6 +20,43 @@ result differs from `EmailAddress.Empty`. Equality is case-sensitive even in the
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
 converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
 
+## Parse any value type
+
+Generic code can parse a value type through `IParsable<TSelf>` for strings, `ISpanParsable<TSelf>` for spans of
+characters or `IUtf8SpanParsable<TSelf>` for UTF-8. `ValueParser.Parse` and `ValueParser.TryParse` with one type
+argument do the same. Both call the type's own `TryParse`, so they accept the same text and return the same value. They
+also reach an explicit implementation, which you cannot call on the type directly.
+
+```csharp
+static TValue? ReadOrNull<TValue>(string text) where TValue : struct, IParsable<TValue>
+    => TValue.TryParse(text, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+var address = ReadOrNull<EmailAddress>(" reader@example.org "); // reader@example.org
+
+// The same value
+var same = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture);
+```
+
+```fsharp
+let address = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture)
+
+match ValueParser.TryParse<EmailAddress>("not an address", CultureInfo.InvariantCulture) with
+| true, value -> printfn "%O" value
+| false, _ -> printfn "invalid"
+```
+
+When you write a type's own `TryParse`, call `ValueParser.TryParseUnderlying`. It parses the underlying type and checks
+the result, and never calls the type's own parsers. `ValueParser.TryParse` would call your method again without end.
+
+```csharp
+public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ProductName result)
+    => ValueParser.TryParseUnderlying<ProductName, CharSequence>(s.Trim(), provider, out result);
+```
+
+Up to version 0.27.0, `ValueParser.TryParse` and `TryParseString` took two type arguments and ignored the type's own
+parser, so they could disagree with `Parse`. They still work that way, because assemblies built with those versions call
+them, but they are obsolete. Replace each call with one of the methods above, depending on where the call is.
+
 ## JSON strings and dictionary keys
 
 The string converters for wrappers check the length **after** decoding JSON escapes. For example, a `Label` can hold
