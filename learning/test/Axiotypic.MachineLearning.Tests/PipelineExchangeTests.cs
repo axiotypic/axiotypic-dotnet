@@ -11,7 +11,8 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>
 /// The F# test project starts each test here in a new process, and gives both languages one folder. The files in it are
 /// <c>*.pipeline</c>, and <c>*.bits</c> for the predictions as they were before the pipeline was saved. For a classifier
-/// those are the log odds, then the probabilities, then the labels.
+/// those are the log odds, then the probabilities, then the labels. For clusters they are the centers, then the components
+/// if there is a projection, then the cluster numbers.
 /// Run alone, each test uses its own folder and does both halves.
 /// </remarks>
 public sealed class PipelineExchangeTests
@@ -35,7 +36,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(28, Directory.GetFiles(folder).Length);
+        Assert.Equal(36, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -80,6 +81,37 @@ public sealed class PipelineExchangeTests
             Assert.All(probabilities, p => Assert.Equal(0.5, p));
             Assert.All(labels, label => Assert.Equal(3, label));
             Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "threshold.bits")), Bits([.. probabilities, .. labels]));
+        }
+
+        using (var file = File.OpenRead(Path.Combine(folder, "clusters.pipeline")))
+        {
+            var pipeline = FittedKMeansPipeline.Load(file);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "clusters.bits")), Bits(ClusterOutputs(pipeline)));
+        }
+
+        using (var file = File.OpenRead(Path.Combine(folder, "centers.pipeline")))
+        {
+            // The new row of zeros is equally far from both centers.
+            var model = KMeansModel.Load(file);
+            Assert.Equal([1, 0, -1, 0], Values(model.Centers));
+            Assert.Equal(0, model.Assign(NewRows())[1]);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "centers.bits")), Bits(CenterOutputs(model)));
+        }
+
+        // Every probability lies on the threshold. The search chose the first rule, and the plan had the second.
+        CheckTextTie("textThreshold", tieIsPositive: true, expected: 3);
+        CheckTextTie("textTie", tieIsPositive: false, expected: -2);
+
+        void CheckTextTie(string name, bool tieIsPositive, double expected)
+        {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".pipeline"));
+            var model = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
+            Assert.Equal(new LabelRule(3, -2, 0.5, tieIsPositive), model.LabelRule);
+            var probabilities = model.PredictProbabilities(s_newDocuments);
+            var labels = model.PredictLabels(s_newDocuments);
+            Assert.All(probabilities, p => Assert.Equal(0.5, p));
+            Assert.All(labels, label => Assert.Equal(expected, label));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits([.. probabilities, .. labels]));
         }
 
         void CheckClassifier<TModel>(string name, Func<Stream, SavedFileLimits?, TModel> load, Func<TModel, LabelRule> rule,
@@ -139,27 +171,43 @@ public sealed class PipelineExchangeTests
         double[] labels = [.. s_y.Select(y => y > 0 ? s_rule.PositiveLabel : s_rule.NegativeLabel)];
         var logistic = Classifiers.Logistic(penalty: 0.3, s_rule);
         var classifier = start.Then(logistic).Fit(Matrix(s_uneven, 2), labels);
-        SaveClassifier("classifier", classifier.Save, Outputs(classifier));
+        SaveOutputs("classifier", classifier.Save, Outputs(classifier));
         var sparseClassifier = SparsePipeline.Start(Transforms.ScaleSparse()).Then(logistic)
             .Fit(Sparse(Matrix(s_uneven, 2)), labels);
-        SaveClassifier("sparseClassifier", sparseClassifier.Save, SparseOutputs(sparseClassifier));
+        SaveOutputs("sparseClassifier", sparseClassifier.Save, SparseOutputs(sparseClassifier));
         var alone = logistic.Fit(Sparse(Matrix(s_uneven, 2)), labels);
-        SaveClassifier("classifierAlone", alone.Save, [.. Outputs(alone), .. SparseOutputs(alone)]);
+        SaveOutputs("classifierAlone", alone.Save, [.. Outputs(alone), .. SparseOutputs(alone)]);
 
         var words = TextPipeline.Start(Transforms.CountWords());
         var textClassifier = words.Then(logistic).Fit(s_documents, labels);
-        SaveClassifier("textClassifier", textClassifier.Save, TextOutputs(textClassifier));
+        SaveOutputs("textClassifier", textClassifier.Save, TextOutputs(textClassifier));
         var scaledTextClassifier = words.Then(Transforms.ScaleSparse()).Then(logistic).Fit(s_documents, labels);
-        SaveClassifier("scaledTextClassifier", scaledTextClassifier.Save, TextOutputs(scaledTextClassifier));
+        SaveOutputs("scaledTextClassifier", scaledTextClassifier.Save, TextOutputs(scaledTextClassifier));
 
         var plan = start.Then(Classifiers.PositiveShare(new LabelRule(3, -2, 0.5, false)));
         var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(3, -2), 1, 4));
         var selected = Validation.SelectThreshold(plan, Matrix(s_uneven, 2), labels, Splits.KFold(2, shuffle: false),
             search, cancellationToken: TestContext.Current.CancellationToken);
-        SaveClassifier("threshold", selected.Save,
+        SaveOutputs("threshold", selected.Save,
             [.. selected.ProbabilityModel.PredictProbabilities(NewRows()), .. selected.PredictLabels(NewRows())]);
 
-        void SaveClassifier(string name, Action<Stream, SavedFileLimits?> save, double[] outputs)
+        // Each document has both labels, so the words say nothing about the label.
+        var textSelected = Validation.SelectThreshold(words.Then(Classifiers.Logistic(0.3, new LabelRule(3, -2, 0.5, false))),
+            ["red apple", "red apple", "caf\u00e9", "caf\u00e9"], [3, -2, 3, -2], Splits.FromAssignments([0, 0, 1, 1]), search,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var textModel = textSelected.ProbabilityModel;
+        SaveOutputs("textThreshold", textSelected.Save,
+            [.. textModel.PredictProbabilities(s_newDocuments), .. textSelected.PredictLabels(s_newDocuments)]);
+        SaveOutputs("textTie", textModel.Save,
+            [.. textModel.PredictProbabilities(s_newDocuments), .. textModel.PredictLabels(s_newDocuments)]);
+
+        var clusters = ProjectionPipeline.Start(Transforms.PrincipalComponents(2)).Then(Clusterers.KMeans(3))
+            .Fit(Matrix(s_uneven, 2), new FitOptions { Seed = 9 });
+        SaveOutputs("clusters", clusters.Save, ClusterOutputs(clusters));
+        var centers = Clusterers.KMeansFrom(Matrix([1, 0, -1, 0], 2)).Fit(Matrix(s_x, 2));
+        SaveOutputs("centers", centers.Save, CenterOutputs(centers));
+
+        void SaveOutputs(string name, Action<Stream, SavedFileLimits?> save, double[] outputs)
         {
             using (var file = File.Create(Path.Combine(folder, name + ".pipeline")))
             {
@@ -205,6 +253,21 @@ public sealed class PipelineExchangeTests
         .. model.PredictLogOdds(s_newDocuments), .. model.PredictProbabilities(s_newDocuments),
         .. model.PredictLabels(s_newDocuments),
     ];
+
+    private static double[] ClusterOutputs(FittedKMeansPipeline pipeline) =>
+    [
+        .. Values(pipeline.Model.Centers), .. Values(pipeline.Components.Transform(NewRows()).AsReadOnlyTensorSpan()),
+        .. pipeline.Assign(NewRows()),
+    ];
+
+    private static double[] CenterOutputs(KMeansModel model) => [.. Values(model.Centers), .. model.Assign(NewRows())];
+
+    private static double[] Values(in ReadOnlyTensorSpan<double> tensor)
+    {
+        var values = new double[(int)tensor.FlattenedLength];
+        tensor.FlattenTo(values);
+        return values;
+    }
 
     private static Tensor<double> NewRows()
     {

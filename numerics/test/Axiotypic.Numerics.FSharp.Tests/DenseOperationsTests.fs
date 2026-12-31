@@ -126,6 +126,26 @@ let ``multiply a sparse matrix by a vector and by a tensor`` () =
     Assert.Equal<double>([| 0.; 6. |], scores)
 
 [<Fact>]
+let ``fit a sparse design with a nonzero residual`` () =
+    let design =
+        SparseMatrix.FromCompressedRows(
+            3,
+            2,
+            ReadOnlySpan [| 0; 1; 2; 4 |],
+            ReadOnlySpan [| 0; 1; 0; 1 |],
+            ReadOnlySpan [| 1.; 1.; 1.; 1. |]
+        )
+
+    let fit = SparseLeastSquares.Solve(design, ReadOnlySpan [| 1.; 2.; 4. |], maxIterations = 20)
+    Assert.True(fit.Converged)
+    Assert.Equal(SparseLeastSquaresStatus.NormalResidualTolerance, fit.Status)
+    Assert.Equal(2, fit.Iterations)
+    Assert.Equal(4. / 3., fit.Coefficients[0], 1e-13)
+    Assert.Equal(7. / 3., fit.Coefficients[1], 1e-13)
+    Assert.Equal(1. / sqrt 3., fit.ResidualNorm, 1e-13)
+    Assert.Equal(0., fit.NormalResidualNorm, 1e-13)
+
+[<Fact>]
 let ``store the nonzero elements of a dense matrix`` () =
     let dense = ReadOnlyTensorSpan<single>([| 0.f; 2.f; 0.f; 0.f |], ReadOnlySpan<nativeint>([| 2n; 2n |]))
     let sparse = SparseMatrix.FromDense &dense

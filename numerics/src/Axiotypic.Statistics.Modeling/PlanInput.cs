@@ -24,6 +24,9 @@ internal abstract class PlanInput(string name)
     /// <summary>Gets the element type for a message.</summary>
     public abstract string TypeName { get; }
 
+    /// <summary>Gives the type, the coding and all levels as text, in the same form in every culture.</summary>
+    public abstract string Describe();
+
     /// <summary>Declares the main effect that this input describes.</summary>
     public abstract MainEffect Declare();
 
@@ -95,6 +98,10 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
     private static readonly bool s_hasFractions = !T.IsZero(T.CreateChecked(0.5));
 
     public override string TypeName => typeof(T).Name;
+
+    public override string Describe() =>
+        $"Number ({type.Name}). Center: {(Center.Learn ? "the mean of the study" : PlanText.Show(Center.Value + 0.0))}. " +
+        $"Divisor: {(Scale.Learn ? "the sample standard deviation of the study" : PlanText.Show(Scale.Divisor))}.";
 
     public override MainEffect Declare() => Formula.Continuous<T>(Name, Center, Scale);
 
@@ -282,6 +289,10 @@ internal sealed class PlanCategory<T>(SavedKeyType<T> type, CategoricalInput<T> 
     public override string TypeName => typeof(T).Name;
 
     public override bool HasTextKeys => typeof(T) == typeof(string) || typeof(T) == typeof(NaValue<string>);
+
+    public override string Describe() =>
+        $"Category ({type.Name}). Levels: {string.Join(", ", input.Levels.Keys.Select(PlanText.Show))}. " +
+        $"Coding: {input.Kind}{(input.ReferenceIndex is { } reference ? $", with the reference {PlanText.Show(input.Levels.Keys[reference])}" : "")}.";
 
     public override MainEffect Declare() => Formula.Categorical(Name, input.Kind switch
     {

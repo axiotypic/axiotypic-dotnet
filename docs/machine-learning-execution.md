@@ -18,7 +18,7 @@ and `.OnnxRuntime` are proposals. The other components exist, though not with ev
 | `Axiotypic.MachineLearning` | Content, DataFrames, Numerics, Statistics and Meziantou.Framework.Unicode. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Penalized logistic regression uses L-BFGS. |
 | `Axiotypic.MachineLearning.Explainability` | Content and MachineLearning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
 | `Axiotypic.MachineLearning.Explainability.Plot` | MachineLearning.Explainability, MachineLearning.Modeling and Plot. Charts of SHAP contributions. |
-| `Axiotypic.MachineLearning.GaussianProcesses` | MachineLearning, Numerics and Statistics.GaussianProcesses. Exact conditioning and prediction with fixed parameters. Approximation and parameter fitting are proposed. |
+| `Axiotypic.MachineLearning.GaussianProcesses` | MachineLearning, Numerics and Statistics.GaussianProcesses. Exact conditioning and prediction with fixed parameters, or with [one estimated length scale](gaussian-processes.md#one-length-scale). Approximation and fitting of other parameters are proposed. |
 | `Axiotypic.MachineLearning.Trees` | MachineLearning and MachineLearning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
 | `Axiotypic.MachineLearning.Neural` | MachineLearning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
 | `Axiotypic.MachineLearning.Modeling` | MachineLearning, MachineLearning.Explainability, Statistics.Modeling and Statistics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Statistics.Regression`. |
@@ -132,6 +132,10 @@ the same outcome-independent splits. Random permutation `i` uses operation 261 w
 or groups, and then the blocks, in order of first appearance. In each block, exchange position `j`, from 1 up, with
 position `j - NextInt32(j + 1)`. An exact test uses the digits of the permutation number in place of the draws. The
 worker limit applies to the permutations, and each call of the procedure has one worker.
+
+Each start of k-means uses operation 262 with the fit seed, run 0 and the zero-based start as job. The first draw
+chooses a row uniformly. Each later center takes one `NextDouble()` for its position in the running sum of squared
+distances. Adding starts therefore keeps the earlier ones unchanged.
 
 To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed rule
 repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition run in

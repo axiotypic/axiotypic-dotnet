@@ -35,7 +35,10 @@ public sealed class InfluenceReport : IContentSource
 
     /// <summary>Describes the full estimate and the effect of each attempted deletion.</summary>
     /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
-    /// <returns>The full mean, then the mean and change after each deletion and warnings about missing results.</returns>
+    /// <returns>
+    /// The full mean, then the mean and change after each deletion, warnings about missing results and whether the fits kept
+    /// the inputs.
+    /// </returns>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -44,7 +47,8 @@ public sealed class InfluenceReport : IContentSource
             new("Omitted row", row => row.RowKey),
             new("Status", row => AttemptContent.Status(row.Attempt.Status, row.Attempt.Failure)),
             new("mean", row => row.Omitted?.Mean) { Format = "G8" },
-            new("Change", row => row.Change) { Format = "G8" });
+            new("Change", row => row.Change) { Format = "G8" })
+            .WithKeptInputs(Rows.Count(row => row.Attempt.KeepsInputs), Rows.Count, options);
     }
 
     /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>

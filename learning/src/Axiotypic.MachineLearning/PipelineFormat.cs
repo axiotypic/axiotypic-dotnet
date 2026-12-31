@@ -148,9 +148,9 @@ internal static class PipelineFormat
     }
 
     /// <summary>Gets an array of finite numbers.</summary>
-    public static double[] Finite(SavedFile file, SavedField field, int count)
+    public static double[] Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
     {
-        var values = file.Values<double>(field, count).ToArray();
+        var values = file.Values<double>(field, shape).ToArray();
         return Array.TrueForAll(values, double.IsFinite) ? values : throw field.Invalid("finite numbers");
     }
 
@@ -313,6 +313,14 @@ internal readonly struct StepWriter(Utf8JsonWriter json, List<SavedArray> arrays
         name = prefix + name;
         SavedJson.WriteReference(Json, field, name);
         arrays.Add(SavedArray.Create<T>(name, values, values.Length));
+    }
+
+    /// <summary>Writes a reference to an array with two dimensions, which holds one complete row after another.</summary>
+    public void WriteMatrix(string field, string name, double[] values, int columns)
+    {
+        name = prefix + name;
+        SavedJson.WriteReference(Json, field, name);
+        arrays.Add(SavedArray.Create<double>(name, values, values.Length / columns, columns));
     }
 
     public void WriteOptional(string field, string name, double[]? values)

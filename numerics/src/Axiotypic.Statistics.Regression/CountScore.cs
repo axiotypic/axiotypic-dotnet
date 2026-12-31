@@ -16,6 +16,7 @@ internal sealed class CountScore
     private readonly double[] _design;
     private readonly double[] _vt;
     private readonly double[] _singularValues;
+    private readonly double[] _added;
 
     internal int DegreesOfFreedom { get; }
 
@@ -30,10 +31,7 @@ internal sealed class CountScore
             throw new ArgumentException("The full design must have independent columns.", nameof(full));
         }
 
-        // At the restricted maximum the retained coefficients have zero score.
-        // With sqrt(W) X = U S Vᵀ, the efficient quadratic form is ||S⁻¹ Vᵀ Xᵀ(y − μ)||².
-        // It equals the form in section 2 of Smyth (2003), https://doi.org/10.1214/lnms/1215091138, which has only the
-        // scores of the omitted coefficients.
+        // With sqrt(W) X = U S Vᵀ, the score in orthonormal coordinates is S⁻¹ Vᵀ Xᵀ(y − μ).
         var matrix = new double[checked(n * p)];
         _design = new double[matrix.Length];
         var rows = fit.Rows;
@@ -49,7 +47,7 @@ internal sealed class CountScore
 
             // With an intercept we can remove a common offset before division rounds away
             // differences between rows. The point nearest zero also avoids overflow for mixed signs.
-            var origin = j > 0 && full.Design.Schema.Terms[0].Kind == TermKind.Intercept
+            var origin = j > 0 && fit.Schema.Terms[0].Kind == TermKind.Intercept
                 ? Math.Clamp(0d, min, max) : 0;
             var scale = Math.Max(Math.Abs(min - origin), Math.Abs(max - origin));
             for (var i = 0; i < n && scale != 0; i++)
@@ -68,6 +66,30 @@ internal sealed class CountScore
 
         _vt = svd.CopyVT();
         _singularValues = svd.SingularValues.ToArray();
+
+        // The score of the retained terms need not vanish at a finite stopping tolerance.
+        // Their directions are the corresponding columns of S Vᵀ. The other columns of
+        // S⁻¹ Vᵀ span the orthogonal complement, since V S S⁻¹ Vᵀ = I. Project onto that
+        // space for the efficient score (Smyth, 2003, section 2, https://doi.org/10.1214/lnms/1215091138).
+        var directions = new double[DegreesOfFreedom * p];
+        var added = 0;
+        for (var j = 0; j < p; j++)
+        {
+            if (fit.Specification.FullColumnIndices.Contains(full.FullColumnIndices[j]))
+            {
+                continue;
+            }
+
+            for (var k = 0; k < p; k++)
+            {
+                // A common scale avoids overflowing the reciprocal of a tiny singular value.
+                directions[added * p + k] = _vt[k * p + j] * (_singularValues[^1] / _singularValues[k]);
+            }
+
+            added++;
+        }
+
+        _added = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(directions, [DegreesOfFreedom, p])).CopyVT();
     }
 
     internal double Evaluate(int[]? order = null)
@@ -84,13 +106,21 @@ internal sealed class CountScore
             }
         }
 
-        var statistic = 0.0;
+        var standardized = new double[p];
         for (var j = 0; j < p; j++)
         {
-            var z = PinnedPrimitives.Dot<double>(_vt.AsSpan(j * p, p), score) / _singularValues[j];
+            standardized[j] = PinnedPrimitives.Dot<double>(_vt.AsSpan(j * p, p), score) / _singularValues[j];
+        }
+
+        var statistic = 0.0;
+        for (var j = 0; j < DegreesOfFreedom; j++)
+        {
+            var z = PinnedPrimitives.Dot<double>(_added.AsSpan(j * p, p), standardized);
             statistic = Math.FusedMultiplyAdd(z, z, statistic);
         }
 
-        return statistic;
+        // A projection of only rounding error must tie the restricted model.
+        var limit = RegressionFit.GetRoundingLimit(1, p) * RobustInference.Length(standardized);
+        return double.IsFinite(limit) && Math.Sqrt(statistic) <= limit ? 0 : statistic;
     }
 }

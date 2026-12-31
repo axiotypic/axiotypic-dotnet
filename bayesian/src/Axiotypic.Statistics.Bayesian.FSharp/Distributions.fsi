@@ -109,6 +109,19 @@ module ModelDistributions =
             when (^Shape or DistributionInput): (static member op_Implicit: ^Shape -> DistributionInput)
             and (^Rate or DistributionInput): (static member op_Implicit: ^Rate -> DistributionInput)
 
+    /// <summary>Positive values whose reciprocals have a gamma distribution, often used as a prior for a length scale.</summary>
+    /// <remarks>
+    /// The density at x is proportional to x^(−shape − 1) exp(−scale / x), so values near zero are very unlikely. The mean
+    /// is scale / (shape − 1) for a shape above 1, and the variance is scale² / ((shape − 1)² (shape − 2)) for a shape
+    /// above 2. For example, <c>inverseGamma 3. 1.</c> has mean 0.5 and variance 0.25. With a smaller shape that moment
+    /// does not exist. You can simulate, but asking for an expected response without a mean raises
+    /// <c>ArithmeticException</c>. Use strictly positive observations.
+    /// </remarks>
+    val inline inverseGamma:
+        shape: ^Shape -> scale: ^Scale -> InverseGamma
+            when (^Shape or DistributionInput): (static member op_Implicit: ^Shape -> DistributionInput)
+            and (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+
     /// <summary>An exponential distribution with a positive rate.</summary>
     /// <remarks>
     /// For events arriving at a constant rate independently of previous events, this models the waiting time.
@@ -118,6 +131,12 @@ module ModelDistributions =
     val inline exponential:
         rate: ^Rate -> Exponential
             when (^Rate or DistributionInput): (static member op_Implicit: ^Rate -> DistributionInput)
+
+    /// <summary>Positive lifetimes with positive shape and scale. Shape one gives an exponential with rate 1 / scale.</summary>
+    val inline weibull:
+        shape: ^Shape -> scale: ^Scale -> Weibull
+            when (^Shape or DistributionInput): (static member op_Implicit: ^Shape -> DistributionInput)
+            and (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
 
     /// <summary>A beta distribution with two positive shapes, often used as a prior for a probability.</summary>
     /// <remarks>

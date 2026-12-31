@@ -121,7 +121,8 @@ public sealed class BoostedTreesClassifier : BinaryClassifier<BoostedTreesClassi
     /// <returns>A new early stopping plan. The original plan still fits all requested trees.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="holdout"/> is null.</exception>
     /// <exception cref="ArgumentException">The split has more than one fold, the list of scores is empty, a score is null, two
-    /// have the same name, or a score uses different labels from this plan.</exception>
+    /// have the same name, a score needs several declared classes, or a score uses different labels from this
+    /// plan.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The patience is not positive.</exception>
     public EarlyStoppingClassifier StopEarly(ValidationSplit holdout, int patience = 50,
         IReadOnlyList<ValidationScore>? scores = null)
@@ -145,6 +146,11 @@ public sealed class BoostedTreesClassifier : BinaryClassifier<BoostedTreesClassi
             if (score is null || !names.Add(score.Name))
             {
                 throw new ArgumentException("Supply scores that have different names, and no null.", nameof(scores));
+            }
+
+            if (score.Input == ScoreInput.ClassProbabilities)
+            {
+                throw score.NeedsSeveralClasses(nameof(scores));
             }
 
             if (score.DecisionRule is { } rule &&
