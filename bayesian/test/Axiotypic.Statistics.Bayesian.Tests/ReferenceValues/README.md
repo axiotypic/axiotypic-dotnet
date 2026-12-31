@@ -23,6 +23,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
+| `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
@@ -188,6 +189,7 @@ uv run --locked ordered_logistic.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked probability_priors.py
+uv run --locked prior_scales.py
 uv run --locked best_fit.py
 ```
 
@@ -985,6 +987,23 @@ At each index add half the current weight and (previous − next)/24 to the mass
 by bisecting a monotone four-node cubic for 50 steps. The main results must round to the published nine digits.
 Use the larger absolute shift from the two other grids for each target. Require shifts below 1e-10 for means,
 0.0000071 for probabilities and 0.000054 for endpoints. These sensitivities are empirical.
+
+### Other prior scales
+
+`prior_scales.py` fits the original study with coefficient priors of standard deviation 0.5, 1, 2 and 4, for the
+[sample with four priors](../../../samples/PriorScales/README.md). It uses NumPy and SciPy and takes about 15 seconds. It
+also gives the mean for the prior at the powers 0.99 and 1.01, which `BayesianLogitResult.Sensitivity` must predict from
+the draws. A normal density with standard deviation 1 raised to the power p is one with standard deviation 1/√p, up to a
+constant.
+
+The line of each group has an intercept a at age 10 and a slope b. The lines of B and C are that of A plus differences with
+the same priors. On a grid of a and b, convolve the likelihood of C with the prior of a difference. Multiply by the prior
+and the likelihood of A. Correlate the result with the likelihood of B to get the density of the difference (Δa, Δb), and
+multiply by its prior. Add up the mass along Δa + 2Δb. The step is 0.03 for a and half of that for b, with a within ±15.
+Invert the same corrected cumulative sum as above for the limits, with a monotone cubic.
+
+The script stops if a step of 0.06 or a range of ±18 moves any value by more than 1e-4, or if a standard deviation of 1
+does not give the values in `replication.csv` within 1e-4.
 
 ### Check sampling separately
 

@@ -241,3 +241,25 @@ let ``Two models of one study are compared and those of two studies are not`` ()
             ModelComparison.Compare(reference, score "other" additive) |> ignore)
 
     Assert.Contains("different studies, 'original' and 'other'", error.Message)
+
+[<Fact>]
+let ``A small change to the prior has a sensitivity for each estimand`` () =
+    let recipe = NutsRecipe(Warmup = 100, Draws = 100, Checks = SamplingCheckOptions(2.0, 0, 0.0, 100, 100))
+    let method = BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0.0, 1.0), recipe, 0.95, effect)
+
+    let plan =
+        AnalysisPlan
+            .Create("sensitivity", plan.Formula)
+            .WithUnit("age", "year")
+            .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+            .WithEstimand(plan.Estimands[0])
+            .WithMethod(method)
+
+    let sensitivity = BayesianLogit.Run(bindOriginal plan "original", "nuts").Sensitivity()
+
+    let found = sensitivity.Quantities |> Seq.filter (fun item -> item.Variable.Name = "estimands") |> Seq.exactlyOne
+    Assert.Equal("estimands[B-A-at-12]", found.Name)
+    Assert.True(found.Prior > 0.0 && found.Likelihood > 0.0)
+
+    let mean (draws: UpdatedPosterior) = draws["estimands"].Summary().Mean
+    Assert.True(mean sensitivity.WeakerPrior > mean sensitivity.StrongerPrior)

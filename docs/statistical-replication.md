@@ -1055,8 +1055,9 @@ for two plans.
 **Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Link its run to the first one
 with `RunRequest.Reanalyze`. Refit with independent Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example,
 while retaining the same profiles. Report every estimate and failed run together, as `StudyHistory.Compare` lists them.
-Repeating a seed checks replay. Changing a seed checks numerical stability. Altering a prior checks sensitivity. A
-second cohort checks replication.
+The [sample with four priors](../bayesian/samples/PriorScales/README.md) does this and sets local sensitivities beside
+the refits. Repeating a seed checks replay. Changing a seed checks numerical stability. Altering a prior checks
+sensitivity. A second cohort checks replication.
 
 ## 7. Persistence, verification and disclosure
 
