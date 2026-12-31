@@ -197,6 +197,10 @@ let comparison = ModelComparison.Compare(small.LogLikelihood().Loo(), full.LogLi
 printfn $"{comparison}"
 ```
 
+To record why you tried the second model, bind it with the request that
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) makes from the first
+record.
+
 `LogLikelihood` gives one term for each row, with the row keys of the study. A positive difference favors the second
 score. In this example the difference is -2.2, with a standard error of 0.6, so the smaller model predicts better. Treat
 that as rough. The score of the full model has a warning for two of the nine rows, and for five of them with another seed.

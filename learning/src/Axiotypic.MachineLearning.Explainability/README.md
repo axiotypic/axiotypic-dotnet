@@ -29,12 +29,14 @@ Run the examples in your language in order. Later examples reuse these matrices 
 
 ```csharp
 using System;
+using System.Linq;
 using System.Numerics.Tensors;
 using System.Threading;
 using System.Threading.Tasks;
 using Axiotypic.Content;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Explainability;
+using Axiotypic.Numerics.RandomNumbers;
 
 var reference = Tensor.Create<double>([8, 1, 8, 7, 12, 1, 12, 7], [4, 2]);
 var rows = Tensor.Create<double>([12, 7], [1, 2]);
@@ -53,6 +55,7 @@ open System.Threading.Tasks
 open Axiotypic.Content
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Explainability
+open Axiotypic.Numerics.RandomNumbers
 
 let reference = Tensor.Create([| 8.; 1.; 8.; 7.; 12.; 1.; 12.; 7. |], ReadOnlySpan [| 4n; 2n |])
 let rows = Tensor.Create([| 12.; 7. |], ReadOnlySpan [| 1n; 2n |])
@@ -310,6 +313,114 @@ To replay pair `i` in C#, import `Axiotypic.Numerics.RandomNumbers` and fill an 
 input indices in ascending order. Call
 `PhiloxStreams.Create(seed, RandomStreamOperation.LearningShapPermutation, job: i).Shuffle(order.AsSpan())`.
 This uses operation 259, run zero and a zero-based pair index. Reverse the shuffled array for the second order.
+
+## Measure how much the score depends on a column
+
+A SHAP value explains a prediction. It does not say whether the prediction was right. To see how much a model needs a
+column, mix up that column among rows the model has not seen, predict again and compare the error. The rise in error is
+often called permutation importance. The library has no method for it, but a short loop is enough.
+
+The model is the ridge pipeline from the [first example](#explain-a-row-with-a-fitted-pipeline). Its root mean squared
+error on these six new rows is 0.772.
+
+```csharp
+var heldOut = Tensor.Create<double>([8, 3, 9, 6, 10, 2, 11, 7, 12, 4, 9, 1], [6, 2]);
+double[] outcomes = [3, 7, 5, 12, 10, 3];
+
+double Rise(int column, int shuffles = 5)
+{
+    var random = new Philox(42);
+    var error = Metrics.RootMeanSquaredError(outcomes, model.Predict(heldOut)); // 0.772
+    var mixed = Tensor.Create(heldOut.ToArray(), [6, 2]);
+    var total = 0.0;
+    for (var shuffle = 0; shuffle < shuffles; shuffle++)
+    {
+        var order = Enumerable.Range(0, outcomes.Length).ToArray();
+        random.Shuffle(order.AsSpan());
+        for (var row = 0; row < order.Length; row++)
+        {
+            mixed[row, column] = heldOut[order[row], column];
+        }
+
+        total += Metrics.RootMeanSquaredError(outcomes, model.Predict(mixed)) - error;
+    }
+
+    return total / shuffles;
+}
+
+double[] rises = [Rise(0), Rise(1)]; // 2.55, 1.85
+```
+
+```fsharp
+let values = [| 8.; 3.; 9.; 6.; 10.; 2.; 11.; 7.; 12.; 4.; 9.; 1. |]
+let outcomes = [| 3.; 7.; 5.; 12.; 10.; 3. |]
+
+let error (data: double[]) =
+    Metrics.RootMeanSquaredError(outcomes, model.Predict(Tensor.Create(data, ReadOnlySpan [| 6n; 2n |])))
+
+let rise column =
+    let random = Philox 42UL
+
+    List.average
+        [ for _ in 1..5 do
+              let order = [| 0..5 |]
+              random.Shuffle(order.AsSpan())
+              let mixed = Array.copy values
+              order |> Array.iteri (fun row source -> mixed[2 * row + column] <- values[2 * source + column])
+              error mixed - error values ] // error values is 0.772
+
+let rises = [ rise 0; rise 1 ] // 2.55, 1.85
+```
+
+These points come from a [trial with simulated data](https://github.com/axiotypic/axiotypic-dotnet/issues/1513).
+
+- **Use rows that the model did not train on.** With the training rows, noise columns ranked above useful ones about
+  nine times as often.
+- **Shuffle at least five times.** With one shuffle, almost twice as many pairs of columns were in the wrong order.
+- **Related columns hide each other's effect.** Two useful columns had a correlation of 0.95. Shuffling either one alone
+  raised the squared error by about 0.33, and both together by 1.15. Use the same order for columns that belong
+  together.
+- **The rise is not the cost of leaving a column out.** For the same two columns, a model fitted without one of them had
+  a squared error only 0.02 higher.
+- **For a classifier,** use log loss in the same loop. If a higher score is better, subtract the other way around.
+
+## Follow the prediction as one input changes
+
+How far does a prediction move when one input moves? Set that column to the same value in every row, predict, and repeat
+for each value of interest. This gives one curve for each row. In the ridge example, moving column 0 from 8 to 12 adds
+5.6 to every prediction.
+
+```csharp
+double[] PredictAt(double value)
+{
+    var changed = Tensor.Create(reference.ToArray(), [4, 2]);
+    for (var row = 0; row < 4; row++)
+    {
+        changed[row, 0] = value;
+    }
+
+    return model.Predict(changed);
+}
+
+var low = PredictAt(8);   // 1.3, 6.1, 1.3, 6.1
+var high = PredictAt(12); // 6.9, 11.7, 6.9, 11.7
+```
+
+```fsharp
+let predictAt value =
+    model.Predict(Tensor.Create([| value; 1.; value; 7.; value; 1.; value; 7. |], ReadOnlySpan [| 4n; 2n |]))
+
+let low = predictAt 8.   // 1.3, 6.1, 1.3, 6.1
+let high = predictAt 12. // 6.9, 11.7, 6.9, 11.7
+```
+
+**Look at the curves before you average them.** Suppose a model predicts 2x in one group and −2x in another of the same
+size. The average curve is flat, although x matters in every row.
+
+**A SHAP value can show only part of the movement.** It shares an effect that two inputs have together. Take the same
+model and reference rows where x averages 0 in both groups. For a row in the first group with x = 0.8, the prediction is
+1.6 and the reference mean is 0. The SHAP values are 0.8 for x and 0.8 for the group. So do not read a SHAP value as how
+far the prediction moves with x alone.
 
 ## Bound the work
 

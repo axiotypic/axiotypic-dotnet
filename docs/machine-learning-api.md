@@ -313,6 +313,13 @@ public interface IMulticlassClassificationModel
   regression or the tensor. A function must name a type if it passes on options or a cancellation token. So must one
   that passes on its plan, features and targets to `CrossValidate`, for example `(y: string[])`. F# preview infers the
   types in both cases.
+* **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
+  text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
+  not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
+  kind of plan. `CrossValidate` for two labels has an overload without options. With it, an F# function that gives no
+  type for its plan, data or target still infers the ones for two labels. If the call also passes options, a split key or
+  a cancellation token, F# 11 needs the type of the plan or the target. The type of the data does not help, because both
+  methods take the same one.
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
   for ties. A pipeline for documents has [another format](saved-files.md#the-fields-of-a-text-classifier-for-several-classes)

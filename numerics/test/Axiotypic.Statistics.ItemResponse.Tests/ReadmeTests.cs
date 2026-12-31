@@ -96,6 +96,30 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheSavedBankMatches()
+    {
+        var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
+        var fit = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var file = File.Create(path))
+            {
+                fit.Bank.Save(file);
+            }
+
+            using var saved = File.OpenRead(path);
+            var loaded = ItemBank.Load(saved);
+
+            Assert.Equal("0.50 with an error of 0.66", loaded.Score(s_answers, cancellationToken: Token)["Zoe"].ToString());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void TheFitWithGroupsMatches()
     {
         List<string> children = [], asked = [];
@@ -122,5 +146,15 @@ public sealed class ReadmeTests
 
         Assert.Equal((-0.20, -0.61), (Math.Round(one.Items[2].Difficulty, 2), Math.Round(two.Items[2].Difficulty, 2)));
         Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", two.Groups[0].ToString());
+    }
+
+    [Fact]
+    public void TheSampleDoesNotSettleTheShape()
+    {
+        var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
+
+        var bent = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated, cancellationToken: Token);
+
+        Assert.True(bent is ItemFitResult.Failure { Error: ItemFitError.UnresolvedShape });
     }
 }

@@ -81,6 +81,13 @@ public sealed class ValueTypeSchemaOptions
         _ = _converters.TryAdd(converterType, new(createSchema, IsExplicit: false, constrain));
     }
 
+    // Describes a converter but not those derived from it, which can write something else. They use the mapping of the
+    // next base class. An application's own mapping of the converter does apply to derived ones.
+    internal void AddExactConverter(Type converterType, Func<Type, OpenApiSchema> createSchema)
+    {
+        _ = _converters.TryAdd(converterType, new(createSchema, IsExplicit: false, IsExact: true));
+    }
+
     // A family can describe a particular use of another family's converter when that adapter is absent.
     // An explicit mapping of the generic converter or its base class still takes precedence.
     internal void AddConverterFallback<TConverter>(Func<OpenApiSchema> createSchema)
@@ -175,8 +182,9 @@ public sealed class ValueTypeSchemaOptions
     {
         for (var current = converterType; current is not null; current = current.BaseType)
         {
-            if (_converters.TryGetValue(current, out var mapping)
-                || (current.IsGenericType && _converters.TryGetValue(current.GetGenericTypeDefinition(), out mapping)))
+            if ((_converters.TryGetValue(current, out var mapping)
+                    || (current.IsGenericType && _converters.TryGetValue(current.GetGenericTypeDefinition(), out mapping)))
+                && (!mapping.IsExact || current == converterType))
             {
                 return mapping;
             }
@@ -188,7 +196,8 @@ public sealed class ValueTypeSchemaOptions
     internal sealed record Mapping(
         Func<Type, OpenApiSchema> Factory,
         bool IsExplicit,
-        Action<JsonPropertyInfo, OpenApiSchema>? Constrain = null)
+        Action<JsonPropertyInfo, OpenApiSchema>? Constrain = null,
+        bool IsExact = false)
     {
         internal OpenApiSchema Create(Type type)
         {

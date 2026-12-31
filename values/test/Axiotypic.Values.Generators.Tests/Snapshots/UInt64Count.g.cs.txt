@@ -211,7 +211,7 @@ public readonly partial struct UInt64Count
         global::System.ReadOnlySpan<char> s,
         global::System.IFormatProvider? provider,
         out UInt64Count result)
-        => global::Axiotypic.Values.ValueParser.TryParse<UInt64Count, ulong>(s, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParseUnderlying<UInt64Count, ulong>(s, provider, out result);
 
     /// <summary>
     /// Attempts to parse a span of characters into a <see cref="UInt64Count"/> using the default format provider.
@@ -301,7 +301,7 @@ public readonly partial struct UInt64Count
         global::System.ReadOnlySpan<byte> utf8Source,
         global::System.IFormatProvider? provider,
         out UInt64Count result)
-        => global::Axiotypic.Values.ValueParser.TryParse<UInt64Count, ulong>(utf8Source, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParseUnderlying<UInt64Count, ulong>(utf8Source, provider, out result);
 
     /// <inheritdoc/>
     public int CompareTo(UInt64Count other)

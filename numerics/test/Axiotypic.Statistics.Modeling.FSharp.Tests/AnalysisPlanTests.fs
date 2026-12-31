@@ -195,6 +195,51 @@ let private createReplication original =
     run.Record(MethodOutcome.Blocked(bound, "nuts", "StreamOverlap"))
     run.Finish()
 
+/// The sampler failed for the first record, so this analysis has another prior. The C# half makes the same choices.
+let private reanalyze (original: RunRecord) =
+    let data, _ = List.head (studies ())
+    let age = Formula.Continuous<float>("age", Center.At 10.0)
+    let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
+
+    let plan =
+        AnalysisPlan
+            .Create("task-success-v2", Formula.Binomial("successes", "trials").On(Formula.Intercept + age * group))
+            .WithUnit("age", "year")
+            .WithSample(SampleRule.RequireComplete "cell")
+            .WithEstimand(original.Plan.Estimands[0])
+            .WithMethod(
+                MethodSpec
+                    .Create("nuts", "nuts-logit", 1, "B-A-at-12")
+                    .WithSettings(MethodValues.Empty.With("priorStandardDeviation", 2))
+                    .WithStreams(RandomStreamOperation.BayesianFit, 4)
+            )
+
+    let request = RunRequest.Reanalyze(original, 4102UL, AnalysisKind.Exploratory, "A wider prior")
+    let bound = plan.Bind(data, request)
+    let run = bound.StartRun()
+    run.Record(MethodOutcome.Failed(bound, "nuts", "No start had a finite density."))
+    run.Finish()
+
+[<Fact>]
+let ``Another analysis of a study names the earlier record and says why`` () =
+    let original = createRecord (createPlan ())
+
+    match Option.ofObj (reanalyze original).Request.Reanalyzed with
+    | None -> failwith "no earlier run"
+    | Some earlier ->
+        Assert.Equal(original.ComputeFingerprint(), earlier.RunFingerprint)
+        Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason))
+
+    // A copy of the study with another name is not the same study.
+    let data =
+        StudyData.FromFrame("copy", "v1", frame "o" "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10)
+    let request = RunRequest.Reanalyze(original, 4102UL, AnalysisKind.Planned, "Another seed")
+    let grid = nonNull original.Request.ExpectedGrid
+
+    let issue = Assert.Single(createPlan().Check(data.WithUnit("age", "year"), request.WithExpectedGrid grid).Issues)
+
+    Assert.Equal((RunIssueCode.ReanalysisStudyChanged, true), (issue.Code, issue.IsBlocking))
+
 [<Fact>]
 let ``A replay compares its numbers with those of the record`` () =
     let original = createRecord (createPlan ())
@@ -391,6 +436,7 @@ let private saveAll folder =
     File.WriteAllBytes(Path.Combine(folder, "study.bits"), bits plan)
     File.WriteAllBytes(Path.Combine(folder, "original.run"), saveRecord (createRecord plan))
     File.WriteAllBytes(Path.Combine(folder, "replication.run"), saveRecord (createReplication (createRecord plan)))
+    File.WriteAllBytes(Path.Combine(folder, "reanalysis.run"), saveRecord (reanalyze (createRecord plan)))
     File.WriteAllBytes(Path.Combine(folder, "original.report.json"), saveReport (createReport (createRecord plan)))
 
     File.WriteAllBytes(
@@ -423,6 +469,17 @@ let Load () =
         use stream = new MemoryStream(bytes)
         let bytes = File.ReadAllBytes(Path.Combine(folder, "replication.run"))
         Assert.Equal<byte>(bytes, saveRecord (createReplication (RunRecord.Load stream)))
+
+        // So does the other analysis of the first study. Its link names the bytes of the file.
+        let first = File.ReadAllBytes(Path.Combine(folder, "original.run"))
+        use stream = new MemoryStream(first)
+        let bytes = File.ReadAllBytes(Path.Combine(folder, "reanalysis.run"))
+        Assert.Equal<byte>(bytes, saveRecord (reanalyze (RunRecord.Load stream)))
+        use stream = new MemoryStream(bytes)
+        let earlier = nonNull (RunRecord.Load stream).Request.Reanalyzed
+        let hash = Convert.ToHexStringLower(Security.Cryptography.SHA256.HashData first)
+        Assert.Equal($"run-v1:{hash}", earlier.RunFingerprint)
+        Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason))
 
         // Each report says what this language says about the record, and can be made again from its own file.
         for name, earlier, reason, estimates in
@@ -459,7 +516,7 @@ let ``a plan saved in one language binds in a new process of the other`` writer 
 
         try
             do! ExchangeProcess.run writer (writerClass + ".Save") FolderVariable folder.FullName
-            Assert.Equal(6, folder.GetFiles().Length)
+            Assert.Equal(7, folder.GetFiles().Length)
             do! ExchangeProcess.run reader (readerClass + ".Load") FolderVariable folder.FullName
         finally
             folder.Delete true

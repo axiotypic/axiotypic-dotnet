@@ -98,7 +98,16 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse([NotNullWhen(true)] string? value, IFormatProvider? formatProvider, out Volume volume)
     {
-        if (QuantityText.TryParse(value, formatProvider, out var amount, out var unit)
+        return TryParse(value, QuantityText.DisplayStyle, formatProvider, out volume);
+    }
+
+    internal static bool TryParse(
+        [NotNullWhen(true)] string? value,
+        NumberStyles style,
+        IFormatProvider? formatProvider,
+        out Volume volume)
+    {
+        if (QuantityText.TryParse(value, style, formatProvider, out var amount, out var unit)
             && UnitOfVolume.TryParse(unit, out var unitOfVolume)
             && double.IsFinite(amount * unitOfVolume.BaseUnits))
         {

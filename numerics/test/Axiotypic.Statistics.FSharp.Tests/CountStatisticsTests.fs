@@ -26,3 +26,28 @@ let ``moments and the upper tail of the dispersion test are available together``
     Assert.Equal(5., index, 1e-12)
     Assert.Equal(2, test.DegreesOfFreedom)
     Assert.Equal(exp (-5.), test.PValue, 1e-12)
+
+[<Fact>]
+let ``exact intervals for a proportion and a rate follow from their counts`` () =
+    let struct (_, exactUpper) = ProportionInterval.ClopperPearson(0, 10)
+    Assert.Equal(0.3085, exactUpper, 1e-4)
+    let struct (fewest, most) = RateInterval.Exact(3, exposure = 2.)
+    Assert.Equal(0.31, fewest, 0.005)
+    Assert.Equal(4.4, most, 0.05)
+
+    Assert.Throws<ArgumentOutOfRangeException>(fun () -> RateInterval.Exact(3, exposure = 0.) |> ignore) |> ignore
+
+[<Fact>]
+let ``maternal deaths in 2022 are compared at the ages of 2018`` () =
+    let rate =
+        StandardizedRate.Direct(
+            counts = ReadOnlySpan [| 113; 578; 126 |],
+            populations = ReadOnlySpan [| 784_299.; 2_738_802.; 144_657. |],
+            weights = ReadOnlySpan [| 907_782.; 2_756_974.; 126_956. |]
+        )
+
+    let deaths = 1e5 * rate.Rate
+    let struct (lower, upper) = rate.GetConfidenceInterval()
+    Assert.Equal(21.7, deaths, 0.05)
+    Assert.Equal(20.2, 1e5 * lower, 0.05)
+    Assert.Equal(23.3, 1e5 * upper, 0.05)

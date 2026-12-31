@@ -111,3 +111,21 @@ printfn $"Replay: {comparison.Result}"
 
 for result in comparison.Methods do
     printfn $"  {result.MethodId}: {result.Result}"
+
+// Analyze the same rows again with a simpler model, in which the groups differ by the same amount at each age.
+let simpler =
+    AnalysisPlan
+        .Create("task-success-parallel", Formula.Binomial("successes", "trials").On(Formula.Intercept + years + arm))
+        .WithUnit("age", "year")
+        .WithSample(SampleRule.RequireComplete "cell")
+        .WithEstimand(original.Plan.Estimands[0])
+        .WithMethod(original.Plan.Methods[0])
+
+let another = RunRequest.Reanalyze(original, 4101UL, AnalysisKind.Exploratory, "The slopes of the groups look alike")
+
+let second = (fit (simpler.Bind(data, another))).Finish()
+let link = nonNull second.Request.Reanalyzed
+printfn $"Another analysis: {link.Kind}. {link.Reason}."
+printfn $"  It follows the first record: {link.RunFingerprint = original.ComputeFingerprint()}"
+let other = second.Effect("wald", "B-A-at-12")
+printfn $"  Log odds ratio: {other.Estimate:F3}, 95%% interval {other.Lower:F3} to {other.Upper:F3}"
