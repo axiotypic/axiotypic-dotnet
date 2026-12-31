@@ -136,7 +136,7 @@ public sealed class TextPipelineTests
     {
         Assert.Throws<ArgumentNullException>("transform", () => TextPipeline.Start(null!));
         var start = TextPipeline.Start(Transforms.CountWords());
-        Assert.Throws<ArgumentNullException>("transform", () => start.Then((SparseScaler)null!));
+        Assert.Throws<ArgumentNullException>("transform", () => start.Then(null!));
         Assert.Throws<ArgumentNullException>("regressor", () => start.Then((ISparseRegressor<ISparseRegressionModel>)null!));
         Assert.Throws<InvalidOperationException>(() => start.Then(Transforms.ScaleSparse()).Then(Transforms.ScaleSparse()));
 

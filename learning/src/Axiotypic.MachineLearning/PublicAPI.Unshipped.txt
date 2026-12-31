@@ -154,7 +154,7 @@ Axiotypic.MachineLearning.PrincipalComponents.FitSpan(in System.Numerics.Tensors
 Axiotypic.MachineLearning.ProjectionPipeline
 Axiotypic.MachineLearning.ProjectionPipeline.Then(Axiotypic.MachineLearning.KMeansClusterer! clusterer) -> Axiotypic.MachineLearning.KMeansPipeline!
 Axiotypic.MachineLearning.ScoreInput.ClassProbabilities = 3 -> Axiotypic.MachineLearning.ScoreInput
-Axiotypic.MachineLearning.TextPipeline.Then(Axiotypic.MachineLearning.WordWeighter! transform) -> Axiotypic.MachineLearning.TextPipeline!
+Axiotypic.MachineLearning.TextPipelineExtensions
 Axiotypic.MachineLearning.WordCounter.IncludesPairs.get -> bool
 Axiotypic.MachineLearning.WordWeighter
 Axiotypic.MachineLearning.WordWeighter.Fit(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! counts) -> Axiotypic.MachineLearning.FittedWordWeighter!
@@ -187,6 +187,7 @@ static Axiotypic.MachineLearning.ProjectionPipeline.Start(Axiotypic.MachineLearn
 static Axiotypic.MachineLearning.Regressors.ElasticNet(double penalty, double l1Ratio, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.Regressors.Lasso(double penalty, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
+static Axiotypic.MachineLearning.TextPipelineExtensions.Then(this Axiotypic.MachineLearning.TextPipeline! pipeline, Axiotypic.MachineLearning.WordWeighter! transform) -> Axiotypic.MachineLearning.TextPipeline!
 static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictLabels<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>! selection, System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
 static Axiotypic.MachineLearning.Transforms.CountWordsAndPairs(int minDocuments) -> Axiotypic.MachineLearning.WordCounter!
 static Axiotypic.MachineLearning.Transforms.PrincipalComponents(int count) -> Axiotypic.MachineLearning.PrincipalComponents!

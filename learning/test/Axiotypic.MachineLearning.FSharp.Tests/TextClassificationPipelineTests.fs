@@ -48,7 +48,7 @@ let ``pairs tell documents with the same words apart`` () =
     Assert.True(pairs[0] > 0.6 && pairs[1] < 0.4)
 
 [<Fact>]
-let ``a classifier of weighted words ignores the length of a document`` () =
+let ``a classifier of weighted words ignores how often the only known word occurs`` () =
     let plan = start.Then(Transforms.WeightWords()).Then(Classifiers.Logistic 0.1)
     let scores = ValidationScores(ValidationScore.LogLoss, KeepModels = true)
     let report = Validation.CrossValidate(plan, scores, documents, labels, split)

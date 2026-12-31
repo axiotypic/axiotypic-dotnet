@@ -55,19 +55,6 @@ public sealed class TextPipeline
         return new TextPipeline(_wordCounter, scaler: transform);
     }
 
-    /// <summary>Weights each word by how rare it is and scales each document to length 1.</summary>
-    /// <remarks>The best penalty for the final model can be very different from the one for plain counts, so search for
-    /// it again. A pipeline cannot also scale the columns, because that would undo the length of 1.</remarks>
-    /// <param name="transform">The step that learns the weights from the training documents.</param>
-    /// <exception cref="InvalidOperationException">The pipeline already scales the counts or weights the
-    /// words.</exception>
-    public TextPipeline Then(WordWeighter transform)
-    {
-        ArgumentNullException.ThrowIfNull(transform);
-        CheckCountsAreUnchanged();
-        return new TextPipeline(_wordCounter, weighter: transform);
-    }
-
     /// <summary>Uses the counts, or the weighted or scaled counts, to fit the final estimator.</summary>
     /// <typeparam name="TModel">Type of fitted regression model.</typeparam>
     /// <param name="regressor">The regressor to fit on the word counts after any weights or scales.</param>
@@ -122,6 +109,12 @@ public sealed class TextPipeline
     public static FittedTextClassificationPipeline<TModel> LoadClassifier<TModel>(Stream source,
         SavedFileLimits? limits = null) where TModel : ISparseBinaryClassificationModel =>
         BinaryClassifierFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    internal TextPipeline WithWeights(WordWeighter weighter)
+    {
+        CheckCountsAreUnchanged();
+        return new TextPipeline(_wordCounter, weighter: weighter);
+    }
 
     // At most one of the weighter and the scaler is not null.
     internal (FittedWordCounter Words, FittedWordWeighter? Weighter, FittedSparseScaler? Scaler,

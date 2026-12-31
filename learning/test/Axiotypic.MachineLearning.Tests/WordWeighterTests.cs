@@ -43,6 +43,10 @@ public sealed class WordWeighterTests
         AssertClose([0.5085423203783268, 0, 0.8610369959439764], Row(weighted, 3));
         Assert.All(Enumerable.Range(0, 4), row => Assert.Equal(1, Length(Row(weighted, row)), 1e-15));
 
+        // Repeating a document can change its values. Red now has only (1 + ln 4) / (1 + ln 2) = 1.41 times the value of blue.
+        var repeated = weighter.Transform(counter.Transform(["red red blue red red blue"]));
+        AssertClose([0.5786669855009093, 0, 0.8155639275319197], Row(repeated, 0));
+
         static void AssertClose(double[] expected, double[] actual)
         {
             Assert.Equal(expected.Length, actual.Length);

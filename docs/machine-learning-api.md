@@ -237,7 +237,8 @@ public interface IBinaryClassificationModel
   still get the one for a regressor.
 * **Pipelines.** `Then` for a classifier is an extension method, for `Pipeline` and for `SparsePipeline`. A second
   ordinary overload would stop an F# 11 function from compiling if it passes on a regressor without a type. The compiler
-  prefers an ordinary method to an extension, so such a function still gets the one for a regressor.
+  prefers an ordinary method to an extension, so such a function still gets the one for a regressor. `Then` for word
+  weights is an extension for the same reason, so a function that passes on a scaler still compiles.
 * **Saving.** A pipeline that ends in a classifier is read with `LoadClassifier<TModel>`. `Load<TModel>` cannot serve
   both, because C# does not allow two methods that differ only in the constraint on `TModel`. The file has
   [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold. A classifier

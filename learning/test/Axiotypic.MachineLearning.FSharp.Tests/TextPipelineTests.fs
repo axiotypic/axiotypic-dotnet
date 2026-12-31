@@ -47,7 +47,7 @@ let ``rare words get larger weights and each row has length 1`` () =
     Assert.Throws<ArgumentException>("counts", fun () -> weighter.Transform half |> ignore) |> ignore
 
 [<Fact>]
-let ``a pipeline of weighted words ignores the length of a document`` () =
+let ``a pipeline of weighted words ignores how often its only word occurs`` () =
     // One word, so every document that has it gets the value 1. The slope and intercept are those of the next test.
     let plan =
         TextPipeline
@@ -64,6 +64,21 @@ let ``a pipeline of weighted words ignores the length of a document`` () =
 
     let weighted = TextPipeline.Start(Transforms.CountWords()).Then(Transforms.WeightWords())
     Assert.Throws<InvalidOperationException>(fun () -> weighted.Then(Transforms.ScaleSparse()) |> ignore) |> ignore
+
+[<Fact>]
+let ``a function can pass on a scaler without a type`` () =
+    // This must compile, so the step for word weights is an extension method.
+    let start = TextPipeline.Start(Transforms.CountWords())
+    let scaled step = start.Then(step)
+    let named step = start.Then(transform = step)
+    let weighted (step: WordWeighter) = start.Then(step)
+
+    let fit (plan: TextPipeline) =
+        plan.Then(Regressors.SparseRidge(penalty = 0.5)).Fit([ "yes"; "" ], ReadOnlySpan [| 3.; 1. |])
+
+    Assert.NotNull (fit (scaled (Transforms.ScaleSparse()))).Scaler
+    Assert.NotNull (fit (named (Transforms.ScaleSparse()))).Scaler
+    Assert.NotNull (fit (weighted (Transforms.WeightWords()))).Weighter
 
 [<Fact>]
 let ``a pipeline fits and predicts from documents`` () =

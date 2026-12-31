@@ -668,8 +668,9 @@ printfn $"{warm[0]:F3} {warm[1]:F3}" // 0.921 0.921
 including empty ones, and d is the number of them that contain the word. A word in every document has weight 1, and
 rarer words have more. For a word that occurs k times in a document, the value is (1 + ln k) times its weight. Then the
 whole row is divided by the square root of the sum of its squares. So each row has length 1, however long the document
-is. A document without a known word gives a row of zeros. scikit-learn's `TfidfTransformer(sublinear_tf=True)` gives the
-same values. Its default uses k in place of 1 + ln k.
+is. A document without a known word gives a row of zeros. The counts still matter. The text `red red blue` twice in one
+document gives 0.816 for `red` instead of 0.861. scikit-learn's `TfidfTransformer(sublinear_tf=True)` gives the same
+values. Its default uses k in place of 1 + ln k.
 
 **Learned from training documents only.** Each fold learns n and d from its own training documents. The held-out
 documents change no weight. `Weighter` on the fitted pipeline holds the weights, in the order of the words.
@@ -690,9 +691,9 @@ movie reviews below it was about 0.06 with weights and 18 with counts. A search 
 The gain over the next best plan was 0.021, with a standard error of 0.003. With two other sets of training reviews it
 was 0.010 and 0.009. Training took about as long as with counts.
 
-**When it hurts.** The step hides the length of a document and gives common words less influence. In simulated data
-where only the length mattered, the log loss was 0.047 higher than with counts. Where only the ten most common words
-mattered, it was 0.085 higher. So compare both plans on the same folds.
+**When it hurts.** Scaling each row to length 1 can weaken the signal from the length of a document. The step also gives
+common words less influence. In simulated data where only the length mattered, the log loss was 0.047 higher than with
+counts. Where only the ten most common words mattered, it was 0.085 higher. So compare both plans on the same folds.
 [The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1499#issuecomment-8231513176) describes the data. It
 did not test regression, pairs of words or languages other than English.
 

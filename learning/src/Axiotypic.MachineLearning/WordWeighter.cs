@@ -14,8 +14,8 @@ namespace Axiotypic.MachineLearning;
 /// </para>
 /// <para>
 /// For a word that occurs k times in a document, the new value is (1 + ln k) times the weight. The row is then divided by
-/// the square root of the sum of its squares, so that a long document does not have larger values than a short one. A row
-/// of zeros stays as it is. The values equal those of <c>TfidfTransformer(sublinear_tf=True)</c> in scikit-learn.
+/// the square root of the sum of its squares. So it has length 1, however long the document is. A row of zeros stays as
+/// it is. The values equal those of <c>TfidfTransformer(sublinear_tf=True)</c> in scikit-learn.
 /// </para>
 /// </remarks>
 public sealed class WordWeighter
