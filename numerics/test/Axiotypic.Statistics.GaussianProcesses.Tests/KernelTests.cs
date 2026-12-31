@@ -102,6 +102,24 @@ public sealed class KernelTests
     }
 
     [Fact]
+    public void AQuarterUnitDoesNotRequireAnExactExpansion()
+    {
+        var minimum = Math.ScaleB(1, -1022);
+        var kernel = Kernels.Constant(Math.BitIncrement(minimum)) + Kernels.Linear(1);
+        double[] x = [0.25];
+        double[] y = [double.Epsilon];
+        var result = new double[1];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            kernel.Cross(new(x, [1, 1]), new(y, [1, 1]), result);
+            return result;
+        });
+
+        Assert.Equal(Math.BitIncrement(minimum), result[0]);
+        Assert.Equal(0, bytes);
+    }
+
+    [Fact]
     public void AProductErrorAndAConstantTogetherRoundANormalSumUp()
     {
         // In units of 2^-980 the square contributes 1 + 2^-26 + 2^-54 and the constant adds 2^-53.

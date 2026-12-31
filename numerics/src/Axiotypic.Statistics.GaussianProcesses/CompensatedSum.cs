@@ -45,9 +45,10 @@ internal struct CompensatedSum
         var correction = lost == 0 ? _correction : _correction + Math.ScaleB(lost, -ScaledPower);
         result = _sum + correction;
         // Spacing is still double.Epsilon throughout the first normal exponent.
-        // Even after scaling, adding a half-unit to a full significand can lose
-        // the tie. Round once from the original terms in this range.
-        if (lost != 0 && Math.Abs(result) <= 2 * DoubleConstants.SmallestNormal)
+        // The sum and correction are whole units of that spacing. Test the lost
+        // fraction alone so adding it to a full significand cannot hide a tie.
+        if (lost != 0 && Math.Abs(result) <= 2 * DoubleConstants.SmallestNormal &&
+            IsSubnormalMidpoint(lost, -ScaledPower))
         {
             return false;
         }
