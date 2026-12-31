@@ -87,6 +87,27 @@ Axiotypic.Statistics.StudySimulationReport<TResult>.GetCoverage(System.Func<TRes
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
+Axiotypic.Statistics.TukeyComparison
+Axiotypic.Statistics.TukeyComparison.ConfidenceInterval.get -> (double Lower, double Upper)
+Axiotypic.Statistics.TukeyComparison.ConfidenceInterval.init -> void
+Axiotypic.Statistics.TukeyComparison.Difference.get -> double
+Axiotypic.Statistics.TukeyComparison.Difference.init -> void
+Axiotypic.Statistics.TukeyComparison.Equals(Axiotypic.Statistics.TukeyComparison other) -> bool
+Axiotypic.Statistics.TukeyComparison.First.get -> int
+Axiotypic.Statistics.TukeyComparison.First.init -> void
+Axiotypic.Statistics.TukeyComparison.PValue.get -> double
+Axiotypic.Statistics.TukeyComparison.PValue.init -> void
+Axiotypic.Statistics.TukeyComparison.Second.get -> int
+Axiotypic.Statistics.TukeyComparison.Second.init -> void
+Axiotypic.Statistics.TukeyComparison.StandardError.get -> double
+Axiotypic.Statistics.TukeyComparison.StandardError.init -> void
+Axiotypic.Statistics.TukeyComparison.TukeyComparison() -> void
+Axiotypic.Statistics.TukeyTest
+Axiotypic.Statistics.TukeyTestResult
+Axiotypic.Statistics.TukeyTestResult.Comparisons.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.TukeyComparison>!
+Axiotypic.Statistics.TukeyTestResult.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.TukeyTestResult.Level.get -> double
+Axiotypic.Statistics.TukeyTestResult.PooledVariance.get -> double
 override Axiotypic.Statistics.BinomialTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
@@ -104,6 +125,7 @@ override Axiotypic.Statistics.Distributions.WeibullDistribution.Variance.get -> 
 override Axiotypic.Statistics.GrowthRateResult.GetHashCode() -> int
 override Axiotypic.Statistics.MannWhitneyTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
+override Axiotypic.Statistics.TukeyComparison.GetHashCode() -> int
 static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
 static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
 static Axiotypic.Statistics.BinomialTestResult.operator ==(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
@@ -129,6 +151,10 @@ static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.Numerics.
 static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.ReadOnlySpan<double> pValues) -> double[]!
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
+static Axiotypic.Statistics.TukeyComparison.operator !=(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
+static Axiotypic.Statistics.TukeyComparison.operator ==(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
+static Axiotypic.Statistics.TukeyTest.PairwiseMeans<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.DataFrames.IReadOnlySeries<T>!>! groups, double level = 0.95) -> Axiotypic.Statistics.TukeyTestResult!
+static Axiotypic.Statistics.TukeyTest.PairwiseMeans<T>(System.Collections.Generic.IReadOnlyList<T[]!>! groups, double level = 0.95) -> Axiotypic.Statistics.TukeyTestResult!
 ~override Axiotypic.Statistics.BinomialTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.ToString() -> string
 ~override Axiotypic.Statistics.GrowthRateResult.Equals(object obj) -> bool
@@ -137,3 +163,5 @@ static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.Simul
 ~override Axiotypic.Statistics.MannWhitneyTestResult.ToString() -> string
 ~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.SimulatedMean.ToString() -> string
+~override Axiotypic.Statistics.TukeyComparison.Equals(object obj) -> bool
+~override Axiotypic.Statistics.TukeyComparison.ToString() -> string
