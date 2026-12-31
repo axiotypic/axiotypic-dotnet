@@ -21,6 +21,10 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
     private const int PredictedLimit = -46;
     private const int ObservedLimit = -40;
 
+    // Such a step must also cut the gradient norm to this share. With several parameters, a good step near the
+    // minimum often leaves more than half of it.
+    private const double GradientShare = 0.9;
+
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
     private Sample _low = new(0, value, slope);
@@ -61,11 +65,11 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
         if (finite && (flatter || (Step == limit && trialSlope < 0)))
         {
             // Near a minimum the predicted reduction may be smaller than the rounding
-            // error in summing a loss. Still require strong curvature and a clear
-            // gradient improvement before accepting such a step.
+            // error in summing a loss. Still require strong curvature and a smaller
+            // gradient before accepting such a step.
             var size = Math.Abs(value);
             if (sufficient || (-slope * Step * divisor <= Math.ScaleB(size, PredictedLimit) &&
-                Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit) && trialNorm <= 0.5 * norm))
+                Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit) && trialNorm <= GradientShare * norm))
             {
                 return SolverStatus.Converged;
             }

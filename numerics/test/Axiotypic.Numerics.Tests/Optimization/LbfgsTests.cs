@@ -309,7 +309,7 @@ public sealed class LbfgsTests
 
     [Theory]
     [InlineData(1e-16, 0, 1, true)]
-    [InlineData(1e-16, -8e-17, 1, false)] // Little gradient improvement
+    [InlineData(1e-16, -9.5e-17, 1, false)] // Little gradient improvement
     [InlineData(1e-16, 0, 4096, true)] // The largest increase allowed, 2⁻⁴⁰
     [InlineData(1e-16, 0, 4097, false)] // Resolvable increase
     [InlineData(1.4e-14, 0, 1, true)] // Just below the largest predicted decrease, 2⁻⁴⁶
@@ -327,6 +327,25 @@ public sealed class LbfgsTests
         {
             gradient[0] = point[0] == 0 ? -initialNorm : derivative;
             return point[0] == 0 ? 1 : 1 + Math.ScaleB(ulps, -52);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.89, true)]
+    [InlineData(0.91, false)]
+    public void AStepHiddenByRoundingMustCutTheLargestGradientComponent(double share, bool accepted)
+    {
+        // The slope along the step falls to less than half, so only the largest component can reject the step.
+        var result = Lbfgs.Minimize(Objective, [0, 0],
+            new() { GradientTolerance = 0, MaxLineSearchEvaluations = 1, MaxIterations = 1 });
+        Assert.Equal(accepted ? SolverStatus.IterationLimit : SolverStatus.LineSearchFailed, result.Status);
+        Assert.Equal(accepted ? 1 : 0, result.Iterations);
+
+        double Objective(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            var start = point[0] == 0;
+            (gradient[0], gradient[1]) = start ? (-1e-16, -1e-16) : (0, share * -1e-16);
+            return start ? 1 : 1 + Math.ScaleB(1, -52);
         }
     }
 
