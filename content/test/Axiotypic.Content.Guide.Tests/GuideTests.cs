@@ -79,6 +79,9 @@ public sealed class GuideTests
             Written(examples => examples.DescribeAType()),
             Written(examples => examples.WriteATable()),
             Written(examples => examples.TitleATable([("North", 12, 24.816667), ("South", 9, 19.5)])),
+            Written(examples => examples.WriteAnEquation()),
+            WrittenModel(output => new ConsoleContentWriter(output)),
+            WrittenModel(output => new HtmlContentWriter(output)),
             Written(examples => examples.FormatAType()),
             Written(examples => examples.AddToAType(trial)),
             Written(examples => examples.WriteMarkup()),
@@ -99,6 +102,17 @@ public sealed class GuideTests
         Assert.DoesNotContain("(continued)", page, StringComparison.Ordinal);
         Assert.Equal("Response by dose\nThe response rises with the dose.\n", Written(examples => examples.SaveNoFigure(figure)));
     });
+
+    /// <summary>Each row of the table has TeX in its second cell and the text of the same equations in its third.</summary>
+    [Fact]
+    public void TheGuideShowsTheTextOfEachEquation()
+    {
+        var rows = GuidePage.ReadLines("Guide.md").SkipWhile(line => line is not "| What | TeX | Text |").Skip(2).TakeWhile(line => line.StartsWith("| ", StringComparison.Ordinal))
+            .Select(row => row.Split('|')[2..4].Select(cell => cell.Split('`').Where((_, index) => index % 2 is 1).ToArray()).ToArray()).ToArray();
+
+        Assert.True(rows.Length > 5);
+        Assert.All(rows, row => Assert.Equal(row[1], row[0].Select(tex => RichText.Equation(tex).ToString())));
+    }
 
     [Fact]
     public void TheReadmeShowsWhatItsExampleWrites() =>
@@ -155,15 +169,24 @@ public sealed class GuideTests
     private static bool IsForInteractive(GuidePage.Block block) =>
         block.Has("fsi.") || block.Has(";;") || block.Has("val it");
 
-    /// <summary>What an example writes on a machine set to German, where a number has a comma.</summary>
-    private static string Written(Action<GuideExamples> example)
+    private static string Written(Action<GuideExamples> example) => WrittenTo(output => example(new GuideExamples(output)));
+
+    /// <summary>What the example with an equation writes in another format.</summary>
+    private static string WrittenModel(Func<TextWriter, ContentWriter> start) => WrittenTo(output =>
+    {
+        using var page = start(output);
+        GuideExamples.WriteModel(page, "hours_slept", 2.4);
+    });
+
+    /// <summary>What a program writes on a machine set to German, where a number has a comma.</summary>
+    private static string WrittenTo(Action<TextWriter> write)
     {
         var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
         try
         {
             using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
-            example(new GuideExamples(output));
+            write(output);
             return output.ToString();
         }
         finally

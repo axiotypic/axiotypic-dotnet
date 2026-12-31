@@ -29,6 +29,12 @@ public sealed class PageTests : IDisposable
         "An escape character (\u001B) and one that reverses text (\u202E) show as escapes",
     ];
 
+    private static readonly string[] s_names =
+    [
+        "hours_slept", "cost in $", "50% & more", "#1 {a}", @"C:\new", "a^2 ~ b", "`code`", "a|b", "5*3*1", "x < y > z", "[a](b)", "@name", ":smile:", "www.example.com",
+        "{{< env HOME >}}",
+    ];
+
     private readonly string _directory = Directory.CreateTempSubdirectory("axiotypic-content-").FullName;
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
@@ -66,6 +72,7 @@ public sealed class PageTests : IDisposable
             page.WriteHeading(1, $"Callouts in the form of {form}");
             page.WriteBlock(new CalloutBlock(CalloutKind.Note, "This is a note, with " + RichText.Strong("strong") + " text."));
             page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "This is a warning."));
+            page.WriteBlock(new CalloutBlock(CalloutKind.Note, RichText.Equation(@"\beta_1") + " starts this note, and it ends with " + RichText.Equation(@"\beta_2")));
             page.WriteHeading(2, "Values that try to act as markup");
             page.WriteLine("Each value below is the text of one note.");
             foreach (var value in (string[])[":::", "::: {.callout-warning}", "[!WARNING]", "# This is not a title", .. s_values])
@@ -111,6 +118,13 @@ public sealed class PageTests : IDisposable
         page.WriteHeading(2, "Code");
         page.WriteBlock(new CodeBlock("if dose > 10:\n\tprint('high')\n\nprint(`x`)", "python"));
         page.WriteBlock(new CodeBlock("The next line is not the name of a directory:\n{{< env HOME >}}"));
+
+        page.WriteHeading(2, $"Equations, such as {RichText.Equation("a < b")}");
+        page.WriteBlock(new EquationBlock(
+            @"\operatorname{logit}(\Pr(y_i = 1)) = \beta_0 + \sum_{k=1}^{K} \beta_k x_{ik}, \text{ where } \beta_k \sim \operatorname{Normal}(0, \sigma^2)"));
+        page.WriteLine($"In a sentence, {RichText.Equation(@"\beta_k")} costs $5 or $6, and ({RichText.Equation(@"\frac{1}{n} \sum_{i=1}^{n} |x_i|")}) is between brackets.");
+        page.WriteLine($"The sign before this equation is a dollar: ${RichText.Equation("x")}. These have nothing between them: 2{RichText.Equation("x")}3, {RichText.Equation("x")}{RichText.Equation("y")}, {RichText.Code("x")}{RichText.Equation("x")} and {RichText.Strong("x")}{RichText.Equation("x")}.");
+        page.WriteBlock(new TableBlock([new("Name in a list"), new("Name in an equation")], s_names.Select(name => new RichText[] { name, RichText.Equation($@"\beta_{{{Equation.Text(name)}}}") })));
 
         page.WriteHeading(2, "Notes, images and markup");
         page.WriteBlock(new CalloutBlock(CalloutKind.Note, "This is a note."));

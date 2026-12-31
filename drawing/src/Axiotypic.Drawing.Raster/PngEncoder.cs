@@ -12,7 +12,7 @@ internal static class PngEncoder
 {
     internal static void Write(
         Stream stream,
-        ImageSize size,
+        RasterSize size,
         Action<Action<ReadOnlySpan<byte>>> supply,
         CancellationToken cancellationToken)
     {

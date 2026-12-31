@@ -37,6 +37,22 @@ public sealed class RegressionLoss : IBoostingLoss
 
     internal bool UsesMedian => _threshold == 0;
 
+    // Keep the loss's overflow checks, including when every row counts once.
+    internal ValidationScore DefaultScore
+    {
+        get
+        {
+            var name = Threshold is not null ? nameof(Huber)
+                : UsesMedian ? nameof(Metrics.MeanAbsoluteError) : nameof(Metrics.RootMeanSquaredError);
+            return ValidationScore.FromMetrics(name, UnweightedScore, Score, BestScore.Smallest);
+        }
+    }
+
+    private double UnweightedScore(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions) =>
+        Threshold is { } threshold ? HuberScore(targets, predictions, [], threshold)
+        : CheckScore(UsesMedian ? Metrics.MeanAbsoluteError(targets, predictions)
+            : Metrics.RootMeanSquaredError(targets, predictions));
+
     bool IBoostingLoss.UsesMedian => UsesMedian;
 
     bool IBoostingLoss.HasCurvature => false;
@@ -173,10 +189,16 @@ public sealed class RegressionLoss : IBoostingLoss
         }
 
         RowWeights.Check(weights, targets.Length);
+        return HuberScore(targets, predictions, weights, threshold);
+    }
+
+    private static double HuberScore(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
+        ReadOnlySpan<double> weights, double threshold)
+    {
         var (sum, total) = (0.0, 0.0);
         for (var i = 0; i < targets.Length; i++)
         {
-            var weight = weights[i];
+            var weight = weights.IsEmpty ? 1 : weights[i];
             total += weight;
             if (weight == 0 || targets[i] == predictions[i])
             {
@@ -207,7 +229,8 @@ public sealed class RegressionLoss : IBoostingLoss
         var sum = new ExactProductSum();
         for (var i = 0; i < targets.Length; i++)
         {
-            if (weights[i] == 0 || targets[i] == predictions[i])
+            var weight = weights.IsEmpty ? 1 : weights[i];
+            if (weight == 0 || targets[i] == predictions[i])
             {
                 continue;
             }
@@ -216,20 +239,21 @@ public sealed class RegressionLoss : IBoostingLoss
             if (Math.Abs(targets[i] - predictions[i]) <= threshold)
             {
                 loss.Multiply(loss);
-                loss.Multiply(weights[i], -1);
+                loss.Multiply(weight, -1);
             }
             else
             {
                 loss.Multiply(loss.Sign);
                 loss.AddProduct(-threshold, 1, -1);
                 loss.Multiply(threshold);
-                loss.Multiply(weights[i]);
+                loss.Multiply(weight);
             }
 
             sum.Add(loss);
         }
 
-        return CheckScore(sum.GetSum(ExactDotProduct.Sum(weights, CancellationToken.None)));
+        return CheckScore(weights.IsEmpty ? sum.GetSum(targets.Length)
+            : sum.GetSum(ExactDotProduct.Sum(weights, CancellationToken.None)));
     }
 
     private static double CheckScore(double score) => double.IsFinite(score)

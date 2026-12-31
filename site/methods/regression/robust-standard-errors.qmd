@@ -21,7 +21,7 @@ it. The methods on this page keep the estimates and drop one or both of these as
 - **Unequal variance.** The rows are independent, but each can have a variance of its own.
 - **Groups.** Rows of the same group can depend on each other in any way and have any variances. Rows of different
   groups are independent. Many texts call a group a *cluster*.
-- **Nearby periods.** The rows are periods in order, such as months, and each can depend on those near it.
+- **Nearby periods.** Errors can depend on those of nearby periods. Supply one row per period in time order.
 
 Write $u_i$ for the error of row $i$ and $\Omega$ for the covariance matrix of all the errors. The least-squares
 estimate $\hat\beta$ then has the covariance matrix [@zeileis2004, equation 4]
@@ -33,7 +33,8 @@ here leave $\Omega$ open and estimate the product in the middle, $M = X^\top \Om
 square roots of the diagonal of $V$. The result is called a *sandwich*, because $M$ is between two equal matrices.
 
 The same form applies to logistic and Poisson regression [@zeileis2006, section 2]. Write $\mu_i$ for the fitted mean of
-row $i$ and $w_i$ for the variance that the model gives its response. The matrix $X^\top W X$ then replaces
+row $i$ and $w_i$ for the variance that the model gives its response. For grouped binomial data, use the count of
+successes for $y_i$ and its mean and variance for $\mu_i$ and $w_i$. The matrix $X^\top W X$ then replaces
 $X^\top X$, where $W$ is the diagonal matrix of the $w_i$, and $M$ is the covariance matrix of
 $\sum_i x_i (y_i - \mu_i)$. For a Gaussian fit, take every $w_i$ as 1.
 
@@ -128,10 +129,10 @@ $V_d$ be its covariance matrix from the method. The statistic is
 
 $$ T = d^\top V_d^{-1} d . $$ {#eq-robust-wald}
 
-If the table gives a normal distribution, the code compares $T$ with the chi-squared distribution with $q$ degrees of
-freedom. For unequal variance in a Gaussian fit, and for groups, it compares $T / q$ with an $F$ distribution, whose
-second number of degrees of freedom is that of the $t$ distribution [@cameron2015, section VII.A]. With $G$ groups, at
-most $G - 1$ restrictions can be tested together, as in the same section.
+For a normal reference, the code compares $T$ with the chi-squared distribution with $q$ degrees of freedom. With
+unequal variance in a Gaussian fit or with groups, it compares $T / q$ with an $F$ distribution [@cameron2015,
+section VII.A]. The denominator degrees of freedom are those of the $t$ distribution in the table. The code limits
+$q$ to that number, so with $G$ groups at most $\min(G - 1, n - p)$ restrictions can be tested together.
 
 For nearby periods, the code multiplies $T / q$ by $(v - q + 1) / v$. It compares the product with an $F$ distribution
 with $q$ and $v - q + 1$ degrees of freedom, so $q$ can be at most $v$. `Scaling` holds the factor. This is the
@@ -141,9 +142,9 @@ distribution that the product approaches in long series if the restrictions are 
 ### Calculation
 
 The code does not form $\hat M$. It takes from the fit a matrix $L$ for which $L L^\top$ is the usual covariance matrix,
-and stores the products in @eq-robust-rows, @eq-robust-groups or @eq-robust-cosine in the coordinates of $L$. It keeps
-them as the rows of a matrix, and reduces this to a triangle with [QR](../linear-algebra/qr.qmd). Each variance is then
-a sum of squares, so rounding cannot make it negative. The source code names no source for this.
+and stores the contributions from @eq-robust-rows, @eq-robust-groups or @eq-robust-cosine in the coordinates of $L$.
+It keeps them as the rows of a matrix. If there are more rows than columns, it reduces the matrix to a triangle with
+[QR](../linear-algebra/qr.qmd). Each variance is then a sum of squares, so rounding cannot make it negative.
 
 ## Departures
 
