@@ -16,8 +16,8 @@ namespace Axiotypic.Content;
 /// </para>
 /// <para>
 /// <b>Equations</b> become TeX between dollar signs, <c>$...$</c> in a sentence and <c>$$...$$</c> on their own line. GitHub does
-/// not draw an equation inside a link, and shows its TeX. It cannot read <c>$</c>, <c>%</c> or <c>#</c> in an equation, so text in
-/// one gets a similar sign.
+/// not draw an equation inside a link, and shows its TeX. No command for <c>$</c>, <c>%</c>, <c>&amp;</c> or <c>#</c> works in
+/// every reader of Markdown, so text in an equation gets a similar sign.
 /// </para>
 /// <para>
 /// <b>Images</b> become files in the directory of <see cref="Images"/>. Without one, an image shows its title and description.

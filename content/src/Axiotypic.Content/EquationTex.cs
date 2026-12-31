@@ -159,14 +159,16 @@ internal sealed partial class EquationTex(StringBuilder written, Encoding encodi
         }
     }
 
-    // The braces keep the space of a relation away, and the sign apart from the signs beside it. TeX has no word for some signs, so
-    // those are drawn from others. GitHub refuses some commands without saying which, so these are common ones.
+    // The braces keep the space of a relation away, and the sign apart from the signs beside it. No word gives a dollar, a percent, an
+    // ampersand or a number sign in every reader, so those are similar signs. Pandoc does not know \And, and shows the TeX of the
+    // whole equation in Word. It also makes a small negative space wider in Typst. LaTeX leaves out a sign that its font does not
+    // have, such as a wide ampersand from Unicode. GitHub refuses some commands without saying which, so these are common ones.
     private static string? Sign(char character) => character switch
     {
         '_' => @"\underline{\phantom{n}}",
-        '$' => @"{\text{S}\hspace{-0.42em}\vert\hspace{0.14em}}",
+        '$' => @"{\not S}",
         '%' => @"{{}^{\circ}/_ {\circ}}",
-        '&' => @"{\And}",
+        '&' => @"{\wedge}",
         '#' => @"{\sharp}",
         '{' => @"{\lbrace}",
         '}' => @"{\rbrace}",

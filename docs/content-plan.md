@@ -483,6 +483,8 @@ Most values come from data that somebody else may have written. Follow the
 - **Equations on GitHub.** Pandoc finds the dollar signs first and leaves the TeX between them alone. GitHub reads the
   Markdown first and then looks for dollar signs, so it removes the backslash of `\_` or `\$`. The TeX has only commands
   that are words, which both read. An ordinary dollar sign gets an empty tag after it if a later one could end an equation.
+- **Equations in Word and Typst.** Quarto has Pandoc translate the TeX for these. If Pandoc does not know a command, the
+  reader sees the TeX of the whole equation. So each command must be one that Pandoc, MathJax, KaTeX and LaTeX all know.
 - **HTML.** Encode all text and attributes. Put images in `<img>`, and write no script. A complete page also has a
   content security policy that blocks scripts and external images. Links can still lead to other pages.
 - **Links.** Accept `http`, `https` and `mailto` from a caller, and refuse others such as `javascript`. Only the writer

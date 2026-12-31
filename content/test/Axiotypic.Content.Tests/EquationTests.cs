@@ -181,7 +181,7 @@ public sealed partial class EquationTests
 
     [Theory]
     [InlineData("hours_slept", @"\text{hours\_slept}", @"\text{hours}\underline{\phantom{n}}\text{slept}")]
-    [InlineData(@"$5 & 50% #1 {a}", @"\text{\$5 \& 50\% \#1 \{a\}}", @"{\text{S}\hspace{-0.42em}\vert\hspace{0.14em}}\text{5 }{\And}\text{ 50}{{}^{\circ}/_ {\circ}}\text{ }{\sharp}\text{1 }{\lbrace}\text{a}{\rbrace}")]
+    [InlineData(@"$5 & 50% #1 {a}", @"\text{\$5 \& 50\% \#1 \{a\}}", @"{\not S}\text{5 }{\wedge}\text{ 50}{{}^{\circ}/_ {\circ}}\text{ }{\sharp}\text{1 }{\lbrace}\text{a}{\rbrace}")]
     [InlineData(@"\beta", @"\text{\textbackslash{}beta}", @"{\backslash}\text{beta}")]
     [InlineData("a~b^c`d", @"\text{a\textasciitilde{}b\textasciicircum{}c`d}", @"\text{a}{\sim}\text{b}\hat{\phantom{n}}\text{c}\grave{\phantom{n}}\text{d}")]
     [InlineData("a|b*c", "\\text{a|b*c}", @"\text{a}{\vert}\text{b}{\ast}\text{c}")]
@@ -232,9 +232,9 @@ public sealed partial class EquationTests
                 _ = text.Append(piece.Groups[1] is { Success: true } words ? words.Value : piece.Value switch
                 {
                     @"\underline{\phantom{n}}" => "_",
-                    @"{\text{S}\hspace{-0.42em}\vert\hspace{0.14em}}" => "$",
+                    @"{\not S}" => "$",
                     @"{{}^{\circ}/_ {\circ}}" => "%",
-                    @"{\And}" => "&",
+                    @"{\wedge}" => "&",
                     @"{\sharp}" => "#",
                     @"{\lbrack}" => "[",
                     @"{\rbrack}" => "]",
@@ -255,6 +255,24 @@ public sealed partial class EquationTests
         }
     }
 
+    /// <summary>
+    /// Each reader knows other commands, and Pandoc shows the TeX of a whole equation if it does not know one. These were tried in
+    /// MathJax 3 and 4, KaTeX 0.19 and LuaLaTeX, and in Pandoc 3.10 to Word, Typst and MathML. Try a new one in each of them too.
+    /// </summary>
+    [Fact]
+    public void EachSignOfANameIsACommandThatWasTriedInEveryReader()
+    {
+        var name = string.Concat(Enumerable.Range(' ', '~' - ' ' + 1).Select(character => (char)character));
+        string[] commands = [.. Regex.Matches(Markdown(Equation.Text(name)), @"\\[A-Za-z]+").Select(command => command.Value).Distinct().Order(StringComparer.Ordinal)];
+
+        Assert.Equal(
+            [
+                @"\ast", @"\backslash", @"\circ", @"\grave", @"\hat", @"\lbrace", @"\lbrack", @"\not", @"\phantom", @"\rbrace", @"\rbrack",
+                @"\sharp", @"\sim", @"\text", @"\underline", @"\vert", @"\wedge",
+            ],
+            commands);
+    }
+
     /// <summary>Quarto takes these signs for a shortcode anywhere in a page. See <see cref="MarkdownText.HasShortcode"/>.</summary>
     [Fact]
     public void NoEquationStartsAShortcode() => Assert.Equal("x_{ {<} a}", Markdown("x_{{<} a}"));
@@ -273,8 +291,8 @@ public sealed partial class EquationTests
     /// <summary>
     /// One piece of text in TeX: words that hold nothing with a meaning, or one sign. In <c>{ &lt;}</c> the space is not part of it.
     /// </summary>
-    [GeneratedRegex(@"\G(?:\\text\{([^\\{}$%&#_^~`|*<>\[\]:@]*)\}|\{\\(?:And|sharp|lbrack|rbrack|lbrace|rbrace|backslash|sim|vert|ast)\}|\\(?:underline|hat|grave)\{\\phantom\{n\}\}|\{ [<>]\}|\{[:@]\}"
-        + @"|\{\\text\{S\}\\hspace\{-0\.42em\}\\vert\\hspace\{0\.14em\}\}|\{\{\}\^\{\\circ\}/_ \{\\circ\}\})")]
+    [GeneratedRegex(@"\G(?:\\text\{([^\\{}$%&#_^~`|*<>\[\]:@]*)\}|\{\\(?:not S|wedge|sharp|lbrack|rbrack|lbrace|rbrace|backslash|sim|vert|ast)\}|\\(?:underline|hat|grave)\{\\phantom\{n\}\}|\{ [<>]\}|\{[:@]\}"
+        + @"|\{\{\}\^\{\\circ\}/_ \{\\circ\}\})")]
     private static partial Regex Piece { get; }
 
     private static string Markdown(string tex)

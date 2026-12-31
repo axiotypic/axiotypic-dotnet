@@ -55,8 +55,8 @@ The sign before this equation is a dollar: \$<span></span>$x$. These have nothin
 | Name in a list | Name in an equation |
 | ------------------ | ------------------------ |
 | hours_slept | $\beta_{\text{hours}\underline{\phantom{n}}\text{slept}}$ |
-| cost in \$ | $\beta_{\text{cost in }{\text{S}\hspace{-0.42em}\vert\hspace{0.14em}}}$ |
-| 50% & more | $\beta_{\text{50}{{}^{\circ}/_ {\circ}}\text{ }{\And}\text{ more}}$ |
+| cost in \$ | $\beta_{\text{cost in }{\not S}}$ |
+| 50% & more | $\beta_{\text{50}{{}^{\circ}/_ {\circ}}\text{ }{\wedge}\text{ more}}$ |
 | \#1 \{a} | $\beta_{{\sharp}\text{1 }{\lbrace}\text{a}{\rbrace}}$ |
 | C:\\new | $\beta_{\text{C}{:}{\backslash}\text{new}}$ |
 | a\^2 \~ b | $\beta_{\text{a}\hat{\phantom{n}}\text{2 }{\sim}\text{ b}}$ |

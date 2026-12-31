@@ -832,8 +832,9 @@ work.
 - **The two dollar signs in `$$"""..."""`** make single braces part of the TeX, so only `{{name}}` is a value. If the
   compiler refuses several braces in a row, put a space between them. TeX ignores it.
 - **An ordinary dollar sign** in other text stays a dollar sign, also beside an equation.
-- **Some signs look a little different in Markdown.** GitHub cannot read `$`, `%` or `#` in an equation, so a name with
-  one gets a sign drawn from others. For example, `#` becomes a musical sharp.
+- **Some signs look different in Markdown.** GitHub, Quarto and Word have no command in common for `$`, `%`, `&` and `#`.
+  In the name of a variable, `&` becomes ∧, the sign for "and" in logic, and `#` becomes a musical sharp. `$` is an S with
+  a line through it, and `%` is made of two small circles and a slash.
 - **GitHub does not draw an equation inside a link.** It shows the TeX there. Put the equation beside the link.
 - **Large signs on a web page** need a font for mathematics. Windows and macOS have one. On Linux, install one such as
   STIX Two Math if the sign of a sum looks too small.
