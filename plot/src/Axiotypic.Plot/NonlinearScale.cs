@@ -11,10 +11,10 @@ internal sealed class NonlinearScale
     private const double SmallestFraction = 1.0 / (1 << 30);
 
     private readonly PreparedDomain _domain;
+
     // The number of decades or the change in interpolated roots relative to the first root.
     private readonly ExactNumber _span;
-    private readonly ExactNumber _rootChange;
-    private readonly ExactNumber _rootSpanAtEnd;
+    private RootSteps? _rootSteps;
     private LogCutLimits? _logCuts;
 
     // The numbers that every share needs, when a double can hold them. They find the same shares, but far faster.
@@ -36,13 +36,6 @@ internal sealed class NonlinearScale
         else if (!domain.Start.IsZero)
         {
             _span = domain.End.RootRatio(domain.Start) - ExactNumber.FromInteger(1);
-
-            // Invert with the product of the limits. Its root can be exact even when the
-            // ratio of the roots is not binary, and rounding it can change an integer tie.
-            var productRoot = Root(domain.Start * domain.End);
-            _rootChange = (domain.End - domain.Start) / (domain.Start + productRoot);
-            // The final root is 1 + _rootChange times the first root.
-            _rootSpanAtEnd = _rootChange / (ExactNumber.FromInteger(1) + _rootChange);
         }
     }
 
@@ -136,7 +129,7 @@ internal sealed class NonlinearScale
         if (!below.IsZero && !_domain.Start.IsZero)
         {
             // The root of the start is one unit here, and the root change is the length of the axis in that unit.
-            var reachesZero = IsSquareRoot && (below * _rootChange).CompareTo(ExactNumber.FromInteger(1)) >= 0;
+            var reachesZero = IsSquareRoot && (below * InverseSteps.FromStart).CompareTo(ExactNumber.FromInteger(1)) >= 0;
             var (start, fromDouble) = reachesZero
                 ? (ExactNumber.FromInteger(0), false)
                 : Round(IsSquareRoot
@@ -200,9 +193,25 @@ internal sealed class NonlinearScale
         }
 
         // Express the change in roots relative to the chosen endpoint.
-        var step = fromEnd ? _rootSpanAtEnd : _rootChange;
+        var step = fromEnd ? InverseSteps.FromEnd : InverseSteps.FromStart;
         var ratio = one + (distance * step);
         return origin * ratio * ratio;
+    }
+
+    private sealed record RootSteps(ExactNumber FromStart, ExactNumber FromEnd);
+
+    // Drawing points and choosing ticks need only the forward projection.
+    private RootSteps InverseSteps =>
+        Volatile.Read(ref _rootSteps) ?? LazyInitializer.EnsureInitialized(ref _rootSteps, FindRootSteps);
+
+    private RootSteps FindRootSteps()
+    {
+        // Invert with the product of the limits. Its root can be exact even when the
+        // ratio of the roots is not binary, and rounding it can change an integer tie.
+        var (start, end) = _domain;
+        var change = (end - start) / (start + Root(start * end));
+        // The final root is 1 + change times the first root.
+        return new(change, change / (ExactNumber.FromInteger(1) + change));
     }
 
     /// <summary>Moves a positive number by some decades, which can be negative.</summary>
