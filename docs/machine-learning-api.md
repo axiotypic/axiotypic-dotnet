@@ -340,6 +340,34 @@ directly with the full design, including any intercept column.
 For wide problems, check the memory needed by the augmented matrix in dense ridge regression.
 `Regressors.SparseRidge` solves the ridge problem by iteration, with a positive slope penalty and no intercept penalty.
 
+**Lasso and elastic net.** With a penalty `λ` and a ratio `ρ` from 0 to 1, minimize
+`½||y − b − Zw||² + λ[ρ||w||₁ + (1 − ρ)/2 ||w||²]`. The intercept has no penalty. With `ρ = 0` this is half the ridge
+loss, so `λ` gives the same fit as in ridge. scikit-learn divides the squared residuals by the number of rows `n`, so its
+penalty is `λ / n`. We keep the sum, as in ridge and logistic regression. `λ` then counts for less in each row as rows are
+added. For example, a search with five folds refits the winner to 5/4 as many rows as it compared.
+
+* **Stopping rule.** The fit reports a bound on its error, as sparse ridge does. The bound covers the root mean square
+  difference from the exact training predictions, relative to the standard deviation of the targets. It comes from a
+  lower limit on the loss (a dual problem), so it holds for dependent columns and for a ratio of 1. The comments in
+  [ElasticNetSolver](../learning/src/Axiotypic.MachineLearning/ElasticNetSolver.cs) derive it. The default tolerance is
+  10⁻⁶. With a ratio of 1, rounding can keep the bound near 10⁻⁸, because it is the square root of a sum with an error
+  near 10⁻¹⁶. The error grows if large slopes offset each other. So a lasso with a tiny penalty on columns that are almost
+  equal can miss the default tolerance. So can a lasso whose penalty is below about 10⁻¹¹ times the product of two norms,
+  of a centered column and of the centered targets. A fit that misses its tolerance throws an exception. In a search, the
+  message names the setting. The fit looks at the bound after every iteration and stops at the first that is low enough.
+  So a larger iteration limit does not make a fit fail.
+* **Constant columns.** They get a slope of zero, as in ridge.
+* **Ties.** If columns depend on each other, a lasso can have many best fits. They share the training predictions and the
+  loss but not the slopes. The fit returns one of them and makes no random choices. With a ratio below 1 the best fit is
+  unique.
+* **Method.** Coordinate descent finds the zeros and the signs, and conjugate gradients solve for the other slopes. With
+  coordinate descent alone, nearly equal columns can need many thousands of passes. If the columns that take part in a
+  round all leave it with a slope of zero, the next round lets in fewer. Each column is centered and scaled for the
+  calculation only, and its penalty changes to match.
+* **Memory.** With at most 500 columns, and no more columns than rows, the fit keeps the products of the `p` columns, which
+  take `p²` numbers, and the residuals. Otherwise it keeps a centered copy of the features. The
+  [study](../learning/benchmarks/Elastic-net.md) measures time, memory and held-out error against ridge.
+
 **Logistic regression.** With targets of 0 and 1, weights `aᵢ` (one by default) and log odds `ηᵢ = b + zᵢ·w`, minimize
 `Σ aᵢ [log(1 + exp(ηᵢ)) − yᵢ ηᵢ] + (λ/2)||w||²`. The intercept has no penalty. The half follows scikit-learn. It makes
 `λ` mean the same as in ridge for errors with a variance of one, because half the ridge loss is then the negative log
