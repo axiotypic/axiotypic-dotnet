@@ -148,7 +148,7 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
 
     internal string Line(ProgressStep step, TimeSpan elapsed, int? width)
     {
-        var name = Escape(step.Name ?? "");
+        var name = Escape(step.Name);
         var count = step.Completed.ToString("N0", CultureInfo.InvariantCulture);
         var counts = step.Total is { } total ? FormattableString.Invariant($"{count} of {total:N0}") : count;
         var values = FormattableString.Invariant($"{counts}  {(long)elapsed.TotalMinutes}:{elapsed.Seconds:00}");

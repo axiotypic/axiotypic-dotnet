@@ -54,6 +54,18 @@ Scripts that compare standard error can see an extra line when an asynchronous a
 stop. With the default limit it says `Canceling. Waiting up to 15 seconds for the command to stop.` The limit, the
 last message and the exit code stay the same. See [how a run ends](src/Axiotypic.CommandLine/README.md#how-a-run-ends).
 
+### Names that were null
+
+A default `ProgressStep` now has an empty `Name`, not null. It equals a step with an empty name and the same counts. A step
+made with a null name has an empty one too.
+
+`ProcessStartException` and `ProgramNotFoundException` now refuse a null or empty program with an `ArgumentException` for
+`program`. This matters only if you create them yourself, for example in a test.
+
+### Deeply nested alternatives
+
+Text output no longer overflows the stack when a `RawBlock` holds another in its alternative many thousands of times.
+
 ### Breaking change to command results
 
 Rebuild tools that used `ResultWriter<T>.Text` or `.Table`. Set `Content` to a function that takes the result and
