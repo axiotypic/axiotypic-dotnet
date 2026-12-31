@@ -3,7 +3,7 @@ empty.net.arrow.pandas,.NET frame,ff12b204624544ed
 empty.net.arrow.pandas,pyarrow reads Arrow,273b6d0ee37d955a
 empty.net.arrow.pandas,pyarrow writes Parquet,6929f2d3066f2849
 empty.net.arrow.pandas,pandas reads Parquet and writes Arrow,a6b064481a28919e
-empty.net.arrow.pandas,ArrowFrame reads Arrow,0b045751bef8d2d7
+empty.net.arrow.pandas,ArrowFrame reads Arrow,9280d1d5d64b01f8
 empty.net.arrow.pandas_schema,.NET frame,ff12b204624544ed
 empty.net.arrow.pandas_schema,pyarrow reads Arrow,273b6d0ee37d955a
 empty.net.arrow.pandas_schema,pyarrow writes Parquet,6929f2d3066f2849
@@ -35,7 +35,7 @@ empty.net.duckdb.pyarrow,Import reads DuckDB,9d5780e8a1d4f854
 empty.python.arrow.pandas,Python table,7261ef003eb9f4b8
 empty.python.arrow.pandas,pyarrow writes Parquet,295b0bfac76f0262
 empty.python.arrow.pandas,pandas reads Parquet and writes Arrow,a6b064481a28919e
-empty.python.arrow.pandas,ArrowFrame reads Arrow,0b045751bef8d2d7
+empty.python.arrow.pandas,ArrowFrame reads Arrow,9280d1d5d64b01f8
 empty.python.arrow.pandas_schema,Python table,7261ef003eb9f4b8
 empty.python.arrow.pandas_schema,pyarrow writes Parquet,295b0bfac76f0262
 empty.python.arrow.pandas_schema,pandas_schema reads Parquet and writes Arrow,fcf53e039c061ef2
@@ -70,7 +70,7 @@ fixture.net.arrow.pandas,.NET frame,a75e86561f613d47
 fixture.net.arrow.pandas,pyarrow reads Arrow,e2d90b50d2684ea1
 fixture.net.arrow.pandas,pyarrow writes Parquet,dafe798e6b37aa7e
 fixture.net.arrow.pandas,pandas reads Parquet and writes Arrow,2f4d2ada6bb4eab4
-fixture.net.arrow.pandas,ArrowFrame reads Arrow,3c46bc5d4ae3b87e
+fixture.net.arrow.pandas,ArrowFrame reads Arrow,c11d22c995215b15
 fixture.net.arrow.pandas_schema,.NET frame,a75e86561f613d47
 fixture.net.arrow.pandas_schema,pyarrow reads Arrow,e2d90b50d2684ea1
 fixture.net.arrow.pandas_schema,pyarrow writes Parquet,dafe798e6b37aa7e
@@ -102,7 +102,9 @@ fixture.net.duckdb.pyarrow,Import reads DuckDB,3ee8b7e16dc53d43
 fixture.python.arrow.pandas,Python table,ee91f9c2f902c34d
 fixture.python.arrow.pandas,pyarrow writes Parquet,f28d06d310ead21b
 fixture.python.arrow.pandas,pandas reads Parquet and writes Arrow,2f4d2ada6bb4eab4
-fixture.python.arrow.pandas,ArrowFrame reads Arrow,3c46bc5d4ae3b87e
+fixture.python.arrow.pandas,ArrowFrame reads Arrow,c11d22c995215b15
+fixture.python.arrow.pandas,pyarrow reads Arrow,42d116716df5e6be
+fixture.python.arrow.pandas,pyarrow writes Parquet again,fc7a1f4c76fbc32d
 fixture.python.arrow.pandas_schema,Python table,ee91f9c2f902c34d
 fixture.python.arrow.pandas_schema,pyarrow writes Parquet,f28d06d310ead21b
 fixture.python.arrow.pandas_schema,pandas_schema reads Parquet and writes Arrow,a5bd017f1e34d51f
@@ -137,7 +139,7 @@ groups.net.arrow.pandas,.NET frame,3c0342758b9242f0
 groups.net.arrow.pandas,pyarrow reads Arrow,beff5dee04873d24
 groups.net.arrow.pandas,pyarrow writes Parquet,25dbcad9c149b53b
 groups.net.arrow.pandas,pandas reads Parquet and writes Arrow,39b4f16ba7a8b435
-groups.net.arrow.pandas,ArrowFrame reads Arrow,3c46bc5d4ae3b87e
+groups.net.arrow.pandas,ArrowFrame reads Arrow,1828309429f52fcb
 groups.net.arrow.pandas_schema,.NET frame,3c0342758b9242f0
 groups.net.arrow.pandas_schema,pyarrow reads Arrow,beff5dee04873d24
 groups.net.arrow.pandas_schema,pyarrow writes Parquet,25dbcad9c149b53b
@@ -169,7 +171,9 @@ groups.net.duckdb.pyarrow,Import reads DuckDB,d9832d6fa4ff1a2a
 groups.python.arrow.pandas,Python table,5480eaf8d0e1e299
 groups.python.arrow.pandas,pyarrow writes Parquet,af109120d6a130cb
 groups.python.arrow.pandas,pandas reads Parquet and writes Arrow,39b4f16ba7a8b435
-groups.python.arrow.pandas,ArrowFrame reads Arrow,3c46bc5d4ae3b87e
+groups.python.arrow.pandas,ArrowFrame reads Arrow,1828309429f52fcb
+groups.python.arrow.pandas,pyarrow reads Arrow,5faf75de719f1d49
+groups.python.arrow.pandas,pyarrow writes Parquet again,fa01363515619fa7
 groups.python.arrow.pandas_schema,Python table,5480eaf8d0e1e299
 groups.python.arrow.pandas_schema,pyarrow writes Parquet,af109120d6a130cb
 groups.python.arrow.pandas_schema,pandas_schema reads Parquet and writes Arrow,8cfaebebd45ff19f
@@ -203,6 +207,6 @@ groups.python.duckdb.pyarrow,pyarrow reads Parquet,33f6c110baad7b4d
 reserved_int32,results,c057f914ee3cc09c
 reserved_int64,results,0db12afee60fdf8f
 levels,results,010630ad6ff1badd
-pandas_file,results,75e81a191c8c8227
+pandas_file,results,e915c8048ef6dac9
 declared,.NET frame,a75e86561f613d47
 declared,Import with declared levels and labels,39a621bcb51d27a1
