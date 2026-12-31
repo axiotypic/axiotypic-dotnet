@@ -162,6 +162,36 @@ public sealed class SdkPipelineTests
             () => ReadAsync(container, new ItemRequestOptions { SessionToken = "0:-1#1" }));
     }
 
+    [Fact]
+    public async Task ABulkOperationAcceptsOptionsWhoseOwnerWasCleared()
+    {
+        using var gateway = new FakeGateway();
+        var clientOptions = FakeGateway.CreateOptions(gateway).AddSessionTokenMerging();
+        clientOptions.AllowBulkExecution = true;
+        using var client = FakeGateway.CreateClient(clientOptions);
+        var container = client.GetContainer("shop", "orders");
+
+        var cleared = new ItemRequestOptions();
+        cleared.SetSessionTokenOwner(null);
+        var setThenCleared = new ItemRequestOptions();
+        setThenCleared.SetSessionTokenOwner(FakeGateway.OwnerId);
+        setThenCleared.SetSessionTokenOwner(string.Empty);
+
+        // The SDK checks the options before it sends a batch. The gateway refuses every batch, so an operation whose
+        // options pass the check gets that answer.
+        foreach (var options in new[] { new ItemRequestOptions(), cleared, setThenCleared })
+        {
+            var before = gateway.Batches;
+            using var response = await container
+                .ReadItemStreamAsync(
+                    "order-1", new PartitionKey("order-1"), options, TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(before + 1, gateway.Batches);
+        }
+    }
+
     private static async Task<ResponseMessage> ReadAsync(Container container, ItemRequestOptions? options)
     {
         // The SDK retries some failures for a long time.

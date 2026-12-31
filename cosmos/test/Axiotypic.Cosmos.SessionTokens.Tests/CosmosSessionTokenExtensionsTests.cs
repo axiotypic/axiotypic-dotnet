@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using Microsoft.Azure.Cosmos;
 
 namespace Axiotypic.Cosmos.SessionTokens.Tests;
@@ -51,6 +53,72 @@ public sealed class CosmosSessionTokenExtensionsTests
         options.SetSessionTokenOwner(null);
 
         Assert.Equal("mine", Assert.Single(options.Properties).Key);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ClearingAnOwnerThatWasNeverSetChangesNothing(string? cleared)
+    {
+        var options = new ItemRequestOptions();
+        options.SetSessionTokenOwner(cleared);
+        Assert.Null(options.Properties);
+
+        foreach (var properties in new IReadOnlyDictionary<string, object>[]
+        {
+            new Dictionary<string, object>(),
+            new Dictionary<string, object> { ["mine"] = 1 },
+            ReadOnlyDictionary<string, object>.Empty,
+            ImmutableDictionary<string, object>.Empty.Add("mine", 1),
+        })
+        {
+            options.Properties = properties;
+            options.SetSessionTokenOwner(cleared);
+            Assert.Same(properties, options.Properties);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ClearingTheOnlyPropertyRemovesTheDictionary(string? cleared)
+    {
+        RequestOptions[] all = [new ItemRequestOptions(), new QueryRequestOptions(), new TransactionalBatchRequestOptions()];
+
+        foreach (var options in all)
+        {
+            options.SetSessionTokenOwner(ResourceIds.First);
+            options.SetSessionTokenOwner(cleared);
+            Assert.Null(options.Properties);
+
+            // Again, and then a new owner.
+            options.SetSessionTokenOwner(cleared);
+            Assert.Null(options.Properties);
+            options.SetSessionTokenOwner(ResourceIds.New);
+            Assert.Equal(ResourceIds.New, Assert.Single(options.Properties!).Value);
+        }
+    }
+
+    [Fact]
+    public void ClearingTheOwnerLeavesADictionaryOfTheCallerAlone()
+    {
+        var properties = new Dictionary<string, object> { [CosmosSessionTokenHandler.OwnerPropertyName] = ResourceIds.First };
+        var options = new ItemRequestOptions { Properties = properties };
+
+        options.SetSessionTokenOwner(null);
+
+        Assert.Null(options.Properties);
+        Assert.Equal(ResourceIds.First, Assert.Single(properties).Value);
+
+        // A copy compares names exactly, as the handler does, whatever the caller's dictionary does.
+        properties = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [CosmosSessionTokenHandler.OwnerPropertyName.ToUpperInvariant()] = "mine",
+        };
+        options.Properties = properties;
+        options.SetSessionTokenOwner(null);
+
+        Assert.Equal("mine", Assert.Single(options.Properties).Value);
     }
 
     [Fact]

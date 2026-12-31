@@ -105,7 +105,7 @@ split. Check that it fits where you put it. Browsers limit a cookie to about 4 K
 ## Limits
 
 - **Bulk execution.** The SDK refuses a session token, or an owner, on an operation of a client with
-  `AllowBulkExecution`.
+  `AllowBulkExecution`. To use the same options again, set `SessionToken` to null and call `SetSessionTokenOwner(null)`.
 - **Strong consistency between regions.** Merging does not add it. A process that has no token for a write can still
   read an older version.
 - **Unknown formats.** If a carried token cannot be read, the SDK uses its own session for that request. If a response
