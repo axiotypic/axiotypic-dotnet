@@ -48,6 +48,21 @@ let ``pairs tell documents with the same words apart`` () =
     Assert.True(pairs[0] > 0.6 && pairs[1] < 0.4)
 
 [<Fact>]
+let ``a classifier of weighted words ignores the length of a document`` () =
+    let plan = start.Then(Transforms.WeightWords()).Then(Classifiers.Logistic 0.1)
+    let scores = ValidationScores(ValidationScore.LogLoss, KeepModels = true)
+    let report = Validation.CrossValidate(plan, scores, documents, labels, split)
+    let model = report.FoldModels[0]
+
+    // Two of the four training documents have each word.
+    Assert.Equal(1. + log (5. / 3.), (nonNull model.Weighter).Weights[0], 15)
+    Assert.Equal(1. + log (5. / 3.), (nonNull model.Weighter).Weights[1], 15)
+    let probabilities = model.PredictProbabilities [ "red"; "red red red"; "blue"; "green" ]
+    Assert.Equal(probabilities[0], probabilities[1], 15)
+    Assert.True(probabilities[0] > 0.6 && probabilities[2] < 0.4)
+    Assert.Equal(report.Predictions[4], probabilities[3])
+
+[<Fact>]
 let ``a scaled classifier keeps the original label rule`` () =
     let rule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
     let plan = start.Then(Transforms.ScaleSparse()).Then(Classifiers.Logistic(1., rule))

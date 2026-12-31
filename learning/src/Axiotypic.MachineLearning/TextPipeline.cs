@@ -26,11 +26,13 @@ namespace Axiotypic.MachineLearning;
 public sealed class TextPipeline
 {
     private readonly WordCounter _wordCounter;
+    private readonly WordWeighter? _weighter;
     private readonly SparseScaler? _scaler;
 
-    private TextPipeline(WordCounter wordCounter, SparseScaler? scaler)
+    private TextPipeline(WordCounter wordCounter, WordWeighter? weighter = null, SparseScaler? scaler = null)
     {
         _wordCounter = wordCounter;
+        _weighter = weighter;
         _scaler = scaler;
     }
 
@@ -39,23 +41,36 @@ public sealed class TextPipeline
     public static TextPipeline Start(WordCounter transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
-        return new TextPipeline(transform, null);
+        return new TextPipeline(transform);
     }
 
     /// <summary>Scales the columns of the counts.</summary>
     /// <param name="transform">The scaler that divides sparse columns by their training standard deviations.</param>
-    /// <exception cref="InvalidOperationException">The pipeline already scales the counts.</exception>
+    /// <exception cref="InvalidOperationException">The pipeline already scales the counts or weights the
+    /// words.</exception>
     public TextPipeline Then(SparseScaler transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
-        return _scaler is null
-            ? new TextPipeline(_wordCounter, transform)
-            : throw new InvalidOperationException("The pipeline already scales the counts.");
+        CheckCountsAreUnchanged();
+        return new TextPipeline(_wordCounter, scaler: transform);
     }
 
-    /// <summary>Uses the counts, or the scaled counts, to fit the final estimator.</summary>
+    /// <summary>Weights each word by how rare it is and scales each document to length 1.</summary>
+    /// <remarks>The best penalty for the final model can be very different from the one for plain counts, so search for
+    /// it again. A pipeline cannot also scale the columns, because that would undo the length of 1.</remarks>
+    /// <param name="transform">The step that learns the weights from the training documents.</param>
+    /// <exception cref="InvalidOperationException">The pipeline already scales the counts or weights the
+    /// words.</exception>
+    public TextPipeline Then(WordWeighter transform)
+    {
+        ArgumentNullException.ThrowIfNull(transform);
+        CheckCountsAreUnchanged();
+        return new TextPipeline(_wordCounter, weighter: transform);
+    }
+
+    /// <summary>Uses the counts, or the weighted or scaled counts, to fit the final estimator.</summary>
     /// <typeparam name="TModel">Type of fitted regression model.</typeparam>
-    /// <param name="regressor">The regressor to fit on the word counts after any scaling.</param>
+    /// <param name="regressor">The regressor to fit on the word counts after any weights or scales.</param>
     public TextRegressionPipeline<TModel> Then<TModel>(ISparseRegressor<TModel> regressor)
         where TModel : ISparseRegressionModel
     {
@@ -108,19 +123,22 @@ public sealed class TextPipeline
         SavedFileLimits? limits = null) where TModel : ISparseBinaryClassificationModel =>
         BinaryClassifierFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
 
-    internal (FittedWordCounter Words, FittedSparseScaler? Scaler, SparseMatrix<double> Features) FitFeatures(
-        IReadOnlyList<string> documents, CancellationToken cancellationToken)
+    // At most one of the weighter and the scaler is not null.
+    internal (FittedWordCounter Words, FittedWordWeighter? Weighter, FittedSparseScaler? Scaler,
+        SparseMatrix<double> Features) FitFeatures(IReadOnlyList<string> documents, CancellationToken cancellationToken)
     {
-        var (words, features) = _wordCounter.FitAndCount(documents, cancellationToken);
-        var scaler = _scaler?.FitValidated(features);
-        if (scaler is not null)
-        {
-            features = scaler.TransformValidated(features);
-        }
-
+        var (words, counts) = _wordCounter.FitAndCount(documents, cancellationToken);
+        var weighter = _weighter?.FitValidated(counts);
+        var scaler = _scaler?.FitValidated(counts);
+        var features = Change(counts, weighter, scaler);
         cancellationToken.ThrowIfCancellationRequested();
-        return (words, scaler, features);
+        return (words, weighter, scaler, features);
     }
+
+    /// <summary>Applies the fitted step between the words and the model, if there is one.</summary>
+    internal static SparseMatrix<double> Change(SparseMatrix<double> counts, FittedWordWeighter? weighter,
+        FittedSparseScaler? scaler) =>
+        weighter?.TransformValidated(counts) ?? scaler?.TransformValidated(counts) ?? counts;
 
     internal static void CheckTraining(int documents, ReadOnlySpan<double> targets)
     {
@@ -135,5 +153,18 @@ public sealed class TextPipeline
         }
 
         DenseData.CheckTargets(targets);
+    }
+
+    private void CheckCountsAreUnchanged()
+    {
+        if (_scaler is not null)
+        {
+            throw new InvalidOperationException("The pipeline already scales the counts.");
+        }
+
+        if (_weighter is not null)
+        {
+            throw new InvalidOperationException("The pipeline already weights the words.");
+        }
     }
 }
