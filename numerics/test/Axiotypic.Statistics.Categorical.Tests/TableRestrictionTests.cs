@@ -251,6 +251,23 @@ public sealed class TableRestrictionTests
     }
 
     [Fact]
+    public void RescalingAnEquationLeavesItsTargetAndWaldTestUnchanged()
+    {
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var table = CountTable.Create([a], [8, 30]);
+        var fit = Fit(table, SamplingPlan.Poisson, [Generator.Of(a)]);
+        var inference = Infer(fit);
+        foreach (var scale in new[] { double.MaxValue, 1e-200 })
+        {
+            // With treatment coding the intercept plus the slope is the log mean of the second cell.
+            // The hypothesis sets this to 1. Its unrestricted estimate has variance 1/30.
+            var equation = Contrast.Linear(fit.Basis.ColumnRank.Schema, [scale, scale]).EqualTo([scale]);
+            Near([8, Math.E], Restrict(fit, equation).FittedCounts);
+            Near(30 * Math.Pow(Math.Log(30) - 1, 2), inference.WaldTest(equation).Statistic);
+        }
+    }
+
+    [Fact]
     public void AnExtremeTargetGivesNoFit()
     {
         // An odds ratio of exp(10000) needs a mean that a double cannot hold.

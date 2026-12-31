@@ -662,7 +662,8 @@ The declared order starts with school A, even though the first row is for B. The
 from the common slope on the log odds scale. Add them to the corresponding draws of the common slope to get A's slopes.
 Three schools give little information about a correlation. With many rows per school, use `groupEffectsWith` to [sample
 the coefficients of each school][group-means]. If the data hold every group that you want to describe, use
-`zeroSumEffects` to [make the effects add up to zero][zero-sum].
+`zeroSumEffects` to [make the effects add up to zero][zero-sum]. With two groupings, such as year and age group, use
+`zeroSumTable` for a [table of effects][zero-sum-table].
 
 Use a prior for a positive scale. Give an array that you bind to a name the type `RealDistribution array`,
 as above. An array written inside a call to `Correlated` needs no type.
@@ -833,9 +834,10 @@ With only three readings these estimates can be unstable. In one run LOO flagged
 The approximation reweights the draws to estimate the effect of leaving out a reading. If the weights are
 unreliable, refit without that reading and score it with the new fit. Also check `waic.WarningCount` before using WAIC.
 
-Use `PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. For
-[integrated scores][core-groups], pass one joint term per group in first-appearance order and the original data and
-group keys in row order. The C# example shows how to average over one new effect shared by all rows of a group.
+To score a new group, let `LogLikelihood` [average over one or two normal effects][core-groups] that all of its rows
+share, such as a level and a slope. For other effects, calculate the averages yourself and use
+`PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. Pass one joint term per
+group in first-appearance order and the original data and group keys in row order.
 
 ```fsharp
 open System
@@ -948,6 +950,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
 [zero-sum]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-effects-add-up-to-zero
+[zero-sum-table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#use-a-table-for-two-groupings
 [reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx

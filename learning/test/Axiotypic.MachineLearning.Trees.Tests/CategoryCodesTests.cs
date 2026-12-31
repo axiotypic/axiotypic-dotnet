@@ -11,7 +11,9 @@ public sealed class CategoryCodesTests
     public void EachCategoryGetsItsPositionInTheOrder()
     {
         var categories = CategorySet.CreateOrdered("card", "cash", "voucher");
-        Assert.Equal([1.0, 0, 3, double.NaN, 2], CategoryCodes.Encode<string>(["cash", "card", "Card", null!, "voucher"], categories));
+        string?[] values = ["cash", "card", "Card", null, "voucher"];
+        Assert.Equal([1.0, 0, 3, double.NaN, 2], CategoryCodes.Encode(values, categories));
+        Assert.Equal([0.0, double.NaN, 1], CategoryCodes.Encode<double>([1, double.NaN, 2], CategorySet.CreateOrdered(1.0)));
 
         // A read-only set is the kind that a series has.
         Assert.Equal([2.0], CategoryCodes.Encode<string>(["voucher"], categories.AsReadOnly()));
@@ -35,7 +37,7 @@ public sealed class CategoryCodesTests
         var tree = TreeRegressors.RegressionTree(maxLeaves: 2, categories: new CategoryColumns([0], minRows: 1, shrinkage: 0));
         var model = tree.Fit(BoostedTreesTests.Column(CategoryCodes.Encode<string>(values, categories)), [10, 0, 10, 10, 0, 10],
             cancellationToken: TestContext.Current.CancellationToken);
-        var later = BoostedTreesTests.Column(CategoryCodes.Encode<string>(["b", "d", null!], categories));
+        var later = BoostedTreesTests.Column(CategoryCodes.Encode<string>(["b", "d", null], categories));
         var predictions = model.Predict(later);
         Assert.Equal([0.0, 10, 10], predictions);
         Assert.Equal(1, model.CountNewCategories(later).RowCount);

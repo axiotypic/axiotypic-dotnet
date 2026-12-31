@@ -320,6 +320,107 @@ let folds =
 near "held-out class share" 0.25 folds.Probabilities[ReadOnlySpan<nativeint> [| 1n; 1n |]]
 near "held-out class log loss" (2. * log 2.) folds.PooledScore
 
+// A classifier for three classes, where each class has its own column. By symmetry the slopes on the standardized columns
+// are a(1 - 1/3) for the class of the column and -a/3 for the others. The loss and the penalty add up to
+// 3 ln(1 + 2 exp(-3a/sqrt 2)) + penalty a^2. With this penalty the minimum is at a = sqrt 2 ln 2 / 3, which gives the class
+// of a row the probability 1/2 and each of the others 1/4.
+let declared = ClassLabels("C", "A", "B")
+let rowClasses = [| "B"; "C"; "A" |]
+let indicators = [| 0.; 0.; 1.; 1.; 0.; 0.; 0.; 1.; 0. |]
+
+let classPlans: IMulticlassClassifier<_> list =
+    [
+        for penalty in [ 1000.; 27. / (8. * log 2.) ] ->
+            start.Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance = 1e-13))
+    ]
+
+let checkMulticlass label rows (save: Stream -> unit) (load: Stream -> #IMulticlassClassificationModel) model =
+    let probabilities (model: IMulticlassClassificationModel) = Array.ofSeq (model.PredictProbabilities rows)
+    let expected = probabilities model
+    near label 0.5 expected[2]
+    near (label + ", another class") 0.25 expected[0]
+    use file = new MemoryStream()
+    save file
+    file.Position <- 0L
+    let loaded = load file
+
+    if loaded.Classes <> declared || probabilities loaded <> expected || loaded.PredictLabels rows <> rowClasses then
+        failwith (label + ": the loaded classifier differs from the saved one.")
+
+let multiclassPlan = start.Then(Classifiers.MultinomialLogistic(declared, 27. / (8. * log 2.), tolerance = 1e-13))
+let multiclass = multiclassPlan.Fit(matrix 3 indicators, rowClasses)
+
+multiclass
+|> checkMulticlass
+    "three classes"
+    (matrix 3 indicators)
+    multiclass.Save
+    Pipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel>
+
+multiclass.Model
+|> checkMulticlass
+    "three classes, model alone"
+    (multiclass.Standardizer.Transform(matrix 3 indicators))
+    multiclass.Model.Save
+    MultinomialLogisticClassificationModel.Load
+
+// Twice the rows, so that each fold can train on every class. The weaker penalty wins.
+let search =
+    Validation.SelectBest(
+        ValidationScores ValidationScore.LogLoss,
+        classPlans,
+        matrix 3 (Array.append indicators indicators),
+        Array.append rowClasses rowClasses,
+        Splits.KFold(2, shuffle = false)
+    )
+
+near "best of two penalties" 1. (float search.BestIndex)
+near "held-out log loss" (log 2.) search.Best.PooledScore
+
+// The same rows as a sparse matrix, without the standardization. The slopes on each column are a for its class and -a/2 for
+// the others. With this penalty the minimum is at a = 2 ln 2 / 3, which gives the same probabilities as above. A row with
+// no entries is as likely to be in any class, and the tie goes to the class declared first.
+let sparseClasses =
+    Classifiers
+        .MultinomialLogistic(declared, 3. / (4. * log 2.), tolerance = 1e-13)
+        .Fit(toSparse (matrix 3 indicators), rowClasses)
+
+let sparseRows = toSparse (matrix 3 [| 0.; 0.; 1.; 0.; 0.; 0. |])
+let sparseProbabilities = Array.ofSeq (sparseClasses.PredictProbabilities sparseRows)
+near "three classes, sparse" 0.5 sparseProbabilities[2]
+near "three classes, sparse, another class" 0.25 sparseProbabilities[0]
+near "three classes, sparse, no entries" (1. / 3.) sparseProbabilities[5]
+
+if sparseClasses.PredictLabels sparseRows <> [| "B"; "C" |] then failwith "three classes, sparse: wrong labels."
+
+// Each fold trains on the same three rows, so every held-out row has the probability 1/2 again.
+let sparseReport =
+    Validation.CrossValidate(
+        ValidationScores ValidationScore.LogLoss,
+        Classifiers.MultinomialLogistic(declared, 3. / (4. * log 2.), tolerance = 1e-13),
+        toSparse (matrix 3 (Array.append indicators indicators)),
+        Array.append rowClasses rowClasses,
+        Splits.KFold(2, shuffle = false),
+        FitOptions(MaxDegreeOfParallelism = 2)
+    )
+
+near "three classes, sparse, held-out log loss" (log 2.) sparseReport.PooledScore
+
+// The plan fits both kinds of features. A function that does not name one takes a tensor.
+let validateClasses features =
+    Validation.CrossValidate(
+        ValidationScores ValidationScore.LogLoss,
+        Classifiers.MultinomialLogistic(declared, 3. / (4. * log 2.), tolerance = 1e-13),
+        features,
+        Array.append rowClasses rowClasses,
+        Splits.KFold(2, shuffle = false)
+    )
+
+near
+    "three classes, dense, held-out log loss"
+    (log 2.)
+    (validateClasses (matrix 3 (Array.append indicators indicators))).PooledScore
+
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])

@@ -14,6 +14,7 @@ public sealed class GlsFit
     private readonly double[] _means;
     private readonly double[] _residuals;
     private readonly double[] _whitened;
+    private readonly Scaled _dispersion;
     private readonly double[] _factor;
     private readonly double[] _covariance;
 
@@ -49,15 +50,32 @@ public sealed class GlsFit
         if (!double.IsFinite(SumOfSquares) || !TensorPrimitives.IsFiniteAll<double>(_means))
             throw new OverflowException("A fitted value or the sum of squares overflowed.");
 
-        Dispersion = scale == CovarianceScale.Known ? 1 : DegreesOfFreedom > 0 ? SumOfSquares / DegreesOfFreedom : double.NaN;
+        _dispersion = GetDispersion();
         _factor = new double[solution.Factor.Length];
-        var multiplier = Math.Sqrt(Dispersion);
+        var multiplier = Math.Sqrt(_dispersion.Value);
         for (var i = 0; i < _factor.Length; i++)
-            _factor[i] = Math.ScaleB(multiplier * solution.Factor[i], -solution.ColumnExponents[i / Rank]);
+            _factor[i] = Math.ScaleB(multiplier * solution.Factor[i], _dispersion.Exponent / 2 - solution.ColumnExponents[i / Rank]);
 
         _covariance = CoefficientFactor.GetCovariance(_factor, Rank);
         if (!double.IsNaN(Dispersion) && !TensorPrimitives.IsFiniteAll<double>(_covariance))
             throw new OverflowException("A coefficient variance overflowed.");
+    }
+
+    private Scaled GetDispersion()
+    {
+        if (Scale == CovarianceScale.Known)
+            return new Scaled(1, 0);
+        if (DegreesOfFreedom == 0)
+            return new Scaled(double.NaN, 0);
+
+        var variance = SumOfSquares / DegreesOfFreedom;
+        if (double.IsNormal(variance))
+            return new Scaled(variance, 0);
+
+        // A large common scale in the supplied covariance cancels in both covariance calculations.
+        // Squaring the whitened residuals can lose that scale, so keep its power of two apart.
+        var norm = ScaledNorm.Measure(_whitened);
+        return new Scaled(norm.Value * norm.Value / DegreesOfFreedom, 2 * norm.Exponent);
     }
 
     /// <summary>Gets the original model, with the untransformed rows and offset.</summary>
@@ -92,7 +110,8 @@ public sealed class GlsFit
 
     /// <summary>Gets one for known covariance, otherwise the sum of squares per residual degree of freedom,
     /// or NaN if none remain.</summary>
-    public double Dispersion { get; }
+    /// <remarks>A small multiplier can round to zero here. The covariance calculations retain its scale.</remarks>
+    public double Dispersion => _dispersion.Restore();
 
     /// <summary>Gets the coefficient covariance including dispersion, all NaN when dispersion cannot be estimated.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [Rank, Rank]);
@@ -143,12 +162,22 @@ public sealed class GlsFit
         {
             for (var j = 0; j < rows.RowCount; j++)
             {
-                result[i, j] = Math.FusedMultiplyAdd(Dispersion, covariance.Matrix[i, j], result[i, j]);
+                result[i, j] = AddErrorCovariance(result[i, j], covariance.Matrix[i, j]);
                 if (!double.IsFinite(result[i, j]))
                     throw new OverflowException("A prediction variance overflowed.");
             }
         }
 
         return result;
+    }
+
+    private double AddErrorCovariance(double mean, double error)
+    {
+        if (_dispersion.Exponent == 0)
+            return Math.FusedMultiplyAdd(_dispersion.Value, error, mean);
+
+        // The entry can be near the largest double. Combine the exponents before restoring the product.
+        var entry = new Scaled(error, _dispersion.Exponent).Normalize();
+        return mean + Math.ScaleB(_dispersion.Value * entry.Value, entry.Exponent);
     }
 }

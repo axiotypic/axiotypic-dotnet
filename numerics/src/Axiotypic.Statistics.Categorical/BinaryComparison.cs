@@ -25,11 +25,8 @@ public static class BinaryComparison
         var included = new bool[response.CategoryCount];
         CheckGroup(successes, included, nameof(successes));
         CheckGroup(failures, included, nameof(failures));
-        if (spec.Design.Missing.Count != 0)
-            return new MissingData(spec.Design.Missing);
         var events = new int[response.Count];
         var trials = new int[response.Count];
-        var active = new List<int>();
         for (var i = 0; i < trials.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -39,24 +36,39 @@ public static class BinaryComparison
             trials[i] = events[i];
             foreach (var c in failures)
                 trials[i] += row[c];
-            if (trials[i] != 0)
-                active.Add(i);
         }
-        if (active.Count == 0)
+        return FitRows(spec.Design, events, trials, cancellationToken);
+    }
+
+    internal static FitResult<BinomialFit> FitRows(DesignMatrix design, int[] events, int[] trials, CancellationToken token)
+    {
+        if (design.Missing.Count != 0)
+            return new MissingData(design.Missing);
+        var empty = trials.AsSpan().Count(0);
+        if (empty == trials.Length)
             return new RankDeficient();
-        if (CategoryDesign.FirstSlope(spec.Design) != 0 && (events.All(x => x == 0) || events.AsSpan().SequenceEqual(trials)))
+        if (CategoryDesign.FirstSlope(design) != 0
+            && (!events.AsSpan().ContainsAnyExcept(0) || events.AsSpan().SequenceEqual(trials)))
             return new Separated(0);
 
+        // Binomial copies the counts, so the next comparison can reuse both arrays.
         var y = Response.Binomial(Series.Create(events, name: AvailableName("successes")),
             Series.Create(trials, name: AvailableName("trials")));
-        var binary = new RegressionSpec(spec.Design, y, Link.Logit);
-        if (active.Count != trials.Length)
-            binary = binary.SelectRows([.. active]);
-        return GeneralizedLinearModel.FitBinomial(binary, cancellationToken);
+        var binary = new RegressionSpec(design, y, Link.Logit);
+        if (empty > 0)
+        {
+            var active = new int[trials.Length - empty];
+            var count = 0;
+            for (var i = 0; i < trials.Length; i++)
+                if (trials[i] != 0)
+                    active[count++] = i;
+            binary = binary.SelectRows(active);
+        }
+        return GeneralizedLinearModel.FitBinomial(binary, token);
 
         string AvailableName(string name)
         {
-            while (spec.Design.Schema.Inputs.Any(input => input.Name == name))
+            while (design.Schema.Inputs.Any(input => input.Name == name))
                 name += "_";
             return name;
         }
@@ -77,12 +89,21 @@ public static class BinaryComparison
     internal static FitResult<BinomialFit>[] Partitions(CategoricalResponseSpec spec, bool cumulative, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        var classes = Enumerable.Range(0, spec.Classes.LevelCount).ToArray();
-        var results = new FitResult<BinomialFit>[classes.Length - (cumulative ? 1 : 0)];
-        for (var i = 0; i < results.Length; i++)
-            results[i] = cumulative
-                ? Pool(spec, classes.AsSpan(0, i + 1), classes.AsSpan(i + 1), token)
-                : Pool(spec, [i], [.. classes.Where(c => c != i)], token);
+        token.ThrowIfCancellationRequested();
+        var response = spec.Response;
+        var events = new int[response.Count];
+        var trials = response.Trials.ToArray();
+        var results = new FitResult<BinomialFit>[response.CategoryCount - (cumulative ? 1 : 0)];
+        for (var c = 0; c < results.Length; c++)
+        {
+            for (var i = 0; i < events.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var count = response.Counts[i * response.CategoryCount + c];
+                events[i] = cumulative ? events[i] + count : count;
+            }
+            results[c] = FitRows(spec.Design, events, trials, token);
+        }
         return results;
     }
 }

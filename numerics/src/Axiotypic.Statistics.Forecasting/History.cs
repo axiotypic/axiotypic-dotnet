@@ -54,7 +54,7 @@ internal static class History
     /// </remarks>
     public static double Sum(ReadOnlySpan<double> values)
     {
-        var sum = new ExactProductSum();
+        var sum = new ExactDouble.FiniteSum();
         foreach (var value in values)
         {
             if (double.IsNaN(value))
@@ -62,10 +62,10 @@ internal static class History
                 return double.NaN;
             }
 
-            sum.AddProduct(value, 1.0);
+            sum.Add(value);
         }
 
-        return sum.GetSum();
+        return sum.Scale(1, 1);
     }
 
     /// <summary>
@@ -87,10 +87,7 @@ internal static class History
             var after = values[length - 1];
             if (!double.IsNaN(before) && !double.IsNaN(after))
             {
-                var change = new ExactProductSum();
-                change.AddProduct(after, 1.0);
-                change.AddProduct(before, -1.0);
-                sum.AddMagnitude(change);
+                sum.AddMagnitude(ExactProductSum.Difference(after, before));
                 count++;
             }
 

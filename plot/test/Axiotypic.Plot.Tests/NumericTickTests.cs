@@ -226,6 +226,37 @@ public class NumericTickTests
     }
 
     [Fact]
+    public void PanelsReuseTheTicksProjectedForTheirOwnRow()
+    {
+        var request = Panel.Create().WithX(Axis.Log10().WithMargin(0).WithTicks([1, 10, 100], ["a", "b", "c"]));
+        var first = Plots.Line([1, 10], [0, 1]).WithX(Axis.Log10());
+        var second = Plots.Line([10, 100], [0, 1]).WithX(Axis.Log10());
+        var panels = Figure.Grid(2, 2, request, first, request, second).WithSharedX(AxisSharing.Row).Prepare().Panels;
+
+        CheckRow(0, ["a", "b"]);
+        CheckRow(2, ["b", "c"]);
+
+        void CheckRow(int start, string[] expected)
+        {
+            var ticks = panels[start].X.RequestedTicks!.Value;
+            Assert.Equal(expected, ticks.Select(tick => tick.Label));
+            Assert.True(ticks.AsSpan().Overlaps(panels[start + 1].X.RequestedTicks!.Value.AsSpan()));
+            Assert.True(panels[start + 1].X.LiteralTickLabels);
+        }
+    }
+
+    [Fact]
+    public void ConflictingLimitsAreRejectedBeforeProjectingSharedTicks()
+    {
+        var log = Panel.Create().WithX(Axis.Log10().WithTicks([1]));
+        var linear = Panel.Create().WithX(Axis.Linear(new Range<int>(0, 1)));
+        var grid = Figure.Grid(1, 2, log, linear).WithSharedX();
+
+        Assert.False(grid.TryPrepare(out _, out var faults));
+        Assert.Equal(PlotDiagnosticCode.AxisTypeMismatch, Assert.Single(faults).Code);
+    }
+
+    [Fact]
     public void LayoutRetriesNeverSubstituteAutomaticTicks()
     {
         var points = Plots.Points([0, 1], [0, 1]);
@@ -268,13 +299,21 @@ public class NumericTickTests
     }
 
     [Fact]
-    public void DecreasingProjectedFractionsReportPrecisionLoss()
+    public void AdjacentSquareRootTicksStayInOrderEvenWhenTheirLabelsOverlap()
     {
         var x = Axis.SquareRoot(new Range<int>(1, 9))
             .WithTicks([4.0000000000000013m, 4.0000000000000014m], ["A", "B"]);
-        var fault = Assert.Single(LayoutFaults(Figure.Single(Panel.Create().WithX(x)), _size));
-        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, fault.Code);
+        var figure = Figure.Single(Panel.Create().WithX(x));
+        var ticks = figure.Prepare().Panels[0].X.RequestedTicks!.Value;
+        Assert.Equal(Math.BitIncrement(0.5), ticks[0].Fraction);
+        Assert.Equal(Math.BitIncrement(ticks[0].Fraction), ticks[1].Fraction);
+        var fault = Assert.Single(LayoutFaults(figure, _size));
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
         Assert.Equal("x", fault.Channel);
+
+        var closer = x.WithTicks([4m, 4.00000000000000000001m], ["A", "B"]);
+        var collision = Assert.Single(LayoutFaults(Figure.Single(Panel.Create().WithX(closer)), _size));
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, collision.Code);
     }
 
     [Fact]

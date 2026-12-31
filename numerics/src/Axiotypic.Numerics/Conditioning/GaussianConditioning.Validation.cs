@@ -75,7 +75,7 @@ public static partial class GaussianConditioning
     }
 
     // A view can repeat an entry, so a matrix can have more entries than an array can hold.
-    private static void CheckOrder(long order, string? name)
+    internal static void CheckOrder(long order, string? name)
     {
         if (order > Array.MaxLength / order)
         {

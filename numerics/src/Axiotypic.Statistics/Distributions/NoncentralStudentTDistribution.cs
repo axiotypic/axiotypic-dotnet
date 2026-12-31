@@ -95,7 +95,7 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
     public double Noncentrality { get; }
 
     /// <summary>Gets the mean, or NaN for one degree of freedom or fewer. It is further from zero than the noncentrality.</summary>
-    public override double Mean => DegreesOfFreedom > 1.0 ? Noncentrality * GetMeanRatio() : double.NaN;
+    public override double Mean => DegreesOfFreedom > 1.0 ? Noncentrality * GetMeanRatio(DegreesOfFreedom, _stirlingError) : double.NaN;
 
     /// <summary>
     /// Gets the variance, which is infinite for two degrees of freedom or fewer, and NaN for one or fewer.
@@ -110,23 +110,7 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
             }
 
             var ratio = DegreesOfFreedom / (DegreesOfFreedom - 2.0);
-            double excess;
-
-            if (DegreesOfFreedom < SmallestExpandedDegreesOfFreedom)
-            {
-                var mean = GetMeanRatio();
-                excess = ratio - (mean * mean);
-            }
-            else
-            {
-                // The two terms above nearly cancel.
-                excess = 0.0;
-                for (var i = s_excessVariance.Length - 1; i >= 0; i--)
-                {
-                    excess = (excess + s_excessVariance[i]) / DegreesOfFreedom;
-                }
-            }
-
+            var excess = GetVarianceOfReciprocal(DegreesOfFreedom, _stirlingError);
             return ratio + (Noncentrality * Noncentrality * excess);
         }
     }
@@ -161,6 +145,46 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
         var peak = new Peak(this, x, 0);
         return peak.GetSum(new TailMeanIntegrand(peak, this, isMean: true))
             / peak.GetSum(new TailMeanIntegrand(peak, this, isMean: false));
+    }
+
+    /// <summary>
+    /// Gets the mean of 1 / S for more than one degree of freedom, where S = √(V / ν). It is the ratio of the mean to the
+    /// noncentrality.
+    /// </summary>
+    /// <param name="degreesOfFreedom">The degrees of freedom ν.</param>
+    /// <param name="stirlingError">The <see cref="GammaFunctions.StirlingError"/> of ν / 2.</param>
+    internal static double GetMeanRatio(double degreesOfFreedom, double stirlingError)
+    {
+        // √(ν / 2) Γ((ν - 1) / 2) / Γ(ν / 2), by Stirling's formula.
+        var half = 0.5 * degreesOfFreedom;
+
+        // Near one degree of freedom the ratio is close to zero, and the subtraction is exact.
+        var logRatio = half < 1.0 ? Math.Log((half - 0.5) / half) : GammaFunctions.LogOnePlus(-0.5 / half);
+        return Math.Exp(
+            ((half - 1.0) * logRatio)
+            + 0.5
+            + GammaFunctions.StirlingError(half - 0.5)
+            - stirlingError);
+    }
+
+    /// <summary>Gets the variance of 1 / S for more than two degrees of freedom, where S = √(V / ν).</summary>
+    /// <inheritdoc cref="GetMeanRatio"/>
+    internal static double GetVarianceOfReciprocal(double degreesOfFreedom, double stirlingError)
+    {
+        if (degreesOfFreedom < SmallestExpandedDegreesOfFreedom)
+        {
+            var mean = GetMeanRatio(degreesOfFreedom, stirlingError);
+            return (degreesOfFreedom / (degreesOfFreedom - 2.0)) - (mean * mean);
+        }
+
+        // The two terms above nearly cancel.
+        var excess = 0.0;
+        for (var i = s_excessVariance.Length - 1; i >= 0; i--)
+        {
+            excess = (excess + s_excessVariance[i]) / degreesOfFreedom;
+        }
+
+        return excess;
     }
 
     private protected override double GetDensity(double x)
@@ -238,21 +262,6 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
         return above > 0.0
             ? SolvePositive(probability, upper: true, start)
             : -Mirror.SolvePositive(probability, upper: false, start);
-    }
-
-    /// <summary>Gets the ratio of the mean to the noncentrality.</summary>
-    private double GetMeanRatio()
-    {
-        // √(ν / 2) Γ((ν - 1) / 2) / Γ(ν / 2), by Stirling's formula.
-        var half = 0.5 * DegreesOfFreedom;
-
-        // Near one degree of freedom the ratio is close to zero, and the subtraction is exact.
-        var logRatio = half < 1.0 ? Math.Log((half - 0.5) / half) : GammaFunctions.LogOnePlus(-0.5 / half);
-        return Math.Exp(
-            ((half - 1.0) * logRatio)
-            + 0.5
-            + GammaFunctions.StirlingError(half - 0.5)
-            - _stirlingError);
     }
 
     private double GetFront(double x, double factor, bool scaled)

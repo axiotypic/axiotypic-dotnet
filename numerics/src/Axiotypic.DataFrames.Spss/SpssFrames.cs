@@ -5,7 +5,7 @@ using Axiotypic.DataFrames.Import;
 
 namespace Axiotypic.DataFrames.Spss;
 
-/// <summary>Reads SPSS data files (.sav) into data frames. The caller owns the stream, even on failure.</summary>
+/// <summary>Reads SPSS data files (.sav) into data frames, and writes them. The caller owns the stream, even on failure.</summary>
 /// <remarks>
 /// <para>A number becomes a <see cref="double"/>, with NaN for a gap. A text becomes a <see cref="string"/> without the
 /// spaces at its end. A date, month, quarter or week becomes an <see cref="NaValue{T}"/> of <see cref="DateOnly"/>, and a
@@ -21,7 +21,7 @@ namespace Axiotypic.DataFrames.Spss;
 /// <see cref="InvalidOperationException"/>. A .zsav or encrypted file throws <see cref="NotSupportedException"/>. None of
 /// these returns an unfinished frame.</para>
 /// </remarks>
-public static class SpssFrames
+public static partial class SpssFrames
 {
     /// <summary>Reads the rest of the stream as one file.</summary>
     /// <exception cref="ArgumentException">A column of reasons would have the name of a variable. Change

@@ -105,7 +105,7 @@ public sealed class TableBasis
     }
 
     /// <summary>States weighted sums of the logs of fitted counts as a contrast of the coefficients.</summary>
-    /// <param name="cells">Positions in the full table, with the last axis varying fastest.</param>
+    /// <param name="cells">Positions in the full table, with the last axis varying fastest. A position can repeat.</param>
     /// <param name="weights">One weight for each position. For more than one sum, give all the weights of the first sum, then
     /// all the weights of the second, and so on.</param>
     /// <returns>A contrast on the schema of <see cref="ColumnRank"/>, with one row for each sum.</returns>
@@ -116,7 +116,10 @@ public sealed class TableBasis
     /// <exception cref="ArgumentOutOfRangeException">A position is outside the table.</exception>
     /// <exception cref="ArgumentException">There are no positions, a cell is impossible or its fixed total is zero, or the
     /// weights are not finite or have the wrong length.</exception>
-    public Contrast Contrast(ReadOnlySpan<int> cells, ReadOnlySpan<double> weights)
+    public Contrast Contrast(ReadOnlySpan<int> cells, ReadOnlySpan<double> weights) => BuildContrast(cells, weights, []);
+
+    // SamplingInference includes offsets in log means. Use the same combined weights for offsets and coefficients.
+    internal Contrast BuildContrast(ReadOnlySpan<int> cells, ReadOnlySpan<double> weights, Span<DoubleDouble> offsets)
     {
         if (cells.IsEmpty)
             throw new ArgumentException("Expected at least one position.", nameof(cells));
@@ -139,27 +142,38 @@ public sealed class TableBasis
 
         var rows = new Contrast[weights.Length / cells.Length];
         var sums = new double[CandidateToBasis.Length];
-        var combined = new Dictionary<int, DoubleDouble>();
+        var groups = new CellWeights(cells);
+        var distinct = groups.Cells;
+        var combined = new DoubleDouble[distinct.Length];
         for (var i = 0; i < rows.Length; i++)
         {
-            var row = weights.Slice(i * cells.Length, cells.Length);
-            // A repeated cell cancels before it can set the rounding scale of any column.
-            combined.Clear();
-            for (var j = 0; j < row.Length; j++)
-                combined[cells[j]] = combined.GetValueOrDefault(cells[j]) + row[j];
+            groups.Sum(weights.Slice(i * cells.Length, cells.Length), combined);
+            if (!offsets.IsEmpty && Design.Spec.Offset is { } offset)
+            {
+                for (var j = 0; j < distinct.Length; j++)
+                    offsets[i] += combined[j] * offset.Values[distinct[j]];
+            }
 
             for (var column = 0; column < Design.Columns.Count; column++)
             {
                 DoubleDouble sum = 0;
                 var size = 0.0;
-                foreach (var (cell, weight) in combined)
+                for (var j = 0; j < distinct.Length; j++)
                 {
-                    var term = weight * Design.EvaluateCell(cell, column);
+                    var term = combined[j] * Design.EvaluateCell(distinct[j], column);
                     sum += term;
                     size += Math.Abs(term.High);
                 }
 
-                sums[column] = Math.Abs(sum.High) <= Rounding * size ? 0 : sum.High;
+                var allowance = Rounding * size;
+                // The sum of absolute weights can overflow even when the signed sum is finite.
+                if (double.IsPositiveInfinity(size))
+                {
+                    allowance = 0;
+                    for (var j = 0; j < distinct.Length; j++)
+                        allowance += Rounding * Math.Abs(combined[j].High * Design.EvaluateCell(distinct[j], column));
+                }
+                sums[column] = Math.Abs(sum.High) <= allowance ? 0 : sum.High;
             }
 
             // Unit steps in both scores give a difference of one even when the four products are trillions.
@@ -168,11 +182,11 @@ public sealed class TableBasis
             for (var k = 0; k < _scores.Length; k++)
             {
                 DoubleDouble sum = 0, centered = 0;
-                foreach (var (cell, weight) in combined)
+                for (var j = 0; j < distinct.Length; j++)
                 {
-                    sum += weight * _scores[k].Evaluate(cell);
+                    sum += combined[j] * _scores[k].Evaluate(distinct[j]);
                     if (_scores[k].Centered)
-                        centered += weight * _scores[k].Evaluate(cell, centered: true);
+                        centered += combined[j] * _scores[k].Evaluate(distinct[j], centered: true);
                 }
                 sums[Design.Columns.Count + k] = sum.High;
                 if (fitted is not null)
@@ -191,6 +205,16 @@ public sealed class TableBasis
     /// <param name="parameter">The parameter through which the caller of the public member gave it.</param>
     internal double[] Project(Contrast contrast, string parameter) =>
         ColumnSpace.Project(ColumnRank, contrast, parameter, "Basis.ColumnRank", "table");
+
+    /// <summary>Gets one row of a contrast on the schema of this basis. The other basis has the same columns for other cells, and
+    /// the contrast is on the schema of either.</summary>
+    /// <remarks>The origins of the scores do not depend on the cells, so the row keeps its extra precision.</remarks>
+    internal Contrast Rebind(TableBasis other, Contrast contrast, int row)
+    {
+        var source = contrast.Schema == ColumnRank.Schema ? ColumnRank : other.ColumnRank;
+        return LinearFunction.WithFittedRow(ColumnRank.Schema, contrast.RowSpan(row), contrast.Labels[row],
+            source.FittedRow(contrast, row).ToArray());
+    }
 
     private DesignMatrix Build(int[]? selected, CancellationToken cancellationToken, bool centered = false)
     {

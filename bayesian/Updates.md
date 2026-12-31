@@ -292,8 +292,9 @@ in `[chain, draw]` order. Strided views work too.
 
 Negative infinity permanently excludes a draw. Later batches skip its callback, tensor entry
 and graph. Retained values keep their original indices. New parameters, outputs and predictions for these skipped rows
-contain NaN with weight zero. Weighted summaries and event predicates skip zero-weight rows. An all-zero update or a NaN
-or positive infinity on a live draw raises an exception.
+contain NaN with weight zero. Weighted summaries and event predicates skip zero-weight rows. An update that excludes
+every draw throws `InvalidOperationException`. A NaN, positive infinity or overflow when adding finite log weights
+on a live draw throws `ArithmeticException`.
 
 `RawLogWeights()` exposes the accumulated unsmoothed log ratios as a read-only tensor. Subsequent updates add their
 contribution to these values even when a normalized weight underflowed to zero. `Weights()` and `CopyWeightsTo` export

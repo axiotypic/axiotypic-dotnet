@@ -61,11 +61,15 @@ public sealed class RefitSplit
     public RefitModel Prepare(Model model, CountDistribution training, CountDistribution heldOut) =>
         new(this, Rows.Prepare(model, training, heldOut));
 
+    /// <inheritdoc cref="ValidationSplit.Prepare(Model, Categorical, Categorical)"/>
+    public RefitModel Prepare(Model model, Categorical training, Categorical heldOut) =>
+        new(this, Rows.Prepare(model, training, heldOut));
+
     /// <summary>Builds training and held-out distributions for ordered answers.</summary>
     /// <remarks>
     /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.
-    /// The thresholds must have the labels of the original answers in the same order. A score from log likelihoods that you
-    /// calculated has only positions, so check the order of its labels yourself.
+    /// Both sets of thresholds must use the same labels in the same order as each other and the original answers.
+    /// If you supplied positions without labels, check that order against the original data yourself.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The family, parameters, labels or rows are incompatible, or an observed position has no label.

@@ -212,6 +212,105 @@ public sealed class IpfTests
     }
 
     [Fact]
+    public void AColumnOffsetCannotEraseAnAssociation()
+    {
+        // Adding the same amount to the two log means of the last column leaves the odds ratio at 1/4.
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 2)];
+        CountTable[] margins = [CountTable.Create([axes[0]], [2, 2]), CountTable.Create([axes[1]], [2, 2])];
+        var offset = Offset.Fixed([0, 1e20, Math.Log(4), 1e20]);
+        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins, offset: offset)));
+        AllNear([2.0 / 3, 4.0 / 3, 4.0 / 3, 2.0 / 3], fit.FittedCounts);
+    }
+
+    [Fact]
+    public void AShiftOnExcludedCellsNeedsNoExtraWorkspace()
+    {
+        var a = Axis("a", 2);
+        var b = Axis("b", 2);
+        CountTable[] margins = [CountTable.Create([a], [2, 0]), CountTable.Create([b], [1, 1])];
+        var support = CellMask.Create([true, true, false, false]);
+        var plain = Regular(Ipf.Fit(MarginProblem.Create([a, b], margins, support)));
+        var shifted = MarginProblem.Create([a, b], margins, support, Offset.Fixed([0, 0, 1e36, -1e36]));
+        var fit = Regular(Ipf.Fit(shifted, new IpfOptions { MaxWorkspaceBytes = plain.EstimatedWorkspaceBytes }, Token));
+        AllNear([1, 1, 0, 0], fit.FittedCounts);
+    }
+
+    [Fact]
+    public void RemovingTwoLargeOffsetsKeepsTheInteractionInEitherOrder()
+    {
+        var a = Axis("a", 2);
+        var b = Axis("b", 2);
+        var c = Axis("c", 2);
+        var ab = CountTable.Create([a, b], [2, 2, 2, 2]);
+        var ac = CountTable.Create([a, c], [2, 2, 2, 2]);
+        var bc = CountTable.Create([b, c], [2, 2, 2, 2]);
+        // The shifts depend only on b and c. The product of the four high counts divided by that of
+        // the other four is 4, and each high count and low count sum to 2.
+        var offset = Offset.Fixed([1e36, 1e18, 0, Math.Log(4), 1e36, 1e18, 0, 0]);
+        var low = 2 / (1 + Math.Sqrt(2));
+        var high = 2 - low;
+        foreach (var margins in new CountTable[][] { [ab, ac, bc], [bc, ac, ab] })
+        {
+            var fit = Regular(Ipf.Fit(MarginProblem.Create([a, b, c], margins, offset: offset)));
+            AllNear([high, low, low, high, low, high, high, low], fit.FittedCounts);
+        }
+    }
+
+    [Fact]
+    public void AColumnShiftCancelsWhenRowsStartAtDifferentColumns()
+    {
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 3)];
+        CountTable[] margins = [CountTable.Create([axes[0]], [4, 2]), CountTable.Create([axes[1]], [2, 2, 2])];
+        var support = CellMask.Create([true, true, true, false, true, true]);
+        var offset = Offset.Fixed([0, 1e20, 0, 0, 1e20, 0]);
+        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins, support, offset)));
+
+        // The first column is fixed. The other two have the same odds and split evenly.
+        AllNear([2, 1, 1, 0, 1, 1], fit.FittedCounts);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(33)]
+    public void ContiguousRowsMatchTheSameTotalsInAnotherOrder(int width)
+    {
+        // The 21 rows include a partial batch. Reordering just the first margin forces indexed updates
+        // without changing the order of the counts within a total.
+        var a = Axis("a", 3);
+        var b = Axis("b", 7);
+        var c = Axis("c", width);
+        var cells = Enumerable.Range(0, 21 * width).ToArray();
+        var table = CountTable.Create([a, b, c], [.. cells.Select(i => 1L + i % 11)]);
+        var offset = Offset.Fixed([.. cells.Select(i => (i * 13 % 19) / 8.0)]);
+        var columns = table.Project(c);
+        var rows = table.Project(a, b);
+        var indexed = Fit(rows.Reorder(b, a));
+        var contiguous = Fit(rows);
+        Assert.True(contiguous.FittedCounts.SequenceEqual(indexed.FittedCounts));
+        Assert.True(contiguous.Diagnostics.ScaledErrors.SequenceEqual(indexed.Diagnostics.ScaledErrors));
+        Assert.Equal(indexed.Diagnostics.LargestCorrection, contiguous.Diagnostics.LargestCorrection);
+
+        MarginFit Fit(CountTable margin) =>
+            Regular(Ipf.Fit(MarginProblem.Create([a, b, c], [margin, columns], offset: offset)));
+    }
+
+    [Fact]
+    public void ALongMarginPreservesAnAlreadySolvedTotal()
+    {
+        // The largest exposure is ten. Dividing by it leaves a sum of 1 + 100,000 × 0.1.
+        TableAxis[] axes = [Axis("a", 1), Axis("b", 100_001)];
+        var margin = CountTable.Create([axes[0]], [100_010]);
+        var exposures = Enumerable.Repeat(1.0, 100_001).ToArray();
+        exposures[0] = 10;
+        var problem = MarginProblem.Create(axes, [margin], offset: Offset.LogExposure(exposures));
+        var fit = Regular(Ipf.Fit(problem, new IpfOptions { MaxSweeps = 1 }, Token));
+        Assert.InRange(Math.Abs(fit.FittedCounts[0] - 10), 0, 1e-12);
+        Assert.InRange(Math.Abs(fit.FittedCounts[^1] - 1), 0, 1e-13);
+    }
+
+    [Fact]
     public void ImpossibleCellsStayAtZeroAndReduceTheRank()
     {
         TableAxis[] axes = [Axis("from", 4), Axis("to", 4)];
@@ -228,6 +327,31 @@ public sealed class IpfTests
         Assert.Equal(7, fit.Rank);
         Assert.Equal(5, fit.DegreesOfFreedom);
         AllNear(expected, fit.FittedCounts);
+    }
+
+    [Theory]
+    [InlineData("AB AC BC", 2, 3, 2, 10)]
+    [InlineData("AB C", 3, 2, 2, 7)]
+    [InlineData("AB AC BC", 1, 4, 3, 12)]
+    [InlineData("A BC", 3, 1, 1, 3)]
+    [InlineData("AB AC BC", 1, 1, 1, 1)]
+    public void ImpossibleLevelsLeaveASmallerCompleteTable(string model, int first, int second, int third, int rank)
+    {
+        // The possible cells are every combination of the last levels of each axis. The rank is that of a table without the
+        // other levels, by hand.
+        var axes = SupportAnalysisTests.Axes(3, 4, 3);
+        var empty = CountTable.Create(axes, new long[36]);
+        var possible = Enumerable.Range(0, 36).Select(cell => empty.GetCoordinates(cell) is var place
+            && place[0] >= 3 - first && place[1] >= 4 - second && place[2] >= 3 - third).ToArray();
+        var table = CountTable.Create(axes, [.. possible.Select((isPossible, cell) => isPossible ? 1L + (7 * cell % 11) : 0)],
+            CellMask.Create(possible));
+        var problem = MarginProblem.Create(axes, SupportAnalysisTests.Margins(table, model), table.Support);
+        var fit = Regular(Ipf.Fit(problem, new IpfOptions(), TestContext.Current.CancellationToken));
+        var regular = LogLinearTests.Regular(LogLinear.Fit(SupportAnalysisTests.Model(table, model, SamplingPlan.Poisson),
+            new LogLinearOptions(), TestContext.Current.CancellationToken));
+        Assert.Equal((rank, (first * second * third) - rank), (fit.Rank, fit.DegreesOfFreedom));
+        Assert.Equal((regular.Rank, regular.DegreesOfFreedom), (fit.Rank, fit.DegreesOfFreedom));
+        AllNear(regular.FittedCounts, fit.FittedCounts);
     }
 
     [Fact]
