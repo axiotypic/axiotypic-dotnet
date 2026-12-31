@@ -52,7 +52,7 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
     internal override bool UsesDefaultCoding { get; }
 
     internal override double[] Read(IReadOnlySeries data) =>
-        Snapshot(data.RequireType<T>(Name, nameof(data)).AsReadOnlySpan(), nameof(data));
+        Snapshot(FrameSeries<T>.Values(data.RequireType<T>(Name, nameof(data)), nameof(data)), nameof(data));
 
     internal override double ReadGroupKey(GroupIndex groups, int row, string parameter)
     {

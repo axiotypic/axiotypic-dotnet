@@ -162,12 +162,12 @@ public sealed partial class CompiledModel
             }
 
             var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null
-                && outcome.Multinomial is null && outcome.Answers is null
+                && outcome.Multinomial is null && outcome.AnswerLabels is null
                 ? LikelihoodKind.Density : LikelihoodKind.Probability;
             var rows = seed.HasValue
                 ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
                 {
-                    Answers = outcome.Answers?.Thresholds.LabelArray,
+                    Answers = outcome.AnswerLabels,
                 }
                 : null;
             if (reduction is not null)
@@ -555,8 +555,7 @@ public sealed partial class CompiledModel
         {
             // Only a distribution from the caller can lack one of these. Category means use the shapes or probabilities.
             var canDraw = spec.Distribution?.CanDraw ?? spec.Counts?.CanDraw ?? true;
-            var hasMean = spec.Mean is not null || spec is { Distribution: null, Counts: null };
-            if (spec.ScoresOnly || !(draws ? canDraw : hasMean))
+            if (spec.ScoresOnly || !(draws ? canDraw : HasMean(spec)))
             {
                 var missing = draws ? "a draw function" : "a mean";
                 var name = spec.Distribution?.Name ?? spec.Counts?.Name ?? "Custom";
@@ -586,10 +585,13 @@ public sealed partial class CompiledModel
             }
 
             _roots = inputs;
-            // Category counts and ordered answers get their expected values from several inputs, not from one mean.
-            _mean = draws || spec.Categories is not null || spec.Answers is not null ? null
+            // Category counts and named answers calculate their expected values from the distribution inputs.
+            _mean = draws || spec.Categories is not null || spec.Multinomial is not null || spec.AnswerLabels is not null ? null
                 : spec.Multivariate is not null || spec.ProcessTerms is not null ? 0 : inputs.Length - 1;
         }
+
+        internal static bool HasMean(OutcomeSpec spec) =>
+            !spec.ScoresOnly && (spec.Mean is not null || spec is { Distribution: null, Counts: null });
 
         /// <summary>The number of new-group values that the outcome can read, or zero if it reads none.</summary>
         internal int GroupSlots { get; private set; }
@@ -718,9 +720,9 @@ public sealed partial class CompiledModel
             if (_spec.Multinomial is { } multinomial)
             {
                 var probabilities = workspace.Slice(_offsets[0], multinomial.Probabilities.Length);
-                if (!Multinomial.TryGenerate(probabilities, _spec.Trials!, values, rng))
+                if (!multinomial.TryGenerate(probabilities, _spec.Trials!, values, rng, out var invalidRow))
                 {
-                    throw Refused("probabilities", _spec.Name, chain, draw, 0);
+                    throw Refused("probabilities", _spec.Name, chain, draw, invalidRow);
                 }
 
                 return;
@@ -736,6 +738,25 @@ public sealed partial class CompiledModel
                     if (!DirichletMultinomial.TryGenerate(_inputs, trials[i], row, rng))
                     {
                         throw Refused("shape", _spec.Name, chain, draw, i);
+                    }
+                }
+
+                return;
+            }
+
+            if (_spec.Categorical is not null)
+            {
+                var columns = _spec.Inputs.Length + 1;
+                for (var i = 0; i < _spec.Length; i++)
+                {
+                    var row = new CategoricalRow(workspace, _spec.Inputs, _offsets, i);
+                    if (rng is null)
+                    {
+                        row.Probabilities(values.Slice(i * columns, columns));
+                    }
+                    else
+                    {
+                        values[i] = row.Draw(rng.NextDouble());
                     }
                 }
 
@@ -763,8 +784,27 @@ public sealed partial class CompiledModel
             var hasNoMean = _mean is { } mean
                 && !Numerics.VectorKernels.AllFinite(workspace.Slice(_offsets[mean], _roots[mean].Length));
             return new(hasNoMean
-                ? $"The mean of '{_spec.Name}' does not exist or is not finite at chain {chain}, draw {draw}."
+                ? $"The mean of '{_spec.Name}' does not exist or is not finite at chain {chain}, draw {draw}.{WhyNoMean(workspace)}"
                 : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+        }
+
+        // Some distributions know which inputs give no mean. A mean can also exist and overflow, so this reads the first row
+        // that failed.
+        private string WhyNoMean(ReadOnlySpan<double> workspace)
+        {
+            if (_spec.Distribution is not { } distribution || _mean is not { } mean)
+            {
+                return "";
+            }
+
+            var row = 0;
+            while (double.IsFinite(workspace[_offsets[mean] + row]))
+            {
+                row++;
+            }
+
+            ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, row);
+            return distribution.WhyNoMean(_inputs) is { } reason ? $" {reason}" : "";
         }
 
         // The plan has refused any predictor that is not finite and any thresholds that do not increase.
@@ -793,7 +833,7 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                ReadInputs(_spec.Inputs, workspace, _offsets, _inputs, i);
                 if (!distribution.Accepts(_inputs))
                 {
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
@@ -808,7 +848,7 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                ReadInputs(_spec.Inputs, workspace, _offsets, _inputs, i);
                 if (!distribution.Accepts(_inputs))
                 {
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
@@ -823,7 +863,7 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                ReadInputs(_spec.Inputs, workspace, _offsets, _inputs, i);
                 if (!distribution.Accepts(_inputs))
                 {
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);

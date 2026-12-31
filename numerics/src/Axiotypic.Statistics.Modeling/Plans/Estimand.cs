@@ -49,4 +49,20 @@ public sealed class Estimand
     /// still determine the contrast. An out-of-range profile then produces a note during binding.
     /// </remarks>
     public Estimand AllowExtrapolation() => new(Id, First, Second, allowsExtrapolation: true);
+
+    /// <summary>Lists each level that either profile needs and no row with trials supplies.</summary>
+    internal IEnumerable<int> MissingLevels(PlanCategory category, HashSet<int> observed)
+    {
+        var first = category.LevelOf(First.Find(category.Name)!);
+        var second = category.LevelOf(Second.Find(category.Name)!);
+        if (!observed.Contains(first))
+        {
+            yield return first;
+        }
+
+        if (second != first && !observed.Contains(second))
+        {
+            yield return second;
+        }
+    }
 }

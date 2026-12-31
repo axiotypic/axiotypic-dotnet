@@ -24,15 +24,30 @@ public sealed record IpfOptions
     /// </remarks>
     public double Tolerance { get; init; } = DefaultTolerance;
 
+    /// <summary>Gets what <see cref="Ipf"/> does if the margins force a possible cell to zero.</summary>
+    /// <remarks>
+    /// <see cref="MatrixIpf"/> accepts only <see cref="BoundaryPolicy.Reject"/>. The search for forced zeros needs margins, and
+    /// it cannot use the totals of an arbitrary design.
+    /// </remarks>
+    public BoundaryPolicy Boundary { get; init; } = BoundaryPolicy.Reject;
+
+    /// <summary>Gets the limits on the search for forced zeros, which only <see cref="BoundaryPolicy.Extend"/> uses.</summary>
+    /// <remarks>The search must also stay within <see cref="MaxWorkspaceBytes"/>.</remarks>
+    public SupportOptions Support { get; init; } = new();
+
     /// <summary>Gets the budget in bytes for the numerical buffers.</summary>
     /// <remarks>
-    /// A table with impossible cells also needs a design matrix to count its parameters. A complete table does not. The error
-    /// history is not in the estimate. It takes about eight bytes for each completed sweep.
+    /// A table also needs a design matrix to count its parameters, unless its possible cells are every combination of some
+    /// levels. The error history is not in the estimate. It takes about eight bytes for each completed sweep.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = LogLinearOptions.DefaultMaxWorkspaceBytes;
 
     internal void Validate()
     {
+        ArgumentNullException.ThrowIfNull(Support);
+        if (!Enum.IsDefined(Boundary))
+            throw new ArgumentOutOfRangeException(nameof(Boundary), Boundary, "Expected a defined policy.");
+        Support.Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxSweeps);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
         if (Tolerance is not (> 0 and < 1))

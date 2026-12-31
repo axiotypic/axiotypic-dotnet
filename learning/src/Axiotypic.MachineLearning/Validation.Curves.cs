@@ -269,7 +269,8 @@ public static partial class Validation
     {
         ArgumentNullException.ThrowIfNull(space);
         CheckCurveSize(space.Count, split, nameof(space));
-        var (settings, plans, scoring, run) = PreparePlans(scores, space, plan, options, classifier, cancellationToken);
+        var (settings, plans, scoring, run) = PreparePlans(new Scoring(scores, classifier), space, plan, options,
+            cancellationToken);
         return candidates(plans, scoring).Curve(settings, split, run);
     }
 

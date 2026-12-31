@@ -11,6 +11,7 @@ values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` an
 | Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
 | Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more. [Define your own](Custom-models.md#define-a-distribution-of-counts) if, for example, some zeros have a separate cause |
 | Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
+| Answers with no order, such as home, school and clinic | [Fit answers with no order](#fit-answers-with-no-order) |
 | Answers in order, such as never, sometimes and often | [Fit ordered answers](#fit-ordered-answers) |
 | Measurements subject to limits | [Fit censored and truncated values](#fit-censored-and-truncated-values) |
 | Counts reported as ranges | [Fit counts reported as ranges](#fit-counts-reported-as-ranges) |
@@ -59,6 +60,7 @@ change. The message gives the index of a finite value.
 | `StudentT` | Any finite value | |
 | `HalfStudentT` | 0 or more | At 0 the density is twice that of the centered Student t |
 | `Gamma` | More than 0 | The density at 0 depends on the shape |
+| `InverseGamma` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Exponential` | 0 or more | At 0 the density equals the rate |
 | `Weibull` | More than 0 | The shape determines whether the event rate rises, falls or stays constant |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
@@ -456,6 +458,115 @@ value per row. The sum must be finite. With two categories, the first count foll
 - After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
   total, even if all the observed words fell in one category.
 
+### Estimate a set of proportions for each child
+
+If a child has several visits, use `ProportionsBy` to share the child's proportions across visits. Give the grouping
+one key per row. Here B has two visits, A has one and C has none. The prior supplies C's shares. Use `Map` to put
+known children in a different order for prediction.
+
+```csharp
+var model = new Model();
+var groups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B", "C"]);
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = model.ProportionsBy("p", new Dirichlet(2, 3, 4), groups, mode);
+var counts = Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]);
+model.Observe("words", new Multinomial(p, groups), counts);
+model.Outcome("next", new Multinomial(p, groups.Map(["C", "B"])), [0, 5]);
+```
+
+```fsharp
+let groups = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "child"), [| "A"; "B"; "C" |])
+let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+let rows = [| [| 1; 0; 2 |]; [| 2; 2; 1 |]; [| 3; 1; 0 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+let model =
+    bayes {
+        let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+        let! p = proportionsBy "p" groups mode prior
+        do! observeMultinomial "words" (Multinomial(p, groups)) counts
+        let future = groups.Map(ReadOnlySpan<string>([| "C"; "B" |]))
+        do! outcomeMultinomial "next" (Multinomial(p, future)) [| 0; 5 |]
+    }
+    |> build
+```
+
+`Series` comes from `Axiotypic.DataFrames`. Each shape can be a single value or one per child. The summary lists
+all three shares for A, starting with `p[A, sign]`, then the shares for B and C. In a calculation, `p[0]` gives
+the first share of each child in that order. Use `p[0][groups]` for the share at each visit. For its logarithm,
+`Functions.Log(p[0])[groups]` and `Functions.Log(p[0][groups])` give the same values.
+
+If a group or category name contains a comma or a double quote, the summary puts that name in double quotes and
+doubles each quote inside it. This keeps `p["A, B", C]` distinct from `p[A, "B, C"]`.
+
+## Fit answers with no order
+
+Suppose each person chooses where to meet. The choices are home, school and clinic. None ranks above another.
+We want to know how the distance from town, measured in miles above or below the average, affects that choice.
+
+Put the reference answer first. Here it is home. Give `Categorical` one predictor per remaining label, in the same
+order. The first predictor is the log of the probability of school divided by the probability of home. The second
+compares clinic with home. Each can be a single value or a value per row. Here both are zero at the average distance,
+so all three places are equally likely there. Add a separate intercept to each predictor to relax that assumption.
+
+```csharp
+string[] labels = ["home", "school", "clinic"];
+string[] answers = ["home", "school", "clinic", "school", "home", "school", "home", "school"];
+double[] distance = [-2, -1, 0, 1, 2, -1, 0, 1];
+var model = new Model();
+var school = model.Parameter("school", new Normal(0, 1));
+var clinic = model.Parameter("clinic", new Normal(0, 1));
+model.Observe("place", new Categorical(school * distance, clinic * distance), new UnorderedAnswers(labels, answers));
+model.Outcome("next", new Categorical(school, clinic), labels, count: 1);
+var fit = model.Sample(new NutsOptions(1691));
+var chance = model.PredictExpectedResponse(fit)["next"];
+var simulated = model.Simulate(fit, 1692)["next"];
+var loo = model.LogLikelihood(fit, "place").Loo();
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+
+let labels = [| "home"; "school"; "clinic" |]
+let rows = [| "home"; "school"; "clinic"; "school"; "home"; "school"; "home"; "school" |]
+let answers = UnorderedAnswers(labels, ReadOnlySpan<string> rows)
+let distance = [| -2.; -1.; 0.; 1.; 2.; -1.; 0.; 1. |]
+let model =
+    bayes {
+        let! school = parameter "school" (Normal(0., 1.))
+        let! clinic = parameter "clinic" (Normal(0., 1.))
+        let law = categorical [| school * distance; clinic * distance |]
+        do! observeAnswers "place" law answers
+        do! outcomeAnswers "next" (categorical [| school; clinic |]) labels 1
+    }
+    |> build
+
+let fit = model.Sample(NutsOptions 1691UL)
+let chance = model.PredictExpectedResponse(fit)["next"]
+let simulated = model.Simulate(fit, 1692UL)["next"]
+let loo = model.LogLikelihood(fit, "place").Loo()
+```
+
+The next person lives one mile farther from town than average. At each draw, `chance` gives the three probabilities.
+Its summary names them `next[0, home]`, `next[0, school]` and `next[0, clinic]`. The simulated value is a position.
+For example, 1 means school. List every possible answer, even if nobody chose it. An unknown label is an error.
+
+For predictors a and b, the weights are 1, exp(a) and exp(b). Divide each by their sum to get the probabilities.
+The fit works with log probabilities, so it can score a very unlikely answer even if its probability rounds to zero.
+With labels "no" and "yes" the one predictor gives the log odds of "yes", as in logistic regression.
+
+**Changing the reference.** Put school first and use predictors −a for home and b − a for clinic. Each probability
+stays the same. The priors need the same change. For example, if the two original slopes are independent with
+variance 1, the slope for clinic against school has variance 2 and shares a term with the slope for home against
+school. Fitting independent priors of variance 1 again changes the model. This API uses reference coding. A symmetric
+model would instead give every answer a coefficient and constrain the coefficients to sum to zero.
+
+`loo` scores one held-out answer at a time. To rebuild a fit with row predictors, pass the training and held-out
+`Categorical` distributions to `Prepare`. Keep their predictors in the original label order. The split uses the
+original labels, even if a training fold omits one answer. Keep that order yourself when you rebuild a model from
+saved parameter draws. The coefficients alone cannot tell you which label each predictor describes.
+
 ## Fit ordered answers
 
 Ten shift workers say how often they felt tired: never, sometimes or often. Five of them work a new rota. The answers
@@ -533,7 +644,8 @@ settle whether the new rota helps. In a `bayes` program, declare the thresholds 
   The mean of these positions treats the steps as equal, so prefer the probabilities.
 - **Scores.** `LogLikelihood` gives the log probability of each answer. Use it for
   [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) and to compare other models of the same
-  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`.
+  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`, or
+  [keep the inputs](Held-out-data.md#keep-the-inputs-of-a-regression) if that is fair.
 - **Two answers** give the same model as `new Binomial(Functions.Logistic(predictor - threshold))`, where the higher
   answer is a success.
 

@@ -12,17 +12,9 @@ namespace Axiotypic.Typography.Internal.SharpAstro;
 // Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// The shaper for cursive-joining Arabic. It analyses each letter's <see cref="JoiningType"/>
-/// to select its positional form — <c>init</c>/<c>medi</c>/<c>fina</c>/<c>isol</c> — and enables
-/// exactly that form's GSUB feature per glyph via the plan's per-glyph mask bits. Everything
-/// else (ccmp, rlig, calt, liga; GPOS curs/kern/mark/mkmk) applies run-wide. RTL mirroring and
-/// reversal come from <see cref="ShaperBase"/>.
-///
-/// <para>The joining state machine is the standard one: a connection forms between two adjacent
-/// non-transparent letters when the earlier one joins on its left (L/D/C) and the later one
-/// joins on its right (R/D/C). Combining marks are Transparent — skipped when finding neighbours
-/// and never given a form. v1 scope is Arabic (<c>arab</c>); other cursive scripts stay on the
-/// default shaper.</para>
+/// Selects Arabic positional forms for the internal shaping comparisons. Two letters
+/// join when the earlier one joins on its left and the later one on its right.
+/// Characters with a transparent <see cref="JoiningType"/> do not interrupt the pair.
 /// </summary>
 internal sealed class ArabicShaper : ShaperBase
 {

@@ -140,15 +140,15 @@ public sealed class EmpiricalDistribution
         using var weightBuffer = new PooledBuffer<double>(sample.Length);
         Convert(sample, buffer.Values);
 
-        // Bring the largest weight near one, so that the sum cannot overflow. A power of two changes no digits.
-        var exponent = -Math.ILogB(largest);
+        // Keep small weights until they have been added. A whole step can be visible even if each share rounds to zero.
+        var scale = WeightScale.ForSum(largest);
         var count = 0;
         for (var i = 0; i < weights.Length; i++)
         {
             if (weights[i] > 0.0)
             {
                 buffer.Values[count] = buffer.Values[i];
-                weightBuffer.Values[count++] = Math.ScaleB(weights[i], exponent);
+                weightBuffer.Values[count++] = weights[i] * scale;
             }
         }
 
@@ -158,7 +158,7 @@ public sealed class EmpiricalDistribution
 
         var points = new double[CountDistinct(values)];
         var probabilities = new double[points.Length];
-        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var sum = new NeumaierSum<double>();
         var last = 0;
 
         for (var i = 0; i < values.Length; i++)

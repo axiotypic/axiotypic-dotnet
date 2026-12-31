@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Plot.Axis.WithGridLines(bool show = true) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.CrossedLines = 4 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.Dots = 3 -> Axiotypic.Plot.FillPattern
@@ -24,6 +26,7 @@ Axiotypic.Plot.MarkerShape.Disc = 0 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.TickFormat
 Axiotypic.Plot.ViolinOptions
 Axiotypic.Plot.ViolinOptions.<Clone>$() -> Axiotypic.Plot.ViolinOptions!
 Axiotypic.Plot.ViolinOptions.Density.get -> Axiotypic.Statistics.KernelDensityOptions!
@@ -35,6 +38,8 @@ Axiotypic.Plot.ViolinOptions.ViolinOptions() -> void
 Axiotypic.Plot.ViolinScale
 Axiotypic.Plot.ViolinScale.EqualArea = 0 -> Axiotypic.Plot.ViolinScale
 Axiotypic.Plot.ViolinScale.EqualWidth = 1 -> Axiotypic.Plot.ViolinScale
+override Axiotypic.Plot.TickFormat.Equals(object? obj) -> bool
+override Axiotypic.Plot.TickFormat.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.Equals(object? obj) -> bool
 override Axiotypic.Plot.ViolinOptions.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.ToString() -> string!
@@ -46,5 +51,8 @@ static Axiotypic.Plot.Plots.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypi
 static Axiotypic.Plot.Plots.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<TKey, T>(TKey[]! categories, T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.TickFormat.Automatic.get -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.Fixed(int decimals) -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.Percent(int decimals) -> Axiotypic.Plot.TickFormat!
 static Axiotypic.Plot.ViolinOptions.operator !=(Axiotypic.Plot.ViolinOptions? left, Axiotypic.Plot.ViolinOptions? right) -> bool
 static Axiotypic.Plot.ViolinOptions.operator ==(Axiotypic.Plot.ViolinOptions? left, Axiotypic.Plot.ViolinOptions? right) -> bool

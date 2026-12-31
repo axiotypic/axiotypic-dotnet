@@ -49,6 +49,12 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public bool LiteralTickLabels { get; init; }
 
+    /// <summary>Gets the format of generated labels, or null for the automatic one.</summary>
+    public TickFormat? TickFormat { get; init; }
+
+    /// <summary>Gets whether this panel draws a line at each tick. Panels that share the scale can differ.</summary>
+    public bool GridLines { get; init; }
+
     /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
     public bool HasColumnTitle { get; init; }
 }
@@ -214,7 +220,11 @@ internal abstract record PreparedColumn(string Name)
     /// <summary>Gets whether the values are the keys of categories, which can be numbers.</summary>
     public bool IsCategory { get; init; }
 
+    /// <summary>Says whether a row has a value. Every row in a run has a position, but its color can be missing.</summary>
+    public virtual bool IsPresent(int row) => true;
+
     /// <summary>Gets a value for a table that a person reads. The writer chooses the culture and the digits of a number.</summary>
+    /// <remarks>A missing number is NaN, whatever the caller stored in its place.</remarks>
     public abstract object Display(int row);
 
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
@@ -236,9 +246,16 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
 
     public override bool IsBinaryFloat => _reader?.IsBinaryFloat == true;
 
+    public override bool IsPresent(int row) => Values.IsValid(row);
+
     /// <inheritdoc/>
     public override object Display(int row)
     {
+        if (IsNumeric && !IsPresent(row))
+        {
+            return double.NaN;
+        }
+
         var value = Values.Values[row];
         return IsCategory ? Values.Label(value) : DisplayValue(value);
     }

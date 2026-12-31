@@ -19,6 +19,9 @@ The three models above use the mean itself, the log odds of success and the loga
 the [reason the fit failed](#handle-a-failed-fit). Use `FitGaussian` to get Gaussian prediction intervals and nested
 F tests. Use `FitBinomial` or `FitPoisson` to control iteration. You can [print the result](#print-a-fit) in each case.
 If a row stands for several observations or is more precise than another, [give the rows weights](#give-the-rows-weights).
+For positive measurements, or a probit model, [choose another link or variance law](#choose-another-link-or-variance-law).
+If counts vary more than the model says, [allow for extra variation](#allow-for-extra-variation). You can also
+[find the dose for a response](#find-the-dose-for-a-response).
 For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-mixed-effects-model).
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
@@ -1098,9 +1101,10 @@ let people = Glm.Fit(spec).GetFitOrThrow()
 let oddsRatio = exp people.Coefficients[1] // 3
 ```
 
-`GlmSpec.Create` names the link and the variance law, which is how the variance depends on the mean. The three pairs are
-`MeanLink.Identity` with `VarianceLaw.Constant`, `Logit` with `Binomial` and `Log` with `Poisson`. Any other pair throws
-an `ArgumentException`. `GlmSpec.From` takes the pair from a `RegressionSpec`.
+`GlmSpec.Create` names the link and the variance law, which is how the variance depends on the mean. The usual pairs are
+`MeanLink.Identity` with `VarianceLaw.Constant`, `Logit` with `Binomial` and `Log` with `Poisson`. Binomial data can also
+use `Probit` or `Cloglog`. See [another link or variance law](#choose-another-link-or-variance-law) for more. Any other
+pair throws an `ArgumentException`. `GlmSpec.From` takes the pair from a `RegressionSpec`.
 
 The result is one of two types. A failure keeps the model and the reason, with the same meaning as for an
 [ordinary fit](#handle-a-failed-fit):
@@ -1122,8 +1126,8 @@ match Glm.Fit(spec) with
 ```
 
 - **Without weights.** `Glm.Fit` passes the model to `GeneralizedLinearModel` and gives the same numbers. The property
-  `Ordinary` holds that fit, with its tests, intervals and files. It is null for a model with weights, because those
-  methods do not allow for them yet.
+  `Ordinary` holds that fit, with its tests, intervals, diagnostics and files. It is null for a model with weights. For
+  the tests and intervals of such a model, [choose its dispersion](#allow-for-extra-variation).
 - **Zero frequency.** Such a row adds nothing to the estimates, but it has a fitted mean. That mean is infinite if it is
   too large for a `double`. The columns must be independent on the other rows.
 - **Unit of the precisions.** Only their ratios change the coefficients. In a Gaussian model the dispersion makes up for
@@ -1137,6 +1141,185 @@ The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/
 compare frequencies with repeated rows, and precisions with rows multiplied by a square root.
 [Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
 compares seven weighted fits with a calculation to 50 digits.
+
+## Choose another link or variance law
+
+A generalized linear model has two parts. The **link** turns the mean into a number that is linear in the predictors. The
+**variance law** says how the variance of an observation depends on its mean.
+
+| Data | Method | Links |
+| --- | --- | --- |
+| Successes in a number of trials | `GlmSpec.Create` with `VarianceLaw.Binomial` | `Logit`, `Probit`, `Cloglog` |
+| Positive numbers, such as times or costs, that vary more if their mean is larger | `GlmSpec.Gamma` | `Log`, `Identity`, `NegativeReciprocal` or a custom one |
+| Waiting times for an event with a constant rate | `GlmSpec.Exponential` | The same |
+| Data for which you know only how the variance depends on the mean | `GlmSpec.Quasi` | Any |
+
+In a gamma model the standard deviation is a fixed proportion of the mean. This one asks by what factor a time grows for
+each step of a size:
+
+```csharp
+var sizes = new DesignMatrixBuilder().Intercept().Continuous("log size", [0d, 1, 2, 3, 4]).Build();
+var minutes = Response.Gaussian([2.1, 3.9, 9.5, 14.8, 41]);
+var times = Glm.Fit(GlmSpec.Gamma(sizes, minutes, MeanLink.Log)).GetFitOrThrow();
+double factor = Math.Exp(times.Coefficients[1]);  // 2.075
+double variation = Math.Sqrt(times.Dispersion!.Value);  // 0.137, so the standard deviation is 14% of the mean
+
+// The variance need not follow a named law. Here it is proportional to the mean to the power of 1.5.
+var law = VarianceLaw.Custom("power 1.5", mean => Math.Pow(mean, 1.5), lowestMean: 0);
+var quasi = Glm.Fit(GlmSpec.Quasi(sizes, minutes, MeanLink.Log, law)).GetFitOrThrow();
+double similar = Math.Exp(quasi.Coefficients[1]);  // 2.106
+```
+
+```fsharp
+let sizes = DesignMatrixBuilder().Intercept().Continuous("log size", ReadOnlySpan [| 0.; 1.; 2.; 3.; 4. |]).Build()
+let minutes = Response.Gaussian(ReadOnlySpan [| 2.1; 3.9; 9.5; 14.8; 41. |])
+let times = Glm.Fit(GlmSpec.Gamma(sizes, minutes, MeanLink.Log)).GetFitOrThrow()
+let factor = exp times.Coefficients[1] // 2.075
+
+let law = VarianceLaw.Custom("power 1.5", (fun mean -> mean ** 1.5), lowestMean = 0.)
+let quasi = Glm.Fit(GlmSpec.Quasi(sizes, minutes, MeanLink.Log, law)).GetFitOrThrow()
+let similar = exp quasi.Coefficients[1] // 2.106
+```
+
+- **The response.** `Response.Gaussian` holds any real numbers. The variance law decides which of them are possible, so
+  a gamma model refuses zero.
+- **A quasi model.** It says nothing about the probability of an observation, only about its mean and variance.
+  `LogLikelihood` is null, so there is no likelihood ratio test, AIC or BIC. The dispersion is always an estimate.
+- **Links that allow impossible means.** `Identity` and `NegativeReciprocal` can give a negative mean. The solver takes
+  only steps that keep every mean possible. If the best fit has a mean of zero, the result is `NotConverged`. With one of
+  these links, a gamma likelihood can have more than one peak, and the solver returns the one that it reaches.
+- **Custom functions.** The fit checks that a deviance agrees with its variance law. It cannot check that the parts of a
+  custom link agree with each other.
+- **Files.** None of these fits can be saved. Only the three ordinary models have a file format.
+
+The [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ExtendedReferenceTests.cs)
+compare 16 fits with a calculation to 50 digits.
+
+## Allow for extra variation
+
+A Poisson model says that the variance of a count equals its mean. Real counts often vary more. For example, they can
+come in clusters, or an important predictor can be missing. The estimates are then still useful, but the standard errors
+are too small.
+
+The **dispersion** is the factor by which the variance is larger than the law says. `WithDispersion` estimates it from the
+residuals and uses it in every standard error, test and interval:
+
+```csharp
+var groups = new DesignMatrixBuilder().Intercept().Continuous("group", [0d, 0, 0, 0, 1, 1, 1, 1]).Build();
+var visits = GlmSpec.Create(groups, Response.Poisson([12, 31, 18, 7, 25, 48, 19, 36]), MeanLink.Log, VarianceLaw.Poisson);
+var model = Glm.Fit(visits).GetFitOrThrow();
+double tooSmall = model.WithDispersion(Dispersion.Fixed(1)).GetCoefficientTest(1).PValue;  // 0.00002
+
+var scaled = model.WithDispersion(Dispersion.Pearson);
+double dispersion = scaled.Dispersion;                 // 5.71
+double pValue = scaled.GetCoefficientTest(1).PValue;   // 0.13
+var interval = scaled.GetConfidenceIntervals(groups)[0]; // a mean of 17, from 8.4 to 34.5
+
+// The same question as a comparison of two models.
+var smaller = Glm.Fit(visits.Without(groups.Schema.Term("group"))).GetFitOrThrow();
+var comparison = scaled.Compare(smaller);              // F = 3.27 on 1 and 6 degrees of freedom, p = 0.12
+```
+
+```fsharp
+let groups =
+    DesignMatrixBuilder().Intercept().Continuous("group", ReadOnlySpan [| 0.; 0.; 0.; 0.; 1.; 1.; 1.; 1. |]).Build()
+
+let counts = Response.Poisson(ReadOnlySpan [| 12; 31; 18; 7; 25; 48; 19; 36 |])
+let visits = GlmSpec.Create(groups, counts, MeanLink.Log, VarianceLaw.Poisson)
+let scaled = Glm.Fit(visits).GetFitOrThrow().WithDispersion(Dispersion.Pearson)
+let dispersion = scaled.Dispersion // 5.71
+let pValue = scaled.GetCoefficientTest(1).PValue // 0.13
+
+let smaller = Glm.Fit(visits.Without(groups.Schema.Term "group")).GetFitOrThrow()
+let comparison = scaled.Compare smaller // p = 0.12
+```
+
+The counts vary almost six times as much as the Poisson law says. With the right standard error, they no longer show a
+difference between the two groups.
+
+| Dispersion | How it is found | Tests |
+| --- | --- | --- |
+| `Dispersion.Pearson` | The squared residuals, each divided by the variance law, over the degrees of freedom. Use this one unless you have a reason not to. | t and F |
+| `Dispersion.Deviance` | The deviance over the degrees of freedom. It can be far off if the expected counts are small. | t and F |
+| `Dispersion.Fixed(value)` | You know it. | Normal and chi-squared |
+
+- **Compare models with one dispersion.** `Compare` divides the change in deviance by the dispersion of the larger model.
+  The smaller fit brings none of its own, so two different values cannot be mixed.
+- **Check `Warnings`.** Rows with a single trial cannot show extra variation, because the variance of one trial is fixed
+  by its probability. Combine such rows into groups first. Small expected counts make the t and F distributions
+  unreliable.
+- **When it throws.** There is no estimate without degrees of freedom, or if the fitted means equal the observations. A
+  custom variance law without a deviance has no `Compare`. Use `WaldTest`.
+- **Exact or approximate.** The tests are exact for a Gaussian model with independent normal errors. All others are
+  approximations that need enough data.
+
+The [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ScaledReferenceTests.cs)
+compare ten models with a calculation to 50 digits.
+
+## Find the dose for a response
+
+A dose-response model gives the probability of a response at each dose. `InverseResponse` answers the opposite question.
+At which dose do half of the subjects respond, and how uncertain is that dose?
+
+```csharp
+double[] doses = [0.5, 1, 2, 4, 8];
+var logDoses = new DesignMatrixBuilder().Intercept().Continuous("log dose", Array.ConvertAll(doses, Math.Log)).Build();
+var responses = Response.Binomial([1, 4, 9, 15, 19], trials: 20);
+var curve = Glm.Fit(GlmSpec.Create(logDoses, responses, MeanLink.Logit, VarianceLaw.Binomial)).GetFitOrThrow();
+
+var line = LinearEstimatePair.From(curve.WithDispersion(Dispersion.Fixed(1)));
+double target = MeanLink.Logit.GetPredictor(0.5);
+double median = InverseResponse.Estimate(line, target, DoseTransform.Log).Dose;  // 2.15
+var set = InverseResponse.Fieller(line, target, line.GetCriticalValue(0.95), DoseTransform.Log);
+
+var report = set.Kind switch
+{
+    ConfidenceSetKind.Interval => $"from {set.Ranges[0].Lower:F2} to {set.Ranges[0].Upper:F2}",  // from 1.62 to 2.88
+    ConfidenceSetKind.All => "the data exclude no dose",
+    _ => $"not an interval: {set}",
+};
+```
+
+```fsharp
+let doses = [| 0.5; 1.; 2.; 4.; 8. |]
+let logDoses = DesignMatrixBuilder().Intercept().Continuous("log dose", ReadOnlySpan(Array.map log doses)).Build()
+let responses = Response.Binomial(ReadOnlySpan [| 1; 4; 9; 15; 19 |], trials = 20)
+let curve = Glm.Fit(GlmSpec.Create(logDoses, responses, MeanLink.Logit, VarianceLaw.Binomial)).GetFitOrThrow()
+
+let line = LinearEstimatePair.From(curve.WithDispersion(Dispersion.Fixed 1.))
+let target = MeanLink.Logit.GetPredictor 0.5
+let median = InverseResponse.Estimate(line, target, DoseTransform.Log).Dose // 2.15
+let set = InverseResponse.Fieller(line, target, line.GetCriticalValue 0.95, DoseTransform.Log)
+
+let report =
+    match set.Kind with
+    | ConfidenceSetKind.Interval -> $"from {set.Ranges[0].Lower:F2} to {set.Ranges[0].Upper:F2}" // from 1.62 to 2.88
+    | ConfidenceSetKind.All -> "the data exclude no dose"
+    | _ -> $"not an interval: {set}"
+```
+
+The dose is a ratio, the distance to the target divided by the slope. There are two ways to describe its uncertainty:
+
+- **`Fieller`** keeps each dose at which a test does not reject the target. If the slope could be zero, the ratio could
+  be almost any number, and the set shows that. It can have two separate ranges, or a limit on one side only, or contain
+  every dose. **Look at `Kind` before you report an interval.**
+- **`Delta`** puts the same distance on each side of the estimate. It is one range even if the slope could be zero, and
+  is then misleading. You must say on which scale the distances are equal, because `DoseScale.Transformed` and
+  `DoseScale.Original` give different limits. Here they are 1.65 to 2.81 and 1.58 to 2.73. On the original scale, a range
+  that would go below the lowest possible dose stops there, and `Kind` is `HalfLine`.
+
+Four things to check:
+
+- **The transform.** `DoseTransform.Log` is the natural logarithm. For another predictor, such as a logarithm to base 10,
+  use `DoseTransform.Custom`.
+- **The target.** It is on the scale of the link, so get it from `GetPredictor`. A probability of 0 or 1 has no target.
+- **Extrapolation.** `IsExtrapolated` is true if the estimate is outside the doses in the data. The limits can also be
+  outside them. There the result depends on the shape of the curve, which the data cannot confirm.
+- **Other predictors.** Give two contrasts to `LinearEstimatePair.From` to say for which group you want the dose. The
+  constructor takes published estimates and variances instead of a fit.
+
+The [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/InverseReferenceTests.cs)
+compare ten sets with a search for the doses at which the test changes its decision.
 
 ## Fit correlated observations
 
@@ -2497,16 +2680,25 @@ variance with the variance within the groups. That takes one more evaluation of 
 again if the residual variance is the larger one. It also does this if fewer than 10 rows are left after subtracting
 the numbers of coefficients and group deviations, because the variance within the groups is then too uncertain.
 
-To search again, it evaluates the likelihood for group deviations of 12 sizes, from 0.03 to 10,000 residual standard
-deviations. It starts a search from each size that is better than the sizes next to it. If there are several varying
-terms, it also does this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of
-its own. The new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits
-the search from each point, and `Iterations` counts the steps from the point that gave the result. With
+To search again, it evaluates the likelihood and its slope for group deviations of 12 sizes, from 0.03 to 10,000
+residual standard deviations. It starts a search from each size that is better than the sizes next to it. If the slopes
+show a maximum between two other sizes, it starts one from the better of them. With several varying terms, it also does
+this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of its own.
+
+The first step of a search can be long. It can cross a low point to a maximum that is only a little higher than the
+start, and miss a better one nearby. So if a search ends beyond the sizes next to its start, the solver starts there
+again and stays between those sizes until it finds a maximum. It then continues without these limits.
+
+A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
+and `Iterations` counts the steps of the attempt that gave the result. With
 [`UseSeveralStarts`](#search-from-several-starting-points), the solver always does this for a Gaussian model.
 
-This does not find the highest maximum in every case. In tests with 94,000 random models, many of them chosen to be
-difficult, the first search stopped at a lower maximum in 892 fits, and in 42 the final result was still at one. The
-largest error in the log likelihood fell from 920 to 15.
+This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
+of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
+low, and no other was more than 0.01 too low. We also compared 2,700 models that have several group variances with
+searches from all 12 sizes. 11 results were too low, by up to 1.7. Nine of the 11 have an intercept and a slope that vary
+together. There, the best of the 12 sizes does not always lead to the highest maximum, and `UseSeveralStarts` does not
+help.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search

@@ -84,7 +84,10 @@ public sealed class Column<T>
     internal string Label(T value) => LabelOf?.Invoke(value) ?? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
 
     /// <summary>Makes a column of other values that keeps only the labels of this one.</summary>
-    internal Column<T> WithValues(ImmutableArray<T> values) => new(values) { LabelOf = LabelOf };
+    /// <param name="values">The values.</param>
+    /// <param name="present">A flag for each value, or none when only a value such as NaN can be missing.</param>
+    internal Column<T> WithValues(ImmutableArray<T> values, ReadOnlySpan<bool> present = default) =>
+        new(values, present: present) { LabelOf = LabelOf };
 
     /// <summary>Says whether a source row has a value.</summary>
     internal bool IsValid(int row)

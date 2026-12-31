@@ -12,11 +12,47 @@ public sealed partial class CompiledModel
 #pragma warning disable RS0026 // The type of the third argument separates the overloads. A bare `default` is a token, as before.
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name, string averageOver,
         CancellationToken cancellationToken = default)
-#pragma warning restore RS0026
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(averageOver);
+        return AverageOver(source, name, [averageOver], 1, cancellationToken);
+    }
+
+    /// <inheritdoc cref="Model.LogLikelihood(Posterior, string, IReadOnlyList{string}, int, CancellationToken)"/>
+    public PointwiseLogLikelihood LogLikelihood(Posterior source, string name, IReadOnlyList<string> averageOver,
+        int workers = 1, CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(averageOver);
+        string[] effects = [.. averageOver];
+        if (effects.Length is 0 or > 2)
+        {
+            throw new ArgumentException($"Name one or two effects, not {effects.Length}. The number of points in the average " +
+                "grows quickly with each effect.", nameof(averageOver));
+        }
+
+        if (Array.Exists(effects, string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("The name of an effect is missing.", nameof(averageOver));
+        }
+
+        // One name can stand for two parameters, so a repeated name can look like two effects later.
+        if (effects.Length == 2 && effects[0] == effects[1])
+        {
+            throw new ArgumentException($"'{effects[0]}' is named twice. Name it once, or name two different effects.",
+                nameof(averageOver));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
+        return AverageOver(source, name, effects, workers, cancellationToken);
+    }
+
+    private PointwiseLogLikelihood AverageOver(Posterior source, string name, string[] averageOver, int workers,
+        CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         CheckTrainingData(source);
         CheckDensity(source);
@@ -27,103 +63,301 @@ public sealed partial class CompiledModel
                 "An average over an effect needs one value per row.", nameof(name));
         }
 
-        var (parameter, elements) = FindEffect(observed, averageOver);
+        var effects = FindEffects(observed, averageOver, cancellationToken);
         var inputs = Bind(source, cancellationToken);
-        var average = new GroupAverage(this, observed, parameter, elements, source, inputs[parameter]);
-        var values = average.Evaluate(source, inputs, cancellationToken);
-        return PointwiseLogLikelihood.ForGroups(source, observed, values, average.Map, average.Keys);
+        var plan = new GroupPlan(this, observed, effects);
+        Func<DrawAverage> create;
+        if (effects.Length == 1)
+        {
+            var widths = GroupAverage.Spread(source, inputs[effects[0].Parameter], effects[0].Keys);
+            create = () => new GroupAverage(plan, widths);
+        }
+        else
+        {
+            var spread = GroupPairAverage.Spread(source, inputs, effects);
+            var rows = new RowSchedule(plan);
+            create = () => new GroupPairAverage(plan, spread, rows);
+        }
+
+        var values = AverageDraws(source, inputs, plan, create, workers, cancellationToken);
+        return PointwiseLogLikelihood.ForGroups(source, observed, values, plan.Map, effects[0].Keys);
     }
 
-    // Finds the parameter to average over and the element of it that each row uses. A new group has no answers of its
-    // own, so its effect must have the declared prior. Refuse any model where something else depends on the effect.
-    private (int Parameter, int[] Elements) FindEffect(ObservedFactor observed, string averageOver)
+    // Finds the parameters to average over and the element of each that belongs to each group. A new group has no answers of
+    // its own, so its effects must have their declared prior. Refuse any model where something else depends on the effects.
+    private GroupedEffect[] FindEffects(ObservedFactor observed, string[] averageOver, CancellationToken token)
     {
         var terms = observed.Terms.Unnamed;
         var order = Order([terms]);
-        var parameter = FindNormalParameter(averageOver);
-        var block = Parameters[parameter];
-        if (!ElementDependencies.Sources(order, block.Offset).TryGetValue(terms, out var elements))
+        var parameters = FindNormalParameters(averageOver);
+        var elements = new int[parameters.Length][];
+        for (var i = 0; i < parameters.Length; i++)
         {
-            throw new ArgumentException($"No row of '{observed.Name}' depends on '{averageOver}'.", nameof(averageOver));
-        }
-
-        for (var row = 0; row < elements.Length; row++)
-        {
-            if (elements[row] < 0)
+            var (parameter, name) = parameters[i];
+            if (!ElementDependencies.Sources(order, Parameters[parameter].Offset).TryGetValue(terms, out var used))
             {
-                throw new ArgumentException(elements[row] == ElementDependencies.None
-                    ? $"Row {row} of '{observed.Name}' does not depend on '{averageOver}', so it belongs to no group."
-                    : $"Row {row} of '{observed.Name}' depends on more than one value of '{averageOver}'. Each row needs one group.",
-                    nameof(averageOver));
+                throw new ArgumentException($"No row of '{observed.Name}' depends on '{name}'.", nameof(averageOver));
             }
+
+            for (var row = 0; row < used.Length; row++)
+            {
+                if (used[row] < 0)
+                {
+                    throw new ArgumentException(used[row] == ElementDependencies.None
+                        ? $"Row {row} of '{observed.Name}' does not depend on '{name}'" + (parameters.Length == 1
+                            ? ", so it belongs to no group." : ". Each row needs one value of each effect.")
+                        : $"Row {row} of '{observed.Name}' depends on more than one value of '{name}'. Each row needs one group.",
+                        nameof(averageOver));
+                }
+            }
+
+            elements[i] = used;
         }
 
-        CheckOtherEffects(ElementDependencies.Users(order, terms, elements), observed, block, averageOver);
-        CheckOtherFactors(terms, parameter, observed, averageOver);
-        return (parameter, elements);
+        // The rows of a group share one value of each effect.
+        var (map, keys) = PointwiseLogLikelihood.Partition(elements[0]);
+        var effects = new GroupedEffect[parameters.Length];
+        effects[0] = new GroupedEffect(parameters[0].Parameter, parameters[0].Name, map, keys);
+        if (parameters.Length == 2)
+        {
+            var (otherMap, otherKeys) = PointwiseLogLikelihood.Partition(elements[1]);
+            var row = map.AsSpan().CommonPrefixLength(otherMap);
+            if (row < map.Length)
+            {
+                throw new ArgumentException($"Row {row} of '{observed.Name}' uses '{parameters[0].Name}[{elements[0][row]}]' and " +
+                    $"'{parameters[1].Name}[{elements[1][row]}]', but an earlier row uses only one of them. Both effects must " +
+                    "have the same groups.", nameof(averageOver));
+            }
+
+            effects[1] = new GroupedEffect(parameters[1].Parameter, parameters[1].Name, map, otherKeys);
+        }
+
+        CheckOtherEffects(ElementDependencies.Users(order, terms, map), observed, effects, nameof(averageOver), ReadsOwnValue);
+        CheckPriors(observed, effects, nameof(averageOver));
+        CheckOtherFactors(terms, observed, effects, nameof(averageOver));
+        return effects;
+
+        // Whether the rows of any group use the value that another parameter has for that same group.
+        bool ReadsOwnValue(Expr node, ModelParameter other, int[] groups)
+        {
+            var dimension = GroupsOf(other);
+            foreach (var effect in effects)
+            {
+                for (var g = 0; g < effect.Keys.Length; g++)
+                {
+                    var element = FindSameGroup(Parameters[effect.Parameter].Dimension, effect.Keys[g], dimension);
+                    if (element < 0)
+                    {
+                        continue;
+                    }
+
+                    var (start, count) = CoordinatesOf(other, element);
+                    var own = groups.AsSpan(start, count);
+                    if (own.Contains(g))
+                    {
+                        return true;
+                    }
+
+                    // If several groups use the value, look at the rows of this group alone. In a sum over all groups, for
+                    // example, each group also uses its own value.
+                    token.ThrowIfCancellationRequested();
+                    if (own.Contains(ElementDependencies.Several) && ElementDependencies.Users(order, terms,
+                        Array.ConvertAll(map, group => group == g ? g : ElementDependencies.None))[node].AsSpan(start, count).Contains(g))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 
-    // The name can be the parameter itself or a calculation from it, such as a standard deviation times a standard
-    // normal value. Averaging over the parameter gives the same result for both.
-    private int FindNormalParameter(string averageOver)
+    // The dimension of the groups that have separate values. Proportions by group list the categories of each group.
+    private static Dimension? GroupsOf(ModelParameter parameter) =>
+        parameter.ProportionGroups is { } groups ? Dimension.ForGroups(groups) : parameter.Dimension;
+
+    // The coordinates that belong to one group. A set of proportions has one coordinate fewer than it has shares, so the last
+    // share uses the coordinate before it.
+    private static (int Start, int Count) CoordinatesOf(ModelParameter parameter, int group)
     {
-        var found = Enumerable.Range(0, Parameters.Count).Where(i => Parameters[i].Name == averageOver).ToArray();
-        if (found.Length == 0)
+        if (parameter.ProportionGroups is { } groups)
         {
-            var output = Outputs.FirstOrDefault(output => output.Name == averageOver)
-                ?? throw new ArgumentException($"The model has no parameter or calculation named '{averageOver}'.", nameof(averageOver));
-            var expression = output.Expression.Unnamed;
-            var order = Order([expression]);
-            // Each value of the calculation must have its own element. Other parameters can add the same number to several.
-            found = [.. Enumerable.Range(0, Parameters.Count).Where(i => Parameters[i].Length > 1
-                && ElementDependencies.Sources(order, Parameters[i].Offset).TryGetValue(expression, out var elements)
-                && elements.All(element => element >= 0) && elements.Distinct().Count() == elements.Length)];
-            if (found.Length != 1)
+            var width = parameter.Length / groups.Count;
+            return (group * width, width);
+        }
+
+        return (Math.Min(group, parameter.Length - 1), 1);
+    }
+
+    // Finds the element of another dimension for the same group, or -1. The dimensions need the same name and length. The
+    // keys of the groups can have another order.
+    private static int FindSameGroup(Dimension? dimension, int element, Dimension? other)
+    {
+        if (!HasSameGroups(dimension, other))
+        {
+            return -1;
+        }
+
+        if (dimension!.ElementLabel(element) is not { } label || other!.ElementLabel(element) is not { } same || same == label)
+        {
+            return element;
+        }
+
+        return Enumerable.Range(0, other.Length).FirstOrDefault(i => other.ElementLabel(i) == label, -1);
+    }
+
+    private static bool HasSameGroups(Dimension? first, Dimension? second) =>
+        first is not null && second is not null && first.Name == second.Name && first.Length == second.Length;
+
+    // Each name can be a parameter itself or a calculation, such as a standard deviation times a standard normal value.
+    // Averaging over the parameters gives the same result for both. A calculation can also need two parameters. If a level
+    // and a slope are correlated, the slope can depend on the standard normal values of both.
+    private (int Parameter, string Name)[] FindNormalParameters(string[] averageOver)
+    {
+        var parameters = new List<(int Parameter, string Name)>();
+        foreach (var name in averageOver)
+        {
+            var found = Enumerable.Range(0, Parameters.Count).Where(i => Parameters[i].Name == name).ToArray();
+            if (found.Length == 0)
             {
-                throw new ArgumentException(found.Length == 0
-                    ? $"'{averageOver}' does not have a value of its own for each group. Name the parameter to average over."
-                    : $"'{averageOver}' has several values for each group: {string.Join(", ", found.Select(i => $"'{Parameters[i].Name}'"))}. " +
-                        "The average can use one effect with one value for each group.", nameof(averageOver));
+                var output = Outputs.FirstOrDefault(output => output.Name == name)
+                    ?? throw new ArgumentException($"The model has no parameter or calculation named '{name}'.", nameof(averageOver));
+                var expression = output.Expression.Unnamed;
+                var order = Order([expression]);
+                // Each value of the calculation must have its own element. Other parameters can add the same number to several.
+                found = [.. Enumerable.Range(0, Parameters.Count).Where(i => Parameters[i].Length > 1
+                    && ElementDependencies.Sources(order, Parameters[i].Offset).TryGetValue(expression, out var elements)
+                    && elements.All(element => element >= 0) && elements.Distinct().Count() == elements.Length)];
+                if (found.Length == 0)
+                {
+                    throw new ArgumentException($"'{name}' does not have a value of its own for each group. Name the parameter " +
+                        "to average over.", nameof(averageOver));
+                }
+
+                if (found.Length > averageOver.Length)
+                {
+                    throw new ArgumentException($"'{name}' has several values for each group: {Quote(found.Select(i => Parameters[i].Name))}. " +
+                        (averageOver.Length == 1 && found.Length == 2 ? "Name both effects to average over them together."
+                            : "The average can use one or two effects with one value for each group."), nameof(averageOver));
+                }
+            }
+
+            // Name an effect as the caller did, unless that name covers two.
+            int[] added = [.. found.Where(i => !parameters.Exists(known => known.Parameter == i))];
+            foreach (var i in added)
+            {
+                var label = added.Length == 1 ? name : Parameters[i].Name;
+                if (Parameters[i].Length == 1)
+                {
+                    throw new ArgumentException($"'{label}' is a single value. Name an effect with one value for each group.", nameof(averageOver));
+                }
+
+                if (DeclaredPriors[i].Distribution is not Normal)
+                {
+                    throw new ArgumentException($"'{Parameters[i].Name}' does not have a normal prior.", nameof(averageOver));
+                }
+
+                parameters.Add((i, label));
             }
         }
 
-        var parameter = found[0];
-        if (Parameters[parameter].Length == 1)
-        {
-            throw new ArgumentException($"'{averageOver}' is a single value. Name an effect with one value for each group.", nameof(averageOver));
-        }
+        // The first effect gives each group its number. In the order of the model, that does not depend on the order of the names.
+        return parameters.Count == averageOver.Length ? [.. parameters.OrderBy(p => p.Parameter)] : throw new ArgumentException(parameters.Count == 1
+            ? $"{Quote(averageOver)} are the same effect. Name it once, or name two different effects."
+            : $"{Quote(averageOver)} use more than two values for each group: {Quote(parameters.Select(p => Parameters[p.Parameter].Name))}. " +
+                "The average can use one or two effects with one value for each group.", nameof(averageOver));
 
-        return DeclaredPriors[parameter].Distribution is Normal ? parameter : throw new ArgumentException(
-            $"'{Parameters[parameter].Name}' does not have a normal prior.", nameof(averageOver));
+        static string Quote(IEnumerable<string> names) => string.Join(", ", names.Select(name => $"'{name}'"));
     }
 
-    // If every value of another parameter also belongs to one group, a new group would need new values of that one too.
-    private void CheckOtherEffects(Dictionary<Expr, int[]> users, ObservedFactor observed, ModelParameter effect, string averageOver)
+    // A new group would also need a new value of any other parameter that has separate values for the groups. There are two
+    // signs of that. Each value is used by one group only. Or the parameter has the same dimension as an effect. The second
+    // sign also works if just one group has rows, or if a total over all groups makes each group use every value.
+    private void CheckOtherEffects(Dictionary<Expr, int[]> users, ObservedFactor observed, GroupedEffect[] effects,
+        string argument, Func<Expr, ModelParameter, int[], bool> hasSameGroups)
     {
         foreach (var (node, groups) in users)
         {
-            if (node.Operation == Operation.Parameter && node.Offset != effect.Offset
-                && !groups.Contains(ElementDependencies.Several)
-                && groups.Where(group => group >= 0).Distinct().Skip(1).Any())
+            if (node.Operation != Operation.Parameter || IsEffect(node, effects))
             {
-                var other = Parameters.First(block => block.Offset == node.Offset);
+                continue;
+            }
+
+            var other = Parameters.First(block => block.Offset == node.Offset);
+            if ((!groups.Contains(ElementDependencies.Several) && groups.Where(group => group >= 0).Distinct().Skip(1).Any())
+                || hasSameGroups(node, other, groups))
+            {
                 throw new ArgumentException($"'{observed.Name}' also depends on '{other.Name}', which has separate values for the " +
-                    $"groups of '{averageOver}'. The average can use one effect with one value for each group.", nameof(averageOver));
+                    $"groups of {Describe(effects)}. " + (effects.Length == 1 ? "Name both effects to average over them together."
+                        : "The average can use one or two effects with one value for each group."), argument);
             }
         }
     }
 
-    // The density adds up its factors. Only the prior of the effect and this response can depend on the effect.
-    private void CheckOtherFactors(Expr terms, int parameter, ObservedFactor observed, string averageOver)
+    // The prior of one effect can depend on the other effect of the same group, as in a normal distribution with a
+    // correlation. It cannot depend on the effects of other groups, or on a third parameter that a new group would need.
+    private void CheckPriors(ObservedFactor observed, GroupedEffect[] effects, string argument)
+    {
+        foreach (var effect in effects)
+        {
+            // A group without rows gets a number of its own, after the others. The prior must also be independent for that one.
+            var groups = GroupOfElement(effect);
+            var next = effect.Keys.Length;
+            for (var i = 0; i < groups.Length; i++)
+            {
+                groups[i] = groups[i] == ElementDependencies.None ? next++ : groups[i];
+            }
+
+            var prior = (Normal)DeclaredPriors[effect.Parameter].Distribution!;
+            foreach (var input in (ReadOnlySpan<Expr>)[prior.Mean.Unnamed, prior.StandardDeviation.Unnamed])
+            {
+                // An input with one value is common to all groups.
+                int[] labels = input.Length == groups.Length ? groups : [ElementDependencies.Several];
+                var users = ElementDependencies.Users(Order([input]), input, labels);
+                CheckOtherEffects(users, observed, effects, argument, (_, other, _) =>
+                    effects.Any(known => HasSameGroups(Parameters[known.Parameter].Dimension, GroupsOf(other))));
+                foreach (var (node, used) in users.Where(user => IsEffect(user.Key, effects)))
+                {
+                    var other = effects.First(other => Parameters[other.Parameter].Offset == node.Offset);
+                    var own = GroupOfElement(other);
+                    for (var i = 0; i < own.Length; i++)
+                    {
+                        var bothWithoutRows = own[i] == ElementDependencies.None && used[i] >= effect.Keys.Length;
+                        if (used[i] != ElementDependencies.None && used[i] != own[i] && !bothWithoutRows)
+                        {
+                            throw new ArgumentException($"The prior of '{effect.Name}' for one group depends on '{other.Name}[{i}]', " +
+                                "which belongs to another group. The average needs groups that are independent.", argument);
+                        }
+                    }
+                }
+            }
+        }
+
+        int[] GroupOfElement(GroupedEffect effect)
+        {
+            var groups = new int[Parameters[effect.Parameter].Length];
+            Array.Fill(groups, ElementDependencies.None);
+            for (var g = 0; g < effect.Keys.Length; g++)
+            {
+                groups[effect.Keys[g]] = g;
+            }
+
+            return groups;
+        }
+    }
+
+    // The density adds up its factors. Only the priors of the effects and this response can depend on the effects.
+    private void CheckOtherFactors(Expr terms, ObservedFactor observed, GroupedEffect[] effects, string argument)
     {
         var root = _steps[^1].Node;
         var order = Order([root]);
-        var dependent = Dependent(order, Parameters[parameter].Offset);
-        var prior = DeclaredPriors[parameter].Density!.Unnamed;
+        var dependent = Dependent(order, effects);
+        var priors = Array.ConvertAll(effects, effect => DeclaredPriors[effect.Parameter].Density!.Unnamed);
         var pending = new Stack<Expr>([root]);
         while (pending.TryPop(out var factor))
         {
-            if (!dependent.Contains(factor) || factor == prior
+            if (!dependent.Contains(factor) || priors.Contains(factor)
                 || (factor.Operation == Operation.Sum && factor.Left == terms))
             {
                 continue;
@@ -131,8 +365,8 @@ public sealed partial class CompiledModel
 
             if (factor.Operation != Operation.Add)
             {
-                throw new ArgumentException($"Another response, prior or factor of the density also depends on '{averageOver}'. " +
-                    $"The average over a new group would leave that out, so it is wrong for '{observed.Name}'.", nameof(averageOver));
+                throw new ArgumentException($"Another response, prior or factor of the density also depends on {Describe(effects)}. " +
+                    $"The average over a new group would leave that out, so it is wrong for '{observed.Name}'.", argument);
             }
 
             pending.Push(factor.Left!);
@@ -140,12 +374,17 @@ public sealed partial class CompiledModel
         }
     }
 
-    private static HashSet<Expr> Dependent(IEnumerable<Expr> order, int offset)
+    private static string Describe(GroupedEffect[] effects) => string.Join(" and ", effects.Select(effect => $"'{effect.Name}'"));
+
+    private bool IsEffect(Expr node, GroupedEffect[] effects) =>
+        node.Operation == Operation.Parameter && Array.Exists(effects, effect => Parameters[effect.Parameter].Offset == node.Offset);
+
+    private HashSet<Expr> Dependent(IEnumerable<Expr> order, GroupedEffect[] effects)
     {
         var dependent = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         foreach (var node in order)
         {
-            if ((node.Operation == Operation.Parameter && node.Offset == offset)
+            if (IsEffect(node, effects)
                 || (node.Left is { } left && dependent.Contains(left)) || (node.Right is { } right && dependent.Contains(right)))
             {
                 dependent.Add(node);
@@ -153,6 +392,125 @@ public sealed partial class CompiledModel
         }
 
         return dependent;
+    }
+
+    // Averages every draw. Each worker takes one draw at a time, and no draw uses the result of another, so the values have
+    // the same bits for any number of workers.
+    private double[] AverageDraws(Posterior source, VariableDraws[] inputs, GroupPlan plan, Func<DrawAverage> create,
+        int workers, CancellationToken token)
+    {
+        var groups = plan.Effects[0].Keys.Length;
+        var draws = checked(source.Chains * source.Draws);
+        var values = new double[checked(draws * groups)];
+        var gate = new Lock();
+        var taken = 0;
+        var firstFailed = draws;
+        var failedGroup = -1;
+        workers = Math.Min(workers, draws);
+        if (workers == 1)
+        {
+            Work();
+        }
+        else
+        {
+            var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = token };
+            Parallel.For(0, workers, options, _ => Work());
+        }
+
+        if (firstFailed < draws)
+        {
+            var where = string.Join(" and ", plan.Effects.Select(effect =>
+                $"'{Parameters[effect.Parameter].Name}[{effect.Keys[failedGroup]}]'"));
+            throw new ArithmeticException($"The average of '{plan.Observed.Name}' over {where} did not settle at chain " +
+                $"{firstFailed / source.Draws}, draw {firstFailed % source.Draws}. Its likelihood can have a jump, several " +
+                "separate peaks, or a narrow peak on top of a much wider one.");
+        }
+
+        return values;
+
+        void Work()
+        {
+            DrawAverage? average = null;
+            var position = new double[CoordinateCount];
+            // The draws are taken in order. So when one fails, another worker has already taken every earlier draw, and the
+            // error always names the first that fails.
+            for (var draw = Take(); draw < Volatile.Read(ref firstFailed); draw = Take())
+            {
+                token.ThrowIfCancellationRequested();
+                average ??= create();
+                RestorePosition(inputs, position, draw / source.Draws, draw % source.Draws);
+                var failed = average.Average(position, values.AsSpan(draw * groups, groups), token);
+                if (failed >= 0)
+                {
+                    lock (gate)
+                    {
+                        if (draw < firstFailed)
+                        {
+                            failedGroup = failed;
+                            Volatile.Write(ref firstFailed, draw);
+                        }
+                    }
+                }
+            }
+        }
+
+        int Take() => Interlocked.Increment(ref taken) - 1;
+    }
+
+    /// <summary>An effect with one value for each group.</summary>
+    /// <param name="Parameter">The position of the effect in the parameters.</param>
+    /// <param name="Name">The name that messages use.</param>
+    /// <param name="Map">The position of the group of each row in the keys.</param>
+    /// <param name="Keys">The element of the effect for each group with rows, in the order of their first rows.</param>
+    private sealed record GroupedEffect(int Parameter, string Name, int[] Map, int[] Keys);
+
+    /// <summary>What the averages of all draws share. It does not change after construction, so all workers can use it.</summary>
+    private sealed class GroupPlan
+    {
+        internal GroupPlan(CompiledModel model, ObservedFactor observed, GroupedEffect[] effects)
+        {
+            Observed = observed;
+            Effects = effects;
+            Offsets = Array.ConvertAll(effects, effect => model.Parameters[effect.Parameter].Offset);
+            Priors = Array.ConvertAll(effects, effect => (Normal)model.DeclaredPriors[effect.Parameter].Distribution!);
+            Roots = [observed.Terms.Unnamed, .. Priors.SelectMany(prior => (Expr[])[prior.Mean.Unnamed, prior.StandardDeviation.Unnamed])];
+            Steps = CompileSteps(Roots, out var size, out _, out var results);
+            (Size, Results) = (size, results);
+            var dependent = model.Dependent(Steps.Select(step => step.Node), effects);
+            Dependent = [.. Steps.Where(step => dependent.Contains(step.Node))];
+        }
+
+        internal ObservedFactor Observed { get; }
+        internal GroupedEffect[] Effects { get; }
+
+        /// <summary>Gets the position of the group of each row in the keys of an effect.</summary>
+        internal int[] Map => Effects[0].Map;
+
+        /// <summary>Gets the first coordinate of each effect.</summary>
+        internal int[] Offsets { get; }
+
+        internal Normal[] Priors { get; }
+
+        /// <summary>Gets the terms of the rows, and then the mean and the standard deviation of each effect.</summary>
+        internal Expr[] Roots { get; }
+
+        internal Step[] Steps { get; }
+
+        /// <summary>Gets the steps that need another run when an effect changes.</summary>
+        internal Step[] Dependent { get; }
+
+        /// <summary>Gets the length of the workspace.</summary>
+        internal int Size { get; }
+
+        /// <summary>Gets where the workspace holds the values of each root.</summary>
+        internal int[] Results { get; }
+    }
+
+    /// <summary>The averages of all groups at one draw. Each worker has its own.</summary>
+    private abstract class DrawAverage
+    {
+        /// <summary>Writes the logarithm of each average. Returns the first group without an accurate result, or -1.</summary>
+        internal abstract int Average(double[] position, Span<double> result, CancellationToken token);
     }
 
     /// <summary>Averages the likelihood of all rows of each group over a normal effect, one draw at a time.</summary>
@@ -178,7 +536,7 @@ public sealed partial class CompiledModel
     /// No row depends on two groups. One pass over the rows can therefore give every group a point of its own.
     /// </para>
     /// </remarks>
-    private sealed class GroupAverage
+    private sealed class GroupAverage : DrawAverage
     {
         // Halve the steps until that changes the logarithm by no more than this.
         private const double Tolerance = 1e-6;
@@ -215,15 +573,10 @@ public sealed partial class CompiledModel
 
         private static readonly double s_logRootTwoPi = 0.5 * Math.Log(2 * Math.PI);
 
-        private readonly CompiledModel _model;
-        private readonly string _name;
-        private readonly ObservedFactor _observed;
+        private readonly GroupPlan _plan;
+        private readonly int[] _map;
+        private readonly int[] _keys;
         private readonly int _offset;
-        private readonly Step[] _plan;
-        private readonly Step[] _dependent;
-        private readonly int[] _offsets;
-        private readonly int _meanLength;
-        private readonly int _scaleLength;
         private readonly double[] _workspace;
         private readonly double[] _firstWidths;
 
@@ -250,24 +603,15 @@ public sealed partial class CompiledModel
         private readonly double[] _lowest;
         private readonly double[] _highest;
 
-        internal GroupAverage(CompiledModel model, ObservedFactor observed, int parameter, int[] elements, Posterior source,
-            VariableDraws draws)
+        internal GroupAverage(GroupPlan plan, double[] firstWidths)
         {
-            (Map, Keys) = PointwiseLogLikelihood.Partition(elements);
-            var block = model.Parameters[parameter];
-            var prior = (Normal)model.DeclaredPriors[parameter].Distribution!;
-            _name = block.Name;
-            _observed = observed;
-            _model = model;
-            _offset = block.Offset;
-            _meanLength = prior.Mean.Length;
-            _scaleLength = prior.StandardDeviation.Length;
-            _plan = CompileSteps([observed.Terms, prior.Mean, prior.StandardDeviation], out var size, out _, out _offsets);
-            var dependent = Dependent(_plan.Select(step => step.Node), block.Offset);
-            _dependent = [.. _plan.Where(step => dependent.Contains(step.Node))];
-            _workspace = new double[size];
-            _firstWidths = Spread(source, draws, block.Length, Keys);
-            var groups = Keys.Length;
+            _plan = plan;
+            _map = plan.Map;
+            _keys = plan.Effects[0].Keys;
+            _offset = plan.Offsets[0];
+            _workspace = new double[plan.Size];
+            _firstWidths = firstWidths;
+            var groups = _keys.Length;
             _means = new double[groups];
             _scales = new double[groups];
             _constants = new double[groups];
@@ -284,59 +628,25 @@ public sealed partial class CompiledModel
             _sums = new double[groups];
             _coarse = new double[groups];
             _found = new bool[groups];
-            _parts = MixtureParts.Find(_plan, _dependent, block.Offset, Keys, _workspace);
+            _parts = MixtureParts.Find(plan.Steps, plan.Dependent, _offset, _keys, _workspace);
             _sumCenters = new double[groups];
             _sumWidths = new double[groups];
             _lowest = new double[groups];
             _highest = new double[groups];
         }
 
-        /// <summary>Gets the position of the group of each row in <see cref="Keys"/>.</summary>
-        internal int[] Map { get; }
-
-        /// <summary>Gets the element of the effect for each group with rows, in the order of their first rows.</summary>
-        internal int[] Keys { get; }
-
-        internal double[] Evaluate(Posterior source, VariableDraws[] inputs, CancellationToken token)
-        {
-            var groups = Keys.Length;
-            var values = new double[checked(source.Chains * source.Draws * groups)];
-            var position = new double[_model.CoordinateCount];
-            var index = 0;
-            for (var chain = 0; chain < source.Chains; chain++)
-            {
-                for (var draw = 0; draw < source.Draws; draw++)
-                {
-                    token.ThrowIfCancellationRequested();
-                    _model.RestorePosition(inputs, position, chain, draw);
-                    var failed = Average(position, values.AsSpan(index, groups));
-                    if (failed >= 0)
-                    {
-                        throw new ArithmeticException($"The average of '{_observed.Name}' over '{_name}[{Keys[failed]}]' did not " +
-                            $"settle at chain {chain}, draw {draw}. Its likelihood can have a jump, several separate peaks, or a " +
-                            "narrow peak on top of a much wider one.");
-                    }
-
-                    index += groups;
-                }
-            }
-
-            return values;
-        }
-
-        // Writes the logarithm of each average. Returns the first group without an accurate result, or -1.
-        private int Average(double[] position, Span<double> result)
+        internal override int Average(double[] position, Span<double> result, CancellationToken token)
         {
             // The draw itself is a value that the answers of the group make plausible, so the search starts there.
-            Run(_plan, position, _workspace);
-            var means = _workspace.AsSpan(_offsets[1], _meanLength);
-            var scales = _workspace.AsSpan(_offsets[2], _scaleLength);
-            for (var g = 0; g < Keys.Length; g++)
+            Run(_plan.Steps, position, _workspace);
+            var means = _workspace.AsSpan(_plan.Results[1], _plan.Roots[1].Length);
+            var scales = _workspace.AsSpan(_plan.Results[2], _plan.Roots[2].Length);
+            for (var g = 0; g < _keys.Length; g++)
             {
-                _means[g] = means[_meanLength == 1 ? 0 : Keys[g]];
-                _scales[g] = scales[_scaleLength == 1 ? 0 : Keys[g]];
+                _means[g] = means[means.Length == 1 ? 0 : _keys[g]];
+                _scales[g] = scales[scales.Length == 1 ? 0 : _keys[g]];
                 _constants[g] = Math.Log(_scales[g]) + s_logRootTwoPi;
-                _centers[g] = position[_offset + Keys[g]];
+                _centers[g] = position[_offset + _keys[g]];
                 _widths[g] = _firstWidths[g] > 0 ? _firstWidths[g] : _scales[g];
             }
 
@@ -355,7 +665,7 @@ public sealed partial class CompiledModel
             {
                 Look(-1, _left);
                 Look(1, _right);
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     (_starts[g], _reaches[g]) = (_centers[g], _widths[g]);
                     if (!_found[g])
@@ -366,7 +676,7 @@ public sealed partial class CompiledModel
 
                 Look(0, _tried);
                 var all = true;
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     all &= _found[g] || (_found[g] = Accept(g, search < CloseSearches));
                 }
@@ -445,7 +755,7 @@ public sealed partial class CompiledModel
         private int Sum(double[] position, Span<double> result)
         {
             // Point k is k steps from the center. Every second point gives the sum with steps twice as long.
-            for (var g = 0; g < Keys.Length; g++)
+            for (var g = 0; g < _keys.Length; g++)
             {
                 _steps[g] = _widths[g] *= FirstStep;
                 _lowest[g] = _highest[g] = _centers[g];
@@ -483,7 +793,7 @@ public sealed partial class CompiledModel
             }
             while (again);
 
-            for (var g = 0; g < Keys.Length; g++)
+            for (var g = 0; g < _keys.Length; g++)
             {
                 _coarse[g] += Math.Log(2);
             }
@@ -502,7 +812,7 @@ public sealed partial class CompiledModel
                 for (var k = first; k < last; k++)
                 {
                     Score(position, k + 0.5, _right);
-                    for (var g = 0; g < Keys.Length; g++)
+                    for (var g = 0; g < _keys.Length; g++)
                     {
                         _right[g] -= halving * Math.Log(2);
                     }
@@ -510,7 +820,7 @@ public sealed partial class CompiledModel
                     LogSumKernels.LogAddExp(_sums, _right, _sums);
                 }
 
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     _sums[g] -= Math.Log(2);
                     // Keep the centers on the finer grid: point k moves to 2k.
@@ -521,12 +831,12 @@ public sealed partial class CompiledModel
                 last *= 2;
             }
 
-            for (var g = 0; g < Keys.Length; g++)
+            for (var g = 0; g < _keys.Length; g++)
             {
                 // The sums are in units of the first step, whatever the number of halvings.
                 var value = _sums[g] + Math.Log(_steps[g]);
                 // Rounding can put the average of probabilities just above one.
-                result[g] = _observed.Kind == LikelihoodKind.Probability ? Math.Min(value, 0) : value;
+                result[g] = _plan.Observed.Kind == LikelihoodKind.Probability ? Math.Min(value, 0) : value;
             }
 
             return FirstInvalid(result);
@@ -547,7 +857,7 @@ public sealed partial class CompiledModel
             _widths.CopyTo(_sumWidths, 0);
             while (_parts.ChooseNarrowest())
             {
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     if (_parts.IsChosen(g))
                     {
@@ -559,7 +869,7 @@ public sealed partial class CompiledModel
                 Score(position, 0, _right);
                 _right.CopyTo(_peaks, 0);
                 _parts.ReadChosen(_peaks);
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     _found[g] = !_parts.IsChosen(g) || _parts.IsParabola(g);
                 }
@@ -576,7 +886,7 @@ public sealed partial class CompiledModel
                     Score(position, 0, _right);
                 }
 
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     if (_parts.IsChosen(g))
                     {
@@ -640,7 +950,7 @@ public sealed partial class CompiledModel
         // small by luck, and that estimate then stops too early.
         private int FirstInaccurate(double[] other)
         {
-            for (var g = 0; g < Keys.Length; g++)
+            for (var g = 0; g < _keys.Length; g++)
             {
                 if (!(Math.Abs(_sums[g] - other[g]) <= Tolerance))
                 {
@@ -661,7 +971,7 @@ public sealed partial class CompiledModel
                 LogSumKernels.LogAddExp(_left, _right, _left);
             }
 
-            for (var g = 0; g < Keys.Length; g++)
+            for (var g = 0; g < _keys.Length; g++)
             {
                 // Like the other sums, in units of the first step.
                 _left[g] += (1 - halving) * Math.Log(2);
@@ -686,7 +996,7 @@ public sealed partial class CompiledModel
                 }
 
                 pending = -1;
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     _peaks[g] = Math.Max(_peaks[g], _right[g]);
                     var passed = direction < 0 ? _points[g] <= _lowest[g] : _points[g] >= _highest[g];
@@ -709,7 +1019,7 @@ public sealed partial class CompiledModel
         // it fits under rectangles that start at the last point and are as high as the curve is at their near side.
         private int FirstWithWideTail(double[] position, int last)
         {
-            for (var g = 0; g < Keys.Length; g++)
+            for (var g = 0; g < _keys.Length; g++)
             {
                 var reach = ((Farthest * _scales[g]) + Math.Abs(_centers[g] - _means[g])) / _widths[g];
                 // One rectangle is enough, unless the peak is very narrow.
@@ -725,7 +1035,7 @@ public sealed partial class CompiledModel
                     Score(position, steps, _right);
                 }
 
-                for (var g = 0; g < Keys.Length; g++)
+                for (var g = 0; g < _keys.Length; g++)
                 {
                     // Beyond the reach of a group, the likelihood can be impossible to calculate.
                     if (_reaches[g] > Math.Abs(steps))
@@ -744,13 +1054,13 @@ public sealed partial class CompiledModel
         // Evaluates every group at its own point, the given number of widths from its center.
         private void Score(double[] position, double steps, double[] result)
         {
-            for (var g = 0; g < Keys.Length; g++)
+            for (var g = 0; g < _keys.Length; g++)
             {
                 _points[g] = _centers[g] + (steps * _widths[g]);
-                position[_offset + Keys[g]] = _points[g];
+                position[_offset + _keys[g]] = _points[g];
             }
 
-            Run(_dependent, position, _workspace);
+            Run(_plan.Dependent, position, _workspace);
             AddRows(_points, result);
         }
 
@@ -764,10 +1074,10 @@ public sealed partial class CompiledModel
                 result[g] = (-0.5 * z * z) - _constants[g];
             }
 
-            var terms = _workspace.AsSpan(_offsets[0], Map.Length);
+            var terms = _workspace.AsSpan(_plan.Results[0], _map.Length);
             for (var row = 0; row < terms.Length; row++)
             {
-                result[Map[row]] += terms[row];
+                result[_map[row]] += terms[row];
             }
         }
 
@@ -785,9 +1095,9 @@ public sealed partial class CompiledModel
         }
 
         // The standard deviation of the draws of each group, as a first guess of how far its values spread.
-        private static double[] Spread(Posterior source, VariableDraws draws, int length, int[] keys)
+        internal static double[] Spread(Posterior source, VariableDraws draws, int[] keys)
         {
-            var values = new double[length];
+            var values = new double[draws.Length];
             var means = new double[keys.Length];
             var squares = new double[keys.Length];
             var count = 0;

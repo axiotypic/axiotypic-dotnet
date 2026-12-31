@@ -17,18 +17,18 @@ public static partial class FrameColumnExtensions
         return new(column.Name + "_distinct", (groups, name) =>
         {
             var series = groups.Source.Typed(column);
-            var values = FrameSeries<T>.Values(series, "frame");
-            var codes = FrameKeys.Encode(series, sort: false);
+            var (codes, codeCount, missingCode) = FrameKeys.GroupCodes(series);
             // Mark each code with the last group that counted it. Group numbers start at one here
             // so that zero means unseen and we never have to clear the table between groups.
-            var seen = new int[codes.Length];
+            var seen = new int[codeCount];
             var result = new NaInt<int>[groups.Count];
             for (int i = 0; i < result.Length; i++)
             {
                 int count = 0;
                 foreach (int row in groups.Positions(i))
                 {
-                    if (CategorySet.IsMissing(values[row]))
+                    int code = codes[row];
+                    if (code == missingCode)
                     {
                         if (missing == Missing.Propagate)
                         {
@@ -36,9 +36,9 @@ public static partial class FrameColumnExtensions
                             break;
                         }
                     }
-                    else if (seen[codes[row]] != i + 1)
+                    else if (seen[code] != i + 1)
                     {
-                        seen[codes[row]] = i + 1;
+                        seen[code] = i + 1;
                         count++;
                     }
                 }
@@ -79,7 +79,7 @@ public static partial class FrameColumnExtensions
 
             // For ordered categories the codes are the declared positions. Compare ordinary values directly
             // so that finding a single extremum never needs a sort.
-            var ranks = categories is { IsEmpty: false } ? FrameKeys.Encode(series, sort: true) : null;
+            var ranks = categories is { IsEmpty: false } ? FrameKeys.Ranks(series) : null;
             var order = FrameKeys.Order(FrameKeys.Rules(categories, "frame"));
             var values = FrameSeries<T>.Values(series, "frame");
             var result = new T[groups.Count];

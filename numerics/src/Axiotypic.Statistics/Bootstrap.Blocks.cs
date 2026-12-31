@@ -38,6 +38,10 @@ public static partial class Bootstrap
         ArgumentOutOfRangeException.ThrowIfNegative(iterations);
         EmptySequenceException.ThrowIfEmpty(sample);
         ValidateBlocks(sample.Length, periods, blockLength);
+        if (iterations == 0)
+        {
+            return [];
+        }
 
         var values = new double[iterations];
         var rows = new int[sample.Length];
@@ -66,7 +70,7 @@ public static partial class Bootstrap
     /// <see cref="BlockReplicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, PeriodSequence, int, int, IRandomSource)"/>.
     /// The limits are quantiles of their statistics, as in the methods for single values. A nonfinite estimate or replicate
     /// gives NaN limits and standard error.</para>
-    /// <para>If the blocks are too short to hold the dependence, or too few, the interval is too short.</para>
+    /// <para>Too few blocks, or blocks too short to preserve the dependence, can make the interval too narrow.</para>
     /// </remarks>
     /// <typeparam name="T">The type of a value.</typeparam>
     /// <param name="sample">The values in the order of their periods.</param>
@@ -96,10 +100,7 @@ public static partial class Bootstrap
         ValidateBlockInterval(level, method, alternative);
         var estimate = statistic(sample);
         var values = BlockReplicates(sample, statistic, periods, blockLength, iterations, rng);
-        return ConfidenceIntervalFromReplicates(estimate, values, level, method, alternative) with
-        {
-            BlockLength = blockLength,
-        };
+        return SummarizeBlocks(estimate, values, level, method, alternative, blockLength);
     }
 
     /// <summary>Evaluates a statistic on samples of blocks drawn from a seed, on one or more workers.</summary>
@@ -184,15 +185,17 @@ public static partial class Bootstrap
         var estimate = statistic(observations);
         cancellationToken.ThrowIfCancellationRequested();
         var values = FillBlocks(observations, statistic, blockLength, iterations, seed, maxDegreeOfParallelism, cancellationToken);
-        var result = ConfidenceIntervalFromReplicates(estimate, values, level, method, alternative) with
-        {
-            BlockLength = blockLength,
-        };
+        var result = SummarizeBlocks(estimate, values, level, method, alternative, blockLength);
         cancellationToken.ThrowIfCancellationRequested();
         return result;
     }
 
 #pragma warning restore RS0026
+
+    // The block methods own their replicates, so Summarize can reorder them in place. ValidateBlockInterval rules out BCa.
+    private static BootstrapResult SummarizeBlocks(double estimate, Span<double> values, double level,
+        BootstrapIntervalMethod method, AlternativeHypothesis alternative, int blockLength) =>
+        Summarize(estimate, values, level, method, alternative, double.NaN, double.NaN) with { BlockLength = blockLength };
 
     private static double[] FillBlocks<T>(T[] sample, Func<ReadOnlySpan<T>, double> statistic, int blockLength, int iterations,
         ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken)

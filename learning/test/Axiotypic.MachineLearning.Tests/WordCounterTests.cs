@@ -259,6 +259,9 @@ public sealed class WordCounterTests
         Assert.Equal(["caf\u00e9", "istanbul", "\u1e96"],
             Transforms.CountWords().Fit(["CAF\u00c9 CAFE\u0301 cafe\u0301", "ISTANBUL istanbul", "H\u0331"]).Words);
         Assert.Equal(Strings("words"), Transforms.CountWords().Fit([.. Strings("documents")]).Words);
+
+        // Another process also has other hash codes for the pairs.
+        Assert.Equal(Strings("words_and_pairs"), Transforms.CountWordsAndPairs(2).Fit([.. Strings("documents")]).Words);
     }
 
     private static IEnumerable<string> Strings(string name) =>
