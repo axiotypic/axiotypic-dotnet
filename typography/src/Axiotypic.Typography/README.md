@@ -75,12 +75,12 @@ To show the font's box in place of such text, set `UnsupportedText` to `Unsuppor
 each range that it replaced in `Diagnostics`. A line break, an unusable size, an unsupported language, feature or
 layout rule, a damaged font or a work limit still stops layout.
 
-Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tries a whole cluster at a time.
-For example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a
-format 14 character map wins over a face with just the base. Layout checks the original pair before normalizing
-the base. It chooses a face before shaping. If a subsequent font rule produces a missing glyph, layout reports it
-without trying more faces. A renderer must skip slots with `IsHidden` set.
-Pass a cancellation token to `TextLayout.SingleLine` to cancel before layout or between clusters.
+Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tries a whole cluster at a time. For
+example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a format 14
+character map wins over a face with just the base. Layout checks the original pair before normalizing the base. It
+chooses a face before shaping. If a subsequent font rule produces a missing glyph, layout reports it without trying more
+faces. A renderer must skip slots with `IsHidden` set. Pass a cancellation token to `TextLayout.SingleLine` or
+`TextLayout.TrySingleLine` to cancel before layout or between clusters. Both then throw an `OperationCanceledException`.
 
 ### Language and font features
 

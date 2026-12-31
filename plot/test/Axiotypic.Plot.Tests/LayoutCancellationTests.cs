@@ -4,6 +4,7 @@
 using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
+using Axiotypic.Testing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -70,6 +71,43 @@ public class LayoutCancellationTests
         Assert.Equal(source.Token, Assert.Throws<OperationCanceledException>(() => text.Measure("Next")).CancellationToken);
         Assert.Equal(source.Token, Assert.Throws<OperationCanceledException>(() => panel.Measure("Next")).CancellationToken);
         Assert.Equal(source.Token, Assert.Throws<OperationCanceledException>(() => panel.Measure("First")).CancellationToken);
+    }
+
+    [Fact]
+    public void AStopWithinALabelLeavesNoMeasurement()
+    {
+        using var source = new CancellationTokenSource();
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12);
+        var text = new LabelMeasurer(style, _culture, source.Token);
+
+        // Nothing has canceled the token when the measurer checks it, just before it sets the label.
+        var error = Assert.Throws<OperationCanceledException>(() => text.Measure("First"));
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal(0, text.Ascent);
+        Assert.Equal(0, text.Descent);
+
+        // The style keeps no trace of the stop.
+        var again = new LabelMeasurer(style, _culture, TestContext.Current.CancellationToken);
+        var expected = new LabelMeasurer(_style, _culture, TestContext.Current.CancellationToken);
+        Assert.Equal(expected.Measure("First"), again.Measure("First"));
+        Assert.Equal(expected.Ascent, again.Ascent);
+        Assert.Equal(expected.Descent, again.Descent);
+    }
+
+    [Fact]
+    public void AStopWithinALabelReachesTheCallerOfTryLayout()
+    {
+        using var source = new CancellationTokenSource();
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12);
+        var prepared = Figure.Single(Plots.Line([0, 1], [1, 2])).WithTitle("First").Prepare();
+
+        var error = Assert.Throws<OperationCanceledException>(
+            () => prepared.TryLayout(_size, style, _culture, source.Token, out _, out _));
+        Assert.Equal(source.Token, error.CancellationToken);
+
+        var expected = prepared.Layout(_size, _style, _culture, TestContext.Current.CancellationToken);
+        var again = prepared.Layout(_size, style, _culture, TestContext.Current.CancellationToken);
+        Assert.Equal<PlacedLabel>(expected.Labels, again.Labels);
     }
 
     [Fact]
