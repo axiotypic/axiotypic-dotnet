@@ -16,6 +16,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` in both directions and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
+| [`Axiotypic.DataFrames.Arrow`](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) | Exchange typed columns with Arrow record batches, files and streams | DataFrames and Apache.Arrow. |
 | [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
 | `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | MachineLearning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
@@ -203,6 +204,11 @@ keys stay together. Repeat each group's mean on every row under both missing val
 lags and differences bit for bit with the series methods in the
 [visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
 
+For running totals, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, NA, NA, NA, 10, NA, 5, NA, NA]`. With
+`Missing.Omit`, expect `[2, NA, NA, NA, 10, NA, 7, NA, NA]`. By default, only the first row has a total. Compare random
+data with a loop over each group's members. A total that overflows before a gap must throw, although by default the
+grouped sum of the same values is missing.
+
 ## Stage 3. Fit and reuse a model
 
 **7. Fit a feature plan.** Start with the [two branches](data-frames.md#fit-a-recipe-on-training-rows).
@@ -308,10 +314,9 @@ Use the following questions to decide which further changes to make.
 
 | Need | Next experiment | Condition for adding it |
 | --- | --- | --- |
-| Read Arrow or Parquet | Compare a typed column reader with the row builder. Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
+| Read Parquet directly | Compare a typed column reader with [DuckDB and Import](data-frames-sources.md#parquet-and-json-lines). Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
 | Read JSON records | Compare a streaming object reader with mapping typed records. Test missing properties, repeated names and explicit null. | A consumer needs record input that tagged frame JSON and record selectors do not cover. |
 | Use sparse categories or text | Compare encoded columns with a small dense reference and [MachineLearning's sparse input][sparse]. | The user explicitly chooses sparse output. Combining branches cannot silently allocate a dense result. |
-| Add robust scaling or median filling | Compare with the documented quantile method of Statistics, including ties and all-missing folds. | A named consumer needs it and the fitted and saved rules agree across languages. |
 
 Leave database migrations, a SQL translator, a general distributed query engine and training on unbounded streams
 outside this plan. A batch reader can bound import memory without making a whole-data operation incremental.

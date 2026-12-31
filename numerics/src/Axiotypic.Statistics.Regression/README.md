@@ -1737,7 +1737,8 @@ let again = predict "model.fit" frame // [| 6.0 |]
 ```
 
 `Load<RegressionFit>` accepts any of the three types. The loaded fit has a new schema, so build its rows and contrasts
-from `loaded.Schema`. On the same kind of processor, its results have the same bits as those of the original.
+from `loaded.Schema`. It calculates its results from exactly the same numbers as the original. The last digits can still
+depend on the processor, the operating system and the version of .NET, as they do without a file.
 
 The file holds no training rows. An operation that needs them throws `InvalidOperationException` with a message that
 starts with `TrainingDataRequired`. Fit the model again to use one. Code that accepts both kinds of fit can check first:
@@ -2068,6 +2069,61 @@ let small = easyError known // About 0.64
 - **Gaussian fits** always have `KnownVariances`. Use the [small-sample tests](#small-sample-inference) for them. A
   request for `Curvature` throws `ArgumentException`.
 
+### Search from several starting points
+
+A likelihood can have several maxima. One search can stop at a lower one, and the estimates can then be far from those
+at the highest. With `UseSeveralStarts`, the solver also searches from other starting points. It keeps the usual result
+unless the log likelihood of another is more than 0.01 higher.
+
+Here each of four schools has two groups of students. Each group answered 20 questions after some hours of practice.
+
+```csharp
+var correct = Series.Create([18, 19, 17, 17, 3, 2, 3, 10], name: "correct");
+var hours = Series.Create([14d, 10, 10, 12, 4, 0, 6, 3], name: "hours");
+int[] schools = [1, 2, 3, 4];
+var school = Series.Create([1, 1, 2, 2, 3, 3, 4, 4], name: "school", categories: new CategorySet<int>(schools));
+var scores = Binomial(correct, 20).On(Intercept + hours + Varying(Intercept, school));
+
+var usual = GeneralizedLinearMixedModel.Fit(scores).GetFitOrThrow();
+var (first, slope) = (usual.LogLikelihood, usual.Coefficients[1]); // -22.79 and 0.35
+
+var options = new MixedFitOptions { UseSeveralStarts = true };
+var wider = GeneralizedLinearMixedModel.Fit(scores, options).GetFitOrThrow();
+var (second, other) = (wider.LogLikelihood, wider.Coefficients[1]); // -21.72 and -0.04
+```
+
+```fsharp
+let correct = Series.Create([| 18; 19; 17; 17; 3; 2; 3; 10 |], name = "correct")
+let hours = Series.Create([| 14.; 10.; 10.; 12.; 4.; 0.; 6.; 3. |], name = "hours")
+let schools = [| 1..4 |]
+let school = Series.Create([| 1; 1; 2; 2; 3; 3; 4; 4 |], name = "school", categories = CategorySet<int>(schools))
+let scores = Binomial(correct, 20).On(Intercept + Effect hours + Varying(Intercept, school))
+
+let options = MixedFitOptions(UseSeveralStarts = true)
+let wider = GeneralizedLinearMixedModel.Fit(scores, options).GetFitOrThrow()
+let slope = wider.Coefficients[1] // About -0.04
+```
+
+In the usual fit, practice explains all differences between the schools, and the variance between them is zero. In the
+other fit, the schools differ, with a standard deviation of 1.96, and practice has almost no effect. The log likelihoods
+differ by only 1.1, so these few data do not rule out either explanation.
+
+- **When to use it.** Lower maxima are most common if a slope varies between a few groups, or if a predictor differs more
+  between the groups than within them. In 4,427 simulated sets of counts with varying slopes or two groupings, the usual
+  fit was at a lower maximum in 71. With this setting, 6 were. The largest error in the log likelihood fell from 6.8 to
+  1.6. We compared each fit with searches from 31 other points, and many of the sets were difficult on purpose.
+- **Time.** These fits took about six times as long.
+- **Groups with only zeros or only successes.** The likelihoods of counts are approximations. For such groups, they can
+  be too high at very large variances, and a higher value is then no proof of a better fit. This is common with yes/no
+  answers. Do not trust a result with a very large variance. If the model has one deviation for each group, use
+  [adaptive quadrature](#counts-with-few-observations-per-group) and repeat the fit with more nodes.
+- **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
+  Increase `MaxIterations`.
+- **Gaussian fits** already search again if the residuals suggest a higher maximum. With this setting, they always do.
+- **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
+  `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
+- **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.
+
 ### Small-sample inference
 
 For a successful Gaussian ML or REML fit with an interior covariance estimate, use a
@@ -2341,8 +2397,10 @@ The F# cast to `GroupIndex<int>` uses the type of the school keys in training. E
 so `Transform` takes a row count. For a design with predictors, pass a frame containing those predictors instead.
 
 Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
-did not see is an error, as before. For a new group, use `PredictPopulationMean`. On the same kind of processor, the
-results have the same bits as those of the original.
+did not see is an error, as before. For a new group, use `PredictPopulationMean`.
+
+The loaded fit calculates its results from exactly the same numbers as the original. The last digits can still depend
+on the processor, the operating system and the version of .NET, as they do without a file.
 
 | After a reload | Members |
 | --- | --- |
@@ -2439,15 +2497,31 @@ variance with the variance within the groups. That takes one more evaluation of 
 again if the residual variance is the larger one. It also does this if fewer than 10 rows are left after subtracting
 the numbers of coefficients and group deviations, because the variance within the groups is then too uncertain.
 
-To search again, it evaluates the likelihood for group deviations of 12 sizes, from 0.03 to 10,000 residual standard
-deviations. It starts a search from each size that is better than the sizes next to it. If there are several varying
-terms, it also does this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of
-its own. The new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits
-the search from each point, and `Iterations` counts the steps from the point that gave the result.
+To search again, it evaluates the likelihood and its slope for group deviations of 12 sizes, from 0.03 to 10,000
+residual standard deviations. It starts a search from each size that is better than the sizes next to it. If the slopes
+show a maximum between two other sizes, it starts one from the better of them. With several varying terms, it also does
+this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of its own.
 
-This does not find the highest maximum in every case. In tests with 94,000 random models, many of them chosen to be
-difficult, the first search stopped at a lower maximum in 892 fits, and in 42 the final result was still at one. The
-largest error in the log likelihood fell from 920 to 15.
+The first step of a search can be long. It can cross a low point to a maximum that is only a little higher than the
+start, and miss a better one nearby. So if a search ends beyond the sizes next to its start, the solver starts there
+again and stays between those sizes until it finds a maximum. It then continues without these limits.
+
+A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
+and `Iterations` counts the steps of the attempt that gave the result. With
+[`UseSeveralStarts`](#search-from-several-starting-points), the solver always does this for a Gaussian model.
+
+This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
+of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
+low, and no other was more than 0.01 too low. We also compared 2,700 models that have several group variances with
+searches from all 12 sizes. 11 results were too low, by up to 1.7. Nine of the 11 have an intercept and a slope that vary
+together. There, the best of the 12 sizes does not always lead to the highest maximum, and `UseSeveralStarts` does not
+help.
+
+The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
+one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search
+from there ends. The solver therefore searches once, unless you set `UseSeveralStarts`. It then adds one start with
+standard deviations of 0.03 for all columns. It also adds two for each varying column, with 10 and 30 for that column and
+0.03 for the others. All searches start from the coefficients of the fit without groups.
 
 A likelihood can also have no maximum. If the coefficients and the group deviations can match every response, it can
 grow without limit as the residual variance goes to zero. Maximum likelihood is more prone to this than REML. The

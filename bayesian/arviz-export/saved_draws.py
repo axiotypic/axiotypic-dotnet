@@ -191,7 +191,7 @@ def _read_format(manifest):
     manifest = _parse(manifest, "manifest")
     _fields(manifest, "the manifest", {"trainingData", "content"})
     content = manifest["content"]
-    version = _check_format(content, "axiotypic.posterior", newest=3)
+    version = _check_format(content, "axiotypic.posterior", newest=5)
     if manifest["trainingData"] not in ("none", "derived", "rows"):
         raise SavedDrawsError("UnknownType", "The value of trainingData is unknown.")
     kind = content.get("kind")
@@ -249,7 +249,7 @@ class _Dimension(NamedTuple):
 
 
 class _Range(NamedTuple):
-    """The transform of a value, and its bounds if both ends are finite."""
+    """The transform of a value and its limits. A one-sided range has one infinite end."""
 
     transform: str
     lower: float | None = None
@@ -268,11 +268,19 @@ def _range(transform, bounds, version, where):
         if not lower < upper:
             raise SavedDrawsError("InvalidValue", f"The upper bound of {where} is not above the lower one.")
         return _Range(transform, lower, upper)
-    if transform not in ("identity", "log", "logit"):
+    if version >= 5 and transform in ("lowerLog", "upperLog"):
+        key = "lower" if transform == "lowerLog" else "upper"
+        if bounds.keys() - {key}:
+            raise SavedDrawsError("InvalidValue", f"The transform {transform} of {where} takes only {key}.")
+        if key not in bounds:
+            raise SavedDrawsError("MissingField", f"{where} has no {key}.")
+        limit = _number(bounds[key], where)
+        return _Range(transform, limit, math.inf) if key == "lower" else _Range(transform, -math.inf, limit)
+    if transform not in ("identity", "log", "logit") and not (version >= 4 and transform == "stickBreaking"):
         raise SavedDrawsError("UnknownType", f"The transform of {where} is unknown.")
     if bounds:
-        raise SavedDrawsError("InvalidValue", f"Only the transform scaledLogit of {where} takes bounds.")
-    return _Range(transform, 0, 1) if transform == "logit" else _Range(transform)
+        raise SavedDrawsError("InvalidValue", f"The transform {transform} of {where} takes no bounds.")
+    return _Range(transform, 0, 1) if transform in ("logit", "stickBreaking") else _Range(transform)
 
 
 def _curve(item, where):
@@ -334,6 +342,7 @@ class _Posterior:
     def _log_likelihoods(self, include, row_counts):
         likelihoods = {}
         seen = set()
+        kinds = ("probability", "density", "censored") if self._content["version"] >= 5 else ("probability", "density")
         for index, item in enumerate(_items(self._content, "logLikelihoods")):
             where = f"logLikelihoods[{index}]"
             _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"})
@@ -342,7 +351,7 @@ class _Posterior:
                 raise SavedDrawsError("RepeatedKey", "Two log likelihoods have the same name.")
             seen.add(name)
             distribution = _text(item["distribution"], where)
-            if item["kind"] not in ("probability", "density"):
+            if item["kind"] not in kinds:
                 raise SavedDrawsError("UnknownType", f"The kind of likelihood in {where} is unknown.")
             length = _integer(item["length"], where, 1, MAX_INT32)
             # Omitting a likelihood should not let incompatible observations through. Group totals have their
@@ -478,9 +487,22 @@ class _Posterior:
         where = f"parameters[{index}]"
         # Version 1 has no bounds, and one transform for each parameter.
         added = {"lower", "upper"} if self._content["version"] >= 2 else set()
+        if self._content["version"] >= 4:
+            added.add("proportionGroups")
         _fields(item, where, {"name", "length", "transform"}, {"dimension", "schema"} | added)
         ranges = self._ranges(item, where)
-        dimension = self._dimension_of(item, where)
+        splits = item["transform"] == "stickBreaking"
+        if splits and ("dimension" not in item or "schema" in item):
+            raise SavedDrawsError("InvalidValue", f"{where} needs a dimension of proportions without a design.")
+        sets = 1 if splits else 0
+        if "proportionGroups" in item:
+            keys = _at(self._schemas, item["proportionGroups"], where)["keys"]
+            if not splits or keys is None or len(keys.values) == 0:
+                raise SavedDrawsError("InvalidReference", f"{where} needs a group schema for proportions.")
+            sets = len(keys.values)
+        dimension = self._dimension_of(item, where, extra=sets)
+        if splits and item["length"] % sets != 0:
+            raise SavedDrawsError("DimensionMismatch", f"{where} needs the same number of shares in each group.")
         # A model calculates the coefficients of a curve, and never samples them.
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
@@ -493,24 +515,31 @@ class _Posterior:
                 "column": None, "ranges": ranges, "calculated": False}  # fmt: skip
 
     def _ranges(self, item, where):
-        """Returns the range of each column, or one range for all of them."""
+        """Returns the range of each element, or one range for all of them."""
+        version = self._content["version"]
         transform = item["transform"]
         bounds = {key: item[key] for key in ("lower", "upper") if key in item}
-        if self._content["version"] < 2 or not isinstance(transform, list):
-            return [_range(transform, bounds, self._content["version"], where)]
-        if "schema" not in item or len(transform) != item["length"]:
-            raise SavedDrawsError("InvalidValue", f"{where} needs one transform for each column of its schema.")
+        if version < 2 or not isinstance(transform, list):
+            return [_range(transform, bounds, version, where)]
+        if (version < 5 and "schema" not in item) or not transform or len(transform) != item["length"]:
+            raise SavedDrawsError("InvalidValue", f"{where} needs one transform for each element.")
         if bounds:
-            raise SavedDrawsError("InvalidValue", f"The bounds of {where} belong to its columns.")
+            raise SavedDrawsError("InvalidValue", f"The bounds of {where} belong to its elements.")
         ranges = []
-        for column in transform:
-            if isinstance(column, dict):
-                _fields(column, where, {"transform", "lower", "upper"}, set())
-                ranges.append(_range(column["transform"], {key: column[key] for key in ("lower", "upper")}, 2, where))
+        for element in transform:
+            if isinstance(element, dict):
+                _fields(element, where, {"transform"}, {"lower", "upper"})
+                limits = {key: element[key] for key in ("lower", "upper") if key in element}
+                interval = _range(element["transform"], limits, version, where)
+                if not limits:
+                    raise SavedDrawsError("InvalidValue", f"Use a name for a transform without bounds in {where}.")
+                ranges.append(interval)
             else:
-                ranges.append(_range(column, {}, 2, where))
+                ranges.append(_range(element, {}, version, where))
+        if any(item.transform == "stickBreaking" for item in ranges):
+            raise SavedDrawsError("UnknownType", f"The proportions of {where} need one transform for the whole vector.")
         if all(item == ranges[0] for item in ranges):
-            raise SavedDrawsError("InvalidValue", f"The columns of {where} have one transform, so it is not a list.")
+            raise SavedDrawsError("InvalidValue", f"Use one transform for all elements of {where}.")
         return ranges
 
     def _variable(self, item, index, parameters):
@@ -531,6 +560,9 @@ class _Posterior:
                 columns = _at(self._schemas, item["schema"], where)["labels"].values
                 variable["column"] = _at(columns, item["column"], where)
         shape = (self._chains, self._draws, variable["length"])
+        if variable["ranges"][0].transform == "stickBreaking":
+            self._finite(item["coordinates"], shape, where)
+            shape = (self._chains, self._draws, variable["dimension"].length)
         values = variable["values"] = self._finite(item["values"], shape, where)
         for column, (transform, lower, upper) in enumerate(variable["ranges"]):
             part = values if len(variable["ranges"]) == 1 else values[..., column]
@@ -538,11 +570,16 @@ class _Posterior:
                 _require(part > 0, where, "numbers above 0")
             elif transform != "identity":
                 _require((part >= lower) & (part <= upper), where, f"numbers from {lower} to {upper}")
+            if transform == "stickBreaking":
+                # Each group reports one more share than it has coordinates.
+                sets = part.shape[-1] - variable["length"]
+                totals = part.reshape(self._chains, self._draws, sets, -1).sum(axis=-1)
+                _require(np.abs(totals - 1) <= 1e-12, where, "proportions that sum to one in each group")
         return variable
 
-    def _dimension_of(self, item, where):
+    def _dimension_of(self, item, where, extra=0):
         """Returns the dimension of an item, or None for a single value."""
-        length = _integer(item["length"], where, 1)
+        length = _integer(item["length"], where, 1) + extra
         if "dimension" in item:
             dimension = _at(self._dimensions, item["dimension"], where)
             if dimension.length != length:

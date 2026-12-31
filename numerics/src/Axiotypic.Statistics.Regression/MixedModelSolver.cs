@@ -38,6 +38,10 @@ internal sealed partial class MixedModelSolver
     // A difference in the log likelihood that is negligible for inference.
     private const double LikelihoodTolerance = 0.01;
 
+    // The largest tolerance of a search within a bracket. If such a search stops well before its peak, the next one can still
+    // leave the bracket.
+    private const double BracketTolerance = 1e-6;
+
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
     private readonly MixedModelMethod _method;
@@ -67,6 +71,9 @@ internal sealed partial class MixedModelSolver
     // Where a climb ended, and the work that it took. The value is that of the objective, so a smaller one is better.
     private sealed record Peak(bool Found, double Value, double Dispersion, double GradientNorm, double[] Point, double[] Units, int Iterations,
         int Rescalings, int InteriorRestarts, int IntegratedSearches);
+
+    // A starting point, and the bounds around a peak of the likelihood along a ladder.
+    private sealed record Bracket(double[] Start, double[] Lower, double[] Upper);
 
     // Pass coefficients of a Gaussian model to fit only what their means and the offsets leave of the response. Very large offsets
     // need this. A double does not have room for the digits of the response next to them, or for those of a coefficient.
@@ -120,7 +127,7 @@ internal sealed partial class MixedModelSolver
 
     // Pass the iterations of an earlier search for the same fit, so that the limit and the result include them.
     internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null,
-        bool curvature = false, int used = 0)
+        bool curvature = false, int used = 0, bool useSeveralStarts = false)
     {
         if (record is not null)
         {
@@ -167,21 +174,39 @@ internal sealed partial class MixedModelSolver
 
         var iterations = 0;
         var gradient = new double[size];
-        LbfgsBResult Search(ObjectiveGradient objective)
+        LbfgsBResult Search(ObjectiveGradient objective, Bracket? bracket = null)
         {
             _cancellation.Check();
-            var options = new LbfgsOptions { MaxIterations = maxIterations - iterations, GradientTolerance = tolerance };
-            var result = LbfgsB.Minimize(objective, point, lower, upper, options);
+            // A search without bounds follows the one in a bracket, so leave an iteration for it.
+            var options = bracket is null
+                ? new LbfgsOptions { MaxIterations = maxIterations - iterations, GradientTolerance = tolerance }
+                : new LbfgsOptions
+                {
+                    MaxIterations = maxIterations - iterations - 1,
+                    GradientTolerance = Math.Min(tolerance, BracketTolerance),
+                };
+            var result = LbfgsB.Minimize(objective, point, bracket?.Lower ?? lower, bracket?.Upper ?? upper, options);
             iterations += result.Iterations;
             result.Point.Span.CopyTo(point);
             return result;
         }
 
-        // Climb from the point to a peak of the likelihood. A search that stops short of one continues in other units or from another
-        // point.
-        Peak Climb()
+        var origin = point.ToArray();
+        var units = scales.ToArray();
+
+        // Climb from a point to a peak of the likelihood, first within the bracket if there is one. A search that stops short of a
+        // peak continues in other units or from another point.
+        Peak Climb(double[] start, Bracket? bracket = null)
         {
             iterations = used;
+            origin.CopyTo(point, 0);
+            start.CopyTo(point, 0);
+            units.CopyTo(scales, 0);
+            if (bracket is not null && maxIterations - iterations > 1)
+            {
+                Search(Objective, bracket);
+            }
+
             var (rescalings, restarts, integrated) = (0, 0, 0);
             while (true)
             {
@@ -217,51 +242,119 @@ internal sealed partial class MixedModelSolver
             }
         }
 
-        var units = scales.ToArray();
-        var best = Climb();
-        if (best.Found && !_counts && MayBeLower(best.Dispersion))
+        var best = Climb(origin);
+        if (useSeveralStarts || (best.Found && !_counts && MayBeLower(best.Dispersion)))
         {
-            // The lowest rung is the same point in every ladder. Evaluate it once, and climb from it at most once.
-            double? lowest = null;
-            var climbed = false;
-            Peak? failed = null;
-            foreach (var ladder in _design.Ladders())
+            // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
+            var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
+            var highest = peak;
+            foreach (var next in _counts ? _design.Extremes().Select(start => Climb(start)) : ClimbLadders())
             {
-                units.CopyTo(scales, 0);
-                var values = new double[ladder.Length];
-                values[0] = lowest ??= Objective(ladder[0], gradient);
-                for (var k = 1; k < ladder.Length; k++)
+                if (!next.Found)
                 {
-                    values[k] = Objective(ladder[k], gradient);
+                    failed = failed is null || next.Value < failed.Value ? next : failed;
+                    continue;
                 }
 
-                for (var k = climbed ? 1 : 0; k < ladder.Length; k++)
+                highest = highest is null || next.Value < highest.Value ? next : highest;
+                if (peak is null || next.Value < peak.Value - LikelihoodTolerance)
                 {
-                    // A climb never ends at a lower likelihood than it starts from. So start from each rung with a higher one than
-                    // the rungs next to it.
-                    if ((k == 0 || values[k] < values[k - 1]) && (k == ladder.Length - 1 || values[k] <= values[k + 1]))
-                    {
-                        climbed |= k == 0;
-                        ladder[k].CopyTo(point, 0);
-                        units.CopyTo(scales, 0);
-                        var next = Climb();
-                        if (!next.Found)
-                        {
-                            failed = failed is null || next.Value < failed.Value ? next : failed;
-                        }
-                        else if (next.Value < best.Value - LikelihoodTolerance)
-                        {
-                            best = next;
-                        }
-                    }
+                    peak = next;
                 }
             }
 
             // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
-            if (failed is not null && failed.Value < best.Value - LikelihoodTolerance)
+            best = peak is null || (failed is not null && failed.Value < highest!.Value - LikelihoodTolerance) ? failed! : peak;
+        }
+
+        // A climb never ends at a lower likelihood than it starts from. But its steps can be long, so it can cross a low point to a
+        // peak that is only a little higher than its start. If it leaves the bracket, climb again and begin within the bounds. Do not
+        // use them the first time. With several terms, the way to the highest peak can lead out of the bracket.
+        IEnumerable<Peak> ClimbLadders()
+        {
+            foreach (var bracket in Brackets())
             {
-                best = failed;
+                var peak = Climb(bracket.Start);
+                yield return peak;
+                if (Leaves(peak, bracket))
+                {
+                    yield return Climb(bracket.Start, bracket);
+                }
             }
+        }
+
+        bool Leaves(Peak peak, Bracket bracket)
+        {
+            for (var j = 0; j < _design.ParameterCount; j++)
+            {
+                var end = peak.Point[j] / peak.Units[j] * units[j];
+                if (end < bracket.Lower[j] || end > bracket.Upper[j])
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Find the peaks along each ladder. There is one next to each rung with a higher likelihood than the rungs beside it. There
+        // is also one between two rungs if the likelihood rises from each towards the other.
+        IEnumerable<Bracket> Brackets()
+        {
+            // The lowest rung is the same point in every ladder. Evaluate it once, and climb from it at most once.
+            (double Value, double[] Gradient)? lowest = null;
+            var climbed = false;
+            foreach (var ladder in _design.Ladders())
+            {
+                units.CopyTo(scales, 0);
+                int[] moving = [.. Enumerable.Range(0, _design.ParameterCount).Where(j => ladder[0][j] != ladder[^1][j])];
+                var values = new double[ladder.Length];
+                var slopes = new double[ladder.Length];
+                for (var k = 0; k < ladder.Length; k++)
+                {
+                    var (value, derivative) = k == 0 ? lowest ??= At(ladder[0]) : At(ladder[k]);
+                    values[k] = value;
+                    slopes[k] = moving.Sum(j => derivative[j]);
+                }
+
+                for (var k = 0; k < ladder.Length; k++)
+                {
+                    if (IsPeak(values, k))
+                    {
+                        if (k > 0 || !climbed)
+                        {
+                            climbed |= k == 0;
+                            yield return Between(ladder, moving, k, k - 1, k + 1);
+                        }
+                    }
+                    else if (k + 1 < ladder.Length && slopes[k] < 0 && slopes[k + 1] > 0 && !IsPeak(values, k + 1))
+                    {
+                        yield return Between(ladder, moving, values[k] < values[k + 1] ? k : k + 1, k, k + 1);
+                    }
+                }
+            }
+        }
+
+        static bool IsPeak(double[] values, int k) =>
+            (k == 0 || values[k] < values[k - 1]) && (k == values.Length - 1 || values[k] <= values[k + 1]);
+
+        (double Value, double[] Gradient) At(double[] rung)
+        {
+            var derivative = new double[size];
+            return (Objective(rung, derivative), derivative);
+        }
+
+        // Beyond either end of a ladder, only the usual bounds apply.
+        Bracket Between(double[][] ladder, int[] moving, int start, int below, int above)
+        {
+            var (floor, ceiling) = (lower.ToArray(), upper.ToArray());
+            foreach (var j in moving)
+            {
+                floor[j] = below >= 0 ? ladder[below][j] : lower[j];
+                ceiling[j] = above < ladder.Length ? ladder[above][j] : upper[j];
+            }
+
+            return new(ladder[start], floor, ceiling);
         }
 
         // At a lower peak, the residuals hold variation that belongs to the groups. Their variance is then larger than within the

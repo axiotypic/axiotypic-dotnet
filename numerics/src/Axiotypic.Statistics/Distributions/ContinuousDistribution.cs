@@ -234,6 +234,18 @@ public abstract class ContinuousDistribution
             : GetQuantile(1.0 - probability, upper: false);
     }
 
+    /// <summary>Adds up the log densities of values that are not NaN.</summary>
+    private protected double SumLogDensities(ReadOnlySpan<double> values)
+    {
+        var sum = new NeumaierSum<double>();
+        foreach (var value in values)
+        {
+            sum.Add(GetLogDensity(value));
+        }
+
+        return sum.GetSum();
+    }
+
     private protected abstract double GetDensity(double x);
 
     /// <summary>Gets the range for <see cref="GetInterval"/>, with a level between 0 and 1.</summary>
@@ -316,6 +328,17 @@ public abstract class ContinuousDistribution
         return value is >= SmallestShape and <= LargestShape
             ? value
             : throw new ArgumentOutOfRangeException(name, value, "The value must be between 0.005 and 5e14.");
+    }
+
+    /// <summary>Checks that a sample to fit has a value, and that every value is finite.</summary>
+    private protected static void ValidateSample(ReadOnlySpan<double> values, string name)
+    {
+        EmptySequenceException.ThrowIfEmpty(values);
+
+        if (!VectorKernels.AllFinite(values))
+        {
+            throw new NumericsArgumentException("Every value must be finite.", name);
+        }
     }
 
     private protected static double ValidatePositive(double value, string name)

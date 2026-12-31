@@ -9,6 +9,8 @@ medians, because a few slow iterations raise some of the means.
 Use longer runs on the target hardware before deciding when to parallelize.
 
 The [regression tree comparison](Regression-tree.md) measures training time and peak memory against LightGBM on Arm64.
+The [principal components comparison](PrincipalComponents.md) measures them against a fit from the covariance matrix.
+The [elastic net study](Elastic-net.md) compares held-out error, time and memory with ridge.
 
 ## Standardized ridge
 
@@ -208,7 +210,7 @@ A dense tensor would need 8 GB.
 [GaussianProcessBenchmarks](Axiotypic.MachineLearning.Benchmarks/GaussianProcessBenchmarks.cs) fits a sine curve on a
 one-dimensional grid with squared exponential variance 1, length scale 0.2 and noise variance 0.01. Fitting uses scaled
 diagonal pivoting. Prediction reuses the training factor and evaluates 64 queries. PredictInto computes only the mean.
-PredictLatent also solves for the marginal variances.
+PredictLatent also solves for the marginal variances. [Another trial](LengthScale.md) times a search for the length scale.
 
 | Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |

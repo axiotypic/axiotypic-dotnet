@@ -5,19 +5,16 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.DataFrames.Serialization;
 
 /// <summary>
-/// Pre-configured <see cref="JsonSerializerOptions"/> sets for data frame JSON
-/// serialization. Two flavors: a reflection-based one that uses runtime
-/// converters, and a source-generated one (<see cref="SourceGenerated"/>) that
-/// is AOT-safe.
+/// Shared, read-only JSON options for data frames. <see cref="SourceGenerated"/> supports Native AOT.
 /// </summary>
 /// <remarks>
 /// Both use snake-case property and dictionary-key names, relaxed escaping and named
-/// floating-point literals, with the converters for data points. They carry no converters for
-/// other libraries' types: add those to a copy of the options.
+/// floating-point literals and include converters for data points. To add a converter, make a copy.
 /// </remarks>
 public static class DataFrameJsonSharedOptions
 {
@@ -32,12 +29,12 @@ public static class DataFrameJsonSharedOptions
     });
 
     /// <summary>
-    /// Reflection-based options. Not AOT-safe. They are shared and read-only: to add a converter, add it to a copy,
-    /// such as <c>new JsonSerializerOptions(DataFrameJsonSharedOptions.Reflected)</c>.
+    /// Uses the default serializer's type resolver. When reflection is disabled, use <see cref="SourceGenerated"/>
+    /// or add a resolver to <c>new JsonSerializerOptions(DataFrameJsonSharedOptions.Reflected)</c>.
     /// </summary>
     public static JsonSerializerOptions Reflected => s_reflected.Value;
 
-    /// <summary>Source-generated options. AOT-safe; the recommended default for production code.</summary>
+    /// <summary>Uses the types in <see cref="DataFrameJsonSerializationContext"/>.</summary>
     public static JsonSerializerOptions SourceGenerated => s_sourceGenerated.Value;
 
     /// <summary>Alias for <see cref="SourceGenerated"/>.</summary>
@@ -47,11 +44,15 @@ public static class DataFrameJsonSharedOptions
     {
         var options = Create();
 
-        // Without reflection, as in a trimmed application, there is no resolver to make these options read-only
-        // with. A copy can add one.
         if (JsonSerializer.IsReflectionEnabledByDefault)
         {
             MakeReadOnlyWithReflection(options);
+        }
+        else
+        {
+            // MakeReadOnly needs a resolver. An empty one keeps reflection off and lets a copy add its own.
+            options.TypeInfoResolver = JsonTypeInfoResolver.Combine();
+            options.MakeReadOnly();
         }
 
         return options;

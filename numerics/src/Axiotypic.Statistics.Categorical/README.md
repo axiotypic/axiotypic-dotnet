@@ -118,8 +118,8 @@ match fit product, fit slopes with
 The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
 more parameters. Exchange the axes to fit a different slope on the row scores in each column.
 
-- **Scores.** Give one number per level in key order. The fit subtracts the first score on each axis. Reversing one
-  scale reverses the sign of the product coefficient. Multiplying the scores by two halves it. In both cases the fitted
+- **Scores.** Give one score per level in key order. By default, the fit subtracts the first score on each axis.
+  Reversing one scale negates the product coefficient. Doubling one scale halves it. In both cases the fitted
   counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
   subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
 - **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
@@ -132,6 +132,15 @@ more parameters. Exchange the axes to fit a different slope on the row scores in
 - **Columns.** The specification describes the categorical part alone. `Basis.Scores` lists the additional terms.
   `Basis.GetColumn` includes both parts in candidate order, even if the column repeats another one on the active cells.
   The limits on terms, columns and workspace include the scores.
+- **Origins.** To keep the supplied origins for coefficients and restrictions, call
+  `ScoreTerms.LinearByLinear(row, rowScores, column, columnScores, center: false)`. With both main effects free,
+  shifting either origin keeps the same fitted counts. Without those effects, the choice can change the model.
+  `Basis.GetColumn` and `Basis.Matrix` retain the requested scale. The solver can move the origins internally
+  before forming a product, so use `SamplingInference.Estimate` for the original coefficients. For cell contrasts,
+  `Basis.Contrast` and `SamplingInference.Contrast` preserve small differences between large products.
+- **Pooling.** For three sites, `ScoreTerms.Layered(product, site, [0, 1, 0])` fits one product coefficient for
+  the first and third sites and another for the second. Each site retains its profiles and totals. Group numbers
+  start at zero with no gaps. Include the main effects by site to let each site's margins vary separately.
 
 ## Read the model graph
 
@@ -216,8 +225,82 @@ explains the decision. These checks say nothing about whether the observed table
   absolute discrepancy by the larger of one and the corresponding observed total. The check uses all levels and
   includes the grand total. Its limit is the larger of 10⁻⁹ and exp(tolerance) − 1.
 - A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection` retains
-  its original failure case. Separation gives no boundary estimate, but you can [find its cause](#find-forced-zeros).
+  its original failure case. The default policy rejects separation. You can [find its cause](#find-forced-zeros).
   Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
+
+## Fit a factorization and search a hierarchy
+
+Start from the same table, this time fixing only the grand total. The lower model requires all three main effects.
+The upper model allows any interaction. For the chain AC, BC, the fitted mean in each cell is its AC total times
+its BC total divided by its C total.
+
+```csharp
+var main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c));
+var lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
+var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal);
+var family = CandidateSet.Create(lower, upper);
+var chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+var controls = new LogLinearOptions
+{
+    Boundary = BoundaryPolicy.Extend,
+    Support = new SupportOptions { MaxCells = 512 }
+};
+var pairs = Selection.TestOrder(family, 2, options: controls);
+var path = Selection.Stepwise(family, SearchDirection.Forward);
+if (path.Complete)
+{
+    var cells = TableDiagnostics.From(path.Models.Single());
+    Console.WriteLine(cells.Series[0].AdjustedResidual);
+}
+```
+
+```fsharp
+let main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c))
+let lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
+let upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal)
+let family = CandidateSet.Create(lower, upper)
+let chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+let controls = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Support = SupportOptions(MaxCells = 512))
+let pairs = Selection.TestOrder(family, 2, options = controls)
+let path = Selection.Stepwise(family, SearchDirection.Forward)
+
+if path.Complete then
+    let cells = TableDiagnostics.From(path.Models[0])
+    printfn "%g" cells.Series[0].AdjustedResidual
+```
+
+Check `chain.Ineligibility` before reading the counts. Each separator divides the product once per occurrence.
+An empty separator divides by the grand total. The active support and the offset must factor over the cliques.
+For a sequence of conditional models use `RecursiveSpec.Create` with the first block and each larger table in order.
+Each later model fixes all preceding axes and adds a joint response block. Its denominators must match the preceding
+table. `StageFit.Combine` returns each contribution to the deviance and the joint probabilities in final table order.
+Choose reference levels on the final table. Each choice takes effect when its axis first appears.
+
+- `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
+  `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
+  By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
+  the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
+- `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
+  the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
+- `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
+  `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
+- `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions
+  that leave a graphical model with a chordless cycle. Removing an edge removes every term containing that pair.
+- `Moves` records the parent move and each decision. The default limit of 10,000 visits includes rejections and
+  cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
+  Tests after selection are exploratory.
+
+The series keeps structural zeros and empty profiles in place. The fitted count standard error respects conditioning.
+Leverage, Cook distance and `OneStep` describe the working Poisson model. `DeleteCell` omits the observation and
+predicts at the same position. It declines a fixed total. `CellOutlier` keeps the cell and fits an indicator for it.
+Its probability applies to a cell chosen in advance. Unit leverage prevents a deletion comparison.
+
+To request a boundary fit, set `LogLinearOptions.Boundary` to `BoundaryPolicy.Extend`. Only a verified support
+certificate can produce `TableFitResult.Extended`. Its fit keeps the original support, the forced zeros and the
+two ranks. Use `TableDiagnostics.FromExtended` for residuals. Ordinary tests are unavailable.
+
+With only a design and its observed column totals, [fit from column totals](#fit-from-column-totals).
+`MatrixIpf.Fit` selects the update for each column and checks dependencies before iterating.
 
 ## Covariance under the sampling plan
 

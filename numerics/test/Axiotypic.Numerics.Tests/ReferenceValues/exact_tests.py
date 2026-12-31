@@ -1,7 +1,7 @@
-"""Writes the values that ExactTestReferenceTests compares with.
+"""Writes the values that ExactTableTests and BinomialTestTests compare with.
 
 Run `uv run --locked exact_tests.py` in this directory. Every probability is a fraction of two whole numbers until the
-last step rounds it to a double, so a tie between two tables is exact. The script stops if SciPy disagrees.
+last step rounds it to a double, so a tie between two counts is exact. The script stops if SciPy disagrees.
 """
 
 import json
@@ -37,14 +37,32 @@ MCNEMAR = [
     (90, 45), (600, 500), (700, 300), (1200, 1300),
 ]  # fmt: skip
 
+# Successes, trials, and the numerator and denominator of the probability to test.
+BINOMIAL = [
+    (3, 4, 1, 4), (1, 2, 1, 3), (0, 2, 1, 3), (7, 12, 2, 7), (0, 40, 1, 10), (40, 40, 9, 10), (13, 40, 1, 6),
+    # Two counts beside each other are exactly as likely, and none is more likely.
+    (132, 398, 1, 3), (133, 398, 1, 3), (39, 399, 1, 10), (119, 399, 3, 10),
+    # The most likely count is zero, so there is no other side.
+    (9, 60, 1, 100),
+    (235, 1000, 1, 5), (165, 1000, 1, 5), (520, 1000, 1, 2), (3, 2000, 1, 100), (1000, 1500, 7, 10),
+    # The upper tail is far below the spacing of doubles near 1.
+    (100, 100, 1, 100), (50, 60, 1, 10), (150, 500, 1, 20), (900, 1000, 1, 2),
+]  # fmt: skip
 
-def p_values(weights, observed):
-    """The p-values from whole numbers in proportion to the probabilities."""
+# Successes, trials and a count on the other side of the mode. The probabilities to test are the two neighboring doubles
+# between which the other count stops being more likely than the observed one by more than the allowance for a tie.
+CUTOFF = [(240, 1000, 180), (180, 1000, 240), (11, 50, 3), (3, 50, 11), (31, 40, 36)]
+ALLOWANCE = Fraction(10_000_001, 10_000_000)
+
+
+def p_values(weights, observed, ties=None):
+    """The p-values from whole numbers in proportion to the probabilities, and others that settle the ties."""
     total = sum(weights.values())
     mass = weights[observed]
+    ties = ties or weights
     lower = Fraction(sum(w for k, w in weights.items() if k <= observed), total)
     upper = Fraction(sum(w for k, w in weights.items() if k >= observed), total)
-    ordered = Fraction(sum(w for w in weights.values() if w <= mass), total)
+    ordered = Fraction(sum(w for k, w in weights.items() if ties[k] <= ties[observed]), total)
     return {
         "observed": observed,
         "support": [min(weights), max(weights)],
@@ -53,7 +71,7 @@ def p_values(weights, observed):
         "upper": float(upper),
         "doubled": float(min(Fraction(1), 2 * min(lower, upper))),
         "probabilityOrder": float(ordered),
-        "tied": sum(1 for w in weights.values() if w == mass),
+        "tied": sum(1 for w in ties.values() if w == ties[observed]),
     }
 
 
@@ -80,6 +98,49 @@ def mcnemar(b, c):
     return {"pairs": [b, c], **values}
 
 
+def binomial(successes, trials, numerator, denominator):
+    # The library gets the nearest double, so add up its probabilities. The fraction settles which counts are tied.
+    probability = numerator / denominator
+    values = p_values(
+        weigh(trials, Fraction(probability)), successes, weigh(trials, Fraction(numerator, denominator))
+    )
+    for alternative, name in (("less", "lower"), ("greater", "upper"), ("two-sided", "probabilityOrder")):
+        theirs = stats.binomtest(successes, trials, probability, alternative=alternative).pvalue
+        check(values[name], theirs, (successes, trials, numerator, denominator), name)
+    return {"trials": trials, "nullProbability": probability, **values}
+
+
+def weigh(trials, probability):
+    p, q = probability.numerator, probability.denominator - probability.numerator
+    return {k: comb(trials, k) * p**k * q ** (trials - k) for k in range(trials + 1)}
+
+
+def cutoff(successes, trials, other):
+    def is_included(probability):
+        weights = weigh(trials, Fraction(probability))
+        return weights[other] <= ALLOWANCE * weights[successes]
+
+    # Bisect until no double is left between the two.
+    included, excluded = successes / trials, other / trials
+    while (middle := (included + excluded) / 2) not in (included, excluded):
+        included, excluded = (middle, excluded) if is_included(middle) else (included, middle)
+
+    for probability in (included, excluded):
+        weights = weigh(trials, Fraction(probability))
+        # Every count within the allowance ranks with the observed one.
+        limit = ALLOWANCE * weights[successes]
+        ranks = {k: 0 if w <= limit else 1 for k, w in weights.items()}
+        if ranks[other] != (0 if probability == included else 1):
+            raise ValueError(f"The cutoff for {(successes, trials, other)} is wrong.")
+        values = p_values(weights, successes, ranks)
+        yield {
+            "observed": successes,
+            "trials": trials,
+            "nullProbability": probability,
+            "probabilityOrder": values["probabilityOrder"],
+        }
+
+
 def check(ours, theirs, case, name):
     if not abs(ours - theirs) <= 1e-9 * ours:
         raise ValueError(f"{case}, {name}: {ours!r}, but SciPy gives {theirs!r}")
@@ -90,6 +151,8 @@ if __name__ == "__main__":
         "versions": {"scipy": version("scipy")},
         "fisher": [fisher(*t) for t in FISHER],
         "mcnemar": [mcnemar(*p) for p in MCNEMAR],
+        "binomial": [binomial(*b) for b in BINOMIAL],
+        "cutoff": [case for c in CUTOFF for case in cutoff(*c)],
     }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "exact_tests.json").write_text(text, encoding="utf-8", newline="\n")

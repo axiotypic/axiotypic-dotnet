@@ -141,9 +141,10 @@ var recovered = Response.Binomial([1, 2, 3, 6, 7, 8, 6, 5], 10);
 
 var model = new Model();
 var level = model.Parameter("level", new Normal(0, 1.5));
-var length = model.Parameter("length", new LogNormal(logMean: Math.Log(4), logStandardDeviation: 0.25));
+var length = model.Parameter("length", new InverseGamma(shape: 17, scale: 65));
 var sd = model.Parameter("sd", new HalfNormal(1));
-var basis = new HilbertSpaceBasis(center: 5, halfWidth: 19, count: 16);
+var basis = HilbertSpaceBasis.ForLengthScales(smallestInput: 0, largestInput: 10,
+    shortestLengthScale: 2.5, longestLengthScale: 6.5);
 var trend = model.ApproximateGaussianProcess("trend", age, basis, lengthScale: length, variance: sd * sd);
 model.Observe("recovered", new Binomial(Functions.Logistic(level + trend.Values)), recovered);
 model.Deterministic("grid", trend.At([0, 2.5, 5, 7.5, 10]));
@@ -158,14 +159,19 @@ open Axiotypic.Statistics.GaussianProcesses
 
 let age = [| 0.; 2.; 2.; 4.; 5.; 7.; 9.; 10. |]
 let recovered = Response.Binomial([| 1; 2; 3; 6; 7; 8; 6; 5 |], 10)
-let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+let basis =
+    HilbertSpaceBasis.ForLengthScales(
+        smallestInput = 0.,
+        largestInput = 10.,
+        shortestLengthScale = 2.5,
+        longestLengthScale = 6.5
+    )
 
 let model =
     build (
         bayes {
             let! level = parameter "level" (Normal(0., 1.5))
-            let logLength = log 4.
-            let! length = parameter "length" (LogNormal(logLength, 0.25))
+            let! length = parameter "length" (InverseGamma(shape = 17., scale = 65.))
             let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
             do! observeSuccesses "recovered" (Binomial(Functions.Logistic(level + trend.Values))) recovered
@@ -179,6 +185,10 @@ let fit = model.Sample(NutsOptions(17UL))
 
 - **The parameters.** The length scale and variance can be parameters with any prior, calculations or numbers. Two
   curves can share one. The variance is not a standard deviation, so square a standard deviation once.
+- **The prior for the length scale.** An inverse gamma prior makes a length scale near zero very unlikely, and allows a
+  long one. When the length scale is much shorter than the gaps between distinct inputs, the data tell us little about
+  how short it is. Use the prior to express which short scales are plausible. Here about 95% of the prior lies
+  [between 2.5 and 6.5](Priors.md#use-an-inverse-gamma-prior-for-a-length-scale).
 - **The inputs.** `Values` has one value per input, in order. Rows with the same input share one value, which the
   model evaluates once. `At` gives the same curve at other inputs, which need not be known in advance. An input
   outside the interval raises `ArgumentOutOfRangeException`, because the waves say nothing about the curve there.
@@ -204,31 +214,32 @@ can fail badly at the farthest input. With r = 1, ℓ = 0.375, L = 1.2 and m = 6
 43% of the right variance. Use a bound if the ends of the data matter. The two bounds hold in exact arithmetic at a
 given length scale, and [`HilbertSpaceBasis`][basis] gives their source.
 
-The length scale is usually unknown. Take the half-width for the longest plausible value and the count for the
-shortest. In the example, 95% of the prior for `length` lies between about 2.5 and 6.5, and r is 5. The bound asks for
-L = 5 + 2 × 6.5 = 18 and, with L rounded up to 19, for m = 2 × 19 / 2.5 = 15.2, which the example rounds up to 16.
+The length scale is usually unknown. `HilbertSpaceBasis.ForLengthScales` takes the half-width for the longest plausible
+value and the count for the shortest. It uses the bound. For the stricter one, pass `HilbertSpaceAccuracy.Strict` as
+`accuracy`. Give it the smallest and largest input, including those of later predictions.
 
-After the fit, check the draws of the length scale against the basis. The bound turned around gives the range where the
-error is at most 0.5% of the variance: from 2 L / m to (L − r) / 2. In the example that is 2.4 to 7.
+In the example, r is 5 and the length scale is probably between 2.5 and 6.5. The method takes L = 5 + 2 × 6.5 = 18. Then
+2 × 18 / 2.5 = 14.4, so m is 15. Each function adds a parameter, so the method throws `ArgumentOutOfRangeException` if it
+needs more than 1,000. Set `maximumCount` to change that limit.
+
+After the fit, check the draws of the length scale against the basis. `GetLengthScaleRange` gives the length scales at
+which the error is at most 0.5% of the variance: from 2 L / m to (L − r) / 2. In the example that is 2.4 to 6.5. It also
+works for a basis that you made with the constructor, and it takes the same `accuracy`.
 
 ```csharp
-var farthest = 5.0; // The largest distance from the center to an input.
-var shortest = 2 * basis.HalfWidth / basis.Count;
-var longest = (basis.HalfWidth - farthest) / 2;
+var (shortest, longest) = basis.GetLengthScaleRange(smallestInput: 0, largestInput: 10);
 var outside = fit["length"].Probability(value => value < shortest || value > longest);
 ```
 
 ```fsharp
-let farthest = 5. // The largest distance from the center to an input.
-let shortest = 2. * basis.HalfWidth / float basis.Count
-let longest = (basis.HalfWidth - farthest) / 2.
+let struct (shortest, longest) = basis.GetLengthScaleRange(smallestInput = 0., largestInput = 10.)
 let outside = fit["length"].Probability(fun value -> value < shortest || value > longest)
 ```
 
-`outside` is the posterior probability of a length scale outside that range. The library does not calculate it,
-because it does not know the inputs of later predictions, and the length scale can be a calculation. If the
-probability is more than you accept, or many draws lie close to an end, change the basis and fit again. Use more
-functions if the draws are too short, and a wider interval with more functions if they are too long.
+`outside` is the posterior probability of a length scale outside that range. A fit does not check it, because the model
+does not know the inputs of later predictions, and the length scale can be a calculation. The prior alone puts about 5%
+outside, so data that say little about the length scale leave a similar amount. If the probability is more than you
+accept, choose the basis again with a wider range of length scales, and fit again.
 
 - **Too few functions.** The waves are too slow to follow a curve that turns quickly. The curve comes out too smooth,
   and its uncertainty is too small. With m = L / (2ℓ), the average variance over the interval is less than 57% of the

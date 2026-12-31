@@ -20,6 +20,7 @@ namespace Axiotypic.DataFrames;
 /// <remarks>
 /// <para>
 /// Two series must have the same length, or the member throws <see cref="NumericsArgumentException"/>.
+/// If a series cannot hold the result type, the member throws <see cref="ArgumentException"/> before calculation.
 /// </para>
 /// <para>
 /// Element-wise arithmetic is unchecked, so an integer sum, difference, product or negation that overflows wraps. An
@@ -45,7 +46,7 @@ public static partial class SeriesPrimitives
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
+        var result = Series.NewArray<T>(x.Length);
         kernel(x.AsReadOnlySpan(), result);
         return new Series<T>(result, x.Name);
     }
@@ -58,7 +59,7 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
-        var result = new T[x.Length];
+        var result = Series.NewArray<T>(x.Length);
         kernel(x.AsReadOnlySpan(), y.AsReadOnlySpan(), result);
         return new Series<T>(result, x.Name);
     }
@@ -68,7 +69,7 @@ public static partial class SeriesPrimitives
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
+        var result = Series.NewArray<T>(x.Length);
         kernel(x.AsReadOnlySpan(), y, result);
         return new Series<T>(result, x.Name);
     }
@@ -82,7 +83,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         var values = x.AsReadOnlySpan();
-        var result = new T[values.Length];
+        var result = Series.NewArray<T>(values.Length);
         for (var i = 0; i < result.Length; i++)
         {
             result[i] = function(values[i]);

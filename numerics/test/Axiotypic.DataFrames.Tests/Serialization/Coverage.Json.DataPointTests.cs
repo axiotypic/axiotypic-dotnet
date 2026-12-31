@@ -264,5 +264,8 @@ public class CoverageJsonDataPointTests
         Assert.NotSame(DataFrameJsonSharedOptions.Reflected, DataFrameJsonSharedOptions.Default);
         Assert.True(DataFrameJsonSharedOptions.Default.IsReadOnly);
         Assert.True(DataFrameJsonSharedOptions.Reflected.IsReadOnly);
+        var copy = new JsonSerializerOptions(DataFrameJsonSharedOptions.Reflected);
+        copy.TypeInfoResolverChain.Insert(0, DataFrameJsonSerializationContext.Default);
+        AssertRoundTrip(1, 2, 3, "1", "2", "3", copy);
     }
 }

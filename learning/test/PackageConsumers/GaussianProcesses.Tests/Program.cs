@@ -119,6 +119,21 @@ var tiny = GaussianProcessRegressors.UnknownScale(candidates, [1, 1, 1], 0.1, ne
     .Fit(places, [.. differences.Select(value => value * 1e-150)]).PredictLatent(newPlaces).GetInterval(0, 0.9);
 Near("other units", [lower, upper], [tiny.Lower / 1e-150, tiny.Upper / 1e-150], [1e-12, 1e-12]);
 
+// The length scale with the highest likelihood. scikit-learn 1.10.0 gave the values, at a root of its derivative.
+double[] hours = [0, 1, 2, 3, 4, 5, 6, 7];
+var wave = GaussianProcessRegressors
+    .EstimatedLengthScale(Kernels.SquaredExponential(variance: 1, lengthScale: 1), noiseVariance: 0.01)
+    .Fit(Matrix(hours, 1), [.. hours.Select(Math.Sin)]);
+var estimate = wave.LengthScaleEstimate ?? throw new InvalidOperationException("The fit has no estimate.");
+if (!estimate.Converged)
+{
+    throw new InvalidOperationException("The search did not converge.");
+}
+
+Near("estimated length scale", [1.7986119959747415], [estimate.LengthScale], [4e-7]);
+Near("estimated likelihood", [-6.735730647069149, -3.901575651105034],
+    [estimate.InitialLogMarginalLikelihood, estimate.LogMarginalLikelihood], [1e-11, 1e-11]);
+
 // The check in docs/machine-learning-plan.md, after a standardizer. It divides the inputs by √(2/3), so a linear variance
 // of 2/3 gives the kernel 1 + ab of that check.
 var pipeline = Pipeline.Start(Transforms.Standardize())

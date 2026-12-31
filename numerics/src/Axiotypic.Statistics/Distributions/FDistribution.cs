@@ -9,6 +9,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// The F distribution, which the ratio of the variances of two independent normal samples follows when the populations
 /// have equal variances. The degrees of freedom are one less than each sample's size.
 /// </summary>
+/// <remarks>
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3665.htm">
+/// the F distribution in the NIST/SEMATECH handbook</see>.
+/// </remarks>
 public sealed class FDistribution : ContinuousDistribution
 {
     private readonly BetaFunction _beta;

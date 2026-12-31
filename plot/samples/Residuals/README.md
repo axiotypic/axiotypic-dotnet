@@ -5,12 +5,13 @@ Subtracting those values from the responses gives 9, −10 and 1. The residuals 
 product with x is zero. The second observation is 10 units below its fitted value.
 
 The vertical axis runs from −12 to 12. Its ticks at −10, 0 and 10 use literal labels, so the minus sign stays
-the same in every culture. The lowest tick lines up with the second observation.
+the same in every culture. A faint grid line continues each tick across the plot. The lowest one passes through the
+second observation.
 
 The panel shows the signed errors against the fitted values as blue discs. The solid line at zero has the color of the
-axes at half opacity. It has no title, so it is not a series. The table for `residuals` keeps each pair in input order.
-When a Numerics least-squares result is available, pass it directly to `Plots.Residuals` or `Plots.residualsOfFit` to
-keep the solver's own residuals.
+axes at half opacity. It lies above the grid. It has no title, so it is not a series. The table for `residuals` keeps
+each pair in input order. When a Numerics least-squares result is available, pass it directly to `Plots.Residuals` or
+`Plots.residualsOfFit` to keep the solver's own residuals.
 
 ## Run the sample
 

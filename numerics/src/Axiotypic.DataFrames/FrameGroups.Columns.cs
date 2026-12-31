@@ -79,7 +79,7 @@ public sealed partial class FrameGroups
     public ReadOnlySeries<double> Rank<T>(ColumnRef<T> column) where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(column);
-        var codes = FrameKeys.Encode(Source.Typed(column, nameof(column)), sort: true);
+        var codes = FrameKeys.Ranks(Source.Typed(column, nameof(column)));
         var result = new double[Source.RowCount];
         var keys = new int[MaxSize];
         var rows = new int[MaxSize];

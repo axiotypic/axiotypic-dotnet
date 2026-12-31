@@ -3,13 +3,14 @@
 [Implementation plan](data-frames-plan.md) · [Missing decimal values](data-frames-decimal.md) ·
 [MachineLearning with named data](machine-learning-api.md#named-data)
 
-**Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
-Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
+Use [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) to read typed columns,
+apply rules and explain which observations an analysis used.
 The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results, and
 presents a frame as a reader that a database driver can save.
 The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
 The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
+The [Arrow package](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) exchanges record batches, files and streams.
 The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
 
@@ -110,18 +111,17 @@ Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `do
 | `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. `frame.Profile()` scans each column for missing, present and distinct present counts. |
 | `frame.Check(schema)` | Check the destination names and element types, without parsing or reading cells. Report all absent, ambiguous and mistyped fields. An explicit exact match also rejects extras. |
 
-Bind all required names in one pass over the frame. On a duplicate, give both positions, even if only one has the
-requested type. On a type error, report actual and expected types. Keep existing indexers, which select the first
-match. Check column lengths when a frame shares its column list or implements `IReadOnlyDataFrame` outside DataFrames.
-Keep a binding local to the operation because a mutable frame can replace a column.
+`Bind` checks all required names in one pass. It reports both positions for a duplicate, even if only one column
+has the requested type. A type error names the actual and expected types. The name indexer selects the first match.
+A binding keeps the original series, so bind again if you replace a column.
 
 ## Read from .NET sources
 
 The application owns the connection, query, parameters and transaction. Push projections, joins and filters into the
 query when the store can perform them economically. The [ADO.NET reader][reader] already handles the provider.
 Start with its current result set, before the first row. A successful read leaves the reader open after the last row.
-Do not call `NextResult`. After failure, leave the reader open without promising a position. The caller also owns
-a supplied stream. Here `ct` is a cancellation token.
+Import never calls `NextResult`. After a failure the reader stays open, but its position is unspecified.
+The caller also owns a supplied stream. Here `ct` is a cancellation token.
 
 ```csharp
 await using var reader = await command.ExecuteReaderAsync(ct);
@@ -356,6 +356,7 @@ to get the same selections in an F# pipeline.
 | `DropMissing`, `FillMissing` | Drop rows missing any named value, or supply a present constant for one column. A mean learned for prediction belongs in a fitted recipe. |
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
+| `RunningTotal` | Total each group up to and including each row, in input order. Use the result types and checks of the grouped sum. After a gap, stay missing or resume at the next present value, as the caller chooses. |
 | `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
 | `Join`, `JoinWithPositions` | Choose an inner, left, full or right join, typed key pairs, the relationship and a row limit. Missing keys never match. Right joins follow right order, then left order within a match. Other joins follow left order, then right order. Full joins add unmatched right rows last. |
 | `JoinAsOf` | Match each left row to the latest right row at or before its time, within the same group and an age limit. Keep every left row once. The last right row in input order wins a tie. Reject times that go back within a group. |

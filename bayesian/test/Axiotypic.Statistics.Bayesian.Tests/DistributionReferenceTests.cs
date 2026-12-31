@@ -31,6 +31,7 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> HalfNormalData => ReferenceFile.Names(s_data.GetProperty("halfNormalData"));
     public static TheoryData<string> LogNormalData => ReferenceFile.Names(s_data.GetProperty("logNormalData"));
     public static TheoryData<string> BetaData => ReferenceFile.Names(s_data.GetProperty("betaData"));
+    public static TheoryData<string> InverseGammaPrior => ReferenceFile.Names(s_data.GetProperty("inverseGammaPrior"));
     public static TheoryData<string, string> GammaStudentAndCountCases
     {
         get
@@ -38,7 +39,7 @@ public sealed class DistributionReferenceTests
             var cases = new TheoryData<string, string>();
             foreach (var group in new[]
                 { "gammaPrior", "gammaData", "studentPrior", "studentData", "halfStudentPrior", "halfStudentData",
-                    "negativeBinomial", "negativeBinomialLog" })
+                    "inverseGammaPrior", "inverseGammaData", "negativeBinomial", "negativeBinomialLog" })
             {
                 foreach (var test in s_data.GetProperty(group).EnumerateArray())
                 {
@@ -70,11 +71,13 @@ public sealed class DistributionReferenceTests
         RealDistribution distribution = group switch
         {
             "gammaPrior" or "gammaData" => new Gamma(model.FreeParameter("shape"), model.FreeParameter("rate")),
+            "inverseGammaPrior" or "inverseGammaData" =>
+                new InverseGamma(model.FreeParameter("shape"), model.FreeParameter("scale")),
             "studentPrior" or "studentData" => new StudentT(model.FreeParameter("degrees"),
                 model.FreeParameter("location"), model.FreeParameter("scale")),
             _ => new HalfStudentT(model.FreeParameter("degrees"), model.FreeParameter("scale")),
         };
-        if (group is "gammaPrior" or "studentPrior" or "halfStudentPrior")
+        if (group is "gammaPrior" or "inverseGammaPrior" or "studentPrior" or "halfStudentPrior")
         {
             model.Parameter("x", distribution);
             Check(test, model, inputs);
@@ -84,6 +87,21 @@ public sealed class DistributionReferenceTests
             model.Observe("x", distribution, [inputs[^1]]);
             Check(test, model, inputs[..^1]);
         }
+    }
+
+    // The density of the value itself, without the change of variables that the sampler needs. The points include values
+    // down to 1e-304, where almost all of the density is exp(-scale / x).
+    [Theory]
+    [MemberData(nameof(InverseGammaPrior))]
+    public void TheInverseGammaDensityOnTheDeclaredScaleMatches(string name)
+    {
+        var test = Find("inverseGammaPrior", name);
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        var u = model.FreeParameter("u");
+        model.AddLogDensity(new InverseGamma(inputs[0], inputs[1]).PriorTerms(u, Functions.Exp(u)).Density);
+        var expected = test.GetProperty("density").GetDouble();
+        Near("density", expected, model.Compile().Evaluate([inputs[2]], new double[1]), 1e-12 * Math.Abs(expected));
     }
 
     [Theory]

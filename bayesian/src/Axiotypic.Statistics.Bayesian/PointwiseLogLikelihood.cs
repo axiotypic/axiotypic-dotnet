@@ -12,8 +12,10 @@ namespace Axiotypic.Statistics.Bayesian;
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
     int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null, int[]? UpperCounts = null,
-    ObservationTarget? Target = null)
+    ObservationTarget? Target = null, ValueRange[]? Ranges = null)
 {
+    internal Interval[]? Selection => (Continuous as Truncated)?.Selection;
+
     /// <summary>Gets whether the caller supplied the log likelihoods, so that there is no distribution.</summary>
     public bool ScoresOnly { get; init; }
 
@@ -27,8 +29,9 @@ internal sealed record ObservedFactor(string Name, string Distribution, Likeliho
 /// <summary>The log likelihood of each observation or group at each posterior draw.</summary>
 /// <remarks>
 /// For counts, each entry is the natural logarithm of the probability of the observed count. For a continuous
-/// response it is the logarithm of a density, which can be positive. Compare densities only for the same
-/// measurement in the same units. <see cref="AsTensorSpan"/> indexes entries by chain, draw and scoring unit.
+/// response each exact row gives a log density, which can be positive. Each censored row gives a log probability.
+/// Compare densities only for the same measurement in the same units. <see cref="AsTensorSpan"/> indexes entries
+/// by chain, draw and scoring unit.
 /// </remarks>
 public sealed partial class PointwiseLogLikelihood
 {
@@ -60,6 +63,10 @@ public sealed partial class PointwiseLogLikelihood
         IsGrouped = target.Groups is not null;
         Units = Array.AsReadOnly(keys);
     }
+
+    // Only the method that sampled a bound study can say which study the rows are from.
+    internal PointwiseLogLikelihood From(ScoredStudy study) =>
+        new(Source, Distribution, _values, _target with { Study = study }, [.. Units]);
 
     // One joint term for each group, from this library's own evaluation of the rows.
     internal static PointwiseLogLikelihood ForGroups(Posterior source, ObservedFactor observed, double[] values, int[] map, int[] keys)
