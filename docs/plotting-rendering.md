@@ -251,6 +251,13 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
+**Tick formats.** Round a number once, from its decimal text and with halves away from zero. Write no sign on a number
+that rounds to zero. Apply the culture before measuring. Leave out each automatic step with a tick that the
+[format](plotting-api.md#tick-formats) would round, because rounded labels on even steps look uneven. Try the steps that
+are left from fine to coarse. If no step in powers or roots is left, try higher powers and then steps in data units.
+Report `InvalidData` if none is left, or if two visible chosen ticks read alike. If some are left but none fits, report
+`NotEnoughSpace`.
+
 **Grid lines.** Draw a [grid](plotting-api.md#grid-lines) at the final tick positions, after layout has settled them. A
 grid therefore moves no tick, label or margin. Paint it after the background and before the axes and layers. Record the
 lines of both axes as one path, so that they stay equally faint where they cross. Clip them to the plot area. Use the

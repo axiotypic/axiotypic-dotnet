@@ -295,8 +295,9 @@ Discard partial output after an error or cancellation.
    error is at most 0.01 pixel, subject to a depth limit. It expands strokes in path coordinates before applying the
    transform so a nonuniform scale also changes the caps and joins. Copies of a symbol share the prepared edges.
 2. **Generate coverage.** Each pixel has eight scanlines with eight samples across. On each scanline, the renderer
-   intersects the clips, sorts edge crossings and applies the path's nonzero or even-odd fill rule. It clamps
-   intersections to the visible range before converting them to integer indices.
+   intersects the clips, puts the edge crossings in order and applies the path's nonzero or even-odd fill rule. It sorts
+   a few crossings. For many, as in a dense line, it adds up the crossings at each sample, which gives the same spans in
+   less time. It clamps intersections to the visible range before converting them to integer indices.
 3. **Composite.** The renderer multiplies opacity by coverage and blends premultiplied colors in paint order using
    [source-over](https://www.w3.org/TR/compositing-1/) in encoded sRGB. A half-covered black edge on white gives 128.
    Linear light gives 188 for the same edge, as the [reference check](drawing-typography-reference.fsx) shows.
@@ -318,6 +319,55 @@ The [PNG tests](../drawing/test/Axiotypic.Drawing.Tests/PngWriterTests.cs) check
 decoded channel. Compressed bytes can differ between runtime versions. The tests also cover non-seekable streams,
 cancellation and failures while writing.
 
+### PDF
+
+Defer a PDF writer. Callers who need PDF can convert the SVG themselves, for example with a browser. The library does not
+do this for them, because [the plan](drawing-typography-plan.md) rules out starting a browser or a helper process. A
+trial conversion kept the vectors, the clips and the transparency. Reconsider when a caller has to write PDF in .NET
+without a browser, or needs selectable text, tags for screen readers or PDF/A. Converting our outlined labels gave no
+selectable text.
+
+A throwaway writer of 143 lines tested the alternative in December 2026. It replayed the recorded steps of one picture
+with two translucent point layers, a line between them, a clip, a turned copy, a dashed line, an even-odd fill and an
+outlined label. Poppler 24.02 with its two renderers, PDFium and MuPDF drew the file at 192 and 384 pixels per inch.
+Each result was compared with our rasterizer. The limits were set first: at most 3 levels of 255 in flat areas and a
+mean difference of at most 2. A second version of the picture had one point layer as an embedded transparent image.
+
+A pixel counts as flat if our rasterizer gives the same color to it and to every pixel up to two rows or columns away.
+This leaves out edges, which each renderer smooths in its own way. Flat pixels make up 85% of the smaller page and 91% of
+the larger one. The percentages below are shares of these flat pixels. All figures with an image use the writer for SVG
+with bitmaps at commit `5f82a2e5b` of [#1702](https://github.com/axiotypic/axiotypic-dotnet/pull/1702).
+
+| Feature | Result |
+| --- | --- |
+| Paths, strokes, dashes, clips, transparency | All four renderers stayed within 2 levels in flat areas. Quadratic curves have to become cubic ones. |
+| Repeated symbols and pictures | Forms, which PDF can draw many times, hold each shape once. |
+| Outlined labels | The shapes are right. Neither PDFium, MuPDF nor `pdftotext` found the original text, although the file recorded it beside the outlines. For reliable search and selection, write the labels as PDF text that readers can map to Unicode. Embed the font to preserve their appearance. |
+| Images with transparency | PDF stores color and transparency apart, and viewers can smooth them apart. Our transparent pixels are black, which darkened edges by up to 33 levels. Copying visible colors a few pixels outward reduced this to 6 levels, in at most 0.004% of the flat pixels. That still misses the limit in three of the four renderers. |
+
+The PDF that Chromium made from the vector SVG met the same limits. With an image in the SVG, flat areas differed by up
+to 14 levels, and at most 0.06% of the flat pixels were over the limit.
+
+The sizes and times below are for the [dense scatter plot](../plot/benchmarks/Cancellation.md) with an opacity of 0.3 on
+a 640 by 480 page. The last row draws the points as one embedded image with 300 pixels per inch. It comes from a later run
+on the same machine. Times are medians of five runs on 4 virtual CPUs of an Intel Xeon at 2.10 GHz with Linux and .NET
+11.0.1. The conversion excludes starting Chromium and loading the SVG.
+
+| Points | SVG | SVG, gzip | Trial PDF | PDF from Chromium | Write SVG | Write trial PDF | Convert |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 71 KB | 12 KB | 13 KB | 18 KB | 2.5 ms | 4.3 ms | 9 ms |
+| 10,000 | 589 KB | 83 KB | 49 KB | 117 KB | 2.6 ms | 8.1 ms | 60 ms |
+| 100,000 | 5,775 KB | 679 KB | 406 KB | 1,046 KB | 27 ms | 67 ms | 542 ms |
+| 100,000 as an image | 61 KB | 36 KB | 45 KB | 49 KB | 848 ms | 996 ms | 51 ms |
+
+Our own writer would give smaller files and need no browser. It would also be a third output format to test in several
+viewers. It needs no package, because .NET has the compression. The trial leaves out checks for extreme scales, streaming,
+document properties for accessibility, color profiles and real text.
+
+Existing libraries do not avoid that work. In December 2026, PDFsharp 6.5.1 listed the AGPL as its license. Its versions
+up to 6.2.4 list the MIT license, and we did not try them. SkiaSharp 4.159.0 brought native libraries. This family
+[allows no native packages](drawing-typography-plan.md).
+
 ## Delivery and verification
 
 | Area | Checks |
@@ -327,7 +377,8 @@ cancellation and failures while writing.
 | Software rendering | Compare coverage and decoded channels independently. Check overlaps, band boundaries, off-screen geometry, padded rows and cancellation. |
 
 The [scatter benchmark](../drawing/benchmarks/Scatter.cs) checks all 960,000 pixels and measures recording, rendering
-and PNG encoding separately. The SVG benchmarks measure writing a
+and PNG encoding separately. The [line benchmark](../drawing/benchmarks/DenseLines.cs) times jagged lines with up to
+100,000 values. The SVG benchmarks measure writing a
 [path with up to one million points](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/DrawingBenchmarks.cs)
 and a [rectangle on its own or repeated 10,000 times](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/SvgPictureBenchmarks.cs).
 

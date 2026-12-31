@@ -15,14 +15,35 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
     CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null,
     bool ScoresOnly = false, Offset? Offset = null, Multinomial? Multinomial = null, OrderedLogistic? Answers = null)
 {
-    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs
-        ?? Answers?.Inputs ?? [];
+    /// <summary>Gets the inputs of the distribution, in its own order, for the rows of this response.</summary>
+    internal Expr[] Inputs { get; private init; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs
+        ?? Categories?.Inputs ?? Answers?.Inputs ?? [];
 
     // An observation with several values has one cell for each.
     private int Columns => Categories?.Inputs.Length ?? Multinomial?.Categories ?? Multivariate?.Columns ?? 1;
 
     internal Dimension Dimension => Columns == 1 ? new("observation", Length)
         : new("cell", Length) { RowLength = Columns };
+
+    /// <summary>
+    /// Keeps some rows of a response that has one value per row. The distribution itself still has the inputs of every row,
+    /// except for ordered answers. A truncated distribution has the limits of the rows that stay.
+    /// </summary>
+    internal OutcomeSpec ForRows(int[] rows)
+    {
+        // The thresholds between ordered answers are an input too, but they have no values of their own for each row.
+        var answers = Answers?.ForRows(rows);
+        return this with
+        {
+            Length = rows.Length,
+            Mean = Mean is null ? null : SelectedRows.Take(Mean, rows),
+            Distribution = Distribution is Truncated truncated ? truncated.Select(rows) : Distribution,
+            Inputs = answers?.Inputs ?? Array.ConvertAll(Inputs, input => SelectedRows.Take(input, rows)),
+            Trials = Trials is null ? null : SelectedRows.Take(Trials, rows),
+            Offset = Offset?.SelectRows(rows),
+            Answers = answers,
+        };
+    }
 
     /// <summary>Gets the dimension of simulated values or, if not simulated, of expected responses.</summary>
     internal Dimension DimensionOf(bool simulated) => simulated || Answers is not { } answers ? Dimension
@@ -131,7 +152,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(distribution);
         CheckTrials(trials);
-        distribution.Validate(_owner, nameof(distribution));
+        distribution.Validate(_owner, trials.Length, nameof(distribution));
         MultinomialOutcome(name, distribution, trials.ToArray());
     }
 

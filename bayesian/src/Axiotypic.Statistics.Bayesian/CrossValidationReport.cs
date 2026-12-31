@@ -13,8 +13,11 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed class CrossValidationReport : IContentSource
 {
-    internal CrossValidationReport(ValidationFold[] attempts, ValidationUnit[] units)
+    private readonly bool _keepsInputs;
+
+    internal CrossValidationReport(ValidationFold[] attempts, ValidationUnit[] units, bool keepsInputs = false)
     {
+        _keepsInputs = keepsInputs;
         Attempts = Array.AsReadOnly(attempts);
         Pointwise = Array.AsReadOnly(units);
         Completed = attempts.Count(a => a.Status != RefitStatus.NotStarted);
@@ -37,7 +40,7 @@ public sealed class CrossValidationReport : IContentSource
 
     /// <summary>Describes each fold and the sum of its held-out log scores.</summary>
     /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
-    /// <returns>The folds and any warnings, followed by the total only if every fold succeeded.</returns>
+    /// <returns>The folds, any warnings and whether the fits kept the inputs. The total follows only if every fold succeeded.</returns>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -46,6 +49,7 @@ public sealed class CrossValidationReport : IContentSource
             new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
             new("Units", attempt => attempt.Units.Count),
             new("ELPD", FoldScore) { Alignment = CellAlignment.End })
+            .WithKeptInputs(_keepsInputs ? Attempts.Count : 0, Attempts.Count, options)
             .WithTotal(Elpd, options);
 
         RichText FoldScore(ValidationFold fold)

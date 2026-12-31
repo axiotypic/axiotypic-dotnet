@@ -131,7 +131,7 @@ public sealed class PredictiveMarginalTests
         RealDistribution[] continuous =
         [
             new Normal(mean, 1), new HalfNormal(1), new LogNormal(mean, 1), new Beta(1, 2), new Gamma(1, 2),
-            new Exponential(2), new StudentT(4, mean, 1), new HalfStudentT(4, 1), new Uniform(0, 1),
+            new InverseGamma(1, 2), new Exponential(2), new StudentT(4, mean, 1), new HalfStudentT(4, 1), new Uniform(0, 1),
             new CustomDistribution("constant", DistributionSupport.Real, [], (x, _) => -x * x, (_, _) => 0.5),
         ];
         foreach (var law in continuous)

@@ -16,6 +16,8 @@ public sealed class ValidationModel
 
     internal ObservedFactor? HeldOut { get; }
     internal Expr? Mean { get; }
+    /// <summary>Gets whether the fit uses the priors and inputs of the full model, which nothing calculated again.</summary>
+    internal bool KeepsInputs { get; set; }
 
     /// <summary>Gets the partition used to build the training model.</summary>
     public ValidationSplit Split { get; }
