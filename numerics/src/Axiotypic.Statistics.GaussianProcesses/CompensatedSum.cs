@@ -44,17 +44,12 @@ internal struct CompensatedSum
     {
         var correction = lost == 0 ? _correction : _correction + Math.ScaleB(lost, -ScaledPower);
         result = _sum + correction;
-        if (lost != 0 && Math.Abs(result) <= DoubleConstants.SmallestNormal)
+        // Spacing is still double.Epsilon throughout the first normal exponent.
+        // Even after scaling, adding a half-unit to a full significand can lose
+        // the tie. Round once from the original terms in this range.
+        if (lost != 0 && Math.Abs(result) <= 2 * DoubleConstants.SmallestNormal)
         {
-            // At a midpoint, rounding the lost fraction on its own ignores the last bit of the sum.
-            // A factor may itself have rounded to this midpoint. Retry with the original terms.
-            var scaled = Math.ScaleB(_sum, ScaledPower) + (Math.ScaleB(_correction, ScaledPower) + lost);
-            if (IsSubnormalMidpoint(scaled, -ScaledPower))
-            {
-                return false;
-            }
-
-            result = Math.ScaleB(scaled, -ScaledPower);
+            return false;
         }
 
         return Math.Abs(result) < double.MaxValue / 2 &&

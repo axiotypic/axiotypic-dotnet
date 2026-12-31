@@ -87,6 +87,20 @@ public sealed class KernelTests
         Assert.Equal(units * double.Epsilon, result[0]);
     }
 
+    [Theory]
+    [InlineData(0.5, 2)]
+    [InlineData(-0.5, 0)]
+    [InlineData(0.25, 1)]
+    [InlineData(0.75, 2)]
+    public void ASubnormalCorrectionCanDecideRoundingAboveTheSmallestNormal(double slope, int units)
+    {
+        var minimum = Math.ScaleB(1, -1022);
+        var kernel = Kernels.Constant(Math.BitIncrement(minimum)) + Kernels.Linear(1);
+        var result = new double[1];
+        kernel.Cross(new([slope], [1, 1]), new([double.Epsilon], [1, 1]), result);
+        Assert.Equal(minimum + units * double.Epsilon, result[0]);
+    }
+
     [Fact]
     public void AProductErrorAndAConstantTogetherRoundANormalSumUp()
     {
