@@ -10,8 +10,11 @@ No-U-Turn Sampler (NUTS) directly. The last says which random numbers each opera
 for adapting the step size. The mean acceptance of the retained draws can differ. At the default 500 warm-up
 transitions, diagonal mass adaptation ends after transition 450. The last 50 adjust only the step size.
 
-Start with 0.9 and [check the retained draws](Convergence.md). If a transition diverges,
-try 0.95. Smaller steps can help, but usually cost more gradient evaluations and may hit the depth limit more often.
+Start with 0.9 and [check the retained draws](Convergence.md). If a transition diverges, [look at the model
+first](Convergence.md#choose-what-to-change-after-a-warning). In our [trial][repairs], 0.99 repaired 8 of 72 centered
+hierarchies with divergences, and the noncentered form repaired 71. If the group effects are already noncentered and no
+prior has very heavy tails, try 0.95. In 144 fits of a [noncentered model][acceptance-first], it cut the fits with
+divergences from 15 to 3. Smaller steps usually cost more gradient evaluations and may hit the depth limit more often.
 For a consistently reliable fit, try 0.8 if speed matters. Change just the target for each comparison.
 
 ```csharp
@@ -151,8 +154,10 @@ Success means all chains finished. Check the diagnostics before you use the draw
 partial draws.
 
 `SamplingRecord.Load(source)` checks each random start against its stream, including rejected points. Chains try their
-starts in order. Warm-up can begin only after every chain has a valid start. Loading cannot verify the target or its
-evaluations. Check the cost of the settings before replaying a record from someone else.
+starts in order. Warm-up can begin only after every chain has a valid start. With mass adaptation off or fewer than
+20 warm-up steps, a completed warm-up must report unit mass and no mass updates. Otherwise it must report at least
+one update. Loading cannot verify the target or its evaluations. Check the cost of the settings before replaying a
+record from someone else.
 
 `record.Replay(compiled)` requires the same target. It regenerates random starts so that warm-up continues at the same
 point in the stream. It copies supplied positions without drawing any random numbers for them.
@@ -524,6 +529,8 @@ same tuple replays the words from the start. Reject unknown operations and indic
 32-bit range. For exact replay of runs made with NetMC's xoshiro256++ generator, use
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
+[repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
+[acceptance-first]: ../notes/performance/nuts-target-acceptance/README.md
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
 [chain-test]: ../docs/bayesian-diagnosis/README.md#a-test-on-models-from-other-people
 [refit-test]: ../docs/bayesian-diagnosis/refit-test/README.md

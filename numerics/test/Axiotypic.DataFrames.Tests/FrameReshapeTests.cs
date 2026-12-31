@@ -111,6 +111,24 @@ public sealed class FrameReshapeTests
     }
 
     [Fact]
+    public void AppendingCannotLoseAnExplicitMissingCategoryEvenIfItComparesEqualToZero()
+    {
+        var comparer = EqualityComparer<double>.Create(
+            (x, y) => Normalize(x) == Normalize(y), x => Normalize(x).GetHashCode());
+        DataFrame WithLevel(double level) =>
+            [Series.Create([double.NaN], "value", CategorySet.Create(new HashSet<double>([level], comparer)))];
+
+        var zero = WithLevel(0);
+        var missing = WithLevel(double.NaN);
+        Assert.Equal([2], missing.AppendRows(missing).Column(Value).CategoryCounts());
+        Assert.Equal([0], zero.AppendRows(zero).Column(Value).CategoryCounts());
+        Assert.Throws<ArgumentException>("second", () => zero.AppendRows(missing));
+        Assert.Throws<ArgumentException>("second", () => missing.AppendRows(zero));
+
+        static double Normalize(double value) => double.IsNaN(value) ? 0 : value;
+    }
+
+    [Fact]
     public void ALongWideLongRoundTripPreservesUniqueObservationsInFirstAppearanceOrder()
     {
         ReadOnlyDataFrame source =

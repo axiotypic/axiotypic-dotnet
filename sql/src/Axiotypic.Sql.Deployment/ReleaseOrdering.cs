@@ -26,7 +26,7 @@ internal static class ReleaseOrdering
             {
                 Order = order,
                 Repository = row is null ? null : RepositoryOf(row),
-                Release = row?.Release,
+                Tag = row?.Tag,
                 AppliedAt = row?.AppliedAt,
                 Message = message,
             };
@@ -47,7 +47,7 @@ internal static class ReleaseOrdering
         if (!IsOwn(latest))
         {
             var other = RepositoryOf(latest);
-            var applied = $"{latest.Release ?? "a row naming no release"} of {other} at {at}";
+            var applied = $"{latest.Tag ?? "a row naming no release"} of {other} at {at}";
             if (rows.FirstOrDefault(IsOwn) is not { } own)
             {
                 return Result(ReleaseOrder.MovedHere, latest,
@@ -64,7 +64,7 @@ internal static class ReleaseOrdering
         }
 
         // A row can name no release, such as one that was added by hand. It says nothing about the release before it.
-        if (rows.TakeWhile(IsOwn).FirstOrDefault(row => row.Release is { }) is not { Release: { } last } named)
+        if (rows.TakeWhile(IsOwn).FirstOrDefault(row => row.Tag is { }) is not { Tag: { } last } named)
         {
             return Result(ReleaseOrder.NoPriorRelease, latest,
                 $"The latest row of {settings.Journal.Releases}, applied at {at}, names no release, and nor does any other since {repository} took the database over, so there is nothing to order against.");

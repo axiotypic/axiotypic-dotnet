@@ -447,8 +447,10 @@ internal sealed class ShapeBuffer
         var lastCluster = _clusters[last];
         if (lastCluster != minCluster)
         {
+            // A later ligature can merge this same suffix again.
             for (var k = _gapStart + _gapLength; k < _length + _gapLength && _clusters[k] == lastCluster; k++)
             {
+                Spend(1);
                 _clusters[k] = minCluster;
             }
         }
@@ -637,6 +639,8 @@ internal sealed class ShapeBuffer
             return;
         }
 
+        // Nested actions can move the gap back and forth across the same skipped marks.
+        Spend(count);
         Array.Copy(_glyphs, from, _glyphs, to, count);
         Array.Copy(_clusters, from, _clusters, to, count);
         Array.Copy(_masks, from, _masks, to, count);

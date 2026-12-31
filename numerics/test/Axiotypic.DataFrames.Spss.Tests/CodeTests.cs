@@ -106,7 +106,7 @@ public class CodeTests
         Assert.Throws<ArgumentOutOfRangeException>("MissingCodes", () => Survey().Read(new() { MissingCodes = (SpssMissingCodes)3 }));
     }
 
-    // The file writes the lowest number but one for LOWEST. The lowest one means that there is no answer.
+    // Older files use the second most negative number for LOWEST and the most negative for no answer.
     [Fact]
     public void IncludesBothEndsOfARange()
     {
@@ -133,6 +133,31 @@ public class CodeTests
         Assert.Equal(new SpssMissingRange(97, double.PositiveInfinity), data.Variable("C").MissingRange);
         Assert.Equal([(999.0, true), (3.0, false)], data.Variable("A").Codes.Select(code => (code.Value.ToFloat64(), code.IsMissing)));
         Assert.Equal((7.5, null, true), Assert.Single(data.Variable("B").Codes.Select(code => (code.Value.ToFloat64(), code.Label, code.IsMissing))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFileCanSpecifyTheOpenEndsOfMissingRanges(bool bigEndian)
+    {
+        var data = new SavBuilder(bigEndian) { Rows = 2 }
+            .WithMissing("A", -2).Double(-9, -2)
+            .WithMissing("B", -2).Double(2, 9)
+            .WithMissing("C", -2).Double(-8, 8)
+            .Int32(7, 4, 8, 3).Double(-99, 9, -9)
+            .EndOfDictionary()
+            .Double(-10, 10, 10)
+            .Double(0, 0, 0)
+            .Read();
+
+        Assert.Equal(new SpssMissingRange(double.NegativeInfinity, -2), data.Variable("A").MissingRange);
+        Assert.Equal(new SpssMissingRange(2, double.PositiveInfinity), data.Variable("B").MissingRange);
+        Assert.Equal(new SpssMissingRange(-8, 8), data.Variable("C").MissingRange);
+        Assert.Equal([null, 0.0], Sav.Values(data, "A"));
+        Assert.Equal([null, 0.0], Sav.Values(data, "B"));
+        Assert.Equal([10.0, null], Sav.Values(data, "C"));
+        Assert.Equal(["-10", null], Sav.Values(data, "A_reason"));
+        Assert.Equal(["10", null], Sav.Values(data, "B_reason"));
     }
 
     [Fact]

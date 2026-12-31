@@ -69,7 +69,7 @@ public sealed class MixedPredictions : DrawSet
             var labeled = Math.Max(Array.FindIndex(labels, list => list is not null), 0);
             for (var k = labeled + 1; k < labels.Length; k++)
             {
-                if (OrderedLogistic.LabelMismatch(labels[labeled], labels[k]) is { } reason)
+                if (AnswerLabels.Mismatch(labels[labeled], labels[k]) is { } reason)
                 {
                     throw Differs(name, labeled, k, reason);
                 }
@@ -97,6 +97,16 @@ public sealed class MixedPredictions : DrawSet
         if (first.IsDeterministic != second.IsDeterministic)
         {
             return "One is an expected response or a calculation and the other is simulated.";
+        }
+
+        if ((first.CategoryTrials is null) != (second.CategoryTrials is null))
+        {
+            return "Only one prediction gives counts by category.";
+        }
+
+        if (!first.CategoryTrials.AsSpan().SequenceEqual(second.CategoryTrials))
+        {
+            return "The trial totals for the category counts differ.";
         }
 
         if (first.Dimension is { HasLabels: true } left && second.Dimension is { HasLabels: true } right)

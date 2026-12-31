@@ -349,6 +349,139 @@ public class NonlinearAxisTests
     }
 
     [Fact]
+    public void ALineCrossingTheLimitIsClippedEvenWhenBothEndsRoundToIt()
+    {
+        const decimal gap = 0.00000000000000000001m;
+        var positive = new Range<int>(1, 4);
+        Axis[] axes = [Axis.SquareRoot(new Range<int>(0, 4)), Axis.SquareRoot(positive), Axis.Log10(positive)];
+        foreach (var axis in axes)
+        {
+            var panel = Plots.Line([0, 2], [4 - gap, 4 + gap])
+                .WithX(Axis.Linear(new Range<int>(0, 2)))
+                .WithY(axis);
+            var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+            var place = Assert.Single(layout.Panels);
+            var y = place.Y!.ToPosition(4);
+            FixedTextLayout.CheckSegment(Assert.Single(SvgFile.Read(layout.Picture).Lines),
+                new(place.X!.ToPosition(0), y), new(place.X.ToPosition(1), y));
+        }
+    }
+
+    [Fact]
+    public void RoundingTheRootCannotMoveAPointAcrossTheUpperLimit()
+    {
+        // Converting each value to double before taking its root gives different roots.
+        // The actual gap on this axis is less than half a step beside 1.
+        const decimal low = 4.0000000000000013m;
+        const decimal high = 4.0000000000000014m;
+        Check(high, low, -1);
+        Check(low, high, 1);
+
+        var x = Axis.SquareRoot(new Range<decimal>(1, high)).WithTicks([low]);
+        var axis = Figure.Single(Panel.Create().WithX(x)).Prepare().Panels[0].X;
+        Assert.Equal(1, Assert.Single(axis.RequestedTicks!.Value).Fraction);
+
+        static void Check(decimal limit, decimal value, int side)
+        {
+            var domain = new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromDecimal(limit));
+            var scale = new PlotScale(domain, 0, 1, ScaleKind.SquareRoot);
+            Assert.Equal(1, scale.ToPosition(value));
+            Assert.Equal(limit, scale.FromPosition<decimal>(scale.ToPosition(value)));
+
+            // Cutting a line must distinguish the two sides even when the page positions coincide.
+            var cut = scale.ToCut(ExactNumber.FromDecimal(value));
+            Assert.Equal(side, Math.Sign(cut.CompareTo(scale.CutLimits.End)));
+        }
+    }
+
+    [Fact]
+    public void NearbySquareRootsNeverReverseTheOrderOfPointsOrTicks()
+    {
+        // The first pair straddles a rounding boundary in the root. The second straddles
+        // the point where the projection used to switch to measuring from the upper limit.
+        Check(9, 3.9999999999991000m, 3.9999999999991001m);
+        Check(5, 3m, 3.00000000000000000001m);
+
+        static void Check(int end, decimal low, decimal high)
+        {
+            var x = Axis.SquareRoot(new Range<int>(1, end)).WithTicks([low, high]);
+            var axis = Figure.Single(Panel.Create().WithX(x)).Prepare().Panels[0].X;
+            var ticks = axis.RequestedTicks!.Value;
+            Assert.Equal(2, ticks.Length);
+            Assert.True(ticks[0].Fraction <= ticks[1].Fraction);
+
+            var scale = new PlotScale(axis.Domain!, 0, 1, ScaleKind.SquareRoot);
+            Assert.Equal(ticks[0].Fraction, scale.ToPosition(low));
+            Assert.Equal(ticks[1].Fraction, scale.ToPosition(high));
+            var reverse = new PlotScale(axis.Domain!, 1, 0, ScaleKind.SquareRoot);
+            Assert.True(reverse.ToPosition(low) >= reverse.ToPosition(high));
+            Assert.True(scale.ToCut(ExactNumber.FromDecimal(low)).CompareTo(scale.ToCut(ExactNumber.FromDecimal(high))) < 0);
+        }
+    }
+
+    [Fact]
+    public void SquareRootCutsKeepDistinctValuesEvenWhenTheirPositionsCoincide()
+    {
+        foreach (var start in new[] { 0, 1 })
+        {
+            var domain = new PreparedDomain(ExactNumber.FromInteger(start), ExactNumber.FromInteger(9));
+            var scale = new PlotScale(domain, 0, 1, ScaleKind.SquareRoot);
+            var left = ExactNumber.FromInteger(4);
+            var right = left + ExactNumber.PowerOfTen(-400);
+            Assert.Equal(scale.ToPosition(left), scale.ToPosition(right));
+            Assert.True(scale.ToCut(left).CompareTo(scale.ToCut(right)) < 0);
+        }
+    }
+
+    [Fact]
+    public void RootsStayOrderedAcrossChangesOfExponent()
+    {
+        var one = ExactNumber.FromInteger(1);
+        var scale = new PlotScale(new(ExactNumber.FromInteger(0), one), 0, 1, ScaleKind.SquareRoot);
+        var step = ExactNumber.PowerOfTen(-20);
+        foreach (var exponent in new[] { -423, -319, -309, 0, 310, 400 })
+        {
+            var value = ExactNumber.PowerOfTen(exponent);
+            var low = value * (one - step);
+            var high = value * (one + step);
+            Assert.True(scale.ToPosition(low) <= scale.ToPosition(value));
+            Assert.True(scale.ToPosition(value) <= scale.ToPosition(high));
+            Assert.True(scale.ToCut(low).CompareTo(scale.ToCut(value)) < 0);
+            Assert.True(scale.ToCut(value).CompareTo(scale.ToCut(high)) < 0);
+        }
+    }
+
+    [Fact]
+    public void LogarithmicPositionsStayOrderedForAdjacentInputs()
+    {
+        var domain = new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromInteger(11));
+        var scale = new PlotScale(domain, 0, 1, ScaleKind.Log10);
+        foreach (var value in new[] { 0.5, 0.9375, 1, 1.0625, 1.9994844468308075, 2 })
+        {
+            var below = Math.BitDecrement(value);
+            var above = Math.BitIncrement(value);
+            Assert.True(scale.ToPosition(below) <= scale.ToPosition(value));
+            Assert.True(scale.ToPosition(value) <= scale.ToPosition(above));
+            Assert.Equal(scale.ToPosition(value), scale.ToPosition(ExactNumber.FromDouble(value)));
+        }
+    }
+
+    [Fact]
+    public void LogarithmicCutsAgreeAtTheChangeOfReferenceLimit()
+    {
+        var one = ExactNumber.FromInteger(1);
+        var gap = ExactNumber.PowerOfTen(-30);
+        for (var end = 2; end <= 100; end++)
+        {
+            var scale = new PlotScale(new(one, ExactNumber.FromInteger(end)), 0, 1, ScaleKind.Log10);
+            var middle = ExactNumber.FromInteger(end + 1) / ExactNumber.FromInteger(2);
+            var at = scale.ToCut(middle);
+            Assert.True(scale.ToCut(middle - gap).CompareTo(at) <= 0);
+            Assert.True(at.CompareTo(scale.ToCut(middle + gap)) <= 0);
+        }
+    }
+
+    [Fact]
     public void SquareRootInversePreservesHalfwayTiesBeforeConvertingToAnInteger()
     {
         // The midpoint of both scales is exactly 4.5, even though the endpoint roots are irrational.
@@ -360,6 +493,13 @@ public class NonlinearAxisTests
             Assert.Equal(4.5m, scale.FromPosition<decimal>(50));
             Assert.Equal(50, scale.ToPosition(4.5m));
         }
+
+        // The ratio of the roots is 5/3. Rounding it before inversion moves the tie up.
+        var limits = new PreparedDomain(ExactNumber.FromInteger(18), ExactNumber.FromInteger(50));
+        var nonbinary = new PlotScale(limits, 0, 1, ScaleKind.SquareRoot);
+        Assert.Equal(0.75, nonbinary.ToPosition(40.5m));
+        Assert.Equal(40, nonbinary.FromPosition<int>(0.75));
+        Assert.Equal(41, nonbinary.FromPosition<int>(Math.BitIncrement(0.75)));
     }
 
     [Theory]

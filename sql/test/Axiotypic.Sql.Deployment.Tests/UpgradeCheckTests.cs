@@ -19,7 +19,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var check = verdict.UpgradeCheck!;
         Assert.Equal(UpgradeVariant.Upgrade, check.Variant);
         Assert.Equal(["read", "previous", "report", "seed", "publish", "steps", "convergence", "repeat"], check.Stages.Select(stage => stage.Name));
-        Assert.Equal(("[dbo].[widget]", SeedOutcome.Seeded), Assert.Single(check.Seed) is var table ? (table.Table, table.Outcome) : default);
+        Assert.Equal(("[dbo].[widget]", SeedOutcome.Seeded), Assert.Single(check.SeedingResults) is var table ? (table.Table, table.Outcome) : default);
         Assert.Equal(1, await deployment.Database.ScalarAsync("select count(*) from dbo.widget"));
     }
 
@@ -185,7 +185,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync("Base", "IdCheckAdded");
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
-        var table = Assert.Single(verdict.UpgradeCheck!.Seed);
+        var table = Assert.Single(verdict.UpgradeCheck!.SeedingResults);
         Assert.Equal(SeedOutcome.Unseeded, table.Outcome);
         Assert.Contains("ck_widget_id", table.Message, StringComparison.Ordinal);
         Assert.Contains(verdict.UpgradeCheck.Notes, note => note.Contains("[dbo].[widget]", StringComparison.Ordinal));
@@ -199,7 +199,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync("HugeNumbersInChecks", "HugeNumbersInChecksAndColumnAdded");
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
-        Assert.Equal(SeedOutcome.Seeded, Assert.Single(verdict.UpgradeCheck!.Seed).Outcome);
+        Assert.Equal(SeedOutcome.Seeded, Assert.Single(verdict.UpgradeCheck!.SeedingResults).Outcome);
     }
 
     [SqlServerFact]
@@ -210,7 +210,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync("Coded", "CodedAndColumnAdded");
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
-        Assert.Equal(SeedOutcome.Seeded, Assert.Single(verdict.UpgradeCheck!.Seed).Outcome);
+        Assert.Equal(SeedOutcome.Seeded, Assert.Single(verdict.UpgradeCheck!.SeedingResults).Outcome);
     }
 
     [SqlServerFact]
@@ -221,7 +221,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync("Parent", "ParentReferenced");
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
-        var table = Assert.Single(verdict.UpgradeCheck!.Seed);
+        var table = Assert.Single(verdict.UpgradeCheck!.SeedingResults);
         Assert.Equal(SeedOutcome.Unseeded, table.Outcome);
         Assert.Contains("fk_widget_parent", table.Message, StringComparison.Ordinal);
     }
@@ -245,7 +245,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync("PostSeeds", "NameCheckAdded");
 
         Assert.Contains("ck_widget_name", verdict.AssertStoppedAt("publish"), StringComparison.Ordinal);
-        Assert.Equal(SeedOutcome.Populated, Assert.Single(verdict.UpgradeCheck!.Seed).Outcome);
+        Assert.Equal(SeedOutcome.Populated, Assert.Single(verdict.UpgradeCheck!.SeedingResults).Outcome);
     }
 
     [SqlServerTheory]
@@ -259,7 +259,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync(previous, project, fixtures: false);
 
         Assert.Contains("ck_widget_note", verdict.AssertStoppedAt("publish"), StringComparison.Ordinal);
-        Assert.Equal(SeedOutcome.Seeded, Assert.Single(verdict.UpgradeCheck!.Seed).Outcome);
+        Assert.Equal(SeedOutcome.Seeded, Assert.Single(verdict.UpgradeCheck!.SeedingResults).Outcome);
         Assert.DoesNotContain("installed again", verdict.UpgradeCheck.Stages.Single(stage => stage.Name is "seed").Message, StringComparison.Ordinal);
     }
 
@@ -271,7 +271,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         var verdict = await deployment.CheckUpgradeAsync("Base", "IdCheckBrokenByPre");
 
         Assert.Contains("ck_widget_id", verdict.AssertStoppedAt("publish"), StringComparison.Ordinal);
-        Assert.Equal(SeedOutcome.Unseeded, Assert.Single(verdict.UpgradeCheck!.Seed).Outcome);
+        Assert.Equal(SeedOutcome.Unseeded, Assert.Single(verdict.UpgradeCheck!.SeedingResults).Outcome);
         Assert.Contains("installed again 1 time", verdict.UpgradeCheck.Stages.Single(stage => stage.Name is "seed").Message, StringComparison.Ordinal);
     }
 
@@ -284,7 +284,7 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
 
         verdict.AssertStoppedAt("publish");
         Assert.Contains("installed again 3 time", verdict.UpgradeCheck!.Stages.Single(stage => stage.Name is "seed").Message, StringComparison.Ordinal);
-        Assert.Equal(3, verdict.UpgradeCheck.Seed.Count(table => table.Outcome is SeedOutcome.Unseeded));
+        Assert.Equal(3, verdict.UpgradeCheck.SeedingResults.Count(table => table.Outcome is SeedOutcome.Unseeded));
     }
 
     [SqlServerTheory]
@@ -348,28 +348,30 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
         Assert.All(verdicts, verdict => verdict.AssertOutcome(DeploymentOutcome.Permitted));
     }
 
-    [SqlServerTheory]
+    [Theory]
     [InlineData(120, "at most 100")]
     [InlineData(100, "too long")]
-    public async Task A_database_whose_name_would_be_too_long_fails(int length, string expected)
+    public void A_database_whose_name_would_be_too_long_fails(int length, string expected)
     {
         using var output = new TestDirectory();
         var settings = new SqlDeploymentSettings { UpgradeCheck = new UpgradeCheckSettings { DatabaseSuffix = "-checks-the-upgrade-of-this-one" } };
 
-        var verdict = await new SqlDeployer(settings).CheckUpgradeAsync(
-            new UpgradeCheckRequest
-            {
-                Database = new string('a', length),
-                Environment = "test",
-                Server = SqlServer.Name,
-                SignIn = SqlServer.SignIn,
-                DacpacPath = projects["Base"],
-                OutputDirectory = output.FullName,
-            },
-            TestContext.Current.CancellationToken);
+        var request = new UpgradeCheckRequest
+        {
+            DatabaseId = new string('a', length),
+            Environment = "test",
+            Server = "nowhere.invalid",
+            SignIn = SqlSignIn.FromAccessToken("token"),
+            DacpacPath = "shop.dacpac",
+            OutputDirectory = output.FullName,
+        };
 
-        verdict.AssertOutcome(DeploymentOutcome.Failed);
-        Assert.Contains(expected, verdict.Failure, StringComparison.Ordinal);
+        var error = Assert.Throws<ArgumentException>("request", () =>
+        {
+            _ = new SqlDeployer(settings).CheckUpgradeAsync(request, TestContext.Current.CancellationToken);
+        });
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(output.FullName));
     }
 }
 

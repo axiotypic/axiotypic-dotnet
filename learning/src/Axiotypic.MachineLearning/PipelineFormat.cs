@@ -307,12 +307,16 @@ internal readonly struct StepWriter(Utf8JsonWriter json, List<SavedArray> arrays
     /// <summary>Returns a writer for the same file that puts a prefix before the name of each array.</summary>
     public StepWriter WithPrefix(string prefix) => new(Json, arrays, prefix);
 
-    /// <summary>Writes a reference to an array. The array has one dimension.</summary>
-    public void WriteArray<T>(string field, string name, T[] values) where T : unmanaged
+    /// <summary>Writes a reference to an array with one dimension.</summary>
+    public void WriteArray<T>(string field, string name, T[] values) where T : unmanaged =>
+        WriteArray(field, name, values, values.Length);
+
+    /// <summary>Writes a reference to an array. The last dimension varies fastest.</summary>
+    public void WriteArray<T>(string field, string name, T[] values, params ReadOnlySpan<int> shape) where T : unmanaged
     {
         name = prefix + name;
         SavedJson.WriteReference(Json, field, name);
-        arrays.Add(SavedArray.Create<T>(name, values, values.Length));
+        arrays.Add(SavedArray.Create<T>(name, values, shape));
     }
 
     /// <summary>Writes a reference to an array with two dimensions, which holds one complete row after another.</summary>

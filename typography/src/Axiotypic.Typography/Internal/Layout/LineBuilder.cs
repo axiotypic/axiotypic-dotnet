@@ -160,15 +160,6 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
                 shapedTo = last;
                 Replace(cluster, problem);
             }
-            else if (HasSelector(characters.AsSpan()[first..last]))
-            {
-                _problems.Add(new(TextDiagnosticCode.UnsupportedPresentation,
-                    "No supplied face supports the requested variation. The base character was kept.", cluster)
-                {
-                    Faces = FacesTried(all: true),
-                });
-                _warnings++;
-            }
 
             first = last;
         }
@@ -308,8 +299,14 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     // Shapes a part of a run and adds its glyphs. Once the text is rejected, only the other problems in it matter.
     private void Shape(MappedRun run, int first, int last)
     {
-        if (first == last || IsRejected)
+        if (first == last)
         {
+            return;
+        }
+
+        if (IsRejected)
+        {
+            ReportSelectors(run, first, last);
             return;
         }
 
@@ -366,6 +363,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             }
             else
             {
+                ReportSelectors(part, start, character);
                 for (var j = i; j < next; j++)
                 {
                     Add(glyphs[j] with { IsHidden = _buffer.Inputs[j].Control != 0 }, sources[i]);
@@ -381,6 +379,28 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
         }
     }
 
+    // Wait for shaping so a later selector warning cannot precede an earlier error or describe a replaced base.
+    // Even when a ligature spans several clusters, report each request against its original cluster.
+    private void ReportSelectors(MappedRun run, int first, int last)
+    {
+        for (var i = first; i < last;)
+        {
+            if (!UnicodeLookup.IsSelector(run.Characters[i].Scalar))
+            {
+                i++;
+                continue;
+            }
+
+            var cluster = ClusterAt(run, i, out i);
+            _problems.Add(new(TextDiagnosticCode.UnsupportedPresentation,
+                "No supplied face supports the requested variation.", cluster)
+            {
+                Faces = FacesTried(all: true),
+            });
+            _warnings++;
+        }
+    }
+
     // No glyph can represent the deleted text. Keep the original clusters for diagnostics and replacements.
     private void AddRemoved(MappedRun part, int first, int last)
     {
@@ -390,6 +410,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             var cluster = ClusterAt(part, start, out first);
             if (IsInvisible(part.Characters.AsSpan()[start..first]))
             {
+                ReportSelectors(part, start, first);
                 // Nothing visible is lost. Keep a slot for the range.
                 Add(new ShapedGlyph(Current.Face.GetGlyphId((int)part.Characters[start].Scalar), cluster.Start, 0, 0, 0)
                 {

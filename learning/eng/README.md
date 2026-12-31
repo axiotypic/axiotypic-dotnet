@@ -20,7 +20,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
-| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression, choose a threshold for documents, score and validate the shares of three classes, and find, save and load k-means clusters, in C#. Train and predict with the lasso and the elastic net |
+| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression for two and for three classes, choose a threshold for documents, score and validate the shares of three classes, and find, save and load k-means clusters, in C#. Train and predict with the lasso and the elastic net |
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
@@ -43,6 +43,11 @@ Both also classify messages from three customers. The messages mirror each other
 training on one customer are 1/4, 1/2 and 3/4. A search over two penalties chooses a threshold without the test customer.
 The programs then save the selection and load it. The loaded classifier must make the decisions of the chosen threshold,
 which differ from those of the plan's own threshold.
+
+In one example with three classes, each class has its own column. That makes the best slopes easy to work out by hand. With
+the penalty in the program, the class of a row gets the probability 1/2 and each of the others 1/4. The programs also
+choose between two penalties, fit the same rows as a sparse matrix, and check that a loaded classifier keeps the order of
+its classes.
 
 Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against

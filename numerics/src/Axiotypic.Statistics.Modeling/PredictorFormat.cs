@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.Modeling;
@@ -378,7 +379,16 @@ internal static class PredictorFormat
         PredictorNumbers ReadFactor(SavedField field, VaryingSchema block)
         {
             var q = block.Design.ColumnCount;
-            var length = PredictorPosterior.TriangleLength(q);
+            int length;
+            try
+            {
+                length = PredictorPosterior.TriangleLength(q);
+            }
+            catch (OverflowException)
+            {
+                throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The factor at {field.Path} cannot fit in one array.");
+            }
+
             var factor = Read(field, length);
             for (var i = 0; i < q; i++)
             {
@@ -403,9 +413,10 @@ internal static class PredictorFormat
     /// <summary>Checks one number of each draw, which is a standard deviation or a part of one.</summary>
     private static void CheckNotNegative(SavedField field, PredictorNumbers numbers, int start, int stride)
     {
-        for (var i = start; i < numbers.Count; i += stride)
+        // The step past the last draw can be wider than the array.
+        for (long i = start; i < numbers.Count; i += stride)
         {
-            if (numbers[i] < 0)
+            if (numbers[(int)i] < 0)
             {
                 throw field.Invalid("standard deviations that are not negative");
             }
@@ -419,11 +430,11 @@ internal static class PredictorFormat
             return null;
         }
 
-        // Rounding in the sum of many weights is far below this.
         const double Tolerance = 1e-9;
         var weights = SavedRegression.Finite(file, field, draws);
         var values = weights.Span;
-        var (sum, areEqual) = (0.0, true);
+        var sum = new NeumaierSum<double>();
+        var areEqual = true;
         foreach (var weight in values)
         {
             if (!(weight > 0))
@@ -431,11 +442,12 @@ internal static class PredictorFormat
                 throw field.Invalid("positive weights");
             }
 
-            sum += weight;
+            sum.Add(weight);
             areEqual &= weight == values[0];
         }
 
-        return !(Math.Abs(sum - 1) <= Tolerance) ? throw field.Invalid("weights with a sum of 1")
+        sum.Add(-1);
+        return !(Math.Abs(sum.GetSum()) <= Tolerance) ? throw field.Invalid("weights with a sum of 1")
             : areEqual ? throw field.Invalid("unequal weights, or no field for equal ones")
             : weights;
     }

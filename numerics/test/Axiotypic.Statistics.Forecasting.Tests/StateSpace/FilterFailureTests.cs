@@ -142,6 +142,20 @@ public sealed class FilterFailureTests
     }
 
     [Fact]
+    public void AStateMatrixMustFitInAnArray()
+    {
+        // The views repeat one entry. Neither the state nor the readings can have a covariance of this size.
+        const int Order = 65_536;
+        double[] one = [1];
+        var zeros = new double[Order];
+
+        Throws("covariance", () => FilterState.Create(zeros, new(one, [Order, Order], [0, 0])));
+        Throws("matrix", () => new StateTransition(new(one, [Order, Order], [0, 0]), zeros, default));
+        Throws("design", () => new StateMeasurement(new(one, [1, Order], [0, 0]), [0], new(one, [1, 1])));
+        Throws("design", () => new StateMeasurement(new(one, [Order, 1], [0, 0]), zeros, new(one, [Order, Order], [0, 0])));
+    }
+
+    [Fact]
     public void EveryOtherInputIsChecked()
     {
         double[][] one = [[1]];

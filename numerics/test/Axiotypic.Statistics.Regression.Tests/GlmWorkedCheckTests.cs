@@ -169,4 +169,190 @@ public sealed class GlmWorkedCheckTests
         Assert.Null(poisson.LogLikelihood);
         Assert.Null(binomial.LogLikelihood);
     }
+
+    [Theory]
+    [InlineData(1, 1, 1, 1)]
+    [InlineData(0.5, 2, 0.25, 3)]
+    [InlineData(1e-6, 1, 1e6, 10)]
+    public void C33AGammaMeanIsTheWeightedMeanWithEachLink(double a, double b, double c, double d)
+    {
+        double[] precisions = [a, b, c, d];
+        double[] y = [1, 2, 4, 5];
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var total = precisions.Sum();
+        var mean = precisions.Zip(y, (w, value) => w * value).Sum() / total;
+        var pearson = precisions.Zip(y, (w, value) => w * (value / mean - 1) * (value / mean - 1)).Sum();
+        var deviance = precisions.Zip(y, (w, value) => 2 * w * (value / mean - 1 - Math.Log(value / mean))).Sum();
+        foreach (var (link, predictor, derivative) in new[]
+        {
+            (MeanLink.Identity, mean, 1), (MeanLink.Log, Math.Log(mean), mean), (MeanLink.NegativeReciprocal, -1 / mean, mean * mean),
+        })
+        {
+            var weights = ObservationWeights.Precision(precisions);
+            var gamma = Glm.Fit(GlmSpec.Gamma(design, Response.Gaussian(y), link, weights: weights)).GetFitOrThrow();
+            var exponential = Glm.Fit(GlmSpec.Exponential(design, Response.Gaussian(y), link, weights: weights)).GetFitOrThrow();
+
+            // The curvature is the total precision times the squared derivative over the squared mean.
+            var unit = mean * mean / (total * derivative * derivative);
+            foreach (var fit in new[] { gamma, exponential })
+            {
+                Near(predictor, fit.Coefficients[0]);
+                Near(mean, fit.FittedValues[0]);
+                Near(deviance, fit.Deviance);
+                Near(0, precisions.Select((w, i) => w * fit.Residuals[i]).Sum() / total);
+            }
+
+            Near(pearson / 3, gamma.Dispersion!.Value);
+            Near(pearson / 3 * unit, gamma.Covariance[0, 0]);
+            Assert.Equal(1, exponential.Dispersion);
+            Near(unit, exponential.Covariance[0, 0]);
+        }
+    }
+
+    [Fact]
+    public void C33TheLikelihoodOfAnExponentialModelIsThatOfItsRate()
+    {
+        // With a mean of 3, each waiting time y has the log density -log 3 - y / 3.
+        double[] y = [1, 2, 4, 5];
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var exponential = Glm.Fit(GlmSpec.Exponential(design, Response.Gaussian(y), MeanLink.Identity)).GetFitOrThrow();
+        Near(3, exponential.Coefficients[0]);
+        Near(-4 * Math.Log(3) - 4, exponential.LogLikelihood!.Value);
+
+        // A shape of k gives k log(k / 3) - log Γ(k) + (k - 1) log y - k y / 3. No shape can do better than the fitted one.
+        var gamma = Glm.Fit(GlmSpec.Gamma(design, Response.Gaussian(y), MeanLink.Identity)).GetFitOrThrow();
+        double At(int k) => y.Sum(value => k * Math.Log(k / 3d) - Math.Log(Enumerable.Range(1, k - 1).Aggregate(1d, (f, i) => f * i))
+            + (k - 1) * Math.Log(value) - k * value / 3);
+        Near(exponential.LogLikelihood.Value, At(1));
+        var best = gamma.LogLikelihood!.Value;
+        Assert.All(Enumerable.Range(1, 12), k => Assert.True(At(k) <= best + 1e-12));
+        Assert.True(best - Math.Max(At(3), At(4)) < 0.05);
+    }
+
+    [Fact]
+    public void C03AMixtureOfRatesHasADispersionAboveOne()
+    {
+        // Half of the counts have a rate of 2 and half a rate of 6. The mean rate is 4 and the variance of the rates is 4, so
+        // the variance of a count is 4 + 4, twice its mean. The frequencies are the exact probabilities, times a large number.
+        const double Rows = 1e9;
+        const int Counts = 45;
+        double[] rates = [2, 6];
+        var frequencies = new int[Counts];
+        for (var y = 0; y < Counts; y++)
+        {
+            var factorial = Enumerable.Range(1, y).Aggregate(1.0, (product, k) => product * k);
+            frequencies[y] = (int)Math.Round(Rows * rates.Average(rate => Math.Exp(-rate) * Math.Pow(rate, y) / factorial));
+        }
+
+        var design = new DesignMatrixBuilder(Counts).Intercept().Build();
+        var spec = GlmSpec.Create(design, Response.Poisson([.. Enumerable.Range(0, Counts)]), MeanLink.Log, VarianceLaw.Poisson,
+            weights: ObservationWeights.Frequency(frequencies));
+        var fit = Glm.Fit(spec).GetFitOrThrow();
+        Assert.Equal(4, fit.FittedValues[0], 1e-6);
+
+        // Rounding each frequency to a whole number changes the sum of squares by at most one part in 10⁵.
+        Assert.Equal(2, fit.WithDispersion(Dispersion.Pearson).Dispersion, 2e-5);
+    }
+
+    [Fact]
+    public void C34ExtraVariationMultipliesTheVarianceOfPoissonCounts()
+    {
+        int[] counts = [1, 3, 6, 2, 9];
+        double[] group = [0, 0, 0, 1, 1];
+        var response = Response.Poisson(counts);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("group", group).Build();
+        var full = GlmSpec.Create(design, response, MeanLink.Log, VarianceLaw.Poisson);
+        var reduced = Glm.Fit(full.Without(design.Schema.Term("group"))).GetFitOrThrow();
+
+        // The mean is 21/5. The squared residuals divided by it add up to 2.547619048 for each degree of freedom.
+        var pearson = reduced.WithDispersion(Dispersion.Pearson);
+        Assert.Equal(2.547619048, pearson.Dispersion, 5e-10);
+        Near(counts.Sum(y => (y - 4.2) * (y - 4.2)) / 4.2 / 4, pearson.Dispersion);
+        Near(1d / 21, pearson.UnitCovariance[0, 0]);
+        Near(pearson.Dispersion / 21, pearson.Covariance[0, 0]);
+
+        // The deviance of a model with one mean for each group is 2 Σ y log(y / mean).
+        var single = counts.Sum(y => 2 * y * Math.Log(y / 4.2));
+        var separate = counts.Select((y, i) => 2 * y * Math.Log(y / (group[i] == 0 ? 10d / 3 : 5.5))).Sum();
+        var deviance = reduced.WithDispersion(Dispersion.Deviance);
+        Near(single / 4, deviance.Dispersion);
+        Near(4, deviance.ScaledDeviance);
+        Near(single / pearson.Dispersion, pearson.ScaledDeviance);
+        Assert.Equal((4, 4), (pearson.DegreesOfFreedom, deviance.DegreesOfFreedom));
+
+        // The dispersion of the larger model is in the F statistic. That of the smaller one would give another value.
+        var scaled = Glm.Fit(full).GetFitOrThrow().WithDispersion(Dispersion.Pearson);
+        var scale = counts.Select((y, i) => group[i] == 0 ? (y - 10d / 3) * (y - 10d / 3) / (10d / 3) : (y - 5.5) * (y - 5.5) / 5.5).Sum() / 3;
+        Near(scale, scaled.Dispersion);
+        var test = scaled.Compare(reduced);
+        Near((single - separate) / scale, test.Statistic);
+        Assert.Equal((1, 3), (test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom));
+        Assert.True(Math.Abs(test.Statistic - (single - separate) / pearson.Dispersion) > 0.01);
+
+        // With a known dispersion of one, the same difference is the likelihood ratio statistic.
+        var known = Glm.Fit(full).GetFitOrThrow().WithDispersion(Dispersion.Fixed(1)).Compare(reduced);
+        Near(single - separate, known.Statistic);
+        Assert.Null(known.DenominatorDegreesOfFreedom);
+    }
+
+    [Fact]
+    public void C34GroupedTrialsCanShowExtraVariation()
+    {
+        int[] successes = [2, 15, 7, 18];
+        const int Trials = 20;
+        const double P = 42d / 80;
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var fit = Fit(design, Response.Binomial(successes, Trials));
+        var scaled = fit.WithDispersion(Dispersion.Pearson);
+        Near(successes.Sum(y => (y - Trials * P) * (y - Trials * P)) / (Trials * P * (1 - P)) / 3, scaled.Dispersion);
+        Near(1 / (80 * P * (1 - P)), scaled.UnitCovariance[0, 0]);
+        Assert.Equal(DispersionWarnings.None, scaled.Warnings);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(17)]
+    public void C34SingleTrialsSayNothingAboutTheDispersion(int successes)
+    {
+        // With one trial in each row, the squared residuals divided by p (1 - p) add up to the number of rows, whatever p is.
+        const int Rows = 20;
+        var response = Response.Bernoulli([.. Enumerable.Range(0, Rows).Select(i => i < successes ? 1 : 0)]);
+        var fit = Fit(new DesignMatrixBuilder(Rows).Intercept().Build(), response);
+        var pearson = fit.WithDispersion(Dispersion.Pearson);
+        Near((double)Rows / (Rows - 1), pearson.Dispersion);
+
+        // The deviance depends only on p, so it cannot measure how well the model fits either.
+        var p = (double)successes / Rows;
+        var deviance = fit.WithDispersion(Dispersion.Deviance);
+        Near(-2 * Rows * (p * Math.Log(p) + (1 - p) * Math.Log(1 - p)) / (Rows - 1), deviance.Dispersion);
+        Assert.True(pearson.Warnings.HasFlag(DispersionWarnings.SingleTrials));
+        Assert.True(deviance.Warnings.HasFlag(DispersionWarnings.SingleTrials));
+    }
+
+    [Fact]
+    public void C19AnIntervalForTheMedianDoseDependsOnItsConstruction()
+    {
+        // The published estimates and their covariance are enough. The doses themselves are not in this repository.
+        const double Critical = 2.5758;
+        var line = new LinearEstimatePair(3.8746668850, 2.7122145620, 1.1761475037, 0.6901304249, 0.4215124956);
+        var target = MeanLink.Logit.GetPredictor(0.5);
+        var estimate = InverseResponse.Estimate(line, target, DoseTransform.Log);
+        Assert.Equal(-1.4285989536, estimate.TransformedDose, 1e-9);
+        Assert.Equal(0.09369033994, estimate.TransformedStandardError, 1e-9);
+        Assert.Equal(0.2396444401, estimate.Dose, 1e-9);
+        Assert.Equal(0.02245236906, estimate.StandardError, 1e-9);
+
+        // Each construction has its own limits, so none can stand in for another.
+        var original = InverseResponse.Delta(line, target, Critical, DoseTransform.Log, DoseScale.Original).Ranges.Single();
+        Assert.Equal(0.181811628, original.Lower, 1e-8);
+        Assert.Equal(0.297477252, original.Upper, 1e-8);
+        var transformed = InverseResponse.Delta(line, target, Critical, DoseTransform.Log, DoseScale.Transformed).Ranges.Single();
+        Assert.Equal(0.188260896, transformed.Lower, 1e-8);
+        Assert.Equal(0.305052503, transformed.Upper, 1e-8);
+        var fieller = InverseResponse.Fieller(line, target, Critical, DoseTransform.Log);
+        Assert.Equal(ConfidenceSetKind.Interval, fieller.Kind);
+        Assert.Equal(0.195384596, fieller.Ranges.Single().Lower, 1e-8);
+        Assert.Equal(0.379679689, fieller.Ranges.Single().Upper, 1e-8);
+    }
 }

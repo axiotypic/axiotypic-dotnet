@@ -19,13 +19,15 @@ public sealed record LogLinearOptions
     /// <summary>Gets the coding of the candidates before numerical basis selection.</summary>
     public CodingOptions Coding { get; init; } = CodingOptions.Treatment;
 
-    /// <summary>Gets whether to look for a certified face. The default requests only a regular fit.</summary>
-    public BoundaryPolicy Boundary { get; init; }
+    /// <summary>Gets what to do if the largest likelihood needs a fitted count of zero in a possible cell.</summary>
+    public BoundaryPolicy Boundary { get; init; } = BoundaryPolicy.Reject;
 
-    /// <summary>Gets the limits for a support search, also subject to the fit's workspace limit.</summary>
+    /// <summary>Gets the limits on the search for forced zeros, which only <see cref="BoundaryPolicy.Extend"/> uses.</summary>
+    /// <remarks>The search must also stay within <see cref="MaxWorkspaceBytes"/>.</remarks>
     public SupportOptions Support { get; init; } = new();
 
     /// <summary>Gets the budget in bytes, including candidate columns before alias removal.</summary>
+    /// <remarks>If some cells are forced to zero, the design of the full model and the fit to the other cells share it.</remarks>
     public long MaxWorkspaceBytes { get; init; } = DefaultMaxWorkspaceBytes;
 
     internal void Validate()
@@ -33,9 +35,9 @@ public sealed record LogLinearOptions
         ArgumentNullException.ThrowIfNull(Counts);
         ArgumentNullException.ThrowIfNull(Coding);
         ArgumentNullException.ThrowIfNull(Support);
-        Support.Validate();
         if (!Enum.IsDefined(Boundary))
-            throw new ArgumentOutOfRangeException(nameof(Boundary));
+            throw new ArgumentOutOfRangeException(nameof(Boundary), Boundary, "Expected a defined policy.");
+        Support.Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Counts.MaxIterations, nameof(Counts.MaxIterations));
         if (Counts.Tolerance is not (> 0 and < 1))

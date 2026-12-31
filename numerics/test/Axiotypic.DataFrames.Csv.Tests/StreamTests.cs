@@ -169,6 +169,26 @@ public sealed class StreamTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreviewMatchesTokensByExactHeaderEvenAfterAConflict(bool withTokens)
+    {
+        using var stream = new MemoryStream("site,Site,site\n1,1,NA\nother,NA,3\nNA,NA,4"u8.ToArray());
+        var options = withTokens
+            ? CsvOptions.Invariant.WithMissingTokens(Col.Named<long>("site"), "NA")
+            : CsvOptions.Invariant;
+
+        var columns = CsvFrames.Preview(stream, 3, options).Columns;
+
+        Assert.True(columns[0].HasConflicts);
+        Assert.Equal(withTokens ? 1 : 0, columns[0].MissingCount);
+        Assert.True(columns[1].HasConflicts);
+        Assert.Equal(0, columns[1].MissingCount);
+        Assert.Equal(withTokens ? typeof(long) : typeof(string), columns[2].SuggestedType);
+        Assert.Equal(withTokens ? 1 : 0, columns[2].MissingCount);
+    }
+
+    [Theory]
     [InlineData("001", typeof(string))]
     [InlineData("-001", typeof(string))]
     [InlineData("+001", typeof(string))]

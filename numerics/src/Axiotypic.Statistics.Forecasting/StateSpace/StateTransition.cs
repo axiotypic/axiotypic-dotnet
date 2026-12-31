@@ -26,13 +26,13 @@ public sealed class StateTransition
     /// The n by n covariance of w. It can be singular, and zero for a move without error.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// An input is empty, has the wrong shape or has an entry that is not finite, or the covariance is not symmetric and,
-    /// within rounding, positive semidefinite.
+    /// An input is empty, has the wrong shape or has an entry that is not finite. A covariance is too large for an
+    /// array, lacks symmetry or is not positive semidefinite within rounding.
     /// </exception>
     public StateTransition(in ReadOnlyTensorSpan<double> matrix, ReadOnlySpan<double> offset,
         in ReadOnlyTensorSpan<double> processCovariance)
     {
-        (StateLength, _) = DenseMatrix.Shape(matrix, square: true);
+        (StateLength, _) = FilterInput.Shape(matrix, square: true);
         _matrix = DenseMatrix.Copy(matrix, StateLength, StateLength);
         _offset = FilterInput.CopyVector(offset, StateLength);
         _processCovariance = FilterInput.CopyCovariance(processCovariance, StateLength);

@@ -12,7 +12,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// vector into one number. When a calculation in the log density is invalid, the sampler generally rejects that
 /// choice of parameter values. The individual functions describe exceptions and how they handle boundary values.
 /// </remarks>
-public static class Functions
+public static partial class Functions
 {
     /// <summary>Returns the larger of each pair of values. A single value pairs with every element.</summary>
     /// <remarks>At a tie the gradient gives half the weight to each operand.</remarks>

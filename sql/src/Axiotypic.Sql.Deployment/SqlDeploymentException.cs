@@ -4,12 +4,17 @@
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>
-/// Work that could not be done: bad input, a sqlpackage failure or a document that cannot be read. A gate that
-/// refuses a deployment is a result, not an exception.
+/// A deployment error or a verdict rejected by <see cref="DeploymentVerdict.EnsurePermitted"/>.
 /// </summary>
 /// <remarks>Keep secrets out of the message. It can appear in the verdict and the log.</remarks>
 public sealed class SqlDeploymentException : Exception
 {
+    /// <summary>
+    /// The full result when <see cref="DeploymentVerdict.EnsurePermitted"/> threw, otherwise <see langword="null"/>.
+    /// Check the publish phase before retrying.
+    /// </summary>
+    public DeploymentVerdict? Verdict { get; internal init; }
+
     /// <summary>Initializes an exception with a default message.</summary>
     public SqlDeploymentException()
     {

@@ -86,6 +86,43 @@ public class ConversionErrorTests
     }
 
     [Fact]
+    public void RejectsInvalidDictionaryIndicesAndLevels()
+    {
+        using var batch = Batch(
+            ("negative", Dictionary(StringType.Default, new StringArray.Builder().Append("a").Build(), -1)),
+            ("past", Dictionary(StringType.Default, new StringArray.Builder().Append("a").Build(), 1)),
+            ("duplicate", Dictionary(StringType.Default, new StringArray.Builder().Append("a").Append("a").Build())),
+            ("null", Dictionary(StringType.Default, new StringArray.Builder().AppendNull().Build())));
+        var error = Assert.Throws<InvalidDataException>(() => ArrowFrame.FromRecordBatch(batch));
+        foreach (var field in batch.Schema.FieldsList)
+        {
+            Assert.Contains($"'{field.Name}'", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void APlainStringDictionaryCannotStoreANullIndex()
+    {
+        var metadata = new Dictionary<string, string> { ["axiotypic.type"] = "string" };
+        using var batch = Batch(metadata, ("grade", Dictionary(StringType.Default, new StringArray.Builder().Append("A").Build(), null)));
+        Assert.Throws<InvalidDataException>(() => ArrowFrame.FromRecordBatch(batch));
+    }
+
+    [Fact]
+    public void RejectsDictionaryLevelsWithADifferentScaleOrTimeUnit()
+    {
+        var amounts = new Decimal128Array.Builder(new Decimal128Type(4, 2)).Append("1.25").Build();
+        var instants = new TimestampArray.Builder(new TimestampType(TimeUnit.Second, "UTC"))
+            .Append(DateTimeOffset.UnixEpoch.AddSeconds(1)).Build();
+        using var batch = Batch(
+            ("amount", Dictionary(new Decimal128Type(4, 0), amounts)),
+            ("instant", Dictionary(new TimestampType(TimeUnit.Millisecond, "UTC"), instants)));
+        var error = Assert.Throws<InvalidDataException>(() => ArrowFrame.FromRecordBatch(batch));
+        Assert.Contains("'amount'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'instant'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CategoriesCannotChangeAnOffsetOrTheSignOfZero()
     {
         var utc = DateTimeOffset.UnixEpoch;
@@ -181,11 +218,16 @@ public class ConversionErrorTests
         Assert.Throws<InvalidDataException>(() => ArrowFrame.FromRecordBatch(huge));
     }
 
-    private static RecordBatch Batch(params (string Name, IArrowArray Array)[] fields)
+    private static RecordBatch Batch(params (string Name, IArrowArray Array)[] fields) => Batch(null, fields);
+
+    private static RecordBatch Batch(Dictionary<string, string>? metadata, params (string Name, IArrowArray Array)[] fields)
     {
-        var schema = new Schema(fields.Select(f => new Field(f.Name, f.Array.Data.DataType, true)), null);
+        var schema = new Schema(fields.Select(f => new Field(f.Name, f.Array.Data.DataType, true, metadata)), null);
         return new RecordBatch(schema, fields.Select(f => f.Array), fields[0].Array.Length);
     }
 
     private static ArrowBuffer Buffer(long value) => new ArrowBuffer.Builder<long>().Append(value).Build();
+
+    private static DictionaryArray Dictionary(IArrowType declared, IArrowArray levels, int? index = 0) =>
+        new(new DictionaryType(Int32Type.Default, declared, false), new Int32Array.Builder().Append(index).Build(), levels);
 }
