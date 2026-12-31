@@ -12,7 +12,6 @@ open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Regression
 open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
-// Of 25 people with two questions each, eight get none right, nine get one right and eight get both right.
 // Ten people each answer four questions. Four people get all of them right, and six get none right.
 let correct = [| 4; 4; 4; 4; 0; 0; 0; 0; 0; 0 |]
 let right = correct |> Array.collect (fun n -> Array.init 4 (fun question -> if question < n then 1 else 0))
