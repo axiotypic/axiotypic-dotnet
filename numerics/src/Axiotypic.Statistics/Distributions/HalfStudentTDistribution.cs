@@ -9,6 +9,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// The half-t distribution, for the size of a value that has a t distribution around zero. It suits a spread that is
 /// probably small but can be large. With one degree of freedom it is the half-Cauchy distribution.
 /// </summary>
+/// <remarks>
+/// The density is twice that of Student's t distribution, for which see
+/// <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm">the NIST/SEMATECH handbook</see>.
+/// </remarks>
 public sealed class HalfStudentTDistribution : ContinuousDistribution
 {
     private readonly StudentTFunction _function;

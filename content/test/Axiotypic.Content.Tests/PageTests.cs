@@ -7,8 +7,9 @@ using System.Text;
 namespace Axiotypic.Content.Tests;
 
 /// <summary>
-/// One Markdown page with every block, for a person to look at on GitHub and in Quarto. The test keeps the committed page the same
-/// as what the writer gives. Render it with <c>quarto render EveryBlock.md --to html</c>.
+/// One Markdown page with every block, for a person to look at on GitHub and in Quarto, and one page of callouts for each of them.
+/// The test keeps the committed pages the same as what the writer gives. Render one with
+/// <c>quarto render EveryBlock.md --to html</c>.
 /// </summary>
 public sealed class PageTests : IDisposable
 {
@@ -33,7 +34,7 @@ public sealed class PageTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     [Fact]
-    public void TheCommittedPageIsWhatTheWriterGives()
+    public void TheCommittedPagesAreWhatTheWriterGives()
     {
         if (Environment.GetEnvironmentVariable("AXIOTYPIC_UPDATE_SNAPSHOTS") == "1")
         {
@@ -52,6 +53,29 @@ public sealed class PageTests : IDisposable
     }
 
     private static void Write(string directory)
+    {
+        WriteEveryBlock(directory);
+        WriteCallouts(directory, "GitHubCallouts.md", CalloutForm.GitHub);
+        WriteCallouts(directory, "QuartoCallouts.md", CalloutForm.Quarto);
+    }
+
+    private static void WriteCallouts(string directory, string name, CalloutForm form) => MarkdownContentWriter.Save(
+        Path.Combine(directory, name),
+        page =>
+        {
+            page.WriteHeading(1, $"Callouts in the form of {form}");
+            page.WriteBlock(new CalloutBlock(CalloutKind.Note, "This is a note, with " + RichText.Strong("strong") + " text."));
+            page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "This is a warning."));
+            page.WriteHeading(2, "Values that try to act as markup");
+            page.WriteLine("Each value below is the text of one note.");
+            foreach (var value in (string[])[":::", "::: {.callout-warning}", "[!WARNING]", "# This is not a title", .. s_values])
+            {
+                page.WriteBlock(new CalloutBlock(CalloutKind.Note, value));
+            }
+        },
+        callouts: form);
+
+    private static void WriteEveryBlock(string directory)
     {
         using var page = new MarkdownContentWriter(new StreamWriter(Path.Combine(directory, "EveryBlock.md")) { NewLine = "\n" })
         {

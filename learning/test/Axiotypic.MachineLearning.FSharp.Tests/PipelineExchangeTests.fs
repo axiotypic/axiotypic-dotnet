@@ -80,6 +80,26 @@ let private textOutputs (model: FittedTextClassificationPipeline<LogisticClassif
     Array.concat
         [ model.PredictLogOdds newDocuments; model.PredictProbabilities newDocuments; model.PredictLabels newDocuments ]
 
+let private flat (tensor: Tensor<double>) =
+    let values = Array.zeroCreate<double>(int tensor.FlattenedLength)
+    tensor.FlattenTo(values.AsSpan())
+    values
+
+let private centers (model: KMeansModel) =
+    let values = Array.zeroCreate<double>(model.ClusterCount * model.FeatureCount)
+    model.Centers.FlattenTo(values.AsSpan())
+    values
+
+let private clusterOutputs (pipeline: FittedKMeansPipeline) =
+    Array.concat
+        [
+            centers pipeline.Model
+            flat (pipeline.Components.Transform newRows)
+            pipeline.Assign newRows |> Array.map double
+        ]
+
+let private centerOutputs (model: KMeansModel) = Array.append (centers model) (model.Assign newRows |> Array.map double)
+
 let private saveAll folder =
     let save name (pipeline: FittedPipeline<'Model>) =
         // Save first, because a prediction can change the state that the file holds.
@@ -117,36 +137,46 @@ let private saveAll folder =
         using (File.Create(Path.Combine(folder, name + ".pipeline"))) text.Save
         File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (text.Predict newDocuments))
 
-    let saveClassifier name (write: Stream -> unit) predictions =
+    let saveOutputs name (write: Stream -> unit) predictions =
         using (File.Create(Path.Combine(folder, name + ".pipeline"))) write
         File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits predictions)
 
     let labels = targets |> Array.map (fun target -> if target > 0. then rule.PositiveLabel else rule.NegativeLabel)
     let logistic = Classifiers.Logistic(0.3, rule)
     let classifier = start.Then(logistic).Fit(uneven, labels)
-    saveClassifier "classifier" classifier.Save (outputs classifier)
+    saveOutputs "classifier" classifier.Save (outputs classifier)
 
     let sparseClassifier =
         SparsePipeline.Start(Transforms.ScaleSparse()).Then(logistic).Fit(sparse uneven, ReadOnlySpan labels)
 
-    saveClassifier "sparseClassifier" sparseClassifier.Save (sparseOutputs sparseClassifier)
+    saveOutputs "sparseClassifier" sparseClassifier.Save (sparseOutputs sparseClassifier)
     let alone = logistic.Fit(sparse uneven, ReadOnlySpan labels)
-    saveClassifier "classifierAlone" alone.Save (Array.append (outputs alone) (sparseOutputs alone))
+    saveOutputs "classifierAlone" alone.Save (Array.append (outputs alone) (sparseOutputs alone))
 
     let textClassifier = words.Then(logistic).Fit(documents, ReadOnlySpan labels)
-    saveClassifier "textClassifier" textClassifier.Save (textOutputs textClassifier)
+    saveOutputs "textClassifier" textClassifier.Save (textOutputs textClassifier)
 
     let scaledTextClassifier = words.Then(Transforms.ScaleSparse()).Then(logistic).Fit(documents, ReadOnlySpan labels)
 
-    saveClassifier "scaledTextClassifier" scaledTextClassifier.Save (textOutputs scaledTextClassifier)
+    saveOutputs "scaledTextClassifier" scaledTextClassifier.Save (textOutputs scaledTextClassifier)
     let pairClassifier = pairs.Then(logistic).Fit(documents, ReadOnlySpan labels)
-    saveClassifier "pairClassifier" pairClassifier.Save (textOutputs pairClassifier)
+    saveOutputs "pairClassifier" pairClassifier.Save (textOutputs pairClassifier)
 
     let plan = start.Then(Classifiers.PositiveShare(LabelRule(3., -2., 0.5, false)))
     let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(3., -2.), 1., 4.))
     let selected = Validation.SelectThreshold(plan, uneven, labels, Splits.KFold(2, shuffle = false), search)
     let probabilities = selected.ProbabilityModel.PredictProbabilities newRows
-    saveClassifier "threshold" selected.Save (Array.append probabilities (selected.PredictLabels newRows))
+    saveOutputs "threshold" selected.Save (Array.append probabilities (selected.PredictLabels newRows))
+
+    let clusters =
+        ProjectionPipeline
+            .Start(Transforms.PrincipalComponents 2)
+            .Then(Clusterers.KMeans 3)
+            .Fit(uneven, FitOptions(Seed = 9UL))
+
+    saveOutputs "clusters" clusters.Save (clusterOutputs clusters)
+    let model = Clusterers.KMeansFrom(matrix 2 [| 1.; 0.; -1.; 0. |]).Fit factorial
+    saveOutputs "centers" model.Save (centerOutputs model)
 
     // Each document has both labels, so the words say nothing about the label.
     let textSelected =
@@ -161,8 +191,8 @@ let private saveAll folder =
     let textModel = textSelected.ProbabilityModel
     let textProbabilities = textModel.PredictProbabilities newDocuments
     let textLabels = textSelected.PredictLabels newDocuments
-    saveClassifier "textThreshold" textSelected.Save (Array.append textProbabilities textLabels)
-    saveClassifier "textTie" textModel.Save (Array.append textProbabilities (textModel.PredictLabels newDocuments))
+    saveOutputs "textThreshold" textSelected.Save (Array.append textProbabilities textLabels)
+    saveOutputs "textTie" textModel.Save (Array.append textProbabilities (textModel.PredictLabels newDocuments))
 
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
@@ -239,11 +269,24 @@ let private checkClassifiers folder =
             _.PredictProbabilities(newDocuments)
             _.PredictLabels(newDocuments)
 
+let private checkClusters folder =
+    let expected name = File.ReadAllBytes(Path.Combine(folder, name + ".bits"))
+    use file = File.OpenRead(Path.Combine(folder, "clusters.pipeline"))
+    let pipeline = FittedKMeansPipeline.Load file
+    Assert.Equal<byte>(expected "clusters", bits (clusterOutputs pipeline))
+
+    // The new row of zeros is equally far from both centers.
+    use file = File.OpenRead(Path.Combine(folder, "centers.pipeline"))
+    let model = KMeansModel.Load file
+    Assert.Equal<double>([| 1.; 0.; -1.; 0. |], centers model)
+    Assert.Equal(0, (model.Assign newRows)[1])
+    Assert.Equal<byte>(expected "centers", bits (centerOutputs model))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(36, Directory.GetFiles(folder).Length))
+        Assert.Equal(40, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -259,7 +302,8 @@ let Load () =
         checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load
         checkText folder "text"
         checkText folder "textPairs"
-        checkClassifiers folder)
+        checkClassifiers folder
+        checkClusters folder)
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

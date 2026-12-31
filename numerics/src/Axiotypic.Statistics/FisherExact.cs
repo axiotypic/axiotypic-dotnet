@@ -9,6 +9,8 @@ namespace Axiotypic.Statistics;
 /// <remarks>
 /// The test fixes the row and column totals. If the rows are independent of the columns, the first cell then has a
 /// <see cref="HypergeometricDistribution"/>. The result does not depend on which variable is in the rows.
+/// See "Fisher's Exact Test" in <see href="https://support.sas.com/documentation/onlinedoc/stat/141/freq.pdf">
+/// the FREQ procedure of SAS</see>.
 /// </remarks>
 public static class FisherExact
 {
