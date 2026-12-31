@@ -704,8 +704,9 @@ See the [full school example][schools], [public signatures][signatures] and [exe
 ## Choose a target acceptance
 
 During warmup, the sampler adjusts its step size to approach a target acceptance rate. Start at 0.9. A divergence
-means that a numerical trajectory became unreliable. If divergences occur after warmup, try 0.95. A higher target
-usually gives smaller steps, which can take longer and hit the depth limit more often. If fits are consistently
+means that a numerical trajectory became unreliable. If divergences occur after warmup, [look at the model
+first][core-warning]. If its group effects are already noncentered and no prior has very heavy tails, try 0.95. A higher
+target usually gives smaller steps, which can take longer and hit the depth limit more often. If fits are consistently
 reliable, compare 0.8 for speed. With the model from the globe example, keep the seed and run lengths fixed while
 changing the target.
 
@@ -938,6 +939,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
+[core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
