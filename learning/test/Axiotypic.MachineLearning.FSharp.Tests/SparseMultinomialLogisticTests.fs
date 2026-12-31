@@ -49,6 +49,16 @@ let ``one function can fit any sparse classifier`` () =
     Assert.InRange(losses[0], 0.5, log 3.)
 
 [<Fact>]
+let ``a function that validates a plan for both kinds of features infers a tensor`` () =
+    let plan = Classifiers.MultinomialLogistic(topics, penalty = 0.5, tolerance = 1e-11)
+    let split = Splits.KFold(2, shuffle = false)
+    let scores = ValidationScores ValidationScore.LogLoss
+    // Neither features nor targets has a type here. The package consumer tests check the same call with F# 11.
+    let validate features targets = Validation.CrossValidate(scores, plan, features, targets, split)
+    let sparse = Validation.CrossValidate(scores, plan, words, observed, split)
+    Assert.Equal(sparse.PooledScore, (validate counts observed).PooledScore, 1e-7)
+
+[<Fact>]
 let ``sparse validation can weight the scores but not the fits`` () =
     let scores = ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy)
     let weights = [| 1.; 1.; 1.; 3.; 1.; 1. |]

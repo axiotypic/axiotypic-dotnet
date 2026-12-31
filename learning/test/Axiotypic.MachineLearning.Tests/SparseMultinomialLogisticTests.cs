@@ -374,11 +374,15 @@ public sealed class SparseMultinomialLogisticTests
         double[]? expected = null;
         foreach (var workers in (int[])[1, 2, 4])
         {
-            // With one worker, this thread makes every allocation.
             var before = GC.GetAllocatedBytesForCurrentThread();
             var report = Validation.CrossValidate(new(ValidationScore.LogLoss), plan, features, targets,
                 Splits.StratifiedKFold(Folds, targets), new() { Seed = 1, MaxDegreeOfParallelism = workers }, Token);
-            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, Folds * 200_000_000L);
+            if (workers == 1)
+            {
+                // Only then does this thread make every allocation. The other runs check the results.
+                Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, Folds * 200_000_000L);
+            }
+
             Assert.InRange(report.PooledScore, 0.1, Math.Log(3));
             expected ??= Values(report.Probabilities);
             Assert.True(expected.AsSpan().SequenceEqual(Values(report.Probabilities)));

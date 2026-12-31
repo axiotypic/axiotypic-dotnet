@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.MachineLearning;
@@ -94,6 +95,31 @@ public static partial class Validation
             FoldFitOf(plan, features, targets, scoring.FitWeights, cancellationToken), cancellationToken);
     }
 
+    /// <summary>Fits a classifier for several declared classes once per fold and scores its probabilities, with the default
+    /// options.</summary>
+    /// <remarks>
+    /// This gives the same result as the overload with options. An F# function that passes on its features can leave out
+    /// their type, and F# then infers a tensor, even if the plan also fits sparse features.
+    /// </remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Classifier to fit on each training set. Its classes are the columns of the
+    /// probabilities.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One declared label per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <returns>Held-out probabilities in source order, fold scores and a pooled score.</returns>
+    /// <exception cref="ArgumentException">The data have the wrong shape, a feature, label or weight is not valid, the
+    /// split does not suit the rows, a training set lacks a class, or a score does not support several
+    /// classes.</exception>
+    /// <exception cref="NotSupportedException">The fits need weights and the plan cannot use them.</exception>
+    /// <exception cref="InvalidOperationException">A fitted model changed the classes or their order, or returned
+    /// probabilities that are not valid.</exception>
+    public static MulticlassValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
+        IMulticlassClassifier<TModel> plan, Tensor<double> features, string[] targets, ValidationSplit split)
+        where TModel : IMulticlassClassificationModel
+        => CrossValidate(scores, plan, features, targets, split, options: null, CancellationToken.None);
+
     /// <summary>Fits a classifier for several declared classes once per fold of sparse features and scores its
     /// probabilities with all requested measures.</summary>
     /// <remarks>
@@ -154,6 +180,7 @@ public static partial class Validation
     /// let fourth = report.PredictedLabels[3]               // "returns", but it is about billing
     /// </code>
     /// </example>
+    [OverloadResolutionPriority(-1)]
     public static MulticlassValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         ISparseMulticlassClassifier<TModel> plan, SparseMatrix<double> features, string[] targets, ValidationSplit split,
         FitOptions? options = null, CancellationToken cancellationToken = default)

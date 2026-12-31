@@ -406,6 +406,21 @@ let sparseReport =
 
 near "three classes, sparse, held-out log loss" (log 2.) sparseReport.PooledScore
 
+// The plan fits both kinds of features. A function that does not name one takes a tensor.
+let validateClasses features =
+    Validation.CrossValidate(
+        ValidationScores ValidationScore.LogLoss,
+        Classifiers.MultinomialLogistic(declared, 3. / (4. * log 2.), tolerance = 1e-13),
+        features,
+        Array.append rowClasses rowClasses,
+        Splits.KFold(2, shuffle = false)
+    )
+
+near
+    "three classes, dense, held-out log loss"
+    (log 2.)
+    (validateClasses (matrix 3 (Array.append indicators indicators))).PooledScore
+
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])
