@@ -19,10 +19,10 @@ internal sealed class RunningProgram : IDisposable
     private readonly UnixSession? _session;
     private readonly InterruptWatch? _interrupt;
 
-    // What was below the program on Linux when it was asked to end.
+    // What was below the program on Linux when it was asked to end, and what turned up later.
     private List<(int Id, SafeFileHandle Handle)> _below = [];
 
-    // What was about to start or run a program at that time.
+    // What was about to start another process at that time.
     private readonly UnfinishedStarts _unfinished = new();
 
     internal RunningProgram(Process process, WindowsJob? job, UnixSession? session, InterruptWatch? interrupt = null)
@@ -155,7 +155,7 @@ internal sealed class RunningProgram : IDisposable
             {
                 var haveEnded = Process.HasExited && !HasOther() && !_below.Any(LinuxProcessTree.IsRunning);
                 // This comes last, because what has ended can have started something until then.
-                return !_unfinished.End() && haveEnded;
+                return !_unfinished.End(_below) && haveEnded;
             },
             limit.Token).ConfigureAwait(false);
         return (wasRunning, !wasRunning && hasOther);

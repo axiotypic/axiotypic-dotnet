@@ -23,8 +23,14 @@ namespace Axiotypic.Processes;
 /// Newer C libraries hold back all signals while they start a process. One that is stopped just before that would still start
 /// it after it was asked to end, and only then end. Nothing would show where the new one came from. So this first lets such a
 /// process go on for a moment, and then stops it and looks again. A shell that does little but start programs is often there
-/// again. If the request would only end it, this kills it instead, because nothing can hold that back. A program can also hold
-/// back signals for good and wait for them in another way. It sleeps then, or has a thread that does, and is only asked.
+/// again. If the request would only end it, this kills it instead, because nothing can hold that back. If not, it gets a few
+/// more tries. A program can also hold back signals for good and wait for them in another way. It sleeps then, or has a thread
+/// that does, and is only asked.
+/// </para>
+/// <para>
+/// A new process is first a copy of the one that starts it, and has its functions for signals. Most then run a program in its
+/// place. The function of a shell only takes a note of the request, which is lost when the copy runs its program. So such a copy
+/// goes on for a moment too, and is then asked as that program. A copy that never runs one is asked once the moment is over.
 /// </para>
 /// </remarks>
 internal static class LinuxProcessTree
@@ -44,17 +50,21 @@ internal static class LinuxProcessTree
     // The same before asking. If this is too short, the kill follows at once and takes the time it needs.
     private static readonly TimeSpan s_askLimit = TimeSpan.FromSeconds(1);
 
-    // How long one process that holds back signals can go on, and how long all of them can. It takes far less than a
-    // millisecond to start a process, but on a busy machine it has to wait for a processor.
+    // How long one process that holds back signals can go on, and how long all of them can. It takes far less than a millisecond
+    // to start a process, but on a busy machine it has to wait for a processor. For one that is about to run a program, the
+    // first is the processor time that it can have used.
     private static readonly TimeSpan s_holdLimit = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan s_allHoldLimit = TimeSpan.FromMilliseconds(200);
+
+    // How often one that has a function for the request can go on. In a shell that only starts programs, most need one try.
+    private const int MaxTries = 5;
 
     /// <summary>Asks a program that this program started, and what is below it, to end.</summary>
     /// <param name="program">The program. It can have ended.</param>
     /// <param name="session">The program's session, which is asked too, or null if it has none of its own.</param>
     /// <param name="isAsked">Whether they have been asked already. This then only looks for what is below the program.</param>
     /// <param name="wasRunning">Whether the program was running. If not, its exit code is not an answer to the request.</param>
-    /// <param name="unfinished">Gets the processes that may be about to start or run a program, if this is not <see langword="null"/>.</param>
+    /// <param name="unfinished">Gets the processes that may be about to start another one, if this is not <see langword="null"/>.</param>
     /// <returns>
     /// What was below the program. It can go on after the program has ended, and nothing else shows where it came from. Dispose
     /// the handles. The result is <see langword="null"/> if not all of it could be found. Then nothing was asked, because the
@@ -68,7 +78,10 @@ internal static class LinuxProcessTree
     /// <param name="program">As there.</param>
     /// <param name="session">As there.</param>
     /// <param name="isAsked">As there.</param>
-    /// <param name="holdLimit">How long a process that holds back signals can go on.</param>
+    /// <param name="holdLimit">
+    /// How long a process that holds back signals can go on, and how much processor time one that is about to run a program can
+    /// have used.
+    /// </param>
     /// <param name="wasRunning">As there.</param>
     /// <param name="unfinished">As there.</param>
     internal static List<(int Id, SafeFileHandle Handle)>? Ask(
@@ -99,7 +112,7 @@ internal static class LinuxProcessTree
             if (isInReach && unfinished is not null)
             {
                 var starters = processes.FindAll(process => blocked.Contains(process.Id) && groups.ContainsValue(process.Group));
-                unfinished.Add(starters, isAsked ? [] : processes.Where(process => UnfinishedStarts.CanMissRequest(process, running)), running.Keys);
+                unfinished.Add(starters, running.Keys);
                 starting.UnionWith(starters.Select(process => process.Group));
             }
 
@@ -329,7 +342,7 @@ internal static class LinuxProcessTree
         Dictionary<int, LinuxProcess> lastLook = [];
         HashSet<int> seen = [program.Id];
         HashSet<int> seenGroups = [];
-        HashSet<int> released = [];
+        Dictionary<int, int> tries = [];
         HashSet<int> sleepers = [];
         var allHoldLimit = s_allHoldLimit;
         // Those that were not at rest yet when this last looked at them.
@@ -422,28 +435,34 @@ internal static class LinuxProcessTree
             }
         }
 
-        // Lets each process that holds back signals go on once. Returns whether any did, because it can have started another.
+        // Lets each process that holds back signals or is about to run a program go on. Returns whether any did, because it can have
+        // started another.
         bool LetHoldersGoOn()
         {
-            var waiting = stopped.FindAll(process => !released.Contains(process.Id) && LinuxProcess.IsHoldingSignals(process.Id, sleepers));
+            // Some programs also wait for a child to stop, and then go on. So a copy with a child has to go on after it.
+            var parents = lastLook.Values.Select(process => process.Parent).ToHashSet();
+            var waiting = stopped.FindAll(process => HasTry(process.Id) && HasToGoOn(process.Id, used: TimeSpan.Zero));
             var hasAny = false;
             // As in Ask, a child goes first.
             for (var i = waiting.Count - 1; i >= 0 && allHoldLimit > TimeSpan.Zero; i--)
             {
                 var (id, handle) = waiting[i];
-                _ = released.Add(id);
                 hasAny = true;
                 _ = Signal(id, handle, ContinueSignal);
                 var spinner = default(SpinWait);
                 // The process runs while this looks at it, so that time counts too. A look takes far longer than the wait after it.
                 var start = Stopwatch.GetTimestamp();
-                while (Stopwatch.GetElapsedTime(start) < holdLimit && LinuxProcess.IsHoldingSignals(id, sleepers))
+                var used = TimeSpan.Zero;
+                while (HasToGoOn(id, used))
                 {
                     // This must not sleep, because the process would go on longer than it has to.
                     spinner.SpinOnce(sleep1Threshold: -1);
+                    used = Stopwatch.GetElapsedTime(start);
                 }
 
-                allHoldLimit -= Stopwatch.GetElapsedTime(start);
+                // One that has used all of its time would do so again.
+                tries[id] = used < holdLimit ? tries.GetValueOrDefault(id) + 1 : MaxTries;
+                allHoldLimit -= used;
                 if (Signal(id, handle, StopSignal))
                 {
                     moving.Add(id);
@@ -451,6 +470,14 @@ internal static class LinuxProcessTree
             }
 
             return hasAny;
+
+            // If the request only ends it, the kill comes instead.
+            bool HasTry(int id) =>
+                tries.GetValueOrDefault(id) is var count && (count is 0 || (count < MaxTries && LinuxProcess.Find(id)?.IsOpenTo(UnixSignal.Terminate) is false));
+
+            bool HasToGoOn(int id, TimeSpan used) =>
+                (used < holdLimit && LinuxProcess.IsHoldingSignals(id, sleepers)) ||
+                (used < allHoldLimit && lastLook.GetValueOrDefault(id).IsCopy && !parents.Contains(id) && LinuxProcess.Find(id)?.IsStarting(holdLimit) is true);
         }
 
         // Charge only the wait between inspections. Reading the state of many threads can use the whole budget.

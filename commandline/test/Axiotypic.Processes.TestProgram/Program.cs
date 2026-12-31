@@ -180,9 +180,8 @@ for (var i = 0; i < args.Length; i++)
 
             return 0;
         // Is held up while it starts a program, until it is asked to end. It then runs the script that is the value, and ends after
-        // that. With "leave", it only waits until the script has stopped itself.
+        // that.
         case "start-held-up":
-        case "start-held-up-and-leave":
             using (var asked = new SemaphoreSlim(0))
             using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
             {
@@ -196,19 +195,9 @@ for (var i = 0; i < args.Length; i++)
                     await asked.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
                 }
 
-                using var script = Process.Start("/bin/sh", ["-c", value]);
-                WriteLine(output, $"id {script.Id}");
-                if (step is "start-held-up")
-                {
-                    await script.WaitForExitAsync().ConfigureAwait(false);
-                    WriteLine(output, "clean");
-                    return 0;
-                }
-
-                while (!HeldUpStart.IsAnyThread(script.Id, 'T'))
-                {
-                    await Task.Delay(1).ConfigureAwait(false);
-                }
+                using var script = Process.Start("bash", ["-c", value]);
+                await script.WaitForExitAsync().ConfigureAwait(false);
+                WriteLine(output, "clean");
             }
 
             return 0;

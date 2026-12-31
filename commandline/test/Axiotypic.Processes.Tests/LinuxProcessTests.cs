@@ -66,6 +66,25 @@ public sealed class LinuxProcessTests
         Assert.Equal(isCopy, Assert.NotNull(LinuxProcess.Parse(41, Encoding.UTF8.GetBytes(status))).IsCopy);
     }
 
+    // 16384 is SIGTERM, and the times are in hundredths of a second.
+    [Theory]
+    [InlineData("R", 64, "2 3", 16384, true)]
+    [InlineData("T", 64, "0 0", 16384, true)]
+    [InlineData("D", 64, "0 0", 16384, true)]
+    [InlineData("S", 64, "0 0", 16384, false)]
+    [InlineData("Z", 64, "0 0", 16384, false)]
+    [InlineData("R", 0, "0 0", 16384, false)]
+    [InlineData("R", 64, "3 3", 16384, false)]
+    [InlineData("R", 64, "0 0", 0, false)]
+    public void A_record_shows_whether_a_process_may_be_about_to_run_a_program(string state, int flags, string times, int handled, bool isStarting)
+    {
+        var status = $"41 (sh) {state} 1 41 40 0 -1 {flags} 0 0 0 0 {times} 0 0 20 0 1 0 5{Memory} 0 0 {handled} 0";
+
+        var process = Assert.NotNull(LinuxProcess.Parse(41, Encoding.UTF8.GetBytes(status)));
+
+        Assert.Equal(isStarting, process.IsStarting(TimeSpan.FromMilliseconds(50)));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("41 (sleep) S 1 41 40")]
