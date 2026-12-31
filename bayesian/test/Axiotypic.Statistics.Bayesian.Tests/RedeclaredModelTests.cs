@@ -440,12 +440,21 @@ public class RedeclaredModelTests
         var weighted = loaded.Reweight(_ => 0, cancellationToken: Token);
         foreach (var draws in (ParameterDraws[])[loaded, loaded.Keep("item"), weighted, weighted.Resample(cancellationToken: Token)])
         {
-            AssertMismatch("The file has the parameter 'scale', and the model does not", () =>
-            {
-                var model = new Model();
-                model.Deterministic("double", 2 * model.Parameter("item", new Normal(0, 1), new Dimension("row", 2)));
-                model.PredictExpectedResponse(draws, Token);
-            });
+            AssertMismatch("The file has the parameter 'scale', and the model does not",
+                () => WithoutScale().PredictExpectedResponse(draws, Token));
+        }
+
+        // What warm-up learned says how many parameters the original fit had, so an update does not hide one either.
+        var step = Expand(Weighted(Fit(Items())));
+        foreach (var draws in (ParameterDraws[])[Weighted(Fit(Items())), step.Updated, step.Updated.Resample(5, Token), Move(step)])
+        {
+            var updated = Reload(draws);
+            _ = Items().PredictExpectedResponse(updated, Token);
+            AssertMismatch("The file has the parameter 'scale', and the model does not",
+                () => WithoutScale().PredictExpectedResponse(updated, Token));
+
+            // An older file cannot say which parameters are new.
+            _ = WithoutScale().PredictExpectedResponse(AsVersion(4, Save(draws))(), Token);
         }
 
         Assert.Contains("omit 'item'", Assert.Throws<ArgumentException>(
@@ -740,6 +749,13 @@ public class RedeclaredModelTests
         var scale = model.Parameter("scale", new HalfNormal(1));
         model.Deterministic("double", 2 * item);
         model.Observe("y", new Normal(item, scale), new double[count]);
+        return model;
+    }
+
+    private static Model WithoutScale()
+    {
+        var model = new Model();
+        model.Deterministic("double", 2 * model.Parameter("item", new Normal(0, 1), new Dimension("row", 2)));
         return model;
     }
 

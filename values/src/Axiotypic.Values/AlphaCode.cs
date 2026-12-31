@@ -77,6 +77,11 @@ public readonly partial struct AlphaCode
     }
 
     /// <summary>
+    /// Gets a value indicating whether this is a code, rather than the uninitialized default, which is empty.
+    /// </summary>
+    public bool IsInitialized => !_value.IsEmpty;
+
+    /// <summary>
     /// Gets the number of ASCII letters in the code.
     /// </summary>
     public int Length => _value.Length;

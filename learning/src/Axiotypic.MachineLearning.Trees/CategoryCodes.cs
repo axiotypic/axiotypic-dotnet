@@ -10,7 +10,7 @@ public static class CategoryCodes
 {
     /// <summary>Encodes each value by its zero-based position in an ordered category set.</summary>
     /// <typeparam name="T">The type of the category keys, for example strings.</typeparam>
-    /// <param name="values">One value per row, in row order.</param>
+    /// <param name="values">One value per row, in row order. A null reference is missing.</param>
     /// <param name="categories">The ordered set that assigns a stable code to each known key.</param>
     /// <returns>A new array with one code per value. Missing values give NaN. All other values outside
     /// the set share one code equal to the size of the set.</returns>
@@ -22,7 +22,7 @@ public static class CategoryCodes
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="categories"/> is null.</exception>
     /// <exception cref="ArgumentException">The set has no order or its comparer is unknown.</exception>
-    public static double[] Encode<T>(ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories)
+    public static double[] Encode<T>(ReadOnlySpan<T?> values, IReadOnlyCategorySet<T> categories)
         where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(categories);
@@ -35,9 +35,14 @@ public static class CategoryCodes
         var codes = new double[values.Length];
         for (var i = 0; i < codes.Length; i++)
         {
-            var position = positions.IndexOf(values[i]);
-            codes[i] = position >= 0 ? position
-                : CategorySet.IsMissing(values[i]) ? double.NaN : positions.Keys.Count;
+            if (values[i] is not { } value || CategorySet.IsMissing(value))
+            {
+                codes[i] = double.NaN;
+                continue;
+            }
+
+            var position = positions.IndexOf(value);
+            codes[i] = position >= 0 ? position : positions.Keys.Count;
         }
 
         return codes;

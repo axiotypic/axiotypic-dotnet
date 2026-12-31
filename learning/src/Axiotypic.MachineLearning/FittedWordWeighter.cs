@@ -40,6 +40,8 @@ public sealed class FittedWordWeighter
         return TransformValidated(counts);
     }
 
+    internal double[] State => _weights;
+
     internal SparseMatrix<double> TransformValidated(SparseMatrix<double> counts)
     {
         var source = counts.Values;

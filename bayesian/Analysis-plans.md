@@ -77,13 +77,14 @@ report them as results of the study.
 | --- | --- | --- | --- |
 | `Succeeded` | The sampler finished. The draws can still fail their check. | The record of the starts and the warm-up | The draws and their check |
 | `Failed` | There are no draws, or they are too large to summarize. `Outcome.Reason` says why. | The record, or null if the plan asks for too many draws | Null, unless the draws are too large |
-| `Blocked` | The check of the plan blocked the method, for example because an earlier study used the same seed. The sampler never starts. | Null | Null |
+| `Blocked` | The check of the plan blocked the method, for example because an earlier study used the same seed. Or a [replay](#replay-a-saved-sampling-record) got the sampling record of another run. The sampler never starts. | Null | Null |
 | `Canceled` | The caller canceled the token. | Null | Null |
 
 The posterior has the variable `coefficients`, and the variable `estimands` with one element for each estimand of the
 method. A saved run holds neither the draws nor the starts. [Save them](Saved-draws.md) as files of their own. The
 detail `orderedDrawsSha256` of the outcome is a fingerprint of `estimands`, so that a
-[comparison](#compare-a-study-with-its-replication) can tell whether a file belongs to the record.
+[comparison](#compare-a-study-with-its-replication) can tell whether a file belongs to the record. The detail
+`samplingRecordSha256` does the same for the starts and the warm-up, and a failed run has it too.
 
 Each effect has these details. A number that cannot be calculated is text that says why.
 
@@ -275,6 +276,52 @@ When you [replay a run](../site/guides/modeling/record-a-run.qmd#replay-a-run) o
 compare each change with the simulation error of that number. Two sets of draws seldom differ by more than five times
 that error. The largest of the errors of the estimate and its two limits, times five, is therefore a reasonable
 tolerance. It cannot find a fault that is smaller than that. In the same environment the draws must be equal.
+
+### Replay a saved sampling record
+
+`BayesianLogit.Run` repeats the draws of a replay from the plan and the seed alone. If you also have the file of
+`Sampling`, `BayesianLogit.Replay` checks that it belongs to the run before it samples. A file from another target can
+have the same number of coefficients, the same settings, the same random starts and even the same warm-up. The file
+therefore names its target with a hash of the ordered rows, the formula and the prior. It does so even if the run found
+no valid start.
+
+Here `original` is the saved record of the first study and `data` has its rows.
+
+```csharp
+using var file = File.OpenRead("original.sampling");
+var sampling = SamplingRecord.Load(file); // using Axiotypic.Statistics.Bayesian.Sampling;
+var again = original.Plan.Bind(data, RunRequest.Replay(original));
+var replay = BayesianLogit.Replay(again, original, "nuts", sampling);
+Console.WriteLine($"{replay.Outcome.Status} {replay.Outcome.Reason}");
+```
+
+```fsharp
+let sampling =
+    use file = File.OpenRead "original.sampling"
+    SamplingRecord.Load file // open Axiotypic.Statistics.Bayesian.Sampling
+
+let again = original.Plan.Bind(data, RunRequest.Replay original)
+let replay = BayesianLogit.Replay(again, original, "nuts", sampling)
+printfn $"{replay.Outcome.Status} {replay.Outcome.Reason}"
+```
+
+`Bind` throws if the plan, the study or a row differs from those of the first run. `Replay` throws if `original` is not
+the record that the study was bound with. That includes a record with another grid, or one that replicates another study.
+`Replay` builds the target from what `Bind` checked, and takes no target from you or from the file. The outcome is
+`Blocked` in these cases:
+
+- The file has another seed, other settings or another number of coefficients than the run.
+- The file names another target.
+- The starts and the warm-up in the file do not give the fingerprint `samplingRecordSha256` of the saved run.
+- The saved run has no such fingerprint, because an older version made it or the method never finished.
+- The file names no target, because an older version made it or it comes from `NutsSampler` alone.
+
+In the last two cases nothing can verify the file. Use `Run` to repeat the draws without it. The checks find a wrong file
+or an accidental change. Someone who can change both files can also change the hashes.
+
+Keep the file private. If a study has few rows, someone could guess them and check each guess against the hash.
+
+Record the outcome in each case, and compare the two runs with `ReplayComparison.Compare`.
 
 ## Settings in the plan
 

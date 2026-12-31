@@ -129,7 +129,8 @@ to `SparsePipeline.Start` unambiguous when the caller passes a parameter without
   has no options, because in the
   [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1499#issuecomment-8231513176) neither the weights nor the
   length of 1 did as well alone. `FittedWordWeighter` refuses a value that is not a count, because 1 + ln k is negative
-  for a small k. A pipeline has word weights or column scales and not both. A saved file has no form for weights yet.
+  for a small k. A pipeline has word weights or column scales and not both. A saved file
+  [holds the weight of each word](saved-files.md#word-weights).
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
@@ -292,8 +293,23 @@ public interface IMulticlassClassificationModel
 * **Result type.** `CrossValidationResult` holds one prediction per row, so `CrossValidate` returns a
   `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions. `SelectBest`
   returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
+* **Sparse features.** `ISparseMulticlassClassifier<TModel>` and `ISparseMulticlassClassificationModel` have the same
+  methods for fitting and prediction, with a `SparseMatrix<double>` in place of the tensor.
+  `Classifiers.MultinomialLogistic` and its model implement both kinds of contract. A row with no entries has the
+  intercepts as its scores. Neither kind of fit accepts row weights, so there is no contract for a weighted sparse fit.
+  `CrossValidate` takes both kinds. For sparse features, it accepts weights for the scores and rejects weights for the
+  fits before the first fit. The dense call also has an overload without options. With it, F# infers a tensor in a
+  function such as `let validate x = Validation.CrossValidate(scores, plan, x, y, split)`, even if the plan fits both
+  kinds of features. With options, such a function must name the type of its features in F# 11.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
+  text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
+  not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
+  kind of plan. `CrossValidate` for two labels has an overload without options. With it, an F# function that gives no
+  type for its plan, data or target still infers the ones for two labels. If the call also passes options, a split key or
+  a cancellation token, F# 11 needs the type of the plan or the target. The type of the data does not help, because both
+  methods take the same one.
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
   for ties. The format for two labels did not change.
@@ -417,10 +433,15 @@ and the intercepts have none, as in scikit-learn. These choices follow:
   `||g|| / (4√(λn))`.
 * **Search.** L-BFGS searches the slopes alone. Each step finds the best intercepts by Newton's method. On random
   problems with rare classes, searching for both together took more iterations.
+* **Sparse features.** The columns get the centers and scales of the sparse fit for two labels above. Each step of the
+  search multiplies the features by slopes and their transpose by residuals, and reads only the stored entries.
 * **Scales.** The second derivatives for a class grow with its number of rows, so each class has its own scale for each
   column. In a [test](../learning/test/Axiotypic.MachineLearning.Tests/MultinomialLogisticClassifierTests.cs) with ten
   classes, the rarest with two of the 200 rows, that takes 141 iterations instead of 604. Subtracting the mean over the
   classes from the slopes keeps the constraint during the search.
+* **Prediction.** Only the differences between the scores of a row affect its probabilities. Rounding can spoil them if
+  large terms cancel, as with a column of years. If the gap between the two largest scores may have lost about half its
+  digits, or a score is not finite, the model works out the differences from exact products and sums.
 
 The comments in [MultinomialLogisticSolver](../learning/src/Axiotypic.MachineLearning/MultinomialLogisticSolver.cs) give
 the reasons in full.

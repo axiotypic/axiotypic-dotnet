@@ -60,6 +60,22 @@ let ``The point at one is a tenth of the way across`` () =
         Assert.Empty layout.Diagnostics
 
 [<Fact>]
+let ``An error about a position reports the argument of the caller`` () =
+    let layout =
+        Plots.points [| 0.; 100. |] [| 0.; 100. |]
+        |> Panel.withX Axis.squareRoot
+        |> Figure.single
+        |> Figure.prepare
+        |> fun prepared -> prepared.Layout(SizeD(640., 480.), style)
+
+    match (Seq.exactlyOne layout.Panels).X with
+    | Null -> Assert.Fail "The axis has limits, so it needs a scale."
+    | NonNull x ->
+        let error = Assert.Throws<ArgumentOutOfRangeException>("value", (fun () -> x.ToPosition -4. |> ignore))
+
+        Assert.Equal<obj>(box -4., error.ActualValue)
+
+[<Fact>]
 let ``Layout and TryLayout use the same cancellation token`` () =
     let size = SizeD(320., 240.)
     let culture = Globalization.CultureInfo.InvariantCulture

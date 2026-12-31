@@ -20,6 +20,17 @@ public sealed class ChangeFeedHostOptionsValidationTests
         Assert.True(Validate(new ChangeFeedHostOptions()).Succeeded);
     }
 
+    // An application can have options of this type that belong to no processor.
+    [Fact]
+    public void OptionsWithoutARegisteredProcessorCanHaveAnyUsableName()
+    {
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var validation = new ChangeFeedHostOptionsValidation(services);
+
+        Assert.True(validation.Validate("another name", Valid()).Succeeded);
+        Assert.True(validation.Validate(null, Valid()).Succeeded);
+    }
+
     [Fact]
     public void RequiresNames()
     {

@@ -6,6 +6,7 @@ module Axiotypic.Statistics.Bayesian.FSharp.Tests.BayesianLogitTests
 open System.IO
 open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Sampling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Plans
 open Axiotypic.DataFrames
@@ -144,6 +145,37 @@ let ``A reused seed blocks the sampler and leaves the other method`` () =
     Assert.Equal(RunStatus.Partial, record.Status)
     Assert.True(record.MethodSucceeded "wald")
     Assert.StartsWith("StreamOverlap: ", result.Outcome.Reason)
+
+[<Fact>]
+[<Trait("Tier", "Slow")>]
+let ``A replay takes only the sampling record of its own run`` () =
+    let bound = original ()
+    let result = BayesianLogit.Run(bound, "nuts")
+    let run = bound.StartRun()
+    run.Record result.Outcome
+    let first = run.Finish()
+    use file = new MemoryStream()
+    (nonNull result.Sampling).Save file
+    file.Position <- 0L
+    let sampling = SamplingRecord.Load file
+
+    let bindAgain () =
+        bind "original" (RunRequest.Replay first) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+
+    let again = BayesianLogit.Replay(bindAgain (), first, "nuts", sampling)
+    Assert.Equal(MethodStatus.Succeeded, again.Outcome.Status)
+    let draws (result: BayesianLogitResult) = (nonNull result.Posterior).["estimands"].Draws()
+    Assert.Equal<float>(draws result, draws again)
+
+    // One more success in the first row gives another target with the same seed, settings and number of coefficients.
+    let other =
+        bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 3; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+
+    let wrong = nonNull (BayesianLogit.Run(other, "nuts").Sampling)
+    let refused = BayesianLogit.Replay(bindAgain (), first, "nuts", wrong)
+    Assert.Equal(MethodStatus.Blocked, refused.Outcome.Status)
+    Assert.StartsWith("The sampling record is that of another target.", refused.Outcome.Reason)
+    Assert.Null refused.Posterior
 
 [<Fact>]
 let ``The change of a replication comes from its saved record and draws`` () =

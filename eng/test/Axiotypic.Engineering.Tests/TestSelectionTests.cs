@@ -139,7 +139,30 @@ public sealed class TestSelectionTests : IDisposable
         repository.Commit("1.0.0");
         Assert.Equal(TestSelection.List(_checkout), TestSelection.SelectSince(_checkout, "HEAD^1"));
 
+        _directory.Write("docs/page.md", "A page, with more words");
+        repository.Commit("1.0.0");
+        Assert.Equal(EngineeringTests, Names(TestSelection.SelectSince(_checkout, "HEAD^1")));
+
         Rejected.With("Cannot compare HEAD with missing.", () => TestSelection.SelectSince(_checkout, "missing"));
+    }
+
+    /// <summary>Tests of the data frames check this page, so a change to it alone must run them.</summary>
+    [Fact]
+    public void SelectsTheTestsOfAPageThatTheyRead()
+    {
+        const string page = "docs/data-frame-json.md";
+        AddProject("first/test/First.Tests/First.Tests.csproj", $"""<Content Include="../../../{page}" />""");
+        _directory.Write(page, "A page");
+        var repository = new GitRepository(_directory.Path);
+        repository.Commit("1.0.0");
+
+        _directory.Write(page, "A page without a type");
+        repository.Commit("1.0.0");
+        Assert.Equal($"{EngineeringTests},First.Tests", Names(TestSelection.SelectSince(_checkout, "HEAD^1")));
+
+        Assert.Contains(
+            "Axiotypic.DataFrames.Tests",
+            Names(TestSelection.SelectChanged(TemporaryDirectory.Source, [page])).Split(','));
     }
 
     [Theory]
@@ -253,6 +276,10 @@ public sealed class TestSelectionTests : IDisposable
 
         Assert.Contains(
             $"-- . {string.Join(' ', TestSelection.Prose.Select(prose => $"':!{prose}'"))} &&", workflow, StringComparison.Ordinal);
+        Assert.Contains(
+            $"-- {string.Join(' ', TestSelection.ProseThatBuildsRead.Select(prose => $"'{prose}'"))}; then",
+            workflow,
+            StringComparison.Ordinal);
     }
 
     private static string Names(IEnumerable<string> projects)

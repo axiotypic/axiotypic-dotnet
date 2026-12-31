@@ -48,6 +48,19 @@ let ``The guide shows what each F# example writes`` () =
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
+        assertShown "markdown" (written writeAnEquation)
+
+        for fence, start in
+            [
+                "text", (fun output -> new ConsoleContentWriter(output) :> ContentWriter)
+                "html", (fun output -> new HtmlContentWriter(output) :> ContentWriter)
+            ] do
+            let model (console: GuideConsole) =
+                use page = start console.Out
+                writeModel page "hours_slept" 2.4
+
+            assertShown fence (written model)
+
         assertShown "markdown" (written writeACallout)
         assertShown "html" (written writeMarkup)
 
@@ -95,6 +108,19 @@ let ``The F# example that saves a report deletes the images of an earlier one`` 
         saveReport withheld
         Assert.Equal("# Dose study\n\n## Findings\n\nThe checks failed.\n", File.ReadAllText "docs/report.md")
         Assert.Empty(Directory.GetFiles "docs/images"))
+
+[<Fact>]
+let ``The F# example that keeps runs apart leaves the images of an earlier one`` () =
+    inNewDirectory (fun () ->
+        Directory.CreateDirectory "docs" |> ignore
+        saveARun figure
+        saveARun figure
+        let runs = Directory.GetDirectories "docs/images"
+        Assert.Equal(2, runs.Length)
+        Assert.All(runs, fun run -> Assert.True(File.Exists(Path.Combine(run, "response-by-dose.svg"))))
+        let document = File.ReadAllText "docs/report.md"
+        Assert.Single(runs, fun run -> document.Contains $"](images/{Path.GetFileName run}/response-by-dose.svg)")
+        |> ignore)
 
 [<Fact>]
 let ``The README shows what its F# example writes`` () =

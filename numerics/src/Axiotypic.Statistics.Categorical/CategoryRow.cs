@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -37,14 +38,14 @@ internal sealed class CategoryRow(CategoryDesign model)
     {
         model.Fill(row, _basis);
         for (var i = 0; i < Eta.Length; i++)
-            Eta[i] = TensorPrimitives.Dot(Block(i), coefficients);
+            Eta[i] = PinnedPrimitives.Dot(Block(i), coefficients);
     }
 
     // Difference the design rows first. Shared slopes cancel even if the
     // common predictor is too large to retain either threshold.
     private ReadOnlySpan<double> GapRow(int cut)
     {
-        TensorPrimitives.Subtract(Block(cut), Block(cut - 1), _work);
+        PinnedPrimitives.Subtract(Block(cut), Block(cut - 1), _work);
         return _work;
     }
 
@@ -55,8 +56,8 @@ internal sealed class CategoryRow(CategoryDesign model)
         for (var cut = 1; cut < Eta.Length - 1; cut++)
         {
             var contrast = GapRow(cut);
-            var gap = TensorPrimitives.Dot(contrast, beta);
-            var change = Math.Abs(TensorPrimitives.Dot(contrast, delta));
+            var gap = PinnedPrimitives.Dot(contrast, beta);
+            var change = Math.Abs(PinnedPrimitives.Dot(contrast, delta));
             var error = DotError(contrast, beta);
             // Leave room for the remaining Newton step and its rounding error.
             if (!(gap > 2 * change + error))
@@ -87,7 +88,7 @@ internal sealed class CategoryRow(CategoryDesign model)
             // would lose an entire category when both endpoints are in the same tail.
             var gap = i == 0 || i == Eta.Length - 1
                 ? double.PositiveInfinity
-                : TensorPrimitives.Dot(GapRow(i), coefficients);
+                : PinnedPrimitives.Dot(GapRow(i), coefficients);
             if (!(gap > 0))
                 return false;
             _gaps[i] = gap;
@@ -151,7 +152,7 @@ internal sealed class CategoryRow(CategoryDesign model)
             if (i == _largest)
                 continue;
             var p = Math.Exp(LogMass[i]);
-            TensorPrimitives.Subtract(Block(i), Block(_largest), _work);
+            PinnedPrimitives.Subtract(Block(i), Block(_largest), _work);
             for (var j = 0; j < score.Length; j++)
             {
                 score[j] += (counts[i] - trials * p) * _work[j];
@@ -160,8 +161,8 @@ internal sealed class CategoryRow(CategoryDesign model)
         }
         for (var i = 0; i < Eta.Length; i++)
         {
-            TensorPrimitives.Subtract(Block(i), Block(_largest), _work);
-            TensorPrimitives.Subtract(_work, _center, _work);
+            PinnedPrimitives.Subtract(Block(i), Block(_largest), _work);
+            PinnedPrimitives.Subtract(_work, _center, _work);
             Add(_work, 0, trials * Math.Exp(LogMass[i]), score, information);
         }
     }
@@ -183,7 +184,7 @@ internal sealed class CategoryRow(CategoryDesign model)
     {
         if (!model.Cumulative)
         {
-            TensorPrimitives.Subtract(Block(first), Block(second), gradient);
+            PinnedPrimitives.Subtract(Block(first), Block(second), gradient);
             return Eta[first] - Eta[second];
         }
         gradient.Clear();
@@ -198,9 +199,9 @@ internal sealed class CategoryRow(CategoryDesign model)
         // terms by summing gaps. The rounded log masses can be identical.
         var difference = _logFactors[first] - _logFactors[second];
         if (second < Eta.Length - 1 && Eta[second] <= 0)
-            return difference - TensorPrimitives.Sum(_gaps.AsSpan(first + 1, second - first));
+            return difference - PinnedPrimitives.Sum(_gaps.AsSpan(first + 1, second - first));
         if (first > 0 && Eta[first - 1] >= 0)
-            return difference + TensorPrimitives.Sum(_gaps.AsSpan(first, second - first));
+            return difference + PinnedPrimitives.Sum(_gaps.AsSpan(first, second - first));
         return LogMass[first] - LogMass[second];
     }
 

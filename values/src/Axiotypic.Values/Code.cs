@@ -31,6 +31,11 @@ public readonly record struct Code
     /// </summary>
     public static readonly Code Empty;
 
+    /// <summary>
+    /// Gets a value indicating whether the value is <see cref="Empty"/>.
+    /// </summary>
+    public bool IsEmpty => _code is null;
+
     private readonly string? _code;
 
     // The last text read into each slot, so that repeated codes share memory. MaxLength limits what it can hold.

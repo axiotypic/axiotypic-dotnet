@@ -199,8 +199,9 @@ The golf example needs the normal probability, which the library lacks
 
 ### Keep what warm-up learned
 
-An ordinary fit drops its step sizes, scales and warm-up divergences. Keep them. They cost little memory, and without
-them nobody can ask later whether tuning failed. The trial did not use them, so test their value before adding a rule.
+An ordinary fit [keeps](../bayesian/Sampling.md#see-what-warm-up-learned) the step size, scales and warm-up divergences
+of each chain, and so does its saved file. Without them nobody could ask later whether tuning failed. The trial did not
+use them, so test their value before adding a rule.
 
 ## How a model could evolve
 

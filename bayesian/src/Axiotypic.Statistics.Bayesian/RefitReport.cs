@@ -33,6 +33,9 @@ public sealed class RefitReport : IContentSource
     public int Completed { get; }
     /// <summary>Gets whether every warned unit has a checked replacement.</summary>
     public bool IsComplete => Score.WarningCount == 0;
+    /// <summary>Gets the exception that the progress callback threw, or null. Its message can include caller data.</summary>
+    /// <remarks>It does not affect the attempts. The callback got no more reports. See <see cref="RefitProgress"/>.</remarks>
+    public Exception? ProgressFailure { get; internal init; }
 
     /// <summary>Describes the original and replacement scores of the warned units.</summary>
     /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
@@ -52,7 +55,8 @@ public sealed class RefitReport : IContentSource
             new("Pareto k", attempt => attempt.Original.ParetoK) { Format = "G4" },
             new("Original", attempt => attempt.Original.Elpd) { Format = "G8" },
             new("Replacement", attempt => attempt.Elpd) { Format = "G8" })
-            .WithKeptInputs(Attempts.Count(attempt => attempt.KeepsInputs), Attempts.Count, options);
+            .WithKeptInputs(Attempts.Count(attempt => attempt.KeepsInputs), Attempts.Count, options)
+            .WithProgressFailure(ProgressFailure, options);
         if (!IsComplete)
         {
             content = content.Add(new CalloutBlock(CalloutKind.Warning,
