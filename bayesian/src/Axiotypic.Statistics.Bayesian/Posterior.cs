@@ -63,7 +63,11 @@ public sealed partial class Posterior : ParameterDraws
         {
             Record = sample.Record,
         };
-        return new Posterior(sampler, variables, model.Parameters, model.DensityId) { Responses = model.RecordResponses() };
+        return new Posterior(sampler, variables, model.Parameters, model.DensityId)
+        {
+            KnownParameterCount = model.Parameters.Count,
+            Responses = model.RecordResponses(),
+        };
     }
 
     // Null after a reload. A file cannot show that a new model has the same priors and data.

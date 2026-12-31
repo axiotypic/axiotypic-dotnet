@@ -28,7 +28,7 @@ public sealed class KeptWarmupTests
             Assert.NotNull(expected);
             Assert.True(expected.IsValid(options, compiled.CoordinateCount));
             AssertSameWarmup(expected, fit.Warmup(chain));
-            AssertSameWarmup(expected, recorded.Warmup(chain));
+            Assert.Same(expected, recorded.Warmup(chain));
             AssertSameWarmup(expected, fit.Sampler!.Warmup(chain));
             AssertSameWarmup(expected, Reload(fit.Keep("rate")).Warmup(chain));
         }
@@ -114,6 +114,43 @@ public sealed class KeptWarmupTests
         var loaded = Load<Posterior>(File.ReadAllBytes(Path.Combine("Fixtures", name)));
         Assert.Null(loaded.Warmup(0));
         Assert.Null(Reload(loaded).Warmup(0));
+    }
+
+    // Null means that a chain has no saved results, so a chain that does not exist must not give null.
+    [Fact]
+    public void AChainMustExist()
+    {
+        var fit = Fit(Mixed());
+        var old = Load<Posterior>(File.ReadAllBytes(Path.Combine("Fixtures", "posterior-v3.axiotypic")));
+        foreach (var draws in new[] { fit, Reload(fit), old })
+        {
+            foreach (var chain in new[] { -1, draws.Chains })
+            {
+                Assert.Throws<IndexOutOfRangeException>(() => draws.Warmup(chain));
+                Assert.Throws<IndexOutOfRangeException>(() => draws.Statistics(chain).Length);
+            }
+        }
+    }
+
+    // The last three of the six parameters are new, so warm-up cannot have tuned the first four.
+    [Fact]
+    public void WarmupCannotHaveTunedANewParameter() =>
+        AssertWord("InvalidValue", Change(Save(Tuned()), (manifest, arrays) =>
+        {
+            manifest["content"]!["sampler"]!["tuning"]!["parameters"] = 4;
+            byte[] ones = [.. Enumerable.Repeat(BitConverter.GetBytes(1.0), 10).SelectMany(bytes => bytes)];
+            arrays["sampler.inverseMass"] = new FileArray("F64", [2, 5], ones);
+        }));
+
+    [Fact]
+    public void AnEarlierUpdateCanAddParametersToo()
+    {
+        var step = Expand(Tuned(), "third");
+        var bytes = Save(step.Batch.ResampleAndMove(step.Updated, 2, cancellationToken: Token));
+        var content = Parts(bytes).Manifest["content"]!;
+        Assert.Equal((9, 3, 3), (content["parameters"]!.AsArray().Count, (int)content["sampler"]!["tuning"]!["parameters"]!,
+            (int)content["moves"]!["tuning"]!["newParameters"]!));
+        Assert.Equal(bytes, Save(Load<ResampledPosterior>(bytes)));
     }
 
     [Theory]

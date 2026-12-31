@@ -13,10 +13,10 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed class SamplerDiagnostics
 {
     private readonly ReadOnlyMemory<NutsDrawDiagnostics>[] _chains;
-    private readonly WarmupRecord[]? _warmup;
+    private readonly WarmupRecord?[] _warmup;
 
     internal SamplerDiagnostics(NutsOptions options, ReadOnlyMemory<NutsDrawDiagnostics>[] chains, WarmupRecord[]? warmup = null) =>
-        (Options, _chains, _warmup) = (options, chains, warmup);
+        (Options, _chains, _warmup) = (options, chains, warmup ?? new WarmupRecord?[chains.Length]);
 
     /// <summary>Gets the sampling settings.</summary>
     /// <remarks>Saved draws omit the worker limit. After a reload, <see cref="NutsOptions.MaxDegreeOfParallelism"/> is −1.</remarks>
@@ -34,7 +34,7 @@ public sealed class SamplerDiagnostics
     /// square of the scale of each coordinate, in the order of <see cref="ModelParameter.Offset"/>. After an update it
     /// covers only the parameters of the original fit.
     /// </remarks>
-    public WarmupRecord? Warmup(int chain) => _warmup?[chain];
+    public WarmupRecord? Warmup(int chain) => _warmup[chain];
 
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
     public int Divergences => Count(NutsTermination.Divergence);

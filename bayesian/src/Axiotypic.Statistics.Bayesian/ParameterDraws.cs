@@ -41,8 +41,8 @@ public closed partial class ParameterDraws : DrawSet
     // Whether these draws, or those that they were made from, came from a file.
     internal bool IsReloaded { get; private protected init; }
 
-    // How many parameters the original model has at least, if the draws came from a file. An update can add parameters,
-    // and a file with updated draws does not say which ones, so the number is 0 for such a file.
+    // How many parameters the original model has at least. An update can add parameters. A file with updated draws says
+    // how many came first only if it has the results of warm-up. The number is 0 if it does not, and for new prior draws.
     internal int KnownParameterCount { get; private protected init; }
 
     // The likelihood of the original fit. Prior draws and imported draws have none, and an update does not add its own.

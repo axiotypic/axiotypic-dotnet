@@ -29,7 +29,7 @@ internal sealed class SamplingCapture
         _attempts[chain].Add(new(position, accepted ? StartStatus.Accepted
             : rejection.FiniteDensity ? StartStatus.NonfiniteGradient : StartStatus.NonfiniteDensity));
 
-    internal void Adapted(int chain, NutsWarmupResult warm) => _warmup[chain] = warm.ToRecord();
+    internal void Adapted(int chain, WarmupRecord warm) => _warmup[chain] = warm;
 
     internal SamplingRecord Finish(NutsOptions options, bool succeeded)
     {

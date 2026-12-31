@@ -55,6 +55,9 @@ internal static partial class PosteriorFormat
 
         private ParticleLineage? _lineage;
 
+        // How many parameters warm-up tuned, or null if the file does not say.
+        private int? _tunedParameters;
+
         private int[] Rows => [_chains, _draws];
 
         public ParameterDraws Read()
@@ -102,7 +105,7 @@ internal static partial class PosteriorFormat
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps, parameters) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
-                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import), responses);
+                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import), responses, _tunedParameters);
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
@@ -462,8 +465,10 @@ internal static partial class PosteriorFormat
             field.CheckObject("parameters", "chains", "inverseMass");
 
             // Only an update can add parameters, and it adds them after those that warm-up tuned.
-            var tuned = parameters.AsSpan(0, Whole(field.Required("parameters"), updated ? 1 : parameters.Length, parameters.Length));
-            var coordinates = tuned[^1].Offset + tuned[^1].Length;
+            var count = Whole(field.Required("parameters"), updated ? 1 : parameters.Length, parameters.Length);
+            _tunedParameters = count;
+            var last = parameters[count - 1];
+            var coordinates = last.Offset + last.Length;
             var inverseMass = Values<double>(field.Required("inverseMass"), [_chains, coordinates],
                 value => double.IsFinite(value) && value > 0, "positive numbers");
             var list = field.Required("chains");
@@ -992,7 +997,13 @@ internal static partial class PosteriorFormat
                 "scales");
 
             // An update adds its new parameters after all the others.
-            var added = parameters[^Whole(field.Required("newParameters"), 1, parameters.Length)..];
+            var count = Whole(field.Required("newParameters"), 1, parameters.Length);
+            if (count > parameters.Length - _tunedParameters)
+            {
+                throw field.Required("newParameters").Invalid("a number that leaves out the parameters of the original fit");
+            }
+
+            var added = parameters[^count..];
             var values = Values<double>(field.Required("scales"), [added.Sum(parameter => parameter.Length)],
                 value => double.IsFinite(value) && value > 0, "positive numbers");
             var scales = new MoveScale[values.Length];

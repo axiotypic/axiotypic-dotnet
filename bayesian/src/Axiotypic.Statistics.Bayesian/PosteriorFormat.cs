@@ -615,16 +615,8 @@ internal static partial class PosteriorFormat
 
         private void WriteTuning(WarmupRecord[] chains)
         {
-            // An update adds its new parameters after those that warm-up tuned, and counts their offsets from zero again.
-            var coordinates = chains[0].InverseMass.Length;
-            var parameters = 0;
-            for (var tuned = 0; tuned < coordinates; parameters++)
-            {
-                tuned += draws.Parameters[parameters].Length;
-            }
-
             json.WriteStartObject("tuning");
-            json.WriteNumber("parameters", parameters);
+            json.WriteNumber("parameters", draws.KnownParameterCount);
             json.WriteStartArray("chains");
             foreach (var chain in chains)
             {
@@ -641,7 +633,7 @@ internal static partial class PosteriorFormat
 
             json.WriteEndArray();
             WriteArray<double>("inverseMass", "sampler.inverseMass", [.. chains.SelectMany(chain => chain.InverseMass)],
-                [chains.Length, coordinates]);
+                [chains.Length, chains[0].InverseMass.Length]);
             json.WriteEndObject();
         }
 

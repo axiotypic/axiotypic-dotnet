@@ -1681,7 +1681,7 @@ with a step size that the caller fixed.
 | `succeeded` | Whether tuning found a step size that moves every new parameter, and the recorded sweeps moved at least three quarters of the draws of each chain |
 | `transitions`, `divergences`, `meanAcceptance` | The discarded transitions, how many of them diverged, and their average acceptance |
 | `distinctStarts` | How many different draws the tuning started from, from 1 to 8 |
-| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. |
+| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. If `sampler` has `tuning`, they cannot include a parameter that its `parameters` counts. |
 | `scales` | An array with one positive scale for each element of the new parameters, in order |
 
 The text of `Warning` is not saved, because the library makes it from `succeeded` and `distinctStarts`.

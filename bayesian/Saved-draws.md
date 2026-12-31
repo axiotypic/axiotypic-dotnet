@@ -88,8 +88,10 @@ These methods do not compare the element names of your own calculations, because
 again. If a calculation has the same elements as a parameter, use one named dimension for both. Another order then gives
 an error.
 
-If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
-parameters the update added.
+An update can add parameters after those of the original fit. A model that lacks one of these gives no error. If the file
+does not have [what warm-up learned](Sampling.md#see-what-warm-up-learned), the library does not know which parameters
+are new. A model that lacks the last parameters of the original fit then gives no error either. This applies to updated
+draws in files from package versions up to 0.27.0, and to updates of draws from the prior.
 
 `PredictGaussianProcess` also calculates the log density again for every draw of the original run. Another value
 means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or

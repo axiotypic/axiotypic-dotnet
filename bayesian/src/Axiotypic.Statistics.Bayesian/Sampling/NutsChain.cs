@@ -17,13 +17,15 @@ public sealed class NutsChain
     private readonly double[] _values;
     private readonly NutsDrawDiagnostics[] _diagnostics;
 
-    internal NutsChain(int index, double[] values, NutsDrawDiagnostics[] diagnostics, NutsWarmupResult warm)
+    // A recorded run passes its record, so that the inverse mass exists only once.
+    internal NutsChain(int index, double[] values, NutsDrawDiagnostics[] diagnostics, NutsWarmupResult warm,
+        WarmupRecord? record = null)
     {
         Index = index;
         _values = values;
         _diagnostics = diagnostics;
         Correction = warm.Trajectory.Integrator.Correction;
-        Warmup = warm.ToRecord();
+        Warmup = record ?? warm.ToRecord();
     }
 
     private int CoordinateCount => Warmup.InverseMass.Length;
