@@ -22,14 +22,13 @@ public interface IReadOnlySeries
     int Length { get; }
 
     /// <summary>
-    /// Gets <see langword="true"/> when this series has a non-empty
-    /// <see cref="CategorySet{T}"/> attached.
+    /// Gets whether this series has a nonempty set of categories.
     /// </summary>
     bool IsCategorical { get; }
 
     /// <summary>
-    /// Gets <see langword="true"/> when this series is categorical and its categories have an order,
-    /// so that its values can be ranked but not added or averaged.
+    /// Gets whether this series has a nonempty set of ordered categories. The order gives ranks
+    /// but says nothing about the distance between two categories.
     /// </summary>
     bool IsOrdinal => IsCategorical && Categories.IsOrdered;
 
@@ -50,7 +49,8 @@ public interface IReadOnlySeries
     bool IsEmpty { get; }
 
     /// <summary>
-    /// Gets <see langword="true"/> when the element type can represent a missing (NA) value.
+    /// Gets whether the element type has an NA marker. Plain floating-point types return
+    /// <see langword="false"/> even though a NaN can mark a missing observation.
     /// </summary>
     bool IsNullable { get; }
 

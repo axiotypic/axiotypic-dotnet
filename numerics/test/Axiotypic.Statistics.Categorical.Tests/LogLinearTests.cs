@@ -126,7 +126,7 @@ public sealed class LogLinearTests
     internal static void Near(double expected, double actual) =>
         Assert.Equal(expected, actual, 1e-10 + 1e-8 * Math.Abs(expected));
 
-    private static double LogFactorial(long count)
+    internal static double LogFactorial(long count)
     {
         var sum = 0.0;
         for (var i = 2; i <= count; i++)

@@ -9,6 +9,20 @@ namespace Axiotypic.Statistics;
 
 public static partial class Stats
 {
+    // SampleCenter scales the largest offset to between one and two. If the terms of a subtraction
+    // differ by 14 bits in size, the smaller one can lose about four decimal digits. Look for this
+    // both when the offsets nearly sum to zero and when an individual offset is small beside the mean.
+    internal const double SmallOffset = 1.0 / (1 << 14);
+
+    internal static bool HasSmallSum(double meanOffset, int length) =>
+        Math.Abs(meanOffset * length) is > 0 and < SmallOffset;
+
+    internal static double SmallOffsetLimit(double mean) => Math.Abs(mean) * SmallOffset;
+
+    // If adding the mean back recovers the offset, even a very small value needs no extra work.
+    internal static bool LostSmallOffset(double offset, double mean, double deviation) =>
+        Math.Abs(offset) < SmallOffsetLimit(mean) && deviation + mean != offset;
+
     /// <summary>
     /// Gets the Pearson correlation of two sequences of the same length, with at least two pairs.
     /// </summary>

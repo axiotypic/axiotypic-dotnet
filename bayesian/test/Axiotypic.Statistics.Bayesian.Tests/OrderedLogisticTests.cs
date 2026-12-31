@@ -531,7 +531,7 @@ public sealed class OrderedLogisticTests
             return model.LogLikelihood(model.Sample(Short, cancellationToken: Token), "y", Token).Loo(Token);
         }).ToArray();
         var error = Assert.Throws<ArgumentException>(() => ModelComparison.Compare(scores[0], scores[1]));
-        Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("labels of the answers differ", error.Message, StringComparison.Ordinal);
         Assert.Equal(0, ModelComparison.Compare(scores[0], scores[2]).ElpdDifference, 1e-12);
     }
 
@@ -544,7 +544,7 @@ public sealed class OrderedLogisticTests
         foreach (var models in (ModelCandidate[][])[[two, three], [two, reversed], [count, two, reversed]])
         {
             var error = Assert.Throws<ArgumentException>(() => Mix(models));
-            Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+            Assert.Contains("labels of the answers differ", error.Message, StringComparison.Ordinal);
         }
 
         // An expected response has one probability for each answer, with its label.

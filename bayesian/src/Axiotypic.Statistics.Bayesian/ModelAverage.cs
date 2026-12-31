@@ -66,6 +66,7 @@ public sealed class ModelAverage
 
         var evidence = new Dictionary<string, ModelEvidence>(StringComparer.Ordinal);
         var posteriors = new UpdatedPosterior[candidates.Length];
+        ScoringTarget[]? references = null;
         for (var i = 0; i < candidates.Length; i++)
         {
             var candidate = candidates[i];
@@ -73,7 +74,9 @@ public sealed class ModelAverage
                 candidate.Transformation, minimumEffectiveSampleSize, cancellationToken);
             if (i > 0)
             {
-                evidence[first.Name].CheckCompatible(estimate);
+                var baseline = evidence[first.Name];
+                references ??= [.. baseline.Batches.Select(batch => batch.Target)];
+                baseline.CheckCompatible(estimate, references);
             }
 
             evidence.Add(candidate.Name, estimate);

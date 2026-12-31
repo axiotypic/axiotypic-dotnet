@@ -154,6 +154,26 @@ public sealed class FrameGroupingTests
     }
 
     [Fact]
+    public void ThreeKeysKeepEarlierGroupsAndCountDistinctValuesOnBothSidesOfAMissingValue()
+    {
+        int[] a = [0, 0, 1, 0, 0, 0, 0, 1, 0];
+        string[] b = ["x", "y", "x", "x", "x", "y", "x", "x", "x"];
+        double[] c = [1, 1, 1, double.NaN, 1, 1, double.NaN, 1, 1];
+        double[] values = [3, 3, double.NaN, 4, double.NaN, 3, 5, double.NaN, 4];
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(a, "a"), ReadOnlySeries.Create(b, "b"),
+            ReadOnlySeries.Create(c, "c"), ReadOnlySeries.Create(values, "value"));
+        var value = Col.Named<double>("value");
+        var groups = frame.GroupByColumns(Col.Named<int>("a"), Col.Named<string>("b"), Col.Named<double>("c"));
+        var expected = Enumerable.Range(0, a.Length).GroupBy(row => (a[row], b[row], c[row]));
+        Assert.Equal(expected.Select(g => g.ToArray()),
+            Enumerable.Range(0, groups.Count).Select(group => groups.Members(group).Indices.ToArray()));
+
+        var counts = groups.Summarize(value.CountDistinct(), value.CountDistinct(Missing.Omit).As("present"));
+        Assert.Equal<NaInt<int>>([NaInt<int>.Na, 1, NaInt<int>.Na, 2], counts.Column<NaInt<int>>("value_distinct").ToArray());
+        Assert.Equal<NaInt<int>>([2, 1, NaInt<int>.Na, 2], counts.Column<NaInt<int>>("present").ToArray());
+    }
+
+    [Fact]
     public void SortUsesDeclaredOrderThenDirectionAndKeepsTiesStable()
     {
         var code = Col.Named<int>("code");

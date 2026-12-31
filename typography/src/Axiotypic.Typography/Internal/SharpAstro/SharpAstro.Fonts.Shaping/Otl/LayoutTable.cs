@@ -484,10 +484,12 @@ internal sealed class LayoutTable
             return -1;
         }
 
+        // An empty input has no first coverage. Reading the next field as an offset
+        // could let the digest skip the rule before the matcher reports the damage.
         if (isContext)
         {
             // SequenceContextFormat3: format(2), glyphCount(2), seqLookupCount(2), coverageOffsets[].
-            return subtable.Length >= 8 ? ReadU16Span(subtable, 6) : -1;
+            return subtable.Length >= 8 && ReadU16Span(subtable, 2) != 0 ? ReadU16Span(subtable, 6) : -1;
         }
 
         // ChainedSequenceContextFormat3: format(2), backtrackGlyphCount(2), backtrackCoverage[],
@@ -499,7 +501,8 @@ internal sealed class LayoutTable
 
         var backtrackCount = ReadU16Span(subtable, 2);
         var inputCovPos = 6 + backtrackCount * 2; // skip backtrack coverages + inputGlyphCount
-        return inputCovPos + 2 <= subtable.Length ? ReadU16Span(subtable, inputCovPos) : -1;
+        return inputCovPos + 2 <= subtable.Length && ReadU16Span(subtable, inputCovPos - 2) != 0
+            ? ReadU16Span(subtable, inputCovPos) : -1;
     }
 
     private static ushort ReadU16Span(ReadOnlySpan<byte> b, int offset)

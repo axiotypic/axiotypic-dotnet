@@ -704,8 +704,9 @@ See the [full school example][schools], [public signatures][signatures] and [exe
 ## Choose a target acceptance
 
 During warmup, the sampler adjusts its step size to approach a target acceptance rate. Start at 0.9. A divergence
-means that a numerical trajectory became unreliable. If divergences occur after warmup, try 0.95. A higher target
-usually gives smaller steps, which can take longer and hit the depth limit more often. If fits are consistently
+means that a numerical trajectory became unreliable. If divergences occur after warmup, [look at the model
+first][core-warning]. If its group effects are already noncentered and no prior has very heavy tails, try 0.95. A higher
+target usually gives smaller steps, which can take longer and hit the depth limit more often. If fits are consistently
 reliable, compare 0.8 for speed. With the model from the globe example, keep the seed and run lengths fixed while
 changing the target.
 
@@ -832,9 +833,10 @@ With only three readings these estimates can be unstable. In one run LOO flagged
 The approximation reweights the draws to estimate the effect of leaving out a reading. If the weights are
 unreliable, refit without that reading and score it with the new fit. Also check `waic.WarningCount` before using WAIC.
 
-Use `PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. For
-[integrated scores][core-groups], pass one joint term per group in first-appearance order and the original data and
-group keys in row order. The C# example shows how to average over one new effect shared by all rows of a group.
+To score a new group, let `LogLikelihood` [average over one or two normal effects][core-groups] that all of its rows
+share, such as a level and a slope. For other effects, calculate the averages yourself and use
+`PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. Pass one joint term per
+group in first-appearance order and the original data and group keys in row order.
 
 ```fsharp
 open System
@@ -938,6 +940,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
+[core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe

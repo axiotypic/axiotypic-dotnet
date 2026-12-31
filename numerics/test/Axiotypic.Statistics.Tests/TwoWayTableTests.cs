@@ -189,6 +189,18 @@ public sealed class TwoWayTableTests
     }
 
     [Fact]
+    public void C05_LargeCounts_KeepAFiniteDivergenceWhenOnlyTheNumeratorOverflows()
+    {
+        // The diagonal counts are twice their expectations. The statistic is 4 n (2^p - 1) / (p (p + 1)).
+        const int Count = 100_000_000;
+        const int Power = 1008;
+        var table = TwoWayTable.Analyze([Count, 0, 0, Count], 2, 2);
+        var expected = Math.ScaleB(4.0 * Count / (Power * (Power + 1)), Power);
+
+        Assert.Equal(1.0, table.PowerDivergence(Power).Statistic / expected, 1e-12);
+    }
+
+    [Fact]
     public void C05_LargePowers_ScaleTheExponentialBeforeItOverflows()
     {
         var table = TwoWayTable.Analyze([2, 0, 0, 2], 2, 2);

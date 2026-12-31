@@ -14,6 +14,21 @@ namespace Axiotypic.Typography.Tests;
 public class MappedRunTests
 {
     [Fact]
+    public void ASingleScalarHasTheSameSourceAloneAndInARun()
+    {
+        Assert.True(SourceText.TryCreate("A\U0001F4C8\u00E9", out var source, out _));
+        var font = CoverageFont.Of("\U0001F4C8e\u0301");
+
+        var supplementary = MappedRun.Create(source, new(new(1, 2), "Latn"), font);
+        var missing = MappedRun.Create(source, new(new(3, 1), "Latn"), font);
+        var together = MappedRun.Create(source, Assert.Single(source.SplitRuns()), font);
+
+        Assert.Equal([new(0x1F4C8, 1, new(1, 2))], supplementary.Characters);
+        Assert.Equal([new('e', 3, new(3, 1)), new(0x301, 3, new(3, 1))], missing.Characters);
+        Assert.Equal([new('A', 0, new(0, 1)), .. supplementary.Characters, .. missing.Characters], together.Characters);
+    }
+
+    [Fact]
     public void ComposedFormMatchesTheUnicodeTestFile()
     {
         // The face has each character that normalization form C keeps.
