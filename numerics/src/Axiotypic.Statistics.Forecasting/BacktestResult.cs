@@ -1,25 +1,25 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Runtime.InteropServices;
-
 namespace Axiotypic.Statistics.Forecasting;
 
 /// <summary>The scores of one method in a test on past data.</summary>
 public sealed class BacktestResult
 {
-    internal BacktestResult(string name, BacktestPrediction[][] periods, BacktestPrediction[] totals)
+    internal BacktestResult(string name, BacktestPrediction[] periods, BacktestPrediction[] totals)
     {
         Name = name;
-        Overall = new BacktestScore([.. periods.SelectMany(p => p)]);
-        Periods = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(periods, p => new BacktestScore(p)));
-        Total = new BacktestScore(totals);
+        (Overall, Periods) = BacktestScore.FromPeriods(periods, totals.Length);
+        Total = BacktestScore.FromTotals(totals);
     }
 
     /// <summary>Gets the name of the method.</summary>
     public string Name { get; }
 
-    /// <summary>Gets the score of all the forecasts of single periods together.</summary>
+    /// <summary>
+    /// Gets the score of all forecasts of single periods together. The predictions are in order of periods ahead,
+    /// then by starting point from earliest to latest.
+    /// </summary>
     public BacktestScore Overall { get; }
 
     /// <summary>

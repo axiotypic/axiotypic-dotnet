@@ -1186,20 +1186,21 @@ let checkedMonths = PeriodSequence.Create(ReadOnlySpan starts, ResamplingFrequen
 
 ## JSON
 
-A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an
-optional `name`. Mutable frames assign positional names to unnamed columns. Read-only frames
-preserve unnamed columns, including inside a collection.
+The [format page](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frame-json.md) describes the JSON of
+a data frame for a program in any language: its properties, the text of each type, the limits and how the format can
+change. This section covers what is specific to .NET.
 
-A series stores its values in `vec` and its categories, if any, in `cat`. Both objects have a data-type tag
-`d`, a length `l` and an array of values `v`. Readers require `d` before `v` and accept `l` before or after
-`v` or omitted. Only `cat` accepts `ord`.
+The converters throw `JsonException` for a document that breaks a rule of the format, with two exceptions. They read a
+`datetimeoffset` without an offset, as a time in the zone of the reader. In any date and time, they also read an offset
+of hours alone, such as `+01`. A type or property from a newer version of the library also raises `JsonException`. There
+is no option to leave out a column of an unknown type.
 
-An ordered set has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
-set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
-as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
-they refuse an ordinal series instead of reading it as unordered. A series omits `cat` if its set has no
-categories, so an ordered set that is empty reads back unordered. JSON does not store custom comparers.
-For a round trip, use categories and elements that also match under default equality.
+If the whole document is `null`, `JsonSerializer.Deserialize` returns `null` without calling the converter. If you need
+a frame, check the result for `null`.
+
+Mutable frames assign positional names to unnamed columns. Read-only frames preserve unnamed columns, including inside a
+collection. JSON does not store custom comparers. For a round trip, use categories and elements that also match under
+default equality.
 
 The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
 `l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
@@ -1214,34 +1215,24 @@ your own to a copy of the options. Both shared instances are read-only.
 stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
 be read back. To keep the order, put the set in a series or call `CategorySetJsonWriter` and `CategorySetJsonReader`.
 
-The `date` tag (40) stores a `DateOnly` as a string such as `"2024-02-29"`. The `na_date` tag (41) stores a
-`NaValue<DateOnly>` as the same string or `null` for NA. Series, categories, labels and cells require a valid
-`yyyy-MM-dd` date. A time, an offset, a localized date or the string `"NA"` raises `JsonException`.
-For a bare array, call `SeriesValuesJsonReader.ReadDateOnlyValues` or `ReadNaDateOnlyValues`.
+| Tag | Element type | With `na_` |
+| --- | --- | --- |
+| `float64`, `float32`, `float16` | `double`, `float`, `Half` | `NaFloat<T>` |
+| `int64`, `int32`, `int16`, `int8` | `long`, `int`, `short`, `sbyte` | `NaInt<T>` |
+| `uint64`, `uint32`, `uint16`, `uint8` | `ulong`, `uint`, `ushort`, `byte` | `NaInt<T>` |
+| `datetime64` | `DateTime64` | `NaInt<DateTime64>` |
+| `decimal` | `decimal` | `NaValue<decimal>` |
+| `date`, `datetime`, `datetimeoffset` | `DateOnly`, `DateTime`, `DateTimeOffset` | `NaValue<T>` |
+| `bool`, `char`, `string` | `bool`, `char`, `string` | `NaValue<T>` |
 
 **Release note.** Older readers reject files that use `date` or `na_date`. Files without these tags are unchanged.
 
-The `decimal` tag carries JSON numbers. The `na_decimal` tag also accepts `null` for NA. Both tags require exact
-decimals in series, categories, labels and individual `SeriesValue` cells. The reader keeps the scale after applying
-the exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when needed to fit the
-28-place scale limit or the 96-bit coefficient. It accepts `10e-29` as `1e-28` and rejects `1e-29`. A number that
-would require rounding, a quoted number or `"NA"` raises `JsonException`. A `decimal` vector also rejects `null`.
-The writer preserves the scale of zero but drops its minus sign.
+For a bare JSON array, without a tag, call a method of `SeriesValuesJsonReader` such as `ReadNaDecimalValues` or
+`ReadDateOnlyValues` on the opening bracket. Pass the expected length, or `-1` if it is unknown. These methods check the
+same rules for each value.
 
-For a bare JSON array of numbers and nulls, call `SeriesValuesJsonReader.ReadNaDecimalValues` on the opening
-bracket. Pass the expected length or `-1` if it is unknown. This reader checks the same precision limits.
-
-Use a decimal-aware reader when exchanging these numbers with other systems. A standalone `NaValue<decimal>` uses
-the configured decimal converter. That converter and the reader for a `decimal` data point coordinate can round.
-
-In tagged series, categories, labels and cells, a number outside the declared type's range raises `JsonException`.
-So does a fractional value for a whole-number type. The reader accepts `1.0` or `1e3` and uses the original
-digits, so none is rounded away. A floating-point type takes the nearest value it can hold, which must be finite. For
-example, `1e39` is out of range for `float32`, and an infinity is written as the string `"Infinity"`.
-
-A series element of a binary floating-point type can also be `"NaN"`, `"NA"`, `"Infinity"` or `"-Infinity"`, in any
-case. `"NA"` reads as NaN. In a series of `NaInt<T>` or `NaFloat<T>`, `null`, `"NaN"`, `"NA"` and `"NULL"` all read as
-NA, which is written as `null`. The data-type tags also match in any case.
+Use a decimal-aware reader when exchanging decimals with other systems. A standalone `NaValue<decimal>` uses the
+configured decimal converter. That converter and the reader for a `decimal` data point coordinate can round.
 
 Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the type for missing
 text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`, text, label or name.
@@ -1260,15 +1251,12 @@ property of another type: a value is a number and NA is `"NaN"`.
 `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind, and writes them as
 UTC, so convert a local time first. For a `DateTimeOffset` it keeps the instant and writes it with an offset of zero.
 
-A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
-different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use
-UTC times or `DateTimeOffset` for data that you save.
+A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader.
+Two different times can then become equal, and the categories or value labels of a series cannot hold two equal values.
+Use UTC times or `DateTimeOffset` for data that you save.
 
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms. Writing one in the tagged
 format throws `NotSupportedException`, and a payload naming one of their tags fails with `JsonException`.
 The typed numeric readers in `SeriesValuesJsonReader` can still read these types from a bare array.
 
-The tagged readers accept up to 1,048,576 entries per series, category set or label collection. A declared
-length must match the number of entries. Duplicate metadata properties, duplicate categories, repeated label
-names or label values, and nested elements raise `JsonException`. Series elements may repeat. Frame columns may
-share a name. The name indexer returns the first match. `Column<T>(name)` requires a unique match.
+Frame columns may share a name. The name indexer returns the first match. `Column<T>(name)` requires a unique match.

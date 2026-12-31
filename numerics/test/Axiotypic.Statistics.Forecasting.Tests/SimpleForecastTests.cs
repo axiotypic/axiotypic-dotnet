@@ -23,6 +23,63 @@ public sealed class SimpleForecastTests
     }
 
     [Fact]
+    public void ManySmallStepsStillContributeAfterALargeStep()
+    {
+        // After one step of size 1, each squared step is 2^-54. Adding them one at a time to 1 loses them all.
+        const int smallSteps = 131_072;
+        var history = new double[smallSteps + 2];
+        history[0] = 1;
+        for (var i = 2; i < history.Length; i += 2)
+        {
+            history[i] = Math.ScaleB(1, -27);
+        }
+
+        var variance = (1 + Math.ScaleB(smallSteps, -54)) / (smallSteps + 1);
+        var expected = ForecastValue.FromStudentT(0, Math.Sqrt(variance), smallSteps + 1).GetInterval(0.9);
+        var actual = Forecasters.LastValue().Fit(history).Forecast(1).Total.GetInterval(0.9);
+
+        Assert.Equal(expected.Upper, actual.Upper, 1e-12 * expected.Upper);
+        Assert.Equal(-actual.Upper, actual.Lower);
+    }
+
+    [Fact]
+    public void ABacktestMatchesFreshFitsAcrossGapsAndChangesOfScale()
+    {
+        double[] values =
+        [
+            0, 1, 4, 7, 8, 9, Missing, Missing, Missing, Missing, 4, 1e100, -1e100, 0, 1, Missing, 2, 3, 1, 4, 6,
+        ];
+        const int horizon = 5;
+        const int origins = 11;
+        const double level = 0.8;
+        var report = Backtest.Run(Forecasters.LastSeason(2), Series.Create(values), horizon, origins, season: 4, level);
+
+        Compare(Forecasters.LastSeason(2), report.Method);
+        Compare(Forecasters.LastValue(), report.LastValue);
+        Compare(Forecasters.LastSeason(4), report.LastSeason);
+
+        void Compare(Forecaster method, BacktestResult result)
+        {
+            for (var origin = 0; origin < origins; origin++)
+            {
+                var length = values.Length - horizon - origins + 1 + origin;
+                var expected = method.Fit(values.AsSpan(0, length)).Forecast(horizon);
+                Check(expected.Total, result.Total.Predictions[origin]);
+                for (var i = 0; i < horizon; i++)
+                {
+                    Check(expected.Periods[i], result.Periods[i].Predictions[origin]);
+                }
+            }
+        }
+
+        static void Check(ForecastValue expected, BacktestPrediction actual)
+        {
+            Assert.Equal(expected.Point, actual.Point);
+            Assert.Equal(expected.GetInterval(level), (actual.Lower, actual.Upper));
+        }
+    }
+
+    [Fact]
     public void LastValueMatchesAHandCalculation()
     {
         // The changes are 2, -1 and 4, so the variance of a step is (4 + 1 + 16) / 3 = 7, with 3 degrees of freedom.

@@ -32,7 +32,7 @@ internal sealed record LocalLevelRound(int Count, double EffectiveCount, double 
 }
 
 internal readonly record struct LocalLevelDraw(double Gain, double LevelVariance, double MeasurementVariance,
-    double Level, double Variance);
+    double Level, double Variance, double LevelCorrection = 0);
 
 // The terminal variance is at unit innovation scale. The two predictive scales
 // already include B/m and the covariance of all months in the total.
@@ -192,8 +192,17 @@ internal sealed class LocalLevelMixture
         var item = _components[lower];
         var exponent = Math.ILogB(chiSquare);
         var scale = item.Squares / Math.ScaleB(chiSquare, -exponent);
+        // Keep the part of the level lost to a large common offset. It can change which way a simulated reading rounds.
+        var offset = Math.ScaleB(item.Level, _units.Exponent);
+        var level = _units.Origin + offset;
+        if (!double.IsFinite(level))
+        {
+            throw new OverflowException("The simulated level is too large for a double.");
+        }
+
+        var correction = FloatingPointSummation<double>.RoundingError(_units.Origin, offset, level);
         return new LocalLevelDraw(item.Gain, _units.RestoreVariance(scale * item.Gain * item.Gain, exponent),
-            _units.RestoreVariance(scale * (1 - item.Gain), exponent), _units.Restore(item.Level, 1),
-            _units.RestoreVariance(scale * item.Variance, exponent));
+            _units.RestoreVariance(scale * (1 - item.Gain), exponent), level,
+            _units.RestoreVariance(scale * item.Variance, exponent), correction);
     }
 }

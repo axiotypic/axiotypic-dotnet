@@ -2354,6 +2354,11 @@ You decide what a size means. Here it is the number of pupils who start in each 
   and the number of the study. Other sizes and the number of workers change nothing. Reusing the same draws can reduce
   the random error of the difference when the two plans tend to succeed on the same data. Use another seed to check a
   result independently.
+- **Compare two analyses with one run each.** Give both runs the same seed, the same sizes and the same `generate`. They
+  then analyze the same data, and each report counts its own failures. If one run did both analyses, a study in which one
+  of them failed would have no result for the other either. Do not catch the exception and return null instead. The
+  study then counts as completed, so `Missing` stays the same and the rate has no bounds. The goal also gets the null. A
+  goal such as `result => result is { PValue: <= 0.05 }` counts it as a miss, and one that does not expect it can throw.
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
@@ -2379,6 +2384,28 @@ if (rate.Missing > 0)
 allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
 only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
 not pass its checks.
+
+The report does not keep the data. To look into a failure, make the data again from the same random numbers. `generate`
+is the function that you gave to `Run`:
+
+```csharp
+var report = reports[0];
+var failed = report.Outcomes.First(outcome => outcome.Status == StudyStatus.Failed);
+var random = PhiloxStreams.Create(report.Seed, report.Streams.Operation, report.Size, failed.Study.Index);
+random.NextUInt64(); // The seed of the analysis comes first. It is also in failed.Study.AnalysisSeed.
+var (data, gain) = generate(report.Size, random);
+```
+
+```fsharp
+let report = reports[0]
+let failed = report.Outcomes |> Seq.find (fun outcome -> outcome.Status = StudyStatus.Failed)
+let random = PhiloxStreams.Create(report.Seed, report.Streams.Operation, report.Size, failed.Study.Index)
+random.NextUInt64() |> ignore // The seed of the analysis comes first. It is also in failed.Study.AnalysisSeed.
+let study = generate report.Size random
+```
+
+With that seed, the analysis does what it did in the run. You can also give a Bayesian fit another seed or more draws, to
+see whether the data or the draws caused the failure. The study still counts as failed in the plan.
 
 If you cancel the token, `Run` returns the studies that finished and does not throw. The others count as missing. Pass a
 fresh `StudySimulationProgress` to follow a long run from another thread.

@@ -9,9 +9,9 @@ public enum Trend
     /// <summary>The level has no slope. It can still move by chance.</summary>
     None,
 
-    /// <summary>The level moves by its slope each period, and the forecast keeps the last slope.</summary>
+    /// <summary>The forecast adds the last estimated slope to the level each period.</summary>
     Linear,
 
-    /// <summary>The level moves by its slope each period, and the slope shrinks by a fixed share each time.</summary>
+    /// <summary>The forecast adds the slope to the level, then keeps a fixed share of the slope for the next period.</summary>
     Damped,
 }

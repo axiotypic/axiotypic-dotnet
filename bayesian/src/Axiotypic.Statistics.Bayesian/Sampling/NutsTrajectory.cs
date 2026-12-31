@@ -49,6 +49,25 @@ public sealed class NutsTrajectory
 
     internal static bool IsValidStepSize(double stepSize) => double.IsFinite(stepSize) && 0.5 * stepSize > 0;
 
+    // The starting state takes no step. Use a long so products with the warm-up count still fit.
+    internal static long CompleteSteps(int depth) => (1L << depth) - 1;
+
+    internal static bool IsValidWork(int depth, int steps, NutsTermination termination, int maxDepth)
+    {
+        var completed = CompleteSteps(depth);
+        var extra = steps - completed;
+        // An unfinished doubling can attempt up to 2^depth steps. A turn inside it
+        // requires a join of two complete subtrees, so it always follows an even number.
+        var partial = depth < maxDepth && extra > 0 && extra <= completed + 1;
+        return termination switch
+        {
+            NutsTermination.MaximumDepth => depth == maxDepth && extra == 0,
+            NutsTermination.Divergence => partial,
+            NutsTermination.Turning => depth > 0 && (extra == 0 || (partial && extra % 2 == 0)),
+            _ => false,
+        };
+    }
+
     /// <summary>Gets the integrator that owns the input and returned states.</summary>
     public LeapfrogIntegrator Integrator { get; }
     /// <summary>Gets the positive step magnitude used throughout each trajectory.</summary>

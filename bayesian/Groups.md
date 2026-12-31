@@ -380,6 +380,86 @@ let! effect = zeroSumEffects "region" (Dimension.ForGroups regions) (scale * sqr
 
 The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the example and check the standard deviations.
 
+### Use a table for two groupings
+
+Suppose that a survey asks three age groups the same question in two years. `ZeroSumEffects` can give each year and each
+age group an effect. The model then assumes that the age groups differ by the same amount in both years.
+`ZeroSumTable` adds an effect for each age group in each year, so the difference can change. Every row and every column
+of the table adds up to zero, so the other effects keep their meaning. The effect of a year still says how far its
+average over these age groups is from the average of all the cells. The effect of an age group says the same for its
+average over these years. In this example each cell has one average answer, with a known standard deviation of 0.2.
+
+```csharp
+using Axiotypic.DataFrames;
+
+int[] year = [2024, 2024, 2024, 2025, 2025, 2025];
+string[] age = ["18-39", "40-64", "65+", "18-39", "40-64", "65+"];
+var years = GroupIndex.Create(Series.Create(year, name: "year"), levels: [2024, 2025]);
+var ages = GroupIndex.Create(Series.Create(age, name: "age"), levels: ["18-39", "40-64", "65+"]);
+
+var model = new Model();
+var average = model.Parameter("average", new Normal(0, 5));
+var yearEffect = model.ZeroSumEffects("year", 1, Dimension.ForGroups(years));
+var ageEffect = model.ZeroSumEffects("age", 1, Dimension.ForGroups(ages));
+var table = model.ZeroSumTable("year:age", 0.5, Dimension.ForGroups(years), Dimension.ForGroups(ages));
+var mean = average + yearEffect[years] + ageEffect[ages] + table[years, ages];
+model.Observe("y", new Normal(mean, 0.2), [3.1, 3.4, 4.0, 2.7, 3.3, 4.4]);
+```
+
+```fsharp
+open Axiotypic.DataFrames
+
+let year = [| 2024; 2024; 2024; 2025; 2025; 2025 |]
+let age = [| "18-39"; "40-64"; "65+"; "18-39"; "40-64"; "65+" |]
+let years = GroupIndex.Create(Series.Create(year, name = "year"), levels = [| 2024; 2025 |])
+let ages = GroupIndex.Create(Series.Create(age, name = "age"), levels = [| "18-39"; "40-64"; "65+" |])
+let answers = [| 3.1; 3.4; 4.0; 2.7; 3.3; 4.4 |]
+
+let model =
+    bayes {
+        let! average = parameter "average" (normal 0. 5.)
+        let! yearEffect = zeroSumEffects "year" (Dimension.ForGroups years) 1.
+        let! ageEffect = zeroSumEffects "age" (Dimension.ForGroups ages) 1.
+        let! table = zeroSumTable "year:age" (Dimension.ForGroups years) (Dimension.ForGroups ages) 0.5
+        let mean = average + yearEffect[years] + ageEffect[ages] + table[years, ages]
+        do! observeValues "y" (normal mean 0.2) answers
+    }
+    |> build
+```
+
+The draws hold `year:age[2024, 18-39]`, `year:age[2024, 40-64]` and so on, with the cells of each year together.
+`table[years, ages]` looks up the cell of each row of the data. `table[1, 2]` is one cell, here the last age group in the
+last year. To predict, pass a `Map` of each grouping, such as `table[years.Map([2025]), ages.Map(["65+"])]`. After a
+reload both groupings need their levels in the same order as in the fit.
+
+- **Keep the effects of the rows and the columns.** The table holds only what the year and the age group do not explain
+  together. Without `yearEffect`, the model would assume that both years have the same average.
+- **A cell without rows has an effect too.** The prior and the other cells of its row and column give it.
+- **A small table says little about its own scale.** With R rows and C columns the model samples (R − 1)(C − 1) values,
+  which is only two here. Two values tell you little about a standard deviation, so the prior of an estimated scale
+  matters a lot. This example sets the scale to a number instead.
+- **Many rows per cell can need a longer run,** with stronger settings than one set of groups. We simulated 12 datasets
+  for each of two tables, 2 by 3 and 4 by 6, with 64 rows per cell. The standard deviation was 1 within the cells and
+  for each of the three sets of effects. With all three scales estimated and the default settings, 2 of the 12 fits
+  passed `CheckSampling` for the smaller table and 4 of the 12 for the larger one. With the longer run described above,
+  11 and 6 passed. All 24 passed with `TargetAcceptance` at 0.999, `Warmup` at 3,000, `MaxDepth` at 12 and `Draws` at
+  4,000. All 24 also passed at the default settings when we fixed the three scales at 1.
+
+The scale is the standard deviation of independent normal effects before you subtract the average of each row and of
+each column, and add back the average of the table. `ZeroSumNormal` of PyMC gives it the same meaning if
+`n_zerosum_axes` is 2. With scale s the prior has these standard deviations.
+
+| Quantity | Standard deviation | With two rows, three columns and s = 1 |
+| --- | --- | ---: |
+| One effect | s√((1 − 1/R)(1 − 1/C)) | 0.577 |
+| Difference between two columns in one row | s√(2(1 − 1/R)) | 1 |
+| That difference in one row less the same difference in another | 2s, as for independent effects | 2 |
+
+If your prior describes the standard deviation of one effect, multiply the scale by √(R / (R − 1) × C / (C − 1)).
+
+The [C# tests][zero-sum-table-tests] run the example and check the standard deviations. The
+[F# tests][zero-sum-fsharp-tests] run the example too.
+
 [catch-rates]: samples/CatchRates/README.md
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
 [group-prediction]: samples/QuickStart/GroupPrediction.cs
@@ -395,5 +475,6 @@ The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the exa
 [hierarchical-tests]: test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs
 [fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
 [zero-sum-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumEffectsTests.cs
+[zero-sum-table-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumTableTests.cs
 [zero-sum-fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/ZeroSumEffectsTests.fs
 [lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior
