@@ -122,11 +122,92 @@ Five cautions apply:
   be the only chain that found the most probable region.
 - **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
 
+## See what warm-up learned
+
+Before it keeps any draws, each chain tunes itself. It learns two things:
+
+- The **step size** says how far the chain moves in one leapfrog step.
+- A **scale** for each coordinate says how widely the coordinate varies. The chain takes longer steps along a wide one.
+
+Every fit keeps both for each chain, with the divergences and depth limit hits of its warm-up. Here one prior is a
+hundred times as wide as the other:
+
+```csharp
+var model = new Model();
+model.Parameter("narrow", new Normal(0, 1));
+model.Parameter("wide", new Normal(0, 100));
+var compiled = model.Compile();
+var fit = compiled.Sample(new NutsOptions(42));
+for (var chain = 0; chain < fit.Chains; chain++)
+{
+    var warm = fit.Warmup(chain)!;
+    Console.WriteLine($"Chain {chain}: step size {warm.StepSize:F2}, {warm.Divergences} divergences in warm-up");
+    foreach (var parameter in compiled.Parameters)
+    {
+        for (var i = 0; i < parameter.Length; i++)
+        {
+            var scale = Math.Sqrt(warm.InverseMass[parameter.Offset + i]);
+            Console.WriteLine($"  {parameter.Name}[{i}] has scale {scale:F1}");
+        }
+    }
+}
+```
+
+```fsharp
+let model = Model()
+model.Parameter("narrow", Normal(0., 1.)) |> ignore
+model.Parameter("wide", Normal(0., 100.)) |> ignore
+let compiled = model.Compile()
+let fit = compiled.Sample(NutsOptions 42UL)
+
+for chain in 0 .. fit.Chains - 1 do
+    let warm = nonNull (fit.Warmup chain)
+    printfn $"Chain {chain}: step size {warm.StepSize:F2}, {warm.Divergences} divergences in warm-up"
+
+    for parameter in compiled.Parameters do
+        for i in 0 .. parameter.Length - 1 do
+            let scale = sqrt warm.InverseMass[parameter.Offset + i]
+            printfn $"  {parameter.Name}[{i}] has scale {scale:F1}"
+```
+
+This prints:
+
+```text
+Chain 0: step size 0.82, 3 divergences in warm-up
+  narrow[0] has scale 1.0
+  wide[0] has scale 101.8
+Chain 1: step size 0.81, 4 divergences in warm-up
+  narrow[0] has scale 0.9
+  wide[0] has scale 111.3
+Chain 2: step size 0.66, 2 divergences in warm-up
+  narrow[0] has scale 1.1
+  wide[0] has scale 104.5
+Chain 3: step size 0.72, 3 divergences in warm-up
+  narrow[0] has scale 1.0
+  wide[0] has scale 115.2
+```
+
+- **A few divergences in warm-up are normal.** While a chain looks for a good step size, it tries some that are far too
+  large. This model has no fault, yet with `Chains = 200` warm-up had at least one divergence in 199 of the chains.
+  `CheckSampling` counts only the divergences after warm-up.
+- **A scale is close to a standard deviation.** `InverseMass` holds its square, the variance that the chain
+  [estimated in its last window](#adapt-the-diagonal-mass-and-run-independent-chains). It applies to the coordinate that
+  the sampler moves. For a positive parameter, that is the logarithm.
+- **Every scale is 1 if warm-up did not learn them.** This happens with fewer than 20 warm-up steps or with
+  `AdaptMass = false`.
+- **No limit says which values are bad.** We have not tested one, and `CheckSampling` does not use these numbers.
+  Compare the chains with each other. They sample the same model, so one that learned very different values deserves a
+  look. Expect some spread: here the largest step size is 1.2 times the smallest.
+- **`Warmup` returns null if the draws come from a file without these results.** Package versions up to 0.27.0 did not
+  save them. For updated or resampled draws, `Sampler.Warmup(chain)` describes the original fit and leaves out the new
+  parameters.
+
 ## Record starts and tuning
 
-Use `NutsSampler.SampleRecorded` in `Axiotypic.Statistics.Bayesian.Sampling` to keep initialization attempts and warm-up
-diagnostics. The record contains private unconstrained coordinates, including rejected points. Store it separately from
-the posterior.
+`Sample` throws if a chain stops with an error, so you get neither draws nor warm-up results. Use
+`NutsSampler.SampleRecorded` in `Axiotypic.Statistics.Bayesian.Sampling` to keep the starting points that each chain
+tried, and the warm-up results of each chain that got that far. The record contains private unconstrained coordinates,
+including rejected points. Store it separately from the posterior.
 
 ```csharp
 var run = NutsSampler.SampleRecorded(compiled, options);

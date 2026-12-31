@@ -27,6 +27,9 @@ Version 5 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-ce
 Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined
 which observations entered the sample with your data. The file omits both, so you need them to rebuild the fit.
 
+Version 5 also keeps [what warm-up learned](Sampling.md#see-what-warm-up-learned): the step size, scales and divergences
+of each chain. For an older file `Warmup(chain)` returns null, even after you save its draws again.
+
 Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and
 0.27.0 read versions 1 to 3. Newer releases can read files from every earlier stable release.
 
@@ -131,9 +134,10 @@ out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calcul
 `SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
-with its dimension, even one that you did not keep. It also holds the name of each response of the original fit, and the
-name that you gave to its `CustomDistribution` or `CustomCountDistribution`. `Keep` does not remove these either. If the
-names must stay private, use codes in the model.
+with its dimension, even one that you did not keep. It also has the scales of every parameter, which show roughly how
+uncertain each one was on the sampler's scale. The file also holds the name of each response of the original fit, and
+the name that you gave to its `CustomDistribution` or `CustomCountDistribution`. `Keep` does not remove any of these. If
+the names must stay private, use codes in the model.
 
 ## Make a small file for predictions
 

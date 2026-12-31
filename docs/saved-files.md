@@ -1438,9 +1438,9 @@ needs a higher limit.
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
-Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds,
-separate transforms for elements without a design schema, the log likelihood kind `censored`, and the groups of the rows
-and columns of a table.
+Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds, separate
+transforms for elements without a design schema, the log likelihood kind `censored`, the groups of the rows and columns
+of a table, and the `tuning` of the sampler.
 
 The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
 Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
@@ -1490,7 +1490,29 @@ This small fit has one positive parameter and one response:
     "depth": { "array": "sampler.depth" },
     "leapfrogSteps": { "array": "sampler.leapfrogSteps" },
     "termination": { "array": "sampler.termination" },
-    "terminations": ["turning", "divergence", "maximumDepth"]
+    "terminations": ["turning", "divergence", "maximumDepth"],
+    "tuning": {
+      "parameters": 1,
+      "chains": [
+        {
+          "initialStepSize": 0.25, "stepSize": 0.6800278874487694, "massUpdates": 5, "meanAcceptance": 0.886586224416761,
+          "divergences": 8, "maximumDepthHits": 0, "leapfrogSteps": 3452
+        },
+        {
+          "initialStepSize": 0.5, "stepSize": 0.7961909040620881, "massUpdates": 5, "meanAcceptance": 0.88742511343858,
+          "divergences": 7, "maximumDepthHits": 0, "leapfrogSteps": 3462
+        },
+        {
+          "initialStepSize": 0.5, "stepSize": 0.6805553749793125, "massUpdates": 5, "meanAcceptance": 0.887580901355491,
+          "divergences": 9, "maximumDepthHits": 0, "leapfrogSteps": 3360
+        },
+        {
+          "initialStepSize": 0.25, "stepSize": 0.6630421843669778, "massUpdates": 5, "meanAcceptance": 0.886555300225534,
+          "divergences": 7, "maximumDepthHits": 0, "leapfrogSteps": 3308
+        }
+      ],
+      "inverseMass": { "array": "sampler.inverseMass" }
+    }
   }
 }
 ```
@@ -1601,6 +1623,23 @@ steps in a doubling that it discards. `leapfrogSteps` counts all attempts.
 depends on the momentum, which is not saved. The diagnostics of estimates, such as R-hat, are not saved. The library
 computes them again from the draws, and E-BFMI from the energies. The number of chains that could run at once is not
 saved either, because it does not change the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
+
+**What warm-up learned.** `sampler` has the optional part `tuning` from version 5. An older file does not have it, and
+neither does the file that a newer library makes from its draws.
+
+| Field | Content |
+| --- | --- |
+| `parameters` | How many parameters the original fit had. They come first in the list, because an update adds its own after them. For the kind `posterior` this is all of them. |
+| `chains` | One item for each chain, in order, with the fields below |
+| `inverseMass` | The squared scale of each coordinate of those parameters: a `float64` array of positive numbers with the shape chains, coordinates |
+
+| Field of a chain | Values |
+| --- | --- |
+| `initialStepSize`, `stepSize` | The first step size of warm-up, and the one that every retained transition used. Each has the limits of `initialStepSize` in the settings, and the first must equal that setting if it is present. |
+| `massUpdates` | How often warm-up changed the scales. If `adaptMass` is `false` or `warmup` is below 20, this must be 0 and every inverse mass 1. Otherwise it is from 1 to `warmup`. |
+| `meanAcceptance` | The average over the transitions of warm-up, from 0 to 1 |
+| `divergences`, `maximumDepthHits` | How many of these transitions stopped for each reason. The sum is at most `warmup`. |
+| `leapfrogSteps` | The total over warm-up, at least 1 for each transition and at most 2^`maxDepth` − 1. A transition that reached the maximum depth took all of them. |
 
 **Imports.** `import` keeps what a file from another program says about the original run. It is present instead of
 `sampler`, because such a file does not have the settings, the energies or the reasons to stop.

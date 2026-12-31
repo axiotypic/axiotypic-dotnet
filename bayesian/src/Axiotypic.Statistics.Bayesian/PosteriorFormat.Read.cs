@@ -84,19 +84,19 @@ internal static partial class PosteriorFormat
             var update = _content.Optional("update") is { } field ? ReadUpdate(field, kind, import) : null;
             var original = update?.OriginalDraws ?? import?.SourceDraws(_draws) ?? _draws;
             var seed = _content.Required("seed").Integer<ulong>();
-            var sampler = _content.Optional("sampler") is { } settings ? ReadSampler(settings, seed, original) : null;
-
-            var responses = ReadResponses(sampled: sampler is not null);
+            var settings = _content.Optional("sampler");
+            var responses = ReadResponses(sampled: settings is not null);
 
             // Read the weights first, because they say which draws can hold a value that is not finite.
             var importance = _content.Optional("weights") is { } weights
                 ? ReadWeights(weights, update?.WeightCheck ?? ReadImportCheck(_chains * original), original,
-                    independent: sampler is null && import is null)
+                    independent: settings is null && import is null)
                 : null;
             var schemas = ReadItems(_content.Optional("schemas"), ReadSchema);
             var dimensions = ReadItems(_content.Optional("dimensions"), item => ReadDimension(item, schemas));
             var parameters = import is null || _content.Optional("parameters") is not null
                 ? ReadParameters(schemas, dimensions) : [];
+            var sampler = settings is { } run ? ReadSampler(run, seed, original, parameters, updated: update is not null) : null;
             var variables = ReadVariables(parameters, schemas, dimensions);
             CheckUsed("schemas", schemas);
             CheckUsed("dimensions", dimensions);
@@ -374,11 +374,12 @@ internal static partial class PosteriorFormat
             return new ImportanceWeights(raw, normalized, check, original, independent);
         }
 
-        private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws)
+        private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws, ModelParameter[] parameters, bool updated)
         {
-            field.CheckObject("method", "warmup", "adaptMass", "targetAcceptance", "initialStepSize", "maxDepth", "maxEnergyIncrease",
+            string[] added = version >= 5 ? ["tuning"] : [];
+            field.CheckObject(["method", "warmup", "adaptMass", "targetAcceptance", "initialStepSize", "maxDepth", "maxEnergyIncrease",
                 "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth",
-                "leapfrogSteps", "termination", "terminations");
+                "leapfrogSteps", "termination", "terminations", .. added]);
             var method = field.Required("method");
             if (method.Text() != Nuts)
             {
@@ -451,7 +452,45 @@ internal static partial class PosteriorFormat
                 chains[chain] = records;
             }
 
-            return new SamplerDiagnostics(options, chains);
+            // An older file does not have this part, and neither does its copy in the newest version.
+            return new SamplerDiagnostics(options, chains,
+                field.Optional("tuning") is { } tuning ? ReadTuning(tuning, options, parameters, updated) : null);
+        }
+
+        private WarmupRecord[] ReadTuning(SavedField field, NutsOptions options, ModelParameter[] parameters, bool updated)
+        {
+            field.CheckObject("parameters", "chains", "inverseMass");
+
+            // Only an update can add parameters, and it adds them after those that warm-up tuned.
+            var tuned = parameters.AsSpan(0, Whole(field.Required("parameters"), updated ? 1 : parameters.Length, parameters.Length));
+            var coordinates = tuned[^1].Offset + tuned[^1].Length;
+            var inverseMass = Values<double>(field.Required("inverseMass"), [_chains, coordinates],
+                value => double.IsFinite(value) && value > 0, "positive numbers");
+            var list = field.Required("chains");
+            var records = ReadItems(list, item =>
+            {
+                item.CheckObject("initialStepSize", "stepSize", "massUpdates", "meanAcceptance", "divergences", "maximumDepthHits",
+                    "leapfrogSteps");
+                return new WarmupRecord(ReadStepSize(item.Required("initialStepSize")), ReadStepSize(item.Required("stepSize")), [],
+                    Whole(item.Required("massUpdates"), 0), Fraction(item.Required("meanAcceptance")),
+                    Whole(item.Required("divergences"), 0), Whole(item.Required("maximumDepthHits"), 0),
+                    Whole(item.Required("leapfrogSteps"), 1, long.MaxValue));
+            });
+            if (records.Length != _chains)
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"There must be one item for each chain at {list.Path}.");
+            }
+
+            for (var chain = 0; chain < records.Length; chain++)
+            {
+                records[chain] = records[chain] with { InverseMass = [.. inverseMass.Slice(chain * coordinates, coordinates)] };
+                if (!records[chain].IsValid(options, coordinates))
+                {
+                    throw field.Invalid("results that warm-up can give with the settings of the sampler");
+                }
+            }
+
+            return records;
         }
 
         private static NutsTermination[] ReadTerminations(SavedField field)

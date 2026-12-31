@@ -118,6 +118,7 @@ Axiotypic.Statistics.Bayesian.OrderedLogistic.OrderedLogistic(Axiotypic.Statisti
 Axiotypic.Statistics.Bayesian.ParameterTransform.LowerLog = 6 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.StickBreaking = 5 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.UpperLog = 7 -> Axiotypic.Statistics.Bayesian.ParameterTransform
+Axiotypic.Statistics.Bayesian.Posterior.Warmup(int chain) -> Axiotypic.Statistics.Bayesian.Sampling.WarmupRecord?
 Axiotypic.Statistics.Bayesian.RealDistribution.LogLikelihoods(System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.RefitSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.Categorical! training, Axiotypic.Statistics.Bayesian.Categorical! heldOut) -> Axiotypic.Statistics.Bayesian.RefitModel!
 Axiotypic.Statistics.Bayesian.RefitSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.RefitModel!
@@ -127,6 +128,7 @@ Axiotypic.Statistics.Bayesian.RowComparison.ExpectedRow.get -> int?
 Axiotypic.Statistics.Bayesian.RowComparison.Name.get -> string!
 Axiotypic.Statistics.Bayesian.RowComparison.RHat.get -> double
 Axiotypic.Statistics.Bayesian.RowComparison.Row.get -> int
+Axiotypic.Statistics.Bayesian.SamplerDiagnostics.Warmup(int chain) -> Axiotypic.Statistics.Bayesian.Sampling.WarmupRecord?
 Axiotypic.Statistics.Bayesian.ThresholdsExpr
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.Values.get -> Axiotypic.Statistics.Bayesian.Expr!

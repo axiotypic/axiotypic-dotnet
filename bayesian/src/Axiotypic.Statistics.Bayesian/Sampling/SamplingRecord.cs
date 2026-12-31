@@ -117,8 +117,6 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
             return false;
         }
 
-        // A transition attempts at least one step. Reaching the depth limit requires every doubling.
-        var fullTree = NutsTrajectory.CompleteSteps(Options.MaxDepth);
         var allStarted = true;
         var anyWarmup = false;
         for (var i = 0; i < Chains.Length; i++)
@@ -160,13 +158,7 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
             }
 
             anyWarmup = true;
-            if (!NutsTrajectory.IsValidStepSize(warm.StepSize) || !NutsTrajectory.IsValidStepSize(warm.InitialStepSize)
-                || (Options.InitialStepSize is double initial && warm.InitialStepSize != initial)
-                || !ValidMass(warm) || warm.MeanAcceptance is not (>= 0 and <= 1)
-                || warm.Divergences < 0 || warm.MaximumDepthHits < 0
-                || (long)warm.Divergences + warm.MaximumDepthHits > Options.Warmup
-                || warm.LeapfrogSteps < Options.Warmup + warm.MaximumDepthHits * (fullTree - 1)
-                || warm.LeapfrogSteps > Options.Warmup * fullTree)
+            if (!warm.IsValid(Options, Coordinates))
             {
                 return false;
             }
@@ -189,23 +181,6 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
             }
 
             return true;
-        }
-
-        bool ValidMass(WarmupRecord warm)
-        {
-            if (warm.InverseMass.IsDefault || warm.InverseMass.Length != Coordinates)
-            {
-                return false;
-            }
-
-            // The recorded sampler always starts at unit mass. Only a completed window can change it.
-            if (!Options.AdaptMass || Options.Warmup < MassAdaptation.MinimumIterations)
-            {
-                return warm.MassUpdates == 0 && !warm.InverseMass.AsSpan().ContainsAnyExcept(1.0);
-            }
-
-            return warm.MassUpdates > 0 && warm.MassUpdates <= Options.Warmup
-                && warm.InverseMass.All(value => double.IsFinite(value) && value > 0);
         }
     }
 }

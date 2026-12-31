@@ -75,7 +75,7 @@ public closed partial class ParameterDraws : DrawSet
     /// <summary>Pairs one scalar quantity with its retained transitions and checks sampling with the given or default limits.</summary>
     /// <remarks>
     /// Choose a quantity from this fit or from its named calculations and expected responses. The check includes
-    /// every quantity in the fit and the selected prediction. Starts and warm-up stay in <see cref="Posterior.Record"/>.
+    /// every quantity in the fit and the selected prediction. It leaves out <see cref="SamplerDiagnostics.Warmup"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The quantity is null.</exception>
     /// <exception cref="ArgumentException">The quantity comes from another fit, has different indices or is a simulation.</exception>
