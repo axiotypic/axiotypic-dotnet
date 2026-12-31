@@ -142,11 +142,41 @@ public sealed class DagLookupTests
     [Fact]
     public void ManyThreadsCanMakeTheFirstLookup()
     {
-        for (var round = 0; round < 50; round++)
+        const int threads = 8;
+        const int variables = 200;
+        var graphs = new Dag[100];
+        for (var i = 0; i < graphs.Length; i++)
         {
-            var graph = Dagitty.Read("dag { X -> Y Y -> Z }").Graph;
-            Parallel.For(0, 16, new() { CancellationToken = TestContext.Current.CancellationToken },
-                i => Assert.Same(graph.Variables[i % 3], graph.GetVariable(graph.Variables[i % 3].Id)));
+            var builder = new DagBuilder();
+            for (var j = 0; j < variables; j++)
+            {
+                builder.Observed(j.ToString(CultureInfo.InvariantCulture));
+            }
+
+            graphs[i] = builder.Build();
         }
+
+        // Release the threads together for each graph. The last variable is missing from an index that another thread
+        // is still filling.
+        using var barrier = new Barrier(threads);
+        var wrong = 0;
+        var workers = Enumerable.Range(0, threads).Select(_ => new Thread(() =>
+        {
+            foreach (var graph in graphs)
+            {
+                var last = graph.Variables[^1];
+                barrier.SignalAndWait();
+                DagVariable? found = null;
+                // An error that leaves a thread ends the test process.
+                if (Record.Exception(() => graph.TryGetVariable(last.Id, out found)) is not null || found != last)
+                {
+                    Interlocked.Increment(ref wrong);
+                }
+            }
+        })).ToArray();
+        Array.ForEach(workers, worker => worker.Start());
+        Array.ForEach(workers, worker => worker.Join());
+
+        Assert.Equal(0, wrong);
     }
 }

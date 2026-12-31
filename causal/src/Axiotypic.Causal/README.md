@@ -488,7 +488,7 @@ let x = graph.GetVariable "X"
 let question = graph.TotalEffect(x, graph.GetVariable "Y")
 
 match graph.TryGetVariable "Z" with
-| true, z -> printfn "%O" z
+| true, NonNull z -> printfn "Z has %d direct causes." (graph.Parents z).Count
 | _ -> printfn "The graph has no Z."
 ```
 

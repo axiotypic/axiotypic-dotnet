@@ -46,7 +46,7 @@ let ``An ID finds the handle that queries accept`` () =
     Assert.True(graph.CanReach(x, graph.GetVariable "Y"))
 
     match graph.TryGetVariable "Y" with
-    | true, y -> Assert.Same(graph.Variables[1], y)
+    | true, NonNull y -> Assert.Equal<DagVariable>([| x |], graph.Parents y)
     | _ -> Assert.Fail "Y must be found."
 
     let found, missing = graph.TryGetVariable "x"
