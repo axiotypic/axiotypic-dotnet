@@ -177,6 +177,17 @@ public sealed class ClassifierValidationTests
     }
 
     [Fact]
+    public void AnOverflowWhileComputingLogOddsKeepsTheOriginalException()
+    {
+        double[] y = [0, 0, 0, 1, 1, 1];
+        var split = Splits.FromAssignments([-1, -1, -1, -1, 0, 0]);
+        var error = new OverflowException("Cannot compute the second log odds.");
+        var plan = new TestClassifier { PredictionError = error };
+        Assert.Same(error, Assert.Throws<OverflowException>(() =>
+            Validation.CrossValidate(plan, Column(s_x), y, split, cancellationToken: Token)));
+    }
+
+    [Fact]
     public void TrainingProbabilitiesAreCheckedOnlyWhenRequested()
     {
         var split = Splits.FromAssignments([-1, -1, 0, -1, -1, 0]);
@@ -216,16 +227,35 @@ public sealed class ClassifierValidationTests
     }
 
     [Fact]
-    public void SelectionChecksTheRuleAgainWhenRefittingOnAllRows()
+    public void ChangingThePlanAndModelTogetherCannotReverseThePositiveLabel()
+    {
+        double[] y = [0, 0, 0, 1, 1, 1];
+        var split = Splits.FromAssignments([-1, -1, -1, -1, 0, 0]);
+        var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+        Check(() => Validation.CrossValidate(Plan(), Column(s_x), y, split, cancellationToken: Token));
+        Check(() => Validation.CrossValidate(Plan(), Sparse(s_x), y, split, cancellationToken: Token));
+        Check(() => Text().Fit(s_documents, y, cancellationToken: Token));
+        Check(() => Validation.CrossValidate(Text(), scores, s_documents, y, split, cancellationToken: Token));
+
+        static TestClassifier Plan() => new(new LabelRule(0, 1)) { ChangePlan = true };
+        static TextClassificationPipeline<TestModel> Text() => TextPipeline.Start(Transforms.CountWords()).Then(Plan());
+        static void Check(Action validate) => Assert.Contains("label rule",
+            Assert.Throws<InvalidOperationException>(validate).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SelectionChecksTheRuleAgainWhenRefittingOnAllRows(bool changePlan)
     {
         double[] y = [0, 1, 0, 0, 1, 1];
         var split = Splits.FromAssignments([-1, -1, 0, -1, -1, 0]);
         var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
         var weighted = scores.WithWeights([1, 2, 1, 1, 1, 1]);
-        var plan = new TestClassifier(fittedRule: new LabelRule(0, 1), changeAt: y.Length);
-        var text = TextPipeline.Start(Transforms.CountWords()).Then(plan);
-        Check(() => Validation.SelectBest(weighted, [plan], Column(s_x), y, split, cancellationToken: Token));
-        Check(() => Validation.SelectBest(weighted, [plan], Sparse(s_x), y, split, cancellationToken: Token));
+        TestClassifier Plan() => new(new LabelRule(0, 1), changeAt: y.Length) { ChangePlan = changePlan };
+        var text = TextPipeline.Start(Transforms.CountWords()).Then(Plan());
+        Check(() => Validation.SelectBest(weighted, [Plan()], Column(s_x), y, split, cancellationToken: Token));
+        Check(() => Validation.SelectBest(weighted, [Plan()], Sparse(s_x), y, split, cancellationToken: Token));
         var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 1));
         Check(() => Validation.SelectThreshold(text, s_documents, y, split, search, cancellationToken: Token));
 
@@ -316,7 +346,9 @@ public sealed class ClassifierValidationTests
     private sealed class TestClassifier(LabelRule? fittedRule = null, int changeAt = 0, double? invalid = null,
         int invalidLength = 2) : IWeightedBinaryClassifier<TestModel>, IWeightedSparseBinaryClassifier<TestModel>
     {
-        public LabelRule LabelRule { get; } = new();
+        public LabelRule LabelRule { get; private set; } = new();
+        internal bool ChangePlan { get; init; }
+        internal OverflowException? PredictionError { get; init; }
 
         public TestModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
             CancellationToken cancellationToken = default) => Model(targets.Length);
@@ -330,15 +362,32 @@ public sealed class ClassifierValidationTests
         public TestModel FitWeighted(SparseMatrix<double> features, ReadOnlySpan<double> targets, ReadOnlySpan<double> weights,
             FitOptions? options = null, CancellationToken cancellationToken = default) => Model(targets.Length);
 
-        private TestModel Model(int count) => new(count >= changeAt ? fittedRule ?? new LabelRule() : LabelRule,
-            invalid, invalidLength);
+        private TestModel Model(int count)
+        {
+            // The plan can change during a fold and return its original rule until the final fit.
+            if (ChangePlan && fittedRule is not null)
+            {
+                LabelRule = fittedRule;
+            }
+
+            var rule = count >= changeAt && fittedRule is not null ? fittedRule : new LabelRule();
+            return new TestModel(rule, invalid, invalidLength) { PredictionError = PredictionError };
+        }
     }
 
     private sealed class TestModel(LabelRule rule, double? invalid, int invalidLength) : BinaryClassificationModel(1, rule),
         ISparseBinaryClassificationModel
     {
+        internal OverflowException? PredictionError { get; init; }
+
         protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
         {
+            if (PredictionError is not null)
+            {
+                destination[0] = -2;
+                throw PredictionError;
+            }
+
             destination.Fill(double.NegativeInfinity);
             destination[^1] = double.PositiveInfinity;
         }

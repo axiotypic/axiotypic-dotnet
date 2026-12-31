@@ -14,10 +14,11 @@ public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBin
     {
         _pipeline = pipeline;
         _classifier = classifier;
+        LabelRule = classifier.LabelRule;
     }
 
     /// <summary>The two labels and the rule for turning a probability into a decision.</summary>
-    public LabelRule LabelRule => _classifier.LabelRule;
+    public LabelRule LabelRule { get; }
 
     /// <summary>Counts words in the training documents and fits the classifier to the resulting sparse rows.</summary>
     /// <remarks>The fit borrows the inputs for the duration of the call.</remarks>

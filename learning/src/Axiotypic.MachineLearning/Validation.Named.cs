@@ -87,8 +87,9 @@ public static partial class Validation
             classifier: true, cancellationToken);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
+        var rule = plan.LabelRule;
         return RunNamed(scoring, targets, split, options,
-            FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken, plan.LabelRule);
+            FoldFitOf(plan, rule, features, targets, cancellationToken, scoring.FitWeights), cancellationToken, rule);
     }
 
     /// <summary>Fits a sparse classifier once per fold and scores its predictions with all requested measures.</summary>
@@ -116,8 +117,9 @@ public static partial class Validation
             classifier: true, cancellationToken);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
+        var rule = plan.LabelRule;
         return RunNamed(scoring, targets, split, options,
-            FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken, plan.LabelRule);
+            FoldFitOf(plan, rule, features, targets, cancellationToken, scoring.FitWeights), cancellationToken, rule);
     }
 
     /// <summary>Compares dense regressors by the primary score and fits the winner to all rows.</summary>

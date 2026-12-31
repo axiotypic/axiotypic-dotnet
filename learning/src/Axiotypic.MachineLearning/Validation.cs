@@ -263,9 +263,9 @@ public static partial class Validation
                 {
                     predict(model, data, values);
                 }
-                catch (OverflowException error) when (binaryLabels is not null)
+                catch (OverflowException error) when (binaryLabels is not null
+                    && BinaryClassificationModel.HasNaNProbability(error))
                 {
-                    // BinaryClassificationModel itself rejects NaN. Add the source row when it wrote one.
                     CheckProbabilities(values, rows, fold, error);
                     throw;
                 }

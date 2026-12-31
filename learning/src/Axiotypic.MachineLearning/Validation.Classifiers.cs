@@ -89,8 +89,9 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
-        return RunClassifier(plan.LabelRule, targets, split, metric, run, FoldFitOf(plan, features, targets, cancellationToken),
-            cancellationToken);
+        var rule = plan.LabelRule;
+        return RunClassifier(rule, targets, split, metric, run,
+            FoldFitOf(plan, rule, features, targets, cancellationToken), cancellationToken);
     }
 
     /// <summary>Fits and tests a classifier on each fold of a split of sparse features, and scores its probabilities with
@@ -154,24 +155,28 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
-        return RunClassifier(plan.LabelRule, targets, split, metric, run, FoldFitOf(plan, features, targets, cancellationToken),
-            cancellationToken);
+        var rule = plan.LabelRule;
+        return RunClassifier(rule, targets, split, metric, run,
+            FoldFitOf(plan, rule, features, targets, cancellationToken), cancellationToken);
     }
 #pragma warning restore RS0026, RS0027
 
-    private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
-        double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
+    private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, LabelRule rule,
+        Tensor<double> features, double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : IBinaryClassificationModel
         => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
-            (_, training, labels, weights, options) => FitPlan(plan, training, labels, weights, options, cancellationToken),
+            (_, training, labels, weights, options) =>
+                FitPlan(plan, rule, training, labels, weights, options, cancellationToken),
             (model, rows, probabilities) => model.PredictProbabilitiesInto(rows.AsReadOnlyTensorSpan(), probabilities),
             cancellationToken, fitWeights, targets);
 
-    private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
-        double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
+    private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, LabelRule rule,
+        SparseMatrix<double> features, double[] targets, CancellationToken cancellationToken,
+        double[]? fitWeights = null)
         where TModel : ISparseBinaryClassificationModel
         => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
-            (_, training, labels, weights, options) => FitPlan(plan, training, labels, weights, options, cancellationToken),
+            (_, training, labels, weights, options) =>
+                FitPlan(plan, rule, training, labels, weights, options, cancellationToken),
             (model, rows, probabilities) => model.PredictProbabilitiesInto(rows, probabilities),
             cancellationToken, fitWeights, targets);
 
