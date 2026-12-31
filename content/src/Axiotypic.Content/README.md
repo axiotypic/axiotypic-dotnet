@@ -44,6 +44,8 @@ languages. It shows how to:
 - [save a page to a file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-a-page-to-a-file),
   so that an error never leaves half of one
 - [save images beside a Markdown file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-images-beside-a-markdown-file)
+- [write a document for Quarto](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-a-document-for-quarto)
+  and [write figures as PNG images](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-figures-as-png-images)
 - [open a figure from a terminal](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#open-a-figure-from-a-terminal),
   where its file is saved and how to turn that off
 - [show a report while the program runs](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-a-report-while-the-program-runs),
