@@ -162,11 +162,13 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 - **Mixed-effects fits.** A second table has the standard deviations between groups. A Gaussian fit shows its
   [Satterthwaite tests](#small-sample-inference). The first print prepares them, which can take time for a large fit. A
   fit of counts has only estimates and standard errors, because the library has no tests for it. A note names the
-  [formula of the standard errors](#standard-errors-for-counts). A warning says if the [fit is singular](#singular-fits).
+  [formula of the standard errors](#standard-errors-for-counts). A warning says if the [fit is singular](#singular-fits)
+  or if the [groups separate the answers](#groups-that-separate-the-answers).
 - **Missing columns.** A column that has no value in any row is left out, and a note or a warning says why. For example,
   the tests of a logistic or Poisson fit have no degrees of freedom. A fit that refuses its tests shows its estimates and
   the reason.
-- **Fits from a file.** A [loaded fit](#save-and-load-a-fit) prints the same text. `WithErrors` needs the training rows,
+- **Fits from a file.** A [loaded fit](#save-and-load-a-fit) prints the same text, with one exception. A binomial
+  mixed-effects fit cannot give the warning about separation, and a note says so. `WithErrors` needs the training rows,
   so fit the model again to use it.
 - **A narrow terminal.** To fit the table to the terminal, write it with `ConsoleContentWriter` from
   [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
@@ -2115,7 +2117,8 @@ differ by only 1.1, so these few data do not rule out either explanation.
 - **Time.** These fits took about six times as long.
 - **Groups with only zeros or only successes.** The likelihoods of counts are approximations. For such groups, they can
   be too high at very large variances, and a higher value is then no proof of a better fit. This is common with yes/no
-  answers. Do not trust a result with a very large variance. If the model has one deviation for each group, use
+  answers. Do not trust a result with a very large variance. Check if the
+  [groups separate the answers](#groups-that-separate-the-answers). If the model has one deviation for each group, use
   [adaptive quadrature](#counts-with-few-observations-per-group) and repeat the fit with more nodes.
 - **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
   Increase `MaxIterations`.
@@ -2123,6 +2126,62 @@ differ by only 1.1, so these few data do not rule out either explanation.
 - **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
   `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
 - **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.
+
+### Groups that separate the answers
+
+With yes/no data, every group can give the same answer in all its rows. A larger standard deviation between the groups
+then fits those rows even better, and the data may set no upper limit on it. `IsSeparated` is true if this can happen.
+The printed fit then has a warning.
+
+Here ten people each answer four questions. Four people get all of them right, and six get none right.
+
+```csharp
+int[] correct = [4, 4, 4, 4, 0, 0, 0, 0, 0, 0];
+int[] right = [.. correct.SelectMany(n => Enumerable.Range(1, 4).Select(question => question <= n ? 1 : 0))];
+var isRight = Series.Create(right, name: "right");
+int[] everyone = [.. Enumerable.Range(1, 10)];
+int[] ids = [.. everyone.SelectMany(id => Enumerable.Repeat(id, 4))];
+var person = Series.Create(ids, name: "person", categories: new CategorySet<int>(everyone));
+var quiz = GeneralizedLinearMixedModel.Fit(Bernoulli(isRight).On(Intercept + Varying(Intercept, person))).GetFitOrThrow();
+var separated = quiz.IsSeparated;                              // true
+var spread = Math.Sqrt(quiz.Varying[0].Covariance[0, 0]);      // 59
+```
+
+```fsharp
+let correct = [| 4; 4; 4; 4; 0; 0; 0; 0; 0; 0 |]
+let isRight = correct |> Array.collect (fun n -> Array.init 4 (fun question -> if question < n then 1 else 0))
+let ids = Array.init 40 (fun row -> 1 + row / 4)
+let person = Series.Create(ids, name = "person", categories = CategorySet<int>([| 1..10 |]))
+let answers = Bernoulli(Series.Create(isRight, name = "right")).On(Intercept + Varying(Intercept, person))
+let quiz = GeneralizedLinearMixedModel.Fit(answers).GetFitOrThrow()
+let separated = quiz.IsSeparated // true
+```
+
+The number 59 comes from the approximation, not from the data. With 7, 25 and 51 quadrature nodes, the standard
+deviation is 156, 712 and 27. Without an approximation, the log likelihood rises toward −6.73 as the standard deviation
+grows, and never reaches it. So no standard deviation is the best one.
+
+- **What it checks.** Each row must have only successes or only failures. Its fitted probability, without the offset,
+  must be above one half for successes and below it for failures. If you then multiply all coefficients and deviations by
+  the same number above one, every probability moves closer to its answer. So the likelihood stays above a positive value
+  however large the deviations become.
+- **What it means.** Do not rely on the size of the standard deviations or of the coefficients, which grow with them. We
+  simulated data with one varying intercept and integrated the likelihoods numerically. Of 1,194 Laplace fits, 80 were
+  separated. In 73 of these, no standard deviation was the best. In the other 7, one was, but a 95% likelihood interval
+  for it had no upper end. In 130 separated fits with varying slopes or two groupings, we made all effects larger
+  together. The interval for that scale had no upper end in 128.
+- **What to do.** Collect more answers from each group, if they can differ. A
+  [Bayesian model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
+  can limit the standard deviation with a prior. For an average effect over all groups, fit a logistic regression without
+  varying terms and allow for the groups in its [standard errors](#groups-of-rows).
+- **What it can miss.** If `IsSeparated` is false, the data can still leave the standard deviation without a limit. This
+  is common with one yes/no answer from each group.
+- **Large values without a warning.** The Laplace approximation often gives a standard deviation that is too large if the
+  groups differ a lot. In 220 simulated fits that were not separated, it was between 8 and 30. Half of these values were
+  more than 1.7 times those with 25 nodes. For example, add two people to the ten above, with two answers right and one
+  right. The fit is then not separated. The standard deviation is 15.7 with Laplace and 8.1 with 51 nodes.
+- **Fits from a file.** The check needs the training rows, so `IsSeparated` throws `InvalidOperationException` for a
+  loaded binomial fit. It is false for every Gaussian and Poisson fit.
 
 ### Small-sample inference
 
@@ -2408,7 +2467,7 @@ on the processor, the operating system and the version of .NET, as they do witho
 | Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
 | Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |
-| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
+| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block`, `ParametricBootstrapTest` and, for a binomial fit, `IsSeparated` |
 
 A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
 Check `fit.HasTrainingRows` first if your code accepts both kinds of fit. `fit.TrainingData` describes the file, so it is
@@ -2593,6 +2652,8 @@ at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
 - `IsSingular` flags a factor diagonal whose product with the largest absolute value in its local column is below
   `1e-4`, relative to residual scale for Gaussian models. For an unstructured block these are the columns of `Q`, so the
   flag does not depend on the origin of a predictor. Zero variance is a valid boundary estimate.
+- `IsSeparated` flags a binomial fit whose [groups separate the answers](#groups-that-separate-the-answers). The data may
+  then set no upper limit on a variance.
 - The [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
   include closed-form balanced designs and independent
   [R fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/mixed_models.R)
