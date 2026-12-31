@@ -66,6 +66,24 @@ public sealed class SavedRunTests
         {"method":"nuts","status":"notAttempted","effects":[],"details":[]}]}
         """;
 
+    // The first study again, under the plan with a new name and a wider prior. The program sha256sum gives the hash of original.v1.run.
+    private const string VersionTwo = """
+        {"format":"axiotypic.run-record","version":2,"plan":{"array":"plan"},
+        "study":{"id":"study","revision":"v1","rows":9,
+        "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+        "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b"},
+        "request":{"seed":"4102","grid":{"groups":["A","B","C"],"values":[8,10,12],"trialsPerCell":10},
+        "reanalysis":{"runFingerprint":"run-v1:b2d7159081bbc6cdac7fec7640c0268487d401d1458c2d562964e00a629eab42","seed":"4101",
+        "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+        "plan":{"array":"earlierPlan"},"kind":"exploratory","reason":"The sampler did not run"}},
+        "environment":{"library":"0.25.0","runtime":".NET 11.0.1","operatingSystem":"Ubuntu 24.04.5 LTS","architecture":"x64","vectorBits":256},
+        "notes":[],
+        "outcomes":[{"method":"wald","status":"canceled","effects":[],"details":[]},
+        {"method":"nuts","status":"failed","reason":"No start had a finite density.","effects":[],"details":[]}]}
+        """;
+
+    private static readonly string s_reanalysis = VersionTwo.ReplaceLineEndings("");
+
     private static readonly string s_changedPlan = VersionOneChangedPlan.ReplaceLineEndings("").Replace("CHANGED",
         "The plan differs from that of 'original', which the study replicates. Find out whether the two still answer the same question before you " +
         "compare them. The differences: id: changed from \\\"task-success-v1\\\" to \\\"task-success-v2\\\"; " +
@@ -117,13 +135,14 @@ public sealed class SavedRunTests
     }
 
     [Theory]
-    [InlineData("original.v1.run")]
-    [InlineData("changed-plan.v1.run")]
-    public void AFileSaysThatItHoldsARun(string name)
+    [InlineData("original.v1.run", 1)]
+    [InlineData("changed-plan.v1.run", 1)]
+    [InlineData("reanalysis.v2.run", 2)]
+    public void AFileSaysThatItHoldsARun(string name, int version)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name));
         var info = SavedFileInfo.Read(file);
-        Assert.Equal(("axiotypic.run-record", 1, SavedTrainingData.Derived, file.Length),
+        Assert.Equal(("axiotypic.run-record", version, SavedTrainingData.Derived, file.Length),
             (info.Format, info.Version, info.TrainingData, info.Length));
     }
 
@@ -338,6 +357,80 @@ public sealed class SavedRunTests
         AssertInvalid("InvalidValue", Build(s_changedPlan[..start] + s_changedPlan[end..], PlanText(ReplicateTests.ChangedPlan())));
     }
 
+    [Fact]
+    public void AReanalysisHasTheDocumentedContent()
+    {
+        var bytes = Bytes(Again());
+        Assert.Equal(s_reanalysis, Content(bytes));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "reanalysis.v2.run")), bytes);
+        Assert.Equal(bytes, BuildAgain(s_reanalysis));
+
+        var record = Load(bytes);
+        var earlier = record.Request.Reanalyzed!;
+        Assert.Equal(("study", "v1", 4101UL, AnalysisKind.Exploratory, "The sampler did not run"),
+            (earlier.StudyId, earlier.Revision, earlier.Seed, earlier.Kind, earlier.Reason));
+        Assert.Equal((Example().ComputeFingerprint(), OriginalRows), (earlier.RunFingerprint, earlier.RowFingerprint));
+        Assert.Equal(["\"task-success-v2\"", "2"], PlanDifference.Find(earlier.Plan, record.Plan).Select(difference => difference.Later));
+
+        // The saved request makes the same checks again.
+        Assert.Empty(record.Plan.Check(Data(Original), record.Request).Issues);
+        Assert.Equal([RunIssueCode.ReanalysisRowsChanged], record.Plan.Check(Data(CopyCells), record.Request).Issues.Select(issue => issue.Code));
+        Assert.Equal([RunIssueCode.ReanalysisStudyChanged], record.Plan.Check(Data(Original, "x"), record.Request).Issues.Select(issue => issue.Code));
+    }
+
+    [Fact]
+    public void ALimitForOneFileDoesNotChangeTheFingerprint()
+    {
+        // A plan this long needs a higher limit, also to load. The fingerprint takes no limits and must not need them.
+        var frame = Frame(Original);
+        var plan = Plan().WithEstimand(Estimand.LogOddsRatio(new string('x', 17 << 20), At(12, "C"), At(12, "A")));
+        var record = Finish(plan.Bind(StudyData.FromFrame("study", "v1", frame).WithUnit("age", "year"), OriginalRequest));
+        Assert.Throws<NotSupportedException>(() => record.Save(Stream.Null));
+        Assert.StartsWith("run-v1:", record.ComputeFingerprint(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("InvalidValue", "\"version\":2", "\"version\":1")]
+    [InlineData("UnknownVersion", "\"version\":2", "\"version\":3")]
+    [InlineData("MissingField", "\"runFingerprint\":\"run-v1:b2d7159081bbc6cdac7fec7640c0268487d401d1458c2d562964e00a629eab42\",", "")]
+    [InlineData("InvalidValue", "run-v1:b2", "run-v1:B2")]
+    [InlineData("InvalidValue", "run-v1:b2", "rows-v1:b2")]
+    [InlineData("InvalidValue", "run-v1:b2", "run-v1:b")]
+    [InlineData("InvalidValue", "\"seed\":\"4101\"", "\"seed\":4101")]
+    [InlineData("InvalidValue", "\"seed\":\"4101\",\"rowFingerprint\":\"rows-v1:8", "\"seed\":\"4101\",\"rowFingerprint\":\"rows-v1:9")]
+    [InlineData("InvalidValue", "\"seed\":\"4101\",\"rowFingerprint\":\"rows-v1:8", "\"seed\":\"4101\",\"rowFingerprint\":\"rows-v2:8")]
+    [InlineData("UnknownType", "\"exploratory\"", "\"exploratoryAnalysis\"")]
+    [InlineData("InvalidValue", "\"The sampler did not run\"", "\" \"")]
+    [InlineData("MissingField", ",\"reason\":\"The sampler did not run\"", "")]
+    [InlineData("UnknownField", "\"kind\":\"exploratory\"", "\"kind\":\"exploratory\",\"date\":1")]
+    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"planChanged\",\"message\":\"m\"}]")]
+    [InlineData("InvalidValue", "\"notes\":[]", "\"notes\":[{\"code\":\"reanalysisRowsChanged\",\"message\":\"m\"}]")]
+    public void AReanalysisThatDoesNotFitIsRefused(string word, string old, string replacement)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        Assert.Contains(old, s_reanalysis, StringComparison.Ordinal);
+        AssertInvalid(word, BuildAgain(s_reanalysis.Replace(old, replacement, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AReanalysisNeedsAnEarlierPlanOrAnotherSeed()
+    {
+        // The earlier plan is in the file only if it differs. Without it, the two seeds must.
+        AssertInvalid("InvalidValue", BuildAgain(s_reanalysis, PlanText(ReplicateTests.ChangedPlan())));
+        AssertInvalid("InvalidValue", BuildAgain(s_reanalysis, File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "study.plan.v1.json"))));
+        var same = s_reanalysis.Replace("\"plan\":{\"array\":\"earlierPlan\"},", "", StringComparison.Ordinal);
+        Assert.Equal("task-success-v1", Load(Build(same)).Request.Reanalyzed!.Plan.Id);
+        AssertInvalid("InvalidValue", Build(same.Replace("4102", "4101", StringComparison.Ordinal)));
+
+        // A run follows an earlier one or it does not, and only the first needs version 2.
+        AssertInvalid("InvalidValue", Build(s_versionOne.Replace("\"version\":1", "\"version\":2", StringComparison.Ordinal)));
+        var start = s_reanalysis.IndexOf(",\"reanalysis\"", StringComparison.Ordinal);
+        var link = s_reanalysis[start..s_reanalysis.IndexOf("},\"environment\"", StringComparison.Ordinal)]
+            .Replace("\"plan\":{\"array\":\"earlierPlan\"},", "", StringComparison.Ordinal);
+        AssertInvalid("InvalidValue", Build(s_replication.Replace("},\"environment\"", link + "},\"environment\"", StringComparison.Ordinal)
+            .Replace("\"version\":1", "\"version\":2", StringComparison.Ordinal)));
+    }
+
     [Theory]
     [InlineData("{\"code\":\"planChanged\",\"message\":\"m\"}")]
     [InlineData("{\"code\":\"streamOverlap\",\"message\":\"m\",\"method\":\"nuts\"}")]
@@ -397,6 +490,11 @@ public sealed class SavedRunTests
         ["replay"] = () => Finish(Plan().Bind(Data(Original), RunRequest.Replay(Example()))),
         ["replay of a replication"] = () => Finish(ReplicateTests.ChangedPlan().Bind(Data(Replication), RunRequest.Replay(Changed()))),
         ["changed plan"] = Changed,
+        ["reanalysis"] = Again,
+        ["reanalysis with the same plan"] = () => Finish(Plan().Bind(Data(Original), ReanalysisTests.Reanalyze(Example(), 1))),
+        ["reanalysis of a reanalysis"] = () => Finish(ReanalysisTests.GroupsOnly().Bind(Data(Original),
+            RunRequest.Reanalyze(Again(), 1, AnalysisKind.Planned, "a\n\ud83d\ude00"))),
+        ["replay of a reanalysis"] = () => Finish(ReplicateTests.ChangedPlan().Bind(Data(Original), RunRequest.Replay(Again()))),
         ["changed plan with no grid before"] = () =>
         {
             var plan = AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(SampleRule.RequireComplete("cell"))
@@ -726,6 +824,7 @@ public sealed class SavedRunTests
             "planChanged", "sameStudy", "suspectedReuse", "reuseNotChecked", "streamOverlap",
             "replayPlanChanged", "replayStudyChanged", "replayRowsChanged", "streamIdentityUnknown",
             "notAReplication", "estimateUnavailable", "estimateNotComparable", "drawsUnavailable",
+            "reanalysisStudyChanged", "reanalysisRowsChanged", "reanalysisUnchanged",
         ], Words<RunIssueCode>());
         Assert.Equal(
         [
@@ -767,6 +866,15 @@ public sealed class SavedRunTests
         return Finish(bound, MethodOutcome.Canceled(bound, Wald));
     }
 
+    private static RunRecord Again()
+    {
+        var bound = ReplicateTests.ChangedPlan().Bind(Data(Original), RunRequest.Reanalyze(Example(), 4102, AnalysisKind.Exploratory, "The sampler did not run")
+            .WithExpectedGrid(OriginalRequest.ExpectedGrid!));
+        return Finish(bound, MethodOutcome.Canceled(bound, Wald), MethodOutcome.Failed(bound, Nuts, "No start had a finite density."));
+    }
+
+    private static byte[] BuildAgain(string content, byte[]? earlierPlan = null) => BuildChanged(content, earlierPlan);
+
     private static byte[] BuildChanged(string content, byte[]? earlierPlan = null) =>
         Build(content, PlanText(ReplicateTests.ChangedPlan()), earlierPlan: earlierPlan ?? PlanText(Plan()));
 
@@ -801,7 +909,8 @@ public sealed class SavedRunTests
         return text[..from] + replacement + text[text.IndexOf(end, from, StringComparison.Ordinal)..];
     }
 
-    private static SavedFormat Format() => new("axiotypic.run-record", 1, SavedElementType.UInt8);
+    // One version more than the library reads, so that a test can write a file of a later one.
+    private static SavedFormat Format() => new("axiotypic.run-record", 3, SavedElementType.UInt8);
 
     private static SavedFile Open(byte[] bytes)
     {

@@ -1,0 +1,61 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Statistics.Modeling.Plans;
+
+/// <summary>The earlier run of the same study that a new analysis follows, and why there is a new one. It never changes.</summary>
+/// <remarks>
+/// It identifies one record and has none of the estimates, so keep the earlier record too. Keep both as private as the data, as
+/// with any <see cref="RunRecord"/>.
+/// </remarks>
+public sealed class ReanalyzedRun
+{
+    /// <param name="plan">The plan of the earlier run.</param>
+    /// <param name="studyId">The name of the study.</param>
+    /// <param name="revision">The name of the version of its data.</param>
+    /// <param name="seed">The seed of the earlier run.</param>
+    /// <param name="runFingerprint">The hash of the earlier record.</param>
+    /// <param name="rowFingerprint">The hash of the rows under the earlier plan.</param>
+    /// <param name="kind">When the new analysis was chosen.</param>
+    /// <param name="reason">Why there is a new analysis.</param>
+    internal ReanalyzedRun(AnalysisPlan plan, string studyId, string revision, ulong seed, string runFingerprint, string rowFingerprint,
+        AnalysisKind kind, string reason)
+    {
+        Plan = plan;
+        StudyId = studyId;
+        Revision = revision;
+        Seed = seed;
+        RunFingerprint = runFingerprint;
+        RowFingerprint = rowFingerprint;
+        Kind = kind;
+        Reason = PlanText.ForRecord(reason);
+    }
+
+    /// <summary>Gets the plan of the earlier run. Compare it with the new one with <see cref="PlanDifference.Find"/>.</summary>
+    public AnalysisPlan Plan { get; }
+
+    /// <summary>Gets the name of the study, which both runs analyze.</summary>
+    public string StudyId { get; }
+
+    /// <summary>Gets the name of the version of its data, which both runs analyze.</summary>
+    public string Revision { get; }
+
+    /// <summary>Gets the seed of the earlier run.</summary>
+    public ulong Seed { get; }
+
+    /// <summary>Gets the <see cref="RunRecord.ComputeFingerprint"/> of the earlier record.</summary>
+    /// <remarks>If a record has another one, it is a record of another run, or something in it was changed.</remarks>
+    public string RunFingerprint { get; }
+
+    /// <summary>Gets the <see cref="RunRecord.RowFingerprint"/> of the earlier run.</summary>
+    /// <remarks>It covers the columns of the earlier plan, so it differs from that of the new run if the plans use other columns.</remarks>
+    public string RowFingerprint { get; }
+
+    /// <summary>Gets whether the new analysis was planned before anyone saw an outcome of the study.</summary>
+    /// <remarks>This is what the person who made the request says. Nothing checks it.</remarks>
+    public AnalysisKind Kind { get; }
+
+    /// <summary>Gets why there is a new analysis, in the words of the person who made the request.</summary>
+    /// <remarks>Nothing checks this statement. Each control character is an escape, such as \u000A for a line feed.</remarks>
+    public string Reason { get; }
+}

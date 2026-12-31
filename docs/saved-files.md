@@ -1765,7 +1765,9 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 `axiotypic.run-record` says what a program asked of one study and what each method of the plan answered. Modeling owns
 the format. It uses the [layout](#the-file) with a checksum. The array `plan` holds the text of
 [the plan's own file](#the-fields-of-an-analysis-plan) as `uint8` values. A second array can hold the plan of
-[an earlier run](#a-run-that-replicates-another). The rest is in the manifest:
+an earlier run, which [the study replicates](#a-run-that-replicates-another) or [the run analyzes
+again](#a-run-that-analyzes-a-study-again). Only the last kind of run needs version 2. Every other record has version 1.
+The rest is in the manifest:
 
 ```json
 {
@@ -1815,6 +1817,7 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `study` | The name of the study and of its version of the data, the number of rows, and the fingerprints. `observedCellFingerprint` is present only if the plan has a grid. |
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
+| `reanalysis` | Part of `request`, and present only if the run analyzes the study of an earlier run again. [Its fields](#a-run-that-analyzes-a-study-again) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
 | `environment` | The version of Axiotypic.Statistics.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor and the widest vector in bits that .NET reports as hardware accelerated, or 0 for none. |
 | `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study or comes from a comparison of two records. |
@@ -1856,7 +1859,7 @@ is what the check compares with a grid.
   Check text from other sources before sharing it.
 - **A replay does not name the run that it repeats.** That run had the same plan, study, version, rows, seed and grid, so
   the file has what a new check needs. Binding a replay checks the row count and both applicable fingerprints against
-  the supplied study. A replay of a replication keeps its `parent`.
+  the supplied study. A replay of a replication keeps its `parent`, and one of a reanalysis keeps its `reanalysis`.
 
 ### A run that replicates another
 
@@ -1912,6 +1915,41 @@ A changed plan adds this to `parent`:
   the status `blocked` or `notAttempted`.
 - **The file has no estimate from the earlier run.** A comparison checks the earlier study, revision, plan, seed,
   fingerprints and methods that started. These can match more than one run.
+
+### A run that analyzes a study again
+
+A record of version 2 has a `reanalysis` in its `request`. It names the earlier record of the same study, and says why
+there is another analysis:
+
+```json
+"reanalysis": {
+  "runFingerprint": "run-v1:b2d7159081bbc6cdac7fec7640c0268487d401d1458c2d562964e00a629eab42",
+  "seed": "4101",
+  "rowFingerprint": "rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+  "plan": { "array": "earlierPlan" },
+  "kind": "exploratory",
+  "reason": "The sampler did not run"
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `runFingerprint` | `run-v1:`, and then the SHA-256 hash of the whole file of the earlier record |
+| `seed` | The seed of the earlier run |
+| `rowFingerprint` | The fingerprint of the rows in the earlier record, which covers the columns of the earlier plan |
+| `plan` | The array with the text of the earlier plan, as `uint8` values. It is present only if the two plans differ. |
+| `kind` | `planned` if someone chose the analysis before anyone saw an outcome of the study, or else `exploratory`. Nothing checks it. |
+| `reason` | Why there is another analysis, in the words of a person |
+
+- **The study is the same, so the file does not name it twice.** `study` has the name and the version of both runs.
+- **A change to the earlier record shows.** Its hash then differs from `runFingerprint`. The hash does not say what
+  changed or who made the record. The program `sha256sum` gives the same digits for the file that `Save` wrote.
+- **A later library must write the same bytes.** A record that is loaded and saved again keeps its version and its hash.
+  If it did not, a link to it would break.
+- **The reader checks what one file can show.** Without `plan`, the two seeds must differ. A `plan` must differ from that
+  of the record. If both plans use the same columns, the two row fingerprints must be equal. A record cannot have both a
+  `parent` and a `reanalysis`.
+- **The file has no estimate or status from the earlier run.** Keep that record too.
 
 ## The fields of a public report
 

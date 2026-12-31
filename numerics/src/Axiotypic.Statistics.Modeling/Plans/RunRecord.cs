@@ -60,6 +60,15 @@ public sealed class RunRecord : IContentSource
 
     internal StudyFingerprint Fingerprint { get; }
 
+    /// <summary>Hashes everything in the record, to identify it. A later <see cref="RunRequest.Reanalyze"/> refers to it by this.</summary>
+    /// <remarks>
+    /// The text is <c>run-v1:</c> and then the SHA-256 hash of the file that <see cref="Save"/> writes, in hexadecimal digits.
+    /// Two runs have different fingerprints if anything differs, such as the last digit of an estimate or the version of .NET.
+    /// The hash does not show who made a record.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The record cannot be saved.</exception>
+    public string ComputeFingerprint() => RunFormat.ComputeFingerprint(this);
+
     /// <summary>Gets the version of the library and the system of the program that made the record.</summary>
     /// <remarks>
     /// These are the facts about the program that called <see cref="AnalysisRun.Finish()"/>. A record from a file keeps those of
@@ -92,8 +101,19 @@ public sealed class RunRecord : IContentSource
             new("Status", row => row.Outcome.Status), new("Estimate", row => row.Effect?.Estimate),
             new("Lower", row => row.Effect?.Lower), new("Upper", row => row.Effect?.Upper),
             new("Level", row => row.Effect?.Level), new("Reason", row => row.Outcome.Reason));
-        return RichContent.Create(new ParagraphBlock(title),
-            new CalloutBlock(CalloutKind.Note, "Keep this report private. It can quote numbers from the study."), table)
+        var content = RichContent.Create(new ParagraphBlock(title));
+        if (Request.Reanalyzed is { } earlier)
+        {
+            var differences = PlanDifference.Find(earlier.Plan, Plan);
+            content = content.Add(
+                new ParagraphBlock(options.Text($"This run analyzes the study again. The earlier run had the plan '{earlier.Plan.Id}' and the seed {earlier.Seed}.")),
+                new ParagraphBlock(earlier.Kind == AnalysisKind.Planned
+                    ? "The authors say that they planned this analysis before anyone saw an outcome." : "This analysis is exploratory."),
+                new ParagraphBlock(options.Text($"Reason: {earlier.Reason}")),
+                new ParagraphBlock(differences.Count == 0 ? "Both runs have the same plan." : $"What changed in the plan: {PlanBinder.List(differences)}."));
+        }
+
+        return content.Add(new CalloutBlock(CalloutKind.Note, "Keep this report private. It can quote numbers from the study."), table)
             .WithIssues(options, Notes);
 
         // Both lists follow the plan, even for a method that never ran and has no effects.

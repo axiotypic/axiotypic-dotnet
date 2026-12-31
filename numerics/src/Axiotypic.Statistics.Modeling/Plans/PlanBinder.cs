@@ -63,6 +63,7 @@ internal sealed class PlanBinder
         CheckPlan();
         CheckRequest();
         CheckReplay();
+        CheckReanalysis();
         CheckParent();
         ReadColumns();
         CheckUnits();
@@ -73,6 +74,7 @@ internal sealed class PlanBinder
         if (!IsBlocked)
         {
             CheckReplayedRows();
+            CheckReanalyzedRows();
         }
 
         if (IsBlocked || BindFormula() is not { } specification)
@@ -218,6 +220,47 @@ internal sealed class PlanBinder
             Add(new RunIssue(RunIssueCode.ReplayRowsChanged, hasSameCells
                 ? "The grid counts match. Check for rows with other row keys, a different order or changes outside the grid."
                 : "The rows are not those in the record. A replay needs the same values and row keys in the same order."));
+        }
+    }
+
+    /// <summary>Compares the study, the plan and the seed with those of the run that a reanalysis follows.</summary>
+    private void CheckReanalysis()
+    {
+        // A replay of a reanalysis repeats its record, which has passed these checks.
+        if (_request is not { Reanalyzed: { } earlier, IsReplay: false })
+        {
+            return;
+        }
+
+        if (_data.StudyId != earlier.StudyId || _data.Revision != earlier.Revision)
+        {
+            Add(new RunIssue(RunIssueCode.ReanalysisStudyChanged,
+                $"A reanalysis needs version '{earlier.Revision}' of the study '{earlier.StudyId}', and this is version '{_data.Revision}' of " +
+                $"'{_data.StudyId}'. Use RunRequest.Replicate for an independent study, or RunRequest.Original for another version of the data."));
+        }
+
+        if (_request.Seed == earlier.Seed && PlanDifference.Find(earlier.Plan, _plan).Count == 0)
+        {
+            Add(new RunIssue(RunIssueCode.ReanalysisUnchanged,
+                "The plan and the seed are those of the earlier run. Use RunRequest.Replay to repeat it, or change one of them."));
+        }
+    }
+
+    /// <summary>Compares the rows with those of the run that a reanalysis follows, in the columns of the earlier plan.</summary>
+    private void CheckReanalyzedRows()
+    {
+        if (_request is not { Reanalyzed: { } earlier, IsReplay: false })
+        {
+            return;
+        }
+
+        var rows = StudyFingerprint.HasSameColumns(earlier.Plan, _plan) ? _fingerprint.Value.Rows : StudyFingerprint.FindRows(earlier.Plan, _data);
+        if (rows != earlier.RowFingerprint)
+        {
+            Add(new RunIssue(RunIssueCode.ReanalysisRowsChanged, rows is null
+                ? "A column that the earlier plan used is missing, has a missing value or has another type, so the check cannot tell whether the rows are " +
+                  "the same. Keep every column of the earlier plan in the study."
+                : "The rows are not those of the earlier run. A reanalysis needs the same values and row keys in the same order."));
         }
     }
 

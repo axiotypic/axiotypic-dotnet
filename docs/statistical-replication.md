@@ -192,7 +192,7 @@ execution. A second formula language would create a second set of semantics to t
 
 | Owner | Public types | Responsibility |
 | --- | --- | --- |
-| Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
+| Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `ReanalyzedRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
 | Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
 | Axiotypic.Statistics.Modeling | `Disclosure`, `AnalysisKind`, `PublicReport`, `PublicParentRun`, `WithheldItem` | Take what the authors release from a private record, and say what a reader can no longer check |
 | Axiotypic.Statistics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
@@ -249,11 +249,13 @@ static BinomialGrid Create(string[] groups, double[] values, int trialsPerCell);
 // RunRequest
 static RunRequest Original(ulong seed);
 static RunRequest Replicate(RunRecord original, ulong seed, string evidence);
+static RunRequest Reanalyze(RunRecord earlier, ulong seed, AnalysisKind kind, string reason);
 static RunRequest Replay(RunRecord record);
 bool IsReplay { get; }
 RunRequest WithExpectedGrid(BinomialGrid grid);
 RunRequest WithPlanChange(PlanChangeKind kind, string reason);   // Only for a replication
 ParentRun? Parent { get; }
+ReanalyzedRun? Reanalyzed { get; }
 
 // ParentRun
 string StudyId { get; }
@@ -265,6 +267,16 @@ IReadOnlyList<PhiloxStreamRange> Streams { get; }
 string Evidence { get; }
 AnalysisPlan Plan { get; }
 PlanChange? PlanChange { get; }   // Null if both runs have the same plan
+
+// ReanalyzedRun
+AnalysisPlan Plan { get; }
+string StudyId { get; }
+string Revision { get; }
+ulong Seed { get; }
+string RunFingerprint { get; }   // The ComputeFingerprint of the earlier record
+string RowFingerprint { get; }
+AnalysisKind Kind { get; }       // Planned or Exploratory
+string Reason { get; }
 
 // PlanChange
 PlanChangeKind Kind { get; }   // PlannedAmendment or ExploratoryAnalysis
@@ -442,10 +454,14 @@ original plan identity, private observed-cell fingerprint, recorded streams and 
 It supplies no coefficients or posterior draws. A plan other than that of the original run gives the blocking issue
 `PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts the change. Stream checks can still block individual
 methods. The record holds both plans, and `PlanChanged` holds back each comparison that uses a changed part.
-`PlanDifference.Find` lists what changed.
-`RunRequest.Replay(record)` restores the original grid and seed. Binding then stops if the plan, the study, its version
-or its ordered rows differ from those of the record. `ReplayComparison.Compare(original, replay, tolerance)` compares
-the new estimates. Prespecify the seed schedule or its derivation before examining outcomes.
+`PlanDifference.Find` lists what changed. `RunRequest.Replay(record)` restores the original grid and seed. Binding then
+stops if the plan, the study, its version or its ordered rows differ from those of the record.
+`ReplayComparison.Compare(original, replay, tolerance)` compares the new estimates. Prespecify the seed schedule or its
+derivation before examining outcomes. `RunRequest.Reanalyze(earlier, seed, kind, reason)` analyzes the rows of an
+earlier run again, under a changed plan or with another seed. It carries the plan and the hash of the earlier record,
+and the reason for another analysis. Binding stops if the study, its version or its rows differ. The rows are compared
+in the columns of the earlier plan, so the new plan can use others. The same plan with the same seed is a replay and is
+refused. The two runs share their data, so no comparison of independent studies accepts the pair.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second
@@ -1012,10 +1028,10 @@ Keep the existing refusal on unverifiable reloads. Independently recruited cohor
 [Compare two models of one study](../bayesian/Analysis-plans.md#compare-two-models-of-one-study) shows how to do this
 for two plans.
 
-**Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Refit with independent
-Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example, while retaining the same profiles. Report every estimate
-and failed run together. Repeating a seed checks replay. Changing a seed checks numerical stability. Altering a prior
-checks sensitivity. A second cohort checks replication.
+**Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Link its run to the first one
+with `RunRequest.Reanalyze`. Refit with independent Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example,
+while retaining the same profiles. Report every estimate and failed run together. Repeating a seed checks replay.
+Changing a seed checks numerical stability. Altering a prior checks sensitivity. A second cohort checks replication.
 
 ## 7. Persistence, verification and disclosure
 
