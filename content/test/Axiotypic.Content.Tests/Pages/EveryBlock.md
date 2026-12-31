@@ -80,7 +80,7 @@ Each value below shows as plain text, first in a list and then in a table.
 - An escape character (\\u001B) and one that reverses text (\\u202E) show as escapes
 
 | Text | Code |
-| --- | --- |
+| ------------------------------ | ------------------------------ |
 | \<script>alert(1)\</script> and \<b>not bold\</b> | `<script>alert(1)</script> and <b>not bold</b>` |
 | It costs \$5 or \$6, H\~2\~O is not x\^2\^, and \~\~nothing is struck out\~\~ | `It costs $5 or $6, H~2~O is not x^2^, and ~~nothing is struck out~~` |
 | \:<span></span>smile: is not a picture, and 12:30:45 is a time | `:smile: is not a picture, and 12:30:45 is a time` |

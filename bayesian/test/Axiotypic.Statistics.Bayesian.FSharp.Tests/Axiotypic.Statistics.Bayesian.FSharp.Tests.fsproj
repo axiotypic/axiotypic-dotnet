@@ -35,6 +35,7 @@
     <Compile Include="ForecastValidationTests.fs" />
     <Compile Include="CrossValidationTests.fs" />
     <Compile Include="GroupAverageTests.fs" />
+    <Compile Include="ZeroSumEffectsTests.fs" />
     <Compile Include="SamplingOperationTests.fs" />
     <Compile Include="ReplicationTests.fs" />
     <Compile Include="BayesianLogitTests.fs" />

@@ -10,6 +10,8 @@ open System.IO
 open System.Net
 open Axiotypic.Content
 open Axiotypic.DataFrames
+open Axiotypic.Drawing.Raster
+open Axiotypic.Plot
 open Axiotypic.Statistics
 
 /// Takes the place of the console, so that no test depends on the one that runs it.
@@ -75,6 +77,35 @@ let saveImages () =
             page.WriteHeading(1, "Dose study")
             page.Write figure),
         ImageFolder("docs/images", "images")
+    )
+
+let writeACallout (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out, Callouts = CalloutForm.Quarto)
+        page.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+
+let savePngImages () =
+    let options =
+        ContentOptions(
+            Formatters =
+                ContentFormatters.Empty.With<Figure>(fun figure inner ->
+                    let image = figure.ToContent(inner).Blocks[0] :?> ImageBlock
+                    let png =
+                        ImageSource.Png(fun stream -> PngWriter.Write(figure.Layout().Picture, stream, scale = 2.0))
+                    RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+        )
+
+    let panel = Plots.Points([| 5; 10; 20 |], [| 9.5; 23.7; 41.25 |])
+    let chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription "The response rises with the dose."
+
+    MarkdownContentWriter.Save(
+        "report.qmd",
+        (fun page ->
+            page.Write chart
+            page.WriteBlock(CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."))),
+        ImageFolder("images", "images"),
+        options,
+        CalloutForm.Quarto
     )
 
 let showAFigure (Console: GuideConsole) =
