@@ -51,6 +51,22 @@ builder.Services.AddHealthChecks()
     .AddCosmosChangeFeedContainers("orders-search-containers", "orders-search");
 ```
 
+`Deserialize` takes the settings of the serializer in one of three ways. Choose them to match the names in your documents:
+
+```csharp
+var web = item.Deserialize<Order>(JsonSerializerOptions.Web); // Matches "id" and "Id" to Id.
+var standard = item.Deserialize<Order>(); // Matches only "Id" to Id, and ignores "id".
+var generated = item.Deserialize(OrderJsonContext.Default.Order); // Works with trimming and Native AOT.
+```
+
+```fsharp
+let web = item.Deserialize<Order> JsonSerializerOptions.Web
+let standard = item.Deserialize<Order>()
+```
+
+Use these methods and not `item.Document.Deserialize`, whose `JsonException` is treated as transient. The feed would then
+deliver a malformed document again and again.
+
 The client can use any serializer. The library reads the feed and writes quarantine records with
 its own. If you registered the client with a key, set `CosmosClientKey`.
 
