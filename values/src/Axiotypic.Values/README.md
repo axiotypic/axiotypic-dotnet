@@ -27,7 +27,32 @@ The string converters for wrappers check the length **after** decoding JSON esca
 code units. The converters reject malformed Unicode with `JsonException` on input and output. Replacing a malformed
 character could turn two dictionary keys into the same property name.
 
-A converter does not write a value that it could not read back. See [the next section](#missing-empty-and-uninitialized-values).
+A wrapper written as a JSON number can be a dictionary key too. `AgreementLevel` below stands for your own wrapper around
+an `int`. In C# use
+
+```csharp
+var counts = new Dictionary<AgreementLevel, int> { [AgreementLevel.Agree] = 1 };
+var json = JsonSerializer.Serialize(counts); // {"1":1}
+```
+
+In F# use
+
+```fsharp
+let counts = Dictionary<AgreementLevel, int>()
+counts[AgreementLevel.Agree] <- 1
+let json = JsonSerializer.Serialize counts // {"1":1}
+```
+
+The key is the number in quotes, in any culture. A key is read only if it is spelled as a JSON number that the wrapper
+accepts. So `"007"`, `"+7"` and `" 7"` throw `JsonException`, although System.Text.Json reads the first two as keys of
+type `int`. NaN and infinity cannot be keys. If you derive a converter that writes values in another form, override
+`ReadAsPropertyName` and `WriteAsPropertyName` too, or its keys stay numbers.
+
+Two names can still be the same key, such as `"1"` and `"1.0"` for a `double` or `decimal`, or `"0"` and `"-0"` for a
+signed type. The last value then replaces the earlier ones, as it does for the plain types. To refuse such input, set
+`JsonSerializerOptions.AllowDuplicateProperties` to `false`. `YearDate`, `Length`, `Mass` and `Volume` cannot be keys.
+
+A converter does not write a value or key that it could not read back. See [the next section](#missing-empty-and-uninitialized-values).
 
 ## Missing, empty and uninitialized values
 

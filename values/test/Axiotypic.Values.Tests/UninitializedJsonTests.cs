@@ -15,7 +15,7 @@ namespace Axiotypic.Values;
 public sealed class UninitializedJsonTests
 {
     [Fact]
-    public void Each_number_converter_refuses_a_zero_that_it_would_not_read()
+    public void Each_number_converter_refuses_a_zero_value_or_key_that_it_would_not_read()
     {
         AssertRefusesZero(new JsonByteValueConverter<Positive<byte>>());
         AssertRefusesZero(new JsonSByteValueConverter<Positive<sbyte>>());
@@ -41,6 +41,14 @@ public sealed class UninitializedJsonTests
         var seven = new Positive<T>(T.CreateChecked(7));
         Assert.Equal("7", JsonSerializer.Serialize(seven, options));
         Assert.Equal(seven, JsonSerializer.Deserialize<Positive<T>>("7", options));
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<Positive<T>, int>>("""{"0":1}""", options));
+        _ = Assert.Throws<InvalidOperationException>(
+            () => JsonSerializer.Serialize(new Dictionary<Positive<T>, int> { [default] = 1 }, options));
+
+        var counts = new Dictionary<Positive<T>, int> { [seven] = 1 };
+        Assert.Equal("""{"7":1}""", JsonSerializer.Serialize(counts, options));
+        Assert.Equal(counts, JsonSerializer.Deserialize<Dictionary<Positive<T>, int>>("""{"7":1}""", options));
     }
 
     [Fact]
