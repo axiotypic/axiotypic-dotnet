@@ -11,6 +11,7 @@ These pages are for people who work on the libraries. To use a library, start wi
 | Choose a version number, or publish a release | [Versioning and releases](versioning.md) |
 | Check a result against other software | [Validation](numerical-validation.md) |
 | Save or read a file that has to last | [Rules for saved files](saved-files.md) |
+| Read or write the JSON of a data frame in any language | [JSON format of data frames](data-frame-json.md) |
 
 ## Design proposals
 

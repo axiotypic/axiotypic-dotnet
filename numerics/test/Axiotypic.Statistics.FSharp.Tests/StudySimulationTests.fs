@@ -54,6 +54,35 @@ let ``a goal can read the truth, and a failed study leaves bounds`` () =
     Assert.Equal(0.40, rate.HighestRate, 1e-12)
     Assert.Contains("Study 3 failed first with Exception.", report.ToString())
 
+// The guide shows these calls.
+[<Fact>]
+let ``the data of a failed study can be made again`` () =
+    let seen = ResizeArray()
+
+    let report =
+        StudySimulation.Run(
+            [| 80 |],
+            10,
+            42UL,
+            generate,
+            (fun data study _ ->
+                if study.Index = 6 then
+                    seen.Add data
+                    failwith "The fit did not converge."),
+            maxDegreeOfParallelism = 1
+        )
+        |> Seq.exactlyOne
+
+    let failed = report.Outcomes |> Seq.find (fun outcome -> outcome.Status = StudyStatus.Failed)
+    let random = PhiloxStreams.Create(report.Seed, report.Streams.Operation, report.Size, failed.Study.Index)
+    Assert.Equal(failed.Study.AnalysisSeed, random.NextUInt64())
+    let study = generate report.Size random
+    let struct (usual, lesson) = Assert.Single seen
+    let struct (usualAgain, lessonAgain) = study.Data
+    Assert.Equal<float>(usual, usualAgain)
+    Assert.Equal<float>(lesson, lessonAgain)
+    Assert.Equal(failed.Truth, Nullable study.Truth)
+
 [<Fact>]
 let ``a report compares the results with the truth`` () =
     // The estimates are 1, 2, 3, -4 and 5, and the true effect is 2. Estimates of at least 3 in size are claims.

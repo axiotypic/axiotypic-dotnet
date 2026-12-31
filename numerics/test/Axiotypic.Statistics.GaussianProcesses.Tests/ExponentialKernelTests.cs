@@ -115,6 +115,17 @@ public sealed class ExponentialKernelTests
     }
 
     [Fact]
+    public void ASmallVarianceScalesTheExponentialBeforeRounding()
+    {
+        // Both exponents give about 1.2 units of 2^-1074. Half that rounds up to one unit.
+        var result = new double[1];
+        Kernels.Exponential(0.5, 1).Cross(new([0], [1, 1]), new([744.25], [1, 1]), result);
+        Assert.Equal(double.Epsilon, result[0]);
+        Kernels.SquaredExponential(0.5, 1).Cross(new([0], [1, 1]), new([38.58], [1, 1]), result);
+        Assert.Equal(double.Epsilon, result[0]);
+    }
+
+    [Fact]
     public void AVeryLongOrShortRangeGivesFullOrNoCorrelation()
     {
         double[] inputs = [0, 1];

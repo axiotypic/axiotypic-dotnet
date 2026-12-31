@@ -104,7 +104,8 @@ internal sealed partial class MixedModelSolver
         // The gradient for counts reads each row's solution twice. Keep only its active entries, not all _d of them.
         _rowSolutions = _counts
             ? new double[checked(_n * _design.GroupCoordinates(0).Length)] : [];
-        _quadrature = method == MixedModelMethod.AdaptiveQuadrature ? new(spec.Response, _design, order) : null;
+        // One node gives Laplace exactly. Keep its corrected score from FindMode instead of recomputing it at the rounded mode.
+        _quadrature = order > 1 ? new(spec.Response, _design, order) : null;
         Array.Fill(_weights, 1);
         if (spec.Response is GaussianResponse response)
         {
@@ -248,7 +249,10 @@ internal sealed partial class MixedModelSolver
             // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
             var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
             var highest = peak;
-            foreach (var next in _counts ? _design.Extremes().Select(start => Climb(start)) : ClimbLadders())
+            // The points of a ladder have no correlations. The likelihood along it may not show a peak that has a strong one.
+            var climbs = _counts ? _design.Extremes().Select(start => Climb(start))
+                : ClimbLadders().Concat(_design.Correlated().Select(start => Climb(start)));
+            foreach (var next in climbs)
             {
                 if (!next.Found)
                 {

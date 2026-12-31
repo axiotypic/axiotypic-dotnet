@@ -99,6 +99,16 @@ public sealed class MixedPredictions : DrawSet
             return "One is an expected response or a calculation and the other is simulated.";
         }
 
+        if ((first.CategoryTrials is null) != (second.CategoryTrials is null))
+        {
+            return "Only one prediction gives counts by category.";
+        }
+
+        if (!first.CategoryTrials.AsSpan().SequenceEqual(second.CategoryTrials))
+        {
+            return "The trial totals for the category counts differ.";
+        }
+
         if (first.Dimension is { HasLabels: true } left && second.Dimension is { HasLabels: true } right)
         {
             for (var i = 0; i < first.Length; i++)

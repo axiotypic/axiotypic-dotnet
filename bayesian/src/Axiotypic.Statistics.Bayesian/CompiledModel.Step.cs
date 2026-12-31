@@ -41,6 +41,9 @@ public sealed partial class CompiledModel
                 case Operation.LogProportions:
                     StickBreaking.LogProportions(x, output);
                     break;
+                case Operation.ZeroSum:
+                    ZeroSumKernels.Effects(x, output);
+                    break;
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.LogTerms(Node, x, output);
                     break;
@@ -68,7 +71,7 @@ public sealed partial class CompiledModel
                     output[0] = LogSumKernels.LogSumExp(x);
                     return;
                 case Operation.Categorical:
-                    Node.Categorical!.Forward(x, Node.Indices, output);
+                    Node.Categorical!.Forward(x, Node.Indices, Node.Data, output);
                     break;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);
@@ -399,6 +402,9 @@ public sealed partial class CompiledModel
                 case Operation.LogProportions:
                     StickBreaking.AccumulateDerivatives(x, upstream, dx);
                     return;
+                case Operation.ZeroSum:
+                    ZeroSumKernels.AccumulateDerivatives(upstream, dx);
+                    return;
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.AccumulateDerivatives(Node, x, upstream, dx);
                     return;
@@ -613,7 +619,7 @@ public sealed partial class CompiledModel
                     VectorKernels.AccumulateNegated(dx, upstream);
                     return;
                 case Operation.Exp:
-                    VectorKernels.AccumulateProduct(dx, upstream, output);
+                    VectorFunctions.AccumulateExponentialSlopes(dx, upstream, x, output);
                     return;
                 case Operation.Sqrt:
                     for (var i = 0; i < dx.Length; i++)
@@ -627,7 +633,7 @@ public sealed partial class CompiledModel
                     {
                         // Adding one back to the result would lose the negative tail.
                         dx[i] += x[i] < BinomialKernels.SmallLogProbability
-                            ? LogSumKernels.ScaledExp(upstream[i], x[i]) : upstream[i] * Math.Exp(x[i]);
+                            ? GammaFunctions.ScaledExp(x[i], upstream[i], 1) : upstream[i] * Math.Exp(x[i]);
                     }
 
                     return;
@@ -639,7 +645,7 @@ public sealed partial class CompiledModel
                         if (upstream[i] != 0)
                         {
                             dx[i] -= x[i] < BinomialKernels.SmallLogProbability
-                                ? LogSumKernels.ScaledExp(upstream[i], x[i]) : upstream[i] / BinomialKernels.ExpMinusOne(-x[i]);
+                                ? GammaFunctions.ScaledExp(x[i], upstream[i], 1) : upstream[i] / BinomialKernels.ExpMinusOne(-x[i]);
                         }
                     }
 

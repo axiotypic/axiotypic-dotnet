@@ -8,23 +8,20 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>Fits a <see cref="GlmSpec"/>, which can give each row a frequency and a precision.</summary>
 /// <remarks>
 /// <para>
-/// A model without weights goes to <see cref="GeneralizedLinearModel"/> unchanged and gives the same numbers. Use that class
-/// directly if you never need weights.
+/// Without weights, the three models supported by <see cref="GeneralizedLinearModel"/> go directly to that class
+/// and give the same results.
 /// </para>
 /// <para>
-/// Every other model uses iteratively reweighted least squares, which is also known as Fisher scoring. Each step solves a
-/// least-squares problem in which row i has the weight <c>f ω (dμ/dη)² / V(μ)</c>. Here f is its frequency, ω its precision, μ
-/// its mean, η its linear predictor and V the variance law. For grouped binomial data μ is the expected number of successes, so
-/// the trials are in μ and V. See section 2.1 of
-/// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>. The weight in a Gaussian model does not
-/// depend on the mean, so there each further step only removes rounding.
+/// The other models use iteratively reweighted least squares. A Fisher scoring step gives row i the weight
+/// <c>f ω (dμ/dη)² / V(μ)</c>. Here f is its frequency, ω its precision, μ its mean, η its linear predictor and V the
+/// variance law. For grouped binomial data μ is the success probability. With n trials, <c>V(μ) = μ (1 − μ) / n</c>,
+/// so the weight includes n. See section 2.1 of <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn
+/// (1972)</see>. In a Gaussian model with the identity link the weight is constant, so further steps only remove rounding.
 /// </para>
 /// <para>
-/// With another link or variance law than those of <see cref="GeneralizedLinearModel"/>, a step uses the curvature of the
-/// deviance instead of these weights where it is positive. That changes only the number of steps. The covariance always uses
-/// the expected information, which is the sum of the weights times the products of the predictors. With the logit link for
-/// binomial data and the log link for Poisson data, it equals the curvature of the log likelihood. With another link the two
-/// differ for one data set, but they agree on average.
+/// For other links or variance laws, the solver can take a Newton step when the curvature of the deviance is positive.
+/// The covariance still uses the expected information, the sum of the weighted products of the predictors. For binomial
+/// data with a logit link and Poisson data with a log link, this equals the curvature of the negative log likelihood.
 /// </para>
 /// </remarks>
 public static class Glm

@@ -99,6 +99,7 @@ words:
   - baydin
   - bcaboot
   - bdiag
+  - Benjamini
   - Bera
   - betabinom
   - betainc
@@ -350,6 +351,7 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hochberg
   - Hoenig
   - hormann
   - Hotelling
@@ -495,6 +497,7 @@ words:
   - Marschner
   - Mathlib
   - mathml
+  - mathop
   - mathrm
   - Mathtext
   - matérn
@@ -770,6 +773,7 @@ words:
   - stepanov
   - Stieltjes
   - Stigler
+  - STIX
   - studentized
   - subnamespace
   - Säilynoja
@@ -928,6 +932,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Yekutieli
   - Ying
   - YMDHMS
   - zammitmangion
