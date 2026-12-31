@@ -13,8 +13,10 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// System.Text.Json collects the properties of a read-only dictionary in a <see cref="Dictionary{TKey, TValue}"/>. A
 /// repeated name keeps its first place there, so the order no longer says which of two names that sort as equal came last.
-/// This covers strings, which the default comparer orders by culture. For a custom key type whose comparer treats unequal
-/// keys as the same, a repeat can still lose its place.
+/// The serializer creates that dictionary itself and gives no converter or callback access to it, so nothing can replace the
+/// earlier entry. It therefore holds every value until the object ends, including those that a repeated name replaces.
+/// This covers strings, which the default comparer orders by culture. A repeat can still lose its place for a custom key
+/// type whose comparer treats unequal keys as the same, or if the caller reads strings with a converter for objects.
 /// </remarks>
 internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonConverter<string>
 {
@@ -23,7 +25,9 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
 
     private static long s_arrivals;
 
-    /// <summary>Returns the contract to use for a key. The contract for a type other than a string stays the same.</summary>
+    /// <summary>
+    /// Returns a contract that marks each name, or the same contract if this cannot wrap its converter.
+    /// </summary>
     internal static JsonTypeInfo Wrap(JsonTypeInfo key)
     {
         if (key is not JsonTypeInfo<string> { Converter: JsonConverter<string> converter })
@@ -36,7 +40,7 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
         return info;
     }
 
-    /// <summary>Returns the name that the JSON holds.</summary>
+    /// <summary>Returns the name that the JSON holds, for a name that this converter read.</summary>
     internal static string Remove(string name, JsonSerializerOptions options)
     {
         return options.AllowDuplicateProperties ? name[..^MarkLength] : name;

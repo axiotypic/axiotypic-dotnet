@@ -230,6 +230,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 - **References.** With `ReferenceHandler.Preserve`, an item that also appears elsewhere is written as a reference. JSON
   written without this resolver can fail to read with it, and the reverse. Change every program that exchanges such JSON
   at the same time. To keep stored JSON, read it with your old options and write it again with the new ones.
+- **Repeated names.** When it reads a `ReadOnlySortedValueDictionary<string, TValue>`, it holds every value until the
+  object ends, including values that a repeated name replaces. Limit the size of JSON from outside your program, or set
+  `AllowDuplicateProperties` to `false` to stop at an exact repeat.
 - **Long collections.** `SerializeAsync` can write a collection in parts.
 - **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
   key or item type.
