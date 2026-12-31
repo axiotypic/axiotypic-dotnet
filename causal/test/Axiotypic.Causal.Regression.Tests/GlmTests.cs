@@ -130,6 +130,10 @@ public sealed class GlmTests
         standardError = Math.Sqrt(0.25 / 4 + 0.25 / 4);
         radius = 1.959963984540054 * standardError;
         Check([0, 1, 0, 1, 0, 1, 0, 1], 0.5, 0.5);
+        // The two groups have different variances, so the gradient of the intercept is not zero.
+        standardError = Math.Sqrt(0.25 * 0.75 / 4 + 0.25 / 4);
+        radius = 1.959963984540054 * standardError;
+        Check([0, 0, 0, 1, 0, 0, 1, 1], 0.25, 0.5);
 
         void Check(int[] outcome, double low, double raised)
         {

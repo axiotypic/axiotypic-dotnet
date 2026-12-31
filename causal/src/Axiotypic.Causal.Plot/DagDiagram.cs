@@ -195,12 +195,17 @@ public sealed class DagDiagram
     public DagDiagram Intervene(DagVariable treatment, double value)
     {
         ArgumentNullException.ThrowIfNull(treatment);
-        if (!_layout.Graph.Variables.Contains(treatment))
+        IReadOnlyList<DagVariable> parents;
+        try
         {
-            throw new ArgumentException("The treatment does not belong to this graph.", nameof(treatment));
+            parents = _layout.Graph.Parents(treatment);
+        }
+        catch (ArgumentException exception)
+        {
+            // The graph names its own parameter.
+            throw new ArgumentException("The treatment does not belong to this graph.", nameof(treatment), exception);
         }
 
-        var parents = _layout.Graph.Parents(treatment);
         if (!double.IsFinite(value))
         {
             throw new ArgumentOutOfRangeException(nameof(value), "The intervention value must be finite.");
