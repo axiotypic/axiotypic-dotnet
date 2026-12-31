@@ -9,6 +9,9 @@ either kind from source.
 
 The names leave out the `Axiotypic.` prefix that every package has. The headings name the directory of each family.
 
+The [documentation site](https://axiotypic.github.io/axiotypic-dotnet/) is a prototype. It explains some of the methods
+and has an API reference for some of the libraries.
+
 ## Data and statistics
 
 ### `numerics/`

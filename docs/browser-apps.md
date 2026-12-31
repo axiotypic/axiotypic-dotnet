@@ -1,7 +1,13 @@
 # Use the packages in a browser app
 
-If an app targets .NET 11 and runs in the browser, such as a Blazor WebAssembly app, set `UseMonoRuntime` to `false` in
-the app's project file. The [installation guide](../README.md#use-a-package-in-a-browser-app) shows how.
+If an app targets .NET 11 and runs in the browser, such as a Blazor WebAssembly app, add this property to the app's
+project file:
+
+```xml
+<PropertyGroup>
+  <UseMonoRuntime>false</UseMonoRuntime>
+</PropertyGroup>
+```
 
 **Without the property, an app that uses `Axiotypic.Numerics` does not build, and gives the error `AXNU0001`.** The same
 is true if another package brings in Numerics.

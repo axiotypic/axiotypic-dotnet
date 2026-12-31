@@ -5,7 +5,8 @@ and F#. That page explains each step.
 
 1. A causal graph shows that the school's records cannot answer, because nobody measured motivation. A trial can.
 2. Power and assurance give the number of students in the trial.
-3. A Bayesian model estimates the gain from made-up scores, in which tutoring adds 4 points.
+3. A Bayesian model estimates the gain from made-up scores, in which tutoring adds 4 points. Its prior says that a loss
+   is as likely as a gain, although the plan expects a gain.
 
 ## Run the sample
 
@@ -35,5 +36,10 @@ The last digits of the interval can vary by processor, even with the same seed.
 
 - **The interval.** We worked out the posterior of the same scores with numerical integration, which draws no random
   numbers. Its 95% interval is 1.47 to 5.90.
-- **The two programs.** A [test](../../test/Axiotypic.Causal.Samples.Tests/TutoringTrialSampleTests.cs) runs both. It also
-  checks that the C# code in the repository's README is the code of this sample. If you change one, change the other.
+- **The two programs.** A [test](../../test/Axiotypic.Causal.Samples.Tests/TutoringTrialSampleTests.cs) runs both.
+- **The repository's README.** It shows the C# code of this sample. If you change one, change the other. This script
+  compares them, and the lint workflow runs it:
+
+  ```shell
+  dotnet run --file eng/CheckReadme.cs
+  ```

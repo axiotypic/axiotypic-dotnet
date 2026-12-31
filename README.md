@@ -1,13 +1,17 @@
 # axiotypic-dotnet
 
-Open-source .NET libraries for C# and F#. Most are for statistics and numerical work. Others cover measurements,
-validated value types, language and country codes, and command-line tools.
+Open-source .NET libraries for C# and F#. Each link opens a list of libraries, with a guide for each one:
 
-The [list of libraries](docs/libraries.md) links to the guide for each one. The
-[documentation site](https://axiotypic.github.io/axiotypic-dotnet/) is a prototype. It explains some of the methods and
-has an API reference for some of the libraries.
+- **[Data and statistics](docs/libraries.md#data-and-statistics):** data frames, statistics, regression, Bayesian models,
+  causal graphs, machine learning, measurements and numerical methods
+- **[Figures and reports](docs/libraries.md#figures-and-reports):** plots, drawing, fonts, and text, Markdown and HTML
+  output
+- **[Values and language](docs/libraries.md#values-and-language):** value types and quantities, language, country and
+  currency codes, localized text, linguistic annotations and collections
+- **[Applications and services](docs/libraries.md#applications-and-services):** command-line tools, operation outcomes,
+  OpenAPI schemas, Azure Cosmos DB and SQL Server deployment
 
-The libraries have not reached version 1.0.0, so a new release can change an API. The
+Until version 1.0.0, a new release can change an API. The
 [release notes](https://github.com/axiotypic/axiotypic-dotnet/releases) describe each breaking change.
 
 ## Example: does tutoring raise test scores?
@@ -56,8 +60,8 @@ motivation. A trial can.
 
 ### 2. Choose the size of the trial
 
-Scores have a standard deviation of about 10 points. **Power** is the chance that the trial finds a gain of a given
-size. **Assurance** allows for doubt about that size. It is the chance that there is a gain and the trial finds it.
+**Power** is the chance that the trial finds a gain of a given size. **Assurance** allows for doubt about that size. It
+is the chance that there is a gain and the trial finds it.
 
 ```csharp
 var test = PlannedTTest.TwoSample(standardDeviation: 10, AlternativeHypothesis.Greater, level: 0.025);
@@ -69,13 +73,13 @@ Console.WriteLine($"{test.GetProbabilityOfSuccess(64, belief):F2}"); // 0.67, th
 Console.WriteLine(test.FindSize(target: 0.8, belief).Size);          // 148 in each group, for an assurance of 80%.
 ```
 
-Both targets of 80% are for a one-sided t-test. To plan for a decision from a Bayesian model, like the one below,
+These sizes are for a one-sided t-test. For a decision from a Bayesian model,
 [simulate the study](bayesian/samples/StudyPlanning/README.md).
 
 ### 3. Estimate the gain
 
 No trial has taken place, so the program makes up scores in which tutoring adds 4 points. A Bayesian model combines them
-with a **prior**, which says what is plausible before the data. Here a loss is as likely as a gain.
+with a **prior**, which says what is plausible before the data.
 
 ```csharp
 var random = new Philox(seed: 1);
@@ -96,29 +100,19 @@ var points = fit["gain"];
 Console.WriteLine($"{points.Quantile(0.025):F1} to {points.Quantile(0.975):F1}"); // 1.5 to 5.9
 ```
 
-In one run, the estimated 95% credible interval for the gain was 1.5 to 5.9 points. Given the model and these scores, the
-gain has a 95% chance of being in the interval. The last digits can vary by processor.
+Given the model and these scores, the gain has a 95% chance of being between about 1.5 and 5.9 points.
 
-The [TutoringTrial sample](causal/samples/TutoringTrial/README.md) has this program in C# and F#.
-
-### Go further
-
-- [Check a causal graph](causal/src/Axiotypic.Causal/README.md), or
-  [estimate an effect from records](causal/samples/BayesianTutoring/README.md) when the common cause was measured.
-- [Plan a study](numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size) with t-tests, two proportions or
-  simulation.
-- [Build and check a Bayesian model](bayesian/src/Axiotypic.Statistics.Bayesian/README.md).
-- [Draw figures](plot/src/Axiotypic.Plot/README.md) of data, [causal graphs](causal/src/Axiotypic.Causal.Plot/README.md)
-  and [Bayesian fits](bayesian/src/Axiotypic.Statistics.Bayesian.Plot/README.md).
-
-These guides have examples in F# too.
+The [TutoringTrial sample](causal/samples/TutoringTrial/README.md) has this program in C# and F#. To go further, read how
+to [check a causal graph](causal/src/Axiotypic.Causal/README.md),
+[plan a study](numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size),
+[build a Bayesian model](bayesian/src/Axiotypic.Statistics.Bayesian/README.md) or
+[draw figures](plot/src/Axiotypic.Plot/README.md).
 
 ## Install a package
 
 You need the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), and a project that targets `net11.0` or
-later. The packages are on a public feed on feedz.io, not on nuget.org. The feed needs no sign-in.
-
-In your project's directory, create a `nuget.config`, add the feed to it and add the packages. These two run the example:
+later. The packages are on a public feed, not on nuget.org. In your project's directory, add the feed and the packages.
+These two run the example:
 
 ```shell
 dotnet new nugetconfig
@@ -129,35 +123,15 @@ dotnet add package Axiotypic.Statistics.Bayesian
 
 If you already have a `nuget.config`, skip the first command and give the path of your file in the second.
 
-- **Use one version.** Give every Axiotypic package the same version. Only the latest release is supported.
-- **Limit the feed.** [These settings](docs/versioning.md#use-the-feed) let only Axiotypic packages come from it.
-- **Upgrade from version 0.24.0 or earlier.** Some packages have [new names](docs/versioning.md#packages-with-new-names).
+Give every Axiotypic package the same version. The versioning guide shows how to
+[limit the feed to these packages](docs/versioning.md#use-the-feed), and lists the
+[names that changed](docs/versioning.md#packages-with-new-names) after version 0.24.0.
 
 ## Use a package in a browser app
 
-If an app targets .NET 11 and runs in the browser, such as a Blazor WebAssembly app, add this property to the app's
-project file:
-
-```xml
-<PropertyGroup>
-  <UseMonoRuntime>false</UseMonoRuntime>
-</PropertyGroup>
-```
-
-**Without it, an app that uses `Axiotypic.Numerics` does not build, and gives the error `AXNU0001`.** In versions up to
-0.22.0 it builds, but can return wrong values. [Browser apps](docs/browser-apps.md) gives the reason and lists the
-packages that we test there.
-
-## Find a library
-
-| Subject | Start with |
-| --- | --- |
-| Data and statistics | [Data frames](numerics/src/Axiotypic.DataFrames/README.md), [statistics](numerics/src/Axiotypic.Statistics/README.md), [regression](numerics/src/Axiotypic.Statistics.Regression/README.md), [Bayesian models](bayesian/src/Axiotypic.Statistics.Bayesian/README.md), [causal graphs](causal/src/Axiotypic.Causal/README.md), [machine learning](learning/src/Axiotypic.MachineLearning/README.md), [measurements](measurements/README.md) and [numerical methods](numerics/src/Axiotypic.Numerics/README.md) |
-| Figures and reports | [Plots](plot/src/Axiotypic.Plot/README.md), [drawing](drawing/src/Axiotypic.Drawing/README.md), [fonts and text layout](typography/src/Axiotypic.Typography/README.md) and [text, Markdown and HTML output](content/src/Axiotypic.Content/README.md) |
-| Values and language | [Value types and quantities](values/src/Axiotypic.Values/README.md), [language, country and currency codes](globalization/src/Axiotypic.Globalization/README.md), [localized text](localization/src/Axiotypic.Localization.Generators/README.md), [linguistic annotations](language/src/Axiotypic.Language.Annotations/README.md), [collections](collections/src/Axiotypic.Collections/README.md) and [core types](core/src/Axiotypic.Core/README.md) |
-| Applications and services | [Command-line tools](commandline/src/Axiotypic.CommandLine/README.md), [operation outcomes](outcomes/src/Axiotypic.Outcomes/README.md), [OpenAPI schemas](openapi/src/Axiotypic.OpenApi/README.md), [Azure Cosmos DB](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) and [SQL Server deployment](sql/src/Axiotypic.Sql.Deployment/README.md) |
-
-The [full list](docs/libraries.md) has every package and the libraries in development.
+If an app targets .NET 11 and runs in the browser, add `<UseMonoRuntime>false</UseMonoRuntime>` to a `PropertyGroup` in
+its project file. Without it, the build can stop with the error `AXNU0001`. [Browser apps](docs/browser-apps.md) gives
+the reason and lists the packages that we test there.
 
 ## Get help
 
@@ -166,15 +140,8 @@ report a security problem, follow the [security policy](SECURITY.md) and do not 
 
 ## Build and test
 
-You need the .NET SDK version that `global.json` names.
-
-```shell
-dotnet build Axiotypic.slnx
-dotnet test --solution Axiotypic.slnx
-```
-
-To make a change, follow the [contributor guide](CONTRIBUTING.md). The [documentation index](docs/README.md) lists the
-plans and the guides for people who work on the libraries.
+The [contributor guide](CONTRIBUTING.md#build-and-test) has the commands, and the steps to make a change. The
+[documentation index](docs/README.md) lists the plans and other guides.
 
 ## License
 
