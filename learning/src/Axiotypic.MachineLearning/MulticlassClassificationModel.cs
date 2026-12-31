@@ -71,9 +71,13 @@ public abstract class MulticlassClassificationModel : IMulticlassClassificationM
     public string[] PredictLabels(Tensor<double> features)
     {
         ArgumentNullException.ThrowIfNull(features);
-        var view = features.AsReadOnlyTensorSpan();
-        var count = DenseData.CheckWidth(view, FeatureCount);
-        DenseData.CheckFeatures(view, acceptsMissingFeatures: AcceptsMissingFeatures);
+        return PredictLabelsSpan(features.AsReadOnlyTensorSpan());
+    }
+
+    internal string[] PredictLabelsSpan(in ReadOnlyTensorSpan<double> features)
+    {
+        var count = DenseData.CheckWidth(features, FeatureCount);
+        DenseData.CheckFeatures(features, acceptsMissingFeatures: AcceptsMissingFeatures);
         var labels = new string[count];
 
         // The probabilities of all rows can need far more memory than the features and the labels, or not fit in an array.
@@ -83,7 +87,7 @@ public abstract class MulticlassClassificationModel : IMulticlassClassificationM
         while (start < count)
         {
             var rows = Math.Min(batch, count - start);
-            PredictChecked(view.Slice(start..(start + rows), ..), buffer.AsSpan(0, rows * Classes.Count));
+            PredictChecked(features.Slice(start..(start + rows), ..), buffer.AsSpan(0, rows * Classes.Count));
             for (var row = 0; row < rows; row++)
             {
                 var probabilities = buffer.AsSpan(row * Classes.Count, Classes.Count);
