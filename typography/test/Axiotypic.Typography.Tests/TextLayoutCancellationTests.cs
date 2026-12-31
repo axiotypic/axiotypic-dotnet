@@ -1,9 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Axiotypic.Testing;
 using Axiotypic.Typography.Fonts;
+using Axiotypic.Typography.Internal.Planning;
 
 namespace Axiotypic.Typography.Tests;
 
@@ -102,6 +105,57 @@ public class TextLayoutCancellationTests
         AssertSame(TextLayout.SingleLine(Mixed, fresh, TestContext.Current.CancellationToken), line);
     }
 
+    // Each of these tests is about one check, and fails if that one is removed. The others would stop the work later, or not
+    // at all.
+    [Fact]
+    public void LayoutChecksBetweenTheClustersOfARun()
+    {
+        using var source = new CancellationTokenSource();
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12);
+
+        AssertCanceled(() => TextLayout.TrySingleLine("AV", style, source.Token, out _, out _), source.Token);
+    }
+
+    [Fact]
+    public void LayoutChecksBetweenTheClustersOfAnUnsupportedRun()
+    {
+        using var source = new CancellationTokenSource();
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12) { UnsupportedText = UnsupportedText.Replace };
+
+        AssertCanceled(() => TextLayout.TrySingleLine("\u0633\u0644", style, source.Token, out _, out _), source.Token);
+    }
+
+    [Fact]
+    public void LayoutChecksBeforeItLooksForAFallback()
+    {
+        using var source = new CancellationTokenSource();
+        var readsFallback = false;
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12)
+        {
+            FallbackFaces = [ObservedFont.Load(() => readsFallback = true)],
+        };
+
+        // The selector makes layout look for the character in the next font.
+        AssertCanceled(() => TextLayout.TrySingleLine("A\uFE0F", style, source.Token, out _, out _), source.Token);
+        Assert.False(readsFallback);
+    }
+
+    [Fact]
+    public void LayoutChecksBetweenRuns()
+    {
+        using var source = new CancellationTokenSource();
+        var style = new TextStyle(DejaVuSans.Regular, 12);
+
+        // Layout asks for the plan of a run after its last check in that run.
+        PlansOf(style) = new(new ObservedComparer(source.Cancel));
+
+        // The library lacks the script of the second run, and would report that without another check.
+        AssertCanceled(() => TextLayout.TrySingleLine("A\u0633", style, source.Token, out _, out _), source.Token);
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_plans")]
+    private static safe extern ref ConcurrentDictionary<string, ShapePlan> PlansOf(TextStyle style);
+
     private static void Set(bool tries, TextStyle style, CancellationToken token, string text = Text)
     {
         if (tries)
@@ -139,6 +193,18 @@ public class TextLayoutCancellationTests
         foreach (var (one, other) in expected.Runs.Zip(actual.Runs))
         {
             Assert.Equal<PositionedGlyph>(one.Glyphs, other.Glyphs);
+        }
+    }
+
+    /// <summary>Compares text exactly, and tells a test when a dictionary looks for a key.</summary>
+    private sealed class ObservedComparer(Action onLookup) : IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y) => string.Equals(x, y, StringComparison.Ordinal);
+
+        public int GetHashCode(string obj)
+        {
+            onLookup();
+            return obj.GetHashCode(StringComparison.Ordinal);
         }
     }
 }

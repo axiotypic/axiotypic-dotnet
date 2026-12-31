@@ -21,7 +21,10 @@ internal static class ObservedFont
         using var stream = typeof(DejaVuSans).Assembly.GetManifestResourceStream("DejaVuSans.ttf")!;
         var face = FontFace.Load(stream);
 
-        var field = typeof(FontFace).GetField("_shapingFont", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        const string Field = "_shapingFont";
+        var field = typeof(FontFace).GetField(Field, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new MissingFieldException(
+                $"{nameof(ObservedFont)} needs the private field {nameof(FontFace)}.{Field}. If it has a new name, change it here.");
         var wrap = typeof(ObservedFont)
             .GetMethod(nameof(Wrap), BindingFlags.Static | BindingFlags.NonPublic)!
             .MakeGenericMethod(Assert.Single(field.FieldType.GetGenericArguments()));
