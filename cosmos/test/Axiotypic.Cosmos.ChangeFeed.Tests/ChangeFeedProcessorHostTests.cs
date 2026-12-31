@@ -707,6 +707,18 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.DoesNotContain(_gateway.Requests, request => request != "GET /");
     }
 
+    // Lease IDs are compared exactly, so a name in another case has other leases.
+    [Fact]
+    public async Task ANameInAnotherCaseStopsTheHostWithAnotherOptionsMonitor()
+    {
+        using var host = CreateWithFixedOptions("ORDERS-SEARCH", enabled: true, "Production");
+
+        _ = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Empty(_gateway.Read("leases"));
+    }
+
     // Such a monitor need not know the name.
     [Theory]
     [InlineData(TestHost.ProcessorName, "Production")]
