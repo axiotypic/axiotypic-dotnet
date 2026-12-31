@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/TuningReuse/results.csv'
+  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -394,6 +394,7 @@ words:
   - isposinf
   - isready
   - itemsize
+  - itemtype
   - IVXLCDM
   - jacobians
   - Jarratt
@@ -497,6 +498,7 @@ words:
   - Marschner
   - Mathlib
   - mathml
+  - mathop
   - mathrm
   - Mathtext
   - matérn
@@ -549,6 +551,7 @@ words:
   - Narasimhan
   - nbinom
   - ncdf
+  - ncycles
   - ndraws
   - ndtr
   - ndtri
@@ -694,7 +697,9 @@ words:
   - pytensor
   - pytestmark
   - pᵀaᵀr
+  - qcut
   - quadpack
+  - quadpts
   - Rabee
   - Radau
   - Raftery
@@ -772,6 +777,7 @@ words:
   - stepanov
   - Stieltjes
   - Stigler
+  - STIX
   - studentized
   - subnamespace
   - Säilynoja

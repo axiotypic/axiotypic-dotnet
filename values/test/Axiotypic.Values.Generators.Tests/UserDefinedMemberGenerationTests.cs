@@ -186,6 +186,8 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
                 public static bool IsValidValue(int value) => true;
 
                 public override bool Equals(object? obj) => obj is int number ? number == _value : obj is Sample other && Equals(other);
+
+                public override int GetHashCode() => _value;
             }
             """);
         var one = Create(type, 1);
@@ -226,6 +228,8 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
                 }
 
                 public bool Equals({{self}} other) => _value == other._value;
+
+                public override int GetHashCode() => _value;
 
                 public int CompareTo({{self}} other) => _value.CompareTo(other._value);
 

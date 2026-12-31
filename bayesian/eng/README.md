@@ -176,7 +176,8 @@ tests load it. Release 0.26.0 has this file, so never write it again.
 log odds the sampler used to draw them.
 
 [posterior-v5.axiotypic](../test/Fixtures/posterior-v5.axiotypic) has version 5. It records a censored response, its
-log likelihoods and a prior with a different limit at each site. Keep a separate file for each new version.
+log likelihoods, a prior with a different limit at each site and what warm-up learned. Keep a separate file for each new
+version.
 
 The files are copies of `hierarchical.axiotypic`, `bounded.axiotypic`, `curve.axiotypic`, `counts.axiotypic`,
 `shares.axiotypic` and `limited.axiotypic` from the [ArviZ export](../arviz-export/README.md). That script can

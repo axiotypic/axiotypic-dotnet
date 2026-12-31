@@ -34,6 +34,9 @@ for (var i = 0; i < args.Length; i++)
         case "id":
             WriteLine(output, $"id {Environment.ProcessId}");
             break;
+        case "join-group":
+            ProcessGroup.Join(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+            break;
         // For a run whose output is not read. The name of the file is the number.
         case "id-in":
             await File.Create(Path.Combine(value, $"{Environment.ProcessId}")).DisposeAsync().ConfigureAwait(false);

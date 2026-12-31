@@ -75,12 +75,15 @@ internal sealed class GroupQuadrature
                 curvature += weights[i] * _loadings[i] * _loadings[i];
             }
 
-            // Start from the terms of the Gaussian density, then add the rows.
+            // Sum the linear terms separately. Large, opposing scores can cancel at the group mode
+            // even when each row is far from its own maximum.
+            var slope = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            slope.Add(mode);
             var deviation = 1 / Math.Sqrt(curvature);
             for (var k = 0; k < order; k++)
             {
                 var step = deviation * _nodes[k];
-                _losses[k] = step * (mode + 0.5 * step);
+                _losses[k] = 0.5 * step * step;
                 _slopes[k] = mode + step;
             }
 
@@ -88,20 +91,22 @@ internal sealed class GroupQuadrature
             {
                 var i = rows[r];
                 var center = eta[i] + _loadings[i] * mode;
-                var atMode = CountRow.Compare(_response, i, center).LogLikelihood;
+                var row = new QuadratureRow(_response, i, center);
+                slope.Add(-_loadings[i] * row.Score);
                 for (var k = 0; k < order; k++)
                 {
-                    var (score, value) = CountRow.Compare(_response, i, center + _loadings[i] * (deviation * _nodes[k]));
-                    _losses[k] += atMode - value;
+                    var (score, loss) = row.AtStep(_loadings[i] * (deviation * _nodes[k]));
+                    _losses[k] += loss;
                     _slopes[k] -= _loadings[i] * score;
                     _scores[r * order + k] = score;
                 }
             }
 
             var sum = 0.0;
+            var linear = slope.GetSum() * deviation;
             for (var k = 0; k < order; k++)
             {
-                _losses[k] = _weights[k] * Math.Exp(-_losses[k]);
+                _losses[k] = _weights[k] * Math.Exp(-(_losses[k] + linear * _nodes[k]));
                 sum += _losses[k];
             }
 
@@ -154,5 +159,77 @@ internal sealed class GroupQuadrature
                 rowSolutions[i] *= _scale[g];
             }
         }
+    }
+}
+
+// The likelihood at the group mode, reused across the nodes.
+internal readonly struct QuadratureRow
+{
+    // Keep |exp(h) - 1| below 1/2 so that Deviance uses its series.
+    private const double SeriesLimit = 0.375;
+
+    private readonly double _center;
+    private readonly int _count;
+    private readonly int? _trials;
+    private readonly double _mean;
+    private readonly double _logQ;
+    private readonly double _sign;
+
+    internal QuadratureRow(Response response, int index, double center)
+    {
+        if (response is PoissonResponse poisson)
+        {
+            _center = center;
+            _count = poisson.Counts[index];
+            _mean = Math.Exp(center);
+            Score = _count - _mean;
+            return;
+        }
+
+        // Work with the less likely outcome so that p <= 1/2, even in the far tail.
+        var binomial = (BinomialResponse)response;
+        var n = binomial.Trials[index];
+        var y = binomial.Successes[index];
+        _trials = n;
+        _sign = center > 0 ? -1 : 1;
+        _center = -Math.Abs(center);
+        _count = center > 0 ? n - y : y;
+        var (p, q, _, logQ) = CountRow.Probabilities(_center);
+        _mean = p;
+        _logQ = logQ;
+        Score = _sign * (_count * q - (n - _count) * p);
+    }
+
+    internal double Score { get; }
+
+    // At displacement h, return the score and the loss beyond the linear term:
+    // log L(center) - log L(center + h) + h Score. For small steps use the series for
+    // D(x) = x - log(1 + x). With u = exp(h) - 1, D(u) = u - h.
+    internal (double Score, double Loss) AtStep(double step)
+    {
+        if (_trials is not int n)
+        {
+            if (Math.Abs(step) <= SeriesLimit)
+            {
+                var u = GammaFunctions.ExpMinusOne(step);
+                return (Score - _mean * u, _mean * GammaFunctions.Deviance(u, 1 + u));
+            }
+
+            var mean = Math.Exp(_center + step);
+            return (_count - mean, mean - _mean * (1 + step));
+        }
+
+        var h = _sign * step;
+        if (Math.Abs(h) <= SeriesLimit)
+        {
+            // log(1 + p u) - p h = p D(u) - D(p u). Both series arguments have magnitude below 1/2.
+            var u = GammaFunctions.ExpMinusOne(h);
+            var z = _mean * u;
+            var loss = _mean * GammaFunctions.Deviance(u, 1 + u) - GammaFunctions.Deviance(z, 1 + z);
+            return (Score - _sign * n * (1 - _mean) * z / (1 + z), n * loss);
+        }
+
+        var (p, q, _, logQ) = CountRow.Probabilities(_center + h);
+        return (_sign * (_count * q - (n - _count) * p), n * (_logQ - logQ - _mean * h));
     }
 }

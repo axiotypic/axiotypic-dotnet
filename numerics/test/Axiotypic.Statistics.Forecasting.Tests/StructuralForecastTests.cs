@@ -5,6 +5,7 @@ using System.Text.Json;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Forecasting.StateSpace;
 
 namespace Axiotypic.Statistics.Forecasting;
 
@@ -60,6 +61,24 @@ public sealed class StructuralForecastTests
         Assert.Equal(4 + 1 + 1, Variance(forecast.Periods[0]), SmallTolerance);
         Assert.Equal(9 + 4 + 1, Variance(forecast.Periods[1]), SmallTolerance);
         Assert.Equal(25 + 9 + 2, Variance(forecast.Total), SmallTolerance);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(double.Epsilon)]
+    public void OppositeLevelAndSlopeErrorsCanLeaveANarrowRange(double variance)
+    {
+        // The errors are z and -z. Two periods ahead the error is z - (1 + damping) z.
+        // Squaring 1 + damping in a double loses the last term, which is the entire forecast variance.
+        var damping = Math.ScaleB(1, -27);
+        var state = FilterState.Create([0, 0], new([variance, -variance, -variance, variance], [2, 2]));
+        var model = new StructuralModel(state, 0, default, default, hasSlope: true, damping, season: 1);
+
+        var (lower, upper) = model.Forecast(2).Periods[1].GetInterval(0.9);
+
+        var error = damping * Math.Sqrt(variance);
+        Assert.Equal(-Normal95, lower / error, SmallTolerance);
+        Assert.Equal(Normal95, upper / error, SmallTolerance);
     }
 
     [Fact]
@@ -177,6 +196,35 @@ public sealed class StructuralForecastTests
         var method = Forecasters.Structural(Trend.Linear, int.MaxValue, 1, 1);
 
         Assert.Throws<ArgumentException>("history", () => method.Fit([1, 2, 3]));
+    }
+
+    [Fact]
+    public void AFullSeasonCanStillNeedAnImpossibleStateMatrix()
+    {
+        // The level, the seasonal effects and the last change need 65,536 entries. Their square wraps to zero.
+        const int Season = 65_534;
+        var method = Forecasters.Structural(Trend.None, Season, 1, 1);
+
+        Assert.Throws<OverflowException>(() => method.Fit(new double[Season]));
+        Assert.Throws<OverflowException>(() => new StructuralEstimation(new double[Season + 3], Trend.None, Season));
+    }
+
+    [Fact]
+    public void FindingAnUnknownCanOverflowBeforeTheForecast()
+    {
+        // The last reading differs from the second by (0.1 + 0.01) times the starting slope.
+        var method = Forecasters.Structural(Trend.Damped, 2, 0, 0, damping: 0.1);
+
+        var exception = Assert.Throws<OverflowException>(() => method.Fit([0, 0, double.NaN, double.MaxValue]));
+        Assert.Contains("row 3", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChangingUnitsCannotTurnANoisyReadingIntoAnExactOne()
+    {
+        var method = Forecasters.Structural(Trend.Linear, 1, double.MaxValue, double.Epsilon);
+
+        Assert.Throws<ArithmeticException>(() => method.Fit([0, 1]));
     }
 
     [Fact]

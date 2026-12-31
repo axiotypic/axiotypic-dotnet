@@ -345,9 +345,9 @@ public sealed class ItemFitTests
 
         var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, maxDegreeOfParallelism: 4, Token).GetFitOrThrow();
         var many = ItemResponseModel.FitWith(ItemFitSettings.Default with { Half = 480, AddsNodes = false }, responses,
-            ItemModel.TwoParameter, maxDegreeOfParallelism: 4, Token).GetFitOrThrow();
+            ItemModel.TwoParameter, groups: null, maxDegreeOfParallelism: 4, Token).GetFitOrThrow();
         var few = ItemResponseModel.FitWith(ItemFitSettings.Default with { AddsNodes = false }, responses,
-            ItemModel.TwoParameter, maxDegreeOfParallelism: 4, Token);
+            ItemModel.TwoParameter, groups: null, maxDegreeOfParallelism: 4, Token);
 
         Assert.Equal(961, many.NodeCount);
         Assert.InRange(fit.NodeCount, 62, 960);

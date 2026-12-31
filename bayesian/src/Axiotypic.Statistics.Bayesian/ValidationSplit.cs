@@ -171,8 +171,8 @@ public sealed class ValidationSplit
     /// <summary>Builds training and held-out distributions for ordered answers.</summary>
     /// <remarks>
     /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.
-    /// The thresholds must have the labels of the original answers in the same order. A score from log likelihoods that you
-    /// calculated has only positions, so check the order of its labels yourself.
+    /// Both sets of thresholds must use the same labels in the same order as each other and the original answers.
+    /// If you supplied positions without labels, check that order against the original data yourself.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The family, parameters, labels or rows are incompatible, or an observed position has no label.
@@ -187,16 +187,18 @@ public sealed class ValidationSplit
             throw new ArgumentException("Use the same response family as the original score. It has counts reported as ranges.");
         }
 
+        if (_target.Answers is { } answers)
+        {
+            training.ValidateLabels(answers, nameof(training));
+        }
+
+        heldOut.ValidateLabels(training.Thresholds.LabelArray, nameof(heldOut));
         return Build(model, (copy, rows, train) =>
         {
             var law = train ? training : heldOut;
             var parameter = train ? nameof(training) : nameof(heldOut);
             var positions = Counts(rows);
-            if (_target.Answers is { } answers)
-            {
-                law.ValidateLabels(answers, parameter);
-            }
-            else if (positions.AsSpan().ContainsAnyExceptInRange(0, law.AnswerCount - 1))
+            if (_target.Answers is null && positions.AsSpan().ContainsAnyExceptInRange(0, law.AnswerCount - 1))
             {
                 throw new ArgumentException($"The score has an answer at a position above {law.AnswerCount - 1}, the last of " +
                     "the labels.", parameter);

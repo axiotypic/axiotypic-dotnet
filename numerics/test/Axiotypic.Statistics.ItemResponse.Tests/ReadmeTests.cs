@@ -10,9 +10,10 @@ public sealed class ReadmeTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static readonly ItemBank s_bank = ItemBank.FromDifficulty(
-        ["ball", "dog", "milk", "car", "jump", "tree", "think", "because"],
-        [1.2, 1.5, 1.8, 2.0, 1.6, 1.4, 1.9, 1.3], [-1.6, -1.2, -0.7, -0.3, 0.2, 0.6, 1.1, 1.7]);
+    private static readonly string[] s_words = ["ball", "dog", "milk", "car", "jump", "tree", "think", "because"];
+    private static readonly double[] s_discrimination = [1.2, 1.5, 1.8, 2.0, 1.6, 1.4, 1.9, 1.3];
+    private static readonly double[] s_difficulty = [-1.6, -1.2, -0.7, -0.3, 0.2, 0.6, 1.1, 1.7];
+    private static readonly ItemBank s_bank = ItemBank.FromDifficulty(s_words, s_discrimination, s_difficulty);
 
     private static readonly ItemResponses s_answers = ItemResponses.Create(
         Series.Create(["Zoe", "Zoe", "Zoe", "Adam", "Adam", "Adam", "Adam", "Adam"]),
@@ -92,5 +93,34 @@ public sealed class ReadmeTests
         Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", milk.ToString());
         Assert.Equal((-0.76, -0.51), (Math.Round(easiest, 2), Math.Round(hardest, 2)));
         Assert.Equal("0.50 with an error of 0.66", fit.Bank.Score(s_answers, cancellationToken: Token)["Zoe"].ToString());
+    }
+
+    [Fact]
+    public void TheFitWithGroupsMatches()
+    {
+        List<string> children = [], asked = [];
+        List<int> said = [];
+        var ages = new Dictionary<string, string>();
+        foreach (var (age, average, range, seed) in new[] { ("younger", -0.8, ..5, 1UL), ("older", 0.8, 3.., 2UL) })
+        {
+            var form = ItemBank.FromDifficulty(s_words[range], s_discrimination[range], s_difficulty[range])
+                .WithPrior(AbilityPrior.Normal(average, standardDeviation: 0.6));
+            var rows = form.Simulate(people: 1_000, seed, cancellationToken: Token).ToDataFrame();
+            foreach (var (number, item, answer) in rows.Column<string>("person")
+                .Zip(rows.Column<string>("item"), rows.Column<int>("answer")))
+            {
+                children.Add($"{age} {number}");
+                asked.Add(item);
+                said.Add(answer);
+                ages[$"{age} {number}"] = age;
+            }
+        }
+
+        var twoAges = ItemResponses.Create(Series.Create([.. children]), Series.Create([.. asked]), Series.Create([.. said]));
+        var one = ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var two = ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages, cancellationToken: Token).GetFitOrThrow();
+
+        Assert.Equal((-0.20, -0.61), (Math.Round(one.Items[2].Difficulty, 2), Math.Round(two.Items[2].Difficulty, 2)));
+        Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", two.Groups[0].ToString());
     }
 }

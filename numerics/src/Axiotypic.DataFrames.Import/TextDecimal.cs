@@ -1,13 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using Axiotypic.Text.Json;
 
-namespace Axiotypic.DataFrames.Csv;
+namespace Axiotypic.DataFrames.Import;
 
-// Validate the CSV grammar before the shared digit check. No culture-dependent input goes to a JSON parser.
-internal static class CsvDecimal
+// Validate the grammar before the shared digit check. No culture-dependent input goes to a JSON parser.
+internal static class TextDecimal
 {
     internal static decimal Parse(ReadOnlySpan<char> text, CultureInfo culture)
     {
