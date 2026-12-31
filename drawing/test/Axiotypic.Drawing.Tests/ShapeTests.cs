@@ -103,6 +103,7 @@ public class ShapeTests
         var pen = new Pen(Colors.Red, 1);
         var page = new PictureBuilder(s_page);
         _ = Assert.Throws<OverflowException>(() => page.DrawEllipse(edge, pen));
+        _ = Assert.Throws<OverflowException>(() => page.DrawEllipse(new(0, last, 1, double.MaxValue - last), pen));
         page.FillRectangle(new(-1e308, 0, 1e307, 1), Colors.Red);
         var before = page.Build();
 
@@ -290,22 +291,24 @@ public class ShapeTests
     }
 
     [Fact]
-    public void OutlinesWithNoWidthShowAsALine()
+    public void OutlinesWithNoWidthOrNoHeightShowAsALine()
     {
         var pen = new Pen(Colors.Black, 2) { Join = LineJoin.Bevel };
-        Action<PictureBuilder>[] shapes =
-            [page => page.DrawRectangle(new(10, 5, 0, 20), pen), page => page.DrawEllipse(new(10, 5, 0, 20), pen)];
+        Action<PictureBuilder, RectD>[] shapes =
+            [(page, bounds) => page.DrawRectangle(bounds, pen), (page, bounds) => page.DrawEllipse(bounds, pen)];
         Assert.All(shapes, draw =>
         {
-            var page = new PictureBuilder(s_page);
-            draw(page);
+            var upright = new PictureBuilder(s_page);
+            draw(upright, new(10, 5, 0, 20));
+            Assert.Equal(new RectD(9, 4, 2, 22), upright.Build().InkBounds);
+            using var column = Render(upright.Build());
+            Assert.Equal([0, 255, 255, 0], Enumerable.Range(8, 4).Select(x => (int)Alpha(column, x, 15)));
 
-            Assert.Equal(new RectD(9, 4, 2, 22), page.Build().InkBounds);
-            using var bitmap = Render(page.Build());
-            Assert.Equal(255, Alpha(bitmap, 9, 15));
-            Assert.Equal(255, Alpha(bitmap, 10, 15));
-            Assert.Equal(0, Alpha(bitmap, 8, 15));
-            Assert.Equal(0, Alpha(bitmap, 11, 15));
+            var level = new PictureBuilder(s_page);
+            draw(level, new(5, 10, 20, 0));
+            Assert.Equal(new RectD(4, 9, 22, 2), level.Build().InkBounds);
+            using var row = Render(level.Build());
+            Assert.Equal([0, 255, 255, 0], Enumerable.Range(8, 4).Select(y => (int)Alpha(row, 15, y)));
         });
     }
 
