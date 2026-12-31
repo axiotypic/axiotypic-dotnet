@@ -102,10 +102,10 @@ public sealed partial class TextStyle
         }
     }
 
-    /// <summary>The font features that differ from the usual ones. Empty unless set.</summary>
-    /// <remarks>Layout reports a feature that the library does not support, or that the font lacks for the text.</remarks>
+    /// <summary>The requested font features. Empty unless set.</summary>
+    /// <remarks>Layout reports an unsupported feature or value, or a feature turned on that the font lacks for the text.</remarks>
     /// <exception cref="ArgumentException">
-    /// Two features contradict each other, such as <c>tnum</c> with <c>pnum</c>, or one feature with two values.
+    /// A feature is null, two features contradict each other, or one feature has two values.
     /// </exception>
     public ImmutableArray<FontFeature> Features
     {
