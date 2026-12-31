@@ -27,9 +27,17 @@ internal static partial class PanelPainter
     /// picture again, so a pattern of the whole area for each box would soon need too much work in a bitmap. Neighboring boxes
     /// share a picture only when it is little larger than each of them.
     /// </remarks>
+    /// <param name="builder">Where to draw.</param>
+    /// <param name="layer">The layer that has the pattern.</param>
+    /// <param name="area">The plot area, where the lines start.</param>
+    /// <param name="boxes">The filled rectangles.</param>
+    /// <param name="items">The item number of each box, or nothing for boxes without numbers.</param>
+    /// <param name="theme">The theme of the figure.</param>
+    /// <param name="color">The color of the boxes.</param>
+    /// <param name="cancellationToken">Stops the drawing.</param>
     private static void PaintPattern(
-        PictureBuilder builder, PreparedLayer layer, RectD area, ReadOnlySpan<RectD> boxes, PlotTheme theme, Rgba32 color,
-        CancellationToken cancellationToken)
+        PictureBuilder builder, PreparedLayer layer, RectD area, ReadOnlySpan<RectD> boxes, ReadOnlySpan<int> items,
+        PlotTheme theme, Rgba32 color, CancellationToken cancellationToken)
     {
         var pattern = Pattern(layer);
         if (pattern == FillPattern.Plain)
@@ -85,10 +93,17 @@ internal static partial class PanelPainter
             var lines = new PictureBuilder(default);
             lines.DrawPath(path.Build(), pen);
             var picture = lines.Build();
-            foreach (var box in boxes[first..next])
+            for (var i = first; i < next; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                builder.DrawPicture(picture, Affine2D.Identity, box);
+                if (items.IsEmpty)
+                {
+                    builder.DrawPicture(picture, Affine2D.Identity, boxes[i]);
+                }
+                else
+                {
+                    builder.DrawPicture(picture, Affine2D.Identity, boxes[i], items[i]);
+                }
             }
 
             // Every point of a diagonal has the same sum of its distances from the top and from the side where it starts.

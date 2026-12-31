@@ -672,6 +672,10 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   use `FromPositionUtc` for instants and `FromPosition<T>` otherwise. Integer results round to the nearest whole number,
   with ties to even. `Axis.Reverse()` reverses the direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
+- **Another renderer.** Pass a `PictureSink` to `layout.Picture.Replay` to
+  [draw the figure another way](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md#draw-it-another-way).
+  It receives the key of each panel and layer as a name. Each point, bar, bin and rectangle has an item number, which is
+  its zero-based row in your data. A counted category or a bin has its row in the layer's table instead.
 
 ## Put a figure in a page
 

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using Axiotypic.Testing;
 
 namespace Axiotypic.Drawing.Tests;
@@ -59,6 +60,65 @@ public class PictureSinkTests
     }
 
     [Fact]
+    public void ShapesArriveWithTheirItemNumbers()
+    {
+        var page = Numbered();
+
+        Assert.Equal(["fill 7,7", "2 symbols 3,-1", "1 symbols 4", "(item 5", "fill", ")"], NumberSink.Read(page));
+
+        // A part keeps the numbers of its marks.
+        var outer = new PictureBuilder(s_page);
+        outer.DrawPart(page, "part");
+        Assert.Equal(NumberSink.Read(page), NumberSink.Read(outer.Build()));
+    }
+
+    [Fact]
+    public void ASinkWithoutNumbersGetsTheSameMarks()
+    {
+        Assert.Equal(
+            ["fill", "2 symbols, fill yes, outline no", "1 symbols, fill yes, outline yes", "(0,0 clip 5", "fill", ")"],
+            Read(Numbered()));
+    }
+
+    [Fact]
+    public void ItemNumbersDoNotChangeTheSvgFile()
+    {
+        var plain = new PictureBuilder(s_page);
+        plain.FillPath(TwoSquares(), Colors.Red);
+        plain.DrawSymbols(Square(), [new(1, 1), new(2, 2)], Colors.Red);
+        plain.DrawSymbols(Square(), [new(3, 3)], Colors.Red, new(Colors.Black, 1));
+        plain.DrawPicture(Filled(), Affine2D.Identity, new(0, 0, 5, 5));
+
+        Assert.Equal(Svg(plain.Build()), Svg(Numbered()));
+
+        static string Svg(Picture picture)
+        {
+            using var stream = new MemoryStream();
+            SvgWriter.Write(picture, stream);
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
+    }
+
+    [Fact]
+    public void EachShapeNeedsOneItemNumber()
+    {
+        var builder = new PictureBuilder(s_page);
+        var pen = new Pen(Colors.Black, 1);
+
+        _ = Assert.Throws<ArgumentException>("items", () => builder.FillPath(TwoSquares(), [1], Colors.Red));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.FillPath(TwoSquares(), [], Colors.Red));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.DrawSymbols(Square(), [new(1, 1)], [1, 2], Colors.Red));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.DrawSymbols(Square(), [new(1, 1)], [], Colors.Red, pen));
+
+        // It is a mistake even where the marks would show nothing.
+        _ = Assert.Throws<ArgumentException>("items", () => builder.FillPath(TwoSquares(), [1], Colors.Transparent));
+        _ = Assert.Throws<ArgumentNullException>("items", () => builder.FillPath(Square(), null!, Colors.Red));
+        _ = Assert.Throws<ArgumentNullException>("items", () => builder.DrawSymbols(Square(), new PointD[1], null!, Colors.Red));
+        _ = Assert.Throws<ArgumentNullException>("items", () => builder.DrawSymbols(Square(), new PointD[1], null!, Colors.Red, pen));
+        Assert.Null(builder.Build().InkBounds);
+    }
+
+    [Fact]
     public void DeepNestingDoesNotUseUpTheStack()
     {
         const int Levels = 100_000;
@@ -92,6 +152,7 @@ public class PictureSinkTests
         {
             var builder = new PictureBuilder(s_page);
             builder.DrawSymbols(Square(), new PointD[marks], Colors.Red);
+            builder.DrawSymbols(Square(), new PointD[marks], new int[marks], Colors.Red);
             var page = new PictureBuilder(s_page);
             page.DrawPicture(builder.Build(), Affine2D.Identity);
             return (isNested ? page : builder).Build();
@@ -108,11 +169,34 @@ public class PictureSinkTests
     private static Path2D Square()
     {
         var path = new PathBuilder();
-        path.MoveTo(new(0, 0));
-        path.LineTo(new(1, 0));
-        path.LineTo(new(1, 1));
-        path.Close();
+        AddSquare(path, 0);
         return path.Build();
+    }
+
+    private static Path2D TwoSquares()
+    {
+        var path = new PathBuilder();
+        AddSquare(path, 0);
+        AddSquare(path, 10);
+        return path.Build();
+    }
+
+    private static void AddSquare(PathBuilder path, double left)
+    {
+        path.MoveTo(new(left, 0));
+        path.LineTo(new(left + 1, 0));
+        path.LineTo(new(left + 1, 1));
+        path.Close();
+    }
+
+    private static Picture Numbered()
+    {
+        var builder = new PictureBuilder(s_page);
+        builder.FillPath(TwoSquares(), [7, 7], Colors.Red);
+        builder.DrawSymbols(Square(), [new(1, 1), new(2, 2)], [3, -1], Colors.Red);
+        builder.DrawSymbols(Square(), [new(3, 3)], [4], Colors.Red, new(Colors.Black, 1));
+        builder.DrawPicture(Filled(), Affine2D.Identity, new(0, 0, 5, 5), 5);
+        return builder.Build();
     }
 
     private static Picture Filled()
@@ -175,5 +259,45 @@ public class PictureSinkTests
         }
 
         public override void EndPart() => Events.Add($"{_parts.Pop()}]");
+    }
+
+    private sealed class NumberSink : PictureSink
+    {
+        private readonly List<string> _events = [];
+
+        public static List<string> Read(Picture picture)
+        {
+            var sink = new NumberSink();
+            picture.Replay(sink);
+            return sink._events;
+        }
+
+        public override void FillPath(Path2D path, Rgba32 color) => _events.Add("fill");
+
+        public override void FillPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) =>
+            _events.Add($"fill {string.Join(',', items.ToArray())}");
+
+        public override void DrawPath(Path2D path, Pen pen) => _events.Add("draw");
+
+        public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline) =>
+            _events.Add($"{positions.Length} symbols");
+
+        public override void DrawSymbols(
+            Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline) =>
+            _events.Add($"{positions.Length} symbols {string.Join(',', items.ToArray())}");
+
+        public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip)
+        {
+            _events.Add("(");
+            return true;
+        }
+
+        public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip, int item)
+        {
+            _events.Add($"(item {item}");
+            return true;
+        }
+
+        public override void EndPicture() => _events.Add(")");
     }
 }

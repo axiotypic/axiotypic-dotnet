@@ -6,9 +6,19 @@ abstract Axiotypic.Drawing.PictureSink.EndPicture() -> void
 abstract Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.Picture.Replay(Axiotypic.Drawing.PictureSink! sink) -> void
 Axiotypic.Drawing.PictureBuilder.DrawPart(Axiotypic.Drawing.Picture! picture, string! name) -> void
+Axiotypic.Drawing.PictureBuilder.DrawPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD clip, int item) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, Axiotypic.Drawing.PointD[]! positions, int[]! items, Axiotypic.Drawing.Rgba32 fill) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, Axiotypic.Drawing.PointD[]! positions, int[]! items, Axiotypic.Drawing.Rgba32 fill, Axiotypic.Drawing.Pen! outline) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 fill) -> void
+Axiotypic.Drawing.PictureBuilder.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 fill, Axiotypic.Drawing.Pen! outline) -> void
+Axiotypic.Drawing.PictureBuilder.FillPath(Axiotypic.Drawing.Path2D! path, int[]! items, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillPath(Axiotypic.Drawing.Path2D! path, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PictureSink
 Axiotypic.Drawing.PictureSink.PictureSink() -> void
 virtual Axiotypic.Drawing.PictureSink.BeginPart(string! name) -> void
+virtual Axiotypic.Drawing.PictureSink.BeginPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD? clip, int item) -> bool
 virtual Axiotypic.Drawing.PictureSink.BeginText(string! text, Axiotypic.Drawing.Picture! outlines, Axiotypic.Drawing.PointD baseline) -> bool
+virtual Axiotypic.Drawing.PictureSink.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32? fill, Axiotypic.Drawing.Pen? outline) -> void
 virtual Axiotypic.Drawing.PictureSink.EndPart() -> void
 virtual Axiotypic.Drawing.PictureSink.EndText() -> void
+virtual Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 color) -> void
