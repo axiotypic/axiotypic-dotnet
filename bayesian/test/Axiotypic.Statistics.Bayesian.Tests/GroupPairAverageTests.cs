@@ -802,6 +802,7 @@ public sealed class GroupPairAverageTests
         { "centerShares", [2, 2, 2], "'y' also depends on 'other'" },
         // The effects of all people add up to zero, so each one depends on every sampled value.
         { "rowsZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "rowsScaledZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
         { "rowsZeroSum", [1, 1, 1], "'y' also depends on 'other', which has effects that add up to zero" },
         { "rowsZeroSumLessFirst", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
         { "centerZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
@@ -826,7 +827,8 @@ public sealed class GroupPairAverageTests
                 "namedRows" => model.Parameter("other", new Normal(0, 1), new Dimension("person", 3)),
                 "rowsShares" or "centerShares" => model.Proportions("other", new Dirichlet(2, 3, 4), new Dimension("person", 3)),
                 _ when use.Contains("ZeroSum", StringComparison.Ordinal) =>
-                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people)),
+                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people),
+                        use.Contains("Scaled", StringComparison.Ordinal) ? ZeroSumCoordinates.Scaled : ZeroSumCoordinates.StandardNormal),
                 _ when use.Contains("Proportions", StringComparison.Ordinal) =>
                     model.ProportionsBy("other", new Dirichlet(2, 3), people)[1],
                 _ => model.ParameterBy("other", new Normal(0, 1), people),
@@ -866,14 +868,18 @@ public sealed class GroupPairAverageTests
     [InlineData("item", new[] { 0, 1, 0, 1, 0, 1 })]
     [InlineData("person", new[] { 1, 2, 0, 2, 0, 1 })]
     [InlineData("person", new[] { 1, 1, 2, 2, 0, 0 })]
-    public void ZeroSumEffectsOfSomethingElseMatchTheExactDensity(string dimension, int[] others)
+    [InlineData("item", new[] { 0, 1, 0, 1, 0, 1 }, ZeroSumCoordinates.Scaled)]
+    [InlineData("person", new[] { 1, 2, 0, 2, 0, 1 }, ZeroSumCoordinates.Scaled)]
+    [InlineData("person", new[] { 1, 1, 2, 2, 0, 0 }, ZeroSumCoordinates.Scaled)]
+    public void ZeroSumEffectsOfSomethingElseMatchTheExactDensity(string dimension, int[] others,
+        ZeroSumCoordinates coordinates = ZeroSumCoordinates.StandardNormal)
     {
         ArgumentNullException.ThrowIfNull(others);
         double[] y = [0.1, 0.4, -0.3, 0.9, 0.2, -0.6];
         var people = People([0, 0, 1, 1, 2, 2], 3);
         var groups = dimension == "person" ? Dimension.ForGroups(people) : new Dimension(dimension, 2);
         var model = new Model();
-        var other = model.ZeroSumEffects("other", 0.7, groups);
+        var other = model.ZeroSumEffects("other", 0.7, groups, coordinates);
         var level = model.ParameterBy("level", new Normal(0, 0.9), people);
         model.Observe("y", new Normal(level[people] + other[(ReadOnlySpan<int>)others], 0.5), y);
         var fit = model.Sample(new NutsOptions(1619) { Chains = 1, Warmup = 50, Draws = 1 }, cancellationToken: Token);

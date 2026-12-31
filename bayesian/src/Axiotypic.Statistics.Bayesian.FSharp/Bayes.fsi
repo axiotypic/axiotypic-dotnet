@@ -985,6 +985,22 @@ module ModelProgram =
     val inline zeroSumEffects:
         name: string -> dimension: Dimension -> scale: ^Scale -> Step<Expr>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares one effect per group, with all the effects adding up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model. <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumEffects</c>. It
+    /// usually samples better with few rows per group. <c>ZeroSumCoordinates.Scaled</c> samples normal values that already
+    /// have the scale as their standard deviation. It usually samples better with many rows per group. Their name is the
+    /// name of the effects and <c>.scaled</c>, so a model in one form refuses a saved posterior from the other.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The dimension has fewer than two elements, or the scale has more than one value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    val inline zeroSumEffectsWith:
+        name: string -> dimension: Dimension -> scale: ^Scale -> coordinates: ZeroSumCoordinates -> Step<Expr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Declares one effect for each cell of a table. Every row and every column of the table adds up to zero.</summary>
     /// <remarks>
     /// Use a table to let the difference between the columns vary by row, where the data hold every row and every column that
@@ -1035,6 +1051,28 @@ module ModelProgram =
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
     val inline zeroSumTable:
         name: string -> rows: Dimension -> columns: Dimension -> scale: ^Scale -> Step<ZeroSumEffectTable>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares a table in which every row and every column adds up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model. <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumTable</c>. It
+    /// usually samples better with few rows per cell. <c>ZeroSumCoordinates.Scaled</c> samples normal values that already
+    /// have the scale as their standard deviation. It usually samples better with many rows per cell. Their name is the
+    /// name of the effects and <c>.scaled</c>, so a model in one form refuses a saved posterior from the other.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A dimension has fewer than two elements or has two group keys with the same text, or the scale has more than one
+    /// value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    val inline zeroSumTableWith:
+        name: string ->
+        rows: Dimension ->
+        columns: Dimension ->
+        scale: ^Scale ->
+        coordinates: ZeroSumCoordinates ->
+            Step<ZeroSumEffectTable>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>

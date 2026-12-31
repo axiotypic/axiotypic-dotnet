@@ -372,11 +372,8 @@ let! effect = zeroSumEffects "region" (Dimension.ForGroups regions) (scale * sqr
 - **The average is on the scale of the predictor.** With a log link the intercept is the average of the log rates, and
   its exponential is not the average rate. The same holds for log odds. See
   [Which group does the rate describe?](#which-group-does-the-rate-describe)
-- **Many rows per group can need a longer run.** We simulated 12 datasets for each of 5 and 30 groups, with 64 rows per
-  group and a standard deviation of 1 both between and within groups. With an estimated scale and the default settings,
-  5 of the 12 fits passed `CheckSampling` with 5 groups, and 2 of the 12 with 30 groups. All 24 passed with
-  `TargetAcceptance` at 0.99, `Warmup` at 1,000 and `Draws` at 4,000. All 24 also passed at the default settings when we
-  fixed the scale at 1.
+- **Many rows per group can need another form.** With an estimated scale the sampler then moves slowly and the fit often
+  fails `CheckSampling`. [Choose the scaled form](#choose-a-form-for-effects-that-add-up-to-zero) or run longer.
 
 The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the example and check the standard deviations.
 
@@ -438,12 +435,8 @@ reload both groupings need their levels in the same order as in the fit.
 - **A small table says little about its own scale.** With R rows and C columns the model samples (R − 1)(C − 1) values,
   which is only two here. Two values tell you little about a standard deviation, so the prior of an estimated scale
   matters a lot. This example sets the scale to a number instead.
-- **Many rows per cell can need a longer run,** with stronger settings than one set of groups. We simulated 12 datasets
-  for each of two tables, 2 by 3 and 4 by 6, with 64 rows per cell. The standard deviation was 1 within the cells and
-  for each of the three sets of effects. With all three scales estimated and the default settings, 2 of the 12 fits
-  passed `CheckSampling` for the smaller table and 4 of the 12 for the larger one. With the longer run described above,
-  11 and 6 passed. All 24 passed with `TargetAcceptance` at 0.999, `Warmup` at 3,000, `MaxDepth` at 12 and `Draws` at
-  4,000. All 24 also passed at the default settings when we fixed the three scales at 1.
+- **Many rows per cell can need another form,** as with one set of groups. The
+  [next section](#choose-a-form-for-effects-that-add-up-to-zero) covers both.
 
 The scale is the standard deviation of independent normal effects before you subtract the average of each row and of
 each column, and add back the average of the table. `ZeroSumNormal` of PyMC gives it the same meaning if
@@ -459,6 +452,69 @@ If your prior describes the standard deviation of one effect, multiply the scale
 
 The [C# tests][zero-sum-table-tests] run the example and check the standard deviations. The
 [F# tests][zero-sum-fsharp-tests] run the example too.
+
+### Choose a form for effects that add up to zero
+
+The sampler can move either of two sets of values. Both describe the same model and have the same posterior.
+
+- **Standard normal values** are the default. The model multiplies them by the scale and calculates the effects from the
+  result. Use them with few rows per group.
+- **Scaled values** already have the scale as their standard deviation. The model calculates the effects from them in the
+  same way. Use them with many rows per group, if there are four groups or more.
+
+The data fix the effects closely if each group has many rows. The scaled values then hardly depend on the scale, but the
+standard normal values have to change whenever the scale does. With few rows it is the other way round.
+
+To sample the scaled values, add the choice. `ZeroSumTable` takes it too.
+
+```csharp
+var effect = model.ZeroSumEffects("region", scale, Dimension.ForGroups(regions), ZeroSumCoordinates.Scaled);
+```
+
+```fsharp
+let! effect = zeroSumEffectsWith "region" (Dimension.ForGroups regions) scale ZeroSumCoordinates.Scaled
+```
+
+In F#, `zeroSumTableWith` gives the choice for a table. The effects keep their names, and the draws hold `region.scaled`
+in place of `region.z`. A saved posterior needs a model in the form of its fit. Predictions from the other form throw an
+exception.
+
+We fitted both forms to simulated data. The standard deviation was 1 between and within groups, and the model estimated
+the one between groups. Each cell counts the fits of 40 datasets that passed `CheckSampling` at the default settings.
+
+| Rows per group | 5 groups, standard normal | 5 groups, scaled | 30 groups, standard normal | 30 groups, scaled |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 40 | 4 | 37 | 12 |
+| 4 | 39 | 20 | 40 | 40 |
+| 16 | 30 | 39 | 32 | 40 |
+| 64 | 14 | 40 | 4 | 40 |
+| 1 and 64 by turns | 14 | 29 | 34 | 40 |
+| 4 and 256 by turns | 22 | 39 | 17 | 38 |
+| 1,024 in one group, 4 in the others | 13 | 35 | 40 | 40 |
+| 1 in one group, 64 in the others | 27 | 38 | 3 | 40 |
+
+For tables we simulated 24 datasets per row. The model also had effects for the rows and the columns of the table, and
+estimated all three scales. Both forms are for all three sets of effects.
+
+| Rows per cell | 2 by 3, standard normal | 2 by 3, scaled | 4 by 6, standard normal | 4 by 6, scaled |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 23 | 0 | 23 | 6 |
+| 4 | 23 | 2 | 17 | 18 |
+| 16 | 9 | 4 | 4 | 23 |
+| 64 | 2 | 12 | 3 | 24 |
+
+- **What counts as many rows depends on the data.** It takes more rows if they are noisier or if the groups differ less.
+  If a fit fails its checks, try the other form.
+- **Two or three groups can fail in either form.** They have only one or two sampled values, which say little about the
+  scale. With 64 rows per group, 17 of 24 fits in the scaled form passed for two groups and 19 of 24 for three. For four
+  groups all 24 passed.
+- **A longer run is the other way out.** In the default form, all 24 fits for each of 2, 3, 4 and 5 groups with 16 rows
+  passed with `TargetAcceptance` at 0.99, `Warmup` at 1,000 and `Draws` at 4,000. With 64 rows 20, 23, 24 and 23 passed.
+  For the 2 by 3 table, the same settings gave 24 with 16 rows per cell and 22 with 64.
+- **A fixed scale needs no choice.** With the scale fixed at 1, each form passed 478 of 480 fits with 5 and 30 groups.
+
+The [C# tests][zero-sum-coordinates-tests] compare the two forms and check that the scaled form passes with 64 rows per
+group. The [F# tests][zero-sum-fsharp-tests] check that both steps give the models of the C# library.
 
 [catch-rates]: samples/CatchRates/README.md
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
@@ -476,5 +532,6 @@ The [C# tests][zero-sum-table-tests] run the example and check the standard devi
 [fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
 [zero-sum-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumEffectsTests.cs
 [zero-sum-table-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumTableTests.cs
+[zero-sum-coordinates-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumCoordinatesTests.cs
 [zero-sum-fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/ZeroSumEffectsTests.fs
 [lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior

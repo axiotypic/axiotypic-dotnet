@@ -150,3 +150,35 @@ let ``The table refuses one row, one column and a scale that is not positive`` (
     Assert.Throws<ArgumentException>("rows", declare 1 2 1.) |> ignore
     Assert.Throws<ArgumentException>("columns", declare 2 1 1.) |> ignore
     Assert.Throws<ArgumentOutOfRangeException>("scale", declare 2 2 0.) |> ignore
+
+[<Theory>]
+[<InlineData(ZeroSumCoordinates.StandardNormal, ".z")>]
+[<InlineData(ZeroSumCoordinates.Scaled, ".scaled")>]
+let ``The steps with a choice give the models of the core`` (coordinates: ZeroSumCoordinates, ending: string) =
+    let regions = regions ()
+    let rows = Dimension("wave", 2)
+    let columns = Dimension("item", 3)
+    let answers = [| 0.3; -0.2; 0.5; 0.1; 0.4; -0.6 |]
+    let model =
+        bayes {
+            let! average = parameter "average" (normal 0. 5.)
+            let! scale = parameter "scale" (halfNormal 1.)
+            let! effect = zeroSumEffectsWith "region" (Dimension.ForGroups regions) scale coordinates
+            let! table = zeroSumTableWith "table" rows columns 0.5 coordinates
+            do! observeValues "y" (normal (average + effect[regions]) 0.5) readings
+            do! observeValues "answer" (normal table.Values 0.5) answers
+        }
+        |> build
+
+    let reference = Model()
+    let average = reference.Parameter("average", Normal(0., 5.))
+    let scale = reference.Parameter("scale", HalfNormal 1.)
+    let effect = reference.ZeroSumEffects("region", scale, Dimension.ForGroups regions, coordinates)
+    let table = reference.ZeroSumTable("table", 0.5, rows, columns, coordinates)
+    let mean = average + effect[regions]
+    reference.Observe("y", Normal(mean, 0.5), readings)
+    reference.Observe("answer", Normal(table.Values, 0.5), answers)
+    let position = [| 2.5; log 0.8; 0.6; -1.1; 0.3; -0.4 |]
+    Assert.Equal<float * float array>(evaluate reference position, evaluate model position)
+    let names = [ for parameter in model.Compile().Parameters -> parameter.Name ]
+    Assert.Equal<string list>([ "average"; "scale"; "region" + ending; "table" + ending ], names)

@@ -95,15 +95,17 @@ public sealed partial class ModelScope
 
     /// <summary>Declares one effect per group in this scope, with all the effects adding up to zero.</summary>
     /// <inheritdoc cref="Model.ZeroSumEffects" path="/param|/returns|/remarks|/exception"/>
-    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension) =>
-        _model.ZeroSumEffects(Qualify(name), scale, dimension);
+    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension,
+        ZeroSumCoordinates coordinates = ZeroSumCoordinates.StandardNormal) =>
+        _model.ZeroSumEffects(Qualify(name), scale, dimension, coordinates);
 
     /// <summary>
     /// Declares one effect for each cell of a table in this scope. Every row and every column of the table adds up to zero.
     /// </summary>
     /// <inheritdoc cref="Model.ZeroSumTable" path="/param|/returns|/remarks|/exception"/>
-    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns) =>
-        _model.ZeroSumTable(Qualify(name), scale, rows, columns);
+    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns,
+        ZeroSumCoordinates coordinates = ZeroSumCoordinates.StandardNormal) =>
+        _model.ZeroSumTable(Qualify(name), scale, rows, columns, coordinates);
 
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>

@@ -9,7 +9,7 @@ public sealed partial class Model
     private readonly List<Expr> _scaleChecks = [];
 
     /// <summary>Declares one effect per group, with all the effects adding up to zero.</summary>
-    /// <param name="name">The name of the effects. The standard normal values that give them add <c>.z</c> to it.</param>
+    /// <param name="name">The name of the effects. The sampled values that give them add <c>.z</c> or <c>.scaled</c> to it.</param>
     /// <param name="scale">
     /// One positive number, parameter or calculation. The difference between any two effects has this standard deviation
     /// times √2, as for independent effects.
@@ -17,6 +17,10 @@ public sealed partial class Model
     /// <param name="dimension">
     /// The groups, at least two. They give the order of the effects. Use <see cref="Dimension.ForGroups"/> to look up the
     /// effect of each row. A group without rows has an effect too, and counts in the sum.
+    /// </param>
+    /// <param name="coordinates">
+    /// The values that the sampler moves. The default usually samples better with few rows per group, and
+    /// <see cref="ZeroSumCoordinates.Scaled"/> with many. The model and its posterior are the same.
     /// </param>
     /// <returns>The effects, in the order of the dimension.</returns>
     /// <remarks>
@@ -31,9 +35,11 @@ public sealed partial class Model
     /// multiply the scale by √(K / (K − 1)).
     /// </para>
     /// <para>
-    /// The model samples K − 1 independent standard normal values and calculates the effects from them, so the sampler never
-    /// sees the constraint. No single value belongs to one group. If a calculation gives a scale that is not positive, the
-    /// density rejects the position and a prior draw throws <see cref="ArithmeticException"/>.
+    /// The model samples K − 1 independent normal values and calculates the effects from them, so the sampler never sees the
+    /// constraint. No single value belongs to one group. The values have standard deviation 1, or s if you choose
+    /// <see cref="ZeroSumCoordinates.Scaled"/>. A model with one choice refuses a saved posterior from the other. If a
+    /// calculation gives a scale that is not positive, the density rejects the position and a prior draw throws
+    /// <see cref="ArithmeticException"/>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -70,22 +76,30 @@ public sealed partial class Model
     /// The name is blank or in use, the dimension has fewer than two elements, or the scale has more than one value or
     /// belongs to another model.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
-    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension)
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension,
+        ZeroSumCoordinates coordinates = ZeroSumCoordinates.StandardNormal)
     {
         var spread = CheckScale(name, scale);
         CheckSide(dimension, "groups", nameof(dimension));
-        return DeclareZeroSum(name, spread, dimension.Length - 1, z => ZeroSum(z, 1), dimension);
+        CheckCoordinates(coordinates);
+        return DeclareZeroSum(name, spread, dimension.Length - 1, values => ZeroSum(values, 1), dimension, coordinates);
     }
 
     /// <summary>Declares one effect for each cell of a table. Every row and every column of the table adds up to zero.</summary>
-    /// <param name="name">The name of the effects. The standard normal values that give them add <c>.z</c> to it.</param>
+    /// <param name="name">The name of the effects. The sampled values that give them add <c>.z</c> or <c>.scaled</c> to it.</param>
     /// <param name="scale">
     /// One positive number, parameter or calculation. It is the standard deviation that independent effects have before you
     /// subtract the averages of the rows and the columns.
     /// </param>
     /// <param name="rows">The rows of the table, at least two, such as years.</param>
     /// <param name="columns">The columns of the table, at least two, such as age groups.</param>
+    /// <param name="coordinates">
+    /// The values that the sampler moves. The default usually samples better with few rows per cell, and
+    /// <see cref="ZeroSumCoordinates.Scaled"/> with many. The model and its posterior are the same.
+    /// </param>
     /// <returns>
     /// The effects. Look up the cell of each row of the data with both groupings, as in <c>table[years, ages]</c>.
     /// </returns>
@@ -103,10 +117,11 @@ public sealed partial class Model
     /// standard deviation s itself, multiply the scale by √(R / (R − 1) × C / (C − 1)).
     /// </para>
     /// <para>
-    /// The model samples (R − 1)(C − 1) independent standard normal values and calculates the effects from them. No single
-    /// value belongs to one cell. The names of the effects join the row and the column, as in <c>year:age[2025, 18-39]</c>. If a
-    /// calculation gives a scale that is not positive, the density rejects the position and a prior draw throws
-    /// <see cref="ArithmeticException"/>.
+    /// The model samples (R − 1)(C − 1) independent normal values and calculates the effects from them. No single value
+    /// belongs to one cell. The values have standard deviation 1, or s if you choose
+    /// <see cref="ZeroSumCoordinates.Scaled"/>. A model with one choice refuses a saved posterior from the other. The names
+    /// of the effects join the row and the column, as in <c>year:age[2025, 18-39]</c>. If a calculation gives a scale that
+    /// is not positive, the density rejects the position and a prior draw throws <see cref="ArithmeticException"/>.
     /// </para>
     /// <para>
     /// A saved file holds the groups of the rows and of the columns, and a model that reads it must have the same ones. You
@@ -155,8 +170,11 @@ public sealed partial class Model
     /// The name is blank or in use, a dimension has fewer than two elements or has two group keys with the same text, or the
     /// scale has more than one value or belongs to another model.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
-    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns)
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns,
+        ZeroSumCoordinates coordinates = ZeroSumCoordinates.StandardNormal)
     {
         var spread = CheckScale(name, scale);
         CheckSide(rows, "rows", nameof(rows));
@@ -165,11 +183,12 @@ public sealed partial class Model
         // The names of the cells must tell them apart.
         CheckKeys(rows, nameof(rows));
         CheckKeys(columns, nameof(columns));
+        CheckCoordinates(coordinates);
         var cells = Dimension.ForTable(rows, columns);
 
         // The first step adds the last column of the table and the second adds the last row.
         var values = DeclareZeroSum(name, spread, (rows.Length - 1) * (columns.Length - 1),
-            z => ZeroSum(ZeroSum(z, rows.Length - 1), columns.Length), cells);
+            x => ZeroSum(ZeroSum(x, rows.Length - 1), columns.Length), cells, coordinates);
         return new ZeroSumEffectTable(values, rows, columns);
     }
 
@@ -199,21 +218,35 @@ public sealed partial class Model
         }
     }
 
-    private Expr DeclareZeroSum(string name, Expr spread, int count, Func<Expr, Expr> map, Dimension dimension)
+    private static void CheckCoordinates(ZeroSumCoordinates coordinates)
     {
+        if (!Enum.IsDefined(coordinates))
+        {
+            throw new ArgumentOutOfRangeException(nameof(coordinates), coordinates, "Choose one of the defined coordinates.");
+        }
+    }
+
+    private Expr DeclareZeroSum(string name, Expr spread, int count, Func<Expr, Expr> map, Dimension dimension,
+        ZeroSumCoordinates coordinates)
+    {
+        // The two endings differ, so a model in one form refuses the saved draws of the other.
+        var scaled = coordinates == ZeroSumCoordinates.Scaled;
+        var sampled = name + (scaled ? ".scaled" : ".z");
         CheckAvailable(name);
-        CheckAvailable(name + ".z");
-        var unit = map(Parameter(name + ".z", new Normal(0, 1), new Dimension("contrast", count)));
-        if (spread.Operation != Operation.Constant)
+        CheckAvailable(sampled);
+        var mapped = map(Parameter(sampled, new Normal(0, scaled ? spread : 1), new Dimension("contrast", count)));
+        var factor = scaled ? Expr.Constant(1) : spread;
+        // The prior of the scaled values divides by the scale and takes its logarithm, so it refuses one that is not positive.
+        if (!scaled && spread.Operation != Operation.Constant)
         {
             // The density needs the check too, because it does not read effects that only a prediction uses.
             var check = ZeroIfPositive(spread);
             AddPrior(check);
             _scaleChecks.Add(check);
-            spread += check;
+            factor += check;
         }
 
-        var effects = new Expr(Operation.Multiply, unit.Length, spread, unit,
+        var effects = new Expr(Operation.Multiply, mapped.Length, factor, mapped,
             dimension: dimension.Groups is null ? null : dimension)
         {
             IsZeroSum = true,

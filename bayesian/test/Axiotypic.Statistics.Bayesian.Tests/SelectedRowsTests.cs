@@ -153,6 +153,10 @@ public sealed class SelectedRowsTests
                     derivatives[1][0] += slopes[i] * s_continuous[i] * value * value;
                 }
             }) * v.Row,
+        ["scaled effects that add up to zero"] = v => v.Model.ZeroSumEffects("effects", v.PositiveShared, new Dimension("group", 4),
+            ZeroSumCoordinates.Scaled)[[3, 0, 1, 0]] * v.Row,
+        ["a scaled table that adds up to zero"] = v => v.Model.ZeroSumTable("table", v.PositiveShared, new Dimension("row", 2),
+            new Dimension("column", 3), ZeroSumCoordinates.Scaled).Values[[4, 0, 1, 5]] * v.Row,
         ["vectors"] = v => MultivariateNormal.FromFactors(Functions.Concat(v.Row, 2 * v.Row), [[v.Shared], [v.Loadings[1]]],
             Expr.Constant([1.0, 2])).LogDensities(Matrix(2, s_vectors)),
         ["vectors with one mean per column"] = v => MultivariateNormal.FromFactors(v.Loadings[[2, 0]], [[v.Shared], [0.5]],
