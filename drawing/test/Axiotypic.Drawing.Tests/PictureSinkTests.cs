@@ -119,6 +119,23 @@ public class PictureSinkTests
     }
 
     [Fact]
+    public void ANestedPictureThatShowsNothingDoesNotArriveAndNorDoItsParts()
+    {
+        var points = new PictureBuilder(s_page);
+        points.DrawPart(new PictureBuilder(s_page).Build(), "points");
+        var hidden = new PictureBuilder(s_page);
+        hidden.DrawPart(Filled(), "square");
+
+        var page = new PictureBuilder(s_page);
+        page.DrawPicture(points.Build(), Affine2D.Identity);
+        page.DrawPicture(hidden.Build(), Affine2D.Identity, new(50, 50, 10, 10));
+        page.DrawPart(points.Build(), "after");
+
+        Assert.Equal(["[points", "points]"], Read(points.Build()));
+        Assert.Equal(["[after", "[points", "points]", "after]"], Read(page.Build()));
+    }
+
+    [Fact]
     public void DeepNestingDoesNotUseUpTheStack()
     {
         const int Levels = 100_000;

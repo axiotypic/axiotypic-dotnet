@@ -125,7 +125,8 @@ public abstract class PictureSink
     /// <summary>Starts the marks that <see cref="PictureBuilder.DrawPart"/> drew under a name. By default, this does nothing.</summary>
     /// <remarks>
     /// Parts can be inside each other, and each ends in the picture where it began. A part with no marks begins and ends too.
-    /// The names of the parts around a mark, outermost first, can find the same mark in another drawing.
+    /// A nested picture that shows nothing where it is placed is not recorded, so neither it nor its parts arrive. The names of
+    /// the parts around a mark, outermost first, can find the same mark in another drawing.
     /// </remarks>
     /// <param name="name">The name. Several parts can have the same one.</param>
     public virtual void BeginPart(string name)

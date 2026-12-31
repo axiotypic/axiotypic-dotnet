@@ -35,8 +35,9 @@ public sealed class PlotLayout : IContentSource
     /// <summary>Gets the drawing. It includes the labels as outlines.</summary>
     /// <remarks>
     /// <para>
-    /// A <see cref="PictureSink"/> can find the marks of a layer. Each panel is a part of the drawing with the panel's key as its
-    /// name. Inside it, each layer is a part with the layer's key.
+    /// The drawing has named parts, which a <see cref="PictureSink"/> or a writer can find. The name of a panel is its key, such
+    /// as <c>panel-1</c>. The name of a layer is the key of its panel, a slash and its own key, such as <c>panel-1/fit</c>. Each
+    /// layer has a part inside that of its panel, even if it shows nothing.
     /// </para>
     /// <para>
     /// Points, bars, bins and rectangles have item numbers. The number is the zero-based row in the caller's data. A category

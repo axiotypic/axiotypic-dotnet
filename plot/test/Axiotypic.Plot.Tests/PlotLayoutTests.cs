@@ -4,8 +4,10 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
+using System.Xml.Linq;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
+using Axiotypic.Drawing.Raster;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics;
@@ -45,6 +47,35 @@ public class PlotLayoutTests
 
         Assert.Equal(
             ["panel-1", "panel-1/first", "panel-1/none", "panel-1/layer-3", "panel-2", "panel-2/layer-1"], sink.Names);
+    }
+
+    [Fact]
+    public void ALayerWithTheKeyOfAPanelHasAnotherNameInTheDrawing()
+    {
+        var bars = Mark.Bars(["A", "B"], [1, 2]);
+        var plain = Panel.Create(bars.WithKey("bars"));
+        var misleading = Panel.Create(bars.WithKey("panel-1"));
+        var axes = Paths(plain, "panel-1/bars");
+
+        // Only the bars turn into a bitmap, and only those of the panel that the name gives.
+        Assert.NotEqual(0, axes);
+        Assert.Equal(axes, Paths(misleading, "panel-1/panel-1"));
+        Assert.Equal(0, Paths(misleading, "panel-1"));
+        var pair = Figure.Grid(1, 2, plain, plain).Layout(cancellationToken: Token).Picture;
+        Assert.Single(Write(pair, "panel-2/bars").Descendants(), element => element.Name.LocalName == "image");
+
+        // The tick labels are paths inside groups or shared definitions. Count the paths that stand in the drawing itself.
+        static int Paths(Panel panel, string part) =>
+            Write(Figure.Single(panel).Layout(cancellationToken: Token).Picture, part).Root!.Elements()
+                .Count(element => element.Name.LocalName == "path");
+
+        static XDocument Write(Picture picture, string part)
+        {
+            using var stream = new MemoryStream();
+            MixedSvgWriter.Write(picture, stream, [part], scale: 1);
+            stream.Position = 0;
+            return XDocument.Load(stream);
+        }
     }
 
     [Fact]
@@ -1080,11 +1111,9 @@ public class PlotLayoutTests
         Assert.Equal(expected.Height, actual.Height, Tolerance);
     }
 
-    /// <summary>Lists each named part after the names around it.</summary>
+    /// <summary>Lists the names of the parts in the order that they start.</summary>
     private sealed class NameSink : PictureSink
     {
-        private readonly Stack<string> _open = new();
-
         public List<string> Names { get; } = [];
 
         public override void FillPath(Path2D path, Rgba32 color)
@@ -1105,12 +1134,6 @@ public class PlotLayoutTests
         {
         }
 
-        public override void BeginPart(string name)
-        {
-            _open.Push(name);
-            Names.Add(string.Join('/', _open.Reverse()));
-        }
-
-        public override void EndPart() => _ = _open.Pop();
+        public override void BeginPart(string name) => Names.Add(name);
     }
 }

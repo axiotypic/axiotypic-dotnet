@@ -82,7 +82,7 @@ public class ItemNumberTests
 
     private static List<(string Kind, int Item)> Read(Panel panel, string layer)
     {
-        return [.. NumberSink.Read(Layout(panel).Picture).Where(mark => mark.Layer == layer).Select(mark => (mark.Kind, mark.Item))];
+        return [.. NumberSink.Read(Layout(panel).Picture).Where(mark => mark.Layer == $"panel-1/{layer}").Select(mark => (mark.Kind, mark.Item))];
     }
 
     private static PlotLayout Layout(Panel panel)

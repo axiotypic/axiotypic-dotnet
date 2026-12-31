@@ -5,7 +5,8 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.DrawingReader;
 
-/// <summary>Finds the shapes and item numbers of each named part, under the names of all the parts around it.</summary>
+/// <summary>Finds the shapes and item numbers of each named part, without those of the parts inside it.</summary>
+/// <remarks>Plot gives each part of a figure its own name.</remarks>
 internal sealed class PartSink : PictureSink
 {
     private readonly Stack<string> _names = new();
@@ -49,9 +50,8 @@ internal sealed class PartSink : PictureSink
 
     public override void BeginPart(string name)
     {
-        // Each name ends the path of the names around it.
-        _names.Push(_names.TryPeek(out var outer) ? $"{outer} > {name}" : name);
-        Parts[_names.Peek()] = (0, []);
+        _names.Push(name);
+        Parts[name] = (0, []);
     }
 
     public override void EndPart() => _ = _names.Pop();
