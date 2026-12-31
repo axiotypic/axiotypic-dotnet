@@ -158,7 +158,9 @@ that were fitted to the same scores, so it makes the model look better than it i
   effect, the call checks each part of a mixture that you add up with `Functions.LogAddExp` or `Functions.LogSumExp`, so
   it does not miss such a peak. The steps must then fit the narrow peak. That takes about 2,300 points for a peak 70
   times as narrow as the wide one, and 21,000 for one 700 times as narrow. Beyond about 1,000 times, the call throws an
-  exception.
+  exception, unless the narrow part holds too little of the average to matter. It counts the narrow parts of several
+  rows together where they overlap. A part with long tails, such as a Student t distribution, needs a search of its own
+  for each row that is far from the rest, so a mixture with such outliers takes more points.
 - **Its limit.** It looks for one peak, and gives no error if it misses another that is far away, with almost nothing
   between them. It can also miss a narrow peak on the side of a wide one if you average over two effects, or if you
   calculate the likelihood in another way, such as `Log(Exp(x) + Exp(y))`.

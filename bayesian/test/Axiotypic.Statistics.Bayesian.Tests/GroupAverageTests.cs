@@ -674,6 +674,98 @@ public sealed class GroupAverageTests
         Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(-1.4660599738, value, 1e-6));
     }
 
+    // Far from its top, a Student t part bends upward. If the top is about halfway between two points, the highest values
+    // then fall as slowly as those of a wide part. The expected value is an integral from a separate program, with
+    // z = 0.2 + sqrt(2) * 0.001 * tan(theta).
+    [Fact]
+    public void ANarrowPartWithLongTailsBetweenThePointsMatchesAnIntegral()
+    {
+        var (model, fit) = FitALongTailedPart(weight: 0.001, scale: 0.001);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(-1.2651259969, value, 1e-6));
+    }
+
+    [Theory]
+    [InlineData(1e-5)]
+    [InlineData(1e-9)]
+    public void ATooNarrowPartWithLongTailsIsReported(double scale)
+    {
+        var (model, fit) = FitALongTailedPart(weight: 0.5, scale);
+        var error = Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", "effect", Token));
+        Assert.Contains("'effect[0]' did not settle at chain 0, draw 0", error.Message, StringComparison.Ordinal);
+    }
+
+    private static (Model Model, Posterior Fit) FitALongTailedPart(double weight, double scale)
+    {
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        var center = effect[(ReadOnlySpan<int>)[0]];
+        var row = Functions.LogAddExp(new StudentT(2, center - 0.2, scale).LogDensities([0.0]) + Math.Log(weight),
+            new Normal(center, 1).LogDensities([0.0]) + Math.Log(1 - weight));
+        model.ObserveLogLikelihoods("y", row, LikelihoodKind.Density, [0.0]);
+        var options = new NutsOptions(8) { Chains = 1, Warmup = 1, Draws = 5, InitialStepSize = 1 };
+        return (model, model.Sample(options, [[0, 0]], Token));
+    }
+
+    // The precise part has so little weight that its peak at any one reading holds almost nothing. But where the peaks of
+    // several readings overlap, their product is far higher. Such a peak is always too narrow to add up. The distances of
+    // the readings from zero are in standard deviations of the precise part.
+    [Theory]
+    [InlineData(4e-8, 1e-14, new double[] { -3, 3 })]
+    [InlineData(1e-7, 1e-13, new double[] { -2.5, 2.5 })]
+    [InlineData(1e-9, 1e-14, new double[] { -2, -2, -2, 2.5 })]
+    public void PeaksThatMatterOnlyWhereTheyOverlapAreReported(double weight, double precise, double[] distances)
+    {
+        (double, double, double)[] parts = [(weight, 0, precise), (1 - weight, 0.5, 1)];
+        double[] y = [.. distances.Select(distance => distance * precise)];
+        var without = MixtureClosedForm([(1 - weight, 0.5, 1)], y);
+        Assert.True(MixtureClosedForm(parts, y) - without > 1e-5);
+        var (model, fit) = FitAMixture(parts, y, start: -1.0 / 3);
+        var error = Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", "effect", Token));
+        Assert.Contains("'effect[0]' did not settle at chain 0, draw 0", error.Message, StringComparison.Ordinal);
+    }
+
+    // Three readings agree and one is far away. The precise part of the far one has values around -1e23 near the others,
+    // where only rounding is left of its curve. That must not look like a narrow peak.
+    [Fact]
+    public void AFarReadingBesideAVeryNarrowPeakIsNoError()
+    {
+        const double Precise = 1e-12;
+        (double, double, double)[] parts = [(1e-5, 0, Precise), (1 - 1e-5, -0.5, 1)];
+        var (model, fit) = FitAMixture(parts, y: [0, 0, 0, 0.25], start: 0.5);
+        // The three readings come from the precise part, so the effect is zero up to its noise.
+        var expected = (3 * (Math.Log(1e-5 / Precise) - s_logRootTwoPi)) + Math.Log(Precise / Math.Sqrt(3))
+            + Math.Log(1 - 1e-5) - (0.5 * 0.75 * 0.75) - s_logRootTwoPi;
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // The narrow part holds about a billionth of the average, but half of the sum of the first two parts. The order of the
+    // parts must not matter. A weight outside the inner sum must count too.
+    [Theory]
+    [InlineData(0, 1, 2)]
+    [InlineData(0, 2, 1)]
+    [InlineData(1, 0, 2)]
+    [InlineData(1, 2, 0)]
+    [InlineData(2, 0, 1)]
+    [InlineData(2, 1, 0)]
+    public void ANarrowPartThatHoldsAlmostNothingIsNoErrorInAnyOrder(int first, int second, int third)
+    {
+        (double Weight, double Shift, double Deviation)[] parts = [(1e-9, -0.5, 1e-5), (1e-9, 0, 1), (1 - 2e-9, 0, 1)];
+        parts = [parts[first], parts[second], parts[third]];
+        var expected = MixtureClosedForm(parts, 0);
+        var (model, fit) = FitAMixture(parts, y: [0], start: 0);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+
+        var weighted = new Model();
+        var effect = weighted.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        var terms = parts.Select(part => new Normal(effect[(ReadOnlySpan<int>)[0]] + part.Shift, part.Deviation).LogDensities([0.0])).ToArray();
+        var inner = Functions.LogAddExp(terms[0] + Math.Log(parts[0].Weight * 1e3), terms[1] + Math.Log(parts[1].Weight * 1e3));
+        weighted.ObserveLogLikelihoods("y", Functions.LogAddExp(inner - Math.Log(1e3), terms[2] + Math.Log(parts[2].Weight)),
+            LikelihoodKind.Density, [0.0]);
+        var options = new NutsOptions(8) { Chains = 1, Warmup = 1, Draws = 5, InitialStepSize = 1 };
+        fit = weighted.Sample(options, [[0, 0]], Token);
+        Assert.All(Values(weighted.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
     // Each part has a weight, a shift from the center and a standard deviation.
     private static CustomDistribution NormalMixture(Expr center, (double Weight, double Shift, double Deviation)[] parts) =>
         new("mixture", DistributionSupport.Real, [center], (y, inputs) => parts.Select(part =>

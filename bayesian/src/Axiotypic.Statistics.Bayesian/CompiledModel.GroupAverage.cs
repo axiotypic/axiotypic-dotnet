@@ -530,7 +530,8 @@ public sealed partial class CompiledModel
     /// <para>
     /// The search climbs from the draw to one peak. If the likelihood is a mixture, one of its parts can have a much
     /// narrower peak elsewhere. Every point can miss it, and then no comparison of sums shows an error. But the curve of
-    /// that part alone falls steeply on both sides, and the points do show that. See <see cref="MixtureParts"/>.
+    /// that part alone falls steeply on both sides or has long tails, and the points do show that. See
+    /// <see cref="MixtureParts"/>.
     /// </para>
     /// <para>
     /// No row depends on two groups. One pass over the rows can therefore give every group a point of its own.
@@ -567,6 +568,10 @@ public sealed partial class CompiledModel
         // Enough steps on each side for a peak a thousand times as narrow as the one below it.
         private const int MaximumSteps = 16_000;
         private const int MaximumHalvings = 12;
+
+        // The peaks of two rows can overlap if they are no further apart than this, in standard deviations of their
+        // difference. Beyond it, their product is less than 1e-31 of what it is for equal peaks.
+        private const double FarthestOverlap = 12;
 
         // Do not halve the steps of a sum with more points than this. A usual sum reaches the last halving first.
         private const int MaximumPoints = 200_000;
@@ -678,7 +683,7 @@ public sealed partial class CompiledModel
                 var all = true;
                 for (var g = 0; g < _keys.Length; g++)
                 {
-                    all &= _found[g] || (_found[g] = Accept(g, search < CloseSearches));
+                    all &= _found[g] || (_found[g] = Accept(g, search < CloseSearches, ofParts));
                 }
 
                 if (all)
@@ -725,9 +730,18 @@ public sealed partial class CompiledModel
 
         // Moves to the proposed center unless one of the three points is higher. So every move climbs, and the search
         // cannot go back and forth where the curve is far from a parabola. Returns whether the fit is good enough.
-        private bool Accept(int g, bool close)
+        private bool Accept(int g, bool close, bool ofPart)
         {
             var (left, peak, right, start, reach) = (_left[g], _peaks[g], _right[g], _starts[g], _reaches[g]);
+            var drop = peak - left + (peak - right);
+            // The tails of a Student t part have the same shape at every scale, so three points on them can fit a parabola
+            // far too wide. But the curve is then much higher at the center of the fit than the parabola. A part of a
+            // mixture must therefore have a close fit and the right height.
+            if (ofPart && !(_tried[g] - peak <= ((right - left) * (right - left) / (8 * drop)) + 0.5))
+            {
+                drop = double.NaN;
+            }
+
             _peaks[g] = _tried[g];
             if (!(_tried[g] >= peak))
             {
@@ -747,8 +761,8 @@ public sealed partial class CompiledModel
             // Points far from the peak of a skewed curve give a width that is too large, and long steps then need a halving,
             // which costs more than another look. At a corner the fit may never come this close, so after a few looks accept
             // a rougher one.
-            var (ratio, distance) = close ? (1.5, 0.5) : (4, 3);
-            return peak - left + (peak - right) > 0 && _widths[g] >= reach / ratio && _widths[g] <= reach * ratio
+            var (ratio, distance) = close || ofPart ? (1.5, 0.5) : (4, 3);
+            return drop > 0 && _widths[g] >= reach / ratio && _widths[g] <= reach * ratio
                 && Math.Abs(_centers[g] - start) <= distance * reach;
         }
 
@@ -888,13 +902,23 @@ public sealed partial class CompiledModel
 
                 for (var g = 0; g < _keys.Length; g++)
                 {
-                    if (_parts.IsChosen(g))
+                    // The search can show that a part with long tails is wide. The points do not miss such a part.
+                    if (_parts.IsChosen(g) && !(_widths[g] >= _sumWidths[g] / 2))
                     {
-                        // The area under a normal curve with this top and width, relative to the sum. Only the part's own
-                        // share of the height counts, because the points can see the rest.
-                        var logArea = _right[g] - _sums[g] + _parts.LogShare(g) + s_logRootTwoPi + Math.Log(_widths[g] / _sumWidths[g]);
-                        _missed.Add((g, _centers[g], _widths[g], logArea));
+                        // Only the part's own share of the height counts, because the points can see the rest.
+                        _missed.Add((g, _centers[g], _widths[g], LogArea(g, _parts.LogShare(g))));
+                        _parts.MarkMissed(g);
                     }
+                }
+            }
+
+            if (_missed.Count > 0)
+            {
+                AddOverlaps(position);
+                var failed = ClimbOverlaps(position);
+                if (failed >= 0)
+                {
+                    return (false, failed);
                 }
             }
 
@@ -907,6 +931,91 @@ public sealed partial class CompiledModel
             }
 
             return (again, -1);
+        }
+
+        // The area under a normal curve with the last height and width of a group, relative to its sum.
+        private double LogArea(int g, double logShare) =>
+            _right[g] - _sums[g] + logShare + s_logRootTwoPi + Math.Log(_widths[g] / _sumWidths[g]);
+
+        // Looks where the missed peaks of different rows overlap. Their product can be far higher there than at the top of
+        // either one. The product of two normal curves has its top between theirs, closer to the narrower one. Each peak goes
+        // with the next two. If there are more rows around the same place, the climb after this finds the top.
+        private void AddOverlaps(double[] position)
+        {
+            var pairs = _missed.GroupBy(peak => peak.Group).ToDictionary(peaks => peaks.Key, peaks =>
+            {
+                var sorted = peaks.OrderBy(peak => peak.Center).ToArray();
+                return new Queue<(double Center, double Width, double Step)>(sorted.SelectMany((peak, i) =>
+                    sorted.Skip(i + 1).Take(2).Select(next =>
+                    {
+                        var both = double.Hypot(peak.Width, next.Width);
+                        var (distance, part) = (next.Center - peak.Center, peak.Width / both);
+                        return (Distance: distance / both, Center: peak.Center + (distance * part * part), Width: part * next.Width,
+                            Step: Math.Min(peak.Width, next.Width));
+                    })
+                    // At equal peaks, the height already includes both.
+                    .Where(pair => pair.Distance is >= 0.1 and <= FarthestOverlap)
+                    .Select(pair => (pair.Center, pair.Width, pair.Step))));
+            });
+            while (pairs.Values.Any(queue => queue.Count > 0))
+            {
+                _sumCenters.CopyTo(_centers, 0);
+                foreach (var (g, queue) in pairs)
+                {
+                    if (queue.TryPeek(out var pair))
+                    {
+                        (_centers[g], _widths[g]) = (pair.Center, pair.Width);
+                    }
+                }
+
+                Score(position, 0, _right);
+                foreach (var (g, queue) in pairs)
+                {
+                    if (queue.TryDequeue(out var pair))
+                    {
+                        _missed.Add((g, pair.Center, pair.Step, LogArea(g, Math.Log(_parts!.MissedShares(g).Several))));
+                    }
+                }
+            }
+        }
+
+        // Climbs the whole curve of each group from the largest missed peak. If the peaks of many rows overlap, their product
+        // can have its top away from that of any two. If they hold little of the height, that cannot be.
+        private int ClimbOverlaps(double[] position)
+        {
+            var largest = _missed.GroupBy(peak => peak.Group).Select(peaks => peaks.MaxBy(peak => peak.LogArea)).ToArray();
+            _sumCenters.CopyTo(_centers, 0);
+            Array.Fill(_found, true);
+            foreach (var peak in largest)
+            {
+                (_centers[peak.Group], _widths[peak.Group]) = (peak.Center, peak.Width);
+            }
+
+            Score(position, 0, _peaks);
+            foreach (var peak in largest)
+            {
+                _found[peak.Group] = !(_parts!.MissedShares(peak.Group).Any > 0.5);
+            }
+
+            if (!_found.Contains(false))
+            {
+                return -1;
+            }
+
+            var climbs = Array.FindAll(largest, peak => !_found[peak.Group]);
+            var failed = FindPeaks(position);
+            if (failed >= 0)
+            {
+                return failed;
+            }
+
+            Score(position, 0, _right);
+            foreach (var peak in climbs)
+            {
+                _missed.Add((peak.Group, _centers[peak.Group], peak.Width, LogArea(peak.Group, Math.Log(_parts!.MissedShares(peak.Group).Any))));
+            }
+
+            return -1;
         }
 
         // Sets the points of a group for a sum that reaches the given peaks. Leaves out the smallest ones while they hold
@@ -940,7 +1049,9 @@ public sealed partial class CompiledModel
                 narrowest = peak.Width < narrowest.Width ? peak : narrowest;
             }
 
-            _centers[g] = narrowest.Center;
+            // Several peaks can be about as narrow. Start from the one that holds the most, because the check of what lies
+            // beyond the last point compares it with the sum so far. The peaks are in the order of what they hold.
+            _centers[g] = Array.FindLast(peaks, peak => peak.Width <= 1.5 * narrowest.Width).Center;
             _steps[g] = _widths[g] = Math.Min(FirstStep * narrowest.Width, _widths[g] / 2);
             return true;
         }
