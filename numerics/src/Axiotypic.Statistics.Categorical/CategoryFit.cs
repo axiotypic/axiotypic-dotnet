@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
@@ -183,7 +184,7 @@ public sealed class CategoryFit
             Evaluate(row, rows, i);
             estimates[i] = row.Contrast(numerator, denominator, gradient) - shift;
             if (!totals.IsEmpty)
-                TensorPrimitives.Subtract(gradient, adjustment, gradient);
+                PinnedPrimitives.Subtract(gradient, adjustment, gradient);
             for (var j = 0; j < Rank; j++)
                 gradient[j] /= _scales[j];
             _factor.SolveLower(gradient, factors.AsSpan(i * width, Rank));
@@ -206,7 +207,7 @@ public sealed class CategoryFit
             var intercept = (c - 1) * Spec.Design.ColumnCount;
             var weight = weights[c] - weights[0];
             if (weight != 0)
-                TensorPrimitives.MultiplyAdd(_workingInformation.AsSpan(intercept * Rank, Rank), weight, gradient, gradient);
+                PinnedPrimitives.MultiplyAdd(_workingInformation.AsSpan(intercept * Rank, Rank), weight, gradient, gradient);
         }
 
         var variance = 0.0;

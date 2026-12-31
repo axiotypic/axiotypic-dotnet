@@ -7,6 +7,7 @@
     <Using Include="System.Globalization" />
     <ProjectReference Include="../../src/Axiotypic.Values.Generators/Axiotypic.Values.Generators.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Values/Axiotypic.Values.csproj" />
+    <ProjectReference Include="../Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />
   </ItemGroup>
   <!-- GeneratedSourceSnapshotTests reads these from the output: a CI build maps [CallerFilePath] to /_/. -->
   <ItemGroup>

@@ -3,6 +3,7 @@
 
 using System.Text;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Statistics.Modeling;
@@ -158,6 +159,228 @@ public sealed class ReportDiagramTests
     }
 
     [Fact]
+    public void ATrailKeepsTheInterventionThatHidesItsArrow()
+    {
+        var builder = new DagBuilder();
+        var y = builder.Observed("y");
+        var d = builder.Observed("d");
+        var t = builder.Observed("t");
+        var graph = builder.Arrow(y, d).Arrow(d, t).Build();
+        Assert.False(graph.IsDSeparated(y, t, [], out var trail));
+        var intervention = CausalPlot.Diagram(graph).Intervene(t, 1);
+        var before = intervention.Layout(Page, Style);
+        var after = intervention.Highlight(trail).Layout(Page, Style);
+
+        Assert.Equal([(d, t)], after.HiddenArrows.Select(a => (a.From, a.To)));
+        Assert.Equal([(y, d)], after.Arrows.Select(a => (a.From, a.To)));
+        Assert.Equal("Intervention at 1 hides arrows into the treatment.", after.Caption);
+        Assert.Same(t, Assert.Single(after.Nodes, n => n.IsTreatment).Variable);
+        Assert.StartsWith(before.Summary, after.Summary, StringComparison.Ordinal);
+        Assert.EndsWith("Highlighted trail of the original graph, using hidden arrows\ny -> d -> t\n", after.Summary, StringComparison.Ordinal);
+        Assert.Contains("using hidden arrows", HtmlContentWriter.Render(after), StringComparison.Ordinal);
+        // The first diagram is unchanged.
+        Assert.Equal(before.Summary, intervention.Layout(Page, Style).Summary);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void AHighlightAndAViewGiveTheSameDiagramInEitherOrder(bool intervene, bool causal)
+    {
+        // The intervention hides the arrow of the back-door trail, and the adjustment view hides the arrow of the causal one.
+        var trail = Assert.Single(_question.CheckAdjustment().Report.Diagnostics).Trail;
+        if (causal)
+        {
+            Assert.False(_graph.IsDSeparated(_tutoring, _practice, [_prior], out trail));
+        }
+
+        Assert.NotNull(trail);
+        Assert.Equal(causal ? [_tutoring, _practice] : [_tutoring, _prior, _passed], trail.Variables);
+        DagDiagram View(DagDiagram diagram) => intervene ? diagram.Intervene(_tutoring, 1) : diagram.AdjustmentView(_question);
+        var plain = View(_diagram).Layout(Page, Style);
+        bool isHidden = intervene != causal;
+
+        AssertSame(View(_diagram).Highlight(trail), View(_diagram.Highlight(trail)), "Highlighted trail", "\n");
+        if (!causal)
+        {
+            var check = _question.CheckAdjustment();
+            var shown = AssertSame(View(_diagram).Highlight(check), View(_diagram.Highlight(check)), "Highlighted path", " (OpenBackDoor)\n");
+            Assert.Contains("Adjustment criterion failed", shown.Summary, StringComparison.Ordinal);
+
+            // The trail replaces the report, but not the view.
+            var replaced = View(_diagram).Highlight(check).Highlight(trail).Layout(Page, Style);
+            Assert.DoesNotContain("Adjustment criterion", replaced.Summary, StringComparison.Ordinal);
+            Assert.Equal(plain.Caption, replaced.Caption);
+        }
+
+        DiagramLayout AssertSame(DagDiagram first, DagDiagram second, string heading, string end)
+        {
+            var layout = first.Layout(Page, Style);
+            Assert.Equal(DiagramTests.Svg(layout), DiagramTests.Svg(second.Layout(Page, Style)));
+            Assert.Equal(plain.Caption, layout.Caption);
+            Assert.Equal(plain.Arrows.Select(a => (a.From, a.To)), layout.Arrows.Select(a => (a.From, a.To)));
+            Assert.Equal(plain.HiddenArrows.Select(a => (a.From, a.To)), layout.HiddenArrows.Select(a => (a.From, a.To)));
+            Assert.Same(_tutoring, Assert.Single(layout.Nodes, n => n.IsTreatment).Variable);
+            Assert.Equal(isHidden ? 1 : 0, layout.HiddenArrows.Count(a => a.IsHighlighted));
+            Assert.Contains(heading + (isHidden ? " of the original graph, using hidden arrows" : "") + end,
+                layout.Summary, StringComparison.Ordinal);
+            return layout;
+        }
+    }
+
+    [Fact]
+    public void ATrailWhoseColliderOpensThroughAHiddenArrowBelongsToTheOriginalGraph()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var t = builder.Observed("t");
+        var graph = builder.Arrow(a, c).Arrow(b, c).Arrow(c, t).Build();
+        Assert.False(graph.IsDSeparated(a, b, [t], out var trail));
+        var diagram = CausalPlot.Diagram(graph).Highlight(trail);
+        Assert.EndsWith("Highlighted trail\na -> c <- b\n", diagram.Layout(Page, Style).Summary, StringComparison.Ordinal);
+
+        // Both arrows of the trail stay visible, but the intervention cuts the route from the collider to t.
+        var view = diagram.Intervene(t, 1).Layout(Page, Style);
+        Assert.All(view.Arrows, arrow => Assert.True(arrow.IsHighlighted));
+        Assert.EndsWith("Highlighted trail of the original graph, using hidden arrows\na -> c <- b\n", view.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATrailMustOpenThroughArrowsOfThisGraph()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var d = builder.Observed("d");
+        var t = builder.Observed("t");
+        var before = builder.Arrow(a, c).Arrow(b, c).Arrow(d, t).Build();
+        var after = builder.Arrow(c, d).Build();
+        Assert.True(before.IsDSeparated(a, b, [t]));
+        Assert.False(after.IsDSeparated(a, b, [t], out var trail));
+
+        // Both graphs have the arrows of the trail, but only the later one has the route from the collider to t.
+        var diagram = CausalPlot.Diagram(before);
+        Assert.Throws<ArgumentException>("trail", () => diagram.Highlight(trail));
+        Assert.Throws<ArgumentException>("trail", () => diagram.Intervene(t, 1).Highlight(trail));
+        Assert.EndsWith("Highlighted trail\na -> c <- b\n",
+            CausalPlot.Diagram(after).Highlight(trail).Layout(Page, Style).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReportSaysWhenItsTrailOpensThroughAHiddenArrow()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var c = builder.Observed("c");
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var y = builder.Observed("y");
+        var graph = builder.Arrow(a, c).Arrow(a, s).Arrow(y, c).Arrow(y, t).Arrow(y, s).Arrow(c, t).Arrow(t, s).Build();
+        var check = graph.TotalEffect(t, y).CheckAdjustment(s);
+        var finding = Assert.Single(check.Report.Diagnostics, d => d.Code == AdjustmentCode.OpenedCollider);
+        Assert.Equal([t, s, a, c, y], finding.Path);
+        Assert.Equal([c, t, s], finding.Trail!.OpeningRoute(c));
+
+        // The intervention keeps every arrow of the path and hides c -> t, which opens the collider c.
+        var view = CausalPlot.Diagram(graph).Highlight(check, finding).Intervene(t, 1).Layout(Page, Style);
+        Assert.DoesNotContain(view.HiddenArrows, arrow => arrow.IsHighlighted);
+        Assert.Contains("Highlighted path of the original graph, using hidden arrows (OpenedCollider)\n", view.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AViewAboutAnotherQuestionDropsTheReportAndItsLabels()
+    {
+        var highlighted = _diagram.Highlight(_question.CheckAdjustment(_prior));
+        var other = _graph.TotalEffect(_practice, _passed);
+        AssertDropped(highlighted.Intervene(_practice, 1), null);
+        AssertDropped(highlighted.AdjustmentView(other), _passed);
+        AssertDropped(highlighted.AdjustmentView(_graph.TotalEffect(_tutoring, _reply)), _reply);
+
+        // The outcome label belongs to the earlier view, so another treatment drops it too.
+        AssertDropped(_diagram.AdjustmentView(_question).Intervene(_practice, 1), null);
+        // The same treatment keeps it.
+        var same = _diagram.AdjustmentView(_question).Intervene(_tutoring, 1).Layout(Page, Style);
+        Assert.Same(_passed, Assert.Single(same.Nodes, n => n.IsOutcome).Variable);
+
+        static void AssertDropped(DagDiagram diagram, DagVariable? outcome)
+        {
+            var view = diagram.Layout(Page, Style);
+            Assert.DoesNotContain("Adjustment criterion", view.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain(view.Nodes, n => n.IsAdjusted);
+            Assert.Equal(outcome, view.Nodes.SingleOrDefault(n => n.IsOutcome)?.Variable);
+        }
+    }
+
+    [Fact]
+    public void TheLastViewDecidesWhichReportsFit()
+    {
+        var check = _question.CheckAdjustment(_prior);
+        var reply = _graph.TotalEffect(_tutoring, _reply).CheckAdjustment(_prior);
+
+        // A highlight does not make the diagram forget that it shows an adjustment view.
+        Assert.Throws<ArgumentException>("report", () => _diagram.AdjustmentView(_question).Highlight(check).Highlight(reply));
+        // An intervention in place of the adjustment view accepts another outcome.
+        var view = _diagram.AdjustmentView(_question).Intervene(_tutoring, 1).Highlight(reply).Layout(Page, Style);
+        Assert.Equal([(_prior, _tutoring)], view.HiddenArrows.Select(a => (a.From, a.To)));
+        // An adjustment view in place of the intervention does not.
+        Assert.Throws<ArgumentException>("report", () => _diagram.Intervene(_tutoring, 1).AdjustmentView(_question).Highlight(reply));
+    }
+
+    [Fact]
+    public void AReportAboutAnotherQuestionCannotUndoAView()
+    {
+        var other = _graph.TotalEffect(_practice, _passed).CheckAdjustment(_tutoring);
+        var reply = _graph.TotalEffect(_tutoring, _reply).CheckAdjustment(_prior);
+        var intervention = _diagram.Intervene(_tutoring, 1);
+        var adjustment = _diagram.AdjustmentView(_question);
+        Assert.Throws<ArgumentException>("report", () => intervention.Highlight(other));
+        Assert.Throws<ArgumentException>("report", () => adjustment.Highlight(other));
+        Assert.Throws<ArgumentException>("report", () => adjustment.Highlight(reply));
+
+        // An intervention does not depend on the outcome, so a report about another outcome of the same treatment fits.
+        var view = intervention.Highlight(_question.CheckAdjustment(_prior)).Highlight(reply).Layout(Page, Style);
+        Assert.Equal([(_prior, _tutoring)], view.HiddenArrows.Select(a => (a.From, a.To)));
+        Assert.Same(_reply, Assert.Single(view.Nodes, n => n.IsOutcome).Variable);
+
+        // Without a view, a report still replaces the one before it.
+        Assert.Same(_practice, Assert.Single(_diagram.Highlight(reply).Highlight(other).Layout(Page, Style).Nodes, n => n.IsTreatment).Variable);
+    }
+
+    [Fact]
+    public void ADiagramSeparatesAnUnavailableSetFromAnAcceptedOrRejectedEmptySet()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var d = builder.Observed("D");
+        var y = builder.Observed("Y");
+        var graph = builder.Arrow(y, d).Arrow(d, t).Build();
+        var question = graph.TotalEffect(t, y);
+        var diagram = CausalPlot.Diagram(graph);
+        AssertDecision(diagram.Highlight(question.OptimalAdjustmentSet()), "Optimal adjustment set unavailable\nAdvisory NoCausalPath T Y\n");
+        AssertDecision(diagram.Highlight(question.CheckAdjustment()), "Adjustment criterion failed\nAdvisory NoCausalPath T Y\nFailure OpenBackDoor D\n");
+        AssertDecision(diagram.Highlight(question.CheckAdjustment(d)), "Adjustment criterion passed\nAdvisory NoCausalPath T Y\n");
+
+        var direct = new DagBuilder();
+        var cause = direct.Observed("T");
+        var effect = direct.Observed("Y");
+        var arrow = direct.Arrow(cause, effect).Build();
+        AssertDecision(CausalPlot.Diagram(arrow).Highlight(arrow.TotalEffect(cause, effect).OptimalAdjustmentSet()), "Adjustment criterion passed\n");
+
+        static void AssertDecision(DagDiagram diagram, string decision)
+        {
+            var view = diagram.Layout(Page, Style);
+            Assert.Contains("\n" + decision, view.Summary, StringComparison.Ordinal);
+            Assert.Contains(decision.Split('\n')[0], HtmlContentWriter.Render(view), StringComparison.Ordinal);
+            Assert.Contains(decision.Split('\n')[0], view.ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void OutcomeReportsMarkTheActualPredictorsAndKeepTheOriginalAdjustmentFinding()
     {
         var design = new DesignMatrixBuilder().Intercept()
@@ -177,6 +400,13 @@ public sealed class ReportDiagramTests
         Assert.Contains("Mechanism check Fail", local.Summary, StringComparison.Ordinal);
         Assert.DoesNotContain(local.Nodes, node => node.IsAdjusted || node.IsTreatment || node.IsOutcome);
         Assert.Throws<ArgumentException>("diagnostic", () => _diagram.Highlight(mechanism, finding));
+
+        // A mechanism has no treatment, so its report fits an intervention and keeps the treatment.
+        var after = _diagram.Intervene(_tutoring, 1).Highlight(mechanism).Layout(Page, Style);
+        Assert.Contains("Mechanism check Fail", after.Summary, StringComparison.Ordinal);
+        Assert.Same(_prior, Assert.Single(after.HiddenArrows).From);
+        Assert.Same(_tutoring, Assert.Single(after.Nodes, node => node.IsTreatment).Variable);
+        Assert.Equal(after.Summary, _diagram.Highlight(mechanism).Intervene(_tutoring, 1).Layout(Page, Style).Summary);
     }
 
     private static void AssertPath(DiagramLayout view, AdjustmentDiagnostic finding, string path)

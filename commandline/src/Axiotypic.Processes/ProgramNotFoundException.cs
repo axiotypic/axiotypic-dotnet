@@ -8,8 +8,15 @@ public sealed class ProgramNotFoundException : ProcessStartException
 {
     /// <summary>Initializes an exception.</summary>
     /// <param name="program">The program, as <see cref="ProcessCommand.Program"/> named it.</param>
+    /// <exception cref="ArgumentException">The program is empty.</exception>
     public ProgramNotFoundException(string program)
-        : base(program, Path.IsPathFullyQualified(program) ? $"'{program}' does not exist." : $"'{program}' was not found in PATH.")
+        : base(program, Describe(program))
     {
+    }
+
+    private static string Describe(string program)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(program);
+        return Path.IsPathFullyQualified(program) ? $"'{program}' does not exist." : $"'{program}' was not found in PATH.";
     }
 }
