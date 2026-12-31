@@ -412,6 +412,7 @@ public sealed class SparseLogisticTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AHundredThousandColumnsNeedNoDenseMatrix()
     {
         // The words of a document follow a typical pattern: a few are common and most are rare. A dense matrix would need
@@ -495,6 +496,37 @@ public sealed class SparseLogisticTests
             Assert.Equal([1, 1], model.PredictLogOdds(Sparse(rows, 4)));
             Assert.All(model.PredictProbabilities(Sparse(rows, 4)), p => Assert.Equal(1 / (1 + Math.Exp(-1)), p, 1e-15));
         }
+    }
+
+    [Fact]
+    public void AnExactPredictionAddsUpEveryEntryOfALongRow()
+    {
+        // As above, the first two products cancel all of the intercept but 1. The others add 1 + 2 + … + 598 = 179,101.
+        const int Columns = 600;
+        double[] row = [.. Enumerable.Range(-1, Columns).Select(k => (double)k)], centers = new double[Columns];
+        (row[0], row[1]) = (centers[0], centers[1]) = (Math.ScaleB(1, 120), Math.ScaleB(1, 60));
+        var model = new LogisticClassificationModel(1, centers, [.. Enumerable.Repeat(1.0, Columns)], new LabelRule(), 1, 0, 0);
+        Assert.Equal([179_102], model.PredictLogOdds(Sparse(row, Columns)));
+    }
+
+    [Fact]
+    public void RowsThatTieAllocateNothing()
+    {
+        // The words of the first document count against the positive label, and those of the second as much for it. A document
+        // with all of them has log odds of zero, which needs an exact sum.
+        const int Rows = 10, Words = 100;
+        var training = SparseMatrix.FromCompressedRows<double>(2, Words, [0, Words / 2, Words],
+            [.. Enumerable.Range(0, Words)], [.. Enumerable.Repeat(1.0, Words)]);
+        var model = Classifiers.Logistic(1).Fit(training, [0, 1], cancellationToken: Token);
+        Assert.True(model.Slopes[0] < 0 && model.Slopes[^1] > 0);
+        var features = Sparse([.. Enumerable.Repeat(1.0, Rows * Words)], Words);
+        var output = new double[Rows];
+        Array.Fill(output, double.NaN);
+        model.PredictLogOddsInto(features, output);
+        Assert.All(output, value => Assert.Equal(0, value));
+        var start = AllocationCounter.Start();
+        model.PredictLogOddsInto(features, output);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
     }
 
     [Fact]

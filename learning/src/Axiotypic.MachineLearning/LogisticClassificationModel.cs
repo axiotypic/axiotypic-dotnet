@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 
@@ -190,10 +191,20 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     // Rounds once, at the end. This is far slower than an ordinary sum.
     private double PredictExactly(ReadOnlySpan<int> columns, ReadOnlySpan<double> values)
     {
+        // This adds up the products in storage of a fixed size. ExactProductSum.AddProduct would allocate for each one, and
+        // rows that tie at zero can be common, as in counts of words.
+        const int Size = 256;
+        Span<double> slopes = stackalloc double[Math.Min(Size, columns.Length)];
         var sum = _logOdds.ExactIntercept;
-        for (var k = 0; k < columns.Length; k++)
+        for (var start = 0; start < columns.Length; start += Size)
         {
-            sum.AddProduct(values[k], _slopes[columns[k]]);
+            var count = Math.Min(Size, columns.Length - start);
+            for (var k = 0; k < count; k++)
+            {
+                slopes[k] = _slopes[columns[start + k]];
+            }
+
+            sum.Add(ExactDotProduct.Compute(values.Slice(start, count), slopes[..count]));
         }
 
         return sum.GetSum();
