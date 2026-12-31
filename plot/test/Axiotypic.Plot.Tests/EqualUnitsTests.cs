@@ -13,6 +13,9 @@ public class EqualUnitsTests
     // The issue asks for this difference in units of the page.
     private const double Tolerance = 1e-9;
 
+    // Ends a layout that never returns. The tests take seconds, but a busy build machine can be tens of times slower.
+    private const int TimeLimit = 300_000;
+
     private static readonly FixedTextMeasurer _text = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -146,7 +149,7 @@ public class EqualUnitsTests
             .WithX(Axis.Linear().WithTitle("East (km)")).WithY(Axis.Linear().WithTitle("North (km)"));
     }
 
-    [Fact(Timeout = 60_000)]
+    [Fact(Timeout = TimeLimit)]
     public Task SharedGridsEndAndStayAligned() => Task.Run(() =>
     {
         var random = new Philox(2173);
@@ -483,7 +486,7 @@ public class EqualUnitsTests
         var third = first.WithY(y.WithTicks([0.0, 0.6], ["a", "b"]));
         var figure = Figure.Grid(2, 2, first, second, third, third).WithSharedX(AxisSharing.Column);
 
-        var layout = await Task.Run(() => Layout(figure, new(496, 544)), Token).WaitAsync(TimeSpan.FromSeconds(30), Token);
+        var layout = await Task.Run(() => Layout(figure, new(496, 544)), Token).WaitAsync(TimeSpan.FromMilliseconds(TimeLimit), Token);
         Assert.All(layout.Panels, CheckUnits);
         Assert.Equal(layout.Panels[0].PlotArea.Width, layout.Panels[2].PlotArea.Width, Tolerance);
         Assert.Equal(layout.Panels[1].PlotArea.Width, layout.Panels[3].PlotArea.Width, Tolerance);
