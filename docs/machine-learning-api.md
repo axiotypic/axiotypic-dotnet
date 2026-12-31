@@ -285,9 +285,9 @@ public interface IMulticlassClassificationModel
   `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions. `SelectBest`
   returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
 * **Sparse features.** `ISparseMulticlassClassifier<TModel>` and `ISparseMulticlassClassificationModel` have the same
-  members with a `SparseMatrix<double>` in place of the tensor. `Classifiers.MultinomialLogistic` and its model implement
-  both kinds of contract. A row with no entries has the intercepts as its scores. Neither kind of fit accepts row weights,
-  so there is no contract for a weighted sparse fit.
+  methods for fitting and prediction, with a `SparseMatrix<double>` in place of the tensor.
+  `Classifiers.MultinomialLogistic` and its model implement both kinds of contract. A row with no entries has the
+  intercepts as its scores. Neither kind of fit accepts row weights, so there is no contract for a weighted sparse fit.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Saved files.** A model alone and a pipeline have [a format of their
