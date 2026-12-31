@@ -125,6 +125,16 @@ internal static class FitContent
             });
         }
 
+        if (fit.Summary.Link == Link.Logit && !fit.HasTrainingRows)
+        {
+            notes.Add("This fit is from a file, so it cannot show whether the data set an upper limit on the variation between the groups.");
+        }
+        else if (fit.IsSeparated)
+        {
+            warnings = [.. warnings, new CalloutBlock(CalloutKind.Warning,
+                "The coefficients and the group deviations separate the yes answers from the no answers. The data may then set no upper limit on the variation between the groups, and the coefficients grow with it. Do not rely on the size of either.")];
+        }
+
         var content = RichContent.Create(warnings).Add(
             Coefficients($"Coefficients of a {family} mixed model, {Scale(fit.Summary.Link)}", fit.Schema, rows, notes, options));
         return fit.Varying.Count == 0 ? content : content.Add(Deviations(fit, options));

@@ -180,9 +180,9 @@ public sealed partial class Model
     /// <param name="score">The LOO score of the full fit of this model.</param>
     /// <param name="options">The settings of each fit. Its seed is options.Seed plus the zero-based score position.</param>
     /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
-    /// <param name="workers">The most refits at the same time.</param>
+    /// <param name="workers">The most refits at the same time. Each one runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
-    /// <param name="progress">Optional synchronous, serialized reports from worker threads. The callback must not throw.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, on the threads that run the attempts. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Stops the remaining work. The report has the completed work.</param>
     /// <remarks>
     /// A fit fails if only its held-out rows use a parameter without a prior. The report keeps the error and the other fits.
@@ -257,9 +257,9 @@ public sealed partial class Model
         }
 
         var inputs = outcome.Distribution?.Inputs ?? outcome.Successes?.Inputs ?? outcome.Counts?.Inputs
-            ?? outcome.Categorical?.Inputs;
+            ?? (outcome.Trials is null ? outcome.Categorical?.Inputs : null);
         if (inputs is null || outcome.Distribution is CustomDistribution || outcome.Counts is CustomCountDistribution ||
-            CompiledModel.Order(inputs).Any(node => node.Length != 1))
+            CompiledModel.Order(inputs).Any(node => node.Length != 1 || node.Operation == Operation.Custom))
         {
             throw new InvalidOperationException("Rebuild row-dependent inputs, learned transforms and custom likelihoods on training rows explicitly.");
         }

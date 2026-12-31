@@ -165,14 +165,18 @@ The example data is made up, from a fixed seed. It has 60 rows and 3 features. S
 
 ## Word counts
 
-[`WordCounterTests`](../WordCounterTests.cs), [`WordPairTests`](../WordPairTests.cs) and
-[`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts, and predictions from them, with
-`word_counts.json`.
+[`WordCounterTests`](../WordCounterTests.cs), [`WordPairTests`](../WordPairTests.cs),
+[`WordWeighterTests`](../WordWeighterTests.cs) and [`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts
+and weights, and predictions from them, with `word_counts.json`.
 
 The script counts words with scikit-learn's
 [`CountVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html).
 It splits each document with its own version of the rule for a word, which uses the Unicode data of Python. scikit-learn
 joins adjacent words into pairs, and keeps the words and pairs that at least two documents contain.
+
+[`TfidfTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfTransformer.html)
+with `sublinear_tf=True` gives the weights. It learns them from the first eight documents, and one of those is empty. Some
+of the other documents have words that it did not see. The test allows a relative difference of 10⁻¹².
 
 The documents are made up, from a fixed seed. They contain accents in both encodings, several scripts, and digits.
 

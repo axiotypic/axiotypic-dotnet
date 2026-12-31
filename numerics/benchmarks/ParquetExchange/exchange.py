@@ -198,7 +198,7 @@ def write_parquet(table, path):
 
 
 def with_string(kind):
-    """Use 32-bit offsets for text. pandas 3 writes 64-bit ones, which ArrowFrame does not read."""
+    """Use 32-bit offsets for text. pandas 3 writes 64-bit ones by default."""
     if pa.types.is_dictionary(kind):
         return pa.dictionary(kind.index_type, with_string(kind.value_type), kind.ordered)
     return pa.string() if pa.types.is_large_string(kind) else kind

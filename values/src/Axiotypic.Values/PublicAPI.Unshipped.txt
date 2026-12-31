@@ -1,7 +1,15 @@
 #nullable enable
 *REMOVED*Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume!
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator !=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume?
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator !=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool

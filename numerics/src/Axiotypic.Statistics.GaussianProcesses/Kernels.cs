@@ -81,9 +81,9 @@ public static class Kernels
     /// <returns>A kernel with covariance <c>variance × exp(−d/ℓ)</c>, where d is the Euclidean distance between the
     /// rows.</returns>
     /// <remarks>
-    /// The covariance has a cusp where two rows coincide: it falls in proportion to the distance itself, so it has no
-    /// derivative there with respect to a feature. Curves drawn from this kernel are continuous but have no slope at
-    /// any point. The derivatives with respect to both parameters exist everywhere.
+    /// With positive variance, the covariance has a cusp where two rows coincide. It has no derivative there with
+    /// respect to a feature. A sample curve is almost surely continuous and nowhere differentiable.
+    /// The derivatives with respect to both parameters exist at every distance.
     /// <para>
     /// Name both arguments, as in <c>Kernels.Exponential(variance: 2, lengthScale: 3)</c>.
     /// The <see cref="StationaryCovariance"/> constructor takes the length scale first.
@@ -103,17 +103,16 @@ public static class Kernels
     /// <remarks>
     /// If two random functions are independent, the covariance of their sum is the sum of their covariances.
     /// For example, <c>Kernels.Constant(2) + Kernels.Linear(0.5)</c> gives 2 + 0.5 × x × y for scalar inputs x and y.
-    /// Grouping nested sums differently leaves the result unchanged. Constant and linear terms combine first,
-    /// followed by the other terms from left to right with compensation for rounding.
+    /// Grouping nested sums differently leaves the result unchanged.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public static Kernel Sum(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
         return left is AffineKernel first && right is AffineKernel second
-            ? first.Combine(second) : new SumKernel(left, right);
+            ? first.Combine(second) : CompositeKernel.Create(left, right, product: false);
     }
 
     /// <summary>Multiplies two covariance functions on the same features.</summary>
@@ -122,18 +121,18 @@ public static class Kernels
     /// <returns>A kernel that multiplies the two covariances for each pair of rows, equivalent to
     /// <c>left * right</c>.</returns>
     /// <remarks>
-    /// Two rows are then similar only if both kernels say so. Give each kernel its own columns with
-    /// <see cref="Kernel.OnColumns(ReadOnlySpan{int})"/> for a separable covariance, such as one in space times one in
-    /// time. The variances multiply too, so set the variance of all kernels but one to 1. Grouping nested products
-    /// differently leaves the result unchanged.
+    /// Use <see cref="Kernel.OnColumns(ReadOnlySpan{int})"/> to multiply a covariance in space by one in time.
+    /// For distance kernels, the product has high correlation only when both correlations are high. A linear kernel
+    /// can give negative covariances. Two negative factors give a positive product.
+    /// Grouping nested products differently leaves the result unchanged.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public static Kernel Product(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
-        return new ProductKernel(left, right);
+        return CompositeKernel.Create(left, right, product: true);
     }
 
     // The covariance that uncertain coefficients add between two rows. The matrix is symmetric, in row-major order,

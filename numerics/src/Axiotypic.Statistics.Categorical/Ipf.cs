@@ -9,9 +9,9 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>Fits a log-linear model from its margins by iterative proportional fitting.</summary>
 /// <remarks>
 /// <para>
-/// Each step multiplies the fitted counts that belong to a total by one factor, so that they add up to it. That spoils the
-/// margins before it a little less each time. A sweep takes every margin once. The result has the largest Poisson or multinomial
-/// likelihood of the model, and equals that of <see cref="LogLinear"/> for any table with these margins.
+/// Each step multiplies the fitted counts that belong to a total by one factor, so that they add up to it. A later step
+/// can disturb earlier totals. A sweep takes every margin once. The fitted counts match those from <see cref="LogLinear"/>
+/// for any table with these margins, support and offset, up to the accuracy of the fits.
 /// </para>
 /// <para>
 /// A finite fit exists only if a table of positive numbers has the given margins. See
@@ -35,9 +35,11 @@ public static class Ipf
     /// <returns>The fitted counts, or the reason why there are none. A fit that reaches its last sweep keeps the errors of all
     /// sweeps, but no counts.</returns>
     /// <remarks>
-    /// This proves that margins are incompatible if two of them disagree or a positive total has no cell to go to. Three or more
-    /// margins can also contradict each other when every pair agrees. The fit then does not converge. With
-    /// <see cref="BoundaryPolicy.Extend"/>, a search that finishes within its limits proves this instead.
+    /// The fit checks whether margins agree on shared totals and whether every positive total has a possible cell.
+    /// If impossible cells make more totals depend on one another, the fit checks those equalities in whole numbers
+    /// before accepting a result. A conflict at that stage gives <see cref="MarginFitError.NotConverged"/>.
+    /// With <see cref="BoundaryPolicy.Extend"/>, the search for forced zeros can prove that the margins contradict
+    /// one another before fitting starts. The result then gives <see cref="MarginFitError.ContradictoryMargins"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the request. No partial result is returned.</exception>
@@ -135,8 +137,12 @@ public static class Ipf
     private static (double[]? Means, int Rank, SweepDiagnostics Diagnostics) Iterate(MarginProblem problem, MarginModel model,
         int[] cells, int[][] slices, IpfOptions options, CancellationToken cancellationToken)
     {
-        var (rank, correction) = model.Solve(cancellationToken);
-        var cycle = new MarginCycle(problem, cells, slices);
+        var (rank, correction, basis) = model.Solve(cancellationToken);
+        var cycle = new MarginCycle(problem, cells, slices, basis, cancellationToken);
+        // At convergence each partial residual is at most twice the grand total in magnitude. The low
+        // part and the rounding error of the high part are each within a few units of 2^-53 of that
+        // total. Allow 64 times 2^-106 per addition to decide when to check for lost low parts.
+        var allowance = Math.ScaleB(cells.Length * (double)problem.Margins[0].Total, -100);
         var history = new List<double>();
         while (true)
         {
@@ -145,8 +151,19 @@ public static class Ipf
             history.Add(check.Scaled);
             var change = correction * check.Absolute;
             var converged = check.Scaled <= options.Tolerance && check.Smallest > change;
+            if (converged && check.Smallest <= correction * (check.Absolute + allowance))
+            {
+                change = correction * cycle.ErrorBound(cancellationToken);
+                converged = check.Smallest > change;
+            }
             if (!converged && history.Count < options.MaxSweeps && double.IsFinite(check.Scaled))
                 continue;
+
+            if (converged && !model.HasConsistentTotals(cells, rank, cancellationToken))
+            {
+                converged = false;
+                change = double.PositiveInfinity;
+            }
 
             var diagnostics = new SweepDiagnostics([.. history], check, change);
             cancellationToken.ThrowIfCancellationRequested();
@@ -193,18 +210,35 @@ public static class Ipf
     private static (MarginFitError Error, int Margin, int Cell)? FindUnusableTotal(MarginProblem problem, int[] cells,
         int[][] slices, CancellationToken cancellationToken)
     {
-        var isZero = new bool[cells.Length];
+        // On a complete table every total has cells. If all totals are positive, none can exclude a cell.
+        var complete = cells.Length == problem.Support.Length;
+        var isZero = complete && !problem.Margins.Any(margin => margin.Counts.Contains(0L)) ? null : new bool[cells.Length];
         for (var margin = 0; margin < slices.Length; margin++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var totals = problem.Margins[margin].Counts;
             var positions = slices[margin] = new int[cells.Length];
-            for (var i = 0; i < cells.Length; i++)
+            var width = problem.RowLength(margin);
+            if (width > 1)
             {
-                positions[i] = problem.Locate(margin, cells[i]);
-                isZero[i] |= totals[positions[i]] == 0;
+                for (var j = 0; j < totals.Length; j++)
+                    positions.AsSpan(j * width, width).Fill(j);
+            }
+            else
+            {
+                for (var i = 0; i < cells.Length; i++)
+                    positions[i] = problem.Locate(margin, cells[i]);
+            }
+
+            if (isZero is not null)
+            {
+                for (var i = 0; i < cells.Length; i++)
+                    isZero[i] |= totals[positions[i]] == 0;
             }
         }
+
+        if (isZero is null)
+            return null;
 
         (MarginFitError, int, int)? empty = null;
         for (var margin = 0; margin < slices.Length; margin++)

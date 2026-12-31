@@ -184,6 +184,43 @@ public sealed class TableEstimateTests
     }
 
     [Fact]
+    public void RepeatedCellsCancelBeforeTheDeltaMethodMeasuresTheError()
+    {
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var table = CountTable.Create([a], [8, 30]);
+        var inference = Infer(table, GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.Poisson);
+
+        // Both rows select just the second count. Its variance is 30 and that of its log is 1/30.
+        int[] cells = [0, 1, 0, 1];
+        double[] weights = [1e18, 1, -1e18, 0, 0, 0.25, 0, 0.75];
+        var counts = inference.Delta(cells, [30, 30], weights);
+        var logs = inference.Delta(cells, [Math.Log(30), Math.Log(30)], weights, MeanScale.Log);
+        Near(30, counts.Covariance[0, 0]);
+        Near(30, counts.Covariance[0, 1]);
+        Near(1.0 / 30, logs.Covariance[0, 0]);
+        Near(1.0 / 30, logs.Covariance[0, 1]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RepeatedCellsCancelBeforeAContrastIncludesTheOffset(bool scored)
+    {
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var table = CountTable.Create([a], [8, 30]);
+        var terms = scored ? GeneratorSet.Maximal() : GeneratorSet.Maximal(Generator.Of(a));
+        var spec = LogLinearSpec.Create(table, terms, SamplingPlan.Poisson, Offset.LogExposure([5, 2]));
+        var fit = scored ? LogLinear.FitScored(spec, [ScoreTerms.Polynomial(a, [0, 1], 1)], cancellationToken: Token)
+            : LogLinear.Fit(spec, new LogLinearOptions(), Token);
+        var inference = SamplingInference.From(Regular(fit), Token);
+
+        // Either design fits both counts exactly. The first cell cancels, including its log exposure.
+        var estimate = inference.Contrast([0, 1, 0], [double.MaxValue, 1, -double.MaxValue]);
+        Near(Math.Log(30), estimate.Values[0]);
+        Near(1.0 / 30, estimate.Covariance[0, 0]);
+    }
+
+    [Fact]
     public void AValueThatThePlanOrTheModelFixesHasNoErrorAndNoTest()
     {
         // Independence with fixed row totals fixes the ratio of the rows in every column.

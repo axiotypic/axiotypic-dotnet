@@ -26,6 +26,8 @@ public sealed class EveryBlockTests
             "2. Compare.",
             "(1,000 rows not shown)",
             "    if dose > 10:",
+            "response[i] = beta[0] + beta[1] dose[i] + epsilon[i]",
+            "The slope is beta[1].",
             "Note: A value cannot act on the terminal: \\u001B[31mthis is not red.",
             "Warning: The sample is small.",
             "Response by dose",

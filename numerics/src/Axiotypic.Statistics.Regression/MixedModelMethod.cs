@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>Criterion for estimating the covariance of Gaussian group effects.</summary>
+/// <summary>Likelihood criterion or approximation for fitting a mixed model.</summary>
 /// <remarks>
 /// A mixed model treats the group deviations as unobserved random quantities. A marginal likelihood
 /// averages the likelihood over these possible deviations. Gaussian models allow an exact calculation.

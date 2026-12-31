@@ -77,6 +77,9 @@ do
 
     page.WriteHeading(2, "Other blocks")
     page.WriteBlock(CodeBlock("if dose > 10:\n\tprint('high')", "python"))
+    page.WriteBlock(EquationBlock @"\text{response}_i = \beta_0 + \beta_1 \text{dose}_i + \varepsilon_i")
+    let slope = RichText.Equation @"\beta_1"
+    page.WriteLineFormat $"The slope is {slope}."
     page.WriteBlock(CalloutBlock(CalloutKind.Note, "A value cannot act on the terminal: \027[31mthis is not red."))
     page.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
 

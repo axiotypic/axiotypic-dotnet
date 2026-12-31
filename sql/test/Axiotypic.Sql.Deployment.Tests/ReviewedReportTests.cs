@@ -64,40 +64,7 @@ public sealed class ReviewedReportTests
     public async Task The_reviewed_arguments_and_release_must_match_the_publish(string field)
     {
         using var directory = new TestDirectory();
-        var dacpac = new DacpacSummary("shop.dacpac", new string('a', 64), null);
-        var release = new ReleaseSection { Repository = "example/shop", Release = "v1.0", Commit = Deployment.Commit, BundleFormat = "v1", Dacpac = dacpac };
-        var publish = new PublishSection
-        {
-            Profile = "test",
-            ProfileSha256 = new string('b', 64),
-            PropertyOverrides = ["/p:One=True", "/p:Two=False"],
-            AllowDestructive = false,
-            AllowDataLoss = false,
-            Phase = PublishPhase.Checking,
-        };
-        var verdict = new DeploymentVerdict
-        {
-            Command = "report",
-            Outcome = DeploymentOutcome.Permitted,
-            Database = "shop",
-            Environment = "test",
-            Target = new VerdictTarget("server", "shop"),
-            Release = release,
-            Report = new ReportSection
-            {
-                Dacpac = dacpac,
-                Profile = publish.Profile,
-                ProfileSha256 = publish.ProfileSha256,
-                PropertyOverrides = publish.PropertyOverrides,
-                AllowDestructive = false,
-                AllowDataLoss = false,
-                UsesDeployScriptPath = true,
-                Operations = [],
-                Alerts = [],
-                DataLoss = [],
-                Collation = new CollationCheck("a", "a", [], null),
-            },
-        };
+        var (verdict, release, publish) = CreateReview();
         var token = TestContext.Current.CancellationToken;
         await directory.WriteAsync(DeploymentGates.ScriptFile, First);
         await verdict.WriteAsync(directory.FullName);
@@ -121,5 +88,71 @@ public sealed class ReviewedReportTests
 
         var error = await Assert.ThrowsAsync<SqlDeploymentException>(() => ReviewedReport.ReadAsync(directory.FullName, verdict, release, publish, token));
         Assert.Contains(field, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_return_from_another_repository_must_have_been_reviewed_for_that_repository()
+    {
+        using var directory = new TestDirectory();
+        var (verdict, release, publish) = CreateReview();
+        var token = TestContext.Current.CancellationToken;
+        await directory.WriteAsync(DeploymentGates.ScriptFile, First);
+        await verdict.WriteAsync(directory.FullName);
+        var prior = new PriorRelease { Repository = "example/elsewhere", Order = ReleaseOrder.MovedBack, Message = "Returned" };
+        var returning = release with { Prior = prior };
+
+        var missing = await Assert.ThrowsAsync<SqlDeploymentException>(() =>
+            ReviewedReport.ReadAsync(directory.FullName, verdict, returning, publish, token));
+        Assert.Contains("release.prior.order", missing.Message, StringComparison.Ordinal);
+
+        await (verdict with { Release = returning }).WriteAsync(directory.FullName);
+        var different = release with { Prior = prior with { Repository = "example/other" } };
+        var mismatch = await Assert.ThrowsAsync<SqlDeploymentException>(() =>
+            ReviewedReport.ReadAsync(directory.FullName, verdict, different, publish, token));
+        Assert.Contains("release.prior.repository", mismatch.Message, StringComparison.Ordinal);
+
+        var same = release with { Prior = prior with { Repository = "Example/Elsewhere" } };
+        Assert.Equal(First, (await ReviewedReport.ReadAsync(directory.FullName, verdict, same, publish, token)).Script);
+        var retry = release with { Prior = prior with { Order = ReleaseOrder.Retry, Repository = release.Repository } };
+        Assert.Equal(First, (await ReviewedReport.ReadAsync(directory.FullName, verdict, retry, publish, token)).Script);
+    }
+
+    private static (DeploymentVerdict Verdict, ReleaseSection Release, PublishSection Publish) CreateReview()
+    {
+        var dacpac = new DacpacSummary("shop.dacpac", new string('a', 64), null);
+        var release = new ReleaseSection { Repository = "example/shop", Tag = "v1.0", Commit = Deployment.Commit, BundleFormat = "v1", Dacpac = dacpac };
+        var publish = new PublishSection
+        {
+            Profile = "test",
+            ProfileSha256 = new string('b', 64),
+            PropertyOverrides = ["/p:One=True", "/p:Two=False"],
+            AllowDestructive = false,
+            AllowDataLoss = false,
+            Phase = PublishPhase.Checking,
+        };
+        var verdict = new DeploymentVerdict
+        {
+            Command = "report",
+            Outcome = DeploymentOutcome.Permitted,
+            DatabaseId = "shop",
+            Environment = "test",
+            Target = new VerdictTarget("server", "shop"),
+            Release = release,
+            Report = new ReportSection
+            {
+                Dacpac = dacpac,
+                Profile = publish.Profile,
+                ProfileSha256 = publish.ProfileSha256,
+                PropertyOverrides = publish.PropertyOverrides,
+                AllowDestructive = false,
+                AllowDataLoss = false,
+                UsesDeployScriptPath = true,
+                Operations = [],
+                Alerts = [],
+                DataLoss = [],
+                Collation = new CollationCheck("a", "a", [], null),
+            },
+        };
+        return (verdict, release, publish);
     }
 }

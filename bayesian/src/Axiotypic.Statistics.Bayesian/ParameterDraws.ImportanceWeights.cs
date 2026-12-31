@@ -117,14 +117,20 @@ public closed partial class ParameterDraws
 
     internal double Accumulate(int chain, int draw, double increment)
     {
-        var previous = Importance?.Raw[chain * Draws + draw] ?? 0;
-        var sum = previous + increment;
-        if (double.IsNaN(sum) || double.IsPositiveInfinity(sum) ||
-            double.IsNegativeInfinity(sum) && double.IsFinite(previous) && double.IsFinite(increment))
+        var sum = AddLogWeight(Importance?.Raw[chain * Draws + draw] ?? 0, increment);
+        if (double.IsNaN(sum) || double.IsPositiveInfinity(sum))
         {
             throw new ArithmeticException($"Invalid log weight at chain {chain}, draw {draw}.");
         }
 
         return sum;
+    }
+
+    // Preserve explicit exclusions. Mark overflow as invalid so the caller can check the distribution inputs first.
+    internal static double AddLogWeight(double previous, double increment)
+    {
+        var sum = previous + increment;
+        return double.IsNegativeInfinity(sum) && double.IsFinite(previous) && double.IsFinite(increment)
+            ? double.NaN : sum;
     }
 }

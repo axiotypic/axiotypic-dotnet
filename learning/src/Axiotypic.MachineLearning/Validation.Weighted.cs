@@ -78,6 +78,8 @@ public static partial class Validation
     /// <exception cref="NotSupportedException">The fits need weights and the plan cannot use them.</exception>
     /// <exception cref="ArgumentException">The shape, a feature, a label, a weight or the split is invalid, or a
     /// training fold lacks either label.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-1)]
     public static CrossValidationResult CrossValidateWeighted<TModel>(IBinaryClassifier<TModel> plan,
         Tensor<double> features, double[] targets, double[] weights, ValidationSplit split,
@@ -95,10 +97,12 @@ public static partial class Validation
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
         RowWeights.Check(weights, targets.Length);
-        var encoded = BinaryTargets.EncodeTraining(plan.LabelRule, targets);
+        var rule = plan.LabelRule;
+        var encoded = BinaryTargets.EncodeTraining(rule, targets);
         return Run(encoded.Length, encoded, split, WeightedScore(metric, weights, weightUse), run,
-            FoldFitOf(plan, features, targets, cancellationToken, fitWeights), keepModels: false, cancellationToken,
-            assignments => CheckFoldLabels(plan.LabelRule, encoded, assignments, split, fitWeights));
+            FoldFitOf(plan, rule, features, targets, cancellationToken, fitWeights),
+            keepModels: false, cancellationToken,
+            assignments => CheckFoldLabels(rule, encoded, assignments, split, fitWeights));
     }
 #pragma warning restore RS0026
 
@@ -192,12 +196,16 @@ public static partial class Validation
             : ((IWeightedRegressor<TModel>)plan).FitWeighted(
                 features, targets, weights, options, cancellationToken);
 
-    private static TModel FitPlan<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
+    private static TModel FitPlan<TModel>(IBinaryClassifier<TModel> plan, LabelRule rule, Tensor<double> features,
         double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
         where TModel : IBinaryClassificationModel
-        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+    {
+        var model = weights is null ? plan.Fit(features, targets, options, cancellationToken)
             : ((IWeightedBinaryClassifier<TModel>)plan).FitWeighted(
                 features, targets, weights, options, cancellationToken);
+        BinaryTargets.CheckRule(rule, model.LabelRule);
+        return model;
+    }
 
     private static TModel FitPlan<TModel>(ISparseRegressor<TModel> plan, SparseMatrix<double> features,
         double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
@@ -206,12 +214,17 @@ public static partial class Validation
             : ((IWeightedSparseRegressor<TModel>)plan).FitWeighted(
                 features, targets, weights, options, cancellationToken);
 
-    private static TModel FitPlan<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
-        double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
+    private static TModel FitPlan<TModel>(ISparseBinaryClassifier<TModel> plan, LabelRule rule,
+        SparseMatrix<double> features, double[] targets, double[]? weights, FitOptions options,
+        CancellationToken cancellationToken)
         where TModel : ISparseBinaryClassificationModel
-        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+    {
+        var model = weights is null ? plan.Fit(features, targets, options, cancellationToken)
             : ((IWeightedSparseBinaryClassifier<TModel>)plan).FitWeighted(
                 features, targets, weights, options, cancellationToken);
+        BinaryTargets.CheckRule(rule, model.LabelRule);
+        return model;
+    }
 
     private static RowMetric WeightedScore(WeightedRegressionMetric? metric, double[] weights, WeightUse weightUse)
     {
