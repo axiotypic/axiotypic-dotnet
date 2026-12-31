@@ -1857,6 +1857,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
 | [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
 | [`BinomialTest.Exact(successes, trials, nullProbability, tail)`](#exact-test-of-one-proportion) | `binomtest` | Does a count of successes agree with this probability? |
+| [`PValueAdjustment.BenjaminiHochberg(pValues)`](#adjust-p-values-for-several-tests) | `false_discovery_control` | Which of many results stand out, if a few may be false positives? |
 
 ```csharp
 using Axiotypic.Statistics;
@@ -1989,6 +1990,45 @@ the counts.
 A missing value gives NaN for both U and the p-value. An infinite value counts as the largest or the smallest. If all the
 values are equal, only one U is possible and the p-value is 1, where SciPy's approximation can give NaN. Values tie only
 if they are exactly equal, so round calculated values first if tiny differences should not count.
+
+### Adjust p-values for several tests
+
+If you run 100 tests of true null hypotheses at 0.05, expect about five small p-values by chance. `PValueAdjustment`
+limits the false discovery rate instead. This is the expected share of true null hypotheses among those that you reject,
+counted as zero if you reject none. To keep it to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] pValues = [0.01, 0.04, 0.03];
+double[] adjusted = PValueAdjustment.BenjaminiHochberg(pValues);       // 0.03, 0.04, 0.04
+double[] anyDependence = PValueAdjustment.BenjaminiYekutieli(pValues); // 0.055, 0.0733, 0.0733
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let pValues = [| 0.01; 0.04; 0.03 |]
+let adjusted = PValueAdjustment.BenjaminiHochberg(ReadOnlySpan pValues)       // 0.03, 0.04, 0.04
+let anyDependence = PValueAdjustment.BenjaminiYekutieli(ReadOnlySpan pValues) // 0.055, 0.0733, 0.0733
+```
+
+| Method | Use it if the tests |
+| --- | --- |
+| `BenjaminiHochberg` | Are independent, or depend on each other in a suitable positive way |
+| `BenjaminiYekutieli` | May depend on each other in any way. It rejects fewer hypotheses. |
+
+The results are in the order of the input, and an empty input gives an empty array. A missing value or one outside 0 to
+1 throws `NumericsArgumentException`, because leaving it out would change the other results. Pass the p-values of every
+test that you ran, and not only the small ones.
+
+Holm's method answers a stricter question. It limits the chance of rejecting even one true null hypothesis. For the
+p-values above, it multiplies the smallest by 3, the next by 2 and the largest by 1, and never lets a value fall below
+the one before. That gives 0.03, 0.06 and 0.06, in the order of the input. At 0.05, Holm's method rejects only the first
+hypothesis. Benjamini and Hochberg's method rejects all three, and accepts that some rejections may be wrong. Choose
+Holm's criterion if a single false positive would be costly, and the false discovery rate to pick out results for further
+study.
 
 ## Power and sample size
 
