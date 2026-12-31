@@ -393,6 +393,76 @@ below -1.5: 134 people, 0.22 said yes, and the model expects 0.10
 
 The library removes no items. Before you drop one, read the question and look at who answered it.
 
+### Look for items that are alike
+
+The model says that two answers of a person have nothing in common except the ability of that person. Two questions about
+one picture break that rule, and so do two words that mean almost the same. The score then counts the same evidence
+twice, and its error is too small. `CheckPairs` checks every pair of items.
+
+In this example, one parent in four gives "dog" the answer to the word before it, which is "ball":
+
+```csharp
+using Axiotypic.Statistics;
+
+var table = bank.Simulate(people: 1_000, seed: 42).ToDataFrame();
+var listed = table.Column<string>("item");
+int[] ticks = [.. table.Column<int>("answer")];
+var copied = ticks.Select((tick, row) => listed[row] == "dog" && row / words.Length % 4 == 0 ? ticks[row - 1] : tick);
+var lists = ItemResponses.Create(table.Column<string>("person"), listed, Series.Create([.. copied]));
+
+var listFit = ItemResponseModel.Fit(lists, ItemModel.TwoParameter).GetFitOrThrow();
+var pairs = listFit.CheckPairs(lists);
+Console.WriteLine(pairs.TestedCount);  // 28
+
+// Allow for the number of pairs. A pair without a p-value was not tested, so leave it out.
+ItemPairCheck[] tested = [.. pairs.Where(pair => !double.IsNaN(pair.PValue))];
+var adjusted = PValueAdjustment.BenjaminiHochberg([.. tested.Select(pair => pair.PValue)]);
+foreach (var (pair, value) in tested.Zip(adjusted).Where(pair => pair.Second < 0.05))
+{
+    Console.WriteLine($"{pair} ({value:G2} after the adjustment)");
+}
+```
+
+```fsharp
+let showAlike (fit: ItemFit) (answers: ItemResponses) =
+    for pair in fit.CheckPairs answers do
+        if pair.PValue < 0.001 then
+            printfn "%O" pair
+```
+
+```text
+28
+ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09 (2.9E-08 after the adjustment)
+ball and milk: an extra correlation of -0.13, with a p-value of 0.00065 (0.009 after the adjustment)
+```
+
+- **The extra correlation says how alike the answers are among people of equal ability.** The model expects 0. If one
+  answer repeats the other for three people in ten, it is about 0.3. A negative value means that a yes to one item goes
+  with a no to the other.
+- **A search of many pairs finds some by chance.** A test of 20 items has 190 pairs, and about 10 of them have a p-value
+  below 0.05 if the model is right. A test of 680 items has 230,860 pairs, and about 11,500 do. So adjust the p-values,
+  as the example does, or look only at the pairs with a large correlation.
+- **One pair that is alike makes other pairs look less alike.** The copied answers make the curves of "ball" and "dog"
+  too steep, so "ball" and "milk" seem to go together too little. After a fit without "dog", their correlation is −0.07
+  with a p-value of 0.044. That is the smallest of 21 p-values, so it can be chance. Start with the pair that has the
+  smallest p-value, leave out one of its items, and fit and check again.
+- **The p-values work if people answered different items.** We simulated 1,000 sets of 20 items for 500 people, and
+  1,000 sets of two forms with 1,000 people. The model was right. Of the pairs, 5.0% had a p-value below 0.05, and 0.1%
+  had one below 0.001. The share below 0.05 of a single pair went from 2.9% to 6.9%.
+- **A pair can have no p-value.** Two answers have four combinations. If the model expects fewer than two people with
+  one of them, the p-value and the correlation are NaN. This is common for two very easy items, and for items of forms
+  that few people both answered.
+- **A short test can have p-values without correlations.** In a two-parameter fit to a few items, steeper curves can
+  explain the likeness away. The correlation would then be too small, so it is NaN. In simulations of the two-parameter
+  model this happened to 66% of the pairs with 4 items, to 31% with 5 items and to none with 8.
+- **A check can miss a problem.** In a test of 20 items and 500 people, the check found a pair where one answer repeated
+  the other for two people in ten in 98.5% of 200 sets. For one person in ten it was 57.5%. These shares use p-values
+  below 0.05 for one pair, without an adjustment.
+- **A large correlation is rough.** If one of 12 items repeated another for six people in ten, the average estimate was
+  0.72 and the truth 0.63.
+
+If two items are alike, keep one of them, or join them into one item with your own rule. The library does neither.
+
 ## Save the items
 
 A fit needs the answers of many people, but a score needs only the bank. Save the bank to a file, and another program can
