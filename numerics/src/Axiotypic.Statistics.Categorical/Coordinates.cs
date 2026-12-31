@@ -5,12 +5,14 @@ using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>The points of the rows or of the columns in a <see cref="CorrespondenceAnalysis"/>, and how to read them.</summary>
+/// <summary>The points of the rows or of the columns in a <see cref="CorrespondenceAnalysis"/> or a
+/// <see cref="MultipleCorrespondenceAnalysis"/>, and how to read them.</summary>
 /// <remarks>
 /// <para>
-/// Each member has one entry, or one matrix row, for each level of the table axis, in the order of the axis. Each matrix
-/// column is a dimension, and the first has the largest inertia. An empty level has a mass and contributions of zero, and
-/// everything else about it is undefined (NaN).
+/// Each member has one entry, or one matrix row, for each level of the table axis, in the order of the axis. In a
+/// <see cref="MultipleCorrespondenceAnalysis"/>, the levels are the rows or the columns of its <see cref="CompleteIndicator"/>.
+/// Each matrix column is a dimension, and the first has the largest inertia. An empty level has a mass and contributions of
+/// zero, and everything else about it is undefined (NaN).
 /// </para>
 /// <para>
 /// The sign of a dimension is arbitrary, but the rows and the columns share it. If two singular values are equal, their two

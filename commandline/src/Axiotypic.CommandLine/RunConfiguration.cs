@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine;
 
@@ -11,9 +12,15 @@ internal sealed class RunConfiguration : InvocationConfiguration
     // A result writer gets the output, not the parsed command. Keep the run with the action across awaits,
     // without wrapping Console.Out or changing how results detect a terminal.
     private static readonly AsyncLocal<RunConfiguration?> s_current = new();
+
+    /// <summary>How long the last message has after a cancellation. A writer that is only slow takes far less.</summary>
+    private static readonly TimeSpan s_lastMessageLimit = TimeSpan.FromSeconds(1);
+
     private readonly Lock _gate = new();
     private ProgressDisplay? _display;
     private bool _finished;
+    private Task _writes = Task.CompletedTask;
+    private volatile bool _hasEnded;
 
     /// <summary>
     /// The writer that the runner was given, behind the one that the command gets. Only this can be the console's own writer,
@@ -61,6 +68,15 @@ internal sealed class RunConfiguration : InvocationConfiguration
 
     /// <summary>Whether a signal canceled the command, and not the caller.</summary>
     public bool HasSignal { get; set; }
+
+    /// <summary>
+    /// Whether the run is over. The error writer is then the caller's again, who can dispose it, so the runner and its
+    /// display start no more writes. A command that was left behind can still write.
+    /// </summary>
+    public bool HasEnded => _hasEnded;
+
+    // The action's token is a source of its own, which the caller's cancels.
+    private bool IsCanceled => Token.IsCancellationRequested || CallerToken.IsCancellationRequested;
 
     public Task<int> InvokeAsync(ParseResult parsed)
     {
@@ -112,29 +128,169 @@ internal sealed class RunConfiguration : InvocationConfiguration
     {
         lock (_gate)
         {
+            // The runner can still be clearing the last display then.
+            if (_finished)
+            {
+                return;
+            }
+
             if (_display is not null)
             {
                 throw new InvalidOperationException("This command already has a progress display.");
             }
 
-            if (!_finished)
-            {
-                _display = display;
-                display.Begin();
-            }
+            _display = display;
+            display.Begin();
         }
     }
 
     public void StopProgress(ProgressDisplay? display = null, bool finished = false)
     {
+        ProgressDisplay? current;
         lock (_gate)
         {
             _finished |= finished;
-            if (display is null || display == _display)
+            current = _display;
+        }
+
+        if (current is null || (display is not null && display != current))
+        {
+            return;
+        }
+
+        // Stop it outside the lock, because clearing it can block. It stays the current one until it is clear, so that anyone
+        // else who stops it or writes an error waits for that too.
+        current.Stop();
+        lock (_gate)
+        {
+            if (_display == current)
             {
-                _display?.Stop();
                 _display = null;
             }
+        }
+    }
+
+    /// <summary>Stops the display for good. After a cancellation this does not wait until it is clear.</summary>
+    public void RequestStop()
+    {
+        if (IsCanceled)
+        {
+            _ = Enqueue(() => StopProgress(finished: true));
+        }
+        else
+        {
+            StopProgress(finished: true);
+        }
+    }
+
+    /// <summary>Writes a notice after what is already waiting, unless it is out of date by then. Does not wait for it.</summary>
+    public void RequestNotice(string message, Func<bool> isOutOfDate) => _ = Enqueue(() =>
+    {
+        try
+        {
+            if (_hasEnded || isOutOfDate())
+            {
+                return;
+            }
+
+            var text = Format(message);
+            // The command's writer can make several calls for one of the command's. The notice must not come between them.
+#pragma warning disable CA2002 // A synchronized writer locks itself for each call, and this has to take turns with those calls.
+            lock (Error)
+            {
+                lock (RawError)
+#pragma warning restore CA2002
+                {
+                    if (!_hasEnded && !isOutOfDate())
+                    {
+                        RawError.WriteLine(text);
+                    }
+                }
+            }
+        }
+#pragma warning disable CA1031 // A caller's writer can refuse a write in any way. The run goes on without the notice.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    });
+
+    /// <summary>
+    /// Stops the display, writes the last message if there is one, and hands the error writer back to the caller. After a
+    /// cancellation it gives up on a writer that blocks. A second call does nothing.
+    /// </summary>
+    public async Task EndAsync(string? message = null)
+    {
+        if (_hasEnded)
+        {
+            return;
+        }
+
+        if (!IsCanceled)
+        {
+            End(message);
+            return;
+        }
+
+        var end = Enqueue(() => End(message));
+        await end.WaitAsync(s_lastMessageLimit, Clock, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (end.IsCompleted)
+        {
+            await end.ConfigureAwait(false);
+            return;
+        }
+
+        // Whatever is still waiting for the writer sees this once it gets its turn, and writes nothing.
+        _hasEnded = true;
+        // The write in progress can fail later, for example because the caller has disposed the writer. Nobody is left to tell.
+        _ = end.ContinueWith(static late => late.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void End(string? message)
+    {
+        try
+        {
+            StopProgress(finished: true);
+            if (message is null || _hasEnded)
+            {
+                return;
+            }
+
+            var text = Format(message);
+#pragma warning disable CA2002 // A synchronized writer locks itself for each call. Only that lock keeps the check and the write together.
+            lock (RawError)
+#pragma warning restore CA2002
+            {
+                if (!_hasEnded)
+                {
+                    RawError.WriteLine(text);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            // There is nowhere left to say so, and the exit code still tells the caller.
+        }
+        finally
+        {
+            _hasEnded = true;
+        }
+    }
+
+    // This reads the writer's encoding, which can block as a write can. So do it before the last look at whether the run has
+    // ended, and only if it has not ended yet.
+    private string Format(string message) => DisplayText.Message(RawError.Encoding, message);
+
+    /// <summary>
+    /// Runs the runner's own writes one after another. Each has a thread of its own, because the writer can block it, and the
+    /// thread pool may have no thread free.
+    /// </summary>
+    private Task Enqueue(Action write)
+    {
+        lock (_gate)
+        {
+            return _writes = _writes.ContinueWith(_ => write(), CancellationToken.None, TaskContinuationOptions.LongRunning, TaskScheduler.Default);
         }
     }
 }

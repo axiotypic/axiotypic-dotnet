@@ -163,6 +163,10 @@ public sealed partial class UpdateModel
     public void Observe(string name, Categorical distribution, UnorderedAnswers answers) =>
         _graph.Observe(name, distribution, answers);
 
+    /// <inheritdoc cref="Model.Observe(string, Categorical, IReadOnlyList{string}, MultinomialResponse)"/>
+    public void Observe(string name, Categorical distribution, IReadOnlyList<string> labels, MultinomialResponse counts) =>
+        _graph.Observe(name, distribution, labels, counts);
+
     /// <summary>Adds new counts with no known upper limit.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
@@ -212,6 +216,10 @@ public sealed partial class UpdateModel
     public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, int count) =>
         _graph.Outcome(name, distribution, labels, count);
 
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, ReadOnlySpan<int> trials) =>
+        _graph.Outcome(name, distribution, labels, trials);
+
     /// <summary>Declares future counts with no known upper limit, without adding evidence.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) => _graph.Outcome(name, distribution, count);
 
@@ -259,8 +267,8 @@ public sealed partial class UpdateModel
     /// </para>
     /// </remarks>
     /// <exception cref="ArithmeticException">
-    /// In a draw that still has weight, a log likelihood is not a number or is plus infinity, or a continuous distribution
-    /// has an input that it does not accept, such as a scale that rounded to zero.
+    /// In a draw that still has weight, a log likelihood is NaN or positive infinity, a sum of finite log weights
+    /// overflows, or a continuous distribution has an invalid input, such as a scale that rounded to zero.
     /// </exception>
     /// <exception cref="InvalidOperationException">A new parameter has a prior without a draw function.</exception>
     public UpdatedPosterior Update(int drawsEach = 1, ulong? seed = null, bool smooth = true,

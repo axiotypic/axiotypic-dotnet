@@ -18,7 +18,8 @@ namespace Axiotypic.Statistics.Categorical;
 /// nothing to the variance. A spread of at most 1e-14 of the largest score counts as rounding of a constant.
 /// </para>
 /// <para>
-/// Pass the result to <see cref="CategoricalWls.Fit(TableEstimate, Modeling.DesignMatrix)"/> to fit a linear model. See
+/// Use <see cref="CategoricalWls.FitCorrelated"/> to fit correlated functions. For independent functions use
+/// <see cref="CategoricalWls.Fit(TableEstimate, Modeling.DesignMatrix)"/>. See
 /// <see href="https://doi.org/10.2307/2528901">Grizzle, Starmer and Koch (1969)</see>.
 /// </para>
 /// </remarks>
@@ -38,11 +39,7 @@ public static class GskTransform
     {
         CheckCells(sample, cells, MeanScale.Log);
         CheckWeights(cells, weights, nameof(weights));
-        var values = new double[weights.Length / cells.Length];
-        for (var i = 0; i < weights.Length; i++)
-            values[i / cells.Length] += weights[i] * Math.Log(sample.Table.Counts[cells[i % cells.Length]]);
-
-        return Combine(sample, cells, values, weights, MeanScale.Log);
+        return Combine(sample, cells, weights, MeanScale.Log);
     }
 
     /// <summary>Forms weighted sums of observed proportions, such as a mean score. Each count is divided by the fixed total to
@@ -58,7 +55,7 @@ public static class GskTransform
     /// The plan fixes no total. Or there are no positions, a cell belongs to a total of zero, or the weights are not finite or
     /// have the wrong length.
     /// </exception>
-    /// <exception cref="OverflowException">A variance is outside the range of a double.</exception>
+    /// <exception cref="OverflowException">A sum or a variance is outside the range of a double.</exception>
     public static TableEstimate Proportions(TableSample sample, ReadOnlySpan<int> cells, ReadOnlySpan<double> weights)
     {
         CheckCells(sample, cells, MeanScale.Count);
@@ -66,23 +63,14 @@ public static class GskTransform
             throw new ArgumentException("A Poisson plan fixes no total, so a count has no proportion.", nameof(sample));
         CheckWeights(cells, weights, nameof(weights));
 
-        // Round each sum once, because a large score takes many of the digits.
-        var sums = new DoubleDouble[weights.Length / cells.Length];
-        for (var i = 0; i < weights.Length; i++)
+        foreach (var cell in cells)
         {
-            var cell = cells[i % cells.Length];
             var stratum = sample.StratumByCell[cell];
-            if (stratum < 0)
-                continue;
-
-            var total = sample.FixedTotals[stratum];
-            if (total == 0)
+            if (stratum >= 0 && sample.FixedTotals[stratum] == 0)
                 throw new ArgumentException($"Cell {cell} belongs to a total of zero, so it has no proportion.", nameof(cells));
-
-            sums[i / cells.Length] += weights[i] * DoubleDouble.FromInt64(sample.Table.Counts[cell]) / DoubleDouble.FromInt64(total);
         }
 
-        return Combine(sample, cells, Array.ConvertAll(sums, sum => sum.High), weights, MeanScale.Count, shares: true);
+        return Combine(sample, cells, weights, MeanScale.Count);
     }
 
     /// <summary>Gives the covariance of smooth functions of the observed counts, from their values and their derivatives.</summary>
@@ -115,52 +103,103 @@ public static class GskTransform
         if (!TensorPrimitives.IsFiniteAll(derivatives))
             throw new ArgumentException("Expected only finite numbers.", nameof(derivatives));
 
-        return Combine(sample, cells, values.ToArray(), derivatives, scale);
+        return Combine(sample, cells, derivatives, scale, values.ToArray());
     }
 
-    // For shares, the derivatives are those by the share of each cell in its fixed total.
-    private static TableEstimate Combine(TableSample sample, ReadOnlySpan<int> cells, double[] values,
-        ReadOnlySpan<double> derivatives, MeanScale scale, bool shares = false)
+    // Without supplied values the weights define sums of log counts or shares. With values they are derivatives.
+    private static TableEstimate Combine(TableSample sample, ReadOnlySpan<int> cells, ReadOnlySpan<double> weights,
+        MeanScale scale, double[]? values = null)
     {
-        // Give each distinct cell with a positive count one place. A count of zero has no variance.
-        var places = new List<int>();
-        foreach (var cell in cells)
+        var selected = new CellWeights(cells, sample.Table.Counts);
+        var distinct = selected.Cells;
+        var counts = new DoubleDouble[distinct.Length];
+        var groups = new int[distinct.Length];
+        var profiles = new Dictionary<int, int>();
+        for (var i = 0; i < distinct.Length; i++)
         {
-            if (sample.Table.Counts[cell] > 0)
-                places.Add(cell);
+            var cell = distinct[i];
+            counts[i] = DoubleDouble.FromInt64(sample.Table.Counts[cell]);
+            var stratum = sample.StratumByCell[cell];
+            if (stratum >= 0)
+                profiles.TryAdd(stratum, profiles.Count);
+            groups[i] = stratum < 0 ? -1 : profiles[stratum];
         }
 
-        int[] distinct = [.. places.Distinct()];
-        var positions = distinct.Index().ToDictionary(pair => pair.Item, pair => pair.Index);
-        var counts = Array.ConvertAll(distinct, cell => DoubleDouble.FromInt64(sample.Table.Counts[cell]));
-        var fixes = sample.Kind != SamplingKind.Poisson;
-        var groups = Array.ConvertAll(distinct, cell => fixes ? sample.StratumByCell[cell] : -1);
-        DoubleDouble[] totals = fixes ? [.. sample.FixedTotals.ToArray().Select(DoubleDouble.FromInt64)] : [];
+        // A profile outside the request contributes no covariance. Within a selected profile we need the full total.
+        var totals = new DoubleDouble[profiles.Count];
+        foreach (var (stratum, index) in profiles)
+            totals[index] = DoubleDouble.FromInt64(sample.FixedTotals[stratum]);
         var variance = new FixedTotals(counts, groups, totals);
+        var calculate = values is null;
+        // Group equal counts for the value only. The derivatives still belong to distinct cells.
+        var length = calculate && scale == MeanScale.Log ? distinct.Length : 0;
+        Span<(long Count, int Cell, int Index)> ordered = length <= 256
+            ? stackalloc (long, int, int)[length] : new (long, int, int)[length];
+        for (var i = 0; i < length; i++)
+            ordered[i] = (sample.Table.Counts[distinct[i]], distinct[i], i);
+        ordered.Sort();
 
+        values ??= new double[weights.Length / cells.Length];
         var directions = new double[checked(values.Length * variance.Width)];
         var slopes = new DoubleDouble[distinct.Length];
         for (var i = 0; i < values.Length; i++)
         {
-            Array.Clear(slopes);
-            for (var j = 0; j < cells.Length; j++)
+            selected.Sum(weights.Slice(i * cells.Length, cells.Length), slopes);
+            if (scale == MeanScale.Log)
             {
-                if (positions.TryGetValue(cells[j], out var position))
-                    slopes[position] += derivatives[(i * cells.Length) + j];
-            }
-
-            for (var j = 0; j < slopes.Length; j++)
-            {
-                if (scale == MeanScale.Log)
+                if (calculate)
+                    values[i] = LogSum(ordered, slopes);
+                for (var j = 0; j < slopes.Length; j++)
                     slopes[j] /= counts[j];
-                else if (shares)
-                    slopes[j] /= totals[groups[j]];
+            }
+            else if (calculate)
+            {
+                DoubleDouble sum = 0;
+                for (var j = 0; j < slopes.Length; j++)
+                {
+                    var total = totals[groups[j]];
+                    sum += slopes[j] * (counts[j] / total);
+                    slopes[j] /= total;
+                }
+                values[i] = sum.High;
             }
 
             variance.Write(slopes, directions.AsSpan(i * variance.Width, variance.Width));
         }
 
         return new TableEstimate(values, directions, []);
+    }
+
+    private static double LogSum(ReadOnlySpan<(long Count, int Cell, int Index)> ordered, ReadOnlySpan<DoubleDouble> weights)
+    {
+        // Write each log as a sum of log ratios between successive counts, starting at one.
+        // The weight of a step is the sum of the weights at and above its upper count.
+        DoubleDouble sum = 0, above = 0;
+        long high = 1;
+        for (var i = ordered.Length - 1; i >= 0;)
+        {
+            var low = ordered[i].Count;
+            DoubleDouble weight = 0;
+            while (i >= 0 && ordered[i].Count == low)
+                weight += weights[ordered[i--].Index];
+            if (weight == default)
+                continue;
+
+            if (above != default)
+            {
+                // Even adjacent counts above 2^53 can have a nonzero log ratio.
+                var difference = high - low;
+                var ratio = difference <= low / 2
+                    ? 2 * Math.Atanh(difference / ((double)high + low))
+                    : Math.Log((double)high / low);
+                sum += above * ratio;
+            }
+            high = low;
+            above += weight;
+        }
+        if (above != default && high > 1)
+            sum += above * Math.Log(high);
+        return sum.High;
     }
 
     private static void CheckCells(TableSample sample, ReadOnlySpan<int> cells, MeanScale scale)

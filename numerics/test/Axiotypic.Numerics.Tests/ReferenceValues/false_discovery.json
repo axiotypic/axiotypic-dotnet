@@ -1,0 +1,3775 @@
+{
+ "versions": {
+  "scipy": "1.18.1"
+ },
+ "cases": [
+  {
+   "name": "mixed",
+   "pValues": [
+    0.0003,
+    0.0021,
+    0.0085,
+    0.013,
+    0.0192,
+    0.031,
+    0.036,
+    0.047,
+    0.21,
+    0.38,
+    0.66,
+    0.94
+   ],
+   "benjaminiHochberg": [
+    0.0036,
+    0.0126,
+    0.034,
+    0.039,
+    0.046079999999999996,
+    0.06171428571428571,
+    0.06171428571428571,
+    0.07050000000000001,
+    0.27999999999999997,
+    0.456,
+    0.7200000000000001,
+    0.94
+   ],
+   "benjaminiYekutieli": [
+    0.01117155844155844,
+    0.03910045454545454,
+    0.10550916305916307,
+    0.12102521645021644,
+    0.14299594805194804,
+    0.19151243042671612,
+    0.19151243042671612,
+    0.21877635281385283,
+    0.8688989898989898,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "unsorted",
+   "pValues": [
+    0.5,
+    0.6,
+    0.1,
+    0.001
+   ],
+   "benjaminiHochberg": [
+    0.6,
+    0.6,
+    0.2,
+    0.004
+   ],
+   "benjaminiYekutieli": [
+    1.0,
+    1.0,
+    0.4166666666666667,
+    0.008333333333333333
+   ]
+  },
+  {
+   "name": "repeated",
+   "pValues": [
+    0.02,
+    0.3,
+    0.02,
+    0.004,
+    0.3,
+    0.02,
+    1.0,
+    0.004
+   ],
+   "benjaminiHochberg": [
+    0.032,
+    0.34285714285714286,
+    0.032,
+    0.016,
+    0.34285714285714286,
+    0.032,
+    1.0,
+    0.016
+   ],
+   "benjaminiYekutieli": [
+    0.08697142857142857,
+    0.9318367346938775,
+    0.08697142857142857,
+    0.04348571428571429,
+    0.9318367346938775,
+    0.08697142857142857,
+    1.0,
+    0.04348571428571429
+   ]
+  },
+  {
+   "name": "zerosAndOnes",
+   "pValues": [
+    1.0,
+    0.0,
+    0.7,
+    0.0,
+    1.0,
+    0.03
+   ],
+   "benjaminiHochberg": [
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    1.0,
+    0.06
+   ],
+   "benjaminiYekutieli": [
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    1.0,
+    0.147
+   ]
+  },
+  {
+   "name": "verySmall",
+   "pValues": [
+    1e-300,
+    0.2,
+    3e-17,
+    1e-120,
+    0.04,
+    2e-300
+   ],
+   "benjaminiHochberg": [
+    6e-300,
+    0.2,
+    4.5000000000000004e-17,
+    2e-120,
+    0.048,
+    6e-300
+   ],
+   "benjaminiYekutieli": [
+    1.47e-299,
+    0.49000000000000005,
+    1.1025e-16,
+    4.8999999999999996e-120,
+    0.1176,
+    1.47e-299
+   ]
+  },
+  {
+   "name": "hundred",
+   "pValues": [
+    0.04916330276297897,
+    0.39330642210383177,
+    0.0009705901479276445,
+    0.10076958092829184,
+    0.5752726630373065,
+    0.007764721183421156,
+    0.1797465012651642,
+    0.8061566474263347,
+    0.026205933994046398,
+    0.2919176046611622,
+    2.6205933994046397e-05,
+    0.06211776946736925,
+    0.4431064320038513,
+    0.002132386554997035,
+    0.12132376849095555,
+    0.6391365241807976,
+    0.011809170329835651,
+    0.20964747195237118,
+    0.8858314220795669,
+    0.03488009814607576,
+    0.332912420739182,
+    0.00020964747195237118,
+    0.07716871089128322,
+    0.496942155738954,
+    0.003975537245911632,
+    0.14449854945302393,
+    0.7075602178392528,
+    0.01705909243997628,
+    0.2426931547188637,
+    0.9705901479276444,
+    0.04528385394171217,
+    0.3775760675763684,
+    0.0007075602178392527,
+    0.09447336263868521,
+    0.5549708289131039,
+    0.0066572778246357135,
+    0.17045115941846126,
+    0.7807009796166364,
+    0.023671723117807315,
+    0.2790407851686061,
+    7.764721183421156e-06,
+    0.057574436984919944,
+    0.42606578077668567,
+    0.0016771797756189694,
+    0.11418896031353944,
+    0.6173496871302657,
+    0.010334843895133557,
+    0.19933883399123165,
+    0.8587160451169124,
+    0.03180429796729305,
+    0.31884759890556263,
+    0.00012132376849095557,
+    0.07190908287966331,
+    0.4785387959440979,
+    0.0032757417492557997,
+    0.13647273951981023,
+    0.6842359659944036,
+    0.015165471061369444,
+    0.23131880877529964,
+    0.9417626499440455,
+    0.04161405259239775,
+    0.3622708315336974,
+    0.000496942155738954,
+    0.0884450272299066,
+    0.5351523486825696,
+    0.0056604817427140216,
+    0.16148193586146187,
+    0.7557869011094817,
+    0.021306394927307657,
+    0.26654831937462936,
+    9.705901479276445e-07,
+    0.05325822259708571,
+    0.409467718656975,
+    0.0012918554868916947,
+    0.10733950563961404,
+    0.5960636745960646,
+    0.008988635359957914,
+    0.18937378494245852,
+    0.832159728079464,
+    0.028914851096912456,
+    0.30518460139318515,
+    6.211776946736924e-05,
+    0.0668940435853212,
+    0.46059549587935955,
+    0.002663299365913457,
+    0.12874975371274996,
+    0.6614300092885477,
+    0.013417438204951756,
+    0.22030552236676465,
+    0.9135116825083155,
+    0.038148075174148144,
+    0.3473848904349311,
+    0.00033291242073918214,
+    0.08267875116106846,
+    0.5158113988048154,
+    0.004768509396768518,
+    0.15283300705327862,
+    0.731408588363983,
+    0.019104125881659828,
+    0.2544343837383444
+   ],
+   "benjaminiHochberg": [
+    0.1328737912512945,
+    0.531495165005178,
+    0.009705901479276446,
+    0.21440336367721669,
+    0.6848484083777459,
+    0.038823605917105784,
+    0.3153447390616916,
+    0.8576134547088667,
+    0.087353113313488,
+    0.4356979174047197,
+    0.00087353113313488,
+    0.15529442366842314,
+    0.5754628987063004,
+    0.016402973499977193,
+    0.2426475369819111,
+    0.734639682966434,
+    0.05134421882537239,
+    0.349412453253952,
+    0.9132282701851205,
+    0.10569726710932048,
+    0.4755891724845457,
+    0.00349412453253952,
+    0.17946211835182144,
+    0.6211776946736925,
+    0.024847107786947698,
+    0.27263877255287533,
+    0.786178019821392,
+    0.06561189399990877,
+    0.3852272297124821,
+    0.9705901479276444,
+    0.1257884831714227,
+    0.5172274898306417,
+    0.007861780198213918,
+    0.20537687530148957,
+    0.6686395529073541,
+    0.03503830434018797,
+    0.30437707039010936,
+    0.8394634189426198,
+    0.08162663144071487,
+    0.4227890684372819,
+    0.0003882360591710578,
+    0.14762676149979473,
+    0.5606128694430075,
+    0.01397649813015808,
+    0.23303869451742742,
+    0.7178484734072857,
+    0.04697656315969799,
+    0.337862430493613,
+    0.8944958803301171,
+    0.09938843114779079,
+    0.46209796942835163,
+    0.0024264753698191115,
+    0.17121210209443646,
+    0.605745311321643,
+    0.021838278328372,
+    0.2624475759996351,
+    0.7688044561734872,
+    0.060661884245477776,
+    0.3730948528633865,
+    0.9512754039838843,
+    0.11889729312113642,
+    0.5031539326856908,
+    0.0062117769467369245,
+    0.196544504955348,
+    0.6526248154665483,
+    0.03144712079285567,
+    0.2936035197481125,
+    0.8215075012059583,
+    0.07609426759752734,
+    0.4100743374994298,
+    9.705901479276445e-05,
+    0.14015321736075187,
+    0.5459569582093,
+    0.011744140789924497,
+    0.22362397008252927,
+    0.7012513818777231,
+    0.042803025523609116,
+    0.3265065257628595,
+    0.875957608504699,
+    0.09327371321584663,
+    0.44880088440174287,
+    0.0015529442366842311,
+    0.16315620386663707,
+    0.5905070459991789,
+    0.019023566899381835,
+    0.2524504974759803,
+    0.7516250105551678,
+    0.05590599252063232,
+    0.36115659404387646,
+    0.9321547780697097,
+    0.11220022110043572,
+    0.4892744935703255,
+    0.004755891724845459,
+    0.18790625263879196,
+    0.6368041960553277,
+    0.02805005527510893,
+    0.28302408713570115,
+    0.8037457014988825,
+    0.07075602178392529,
+    0.39755372459116317
+   ],
+   "benjaminiYekutieli": [
+    0.6892665174205053,
+    1.0,
+    0.05034817512202377,
+    1.0,
+    1.0,
+    0.20139270048809507,
+    1.0,
+    1.0,
+    0.4531335760982138,
+    1.0,
+    0.004531335760982138,
+    0.8055708019523803,
+    1.0,
+    0.08508841595622016,
+    1.0,
+    1.0,
+    0.26634184639550573,
+    1.0,
+    1.0,
+    0.5482916270788388,
+    1.0,
+    0.01812534304392855,
+    0.9309377580062191,
+    1.0,
+    0.12889132831238082,
+    1.0,
+    1.0,
+    0.34035366382488064,
+    1.0,
+    1.0,
+    0.6525123495814278,
+    1.0,
+    0.04078202184883924,
+    1.0,
+    1.0,
+    0.18175691219050577,
+    1.0,
+    1.0,
+    0.4234281527762197,
+    1.0,
+    0.0020139270048809502,
+    0.7657957436059815,
+    1.0,
+    0.0725013721757142,
+    1.0,
+    1.0,
+    0.243685167590595,
+    1.0,
+    1.0,
+    0.5155653132495233,
+    1.0,
+    0.012587043780505942,
+    0.8881418091524991,
+    1.0,
+    0.11328339402455345,
+    1.0,
+    1.0,
+    0.3146760945126485,
+    1.0,
+    1.0,
+    0.616765145244791,
+    1.0,
+    0.032222832078095204,
+    1.0,
+    1.0,
+    0.16312808739535695,
+    1.0,
+    1.0,
+    0.3947296929566664,
+    1.0,
+    0.0005034817512202376,
+    0.7270276487620231,
+    1.0,
+    0.06092129189764875,
+    1.0,
+    1.0,
+    0.22203545228812477,
+    1.0,
+    1.0,
+    0.48384596292264836,
+    1.0,
+    0.008055708019523801,
+    0.8463528238012196,
+    1.0,
+    0.0986824232391666,
+    1.0,
+    1.0,
+    0.2900054887028568,
+    1.0,
+    1.0,
+    0.5820249044105947,
+    1.0,
+    0.02467060580979165,
+    0.97474067036238,
+    1.0,
+    0.14550622610264868,
+    1.0,
+    1.0,
+    0.3670381966395533,
+    1.0
+   ]
+  }
+ ],
+ "cutoffs": [
+  {
+   "count": 37,
+   "rank": 29,
+   "pValue": 0.03918918918918919,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.2100793111910833
+  },
+  {
+   "count": 1000,
+   "rank": 1000,
+   "pValue": 0.00667960652462201,
+   "benjaminiHochberg": 0.00667960652462201,
+   "benjaminiYekutieli": 0.05000000000000002
+  },
+  {
+   "count": 146,
+   "rank": 145,
+   "pValue": 0.24828767123287668,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 146,
+   "rank": 145,
+   "pValue": 0.2482876712328767,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 146,
+   "rank": 145,
+   "pValue": 0.24828767123287673,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 143,
+   "rank": 70,
+   "pValue": 8.830266688642963e-05,
+   "benjaminiHochberg": 0.00018038973378227768,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 143,
+   "rank": 70,
+   "pValue": 8.830266688642965e-05,
+   "benjaminiHochberg": 0.0001803897337822777,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 143,
+   "rank": 70,
+   "pValue": 8.830266688642966e-05,
+   "benjaminiHochberg": 0.00018038973378227773,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 135,
+   "rank": 24,
+   "pValue": 0.00017777777777777776,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.005486189574595046
+  },
+  {
+   "count": 135,
+   "rank": 24,
+   "pValue": 0.00017777777777777779,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.005486189574595047
+  },
+  {
+   "count": 135,
+   "rank": 24,
+   "pValue": 0.0001777777777777778,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.005486189574595048
+  },
+  {
+   "count": 24,
+   "rank": 9,
+   "pValue": 0.000993125406444795,
+   "benjaminiHochberg": 0.00264833441718612,
+   "benjaminiYekutieli": 0.009999999999999997
+  },
+  {
+   "count": 24,
+   "rank": 9,
+   "pValue": 0.0009931254064447952,
+   "benjaminiHochberg": 0.0026483344171861207,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 24,
+   "rank": 9,
+   "pValue": 0.0009931254064447954,
+   "benjaminiHochberg": 0.002648334417186121,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 59,
+   "rank": 7,
+   "pValue": 0.011864406779661016,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.46632037462850706
+  },
+  {
+   "count": 59,
+   "rank": 7,
+   "pValue": 0.011864406779661017,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.4663203746285071
+  },
+  {
+   "count": 59,
+   "rank": 7,
+   "pValue": 0.011864406779661019,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.4663203746285072
+  },
+  {
+   "count": 300,
+   "rank": 121,
+   "pValue": 0.006419782134104966,
+   "benjaminiHochberg": 0.01591681520852471,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 300,
+   "rank": 121,
+   "pValue": 0.0064197821341049665,
+   "benjaminiHochberg": 0.01591681520852471,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 300,
+   "rank": 121,
+   "pValue": 0.006419782134104967,
+   "benjaminiHochberg": 0.015916815208524712,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 138,
+   "rank": 33,
+   "pValue": 0.00023913043478260867,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.005508088162656103
+  },
+  {
+   "count": 138,
+   "rank": 33,
+   "pValue": 0.0002391304347826087,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.005508088162656103
+  },
+  {
+   "count": 138,
+   "rank": 33,
+   "pValue": 0.00023913043478260873,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.005508088162656104
+  },
+  {
+   "count": 52,
+   "rank": 43,
+   "pValue": 0.00018222015606437385,
+   "benjaminiHochberg": 0.0002203592584964521,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 52,
+   "rank": 43,
+   "pValue": 0.00018222015606437388,
+   "benjaminiHochberg": 0.00022035925849645213,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 52,
+   "rank": 43,
+   "pValue": 0.0001822201560643739,
+   "benjaminiHochberg": 0.00022035925849645216,
+   "benjaminiYekutieli": 0.0010000000000000002
+  },
+  {
+   "count": 24,
+   "rank": 15,
+   "pValue": 0.15624999999999997,
+   "benjaminiHochberg": 0.24999999999999994,
+   "benjaminiYekutieli": 0.9439895444383766
+  },
+  {
+   "count": 24,
+   "rank": 15,
+   "pValue": 0.15625,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 0.9439895444383767
+  },
+  {
+   "count": 24,
+   "rank": 15,
+   "pValue": 0.15625000000000003,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 0.9439895444383769
+  },
+  {
+   "count": 287,
+   "rank": 10,
+   "pValue": 5.58524422722348e-05,
+   "benjaminiHochberg": 0.0016029650932131386,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 287,
+   "rank": 10,
+   "pValue": 5.5852442272234806e-05,
+   "benjaminiHochberg": 0.0016029650932131388,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 287,
+   "rank": 10,
+   "pValue": 5.585244227223481e-05,
+   "benjaminiHochberg": 0.001602965093213139,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 179,
+   "rank": 109,
+   "pValue": 0.006089385474860334,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05767392166005442
+  },
+  {
+   "count": 179,
+   "rank": 109,
+   "pValue": 0.006089385474860335,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.05767392166005443
+  },
+  {
+   "count": 179,
+   "rank": 109,
+   "pValue": 0.006089385474860336,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05767392166005444
+  },
+  {
+   "count": 257,
+   "rank": 30,
+   "pValue": 0.0009524071629622671,
+   "benjaminiHochberg": 0.008158954696043422,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 257,
+   "rank": 30,
+   "pValue": 0.0009524071629622672,
+   "benjaminiHochberg": 0.008158954696043422,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 257,
+   "rank": 30,
+   "pValue": 0.0009524071629622673,
+   "benjaminiHochberg": 0.008158954696043424,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 160,
+   "rank": 41,
+   "pValue": 0.0128125,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.28277556124698705
+  },
+  {
+   "count": 160,
+   "rank": 41,
+   "pValue": 0.012812500000000001,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.2827755612469871
+  },
+  {
+   "count": 160,
+   "rank": 41,
+   "pValue": 0.012812500000000003,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.28277556124698716
+  },
+  {
+   "count": 55,
+   "rank": 4,
+   "pValue": 0.0007916131072019507,
+   "benjaminiHochberg": 0.010884680224026822,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 55,
+   "rank": 4,
+   "pValue": 0.0007916131072019508,
+   "benjaminiHochberg": 0.010884680224026824,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 55,
+   "rank": 4,
+   "pValue": 0.0007916131072019509,
+   "benjaminiHochberg": 0.010884680224026826,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 203,
+   "rank": 152,
+   "pValue": 0.07487684729064038,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.5892882675923442
+  },
+  {
+   "count": 203,
+   "rank": 152,
+   "pValue": 0.0748768472906404,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5892882675923443
+  },
+  {
+   "count": 203,
+   "rank": 152,
+   "pValue": 0.07487684729064041,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5892882675923444
+  },
+  {
+   "count": 273,
+   "rank": 117,
+   "pValue": 0.0034626338599130766,
+   "benjaminiHochberg": 0.008079479006463846,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 273,
+   "rank": 117,
+   "pValue": 0.003462633859913077,
+   "benjaminiHochberg": 0.008079479006463847,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 273,
+   "rank": 117,
+   "pValue": 0.0034626338599130775,
+   "benjaminiHochberg": 0.008079479006463847,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 129,
+   "rank": 91,
+   "pValue": 0.1763565891472868,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 129,
+   "rank": 91,
+   "pValue": 0.17635658914728683,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 129,
+   "rank": 91,
+   "pValue": 0.17635658914728686,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 67,
+   "rank": 42,
+   "pValue": 0.006544367780039907,
+   "benjaminiHochberg": 0.010439824791968423,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 67,
+   "rank": 42,
+   "pValue": 0.006544367780039908,
+   "benjaminiHochberg": 0.010439824791968425,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 67,
+   "rank": 42,
+   "pValue": 0.006544367780039909,
+   "benjaminiHochberg": 0.010439824791968427,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 11,
+   "rank": 1,
+   "pValue": 0.000909090909090909,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.030198773448773444
+  },
+  {
+   "count": 11,
+   "rank": 1,
+   "pValue": 0.0009090909090909091,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.030198773448773447
+  },
+  {
+   "count": 11,
+   "rank": 1,
+   "pValue": 0.0009090909090909092,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.03019877344877345
+  },
+  {
+   "count": 169,
+   "rank": 26,
+   "pValue": 0.006735738472337389,
+   "benjaminiHochberg": 0.04378230007019303,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 169,
+   "rank": 26,
+   "pValue": 0.0067357384723373895,
+   "benjaminiHochberg": 0.04378230007019303,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 169,
+   "rank": 26,
+   "pValue": 0.00673573847233739,
+   "benjaminiHochberg": 0.043782300070193035,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 290,
+   "rank": 281,
+   "pValue": 0.09689655172413793,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.6248819734930396
+  },
+  {
+   "count": 290,
+   "rank": 281,
+   "pValue": 0.09689655172413794,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.6248819734930398
+  },
+  {
+   "count": 290,
+   "rank": 281,
+   "pValue": 0.09689655172413796,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.6248819734930399
+  },
+  {
+   "count": 37,
+   "rank": 4,
+   "pValue": 2.5730308114390057e-05,
+   "benjaminiHochberg": 0.00023800535005810803,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 37,
+   "rank": 4,
+   "pValue": 2.573030811439006e-05,
+   "benjaminiHochberg": 0.00023800535005810805,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 37,
+   "rank": 4,
+   "pValue": 2.5730308114390063e-05,
+   "benjaminiHochberg": 0.00023800535005810808,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 243,
+   "rank": 68,
+   "pValue": 0.00279835390946502,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.06072333310155877
+  },
+  {
+   "count": 243,
+   "rank": 68,
+   "pValue": 0.0027983539094650206,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.06072333310155878
+  },
+  {
+   "count": 243,
+   "rank": 68,
+   "pValue": 0.002798353909465021,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.060723333101558793
+  },
+  {
+   "count": 74,
+   "rank": 41,
+   "pValue": 0.005667466516766889,
+   "benjaminiHochberg": 0.01022908590831097,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 74,
+   "rank": 41,
+   "pValue": 0.00566746651676689,
+   "benjaminiHochberg": 0.010229085908310972,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 74,
+   "rank": 41,
+   "pValue": 0.005667466516766891,
+   "benjaminiHochberg": 0.010229085908310974,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 15,
+   "rank": 2,
+   "pValue": 0.001333333333333333,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.03318228993228992
+  },
+  {
+   "count": 15,
+   "rank": 2,
+   "pValue": 0.0013333333333333333,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.03318228993228993
+  },
+  {
+   "count": 15,
+   "rank": 2,
+   "pValue": 0.0013333333333333335,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.033182289932289936
+  },
+  {
+   "count": 245,
+   "rank": 78,
+   "pValue": 5.235863011061413e-05,
+   "benjaminiHochberg": 0.00016445979970641618,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 245,
+   "rank": 78,
+   "pValue": 5.235863011061414e-05,
+   "benjaminiHochberg": 0.0001644597997064162,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 245,
+   "rank": 78,
+   "pValue": 5.235863011061415e-05,
+   "benjaminiHochberg": 0.00016445979970641623,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 188,
+   "rank": 48,
+   "pValue": 0.0025531914893617016,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05816314844427453
+  },
+  {
+   "count": 188,
+   "rank": 48,
+   "pValue": 0.002553191489361702,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.05816314844427454
+  },
+  {
+   "count": 188,
+   "rank": 48,
+   "pValue": 0.0025531914893617024,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05816314844427455
+  },
+  {
+   "count": 26,
+   "rank": 21,
+   "pValue": 0.02095496513507469,
+   "benjaminiHochberg": 0.02594424254818771,
+   "benjaminiYekutieli": 0.09999999999999998
+  },
+  {
+   "count": 26,
+   "rank": 21,
+   "pValue": 0.020954965135074693,
+   "benjaminiHochberg": 0.025944242548187717,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 26,
+   "rank": 21,
+   "pValue": 0.020954965135074697,
+   "benjaminiHochberg": 0.02594424254818772,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 193,
+   "rank": 53,
+   "pValue": 0.0027461139896373054,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05842494290191029
+  },
+  {
+   "count": 193,
+   "rank": 53,
+   "pValue": 0.002746113989637306,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.0584249429019103
+  },
+  {
+   "count": 193,
+   "rank": 53,
+   "pValue": 0.0027461139896373062,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05842494290191031
+  },
+  {
+   "count": 219,
+   "rank": 149,
+   "pValue": 0.02849784110346771,
+   "benjaminiHochberg": 0.04188608860174113,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 219,
+   "rank": 149,
+   "pValue": 0.028497841103467713,
+   "benjaminiHochberg": 0.04188608860174114,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 219,
+   "rank": 149,
+   "pValue": 0.028497841103467716,
+   "benjaminiHochberg": 0.04188608860174114,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 39,
+   "rank": 2,
+   "pValue": 5.128205128205128e-05,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004253543038936376
+  },
+  {
+   "count": 39,
+   "rank": 2,
+   "pValue": 5.1282051282051286e-05,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004253543038936376
+  },
+  {
+   "count": 39,
+   "rank": 2,
+   "pValue": 5.128205128205129e-05,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.004253543038936377
+  },
+  {
+   "count": 91,
+   "rank": 64,
+   "pValue": 0.00690378396069104,
+   "benjaminiHochberg": 0.009816317819107573,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 91,
+   "rank": 64,
+   "pValue": 0.006903783960691041,
+   "benjaminiHochberg": 0.009816317819107573,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 91,
+   "rank": 64,
+   "pValue": 0.006903783960691042,
+   "benjaminiHochberg": 0.009816317819107575,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 136,
+   "rank": 86,
+   "pValue": 0.03161764705882352,
+   "benjaminiHochberg": 0.04999999999999999,
+   "benjaminiYekutieli": 0.2746771257885758
+  },
+  {
+   "count": 136,
+   "rank": 86,
+   "pValue": 0.03161764705882353,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.27467712578857584
+  },
+  {
+   "count": 136,
+   "rank": 86,
+   "pValue": 0.031617647058823535,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.2746771257885759
+  },
+  {
+   "count": 141,
+   "rank": 72,
+   "pValue": 0.009234771411621465,
+   "benjaminiHochberg": 0.018084760681092035,
+   "benjaminiYekutieli": 0.09999999999999998
+  },
+  {
+   "count": 141,
+   "rank": 72,
+   "pValue": 0.009234771411621467,
+   "benjaminiHochberg": 0.01808476068109204,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 141,
+   "rank": 72,
+   "pValue": 0.009234771411621469,
+   "benjaminiHochberg": 0.018084760681092042,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 83,
+   "rank": 20,
+   "pValue": 0.0024096385542168672,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05002068272680166
+  },
+  {
+   "count": 83,
+   "rank": 20,
+   "pValue": 0.0024096385542168677,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.050020682726801664
+  },
+  {
+   "count": 83,
+   "rank": 20,
+   "pValue": 0.002409638554216868,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05002068272680167
+  },
+  {
+   "count": 161,
+   "rank": 146,
+   "pValue": 0.0016016897920066793,
+   "benjaminiHochberg": 0.0017662469624183245,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 161,
+   "rank": 146,
+   "pValue": 0.0016016897920066795,
+   "benjaminiHochberg": 0.0017662469624183247,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 161,
+   "rank": 146,
+   "pValue": 0.0016016897920066797,
+   "benjaminiHochberg": 0.001766246962418325,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 133,
+   "rank": 22,
+   "pValue": 0.04135338345864661,
+   "benjaminiHochberg": 0.24999999999999994,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 133,
+   "rank": 22,
+   "pValue": 0.041353383458646614,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 133,
+   "rank": 22,
+   "pValue": 0.04135338345864662,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 127,
+   "rank": 61,
+   "pValue": 0.0008853185963608873,
+   "benjaminiHochberg": 0.0018432042907841424,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 127,
+   "rank": 61,
+   "pValue": 0.0008853185963608874,
+   "benjaminiHochberg": 0.0018432042907841426,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 127,
+   "rank": 61,
+   "pValue": 0.0008853185963608875,
+   "benjaminiHochberg": 0.0018432042907841428,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 235,
+   "rank": 16,
+   "pValue": 6.808510638297872e-05,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.00603892732964447
+  },
+  {
+   "count": 235,
+   "rank": 16,
+   "pValue": 6.808510638297873e-05,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.006038927329644471
+  },
+  {
+   "count": 235,
+   "rank": 16,
+   "pValue": 6.808510638297874e-05,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.006038927329644473
+  },
+  {
+   "count": 94,
+   "rank": 55,
+   "pValue": 0.005707441581374599,
+   "benjaminiHochberg": 0.00975453652089477,
+   "benjaminiYekutieli": 0.04999999999999999
+  },
+  {
+   "count": 94,
+   "rank": 55,
+   "pValue": 0.0057074415813746,
+   "benjaminiHochberg": 0.009754536520894771,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 94,
+   "rank": 55,
+   "pValue": 0.005707441581374601,
+   "benjaminiHochberg": 0.009754536520894773,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 257,
+   "rank": 171,
+   "pValue": 0.06653696498054473,
+   "benjaminiHochberg": 0.09999999999999998,
+   "benjaminiYekutieli": 0.6128236013400936
+  },
+  {
+   "count": 257,
+   "rank": 171,
+   "pValue": 0.06653696498054475,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.6128236013400938
+  },
+  {
+   "count": 257,
+   "rank": 171,
+   "pValue": 0.06653696498054476,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.612823601340094
+  },
+  {
+   "count": 116,
+   "rank": 16,
+   "pValue": 0.002585345649473385,
+   "benjaminiHochberg": 0.01874375595868204,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 116,
+   "rank": 16,
+   "pValue": 0.0025853456494733854,
+   "benjaminiHochberg": 0.018743755958682044,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 116,
+   "rank": 16,
+   "pValue": 0.002585345649473386,
+   "benjaminiHochberg": 0.018743755958682048,
+   "benjaminiYekutieli": 0.10000000000000003
+  },
+  {
+   "count": 279,
+   "rank": 169,
+   "pValue": 0.006057347670250895,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.06210218490861253
+  },
+  {
+   "count": 279,
+   "rank": 169,
+   "pValue": 0.006057347670250896,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.06210218490861254
+  },
+  {
+   "count": 279,
+   "rank": 169,
+   "pValue": 0.006057347670250897,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.062102184908612544
+  },
+  {
+   "count": 25,
+   "rank": 24,
+   "pValue": 0.0025157508423353883,
+   "benjaminiHochberg": 0.002620573794099363,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 25,
+   "rank": 24,
+   "pValue": 0.0025157508423353887,
+   "benjaminiHochberg": 0.0026205737940993633,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 25,
+   "rank": 24,
+   "pValue": 0.002515750842335389,
+   "benjaminiHochberg": 0.0026205737940993637,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 89,
+   "rank": 2,
+   "pValue": 0.005617977528089887,
+   "benjaminiHochberg": 0.24999999999999994,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 89,
+   "rank": 2,
+   "pValue": 0.0056179775280898875,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 89,
+   "rank": 2,
+   "pValue": 0.005617977528089888,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 78,
+   "rank": 23,
+   "pValue": 0.0005968676768613927,
+   "benjaminiHochberg": 0.002024159947616897,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 78,
+   "rank": 23,
+   "pValue": 0.0005968676768613928,
+   "benjaminiHochberg": 0.0020241599476168975,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 78,
+   "rank": 23,
+   "pValue": 0.000596867676861393,
+   "benjaminiHochberg": 0.002024159947616898,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 92,
+   "rank": 10,
+   "pValue": 0.010869565217391304,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.5104429179054918
+  },
+  {
+   "count": 92,
+   "rank": 10,
+   "pValue": 0.010869565217391306,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5104429179054919
+  },
+  {
+   "count": 92,
+   "rank": 10,
+   "pValue": 0.010869565217391308,
+   "benjaminiHochberg": 0.10000000000000003,
+   "benjaminiYekutieli": 0.5104429179054919
+  },
+  {
+   "count": 300,
+   "rank": 16,
+   "pValue": 8.488968111213178e-05,
+   "benjaminiHochberg": 0.0015916815208524707,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 300,
+   "rank": 16,
+   "pValue": 8.488968111213179e-05,
+   "benjaminiHochberg": 0.0015916815208524711,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 300,
+   "rank": 16,
+   "pValue": 8.48896811121318e-05,
+   "benjaminiHochberg": 0.0015916815208524714,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 102,
+   "rank": 15,
+   "pValue": 0.00014705882352941175,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.005207082429307257
+  },
+  {
+   "count": 102,
+   "rank": 15,
+   "pValue": 0.00014705882352941178,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.005207082429307258
+  },
+  {
+   "count": 102,
+   "rank": 15,
+   "pValue": 0.0001470588235294118,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.005207082429307259
+  },
+  {
+   "count": 152,
+   "rank": 113,
+   "pValue": 0.0066324979779961235,
+   "benjaminiHochberg": 0.00892159020049036,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 152,
+   "rank": 113,
+   "pValue": 0.006632497977996124,
+   "benjaminiHochberg": 0.008921590200490362,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 152,
+   "rank": 113,
+   "pValue": 0.006632497977996125,
+   "benjaminiHochberg": 0.008921590200490364,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 39,
+   "rank": 15,
+   "pValue": 0.00038461538461538456,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.004253543038936375
+  },
+  {
+   "count": 39,
+   "rank": 15,
+   "pValue": 0.0003846153846153846,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004253543038936376
+  },
+  {
+   "count": 39,
+   "rank": 15,
+   "pValue": 0.00038461538461538467,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.004253543038936377
+  },
+  {
+   "count": 156,
+   "rank": 63,
+   "pValue": 7.172762792679037e-05,
+   "benjaminiHochberg": 0.00017761126915205233,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 156,
+   "rank": 63,
+   "pValue": 7.172762792679038e-05,
+   "benjaminiHochberg": 0.0001776112691520524,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 156,
+   "rank": 63,
+   "pValue": 7.17276279267904e-05,
+   "benjaminiHochberg": 0.00017761126915205242,
+   "benjaminiYekutieli": 0.0010000000000000002
+  },
+  {
+   "count": 40,
+   "rank": 40,
+   "pValue": 0.24999999999999997,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 40,
+   "rank": 40,
+   "pValue": 0.25,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 40,
+   "rank": 40,
+   "pValue": 0.25000000000000006,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 139,
+   "rank": 117,
+   "pValue": 0.007630856922185629,
+   "benjaminiHochberg": 0.009065718907553868,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 139,
+   "rank": 117,
+   "pValue": 0.00763085692218563,
+   "benjaminiHochberg": 0.009065718907553868,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 139,
+   "rank": 117,
+   "pValue": 0.007630856922185631,
+   "benjaminiHochberg": 0.00906571890755387,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 257,
+   "rank": 23,
+   "pValue": 0.022373540856031125,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 257,
+   "rank": 23,
+   "pValue": 0.02237354085603113,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 257,
+   "rank": 23,
+   "pValue": 0.022373540856031132,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 41,
+   "rank": 12,
+   "pValue": 0.006801939690688715,
+   "benjaminiHochberg": 0.02323996060985311,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 41,
+   "rank": 12,
+   "pValue": 0.006801939690688716,
+   "benjaminiHochberg": 0.023239960609853113,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 41,
+   "rank": 12,
+   "pValue": 0.006801939690688717,
+   "benjaminiHochberg": 0.023239960609853116,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 232,
+   "rank": 182,
+   "pValue": 0.03922413793103448,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.3013053330364234
+  },
+  {
+   "count": 232,
+   "rank": 182,
+   "pValue": 0.039224137931034485,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.30130533303642343
+  },
+  {
+   "count": 232,
+   "rank": 182,
+   "pValue": 0.03922413793103449,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.3013053330364235
+  },
+  {
+   "count": 144,
+   "rank": 82,
+   "pValue": 0.00010259341230425965,
+   "benjaminiHochberg": 0.00018016404111967547,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 144,
+   "rank": 82,
+   "pValue": 0.00010259341230425966,
+   "benjaminiHochberg": 0.0001801640411196755,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 144,
+   "rank": 82,
+   "pValue": 0.00010259341230425967,
+   "benjaminiHochberg": 0.00018016404111967553,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 67,
+   "rank": 67,
+   "pValue": 0.049999999999999996,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.23946762036881136
+  },
+  {
+   "count": 67,
+   "rank": 67,
+   "pValue": 0.05,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.23946762036881142
+  },
+  {
+   "count": 67,
+   "rank": 67,
+   "pValue": 0.05000000000000001,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.23946762036881145
+  },
+  {
+   "count": 190,
+   "rank": 145,
+   "pValue": 0.0013097220715614592,
+   "benjaminiHochberg": 0.0017161875420460498,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 190,
+   "rank": 145,
+   "pValue": 0.0013097220715614594,
+   "benjaminiHochberg": 0.0017161875420460503,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 190,
+   "rank": 145,
+   "pValue": 0.0013097220715614596,
+   "benjaminiHochberg": 0.0017161875420460505,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 170,
+   "rank": 22,
+   "pValue": 0.032352941176470584,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 170,
+   "rank": 22,
+   "pValue": 0.03235294117647059,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 170,
+   "rank": 22,
+   "pValue": 0.0323529411764706,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 236,
+   "rank": 160,
+   "pValue": 0.0011218726355727898,
+   "benjaminiHochberg": 0.001654762137469865,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 236,
+   "rank": 160,
+   "pValue": 0.00112187263557279,
+   "benjaminiHochberg": 0.0016547621374698653,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 236,
+   "rank": 160,
+   "pValue": 0.0011218726355727902,
+   "benjaminiHochberg": 0.0016547621374698655,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 93,
+   "rank": 13,
+   "pValue": 0.013978494623655913,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.511518186722696
+  },
+  {
+   "count": 93,
+   "rank": 13,
+   "pValue": 0.013978494623655914,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5115181867226961
+  },
+  {
+   "count": 93,
+   "rank": 13,
+   "pValue": 0.013978494623655916,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5115181867226961
+  },
+  {
+   "count": 114,
+   "rank": 54,
+   "pValue": 8.9075327151627e-05,
+   "benjaminiHochberg": 0.000188047912875657,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 114,
+   "rank": 54,
+   "pValue": 8.907532715162702e-05,
+   "benjaminiHochberg": 0.00018804791287565704,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 114,
+   "rank": 54,
+   "pValue": 8.907532715162703e-05,
+   "benjaminiHochberg": 0.00018804791287565706,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 283,
+   "rank": 243,
+   "pValue": 0.08586572438162543,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.6224428306489266
+  },
+  {
+   "count": 283,
+   "rank": 243,
+   "pValue": 0.08586572438162544,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.6224428306489266
+  },
+  {
+   "count": 283,
+   "rank": 243,
+   "pValue": 0.08586572438162546,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.6224428306489267
+  },
+  {
+   "count": 38,
+   "rank": 15,
+   "pValue": 0.023341177306377168,
+   "benjaminiHochberg": 0.059130982509488825,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 38,
+   "rank": 15,
+   "pValue": 0.02334117730637717,
+   "benjaminiHochberg": 0.05913098250948883,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 38,
+   "rank": 15,
+   "pValue": 0.023341177306377175,
+   "benjaminiHochberg": 0.059130982509488846,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 244,
+   "rank": 114,
+   "pValue": 0.023360655737704916,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.30382158354058075
+  },
+  {
+   "count": 244,
+   "rank": 114,
+   "pValue": 0.02336065573770492,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.3038215835405808
+  },
+  {
+   "count": 244,
+   "rank": 114,
+   "pValue": 0.023360655737704922,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.30382158354058086
+  },
+  {
+   "count": 23,
+   "rank": 22,
+   "pValue": 0.06403635979479581,
+   "benjaminiHochberg": 0.066947103421832,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 23,
+   "rank": 22,
+   "pValue": 0.06403635979479583,
+   "benjaminiHochberg": 0.06694710342183201,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 23,
+   "rank": 22,
+   "pValue": 0.06403635979479584,
+   "benjaminiHochberg": 0.06694710342183202,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 123,
+   "rank": 103,
+   "pValue": 0.041869918699186985,
+   "benjaminiHochberg": 0.04999999999999999,
+   "benjaminiYekutieli": 0.26967297763878
+  },
+  {
+   "count": 123,
+   "rank": 103,
+   "pValue": 0.04186991869918699,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.26967297763878
+  },
+  {
+   "count": 123,
+   "rank": 103,
+   "pValue": 0.041869918699187,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.26967297763878006
+  },
+  {
+   "count": 118,
+   "rank": 59,
+   "pValue": 0.0009342072244342008,
+   "benjaminiHochberg": 0.0018684144488684015,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 118,
+   "rank": 59,
+   "pValue": 0.0009342072244342009,
+   "benjaminiHochberg": 0.0018684144488684017,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 118,
+   "rank": 59,
+   "pValue": 0.000934207224434201,
+   "benjaminiHochberg": 0.001868414448868402,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 160,
+   "rank": 157,
+   "pValue": 0.24531249999999996,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 160,
+   "rank": 157,
+   "pValue": 0.2453125,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 160,
+   "rank": 157,
+   "pValue": 0.24531250000000002,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 182,
+   "rank": 127,
+   "pValue": 0.0012064421997442757,
+   "benjaminiHochberg": 0.001728917168137466,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 182,
+   "rank": 127,
+   "pValue": 0.0012064421997442759,
+   "benjaminiHochberg": 0.0017289171681374661,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 182,
+   "rank": 127,
+   "pValue": 0.001206442199744276,
+   "benjaminiHochberg": 0.0017289171681374666,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 244,
+   "rank": 92,
+   "pValue": 0.01885245901639344,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.30382158354058075
+  },
+  {
+   "count": 244,
+   "rank": 92,
+   "pValue": 0.018852459016393444,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.3038215835405808
+  },
+  {
+   "count": 244,
+   "rank": 92,
+   "pValue": 0.018852459016393448,
+   "benjaminiHochberg": 0.05000000000000002,
+   "benjaminiYekutieli": 0.30382158354058086
+  },
+  {
+   "count": 297,
+   "rank": 200,
+   "pValue": 0.001073553891559959,
+   "benjaminiHochberg": 0.0015942275289665391,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 297,
+   "rank": 200,
+   "pValue": 0.0010735538915599592,
+   "benjaminiHochberg": 0.0015942275289665393,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 297,
+   "rank": 200,
+   "pValue": 0.0010735538915599594,
+   "benjaminiHochberg": 0.0015942275289665398,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 122,
+   "rank": 39,
+   "pValue": 0.015983606557377048,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.26926647357373934
+  },
+  {
+   "count": 122,
+   "rank": 39,
+   "pValue": 0.01598360655737705,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.26926647357373945
+  },
+  {
+   "count": 122,
+   "rank": 39,
+   "pValue": 0.015983606557377055,
+   "benjaminiHochberg": 0.05000000000000002,
+   "benjaminiYekutieli": 0.2692664735737395
+  },
+  {
+   "count": 203,
+   "rank": 74,
+   "pValue": 0.0030929855535203705,
+   "benjaminiHochberg": 0.00848481172114372,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 203,
+   "rank": 74,
+   "pValue": 0.003092985553520371,
+   "benjaminiHochberg": 0.00848481172114372,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 203,
+   "rank": 74,
+   "pValue": 0.0030929855535203714,
+   "benjaminiHochberg": 0.008484811721143721,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 148,
+   "rank": 28,
+   "pValue": 0.04729729729729729,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 148,
+   "rank": 28,
+   "pValue": 0.0472972972972973,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 148,
+   "rank": 28,
+   "pValue": 0.04729729729729731,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 40,
+   "rank": 27,
+   "pValue": 0.03944099626071551,
+   "benjaminiHochberg": 0.058431105571430386,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 40,
+   "rank": 27,
+   "pValue": 0.03944099626071552,
+   "benjaminiHochberg": 0.05843110557143039,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 40,
+   "rank": 27,
+   "pValue": 0.039440996260715525,
+   "benjaminiHochberg": 0.05843110557143041,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 274,
+   "rank": 164,
+   "pValue": 0.0005985401459854013,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.006192167478823003
+  },
+  {
+   "count": 274,
+   "rank": 164,
+   "pValue": 0.0005985401459854014,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.006192167478823005
+  },
+  {
+   "count": 274,
+   "rank": 164,
+   "pValue": 0.0005985401459854016,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.006192167478823006
+  },
+  {
+   "count": 7,
+   "rank": 1,
+   "pValue": 0.005509641873278236,
+   "benjaminiHochberg": 0.03856749311294765,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 7,
+   "rank": 1,
+   "pValue": 0.005509641873278237,
+   "benjaminiHochberg": 0.03856749311294766,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 7,
+   "rank": 1,
+   "pValue": 0.005509641873278238,
+   "benjaminiHochberg": 0.038567493112947666,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 79,
+   "rank": 67,
+   "pValue": 0.0008481012658227848,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004952979278945517
+  },
+  {
+   "count": 79,
+   "rank": 67,
+   "pValue": 0.0008481012658227849,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004952979278945517
+  },
+  {
+   "count": 79,
+   "rank": 67,
+   "pValue": 0.000848101265822785,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.0049529792789455174
+  },
+  {
+   "count": 47,
+   "rank": 16,
+   "pValue": 7.670759475636674e-05,
+   "benjaminiHochberg": 0.0002253285595968273,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 47,
+   "rank": 16,
+   "pValue": 7.670759475636675e-05,
+   "benjaminiHochberg": 0.00022532855959682733,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 47,
+   "rank": 16,
+   "pValue": 7.670759475636677e-05,
+   "benjaminiHochberg": 0.00022532855959682738,
+   "benjaminiYekutieli": 0.0010000000000000002
+  },
+  {
+   "count": 273,
+   "rank": 232,
+   "pValue": 0.0008498168498168497,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.006188517843786508
+  },
+  {
+   "count": 273,
+   "rank": 232,
+   "pValue": 0.0008498168498168498,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.006188517843786508
+  },
+  {
+   "count": 273,
+   "rank": 232,
+   "pValue": 0.0008498168498168499,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.006188517843786509
+  },
+  {
+   "count": 298,
+   "rank": 180,
+   "pValue": 9.62441342837585e-05,
+   "benjaminiHochberg": 0.0001593375112031113,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 298,
+   "rank": 180,
+   "pValue": 9.624413428375852e-05,
+   "benjaminiHochberg": 0.00015933751120311132,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 298,
+   "rank": 180,
+   "pValue": 9.624413428375853e-05,
+   "benjaminiHochberg": 0.00015933751120311135,
+   "benjaminiYekutieli": 0.0010000000000000002
+  },
+  {
+   "count": 142,
+   "rank": 98,
+   "pValue": 0.03450704225352112,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.27682798582529816
+  },
+  {
+   "count": 142,
+   "rank": 98,
+   "pValue": 0.03450704225352113,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.2768279858252982
+  },
+  {
+   "count": 142,
+   "rank": 98,
+   "pValue": 0.034507042253521136,
+   "benjaminiHochberg": 0.05000000000000002,
+   "benjaminiYekutieli": 0.2768279858252983
+  },
+  {
+   "count": 70,
+   "rank": 44,
+   "pValue": 0.03251565592289046,
+   "benjaminiHochberg": 0.051729452604598464,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 70,
+   "rank": 44,
+   "pValue": 0.03251565592289047,
+   "benjaminiHochberg": 0.05172945260459848,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 70,
+   "rank": 44,
+   "pValue": 0.03251565592289048,
+   "benjaminiHochberg": 0.051729452604598485,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 56,
+   "rank": 15,
+   "pValue": 0.0669642857142857,
+   "benjaminiHochberg": 0.24999999999999994,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 56,
+   "rank": 15,
+   "pValue": 0.06696428571428571,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 56,
+   "rank": 15,
+   "pValue": 0.06696428571428573,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 243,
+   "rank": 218,
+   "pValue": 0.001477388173115215,
+   "benjaminiHochberg": 0.0016468134223256753,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 243,
+   "rank": 218,
+   "pValue": 0.0014773881731152151,
+   "benjaminiHochberg": 0.0016468134223256755,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 243,
+   "rank": 218,
+   "pValue": 0.0014773881731152154,
+   "benjaminiHochberg": 0.0016468134223256757,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 160,
+   "rank": 100,
+   "pValue": 0.0062499999999999995,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05655511224939742
+  },
+  {
+   "count": 160,
+   "rank": 100,
+   "pValue": 0.00625,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.056555112249397424
+  },
+  {
+   "count": 160,
+   "rank": 100,
+   "pValue": 0.006250000000000001,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05655511224939743
+  },
+  {
+   "count": 3,
+   "rank": 3,
+   "pValue": 0.13636363636363633,
+   "benjaminiHochberg": 0.13636363636363633,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 3,
+   "rank": 3,
+   "pValue": 0.13636363636363635,
+   "benjaminiHochberg": 0.13636363636363635,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 3,
+   "rank": 3,
+   "pValue": 0.13636363636363638,
+   "benjaminiHochberg": 0.13636363636363638,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 197,
+   "rank": 161,
+   "pValue": 0.08172588832487308,
+   "benjaminiHochberg": 0.09999999999999998,
+   "benjaminiYekutieli": 0.5862955317442797
+  },
+  {
+   "count": 197,
+   "rank": 161,
+   "pValue": 0.0817258883248731,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5862955317442798
+  },
+  {
+   "count": 197,
+   "rank": 161,
+   "pValue": 0.08172588832487311,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.58629553174428
+  },
+  {
+   "count": 105,
+   "rank": 83,
+   "pValue": 0.03774287165453905,
+   "benjaminiHochberg": 0.04774700630995904,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 105,
+   "rank": 83,
+   "pValue": 0.03774287165453906,
+   "benjaminiHochberg": 0.04774700630995905,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 105,
+   "rank": 83,
+   "pValue": 0.037742871654539066,
+   "benjaminiHochberg": 0.04774700630995906,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 97,
+   "rank": 95,
+   "pValue": 0.09793814432989689,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.5157072425905956
+  },
+  {
+   "count": 97,
+   "rank": 95,
+   "pValue": 0.0979381443298969,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5157072425905957
+  },
+  {
+   "count": 97,
+   "rank": 95,
+   "pValue": 0.09793814432989692,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5157072425905957
+  },
+  {
+   "count": 37,
+   "rank": 28,
+   "pValue": 0.0450280392001826,
+   "benjaminiHochberg": 0.059501337514527006,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 37,
+   "rank": 28,
+   "pValue": 0.045028039200182605,
+   "benjaminiHochberg": 0.05950133751452701,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 37,
+   "rank": 28,
+   "pValue": 0.04502803920018261,
+   "benjaminiHochberg": 0.059501337514527027,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 180,
+   "rank": 170,
+   "pValue": 0.09444444444444444,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.5772947721560998
+  },
+  {
+   "count": 180,
+   "rank": 170,
+   "pValue": 0.09444444444444446,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5772947721560999
+  },
+  {
+   "count": 180,
+   "rank": 170,
+   "pValue": 0.09444444444444447,
+   "benjaminiHochberg": 0.10000000000000003,
+   "benjaminiYekutieli": 0.5772947721561
+  },
+  {
+   "count": 224,
+   "rank": 158,
+   "pValue": 0.00011773431612333428,
+   "benjaminiHochberg": 0.00016691447349130936,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 224,
+   "rank": 158,
+   "pValue": 0.00011773431612333429,
+   "benjaminiHochberg": 0.0001669144734913094,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 224,
+   "rank": 158,
+   "pValue": 0.0001177343161233343,
+   "benjaminiHochberg": 0.0001669144734913094,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 152,
+   "rank": 36,
+   "pValue": 0.0023684210526315787,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.056043820525685906
+  },
+  {
+   "count": 152,
+   "rank": 36,
+   "pValue": 0.002368421052631579,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.05604382052568592
+  },
+  {
+   "count": 152,
+   "rank": 36,
+   "pValue": 0.0023684210526315795,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.056043820525685926
+  },
+  {
+   "count": 171,
+   "rank": 64,
+   "pValue": 0.006541105649893244,
+   "benjaminiHochberg": 0.01747701665830851,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 171,
+   "rank": 64,
+   "pValue": 0.0065411056498932444,
+   "benjaminiHochberg": 0.017477016658308513,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 171,
+   "rank": 64,
+   "pValue": 0.006541105649893245,
+   "benjaminiHochberg": 0.017477016658308513,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 189,
+   "rank": 178,
+   "pValue": 0.009417989417989417,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05821605849718459
+  },
+  {
+   "count": 189,
+   "rank": 178,
+   "pValue": 0.009417989417989419,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.0582160584971846
+  },
+  {
+   "count": 189,
+   "rank": 178,
+   "pValue": 0.00941798941798942,
+   "benjaminiHochberg": 0.010000000000000004,
+   "benjaminiYekutieli": 0.058216058497184614
+  },
+  {
+   "count": 198,
+   "rank": 145,
+   "pValue": 0.006239966817313668,
+   "benjaminiHochberg": 0.008520782274676595,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 198,
+   "rank": 145,
+   "pValue": 0.006239966817313669,
+   "benjaminiHochberg": 0.008520782274676595,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 198,
+   "rank": 145,
+   "pValue": 0.0062399668173136694,
+   "benjaminiHochberg": 0.008520782274676597,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 175,
+   "rank": 56,
+   "pValue": 0.031999999999999994,
+   "benjaminiHochberg": 0.09999999999999998,
+   "benjaminiYekutieli": 0.5744856060602639
+  },
+  {
+   "count": 175,
+   "rank": 56,
+   "pValue": 0.032,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.574485606060264
+  },
+  {
+   "count": 175,
+   "rank": 56,
+   "pValue": 0.03200000000000001,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5744856060602641
+  },
+  {
+   "count": 5,
+   "rank": 5,
+   "pValue": 0.00437956204379562,
+   "benjaminiHochberg": 0.00437956204379562,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 5,
+   "rank": 5,
+   "pValue": 0.004379562043795621,
+   "benjaminiHochberg": 0.004379562043795621,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 5,
+   "rank": 5,
+   "pValue": 0.004379562043795622,
+   "benjaminiHochberg": 0.004379562043795622,
+   "benjaminiYekutieli": 0.010000000000000004
+  },
+  {
+   "count": 178,
+   "rank": 128,
+   "pValue": 0.007191011235955056,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05761805573826671
+  },
+  {
+   "count": 178,
+   "rank": 128,
+   "pValue": 0.0071910112359550565,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.05761805573826672
+  },
+  {
+   "count": 178,
+   "rank": 128,
+   "pValue": 0.007191011235955057,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05761805573826673
+  },
+  {
+   "count": 260,
+   "rank": 143,
+   "pValue": 0.008957918587663987,
+   "benjaminiHochberg": 0.016287124704843614,
+   "benjaminiYekutieli": 0.09999999999999998
+  },
+  {
+   "count": 260,
+   "rank": 143,
+   "pValue": 0.008957918587663989,
+   "benjaminiHochberg": 0.016287124704843618,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 260,
+   "rank": 143,
+   "pValue": 0.00895791858766399,
+   "benjaminiHochberg": 0.01628712470484362,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 68,
+   "rank": 50,
+   "pValue": 0.036764705882352935,
+   "benjaminiHochberg": 0.04999999999999999,
+   "benjaminiYekutieli": 0.24020291448645842
+  },
+  {
+   "count": 68,
+   "rank": 50,
+   "pValue": 0.03676470588235294,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.24020291448645847
+  },
+  {
+   "count": 68,
+   "rank": 50,
+   "pValue": 0.03676470588235295,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.2402029144864585
+  },
+  {
+   "count": 179,
+   "rank": 139,
+   "pValue": 0.00013464253695565827,
+   "benjaminiHochberg": 0.0001733885907558477,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 179,
+   "rank": 139,
+   "pValue": 0.0001346425369556583,
+   "benjaminiHochberg": 0.00017338859075584774,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 179,
+   "rank": 139,
+   "pValue": 0.00013464253695565832,
+   "benjaminiHochberg": 0.00017338859075584776,
+   "benjaminiYekutieli": 0.0010000000000000002
+  },
+  {
+   "count": 259,
+   "rank": 79,
+   "pValue": 0.01525096525096525,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.3067986493127095
+  },
+  {
+   "count": 259,
+   "rank": 79,
+   "pValue": 0.015250965250965252,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.3067986493127095
+  },
+  {
+   "count": 259,
+   "rank": 79,
+   "pValue": 0.015250965250965254,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.30679864931270956
+  },
+  {
+   "count": 51,
+   "rank": 29,
+   "pValue": 0.0314588935272066,
+   "benjaminiHochberg": 0.05532426103060471,
+   "benjaminiYekutieli": 0.24999999999999992
+  },
+  {
+   "count": 51,
+   "rank": 29,
+   "pValue": 0.031458893527206606,
+   "benjaminiHochberg": 0.05532426103060472,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 51,
+   "rank": 29,
+   "pValue": 0.03145889352720661,
+   "benjaminiHochberg": 0.055324261030604734,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 217,
+   "rank": 86,
+   "pValue": 0.09907834101382487,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 217,
+   "rank": 86,
+   "pValue": 0.09907834101382489,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 217,
+   "rank": 86,
+   "pValue": 0.0990783410138249,
+   "benjaminiHochberg": 0.25000000000000006,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 258,
+   "rank": 150,
+   "pValue": 0.0009481160006642727,
+   "benjaminiHochberg": 0.001630759521142549,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 258,
+   "rank": 150,
+   "pValue": 0.0009481160006642728,
+   "benjaminiHochberg": 0.0016307595211425493,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 258,
+   "rank": 150,
+   "pValue": 0.0009481160006642729,
+   "benjaminiHochberg": 0.0016307595211425495,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 192,
+   "rank": 165,
+   "pValue": 0.08593749999999999,
+   "benjaminiHochberg": 0.09999999999999998,
+   "benjaminiYekutieli": 0.583731294304077
+  },
+  {
+   "count": 192,
+   "rank": 165,
+   "pValue": 0.0859375,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5837312943040771
+  },
+  {
+   "count": 192,
+   "rank": 165,
+   "pValue": 0.08593750000000001,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5837312943040771
+  },
+  {
+   "count": 194,
+   "rank": 107,
+   "pValue": 0.0047159670357668736,
+   "benjaminiHochberg": 0.008550444905969845,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 194,
+   "rank": 107,
+   "pValue": 0.004715967035766874,
+   "benjaminiHochberg": 0.008550444905969847,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 194,
+   "rank": 107,
+   "pValue": 0.004715967035766875,
+   "benjaminiHochberg": 0.008550444905969849,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 181,
+   "rank": 63,
+   "pValue": 0.01740331491712707,
+   "benjaminiHochberg": 0.04999999999999999,
+   "benjaminiYekutieli": 0.2889236291719725
+  },
+  {
+   "count": 181,
+   "rank": 63,
+   "pValue": 0.017403314917127072,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.28892362917197256
+  },
+  {
+   "count": 181,
+   "rank": 63,
+   "pValue": 0.017403314917127075,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.2889236291719726
+  },
+  {
+   "count": 167,
+   "rank": 165,
+   "pValue": 0.04334806891560538,
+   "benjaminiHochberg": 0.043873500053976354,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 167,
+   "rank": 165,
+   "pValue": 0.04334806891560539,
+   "benjaminiHochberg": 0.04387350005397636,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 167,
+   "rank": 165,
+   "pValue": 0.043348068915605394,
+   "benjaminiHochberg": 0.04387350005397637,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 220,
+   "rank": 60,
+   "pValue": 0.002727272727272727,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.059731142167670934
+  },
+  {
+   "count": 220,
+   "rank": 60,
+   "pValue": 0.0027272727272727275,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.05973114216767094
+  },
+  {
+   "count": 220,
+   "rank": 60,
+   "pValue": 0.002727272727272728,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05973114216767095
+  },
+  {
+   "count": 186,
+   "rank": 163,
+   "pValue": 0.03773670357894405,
+   "benjaminiHochberg": 0.04306151451339628,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 186,
+   "rank": 163,
+   "pValue": 0.037736703578944056,
+   "benjaminiHochberg": 0.043061514513396286,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 186,
+   "rank": 163,
+   "pValue": 0.03773670357894406,
+   "benjaminiHochberg": 0.04306151451339629,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 11,
+   "rank": 3,
+   "pValue": 0.002727272727272727,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.030198773448773447
+  },
+  {
+   "count": 11,
+   "rank": 3,
+   "pValue": 0.0027272727272727275,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.03019877344877345
+  },
+  {
+   "count": 11,
+   "rank": 3,
+   "pValue": 0.002727272727272728,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.030198773448773458
+  },
+  {
+   "count": 22,
+   "rank": 4,
+   "pValue": 0.012315590731086049,
+   "benjaminiHochberg": 0.06773574902097326,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 22,
+   "rank": 4,
+   "pValue": 0.01231559073108605,
+   "benjaminiHochberg": 0.06773574902097328,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 22,
+   "rank": 4,
+   "pValue": 0.012315590731086052,
+   "benjaminiHochberg": 0.06773574902097329,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 56,
+   "rank": 14,
+   "pValue": 0.012499999999999999,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.23057346773916151
+  },
+  {
+   "count": 56,
+   "rank": 14,
+   "pValue": 0.0125,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.23057346773916154
+  },
+  {
+   "count": 56,
+   "rank": 14,
+   "pValue": 0.012500000000000002,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.23057346773916157
+  },
+  {
+   "count": 265,
+   "rank": 237,
+   "pValue": 0.0363031396949481,
+   "benjaminiHochberg": 0.040592118224309054,
+   "benjaminiYekutieli": 0.24999999999999994
+  },
+  {
+   "count": 265,
+   "rank": 237,
+   "pValue": 0.036303139694948104,
+   "benjaminiHochberg": 0.04059211822430906,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 265,
+   "rank": 237,
+   "pValue": 0.03630313969494811,
+   "benjaminiHochberg": 0.04059211822430907,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 119,
+   "rank": 62,
+   "pValue": 0.026050420168067225,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.26802674770100304
+  },
+  {
+   "count": 119,
+   "rank": 62,
+   "pValue": 0.026050420168067228,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.2680267477010031
+  },
+  {
+   "count": 119,
+   "rank": 62,
+   "pValue": 0.02605042016806723,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.2680267477010031
+  },
+  {
+   "count": 137,
+   "rank": 118,
+   "pValue": 0.00015657855690915976,
+   "benjaminiHochberg": 0.0001817903584453804,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 137,
+   "rank": 118,
+   "pValue": 0.00015657855690915978,
+   "benjaminiHochberg": 0.00018179035844538043,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 137,
+   "rank": 118,
+   "pValue": 0.0001565785569091598,
+   "benjaminiHochberg": 0.00018179035844538045,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 220,
+   "rank": 15,
+   "pValue": 0.006818181818181818,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.5973114216767094
+  },
+  {
+   "count": 220,
+   "rank": 15,
+   "pValue": 0.006818181818181819,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5973114216767094
+  },
+  {
+   "count": 220,
+   "rank": 15,
+   "pValue": 0.00681818181818182,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5973114216767095
+  },
+  {
+   "count": 209,
+   "rank": 80,
+   "pValue": 0.006463677388859353,
+   "benjaminiHochberg": 0.01688635717839506,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 209,
+   "rank": 80,
+   "pValue": 0.006463677388859354,
+   "benjaminiHochberg": 0.01688635717839506,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 209,
+   "rank": 80,
+   "pValue": 0.006463677388859355,
+   "benjaminiHochberg": 0.016886357178395064,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 34,
+   "rank": 11,
+   "pValue": 0.00032352941176470585,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.0041182099904454325
+  },
+  {
+   "count": 34,
+   "rank": 11,
+   "pValue": 0.0003235294117647059,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004118209990445433
+  },
+  {
+   "count": 34,
+   "rank": 11,
+   "pValue": 0.00032352941176470596,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.004118209990445433
+  },
+  {
+   "count": 277,
+   "rank": 185,
+   "pValue": 0.026917057770132032,
+   "benjaminiHochberg": 0.04030283785041391,
+   "benjaminiYekutieli": 0.24999999999999997
+  },
+  {
+   "count": 277,
+   "rank": 185,
+   "pValue": 0.026917057770132036,
+   "benjaminiHochberg": 0.040302837850413914,
+   "benjaminiYekutieli": 0.25
+  },
+  {
+   "count": 277,
+   "rank": 185,
+   "pValue": 0.02691705777013204,
+   "benjaminiHochberg": 0.04030283785041392,
+   "benjaminiYekutieli": 0.25000000000000006
+  },
+  {
+   "count": 178,
+   "rank": 178,
+   "pValue": 0.09999999999999999,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.5761805573826672
+  },
+  {
+   "count": 178,
+   "rank": 178,
+   "pValue": 0.1,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5761805573826672
+  },
+  {
+   "count": 178,
+   "rank": 178,
+   "pValue": 0.10000000000000002,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5761805573826673
+  },
+  {
+   "count": 16,
+   "rank": 11,
+   "pValue": 0.0002033585068122709,
+   "benjaminiHochberg": 0.0002957941917269395,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 16,
+   "rank": 11,
+   "pValue": 0.00020335850681227092,
+   "benjaminiHochberg": 0.0002957941917269395,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 16,
+   "rank": 11,
+   "pValue": 0.00020335850681227094,
+   "benjaminiHochberg": 0.00029579419172693955,
+   "benjaminiYekutieli": 0.0010000000000000002
+  },
+  {
+   "count": 226,
+   "rank": 221,
+   "pValue": 0.009778761061946901,
+   "benjaminiHochberg": 0.009999999999999998,
+   "benjaminiYekutieli": 0.05999961422001953
+  },
+  {
+   "count": 226,
+   "rank": 221,
+   "pValue": 0.009778761061946903,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.05999961422001954
+  },
+  {
+   "count": 226,
+   "rank": 221,
+   "pValue": 0.009778761061946905,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.05999961422001955
+  },
+  {
+   "count": 133,
+   "rank": 35,
+   "pValue": 0.004809770214825742,
+   "benjaminiHochberg": 0.018277126816337818,
+   "benjaminiYekutieli": 0.09999999999999998
+  },
+  {
+   "count": 133,
+   "rank": 35,
+   "pValue": 0.004809770214825743,
+   "benjaminiHochberg": 0.01827712681633782,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 133,
+   "rank": 35,
+   "pValue": 0.004809770214825744,
+   "benjaminiHochberg": 0.018277126816337825,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 126,
+   "rank": 8,
+   "pValue": 0.006349206349206348,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.541746057684114
+  },
+  {
+   "count": 126,
+   "rank": 8,
+   "pValue": 0.006349206349206349,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.5417460576841141
+  },
+  {
+   "count": 126,
+   "rank": 8,
+   "pValue": 0.00634920634920635,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.5417460576841142
+  },
+  {
+   "count": 239,
+   "rank": 34,
+   "pValue": 0.00023491549172560092,
+   "benjaminiHochberg": 0.0016513177212476066,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 239,
+   "rank": 34,
+   "pValue": 0.00023491549172560095,
+   "benjaminiHochberg": 0.0016513177212476066,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 239,
+   "rank": 34,
+   "pValue": 0.00023491549172560098,
+   "benjaminiHochberg": 0.0016513177212476068,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 150,
+   "rank": 128,
+   "pValue": 0.042666666666666665,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.2795590294321939
+  },
+  {
+   "count": 150,
+   "rank": 128,
+   "pValue": 0.04266666666666667,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.27955902943219396
+  },
+  {
+   "count": 150,
+   "rank": 128,
+   "pValue": 0.04266666666666668,
+   "benjaminiHochberg": 0.05000000000000002,
+   "benjaminiYekutieli": 0.279559029432194
+  },
+  {
+   "count": 95,
+   "rank": 9,
+   "pValue": 0.0018444402545225148,
+   "benjaminiHochberg": 0.019469091575515435,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 95,
+   "rank": 9,
+   "pValue": 0.001844440254522515,
+   "benjaminiHochberg": 0.019469091575515435,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 95,
+   "rank": 9,
+   "pValue": 0.0018444402545225152,
+   "benjaminiHochberg": 0.019469091575515438,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 60,
+   "rank": 23,
+   "pValue": 0.003833333333333333,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.04679870412951737
+  },
+  {
+   "count": 60,
+   "rank": 23,
+   "pValue": 0.0038333333333333336,
+   "benjaminiHochberg": 0.01,
+   "benjaminiYekutieli": 0.04679870412951738
+  },
+  {
+   "count": 60,
+   "rank": 23,
+   "pValue": 0.003833333333333334,
+   "benjaminiHochberg": 0.010000000000000002,
+   "benjaminiYekutieli": 0.046798704129517386
+  },
+  {
+   "count": 62,
+   "rank": 30,
+   "pValue": 0.010268052330510783,
+   "benjaminiHochberg": 0.021220641483055618,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 62,
+   "rank": 30,
+   "pValue": 0.010268052330510785,
+   "benjaminiHochberg": 0.02122064148305562,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 62,
+   "rank": 30,
+   "pValue": 0.010268052330510787,
+   "benjaminiHochberg": 0.021220641483055625,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 77,
+   "rank": 72,
+   "pValue": 0.000935064935064935,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.004927500538276902
+  },
+  {
+   "count": 77,
+   "rank": 72,
+   "pValue": 0.0009350649350649351,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004927500538276903
+  },
+  {
+   "count": 77,
+   "rank": 72,
+   "pValue": 0.0009350649350649352,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.0049275005382769035
+  },
+  {
+   "count": 207,
+   "rank": 146,
+   "pValue": 0.0011929507751690935,
+   "benjaminiHochberg": 0.0016913754141096053,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 207,
+   "rank": 146,
+   "pValue": 0.0011929507751690938,
+   "benjaminiHochberg": 0.0016913754141096055,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 207,
+   "rank": 146,
+   "pValue": 0.001192950775169094,
+   "benjaminiHochberg": 0.001691375414109606,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 91,
+   "rank": 61,
+   "pValue": 0.16758241758241754,
+   "benjaminiHochberg": 0.24999999999999994,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 91,
+   "rank": 61,
+   "pValue": 0.16758241758241757,
+   "benjaminiHochberg": 0.24999999999999997,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 91,
+   "rank": 61,
+   "pValue": 0.1675824175824176,
+   "benjaminiHochberg": 0.25,
+   "benjaminiYekutieli": 1.0
+  },
+  {
+   "count": 221,
+   "rank": 94,
+   "pValue": 0.003557753815017725,
+   "benjaminiHochberg": 0.008364506309775714,
+   "benjaminiYekutieli": 0.049999999999999996
+  },
+  {
+   "count": 221,
+   "rank": 94,
+   "pValue": 0.0035577538150177255,
+   "benjaminiHochberg": 0.008364506309775716,
+   "benjaminiYekutieli": 0.05
+  },
+  {
+   "count": 221,
+   "rank": 94,
+   "pValue": 0.003557753815017726,
+   "benjaminiHochberg": 0.008364506309775718,
+   "benjaminiYekutieli": 0.05000000000000001
+  },
+  {
+   "count": 37,
+   "rank": 13,
+   "pValue": 0.0003513513513513513,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.004201586223821665
+  },
+  {
+   "count": 37,
+   "rank": 13,
+   "pValue": 0.00035135135135135135,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.004201586223821666
+  },
+  {
+   "count": 37,
+   "rank": 13,
+   "pValue": 0.0003513513513513514,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.004201586223821667
+  },
+  {
+   "count": 53,
+   "rank": 37,
+   "pValue": 0.0015319875096609914,
+   "benjaminiHochberg": 0.0021944685949197985,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 53,
+   "rank": 37,
+   "pValue": 0.0015319875096609916,
+   "benjaminiHochberg": 0.002194468594919799,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 53,
+   "rank": 37,
+   "pValue": 0.0015319875096609919,
+   "benjaminiHochberg": 0.002194468594919799,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 191,
+   "rank": 101,
+   "pValue": 0.02643979057591623,
+   "benjaminiHochberg": 0.049999999999999996,
+   "benjaminiYekutieli": 0.29160523048537185
+  },
+  {
+   "count": 191,
+   "rank": 101,
+   "pValue": 0.026439790575916233,
+   "benjaminiHochberg": 0.05,
+   "benjaminiYekutieli": 0.2916052304853719
+  },
+  {
+   "count": 191,
+   "rank": 101,
+   "pValue": 0.026439790575916236,
+   "benjaminiHochberg": 0.05000000000000001,
+   "benjaminiYekutieli": 0.2916052304853719
+  },
+  {
+   "count": 287,
+   "rank": 143,
+   "pValue": 7.986899244929576e-05,
+   "benjaminiHochberg": 0.00016029650932131387,
+   "benjaminiYekutieli": 0.0009999999999999998
+  },
+  {
+   "count": 287,
+   "rank": 143,
+   "pValue": 7.986899244929577e-05,
+   "benjaminiHochberg": 0.0001602965093213139,
+   "benjaminiYekutieli": 0.001
+  },
+  {
+   "count": 287,
+   "rank": 143,
+   "pValue": 7.986899244929579e-05,
+   "benjaminiHochberg": 0.00016029650932131392,
+   "benjaminiYekutieli": 0.0010000000000000002
+  },
+  {
+   "count": 221,
+   "rank": 203,
+   "pValue": 0.0009185520361990949,
+   "benjaminiHochberg": 0.0009999999999999998,
+   "benjaminiYekutieli": 0.0059776391036449215
+  },
+  {
+   "count": 221,
+   "rank": 203,
+   "pValue": 0.000918552036199095,
+   "benjaminiHochberg": 0.001,
+   "benjaminiYekutieli": 0.0059776391036449215
+  },
+  {
+   "count": 221,
+   "rank": 203,
+   "pValue": 0.0009185520361990952,
+   "benjaminiHochberg": 0.0010000000000000002,
+   "benjaminiYekutieli": 0.005977639103644922
+  },
+  {
+   "count": 269,
+   "rank": 85,
+   "pValue": 0.0005118175464540417,
+   "benjaminiHochberg": 0.0016197519999545554,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 269,
+   "rank": 85,
+   "pValue": 0.0005118175464540418,
+   "benjaminiHochberg": 0.0016197519999545558,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 269,
+   "rank": 85,
+   "pValue": 0.0005118175464540419,
+   "benjaminiHochberg": 0.001619751999954556,
+   "benjaminiYekutieli": 0.010000000000000002
+  },
+  {
+   "count": 39,
+   "rank": 12,
+   "pValue": 0.030769230769230767,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.4253543038936376
+  },
+  {
+   "count": 39,
+   "rank": 12,
+   "pValue": 0.03076923076923077,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.4253543038936376
+  },
+  {
+   "count": 39,
+   "rank": 12,
+   "pValue": 0.030769230769230774,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.42535430389363765
+  },
+  {
+   "count": 209,
+   "rank": 124,
+   "pValue": 0.0010018699952731996,
+   "benjaminiHochberg": 0.001688635717839506,
+   "benjaminiYekutieli": 0.009999999999999998
+  },
+  {
+   "count": 209,
+   "rank": 124,
+   "pValue": 0.0010018699952731999,
+   "benjaminiHochberg": 0.0016886357178395061,
+   "benjaminiYekutieli": 0.01
+  },
+  {
+   "count": 209,
+   "rank": 124,
+   "pValue": 0.0010018699952732,
+   "benjaminiHochberg": 0.0016886357178395065,
+   "benjaminiYekutieli": 0.010000000000000004
+  },
+  {
+   "count": 242,
+   "rank": 136,
+   "pValue": 0.05619834710743801,
+   "benjaminiHochberg": 0.09999999999999999,
+   "benjaminiYekutieli": 0.606821808381843
+  },
+  {
+   "count": 242,
+   "rank": 136,
+   "pValue": 0.05619834710743802,
+   "benjaminiHochberg": 0.1,
+   "benjaminiYekutieli": 0.606821808381843
+  },
+  {
+   "count": 242,
+   "rank": 136,
+   "pValue": 0.056198347107438026,
+   "benjaminiHochberg": 0.10000000000000002,
+   "benjaminiYekutieli": 0.6068218083818431
+  },
+  {
+   "count": 101,
+   "rank": 81,
+   "pValue": 0.015430772024737015,
+   "benjaminiHochberg": 0.019240839191338746,
+   "benjaminiYekutieli": 0.09999999999999999
+  },
+  {
+   "count": 101,
+   "rank": 81,
+   "pValue": 0.015430772024737017,
+   "benjaminiHochberg": 0.01924083919133875,
+   "benjaminiYekutieli": 0.1
+  },
+  {
+   "count": 101,
+   "rank": 81,
+   "pValue": 0.015430772024737019,
+   "benjaminiHochberg": 0.019240839191338753,
+   "benjaminiYekutieli": 0.10000000000000002
+  },
+  {
+   "count": 221,
+   "rank": 12,
+   "pValue": 4.386753346348663e-307,
+   "benjaminiHochberg": 8.078937412858788e-306,
+   "benjaminiYekutieli": 4.829297219500463e-305
+  },
+  {
+   "count": 102,
+   "rank": 87,
+   "pValue": 2.6653704844339545e-307,
+   "benjaminiHochberg": 3.1249171196811883e-307,
+   "benjaminiYekutieli": 1.627170102693336e-306
+  },
+  {
+   "count": 213,
+   "rank": 23,
+   "pValue": 4.72302233718619e-307,
+   "benjaminiHochberg": 4.3739293818289497e-306,
+   "benjaminiYekutieli": 2.5984873290421216e-305
+  },
+  {
+   "count": 259,
+   "rank": 70,
+   "pValue": 2.981025278049927e-307,
+   "benjaminiHochberg": 1.1029793528784729e-306,
+   "benjaminiYekutieli": 6.767851513658438e-306
+  },
+  {
+   "count": 149,
+   "rank": 6,
+   "pValue": 5.030585464792092e-307,
+   "benjaminiHochberg": 1.2492620570900363e-305,
+   "benjaminiYekutieli": 6.976521350017198e-305
+  },
+  {
+   "count": 70,
+   "rank": 45,
+   "pValue": 1.3504850884683407e-307,
+   "benjaminiHochberg": 2.1007545820618634e-307,
+   "benjaminiYekutieli": 1.0152603962965178e-306
+  },
+  {
+   "count": 166,
+   "rank": 94,
+   "pValue": 5.334740701711993e-307,
+   "benjaminiHochberg": 9.420925068980755e-307,
+   "benjaminiYekutieli": 5.362590722552124e-306
+  },
+  {
+   "count": 68,
+   "rank": 21,
+   "pValue": 8.789765415943469e-307,
+   "benjaminiHochberg": 2.8462097537340755e-306,
+   "benjaminiYekutieli": 1.3673357561734204e-305
+  },
+  {
+   "count": 126,
+   "rank": 30,
+   "pValue": 8.485455529920867e-307,
+   "benjaminiHochberg": 3.563891322566764e-306,
+   "benjaminiYekutieli": 1.9307240740151677e-305
+  },
+  {
+   "count": 225,
+   "rank": 141,
+   "pValue": 2.8444448776168453e-307,
+   "benjaminiHochberg": 4.539007783431136e-307,
+   "benjaminiYekutieli": 2.7213787489516995e-306
+  },
+  {
+   "count": 64,
+   "rank": 5,
+   "pValue": 6.143824515462502e-307,
+   "benjaminiHochberg": 7.864095379792002e-306,
+   "benjaminiYekutieli": 3.7306410538069845e-305
+  },
+  {
+   "count": 2,
+   "rank": 1,
+   "pValue": 2.6909789998289257e-307,
+   "benjaminiHochberg": 5.3819579996578514e-307,
+   "benjaminiYekutieli": 8.072936999486778e-307
+  },
+  {
+   "count": 20,
+   "rank": 12,
+   "pValue": 1.7568024342602405e-308,
+   "benjaminiHochberg": 2.928004057100401e-308,
+   "benjaminiYekutieli": 1.0534196312507705e-307
+  },
+  {
+   "count": 218,
+   "rank": 42,
+   "pValue": 8.828425660293415e-307,
+   "benjaminiHochberg": 4.582373318914201e-306,
+   "benjaminiYekutieli": 2.73292861690274e-305
+  },
+  {
+   "count": 275,
+   "rank": 198,
+   "pValue": 1.6807292828772302e-307,
+   "benjaminiHochberg": 2.3343462262183754e-307,
+   "benjaminiYekutieli": 1.4463151318034334e-306
+  },
+  {
+   "count": 124,
+   "rank": 76,
+   "pValue": 6.00335947103624e-307,
+   "benjaminiHochberg": 9.79495492642755e-307,
+   "benjaminiYekutieli": 5.290768478893442e-306
+  },
+  {
+   "count": 161,
+   "rank": 116,
+   "pValue": 3.412488372432643e-308,
+   "benjaminiHochberg": 4.736298516910823e-308,
+   "benjaminiYekutieli": 2.681560743026524e-307
+  },
+  {
+   "count": 24,
+   "rank": 6,
+   "pValue": 9.272820791576228e-307,
+   "benjaminiHochberg": 3.709128316630491e-306,
+   "benjaminiYekutieli": 1.4005513399518e-305
+  },
+  {
+   "count": 140,
+   "rank": 41,
+   "pValue": 1.921358944350706e-307,
+   "benjaminiHochberg": 6.560737858758509e-307,
+   "benjaminiYekutieli": 3.623118450433505e-306
+  },
+  {
+   "count": 229,
+   "rank": 213,
+   "pValue": 1.3578272175989982e-307,
+   "benjaminiHochberg": 1.45982362831066e-307,
+   "benjaminiYekutieli": 8.778093904766127e-307
+  }
+ ]
+}

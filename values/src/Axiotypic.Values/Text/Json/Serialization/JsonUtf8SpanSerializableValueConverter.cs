@@ -15,8 +15,8 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// Text must be well-formed UTF-8 and fit within <see cref="IUtf8SpanSerializable{TSelf}.MaxSerializedByteLength"/>.
 /// </summary>
 /// <remarks>
-/// If <typeparamref name="TValue"/> sets <see cref="ValueAttribute.RejectDefault"/>, writing an uninitialized instance
-/// throws <see cref="InvalidOperationException"/>, even if the type has its own formatter.
+/// Writing an uninitialized instance throws <see cref="InvalidOperationException"/> if the text could not be read back.
+/// If <typeparamref name="TValue"/> sets <see cref="ValueAttribute.RejectDefault"/>, it always throws.
 /// </remarks>
 public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConverter<TValue>
     where T : IEquatable<T>, IUtf8SpanParsable<T>, IUtf8SpanFormattable
@@ -118,6 +118,12 @@ public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConv
             if (!Utf8.IsValid(text))
             {
                 throw new JsonException("The formatted value contains invalid UTF-8.");
+            }
+
+            // Parse the text, because IsValidValue can accept a default whose text cannot be read, or reject one whose text can.
+            if (value.Equals(default) && !TValue.TryParse(text, CultureInfo.InvariantCulture, out _))
+            {
+                UninitializedValue.ThrowCannotWrite<TValue>();
             }
 
             if (asPropertyName)

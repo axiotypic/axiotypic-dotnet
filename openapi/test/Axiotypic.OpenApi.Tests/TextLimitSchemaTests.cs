@@ -73,10 +73,8 @@ public sealed class TextLimitSchemaTests
             .ConfigureAwait(true);
         var options = context?.Options ?? JsonSerializerOptions.Web;
 
-        // An uninitialized value is written as an empty string.
         foreach (var (tag, tagLength, identifier, identifierLength) in new[]
         {
-            (default(Tag), 0, default(Identifier), 0),
             (new Tag("ab"), 2, Identifier.Parse("YTRBuEVPtNac", CultureInfo.InvariantCulture), 12),
             (new Tag(TagExample), TagExample.Length, Identifier.Parse(IdentifierExample, CultureInfo.InvariantCulture), IdentifierExample.Length),
             (s_longestTag, Tag.MaxLength, s_longestIdentifier, Identifier.MaxLength),
@@ -94,6 +92,52 @@ public sealed class TextLimitSchemaTests
                 AssertFits(name, schema, GetWritten(written, "identifier", name), identifierLength);
             }
         }
+    }
+
+    [Fact]
+    public void TheBuiltInWritersRefuseAnUninitializedValueInEveryUse()
+    {
+        // No schema needs to allow an empty string, because none of these uses can write one.
+        var tag = new Tag(TagExample);
+        var identifier = Identifier.Parse(IdentifierExample, CultureInfo.InvariantCulture);
+        var valid = CreateModel(tag, identifier);
+
+        foreach (var model in new[]
+        {
+            valid with { Tag = default },
+            valid with { TagOptional = default(Tag) },
+            valid with { TagList = [default] },
+            valid with { TagText = default },
+            valid with { TagOptionalText = default(Tag) },
+            valid with { Identifier = default },
+            valid with { IdentifierOptional = default(Identifier) },
+            valid with { IdentifierList = [default] },
+            valid with { IdentifierText = default },
+            valid with { IdentifierOptionalText = default(Identifier) },
+        })
+        {
+            _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(model, JsonSerializerOptions.Web));
+            _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(model, TextLimitContext.Default.TextLimitModel));
+        }
+    }
+
+    [Fact]
+    public async Task APropertyThatNamesTheTagConverterKeepsItsMinimum()
+    {
+        var document = await OpenApiDocuments
+            .CreateAsync<TextLimitModel>(options => options.AddValuesSchemas())
+            .ConfigureAwait(true);
+
+        foreach (var name in new[] { "tagText", "tagOptionalText" })
+        {
+            var schema = document.GetProperty<TextLimitModel>(name);
+            Assert.Equal(Tag.MinLength, schema["minLength"]?.GetValue<int>());
+            AssertText(name, schema, "tag", Tag.MaxLength, TagExample);
+        }
+
+        // The shared components have never had a minimum.
+        Assert.Null(document.Resolve(document.GetProperty<TextLimitModel>("tag"))["minLength"]);
+        Assert.Null(document.Resolve(document.GetProperty<TextLimitModel>("identifierText"))["minLength"]);
     }
 
     public static TheoryData<JsonConverter, JsonConverter> CustomConverters => new()

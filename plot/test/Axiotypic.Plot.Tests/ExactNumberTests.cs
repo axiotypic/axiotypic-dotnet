@@ -38,6 +38,31 @@ public class ExactNumberTests
     }
 
     [Fact]
+    public void InterpolatedRootsMeetExactlyAtPowersOfTwo()
+    {
+        var reference = ExactNumber.FromInteger(7) / ExactNumber.FromInteger(3);
+        var two = ExactNumber.FromInteger(2);
+        foreach (var exponent in new[] { -800, -53, -1, 0, 1, 53, 800 })
+        {
+            // The squares at both extremes are outside the normal range of a double.
+            var root = ExactNumber.FromDouble(Math.ScaleB(1, exponent));
+            var below = ExactNumber.FromDouble(Math.BitDecrement(root.ToDouble()));
+            var above = ExactNumber.FromDouble(Math.BitIncrement(root.ToDouble()));
+            Check(below, root);
+            Check(root, above);
+        }
+
+        void Check(ExactNumber first, ExactNumber last)
+        {
+            var start = reference * first * first;
+            var end = reference * last * last;
+            Assert.Equal(first, start.RootRatio(reference));
+            Assert.Equal(last, end.RootRatio(reference));
+            Assert.Equal((first + last) / two, ((start + end) / two).RootRatio(reference));
+        }
+    }
+
+    [Fact]
     public void ToDoubleRoundsOnceWithTiesToEven()
     {
         // The parser of .NET rounds decimal text of any length correctly, so it is an independent check.

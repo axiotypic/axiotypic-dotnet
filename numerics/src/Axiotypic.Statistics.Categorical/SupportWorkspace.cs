@@ -6,6 +6,11 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>Bounds the storage of a support search before it stores any equation.</summary>
 internal static class SupportWorkspace
 {
+    internal static long Estimate(MarginProblem problem, uint[] sets, int maxConstraints) =>
+        Estimate(problem.Support.Length, problem.PossibleCells,
+            sets.Zip(problem.Margins).DistinctBy(pair => pair.First).Select(pair => (long)pair.Second.Counts.Length),
+            maxConstraints);
+
     /// <summary>Estimates the bytes of the equations, the search and the proof.</summary>
     /// <remarks>
     /// This is storage that the search holds at once, not the total that it allocates. It adds the buffers of successive

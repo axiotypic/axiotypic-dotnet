@@ -10,8 +10,8 @@ public static partial class Validation
     // Classifier first and scores second keep both calls distinct from F# helpers with an untyped text regressor.
 #pragma warning disable RS0026 // Required plan and document types distinguish the validation overloads.
     /// <summary>Predicts positive-label probabilities for held-out documents in source order.</summary>
-    /// <remarks>Each fold learns its own vocabulary, scales and classifier. Training-only rows receive NaN. Use
-    /// <see cref="ValidationScores.KeepModels"/> to inspect the fitted steps.</remarks>
+    /// <remarks>Each fold learns its own vocabulary, word weights or scales, and classifier. Training-only rows receive
+    /// NaN. Use <see cref="ValidationScores.KeepModels"/> to inspect the fitted steps.</remarks>
     /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
     /// <param name="classifier">The text pipeline to fit on each training set.</param>
     /// <param name="scores">Measures and optional outputs. Use <see cref="WeightUse.ScoreOnly"/> for weights.</param>
@@ -25,6 +25,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data, split, scores or options are invalid, or a training set
     /// has no words that meet the document minimum.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled validation.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>
     [OverloadResolutionPriority(-13)]
     public static CrossValidationResult<FittedTextClassificationPipeline<TModel>> CrossValidate<TModel>(
@@ -43,7 +45,7 @@ public static partial class Validation
     }
 
     /// <summary>Scores a text classifier on repeated or explicit splits of the original documents.</summary>
-    /// <remarks>Only training documents contribute words and scales to each model. Scores use 1 for the
+    /// <remarks>Only training documents contribute words, weights and scales to each model. Scores use 1 for the
     /// positive label and 0 for the other label.</remarks>
     /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
     /// <param name="classifier">The text pipeline to fit on each training set.</param>
@@ -58,6 +60,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data, split, scores or options are invalid, or a training set
     /// has no words that meet the document minimum.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled validation.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>
     public static RepeatedValidationResult<FittedTextClassificationPipeline<TModel>> CrossValidateRepeated<TModel>(
         TextClassificationPipeline<TModel> classifier, ValidationScores scores, IReadOnlyList<string> documents,
@@ -75,8 +79,9 @@ public static partial class Validation
     }
 
     /// <summary>Chooses a cutoff from held-out probabilities, then refits the text classifier on all documents.</summary>
-    /// <remarks>Each fit learns its own vocabulary, scales and classifier from its training documents. The search
-    /// supplies the tie rule. Use <c>EvaluateThreshold</c> to test the choice on separate documents.</remarks>
+    /// <remarks>Each fit learns its own vocabulary, word weights or scales, and classifier from its training documents.
+    /// The search supplies the tie rule. Use <c>EvaluateThreshold</c> to test the choice on separate
+    /// documents.</remarks>
     /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
     /// <param name="plan">The text pipeline to fit on each training set. Its rule defines the positive label.</param>
     /// <param name="documents">Original documents in source order. Inputs are borrowed for the run.</param>
@@ -104,9 +109,9 @@ public static partial class Validation
             search, options, cancellationToken);
 
     /// <summary>Chooses a text classifier and a cutoff from held-out probabilities, then refits on all documents.</summary>
-    /// <remarks>Each fit learns its own vocabulary, scales and classifier from its training documents. The first plan
-    /// with the best pooled score wins. The search supplies the tie rule. Use <c>EvaluateThreshold</c> to test the
-    /// choice on separate documents.</remarks>
+    /// <remarks>Each fit learns its own vocabulary, word weights or scales, and classifier from its training documents.
+    /// The first plan with the best pooled score wins. The search supplies the tie rule. Use <c>EvaluateThreshold</c> to
+    /// test the choice on separate documents.</remarks>
     /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
     /// <param name="plans">Text pipelines with the same positive and negative labels, in order of preference for
     /// ties.</param>
@@ -207,5 +212,5 @@ public static partial class Validation
         => FoldFitOf(rows => Array.ConvertAll(rows, row => documents[row]),
             (_, training, labels, _, options) => classifier.Fit(training, labels, options, cancellationToken),
             (model, rows, probabilities) => model.PredictProbabilitiesInto(rows, probabilities),
-            cancellationToken, labels: targets);
+            cancellationToken, binaryLabels: targets);
 }

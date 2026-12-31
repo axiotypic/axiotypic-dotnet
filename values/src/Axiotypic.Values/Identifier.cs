@@ -88,10 +88,15 @@ public readonly partial struct Identifier : IEquatableValue<Identifier, AsciiStr
     /// An empty <see cref="Identifier"/>, which is the default value.
     /// </summary>
     /// <remarks>
-    /// Empty text is not a valid <see cref="Identifier"/>. This value is written to JSON as an empty
-    /// string, which cannot be read back, so use a nullable property for an optional identifier.
+    /// Empty text is not a valid <see cref="Identifier"/>. The JSON and EF Core converters refuse to write this value, because
+    /// they could not read it back. Use a nullable property for an optional identifier.
     /// </remarks>
     public static readonly Identifier Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether this is an identifier, rather than <see cref="Empty"/>.
+    /// </summary>
+    public bool IsInitialized => !_value.IsEmpty;
 
     /// <summary>
     /// Gets the total number of ASCII characters in the identifier, including any prefix.

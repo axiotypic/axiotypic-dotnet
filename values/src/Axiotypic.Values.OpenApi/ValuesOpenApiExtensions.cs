@@ -52,9 +52,14 @@ public static class ValuesOpenApiExtensions
         schemas.AddConverter(typeof(JsonStringCharNConverter<>), CreateBoundedText);
         schemas.AddConverter(typeof(JsonStringLabelConverter), CreateBoundedText);
 
-        // A converter derived from one of these can write more, such as a prefix.
+        // A converter derived from one of these can write more, such as a prefix, or accept empty text.
         schemas.AddExactConverter(typeof(JsonStringIdentifierConverter), CreateBoundedText);
-        schemas.AddExactConverter(typeof(JsonStringTagConverter), CreateBoundedText);
+        schemas.AddExactConverter(typeof(JsonStringTagConverter), static type =>
+        {
+            var schema = CreateBoundedText(type);
+            schema.MinLength = Tag.MinLength;
+            return schema;
+        });
 
         schemas.AddConverter(typeof(JsonStringYearDateConverter), static _ => new()
         {
@@ -129,8 +134,8 @@ public static class ValuesOpenApiExtensions
     [UnconditionalSuppressMessage("Trimming", "IL2067:UnrecognizedReflectionPattern", Justification = TrimmingJustification)]
     private static OpenApiSchema CreateText(Type valueType)
     {
-        // JSON Schema counts Unicode code points, which are as many as the code units only for ASCII. An uninitialized
-        // tag is written as an empty string, so its minimum does not apply.
+        // JSON Schema counts Unicode code points, which are as many as the code units only for ASCII. An
+        // application's converter for a tag can write an empty string, so the minimum of a tag does not apply here.
         return Text(
             CreateFormatName(valueType.Name),
             minLength: IsAsciiValue(valueType) && valueType != typeof(Tag) ? GetStaticInt32(valueType, "MinLength") : null);

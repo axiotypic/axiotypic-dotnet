@@ -18,6 +18,7 @@ public static class PlotLayoutRasterExtensions
     /// <exception cref="ArgumentException">The stream is not writable.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite or the image is too large.</exception>
     /// <exception cref="InvalidOperationException">The drawing exceeds a limit of the rasterizer.</exception>
+    /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="IOException">The stream failed to accept the data.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     public static void WritePng(this PlotLayout layout, Stream stream, double scale = 1, CancellationToken cancellationToken = default)
@@ -30,6 +31,7 @@ public static class PlotLayoutRasterExtensions
     /// <exception cref="ArgumentNullException">The layout is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite or the image is too large.</exception>
     /// <exception cref="InvalidOperationException">The drawing exceeds a limit of the rasterizer.</exception>
+    /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     public static RasterBitmap ToBitmap(this PlotLayout layout, double scale = 1, CancellationToken cancellationToken = default)
     {

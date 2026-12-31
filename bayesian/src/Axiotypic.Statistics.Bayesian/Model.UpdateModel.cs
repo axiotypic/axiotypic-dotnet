@@ -22,6 +22,6 @@ public sealed partial class Model
 
     internal UpdatePlan PrepareUpdate((VariableDraws, int)[] inputs, VariableDraws[] retained, List<Expr> custom)
         => new(_count, inputs, retained, [.. _parameters], [.. _priors], [.. _outputs],
-            [.. _observations.Select(o => Functions.Sum(o.Terms)), .. custom],
+            [.. _observations.Select(o => o.Terms), .. custom],
             [.. _observations.Where(o => o.Continuous is not null)], [.. _outcomes], _target, _densityId);
 }

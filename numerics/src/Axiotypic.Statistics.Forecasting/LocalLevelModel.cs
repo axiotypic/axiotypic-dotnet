@@ -28,12 +28,6 @@ internal sealed class LocalLevelModel(LocalLevelMean mean, Scaled variance, doub
         return sum;
     }
 
-    private double StandardError(int count, bool total)
-    {
-        var (value, exponent) = ErrorVariance(count, total).GetNormalizedSum();
-        return Math.ScaleB(Math.Sqrt(Math.ScaleB(value, exponent & 1)), exponent >> 1);
-    }
-
     protected override Forecast ForecastCore(int horizon)
     {
         var total = mean.Evaluate(horizon);
@@ -47,12 +41,12 @@ internal sealed class LocalLevelModel(LocalLevelMean mean, Scaled variance, doub
         var periods = new ForecastValue[horizon];
         for (var i = 0; i < horizon; i++)
         {
-            var error = StandardError(i + 1, total: false);
+            var error = StandardError(ErrorVariance(i + 1, total: false));
             periods[i] = new Value(point, this, 1, error, quantile);
         }
 
-        var totalError = StandardError(horizon, total: true);
-        return new Forecast(periods, new Value(total, this, horizon, totalError, quantile));
+        var totalError = StandardError(ErrorVariance(horizon, total: true));
+        return new Forecast(new Value(total, this, horizon, totalError, quantile), periods);
     }
 
     // An interval is centered on the unrounded expectation, even when the point
