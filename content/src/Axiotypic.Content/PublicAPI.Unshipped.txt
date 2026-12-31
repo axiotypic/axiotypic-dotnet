@@ -1,1 +1,6 @@
 #nullable enable
+Axiotypic.Content.ContentReport
+Axiotypic.Content.ContentReport.AddSection(Axiotypic.Content.RichText! heading) -> Axiotypic.Content.ContentWriter!
+Axiotypic.Content.ContentReport.ContentReport(Axiotypic.Content.RichText! title, Axiotypic.Content.ContentWriter! live) -> void
+Axiotypic.Content.ContentReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+static Axiotypic.Content.MarkdownContentWriter.SaveWithImages(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder! images, Axiotypic.Content.ContentOptions? options = null) -> System.Collections.Immutable.ImmutableArray<string!>

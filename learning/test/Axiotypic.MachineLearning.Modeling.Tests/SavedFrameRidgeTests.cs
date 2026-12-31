@@ -26,6 +26,10 @@ public sealed class SavedFrameRidgeTests
         ""","fastPath":true,"interceptResolved":false,"sums":{"observations":5,"values":""" +
         """{"starts":{"array":"sums.values.starts"},"bytes":{"array":"sums.values"}},"exponents":{"array":"sums.exponents"}}}]}""";
 
+    // Version 2 has more preparation rules and otherwise the same fields.
+    private static readonly string s_versionTwo = VersionOne.Replace("frame-ridge\",\"version\":1", "frame-ridge\",\"version\":2",
+        StringComparison.Ordinal);
+
     private static SavedArray[] Arrays =>
     [
         Vector<double>("input0.means", 1),
@@ -64,7 +68,7 @@ public sealed class SavedFrameRidgeTests
         using var stream = new MemoryStream(bytes);
         var fitted = FittedFrameRidge.Load(stream);
         Assert.Equal(stream.Length, stream.Position);
-        Assert.Equal(bytes, Save(fitted));
+        Assert.Equal(Wrap("derived", s_versionTwo, Arrays), Save(fitted));
         Assert.Equal(SavedTrainingData.Derived, fitted.TrainingData);
         Assert.Equal(["hours", "site[B]"], fitted.Encoder.Schema.Columns.Select(c => c.DisplayName));
         AssertSameBits([6.181818181818182, 7.5606060606060606], fitted.Predict(Visits));
@@ -124,7 +128,7 @@ public sealed class SavedFrameRidgeTests
 
         var (manifest, arrays) = Parts(bytes);
         Assert.Equal("derived", (string?)manifest["trainingData"]);
-        Assert.Equal(VersionOne, manifest["content"]!.ToJsonString());
+        Assert.Equal(s_versionTwo, manifest["content"]!.ToJsonString());
         Assert.Equal(Arrays.Select(a => a.Name), arrays.Keys);
         var expected = fit.Predict(Visits);
         AssertSameBits(expected, Load(bytes).Predict(Visits));

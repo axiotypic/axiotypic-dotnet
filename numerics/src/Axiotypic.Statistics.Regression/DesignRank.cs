@@ -58,12 +58,13 @@ public sealed class DesignRank
     private readonly double[] _sizes;
     private readonly int[] _independent;
     private readonly Combination[] _combinations;
+    private readonly Func<ReadOnlySpan<double>, double[]>? _toFitted;
 
     // R by columns, where the independent columns are Q R. See TriangleColumn.
     private readonly double[] _triangle;
 
     private DesignRank(DesignSchema schema, double tolerance, int[] exponents, double[] sizes, int[] independent,
-        Combination[] combinations, double[] triangle)
+        Combination[] combinations, double[] triangle, Func<ReadOnlySpan<double>, double[]>? toFitted = null)
     {
         Schema = schema;
         Tolerance = tolerance;
@@ -71,6 +72,7 @@ public sealed class DesignRank
         _sizes = sizes;
         _independent = independent;
         _combinations = combinations;
+        _toFitted = toFitted;
         _triangle = triangle;
         IndependentColumns = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(independent, j => schema.Columns[j]));
         AliasedColumns = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(combinations, item => schema.Columns[item.Column]));
@@ -101,6 +103,21 @@ public sealed class DesignRank
     /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1.</exception>
     public static DesignRank Find(DesignMatrix design, double tolerance = DefaultTolerance) =>
         FindWithRoots(design, tolerance, []);
+
+    // Subtracting earlier columns preserves the independent indices. Test aliases in the
+    // well-conditioned coordinates, including for contrasts expressed on the original schema.
+    internal DesignRank OnOriginalSchema(DesignSchema schema, Func<ReadOnlySpan<double>, double[]> toFitted) =>
+        new(schema, Tolerance, _exponents, _sizes, _independent, _combinations, _triangle, toFitted);
+
+    internal ReadOnlySpan<double> FittedRow(Contrast contrast, int row)
+    {
+        if (_toFitted is null)
+            return contrast.RowSpan(row);
+        var fitted = contrast.FittedRow(row);
+        return fitted.IsEmpty ? Transform(contrast.RowSpan(row)) : fitted;
+    }
+
+    private ReadOnlySpan<double> Transform(ReadOnlySpan<double> row) => _toFitted is null ? row : _toFitted(row);
 
     // Multiplies each row by its root. With the root of its frequency, a row has the same part in every length and angle as its
     // copies would have.
@@ -340,9 +357,10 @@ public sealed class DesignRank
     // large entries, a row can hide a mismatch that is larger than the whole difference.
     private int FindConflict(Contrast contrast, int row)
     {
-        var conflict = FindConflict(contrast.RowSpan(row));
+        var weights = FittedRow(contrast, row);
+        var conflict = FindConflict(weights);
         return conflict >= 0 && contrast.TryGetSourceRows(row, out var first, out var second) &&
-            FindConflict(contrast.RowSpan(row), secondOnly: true) < 0 && FindConflict(first) < 0 && FindConflict(second) < 0
+            FindConflict(weights, secondOnly: true) < 0 && FindConflict(Transform(first)) < 0 && FindConflict(Transform(second)) < 0
             ? -1 : conflict;
     }
 

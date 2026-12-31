@@ -151,6 +151,9 @@ public sealed class SamplingInference
         return result;
     }
 
+    // The diagonal alone needs no covariance matrix, even for a table with many cells.
+    internal double CountStandardError(int row) => TensorPrimitives.Norm(Directions(row)) * _roots[row];
+
     /// <summary>Estimates linear functions of the coefficients, such as one coefficient or the difference between two.</summary>
     /// <param name="contrast">A contrast on the schema of <see cref="TableBasis.ColumnRank"/>, which has every column of the
     /// design.</param>
@@ -284,6 +287,26 @@ public sealed class SamplingInference
         if (weights.IsEmpty || weights.Length % cells.Length != 0)
             throw new ArgumentException($"Expected {cells.Length} weights for each sum.", nameof(weights));
         CheckFinite(weights, nameof(weights));
+
+        // A tiny score step can have real variance even when its four cell errors almost
+        // cancel. Compare it with its own Poisson error, just as for a coefficient.
+        if (Fit.Basis.HasScores)
+        {
+            var contrast = Fit.Basis.Contrast(cells, weights);
+            var (estimates, directions, sizes) = Evaluate(Fit.Basis.Project(contrast, nameof(weights)), contrast.RowCount);
+            if (Fit.Spec.Offset is { } offset)
+            {
+                for (var i = 0; i < estimates.Length; i++)
+                {
+                    DoubleDouble total = estimates[i];
+                    for (var j = 0; j < cells.Length; j++)
+                        total += (DoubleDouble)weights[(i * cells.Length) + j] * offset.Values[cells[j]];
+                    estimates[i] = total.High;
+                }
+            }
+
+            return new TableEstimate(estimates, directions, sizes);
+        }
 
         var means = Fit.FittedCounts;
         var values = new double[weights.Length / cells.Length];

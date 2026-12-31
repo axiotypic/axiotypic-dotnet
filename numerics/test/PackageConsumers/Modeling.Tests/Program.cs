@@ -110,6 +110,18 @@ CheckSaved("saved visits", "visits", [6, 5],
 // The means of the four schools are 1, 3, 5 and 7. Each moves 5% of its distance to their mean, 4.
 CheckSaved("saved schools", "schools", [6.85, 1.15], [ReadOnlySeries.Create(["West", "North"], name: "school")]);
 
+// This one has two draws of a Bayesian model, with weights of 1/4 and 3/4. After 0.5 hours the log odds in class b are 0.55 and
+// 0.8. Two hours before the start they are -3.5 and -3 in class a.
+double[][] inDraws = [[Logistic(0.55), Logistic(0.8)], [Logistic(-3.5), Logistic(-3)]];
+ReadOnlyDataFrame students =
+[
+    ReadOnlySeries.Create([0.5, -2], name: "hours"),
+    ReadOnlySeries.Create(["b", "a"], name: "class"),
+    ReadOnlySeries.Create([10, 10], name: "sat"),
+];
+CheckSaved("saved classes", "classes", [.. inDraws.Select(row => (0.25 * row[0]) + (0.75 * row[1]))], students);
+CheckDraws("draws of the classes", "classes", [0.25, 0.75], inDraws, students);
+
 RegressionSpec Build(bool interaction)
 {
     var builder = new DesignMatrixBuilder().Intercept().Continuous(age).Categorical(group);
@@ -153,11 +165,16 @@ void Check(string label, RegressionSpec spec, int columns, double[] beta, double
     Console.WriteLine($"{label}: {string.Join(", ", means.Select(Text))}");
 }
 
-static void CheckSaved(string label, string resource, double[] expected, ReadOnlyDataFrame frame)
+static RegressionPredictor Load(string label, string resource)
 {
     using var file = typeof(Program).Assembly.GetManifestResourceStream(resource)
         ?? throw new InvalidOperationException($"{label}: the program has no file with this name.");
-    var predictor = RegressionPredictor.Load(file);
+    return RegressionPredictor.Load(file);
+}
+
+static void CheckSaved(string label, string resource, double[] expected, ReadOnlyDataFrame frame)
+{
+    var predictor = Load(label, resource);
     Require(frame.Check(FrameSchema.Create([.. predictor.Inputs])).Issues.Count == 0, $"{label}: the frame has other columns.");
     var means = predictor.Predict(frame);
     Require(means.Length == expected.Length, $"{label}: found {means.Length} predictions.");
@@ -169,6 +186,25 @@ static void CheckSaved(string label, string resource, double[] expected, ReadOnl
 
     Console.WriteLine($"{label} on the scale {predictor.DefaultScale}: {string.Join(", ", means.Select(Text))}");
 }
+
+static void CheckDraws(string label, string resource, double[] weights, double[][] expected, ReadOnlyDataFrame frame)
+{
+    var predictor = Load(label, resource);
+    var draws = predictor.PredictDraws(frame);
+    // The model calculated the weights from logs, so they are rounded.
+    var hasWeights = draws.DrawCount == weights.Length && draws.Weights().Zip(weights, (x, y) => Math.Abs(x - y)).Max() <= Tolerance;
+    Require(predictor.Source == PredictorSource.Posterior && hasWeights, $"{label}: the weights differ.");
+    for (var row = 0; row < expected.Length; row++)
+    {
+        var found = draws.Row(row).ToArray();
+        Require(found.Length == expected[row].Length && found.Zip(expected[row], (x, y) => Math.Abs(x - y)).Max() <= FitTolerance,
+            $"{label}: found {string.Join(", ", found.Select(Text))} in row {row}.");
+    }
+
+    Console.WriteLine($"{label}: {string.Join(", ", expected.SelectMany(row => row).Select(Text))}");
+}
+
+static double Logistic(double logOdds) => 1 / (1 + Math.Exp(-logOdds));
 
 static string Text(double value) => value.ToString("F6", CultureInfo.InvariantCulture);
 

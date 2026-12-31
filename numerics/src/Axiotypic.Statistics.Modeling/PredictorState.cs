@@ -24,7 +24,10 @@ internal sealed record PredictorState
 
     public required Link Link { get; init; }
 
-    public required ReadOnlyMemory<double> Coefficients { get; init; }
+    /// <summary>Gets the draws of a posterior, or null for an estimate. The other numbers here belong to an estimate alone.</summary>
+    public PredictorPosterior? Posterior { get; init; }
+
+    public ReadOnlyMemory<double> Coefficients { get; init; }
 
     /// <summary>Gets what a Gaussian fit with predictors predicts from. The coefficients are only a rounded form of it.</summary>
     public MultipleLinearRegressionPredictor? Solver { get; init; }
@@ -34,7 +37,7 @@ internal sealed record PredictorState
 
     public bool IsSingular { get; init; }
 
-    /// <summary>Gets the residual standard deviation of a Gaussian fit, or null if it has none.</summary>
+    /// <summary>Gets the residual standard deviation of a Gaussian estimate, or null if it has none.</summary>
     public double? ResidualScale { get; init; }
 
     public PredictorCovariance? Covariance { get; init; }

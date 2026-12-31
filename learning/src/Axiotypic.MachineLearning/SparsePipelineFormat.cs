@@ -46,6 +46,11 @@ internal static class SparsePipelineFormat
 
     public static void Write(StepWriter writer, FittedWordCounter words)
     {
+        if (words.IncludesPairs)
+        {
+            throw SavedFileError.Save(SavedFileError.UnknownStep, "A word counter that includes pairs has no saved form.");
+        }
+
         var json = writer.Json;
         json.WriteString("kind", WordsKind);
         json.WriteString("unicodeVersion", words.UnicodeVersion.ToString());

@@ -12,7 +12,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>The C# half of a check that draws saved in one language give the same results in the other.</summary>
 /// <remarks>
 /// The F# test project starts each test here in a new process, and gives both languages one folder. The files in it are
-/// <c>*.posterior</c>, <c>*.bits</c> for results before the save, the plans and the two precision study records.
+/// <c>*.posterior</c>, <c>*.bits</c> for results before the save, a <c>*.predictor</c> with its <c>*.means</c>, the plans and the
+/// two precision study records.
 /// Run alone, each test uses its own folder and does both halves.
 /// </remarks>
 public sealed class PosteriorExchangeTests
@@ -25,7 +26,7 @@ public sealed class PosteriorExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(25, Directory.GetFiles(folder).Length);
+        Assert.Equal(27, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -47,6 +48,10 @@ public sealed class PosteriorExchangeTests
         Check<UpdatedPosterior>("continued", Results);
         Check<Posterior>("hierarchical", draws => PredictSchools(DeclareSchools(), draws));
         Check<Posterior>("trend", draws => PredictTrend(DeclareTrend(), draws));
+        using (var file = File.OpenRead(Path.Combine(folder, "schools.predictor")))
+        {
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "schools.means")), Means(RegressionPredictor.Load(file)));
+        }
 
         void Check<TDraws>(string name, Func<TDraws, byte[]> results) where TDraws : ParameterDraws
         {
@@ -85,7 +90,15 @@ public sealed class PosteriorExchangeTests
         }
 
         var schools = DeclareSchools();
-        SaveDraws("hierarchical", Fit(schools), draws => PredictSchools(schools, draws));
+        var schoolDraws = Fit(schools);
+        SaveDraws("hierarchical", schoolDraws, draws => PredictSchools(schools, draws));
+        var predictor = schools.Compile().ToPredictor(schoolDraws, "successes", cancellationToken: Token);
+        File.WriteAllBytes(Path.Combine(folder, "schools.means"), Means(predictor));
+        using (var file = File.Create(Path.Combine(folder, "schools.predictor")))
+        {
+            predictor.Save(file);
+        }
+
         var trend = DeclareTrend();
         SaveDraws("trend", Fit(trend), draws => PredictTrend(trend, draws));
 
@@ -177,6 +190,16 @@ public sealed class PosteriorExchangeTests
             Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
             (slope * Functions.DesignColumn(varying, effect.EffectColumn!)));
         return [.. Bits(model.PredictExpectedResponse(draws, Token)), .. Bits(model.Simulate(draws, 71, Token)), .. Bits(batch.PredictExpectedResponse(draws, Token))];
+    }
+
+    // The average for each row, then its value in every draw.
+    private static byte[] Means(RegressionPredictor predictor)
+    {
+        ReadOnlyDataFrame rows =
+            [ReadOnlySeries.Create([2, -1, 0.5], name: "age"), ReadOnlySeries.Create(["B", "C", "B"], name: "school")];
+        var draws = predictor.PredictDraws(rows);
+        double[] values = [.. predictor.Predict(rows), .. draws.Row(0), .. draws.Row(1), .. draws.Row(2)];
+        return [.. values.SelectMany(BitConverter.GetBytes)];
     }
 
     // The curve from the model, from the coefficients alone, and in an update.

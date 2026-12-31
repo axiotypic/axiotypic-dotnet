@@ -19,6 +19,15 @@ let ``word counts take an F# list`` () =
     Assert.Equal(1, counts.StoredCount)
 
 [<Fact>]
+let ``pairs of adjacent words get columns too`` () =
+    let counter = Transforms.CountWordsAndPairs(minDocuments = 1).Fit [ "red blue red" ]
+    Assert.Equal<string seq>([ "blue"; "blue red"; "red"; "red blue" ], counter.Words)
+    let counts = counter.Transform [ "Red, blue!"; "red green blue" ]
+    Assert.Equal(1., counts[0, 3])
+    Assert.Equal(0., counts[1, 3])
+    Assert.True counter.IncludesPairs
+
+[<Fact>]
 let ``a pipeline fits and predicts from documents`` () =
     // One word in one of two documents. With x̄ = 1/2, Σ(x − x̄)² = 1/2 and Σ(x − x̄)y = 1, so the slope is 1 / (1/2 + 1/2)
     // and the intercept 2 − 1/2.
