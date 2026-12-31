@@ -60,6 +60,7 @@ words:
   - ADATE
   - addoption
   - Adrain
+  - agresti
   - Aitkin
   - Akima
   - alef
@@ -120,11 +121,14 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker
   - Bowker's
   - brentq
+  - Breslow
   - brms
   - Brodlie
   - broyden
+  - BTRS
   - Brynjarsdóttir
   - btol
   - Butland
@@ -154,6 +158,7 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - congruential
   - conlim
   - corrcoef
   - Correia
@@ -163,6 +168,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - cressie
   - Crombie
   - Cronbach
   - crossref
@@ -211,6 +217,7 @@ words:
   - ebfmi
   - ecdf
   - eckerle
+  - Efraimidis
   - efron
   - Eicker
   - eigendecomposition
@@ -256,6 +263,7 @@ words:
   - filip
   - findroot
   - finfo
+  - Fitz
   - fixef
   - flatnonzero
   - fontconfig
@@ -333,10 +341,12 @@ words:
   - hinkley
   - hmean
   - Hoenig
+  - hormann
   - Hotelling
   - hybr
   - hypergeom
   - hypergeometric
+  - Hörmann
   - højsgaard
   - hsgp
   - hyndman
@@ -363,6 +373,7 @@ words:
   - interventional
   - intraclass
   - invertlaplace
+  - invgamma
   - irank
   - irfft
   - IRLS
@@ -419,6 +430,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - lemire
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -460,6 +472,7 @@ words:
   - majumdar
   - Makransky
   - Mandel
+  - mannwhitneyu
   - marginaleffects
   - Margossian
   - Markdig
@@ -516,6 +529,7 @@ words:
   - multiscale
   - multiword
   - mvvm
+  - Nagumo
   - Narasimhan
   - nbinom
   - ncdf
@@ -534,6 +548,7 @@ words:
   - Neyman
   - nfev
   - nfkc
+  - ngram
   - Nian
   - nlme
   - nocedal
@@ -589,6 +604,7 @@ words:
   - oleary
   - Olsson
   - Olver
+  - oneill
   - opset
   - opsets
   - optout
@@ -608,6 +624,7 @@ words:
   - pbkrtest
   - pchip
   - pdag
+  - PDFium
   - pdist
   - pdtr
   - pearsonr
@@ -625,6 +642,7 @@ words:
   - polyroots
   - polyval
   - Polzer
+  - Poppler
   - posdef
   - posteriordb
   - posteriori
@@ -651,6 +669,7 @@ words:
   - psmdcp
   - pspp
   - ptgp
+  - PTRS
   - pvalue
   - pwrss
   - PyMC
@@ -728,8 +747,10 @@ words:
   - sivula
   - Skaug
   - SLATEC
+  - Spirakis
   - spss
   - Starmer
+  - stdtr
   - stepanov
   - Stieltjes
   - Stigler
@@ -881,6 +902,7 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xorshift
   - xoshiro
   - xrefmap
   - xtol

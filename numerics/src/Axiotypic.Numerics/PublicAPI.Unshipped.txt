@@ -17,6 +17,7 @@ Axiotypic.Numerics.Optimization.ActiveBound.Lower = 1 -> Axiotypic.Numerics.Opti
 Axiotypic.Numerics.Optimization.ActiveBound.None = 0 -> Axiotypic.Numerics.Optimization.ActiveBound
 Axiotypic.Numerics.Optimization.ActiveBound.Upper = 2 -> Axiotypic.Numerics.Optimization.ActiveBound
 Axiotypic.Numerics.Optimization.LevenbergMarquardtResult.ActiveBounds.get -> System.ReadOnlyMemory<Axiotypic.Numerics.Optimization.ActiveBound>
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningClusterStart = 262 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.HaltonSequence
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.Dimension.get -> int
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.Fill(System.Span<double> destination) -> void
