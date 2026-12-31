@@ -40,6 +40,11 @@ internal sealed class ItemFitter
     // A flat direction belongs to an item that holds at least this much of it.
     private const double LeastPart = 0.2;
 
+    // The answers do not settle the curve of a group if they hold less than this share of the information that they would hold
+    // with known abilities, even if the values of the items were known. In a trial, the groups that nothing could settle held at
+    // most 1e-4 and all others at least 0.08.
+    private const double LeastSettled = 0.001;
+
     // The most that an item can add to the choice of the direction of the scale, in standard errors of its slope.
     private const double LargestVote = 2;
 
@@ -310,12 +315,12 @@ internal sealed class ItemFitter
         return false;
     }
 
-    /// <summary>Turns a scale round if its mirror image agrees with more of the items.</summary>
+    /// <summary>Turns a part of the scale around if its mirror image agrees with more of the items.</summary>
     /// <remarks>
     /// <para>
     /// The model cannot tell a scale from its mirror image. In a two-parameter fit this holds for each set of linked items by
-    /// itself, so each set chooses its own direction. The curves of several groups, or a curve with an estimated shape,
-    /// belong to the scale of all the items. With them there is one direction to choose.
+    /// itself, so each set chooses its own direction. Groups or an estimated shape can tie sets together, and then these choose
+    /// one direction.
     /// </para>
     /// <para>
     /// Each item votes for the direction in which its slope is positive. A vote counts for more if the slope is clearly
@@ -331,20 +336,16 @@ internal sealed class ItemFitter
             return false;
         }
 
+        var sets = _data.LinkItems();
         if (_isShared)
         {
-            Values = new ItemValues([.. Values.Slopes.Select(slope => -slope)], Values.Intercepts);
-            _curves = _curves.Reverse();
+            sets.LinkAll();
+            (_curves, Values) = _curves.Turn(_data, Values, sets, [.. Values.Slopes.Select(_ => true)]);
             return true;
         }
 
         var covariance = factor.GetInverse();
-        var sets = _data.LinkItems();
-        if (_curves.FreeCount > 0)
-        {
-            sets.LinkAll();
-        }
-
+        _curves.LinkDirections(_data, sets);
         var (votes, sums) = (new double[Values.Count], new double[Values.Count]);
         for (var item = 0; item < Values.Count; item++)
         {
@@ -360,11 +361,7 @@ internal sealed class ItemFitter
             return false;
         }
 
-        Values = new ItemValues([.. Values.Slopes.Select((slope, item) => isReversed[sets.Find(item)] ? -slope : slope)],
-            Values.Intercepts);
-
-        // A curve that is fixed is its own mirror image.
-        _curves = _curves.Reverse();
+        (_curves, Values) = _curves.Turn(_data, Values, sets, isReversed);
         return true;
     }
 
@@ -410,7 +407,10 @@ internal sealed class ItemFitter
             [.. before.Intercepts.Select((intercept, item) => intercept + share * move[layout.GetIntercept(item)])]);
     }
 
-    private bool FindExtremeCurve() => !_curves.AreWithinLimits(out var curve) && FailCurve(curve);
+    // The curve that goes past a limit need not be the cause. If a large group says yes to everything, its mean moves away from
+    // the others. Over everyone the standard deviation stays 1, so the curves of the others become narrow.
+    private bool FindExtremeCurve() =>
+        !_curves.AreWithinLimits() && FailCurve(_curves.FindLeastSettled(_data, _likelihood).Curve);
 
     private bool FindSteepItem()
     {
@@ -429,10 +429,9 @@ internal sealed class ItemFitter
             return false;
         }
 
-        // A normal curve already settled every item before a fit of the shape, so the shape is the cause.
-        return _curves is BentCurve ? FailCurve(0) : _isShared
-            ? Fail(ItemFitError.FlatLikelihood)
-            : SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination);
+        return !_isShared ? SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination)
+            : _curves is BentCurve ? FailCurve(0)
+            : Fail(ItemFitError.FlatLikelihood);
     }
 
     /// <summary>Finds what can move without an effect on the likelihood. It sets an item aside, and nothing else.</summary>
@@ -440,10 +439,11 @@ internal sealed class ItemFitter
     /// <param name="curves">How much of it belongs to each free curve.</param>
     private bool HandleFlatDirection(double[] items, double[] curves)
     {
-        if (_curves is BentCurve)
+        // A step keeps one curve where it is. If that is the one that the answers do not settle, everything else moves instead. So
+        // look at each curve by itself first.
+        if (curves.Length > 0 && _curves.FindLeastSettled(_data, _likelihood) is { Share: < LeastSettled } least)
         {
-            // A normal curve already settled every item before a fit of the shape, so the shape is the cause.
-            return FailCurve(0);
+            return FailCurve(least.Curve);
         }
 
         // Items that nobody links share no value in a two-parameter fit. So if several linked sets have a flat direction, any mix
